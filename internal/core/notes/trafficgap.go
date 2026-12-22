@@ -1,0 +1,370 @@
+package notes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+)
+
+// The traffic gap rule's values: docs/architecture/notes-pass.md's "Traffic
+// gaps".
+const (
+	// gapMinUsual is the smallest usual day a project is judged by.
+	gapMinUsual = 20
+	// gapFactor is how many times over blocks 0 and 1 must each fit in the
+	// usual day, and in the same block a week before.
+	gapFactor = 5
+	// gapMaxSpan is the longest a gap note grows.
+	gapMaxSpan = 90 * 24 * time.Hour
+	blockLen   = 24 * time.Hour
+	// gapReadProjects is the most projects a read names, for the reason
+	// maxZoneProjects is.
+	gapReadProjects = maxZoneProjects
+)
+
+// gapKey is the group key of every gap note: a project has one gap at a time.
+const gapKey = "project"
+
+// gapEmoji is a warning sign.
+var gapEmoji = string(rune(0x26A0))
+
+// gapCounts are a project's visitors in each 24-hour block before end, block k
+// covering [end-(k+1)*24h, end-k*24h), and its first half hour with events in
+// the 31 blocks before end.
+type gapCounts struct {
+	blocks [30]int64
+	first  time.Time // zero when the project has no events in those 31 blocks
+}
+
+// blockStart returns when block k before end starts.
+func blockStart(end time.Time, k int) time.Time {
+	return end.Add(-time.Duration(k+1) * blockLen)
+}
+
+// since leaves out what is dated before the project was created: a wrong clock's
+// event, or an import's.
+func (c gapCounts) since(created time.Time) gapCounts {
+	if c.first.Before(created) {
+		c.first = created
+	}
+	return c
+}
+
+// counted reports whether block k before end starts at or after the project's
+// first events. A block before them is left out, not counted as zero. Blocks
+// start earlier as k grows, so the counted ones are always 0 to some k.
+func (c gapCounts) counted(end time.Time, k int) bool {
+	return !blockStart(end, k).Before(c.first)
+}
+
+// gapUsual returns the usual day for blocks 0 and 1, and false until block 8
+// counts, nine days after c.first: before that, a busy launch day can be most of
+// the history, and a first quiet weekend has no week before to be compared with.
+// The usual day is the smaller of two medians, of blocks 2 to 8, the week before,
+// and of every block from 2 on that counts, so that the end of a short surge
+// doesn't look like a stop.
+func gapUsual(c gapCounts, end time.Time) (int64, bool) {
+	if !c.counted(end, 8) {
+		return 0, false
+	}
+	n := len(c.blocks)
+	for !c.counted(end, n-1) {
+		n--
+	}
+	return min(upperMedian(c.blocks[2:9]), upperMedian(c.blocks[2:n])), true
+}
+
+// quiet reports whether blocks 0 and 1 each hold at most a fifth of usual.
+func (c gapCounts) quiet(usual int64) bool {
+	return gapFactor*c.blocks[0] <= usual && gapFactor*c.blocks[1] <= usual
+}
+
+// isGap applies the rule to a project with a usual day: it is at least 20, and
+// blocks 0 and 1 are quiet and hold at most a fifth of block 7 and block 8
+// respectively. The week before keeps a project with quiet weekends from a note
+// every Monday. A block with no visitors is compared as if it had one, so that a
+// weekend with none isn't a fall from one with four or fewer.
+func isGap(c gapCounts, usual int64) bool {
+	if usual < gapMinUsual || !c.quiet(usual) {
+		return false
+	}
+	for k := range 2 {
+		if gapFactor*max(c.blocks[k], 1) > c.blocks[k+7] {
+			return false
+		}
+	}
+	return true
+}
+
+// upperMedian returns the upper middle value of vs, which must not be empty. It
+// leaves vs in its order.
+func upperMedian(vs []int64) int64 {
+	sorted := slices.Sorted(slices.Values(vs))
+	return sorted[len(sorted)/2]
+}
+
+// trafficGaps runs the traffic_gap source: it notes a project whose visitors
+// fell far below usual for two days, as when its tracking stopped, and extends
+// the note while they stay there. Its blocks are 24 hours long and end on the
+// last whole half hour, in no zone; only the note's text is in the project's.
+// Candidates counts the projects with a usual day to judge by, of at least 20.
+// A note that fails doesn't stop the rest. The pass's deadline does, since every
+// read after it would fail too.
+func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.Time) (Result, error) {
+	var res Result
+	if len(projects) == 0 {
+		return res, nil
+	}
+	end := now.Truncate(halfHour)
+	ids := make([]string, len(projects))
+	for i, p := range projects {
+		ids[i] = p.ID
+	}
+	r := reader{ch: s.ch, now: now}
+	counts, err := r.readGapCounts(ctx, ids, end)
+	if err != nil {
+		return res, failed(ctx, "read the projects' 24-hour blocks", err)
+	}
+	// One read for every project: a project with no rows in the blocks still
+	// has its note extended.
+	live, err := s.notes.LivePugNotes(ctx, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, gapKey, blockStart(end, 1))
+	if err != nil {
+		return res, failed(ctx, "look up live traffic gap notes", err)
+	}
+	var errs []error
+	for _, p := range projects {
+		if ctx.Err() != nil {
+			break
+		}
+		c := counts[p.ID].since(p.Created)
+		usual, judged := gapUsual(c, end)
+		if judged && usual >= gapMinUsual {
+			res.Candidates++
+		}
+		var err error
+		switch n := live[p.ID]; {
+		case n != nil:
+			err = s.extendGap(ctx, r, p, n, c, end, &res)
+		case judged && isGap(c, usual):
+			err = s.noteGap(ctx, r, p, c, end, usual, &res)
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return res, errors.Join(cutShort(ctx, "the traffic gaps", errs)...)
+}
+
+// noteGap writes a new gap note over blocks 1 and 0. A project with events before
+// the 31 blocks read is older than c.first says, and is judged again with every
+// block counted: its blocks without visitors lower the usual day.
+func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
+	// From the half hour the project was created in, which can hold its first events
+	// and starts before the project did: a block that starts with it doesn't count.
+	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
+	if err != nil {
+		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
+	}
+	if first, ok := older[p.ID]; ok {
+		c.first = first
+		c = c.since(p.Created)
+		if usual, _ = gapUsual(c, end); !isGap(c, usual) {
+			return nil
+		}
+	}
+	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
+	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
+		UsualDailyVisitorCount:   proto.Int64(usual),
+		FirstWindowVisitorCount:  proto.Int64(c.blocks[1]),
+		SecondWindowVisitorCount: proto.Int64(c.blocks[0]),
+	}.Build(), res)
+}
+
+// extendGap moves a live gap note's end to end while the project is quiet in
+// blocks 0 and 1, and was in every 24 hours that ended after the note did. Quiet is
+// by the usual day stored on the note, never a new one, which the gap itself drags
+// down. So a note that ended at a recovery stays ended when visitors fall again,
+// whether or not a pass saw the recovery. A note grows to 90 days at most, and is
+// written only when its end moves; its usual day and both windows stay as stored.
+func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
+	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
+	usual := stored.GetUsualDailyVisitorCount()
+	if !c.quiet(usual) {
+		return nil
+	}
+	span := coreannotations.Span{Start: n.Span.Start, End: end}
+	if limit := n.Span.Start.Add(gapMaxSpan); limit.Before(span.End) {
+		span.End = limit
+	}
+	if !span.End.After(n.Span.End) {
+		return nil
+	}
+	busiest, err := r.busiestDay(ctx, p.ID, n.Span.End, span.End)
+	if err != nil {
+		return failed(ctx, "read the days since a traffic gap note ended", err, slog.String("project_id", p.ID))
+	}
+	if gapFactor*busiest > usual {
+		return nil
+	}
+	return s.writeGap(ctx, r, p, n, span, end, annotationsv1.TrafficGapDetails_builder{
+		UsualDailyVisitorCount:   proto.Int64(usual),
+		FirstWindowVisitorCount:  proto.Int64(stored.GetFirstWindowVisitorCount()),
+		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
+	}.Build(), res)
+}
+
+// writeGap writes a gap note over span, live while it ended no earlier than
+// block 1's start, and counts the span's visitors into d. live is the note the
+// pass read for p, which the write extends, or nil for a new note.
+func (s *Service) writeGap(ctx context.Context, r reader, p Project, live *coreannotations.PugNote, span coreannotations.Span,
+	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
+) error {
+	visitors, daily, err := r.spanVisitors(ctx, p.ID, span)
+	if err != nil {
+		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
+	}
+	d.SetVisitorCount(visitors)
+	return s.note(ctx, s.cfg.TrafficGaps, coreannotations.PugNoteWrite{
+		ProjectID:  p.ID,
+		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
+		GroupKey:   gapKey,
+		EndedAfter: blockStart(end, 1),
+		Live:       live,
+		Span:       span,
+		Text:       gapText(d, daily, span, p.Loc),
+		Details:    d,
+		Emoji:      gapEmoji,
+		Category:   commonannotationsv1.Category_CATEGORY_DATA,
+	}, res)
+}
+
+// readGapCounts returns gapCounts for each of projectIDs with events in the 31
+// blocks before end, gapReadProjects projects a read. A project the reads lack
+// has zero blocks and no first events.
+func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time.Time) (map[string]gapCounts, error) {
+	out := make(map[string]gapCounts, len(projectIDs))
+	for some := range slices.Chunk(projectIDs, gapReadProjects) {
+		if err := r.addGapCounts(ctx, some, end, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// addGapCounts sets the counts of projectIDs in out, in one read.
+func (r reader) addGapCounts(ctx context.Context, projectIDs []string, end time.Time, out map[string]gapCounts) error {
+	n := len(gapCounts{}.blocks)
+	query, args, err := chq.NewQuery().
+		Select("project_id").
+		// A half hour's block, by its start: block k holds the starts in
+		// [end-(k+1)*24h, end-k*24h).
+		SelectExpr("toInt64(intDiv(? - toUnixTimestamp(bucket) - 1, ?)) AS block", end.Unix(), int64(blockLen/time.Second)).
+		Select("uniqMerge(uniq_state) AS visitors", "min(bucket) AS first").
+		From(rollup30m.Table).
+		Where(totals(blockStart(end, n), end, chq.In("project_id", projectIDs))...).
+		GroupBy("project_id", "block").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return fmt.Errorf("build the 24-hour blocks query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("read 24-hour blocks: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			projectID string
+			block     int64
+			visitors  uint64
+			first     time.Time
+		)
+		if err := rows.Scan(&projectID, &block, &visitors, &first); err != nil {
+			return fmt.Errorf("scan a 24-hour block: %w", err)
+		}
+		c := out[projectID]
+		// Block 30 only dates the first events.
+		if block >= 0 && block < int64(n) {
+			c.blocks[block] = int64(visitors)
+		}
+		if c.first.IsZero() || first.Before(c.first) {
+			c.first = first
+		}
+		out[projectID] = c
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read 24-hour blocks: %w", err)
+	}
+	return nil
+}
+
+// busiestDay returns the most visitors the project had in any 24 hours that end on
+// a half hour in (from, to], each counted once in them.
+func (r reader) busiestDay(ctx context.Context, projectID string, from, to time.Time) (int64, error) {
+	halfHours := chq.NewQuery().
+		Select("toUnixTimestamp(bucket) AS start", "uniqMergeState(uniq_state) AS half_hour").
+		From(rollup30m.Table).
+		Where(totals(from.Add(halfHour-blockLen), to, chq.Eq("project_id", projectID))...).
+		GroupBy("start")
+	step, day := int64(halfHour/time.Second), int64(blockLen/time.Second)
+	query, args, err := chq.NewQuery().
+		With("half_hours", halfHours).
+		// The days a half hour is in end from 30 minutes to 24 hours after it starts.
+		SelectExpr("arrayJoin(range(start + ?, start + ? + 1, ?)) AS day_end", step, day, step).
+		Select("uniqMerge(half_hour) AS visitors").
+		From("half_hours").
+		GroupBy("day_end").
+		HavingExpr("day_end > ? AND day_end <= ?", from.Unix(), to.Unix()).
+		OrderBy("visitors DESC").
+		Limit(1).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return 0, fmt.Errorf("build the busiest day query: %w", err)
+	}
+	var dayEnd, visitors uint64
+	if _, err := r.top(ctx, query, args, &dayEnd, &visitors); err != nil {
+		return 0, fmt.Errorf("read a project's busiest day: %w", err)
+	}
+	return int64(visitors), nil
+}
+
+// spanVisitors returns the project's visitors over span, each counted once, and
+// the average of the visitors in each whole 24 hours of it, from its start.
+// Someone who comes back on another day counts in both, as in the usual day.
+func (r reader) spanVisitors(ctx context.Context, projectID string, span coreannotations.Span) (visitors int64, daily float64, err error) {
+	days := chq.NewQuery().
+		SelectExpr("intDiv(toUnixTimestamp(bucket) - ?, ?) AS day", span.Start.Unix(), int64(blockLen/time.Second)).
+		Select("uniqMergeState(uniq_state) AS visitors").
+		From(rollup30m.Table).
+		Where(totals(span.Start, span.End, chq.Eq("project_id", projectID))...).
+		GroupBy("day")
+	whole := int64(span.End.Sub(span.Start) / blockLen)
+	query, args, err := chq.NewQuery().
+		With("days", days).
+		Select("uniqMerge(visitors)").
+		SelectExpr("sumIf(finalizeAggregation(visitors), day < ?)", whole).
+		From("days").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return 0, 0, fmt.Errorf("build the span's visitors query: %w", err)
+	}
+	var once, byDay uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&once, &byDay); err != nil {
+		return 0, 0, fmt.Errorf("read a span's visitors: %w", err)
+	}
+	return int64(once), float64(byDay) / float64(whole), nil
+}

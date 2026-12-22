@@ -56,6 +56,16 @@ message ClickProperties {
   string text = 4;
   int32 x = 5;
   int32 y = 6;
+  // Where the clicked link goes, when the click was on a link or inside one:
+  // the origin and path of a web address, or only the scheme of any other link.
+  // "redacted" stands for the number, address or invite code in a phone, text,
+  // email, WhatsApp or Telegram link, as in "tel:redacted",
+  // "https://wa.me/redacted", "https://t.me/redacted" and
+  // "https://api.whatsapp.com/send?phone=redacted", the one query kept. A link
+  // that only shares the page has no "redacted", as in "mailto:". Unset for a
+  // click on anything else, for a link to a script or to a place on the same
+  // page, and inside an element marked data-pug-no-capture or contenteditable.
+  string href = 7;
 }
 
 // Multiple rapid clicks on the same target, typically detected by

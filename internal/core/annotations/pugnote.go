@@ -46,9 +46,9 @@ type PugNoteWrite struct {
 	// EndedAfter makes a note of the key that ended at or after it this
 	// episode's, to extend rather than write again.
 	EndedAfter time.Time
-	// Live is the note LivePugNote or LivePugNotes gave the caller for the
-	// key by EndedAfter, or nil when it gave none. The write applies only
-	// while that is still the key's live note, at the version read.
+	// Live is the note LivePugNote, LivePugNotes or LivePugNotesByKey gave the
+	// caller for the key by EndedAfter, or nil when it gave none. The write
+	// applies only while that is still the key's live note, at the version read.
 	Live *PugNote
 	// Span is the whole note's, so it must cover Live's: Text and Details
 	// replace the note's and describe all of it.
@@ -100,6 +100,31 @@ func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin,
 			return nil, err
 		}
 		notes[r.ProjectID] = n
+	}
+	return notes, nil
+}
+
+// LivePugNotesByKey returns LivePugNote's note for every key of origin that has
+// one, for each of projectIDs, by project id and then by key, in one read.
+func (s *Service) LivePugNotesByKey(ctx context.Context, origin annotationsv1.Origin, projectIDs []string, endedAfter time.Time) (map[string]map[string]*PugNote, error) {
+	rows, err := s.read.ListLivePugAnnotationsByKey(ctx, dbread.ListLivePugAnnotationsByKeyParams{
+		ProjectIds: projectIDs,
+		Origin:     origin.String(),
+		EndedAfter: postgres.NewTimestamptz(endedAfter),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list live %s annotations by key: %w", origin, err)
+	}
+	notes := make(map[string]map[string]*PugNote)
+	for _, r := range rows {
+		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.Details, r.Version)
+		if err != nil {
+			return nil, err
+		}
+		if notes[r.ProjectID] == nil {
+			notes[r.ProjectID] = make(map[string]*PugNote)
+		}
+		notes[r.ProjectID][r.GroupKey] = n
 	}
 	return notes, nil
 }

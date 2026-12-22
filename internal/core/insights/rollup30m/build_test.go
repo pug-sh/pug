@@ -530,6 +530,45 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
 }
 
+// A pass that reads the rollup tells a rebuild by the finished view's id, which
+// no two builds share.
+func TestIntegration_RebuildChangesTheBuildID(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	buildID := func() string {
+		t.Helper()
+		var id string
+		if err := db.QueryRowContext(ctx, rollup30m.BuildIDQuery).Scan(&id); err != nil {
+			t.Fatalf("read the build's id: %v", err)
+		}
+		return id
+	}
+
+	before := buildID()
+	if before == "" {
+		t.Fatal("the build of migration 019 has no id")
+	}
+	insert(ctx, t, ch.Conn, "proj_build_id", "u1", at(t, "2026-12-01T08:10:00Z"), nil)
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Truncate: true,
+		Wait: func(context.Context, time.Time) error {
+			if id := buildID(); id != "" {
+				t.Errorf("a running build has the id %q, want none", id)
+			}
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if after := buildID(); after == "" || after == before {
+		t.Errorf("the build's id went from %q to %q, want another", before, after)
+	}
+}
+
 // A build rests on how ClickHouse runs an insert: it stamps insert_time and picks
 // the views the insert writes to in the same moment, when the insert starts or,
 // for an async insert, when ClickHouse flushes its buffer. So an insert begun
