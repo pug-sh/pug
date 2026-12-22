@@ -7,18 +7,23 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // runs is a source that counts the projects it was handed and returns err.
@@ -186,15 +191,15 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
 			var projects []Project
-			for _, zone := range []string{"UTC", "UTC", "Asia/Kolkata"} {
+			// Two are left in a note's own zone, so that a source that went on would log an error for each.
+			for _, zone := range []string{"UTC", "UTC", "UTC", "Asia/Kolkata"} {
 				p := f.launchProject(t, zone)
 				f.insert(t, tagged(landings(p, "surge", c.visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
 				f.insert(t, pageViews(p, "surge", 15, at(14, 10, 0), 5*time.Hour, "/https://example.com/")...)
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 			}
-			slices.Reverse(projects[:2])
-			svc := f.service(Config{Milestones: true, PageLaunches: true})
-			run := svc.sources[slices.IndexFunc(svc.sources, func(src source) bool { return src.name == c.source })].run
+			slices.Reverse(projects[:3])
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
 			if c.grown {
 				if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
 					t.Fatal(err)
@@ -206,10 +211,7 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 			if c.until == "" {
 				cancel()
 			}
-			var logs bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}), msg: c.until, do: cancel}))
-			t.Cleanup(func() { slog.SetDefault(prev) })
+			logs := logsUntil(t, c.until, cancel)
 			got, err := run(ctx, projects, at(14, 20, 5))
 			if !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the deadline's", err)
@@ -222,6 +224,138 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 			}
 			if c.want != (Result{}) && !strings.Contains(logs.String(), `msg="pug note" project_id=`+projects[0].ID) {
 				t.Errorf("the note isn't of %s, the first project handed over:\n%s", projects[0].ID, logs.String())
+			}
+		})
+	}
+}
+
+// sourceNamed returns what runs svc's source of that name.
+func sourceNamed(svc *Service, name string) func(context.Context, []Project, time.Time) (Result, error) {
+	return svc.sources[slices.IndexFunc(svc.sources, func(src source) bool { return src.name == name })].run
+}
+
+// logsUntil collects what the test logs from here on, and calls do once a line has the message msg.
+func logsUntil(t *testing.T, msg string, do func()) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}), msg: msg, do: do}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+// growingAndNew seeds two projects whose new page an AI assistant sends visitors to on March 14, and returns them. The
+// first got its notes from a pass at 16:00, which grow by 20:05, and the second has none yet.
+func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Project {
+	t.Helper()
+	projects := []Project{{ID: f.launchProject(t, ""), Loc: time.UTC}, {ID: f.launchProject(t, ""), Loc: time.UTC}}
+	run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), source)
+	for i, p := range projects {
+		f.insert(t, tagged(landings(p.ID, "surge", visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+		if i == 0 {
+			if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return projects
+}
+
+// A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
+// never get to a new note that waited for them all.
+func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"best days", "milestone", 40},
+		{"first AI visits", "milestone", 15},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			logs := logsUntil(t, "pug note", cancel)
+			got, err := run(ctx, projects, at(14, 20, 5))
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if got.Written != 1 || got.Extended != 0 {
+				t.Errorf("result = %+v, want the new note alone:\n%s", got, logs)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs)
+			}
+		})
+	}
+}
+
+// cutConn calls cut as its read numbered at, from 0, begins, so that the read fails as one does that the deadline cuts
+// off.
+type cutConn struct {
+	chdriver.Conn
+	at, reads int
+	cut       func()
+}
+
+func (c *cutConn) begin() {
+	if c.reads == c.at {
+		c.cut()
+	}
+	c.reads++
+}
+
+func (c *cutConn) Query(ctx context.Context, query string, args ...any) (chdriver.Rows, error) {
+	c.begin()
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c *cutConn) QueryRow(ctx context.Context, query string, args ...any) chdriver.Row {
+	c.begin()
+	return c.Conn.QueryRow(ctx, query, args...)
+}
+
+// Whichever read the deadline cuts off, the source logs one error for both. The switches are off, so that every run finds
+// the same notes stored.
+func TestAReadCutOffIsLoggedOnce(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"milestones", "milestone", 40},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			conn := &cutConn{Conn: f.ch.Conn}
+			svc := f.service(Config{})
+			svc.ch = &chdb.Conn{Conn: conn}
+			run := sourceNamed(svc, c.source)
+
+			for {
+				ctx, cancel := context.WithCancel(t.Context())
+				conn.reads, conn.cut = 0, cancel
+				logs := logsUntil(t, "", nil)
+				_, err := run(ctx, projects, at(14, 20, 5))
+				cancel()
+				if conn.reads <= conn.at {
+					break // the source has no more reads
+				}
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("read %d: error = %v, want the deadline's", conn.at, err)
+				}
+				if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+					t.Errorf("read %d: %d error lines, want 1:\n%s", conn.at, n, logs)
+				}
+				conn.at++
+			}
+			if conn.at < 8 {
+				t.Errorf("the source made %d reads, want 8 at least, for a new note and one that grows", conn.at)
 			}
 		})
 	}
@@ -241,8 +375,8 @@ func TestSourcesReadAFullGroup(t *testing.T) {
 	}
 }
 
-// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so they aren't left out
-// again.
+// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so it isn't always the
+// same ones.
 func TestEachPassStartsAtAnotherProject(t *testing.T) {
 	f := newFixture(t)
 	want := []string{f.project(t, ""), f.project(t, ""), f.project(t, "")}
@@ -285,6 +419,26 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 	}
 	if len(seen) != len(projects) || seen["utc0"] != "UTC" || seen["utc5000"] != "UTC" || seen["kolkata"] != "Asia/Kolkata" {
 		t.Errorf("%d projects in groups, want all %d, each in its zone", len(seen), len(projects))
+	}
+}
+
+func TestEachSwitchReadsItsVariable(t *testing.T) {
+	for on, want := range map[string]Config{
+		"":                                 {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+		"PUG_MILESTONE_NOTES_ENABLED":      {Milestones: true},
+		"PUG_PAGE_LAUNCH_NOTES_ENABLED":    {PageLaunches: true},
+	} {
+		var got Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &got, Lookuper: envconfig.MapLookuper(map[string]string{on: "true"}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("with %q on, Config = %+v, want %+v", on, got, want)
+		}
 	}
 }
 
@@ -370,6 +524,24 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 }
 
+// A rebuild that began since the pass read the rollup skips the note, whichever
+// source it is.
+func TestNoteSkipsAnotherBuildsCounts(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	f.svc.build = "an earlier build"
+	var res Result
+	if err := f.svc.note(t.Context(), true, sourceWrite(project), &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored, want none", n)
+	}
+}
+
 // A project deleted since the pass read it is skipped, not a failure.
 func TestNoteSkipsAProjectGone(t *testing.T) {
 	f := newFixture(t)
@@ -403,5 +575,29 @@ func TestNoteLogsTheKeysDigest(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "news.example.com") {
 		t.Errorf("the key is in the log:\n%s", logs.String())
+	}
+}
+
+// A step that the deadline stops has said so. A ClickHouse read says it by the timeout of its connection, which has the
+// pass's deadline too, or by the context's error, whichever comes first.
+func TestCutShortIsSaidOnce(t *testing.T) {
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		errs []error
+		want int
+	}{
+		{"in time, with a failure", t.Context(), []error{refused}, 1},
+		{"between steps", over, nil, 1},
+		{"between steps, after a failure", over, []error{refused}, 2},
+		{"during a step", over, []error{refused, fmt.Errorf("write note: %w", context.DeadlineExceeded)}, 2},
+		{"during a read, by its connection", over, []error{errors.Join(refused, &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded})}, 1},
+	} {
+		if got := cutShort(c.ctx, "the test", c.errs); len(got) != c.want {
+			t.Errorf("%s: %d errors, want %d: %v", c.name, len(got), c.want, got)
+		}
 	}
 }

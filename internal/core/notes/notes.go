@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"time"
 
@@ -96,7 +97,7 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 		return nil, failed(ctx, "look up the 30-minute rollup", err)
 	}
 	if build == "" {
-		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it")
+		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it, or pug clickhouse rebuild-rollup --truncate after a rebuild that was cut short")
 		return map[string]Result{}, nil
 	}
 	s.build = build
@@ -159,7 +160,7 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 const minSpan = time.Minute
 
 // note writes w when on, and logs it either way by project, origin, span and
-// the digest of its group key, never the key: a key holds what a client sent,
+// the digest of its group key, never the key: a key can hold what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res: when on, as the writer answers, and off, as extended
 // when the caller found a live note of w's key, w.Live. A project deleted since
@@ -189,7 +190,7 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 	}
 	if build != s.build {
 		res.Skipped++
-		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it writes the note", attrs...)
+		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it judges this again", attrs...)
 		return nil
 	}
 	if on {
@@ -231,4 +232,22 @@ func failed(ctx context.Context, op string, err error, attrs ...any) error {
 	slog.ErrorContext(ctx, "notes pass step failed", append(attrs, slogx.Error(err))...)
 	telemetry.RecordError(ctx, err)
 	return err
+}
+
+// cutShort returns errs, a source's failures, with one more when the pass's time
+// ran out before the source was done. When it ran out during a step, that step's
+// failure says so already, and nothing is added.
+func cutShort(ctx context.Context, source string, errs []error) []error {
+	err := ctx.Err()
+	if err == nil || slices.ContainsFunc(errs, timedOut) {
+		return errs
+	}
+	return append(errs, failed(ctx, "cut "+source+" short", err))
+}
+
+// timedOut reports whether err comes of the pass's time running out. The
+// ClickHouse driver gives its connection the pass's deadline too, and a read can
+// fail of that first, which isn't the context's error.
+func timedOut(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded)
 }

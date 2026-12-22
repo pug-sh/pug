@@ -2019,9 +2019,10 @@ type TrafficGapDetails_builder struct {
 
 	// The usual day's distinct visitors that the fall was judged against.
 	UsualDailyVisitorCount *int64
-	// Distinct visitors in the earlier of the two quiet 24 hours.
+	// Distinct visitors in the note's first 24 hours, as counted when pug first
+	// wrote it. Extending the note doesn't change it.
 	FirstWindowVisitorCount *int64
-	// Distinct visitors in the later of them.
+	// The same for the 24 hours after those.
 	SecondWindowVisitorCount *int64
 	// Distinct visitors over the note's span.
 	VisitorCount *int64
