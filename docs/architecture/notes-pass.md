@@ -219,8 +219,8 @@ Each source has its own switch, off by default:
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
-notes can be checked against the logs before it goes on. Nothing is stored, so each pass that judges
-the day logs its note again, on the next day too.
+notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
+write a note logs it again, a traffic source's on the next day too.
 
 ## Cost
 
