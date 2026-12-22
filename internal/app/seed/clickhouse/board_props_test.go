@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,6 +51,39 @@ func TestWebEventsCarryPageType(t *testing.T) {
 		if landings[pt]*100 < webSessions*3 {
 			t.Errorf("%d of %d web sessions land on %s, want at least 3%%: %v", landings[pt], webSessions, pt, landings)
 		}
+	}
+}
+
+// The web SDK sends where a clicked link goes, and nothing for any other click.
+func TestClickedLinksCarryHref(t *testing.T) {
+	pages := map[string]bool{"/checkout": true}
+	for _, p := range webPages {
+		pages[p[0]] = true
+	}
+	for _, c := range categories {
+		pages["/collections/"+c] = true
+	}
+	for _, a := range helpArticles {
+		pages["/help/"+a.id] = true
+	}
+
+	links := 0
+	for range 1000 {
+		props := (&sessionState{}).apply(step{kind: "click"})
+		href, ok := props["href"].(string)
+		if ok != (props["tag"] == "A") {
+			t.Fatalf("click on %v has href %q", props["tag"], href)
+		}
+		if !ok {
+			continue
+		}
+		links++
+		if path, found := strings.CutPrefix(href, storeURL); !found || !pages[path] {
+			t.Fatalf("clicked link goes to %q, no page of the store", href)
+		}
+	}
+	if links == 0 {
+		t.Error("no click landed on a link")
 	}
 }
 
