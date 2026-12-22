@@ -36,6 +36,17 @@ func sourceWrite(project string, span Span, text string, visitors int64) PugNote
 	}
 }
 
+// read gives w the key's live note, as a pass reads it before it writes.
+func (f *fixture) read(t *testing.T, w PugNoteWrite) PugNoteWrite {
+	t.Helper()
+	n, err := f.svc.LivePugNote(t.Context(), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+	if err != nil {
+		t.Fatalf("LivePugNote: %v", err)
+	}
+	w.Live = n
+	return w
+}
+
 // stored is a pug note's row as a test reads it.
 type stored struct {
 	span     Span
@@ -75,7 +86,7 @@ func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	if err != nil || id == "" || extended {
 		t.Fatalf("first WritePugNote = %q, %v, %v; want a new note", id, extended, err)
 	}
-	id2, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0.Add(30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64))
+	id2, extended, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64)))
 	if err != nil || id2 != id || !extended {
 		t.Fatalf("second WritePugNote = %q, %v, %v; want %s extended", id2, extended, err, id)
 	}
@@ -96,7 +107,7 @@ func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
-	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}, "narrow", 20)); err != nil {
+	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}, "narrow", 20))); err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
 	if got := f.stored(t, id).span; !sameSpan(got, Span{Start: t0, End: t0.Add(5 * time.Hour)}) {
@@ -104,25 +115,85 @@ func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
 	}
 }
 
-// A write that ends before the note does was computed before the write that set
-// the note's end, as when a pass overruns into the next: its text and details
+// A write applies only to the note as its pass read it. Here another write moved
+// the note between this pass's read and its write, as when a pass that lost its
+// lock's connection runs on beside the next one: the stale write's numbers
 // would describe only part of the note's span.
-func TestWritePugNoteEarlierEndLeavesNote(t *testing.T) {
+func TestWritePugNoteChangedSinceReadIsRefused(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(3 * time.Hour)}, "later", 64))
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20)); err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	stale := f.read(t, sourceWrite(f.project, Span{Start: t0.Add(-time.Hour), End: t0.Add(2 * time.Hour)}, "stale", 30))
+	id, _, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(3 * time.Hour)}, "later", 64)))
 	if err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
 	before := f.stored(t, id)
-	id2, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "earlier", 20))
-	if err != nil || id2 != id || !extended {
-		t.Fatalf("the earlier write = %q, %v, %v; want %s extended", id2, extended, err, id)
+	if id, extended, err := f.svc.WritePugNote(ctx, stale); !errors.Is(err, ErrChanged) {
+		t.Fatalf("the write from a read before the later write = %q, %v, %v; want ErrChanged", id, extended, err)
 	}
 	if after := f.stored(t, id); after.text != "later" || after.visitors != 64 || !sameSpan(after.span, before.span) ||
 		after.version != before.version {
-		t.Errorf("the note after the earlier write = %+v; want it left as %+v", after, before)
+		t.Errorf("the note after the stale write = %+v; want it left as %+v", after, before)
+	}
+}
+
+// A pass that read one episode's note doesn't write into the episode after it,
+// which a later pass started with a cutoff that left the first note out, and
+// which the first pass's earlier cutoff still takes for live.
+func TestWritePugNoteOtherEpisodeIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	first, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first episode", 20))
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	stale := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "stale", 30))
+	next := f.read(t, sourceWrite(f.project, Span{Start: t0.Add(48 * time.Hour), End: t0.Add(49 * time.Hour)}, "second episode", 40))
+	if next.Live != nil {
+		t.Fatalf("the second episode's read = %+v; want no live note", next.Live)
+	}
+	second, extended, err := f.svc.WritePugNote(ctx, next)
+	if err != nil || extended || second == first {
+		t.Fatalf("the second episode's write = %q, %v, %v; want a new note", second, extended, err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, stale); !errors.Is(err, ErrChanged) {
+		t.Fatalf("the first episode's late write = %q, %v, %v; want ErrChanged", id, extended, err)
+	}
+	if got := f.stored(t, second); got.text != "second episode" || got.visitors != 40 {
+		t.Errorf("the second episode's note = %+v; want it as written", got)
+	}
+	if got := f.stored(t, first); got.text != "first episode" || got.visitors != 20 {
+		t.Errorf("the first episode's note = %+v; want it as written", got)
+	}
+}
+
+// A pass that read no note writes a new one only while there still is none, so a
+// note another write made since stays the key's one note, dismissed or not.
+func TestWritePugNoteAfterReadingNoneIsRefusedOnceOneIsThere(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
+	id, _, err := f.svc.WritePugNote(ctx, w)
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, w); !errors.Is(err, ErrChanged) {
+		t.Errorf("a write that read none, with a note there = %q, %v, %v; want ErrChanged", id, extended, err)
+	}
+	if err := f.svc.Delete(ctx, f.project, id, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, w); !errors.Is(err, ErrChanged) {
+		t.Errorf("a write that read none, with a dismissed note there = %q, %v, %v; want ErrChanged", id, extended, err)
+	}
+	if n := f.countPugNotes(t, f.project); n != 1 {
+		t.Errorf("the project has %d pug notes, want 1", n)
 	}
 }
 
@@ -137,7 +208,7 @@ func TestWritePugNoteKeepsDismissal(t *testing.T) {
 	if err := f.svc.Delete(ctx, f.project, id, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(4 * time.Hour)}, "later", 40)); err != nil {
+	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(4 * time.Hour)}, "later", 40))); err != nil {
 		t.Fatalf("WritePugNote after Delete: %v", err)
 	}
 	got := f.stored(t, id)
@@ -153,8 +224,9 @@ func TestWritePugNoteKeepsDismissal(t *testing.T) {
 	}
 }
 
-// A pass that waits for another's lock finds the note the other wrote, and extends it.
-func TestWritePugNoteWaitsForTheLockAndExtends(t *testing.T) {
+// A pass that waits for another's lock sees the note the other wrote in it, so
+// the two never write two notes: this one, which read none, changes nothing.
+func TestWritePugNoteWaitsForTheLock(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
@@ -215,11 +287,14 @@ func TestWritePugNoteWaitsForTheLockAndExtends(t *testing.T) {
 	}
 	r := <-done
 	waited = true
-	if r.err != nil || r.id != first || !r.extended {
-		t.Errorf("the waiting WritePugNote = %q, %v, %v; want %s extended", r.id, r.extended, r.err, first)
+	if !errors.Is(r.err, ErrChanged) {
+		t.Errorf("the waiting WritePugNote = %q, %v, %v; want ErrChanged", r.id, r.extended, r.err)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)
+	}
+	if got := f.stored(t, first); got.text != "first" {
+		t.Errorf("the other pass's note = %+v; want it as written", got)
 	}
 }
 
@@ -233,7 +308,7 @@ func TestWritePugNoteUnchangedKeepsEtag(t *testing.T) {
 		t.Fatalf("WritePugNote: %v", err)
 	}
 	before := f.stored(t, id)
-	if _, _, err := f.svc.WritePugNote(ctx, w); err != nil {
+	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, w)); err != nil {
 		t.Fatalf("WritePugNote again: %v", err)
 	}
 	if after := f.stored(t, id); after.version != before.version || !after.updated.Equal(before.updated) {
@@ -284,6 +359,7 @@ func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("write the first note: %v", err)
 	}
+	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
 
 	tx, err := f.pg.Begin(ctx)
 	if err != nil {
@@ -302,7 +378,7 @@ func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		id, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+		id, extended, err := f.svc.WritePugNote(ctx, second)
 		done <- result{id, extended, err}
 	}()
 	// Releases the row if the test stops early, so the write ends before the test does.
@@ -367,15 +443,19 @@ func TestLivePugNote(t *testing.T) {
 		}
 	}
 	n, err := f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
-	if err != nil || n == nil || n.ID != later {
-		t.Fatalf("LivePugNote = %+v, %v; want the later note %s, not %s", n, err, later, earlier)
+	if err != nil || n == nil || n.ID != later || n.Version != f.stored(t, later).version {
+		t.Fatalf("LivePugNote = %+v, %v; want the later note %s at its version, not %s", n, err, later, earlier)
 	}
+	readVersion := n.Version
 	if err := f.svc.Delete(ctx, f.project, later, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	n, err = f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
 	if err != nil || n == nil || n.ID != later || !n.Deleted || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
 		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, dismissed", n, err)
+	}
+	if n.Version == readVersion || n.Version != f.stored(t, later).version {
+		t.Errorf("the dismissed note's version = %d; want the one the dismissal moved it to from %d", n.Version, readVersion)
 	}
 	if d, ok := n.Details.(*annotationsv1.TrafficSourceDetails); !ok || d.GetVisitorCount() != 64 || d.GetReferrerDomain() != "news.example.com" {
 		t.Errorf("the dismissed note's details = %v; want 64 visitors from news.example.com", n.Details)
@@ -412,6 +492,13 @@ func TestLivePugNotesByProject(t *testing.T) {
 	}
 	if d, ok := notes[f.project].Details.(*annotationsv1.TrafficGapDetails); !ok || d.GetUsualDailyVisitorCount() != 170 {
 		t.Errorf("the project's live gap note's details = %v; want a usual day of 170", notes[f.project].Details)
+	}
+	var moved int64
+	if err := f.pg.QueryRow(ctx, "update annotations set text = 'moved' where id = $1 returning version", latest).Scan(&moved); err != nil {
+		t.Fatalf("move the note: %v", err)
+	}
+	if notes, err = f.svc.LivePugNotes(ctx, gap, "project", t0); err != nil || notes[f.project].Version != moved {
+		t.Errorf("LivePugNotes after a change = %v, %v; want the note at version %d", notes[f.project], err, moved)
 	}
 }
 

@@ -125,12 +125,41 @@ func TestNoteWritesThenExtends(t *testing.T) {
 	f := newFixture(t)
 	project := f.project(t, "")
 	var res Result
-	for range 2 {
-		if err := f.svc.note(t.Context(), true, false, sourceWrite(project), &res); err != nil {
-			t.Fatal(err)
-		}
+	w := sourceWrite(project)
+	if err := f.svc.note(t.Context(), true, false, w, &res); err != nil {
+		t.Fatal(err)
+	}
+	live, err := f.notes.LivePugNote(t.Context(), project, w.Origin, w.GroupKey, w.EndedAfter)
+	if err != nil || live == nil {
+		t.Fatalf("LivePugNote = %+v, %v; want the note just written", live, err)
+	}
+	w.Live = live
+	if err := f.svc.note(t.Context(), true, true, w, &res); err != nil {
+		t.Fatal(err)
 	}
 	if want := (Result{Written: 1, Extended: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 1 {
+		t.Errorf("%d notes stored, want one", n)
+	}
+}
+
+// A note another write made or changed since the pass read the key is skipped,
+// not a failure: the next pass reads it again.
+func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	w := sourceWrite(project)
+	if _, _, err := f.notes.WritePugNote(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	// w read no note: the pass read the key before the write above.
+	var res Result
+	if err := f.svc.note(t.Context(), true, false, w, &res); err != nil {
+		t.Fatalf("note: %v", err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
 		t.Errorf("note counted %+v, want %+v", res, want)
 	}
 	if n := f.countNotes(t, project); n != 1 {

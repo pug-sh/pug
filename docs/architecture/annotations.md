@@ -154,8 +154,19 @@ one's notes out of `List`, with a warning, and finds none of them by id, so the 
 project's notes still show. A server from before 041 leaves nothing out: its `List` fails on a
 page that holds a note of an origin it doesn't know, and so does `Explain` when its window holds
 one. So a pass that writes the new origins is switched on only once no server will be rolled back
-past 041's release; rolling one back past it takes 041's down first, which deletes the new
-origins' notes.
+past 041's release. Rolling back past it goes in this order:
+
+1. Switch off the passes that write the new origins and wait for a running one to end, then take
+   every server and job running 041's code, or a later one, out of service. 041's down drops
+   `details` and `group_key`, which their annotation queries read, so their `List` and `Explain`
+   would fail for every project, whatever origins its notes have. An older server can serve
+   meanwhile only while no note of the new origins is left, since its `List` fails on a page
+   that holds one.
+2. Run 041's down, which deletes the new origins' notes:
+   `pug postgres migrate --direction down --num N`, with N counting 041 and every migration after
+   it. Without `--num` it rolls back every migration.
+3. Check that `annotations` has no `details` or `group_key` column before sending traffic to the
+   older servers.
 
 Check constraints:
 - `origin` is one of the four names.
@@ -337,13 +348,17 @@ The other notes pug writes, of `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`,
 `WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
 and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
 burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
-`EndedAfter`, dismissed or not. When one is there it extends it: the span grows to cover the new
-one too and never shrinks, the text and details are replaced, and `delete_time` stays, so a
-dismissed note stays dismissed. A write that would change nothing writes no row, so the note's
-etag holds. Nor does a write that ends before the note does: it was computed before the write
-that set the note's end, as when a pass overran into the next, so its text and details would
-describe only part of the note's span. Otherwise it writes a new note. `LivePugNote` and
-`LivePugNotes` read the same note without the lock, for one project or every project at once.
+`EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
+write out (`PugNoteWrite.Live`, from `LivePugNote` or `LivePugNotes`), at the `version` read, or
+none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+as a pass that lost its job lock's connection can beside the next pass, and the write changes
+nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
+now, or another episode. The pass skips it, and its next pass reads the note again. When the note
+is the one read, the writer extends it: the span grows to cover the new one too and never shrinks,
+the text and details are replaced, and `delete_time` stays, so a dismissed note stays dismissed. A
+write that would change nothing writes no row, so the note's etag holds. When the pass read none
+and none is there, it writes a new note. `LivePugNote` and `LivePugNotes` read the same note
+without the lock, for one project or every project at once.
 
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
