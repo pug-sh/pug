@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -25,6 +26,7 @@ type fixture struct {
 	notes *coreannotations.Service
 	svc   *Service
 	org   string
+	build string // the rollup's, by its id
 }
 
 // newFixture seeds an org with no project, and a Service with every switch
@@ -40,8 +42,20 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := pg.Exec(t.Context(), "insert into orgs (id, display_name) values ($1, 'org')", org); err != nil {
 		t.Fatal(err)
 	}
-	notes := coreannotations.NewService(pg)
-	return &fixture{pg: pg, ch: ch, notes: notes, svc: NewService(ch.Conn, pg, notes, Config{}), org: org}
+	f := &fixture{pg: pg, ch: ch, notes: coreannotations.NewService(pg), org: org}
+	if err := ch.Conn.QueryRow(t.Context(), rollup30m.BuildIDQuery).Scan(&f.build); err != nil {
+		t.Fatal(err)
+	}
+	f.svc = f.service(Config{})
+	return f
+}
+
+// service is a Service with cfg. It has the rollup's build, which Pass sets, for
+// the tests that judge or write a note without a pass.
+func (f *fixture) service(cfg Config) *Service {
+	s := NewService(f.ch.Conn, f.pg, f.notes, cfg)
+	s.build = f.build
+	return s
 }
 
 // project seeds a live project that reports in zone, and returns its id.

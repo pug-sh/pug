@@ -41,8 +41,6 @@ const (
 	// halfHoursPerDay is how many half hours a usual day has, to make a usual
 	// half hour of a usual day.
 	halfHoursPerDay = 48
-	// sourceMaxSpan is the longest a traffic source note grows.
-	sourceMaxSpan = 90 * 24 * time.Hour
 	// minSpan is the shortest span annotations_span_length lets a note other
 	// than a burst note have.
 	minSpan = time.Minute
@@ -237,24 +235,30 @@ func surging(visitors int64, usual float64) bool {
 // passes the rule. A live note is judged against the usual day stored when it
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
-// grows to sourceMaxSpan at most, and is written again only when its end moves
-// or it has more visitors.
+// holds maxNoteDays at most, and is written again only when its end moves, it has
+// more visitors, or a landing page or campaign with more.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
 	key := sourceKey(c.domain)
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
 	day := starts[historyDays]
-	// A note with a visitor on the day before ends at least a half hour into it.
-	// One that ends as that day starts had its last visitor earlier, and a quiet
-	// day since.
-	endedAfter := starts[historyDays-1].Add(halfHour)
+	// A note with a visitor on the day before ends after that day starts, by
+	// minutes when no later pass moved its end. One that ends as the day starts had
+	// its last visitor earlier, and a quiet day since. The bound is inclusive, and
+	// a note's times are in microseconds.
+	endedAfter := starts[historyDays-1].Add(time.Microsecond)
 	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, endedAfter)
 	if err != nil {
 		return failed(ctx, "look up a live traffic source note", err, attrs...)
 	}
 	var stored *annotationsv1.TrafficSourceDetails
 	if live != nil {
+		if !holdsDay(loc, live.Span.Start, day) {
+			// The note started after the day, as when an earlier pass failed on it,
+			// or has all its days.
+			return nil
+		}
 		stored, _ = live.Details.(*annotationsv1.TrafficSourceDetails)
 		usual = stored.GetUsualDailyVisitors()
 	}
@@ -281,39 +285,21 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		if live.Span.End.After(span.End) {
 			span.End = live.Span.End
 		}
-		if limit := span.Start.Add(sourceMaxSpan); limit.Before(span.End) {
-			span.End = limit
-		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
 	} else if span.End.Sub(span.Start) < minSpan {
 		// The surge starts in the half hour this pass runs early in: the next
 		// pass writes the note, as a span this short can't be stored.
 		return nil
 	}
-	firstDay, lastDay := spanDays(span, loc)
-	if judged := localDate(loc, day); judged.Before(firstDay) || judged.After(lastDay) {
-		// The day isn't one of the live note's: the note started after it, as
-		// when an earlier pass failed on that day, or was at its longest before.
-		return nil
-	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
 	}
+	firstDay, lastDay := spanDays(span, loc)
 	if firstDay.Equal(lastDay) {
 		// The span lies within the day, and some of its visitors may have come
 		// since the day's were read.
 		peak = max(peak, visitors)
-	}
-	if live != nil && !span.End.After(live.Span.End) &&
-		visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() {
-		// Nothing to add. A count that fell, as after an erasure, doesn't change
-		// the note either.
-		return nil
-	}
-	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
-	if err != nil {
-		return failed(ctx, "read a traffic source's next steps", err, attrs...)
 	}
 	page, campaign, err := r.domainTops(ctx, c.projectID, c.domain, day, until)
 	if err != nil {
@@ -321,6 +307,17 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	}
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
+		if !span.End.After(live.Span.End) &&
+			visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() &&
+			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) {
+			// Nothing to add. A count that fell, as after an erasure, doesn't change
+			// the note either.
+			return nil
+		}
+	}
+	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
+	if err != nil {
+		return failed(ctx, "read a traffic source's next steps", err, attrs...)
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),

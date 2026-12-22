@@ -88,13 +88,14 @@ func (c gapCounts) quiet(usual int64) bool {
 // isGap applies the rule: usual is at least 20, and blocks 0 and 1 are quiet and
 // hold at most a fifth of block 7 and block 8 respectively when that block
 // counts. The week before keeps a project with quiet weekends from a note every
-// Monday.
+// Monday. A block with no visitors is compared as if it had one, so that a weekend
+// with none isn't a fall from one with four or fewer.
 func isGap(c gapCounts, end time.Time, usual int64) bool {
 	if usual < gapMinUsual || !c.quiet(usual) {
 		return false
 	}
 	for k := range 2 {
-		if weekBefore := k + 7; c.counted(end, weekBefore) && gapFactor*c.blocks[k] > c.blocks[weekBefore] {
+		if weekBefore := k + 7; c.counted(end, weekBefore) && gapFactor*max(c.blocks[k], 1) > c.blocks[weekBefore] {
 			return false
 		}
 	}
@@ -183,14 +184,16 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 	}.Build(), res)
 }
 
-// extendGap moves a live gap note's end to end while blocks 0 and 1 are quiet by
-// the usual day stored on it, never a new one, which the gap itself drags down.
-// Block 1 keeps a note that ended at a recovery from running on across it when
-// visitors fall again. A note grows to 90 days at most, and is written only when
-// its end moves; its usual day and both windows stay as stored.
+// extendGap moves a live gap note's end to end while the project is quiet in
+// blocks 0 and 1, and was in every 24 hours that ended after the note did. Quiet is
+// by the usual day stored on the note, never a new one, which the gap itself drags
+// down. So a note that ended at a recovery stays ended when visitors fall again,
+// whether or not a pass saw the recovery. A note grows to 90 days at most, and is
+// written only when its end moves; its usual day and both windows stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
-	if !c.quiet(stored.GetUsualDailyVisitorCount()) {
+	usual := stored.GetUsualDailyVisitorCount()
+	if !c.quiet(usual) {
 		return nil
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: end}
@@ -200,12 +203,19 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 	if !span.End.After(n.Span.End) {
 		return nil
 	}
+	busiest, err := r.busiestDay(ctx, p.ID, n.Span.End, span.End)
+	if err != nil {
+		return failed(ctx, "read the days since a traffic gap note ended", err, slog.String("project_id", p.ID))
+	}
+	if gapFactor*busiest > usual {
+		return nil
+	}
 	visitors, err := r.projectVisitors(ctx, p.ID, span.Start, span.End)
 	if err != nil {
 		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
 	}
 	return s.writeGap(ctx, p, n, span, end, annotationsv1.TrafficGapDetails_builder{
-		UsualDailyVisitorCount:   proto.Int64(stored.GetUsualDailyVisitorCount()),
+		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(stored.GetFirstWindowVisitorCount()),
 		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
 		VisitorCount:             proto.Int64(visitors),
@@ -281,6 +291,37 @@ func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time
 		return nil, fmt.Errorf("read 24-hour blocks: %w", err)
 	}
 	return out, nil
+}
+
+// busiestDay returns the most visitors the project had in any 24 hours that end on
+// a half hour in (from, to], each counted once in them.
+func (r reader) busiestDay(ctx context.Context, projectID string, from, to time.Time) (int64, error) {
+	halfHours := chq.NewQuery().
+		Select("toUnixTimestamp(bucket) AS start", "uniqMergeState(uniq_state) AS half_hour").
+		From(rollup30m.Table).
+		Where(totals(from.Add(halfHour-blockLen), to, chq.Eq("project_id", projectID))...).
+		GroupBy("start")
+	step, day := int64(halfHour/time.Second), int64(blockLen/time.Second)
+	query, args, err := chq.NewQuery().
+		With("half_hours", halfHours).
+		// The days a half hour is in end from 30 minutes to 24 hours after it starts.
+		SelectExpr("arrayJoin(range(start + ?, start + ? + 1, ?)) AS day_end", step, day, step).
+		Select("uniqMerge(half_hour) AS visitors").
+		From("half_hours").
+		GroupBy("day_end").
+		HavingExpr("day_end > ? AND day_end <= ?", from.Unix(), to.Unix()).
+		OrderBy("visitors DESC").
+		Limit(1).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return 0, fmt.Errorf("build the busiest day query: %w", err)
+	}
+	var dayEnd, visitors uint64
+	if _, err := r.top(ctx, query, args, &dayEnd, &visitors); err != nil {
+		return 0, fmt.Errorf("read a project's busiest day: %w", err)
+	}
+	return int64(visitors), nil
 }
 
 // projectVisitors returns the project's visitors over [from, to), each counted

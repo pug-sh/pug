@@ -19,10 +19,13 @@ lock, and non-zero when a source fails.
 
 Each pass:
 
-1. Checks that the 30-minute rollup is built (`rollup30m.BuiltQuery`), since the sources read it.
-   Until a build has finished, the pass logs a warning and judges nothing. It checks again before
-   each note, and skips the note once a rebuild has begun: an emptied table reads as no visitors, and
-   a rebuild drops the view before it empties the table.
+1. Checks that the 30-minute rollup is built, since the sources read it, and which build it is, by
+   its view's UUID (`rollup30m.BuildIDQuery`). Until a build has finished, the pass logs a warning and
+   judges nothing. It checks again before each note, and skips the note when that build is gone, even
+   if another has finished since: a rebuild drops the view before it empties the table, and makes
+   another with a UUID of its own, so counts read in between can be short. A pass after the rebuild
+   writes the note, unless the rebuild took so long that a traffic source's day is no longer today or
+   yesterday.
 2. Reads the live projects, each with its reporting zone. A zone this server can't load is UTC,
    with a warning that names the project.
 3. Runs each source over them. A source that fails has logged and recorded its failure, and the
@@ -90,14 +93,15 @@ would leave their visitors out.
    note while it still runs.
 
 **The note.** A note of the domain is live when it had a visitor on the day before the one judged, or
-later: it ended at least half an hour into that day, dismissed or not. One that ended as that day
-started had its last visitor earlier, so a surge that runs to midnight and one two days later are
-two notes.
+later: it ended after that day started, dismissed or not. One that ended as that day started had its
+last visitor earlier, so a surge that runs to midnight and one two days later are two notes.
 
 - A live note keeps its start and moves its end to the day's (below) when that is later, so a surge
-  over several days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days
-  after its start at most, as a gap note does. A pass that can't move its end writes it again only
-  when it has more visitors, as when events arrive late, and never for a day the note doesn't cover.
+  over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
+  project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
+  are counted whole. A pass that can't move its end writes it again only when it has more visitors,
+  or a landing page or campaign with more (below), as when events arrive late, and never for a day
+  before the note's first or past its last.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -166,9 +170,9 @@ next steps gets the usual counts of the 28 days before its start the next time a
 
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass writes a note again only when its end moves or it has more
-visitors, though, so a step taken after the last such pass isn't counted. Cookieless ids count, as
-everywhere in the pass, but a cookieless visitor gets a new id at midnight UTC, and a step after
-that isn't tied to their visit.
+visitors or a busier landing page or campaign, though, so a step taken after the last such pass isn't
+counted. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new id at
+midnight UTC, and a step after that isn't tied to their visit.
 
 The details (`TrafficSourceOutcome`) hold the four counts, and the text adds, right after its first
 sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
@@ -191,12 +195,12 @@ of the 30-minute rollup. For each of the two days:
   default;
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
-- for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
-- and, for a note that is new, moves its end or has more visitors, three reads of events: one for the
-  landing page and one for the campaign, over the one project's page views that day, and one for the
-  next steps of the domain's visitors over the span. A new note adds a fourth, for the next steps of
-  the project's visitors over the 28 days before it. A read of next steps joins the visitors' first
-  page views with them.
+- for each note, two reads of the one domain's rows, the day's half hours and the span's visitors,
+  and two reads of events, one for the landing page and one for the campaign, over the one project's
+  page views that day;
+- for each note written, one more read of events, for the next steps of the domain's visitors over
+  the span, and for a new one another, for the next steps of the project's visitors over the 28 days
+  before it. A read of next steps joins the visitors' first page views with them.
 
 ## Traffic gaps
 
@@ -223,7 +227,9 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
 3. **Gap:** the usual day is at least 20, and blocks 0 and 1 each hold at most a fifth of it. Each
    must also hold at most a fifth of the same block a week before, block 7 or 8, when that block
    counts: a project whose weekends are a tenth of its weekdays would get a note every Monday
-   otherwise. A real stop passes, since the week before was normal.
+   otherwise. A block with no visitors is compared as if it had one, so a weekend with none isn't a
+   fall from one with four or fewer. A real stop passes, since the week before was normal. On a site
+   with no weekend visitors that stops on a Friday, it passes once both blocks are weekdays.
 4. **Older projects:** before a new note, one more read looks for events before those 31 blocks. A
    project that has any is judged again with all 28 history blocks counted, so that a week of
    visitors after months of silence doesn't end in a gap note.
@@ -238,11 +244,14 @@ blocks still has its note extended.
 - A live note is extended to `end` while blocks 0 and 1 each hold at most a fifth of the usual day
   stored on it, never a new usual day, which the gap itself drags down. It is written only when its
   end moves.
-- Once block 0 holds more, the note ends where it stands, a few hours into the recovery. Block 1
-  then keeps it there: on a site with quiet Saturdays whose tracking is fixed on a Friday, block 0
-  alone would run the note on across the recovery. If visitors stay away for another two days, that
-  is a new gap, with a note of its own.
-- A note grows to 90 days at most.
+- Once block 0 holds more, the note ends where it stands, a few hours into the recovery, and stays
+  ended: it isn't extended once any 24 hours that ended after it did, on a half hour, held more than
+  a fifth. Otherwise a note on a site with quiet Saturdays, whose tracking is fixed on a Friday,
+  would run on across the recovery. Each pass reads those hours again, so passes that didn't run
+  neither end a note nor hide a recovery. If visitors stay away for another two days, that is a new
+  gap, with a note of its own.
+- A note grows to 90 times 24 hours at most. Its visitors are counted over its own span, so unlike a
+  traffic source note's, its limit can fall within a day.
 - A project that stays dead gets no second note while the pass runs: its note runs on, and by the
   time it stops, the project's medians are far under 20. If no pass writes for two days, with the
   job stopped or the switch off, the note is no longer live, and a gap still going on after that
@@ -259,9 +268,13 @@ was written, and the visitors over the note's span, each counted once.
 absorbs that.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
-`max_memory_usage`: one read of every live project's 31 blocks, for each note written, one read of
-its project's visitors over the span, and for each new one, one read of its project's history before
-the 31 blocks.
+`max_memory_usage`:
+
+- one read of every live project's 31 blocks;
+- for each note written, one read of its project's visitors over the span;
+- for each new one, one read of its project's history before the 31 blocks;
+- for each live one that blocks 0 and 1 would extend, one read of every 24 hours that ended after it
+  did.
 
 ## Switches
 
@@ -278,5 +291,5 @@ write a note logs it again, a traffic source's on the next day too.
 
 ## Cost
 
-The pass itself reads one count from ClickHouse's `system.tables`, and the live projects from
-Postgres. Each source's section says what its own reads cost.
+The pass itself reads one row of ClickHouse's `system.tables`, again before each note, and the live
+projects from Postgres. Each source's section says what its own reads cost.

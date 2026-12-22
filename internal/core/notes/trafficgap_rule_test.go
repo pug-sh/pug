@@ -101,6 +101,9 @@ func TestIsGap(t *testing.T) {
 		{"over a fifth of a week ago", func(c *gapCounts) { c.blocks[7] = 14 }, 100, false},
 		{"over a fifth of a week and a day ago", func(c *gapCounts) { c.blocks[8] = 14 }, 100, false},
 		{"a fifth of the week before", func(c *gapCounts) { c.blocks[7], c.blocks[8] = 15, 15 }, 100, true},
+		{"none, as the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 0, 0 }, 100, false},
+		{"none, after 4 a day the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 4, 4 }, 100, false},
+		{"none, after 5 a day the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 5, 5 }, 100, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			counts := quiet()
