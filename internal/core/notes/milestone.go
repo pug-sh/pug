@@ -226,9 +226,10 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 // settled, the end of a half hour, leaving out those of the bursts pug noted.
 // Today is the day of the last half hour it counts, so that a day's last one is
 // counted too. A project with a live note is judged against it; any other is a
-// candidate when today passes the best of its last bestGateDays days, and only
-// the candidates' longer history is read, in one read for the zone. It stops at
-// the pass's deadline, which milestones reports.
+// candidate when today passes the best of its last bestGateDays days. The new
+// notes come first: each is written once, while a live one can grow on every
+// pass, so passes that are cut short would never get past a zone's many live
+// ones. It stops at the pass's deadline, which milestones reports.
 func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, settled time.Time, res *Result) error {
 	if ctx.Err() != nil {
 		return nil
@@ -236,9 +237,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	lastHalf := settled.Add(-halfHour)
 	starts := dayStarts(z.loc, lastHalf, bestGateDays+1)
 	hstarts := dayStarts(z.loc, lastHalf, bestHistoryDays+1)
-	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
-
 	days, err := r.dailyVisitors(ctx, z.ids, starts, settled)
 	if err != nil {
 		return failed(ctx, "read the projects' days", err, zone)
@@ -253,44 +252,53 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	// A note whose last day is yesterday or today ended after yesterday
 	// started. One whose last day was before ended by then, and today can't
 	// extend it. Postgres stores microseconds.
-	endedAfter := yesterday.Add(time.Microsecond)
+	endedAfter := starts[bestGateDays-1].Add(time.Microsecond)
 	live, err := s.notes.LivePugNotes(ctx, annotationsv1.Origin_ORIGIN_MILESTONE, bestDayKey, endedAfter)
 	if err != nil {
 		return failed(ctx, "look up live best day notes", err, zone)
 	}
 	var (
-		cands []string
-		errs  []error
+		cands, growing []string
+		errs           []error
 	)
 	for _, id := range z.ids {
-		if ctx.Err() != nil {
-			return errors.Join(errs...)
-		}
 		c, ok := days[id]
-		if !ok {
-			continue
-		}
-		p := Project{ID: id, Loc: z.loc}
-		if n := live[id]; n != nil {
-			if err := s.extendBestDay(ctx, r, p, n, c, starts, settled, endedAfter, res); err != nil {
-				errs = append(errs, err)
-			}
-			continue
-		}
+		switch {
+		case !ok:
+		case live[id] != nil:
+			growing = append(growing, id)
 		// Against the days' least, so that this drops no project the longer history
 		// would keep: that one also knows a burst that began before the first day.
-		if isBestDay(c.least[bestGateDays], slices.Max(c.least[:bestGateDays]), 0) {
+		case isBestDay(c.least[bestGateDays], slices.Max(c.least[:bestGateDays]), 0):
 			cands = append(cands, id)
 		}
 	}
-	res.Candidates += len(cands)
-	if len(cands) == 0 {
-		return errors.Join(errs...)
+	if len(cands) > 0 {
+		errs = append(errs, s.noteBestDays(ctx, r, z, cands, days, bursts, hstarts, settled, endedAfter, res))
 	}
+	for _, id := range growing {
+		if ctx.Err() != nil {
+			break
+		}
+		errs = append(errs, s.extendBestDay(ctx, r, Project{ID: id, Loc: z.loc}, live[id], days[id], starts, settled, endedAfter, res))
+	}
+	return errors.Join(errs...)
+}
 
+// noteBestDays judges cands, those of one zone's projects without a live note
+// whose today passes the best of their last bestGateDays days, against their
+// longer history, and notes the best days among them. days has their visitors on
+// those days and today; the history, the days that start at hstarts before the
+// last, today, is one read for them all, and leaves out their bursts too.
+func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, cands []string, days map[string]dailyCounts,
+	bursts map[string][]coreannotations.BurstVisitors, hstarts []time.Time, settled, endedAfter time.Time, res *Result,
+) error {
+	res.Candidates += len(cands)
+	zone := slog.String("time_zone", z.loc.String())
+	today := hstarts[bestHistoryDays]
 	history, err := r.dailyVisitors(ctx, cands, hstarts[:bestHistoryDays], today)
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
+		return failed(ctx, "read the candidates' history", err, zone)
 	}
 	for id, c := range history {
 		c.leaveOut(bursts[id], hstarts[:bestHistoryDays], today)
@@ -301,12 +309,13 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		return !hasHistory(most, hstarts, z.created[id]) || !isBestDay(days[id].least[bestGateDays], best, 0)
 	})
 	if len(cands) == 0 {
-		return errors.Join(errs...)
+		return nil
 	}
 	older, err := r.bestBefore(ctx, cands, z.loc, hstarts[0])
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
+		return failed(ctx, "read the candidates' older days", err, zone)
 	}
+	var errs []error
 	for _, id := range cands {
 		if ctx.Err() != nil {
 			break

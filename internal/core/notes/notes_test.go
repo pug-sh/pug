@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -193,8 +194,7 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 			}
 			slices.Reverse(projects[:2])
-			svc := f.service(Config{Milestones: true, PageLaunches: true})
-			run := svc.sources[slices.IndexFunc(svc.sources, func(src source) bool { return src.name == c.source })].run
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
 			if c.grown {
 				if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
 					t.Fatal(err)
@@ -206,10 +206,7 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 			if c.until == "" {
 				cancel()
 			}
-			var logs bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}), msg: c.until, do: cancel}))
-			t.Cleanup(func() { slog.SetDefault(prev) })
+			logs := logsUntil(t, c.until, cancel)
 			got, err := run(ctx, projects, at(14, 20, 5))
 			if !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the deadline's", err)
@@ -222,6 +219,71 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 			}
 			if c.want != (Result{}) && !strings.Contains(logs.String(), `msg="pug note" project_id=`+projects[0].ID) {
 				t.Errorf("the note isn't of %s, the first project handed over:\n%s", projects[0].ID, logs.String())
+			}
+		})
+	}
+}
+
+// sourceNamed returns what runs svc's source of that name.
+func sourceNamed(svc *Service, name string) func(context.Context, []Project, time.Time) (Result, error) {
+	return svc.sources[slices.IndexFunc(svc.sources, func(src source) bool { return src.name == name })].run
+}
+
+// logsUntil collects what the test logs from here on, and calls do once a line has the message msg.
+func logsUntil(t *testing.T, msg string, do func()) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}), msg: msg, do: do}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+// growingAndNew seeds two projects whose new page an AI assistant sends visitors to on March 14, and returns them. The
+// first got its notes from a pass at 16:00, which grow by 20:05, and the second has none yet.
+func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Project {
+	t.Helper()
+	projects := []Project{{ID: f.launchProject(t, ""), Loc: time.UTC}, {ID: f.launchProject(t, ""), Loc: time.UTC}}
+	run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), source)
+	for i, p := range projects {
+		f.insert(t, tagged(landings(p.ID, "surge", visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+		if i == 0 {
+			if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return projects
+}
+
+// A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
+// never get to a new note that waited for them all.
+func TestNewNotesComeBeforeGrowingOnes(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"best days", "milestone", 40},
+		{"first AI visits", "milestone", 15},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			logs := logsUntil(t, "pug note", cancel)
+			got, err := run(ctx, projects, at(14, 20, 5))
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if got.Written != 1 || got.Extended != 0 {
+				t.Errorf("result = %+v, want the new note alone:\n%s", got, logs)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs)
 			}
 		})
 	}
@@ -285,6 +347,26 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 	}
 	if len(seen) != len(projects) || seen["utc0"] != "UTC" || seen["utc5000"] != "UTC" || seen["kolkata"] != "Asia/Kolkata" {
 		t.Errorf("%d projects in groups, want all %d, each in its zone", len(seen), len(projects))
+	}
+}
+
+func TestEachSwitchReadsItsVariable(t *testing.T) {
+	for on, want := range map[string]Config{
+		"":                                 {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+		"PUG_MILESTONE_NOTES_ENABLED":      {Milestones: true},
+		"PUG_PAGE_LAUNCH_NOTES_ENABLED":    {PageLaunches: true},
+	} {
+		var got Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &got, Lookuper: envconfig.MapLookuper(map[string]string{on: "true"}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("with %q on, Config = %+v, want %+v", on, got, want)
+		}
 	}
 }
 
@@ -367,6 +449,24 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 	if n := f.countNotes(t, project); n != 1 {
 		t.Errorf("%d notes stored, want one", n)
+	}
+}
+
+// A rebuild that began since the pass read the rollup skips the note, whichever
+// source it is.
+func TestNoteSkipsAnotherBuildsCounts(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	f.svc.build = "an earlier build"
+	var res Result
+	if err := f.svc.note(t.Context(), true, sourceWrite(project), &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored, want none", n)
 	}
 }
 

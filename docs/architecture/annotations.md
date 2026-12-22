@@ -304,7 +304,7 @@ and that many visitors share, as a path and UTM values are, never one that descr
 visitor, such as a trait or a distinct id.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
-each of the two quiet 24 hours, and those over the note's span.
+each of the note's first two 24 hours, as counted when pug first wrote it, and those over its span.
 
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
 best of the note's days and that day's start, the best day before the note's first and that day's
