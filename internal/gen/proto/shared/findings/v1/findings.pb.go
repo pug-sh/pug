@@ -34,8 +34,9 @@ const (
 	Exclusion_EXCLUSION_NO_DATA_YET Exclusion = 1
 	// Its count is under half or over double what the other windows' trend puts there.
 	Exclusion_EXCLUSION_UNUSUAL Exclusion = 2
-	// An incident note or a note pug wrote covers at least a tenth of it. A window from before the
-	// event had a whole day of data is EXCLUSION_NO_DATA_YET even where a note covers it.
+	// An incident note, or one pug wrote of a burst, a traffic source or a gap, covers at least a
+	// tenth of it. A window from before the event had a whole day of data is EXCLUSION_NO_DATA_YET
+	// even where a note covers it.
 	Exclusion_EXCLUSION_NOTE Exclusion = 3
 )
 

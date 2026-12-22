@@ -131,8 +131,10 @@ before the window. Growth of 3 times a week, a weekly send and a spike of up to
 three days all keep their weeks. A first day is nearly always a partial one, so
 only weeks that start after it count.
 
-**`EXCLUSION_NOTE`.** An incident note or a note pug wrote that covers at least a
-tenth of a week's window leaves it out, with the note's `annotation_id`. A point
+**`EXCLUSION_NOTE`.** An incident note, or one pug wrote of a burst, a traffic
+source or a gap, that covers at least a tenth of a week's window leaves it out, with
+the note's `annotation_id`. A milestone or a page launch note never does: a project
+that grows has one in most weeks, and would lose its baseline to them. A point
 covers nothing, and an ongoing note covers everything after its start. The rule
 runs after the one above, so a week from before the first day stays
 `EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
