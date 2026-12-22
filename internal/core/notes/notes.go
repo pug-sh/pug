@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"time"
 
@@ -213,4 +214,22 @@ func failed(ctx context.Context, op string, err error, attrs ...any) error {
 	slog.ErrorContext(ctx, "notes pass step failed", append(attrs, slogx.Error(err))...)
 	telemetry.RecordError(ctx, err)
 	return err
+}
+
+// cutShort returns errs, a source's failures, with one more when the pass's time
+// ran out before the source was done. When it ran out during a step, that step's
+// failure says so already, and nothing is added.
+func cutShort(ctx context.Context, source string, errs []error) []error {
+	err := ctx.Err()
+	if err == nil || slices.ContainsFunc(errs, timedOut) {
+		return errs
+	}
+	return append(errs, failed(ctx, "cut "+source+" short", err))
+}
+
+// timedOut reports whether err comes of the pass's time running out. The
+// ClickHouse driver gives its connection the pass's deadline too, and a read can
+// fail of that first, which isn't the context's error.
+func timedOut(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded)
 }

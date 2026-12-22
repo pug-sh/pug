@@ -892,6 +892,10 @@ func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
 		{"a page view from before the project", at(1, 7, 0), func(p string) []testutil.Event {
 			return visits(p, "wrong clock", 1, at(-20, 12, 0), time.Minute, "")
 		}},
+		{"a page view from before the project, and its site's own ten days after it", at(-10, 7, 0), func(p string) []testutil.Event {
+			return visits(p, "wrong clock", 1, at(-20, 12, 0), time.Minute, "")
+		}},
+		{"an import from before the project", at(4, 7, 0), quiet},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -909,6 +913,21 @@ func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A site's first page view can come in the half hour its project was created in, which starts before the project does.
+func TestHistoryStartsInTheHalfHourOfTheProjectsCreation(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", at(3, 0, 10), p); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(t, append(visits(p, "first", 1, at(3, 0, 12), time.Minute, ""), onDay(p, 20, 4, "news.example.com")...)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	if n := f.countNotes(t, p); n != 1 {
+		t.Errorf("%d notes, want 1: Mar 3 is a day of history without the source", n)
 	}
 }
 
@@ -1423,6 +1442,7 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 		notes int
 	}{
 		{"before the first zone", "", 0},
+		{"before a read that then fails of it", "not judged as a traffic source", 0},
 		{"after the first note", "pug note", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1433,6 +1453,7 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 				p := f.sourceProject(t, zone)
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 				events = append(events, newSources(p, "blog", 3, 20, 4)...)
+				events = append(events, onDay(p, 20, 4, "google.com")...) // not a traffic source
 			}
 			f.insert(t, events...)
 
@@ -1443,7 +1464,8 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 			}
 			var logs bytes.Buffer
 			prev := slog.Default()
-			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: c.until, do: cancel}))
+			handler := slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})
+			slog.SetDefault(slog.New(onLine{Handler: handler, msg: c.until, do: cancel}))
 			t.Cleanup(func() { slog.SetDefault(prev) })
 			if _, err := f.on().trafficSources(ctx, projects, sourceNow); !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the deadline's", err)
@@ -1488,6 +1510,42 @@ func TestCutShortPassesGetToEveryProjectOfAZone(t *testing.T) {
 	for i, p := range projects {
 		if n := f.countNotes(t, p); n != 1 {
 			t.Errorf("project %d has %d notes, want 1", i, n)
+		}
+	}
+}
+
+// Each of two projects has a note that goes on and a new surge. A pass cut short after two notes has written the two new
+// ones: if those that go on came first, passes that are all cut short would never get to a new one.
+func TestNewNotesComeBeforeThoseThatGoOn(t *testing.T) {
+	f := newFixture(t)
+	var projects []Project
+	var events []testutil.Event
+	for range 2 {
+		p := f.sourceProject(t, "")
+		projects = append(projects, Project{ID: p, Loc: time.UTC})
+		events = slices.Concat(events, newSources(p, "running", 1, 20, 4), newSources(p, "running", 1, 20, 5),
+			newSources(p, "new", 1, 20, 5))
+	}
+	f.insert(t, events...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	notes := 0
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(new(bytes.Buffer), nil), msg: "pug note", do: func() {
+		if notes++; notes == 2 {
+			cancel()
+		}
+	}}))
+	if _, err := svc.trafficSources(ctx, projects, at(5, 20, 5)); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the deadline's", err)
+	}
+	for i, p := range projects {
+		if n := len(notesOf(f.sourceNotes(t, p.ID), "new000.example.net")); n != 1 {
+			t.Errorf("project %d has %d notes of its new surge, want 1", i, n)
 		}
 	}
 }
