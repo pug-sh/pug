@@ -409,8 +409,7 @@ This source's candidates are the fresh shifts that have no note yet.
 **The note** spans the first of the two days. It is written once the second is over, one to three
 days after the change: a change late in a day moves that day's share too little, and the next day is
 then the first. A site with under 20 visitors a day on weekends that changes on a Friday can get a
-note dated Monday. A shift's note is never extended, and a dismissed one counts as noted. With the
-switch off nothing is stored, so each pass logs a shift again while it is fresh.
+note dated Monday. A shift's note is never extended, and a dismissed one counts as noted.
 
 Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
 them, the cookieless ones among each, and how many days before were counted.
@@ -440,7 +439,7 @@ Each source has its own switch, off by default:
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
 write a note logs it again: a traffic source's, a first AI visit's and a page launch's on the next
-day too.
+day too, and a cookieless shift's for a week.
 
 ## Cost
 

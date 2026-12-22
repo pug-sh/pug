@@ -370,10 +370,10 @@ func thousands(n int64) string {
 // dailyVisitors returns, for each of projectIDs with any, its visitors on each
 // of the days that start at starts, consecutive days of which the last ends at
 // end, the cookieless ones among them, and the start of each day's last half
-// hour with any, in one read. A day's visitors are each counted once. The read merges each half hour first,
-// then puts it in the last day that starts at or before it, by the starts
-// themselves rather than ClickHouse's zone functions: a lookup a half hour
-// rather than a row, so that 400 days stay cheap.
+// hour with any, in one read. A day's visitors are each counted once. The read
+// merges each half hour first, then puts it in the last day that starts at or
+// before it, by the starts themselves rather than ClickHouse's zone functions: a
+// lookup a half hour rather than a row, so that 400 days stay cheap.
 func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts []time.Time, end time.Time) (map[string]dailyCounts, error) {
 	seconds := make([]int64, len(starts))
 	for i, start := range starts {

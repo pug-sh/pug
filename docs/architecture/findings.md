@@ -202,9 +202,10 @@ before the window it starts, unset when it starts inside. A note pug wrote shows
 that, never what the pass saw, since API keys and assistants read findings too. Its
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
-far below usual" for a gap, "A milestone" for a milestone, and "A new page drew many
-visitors" for a page launch. Explain reads the notes from the oldest baseline window
-on, for the rule above, in one paged read beside the counts.
+far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
+visitors" for a page launch, and "Cookieless share shifted" for a cookieless shift.
+Explain reads the notes from the oldest baseline window on, for the rule above, in
+one paged read beside the counts.
 
 A note can't say when a change began inside the window, so nothing says "began 40
 minutes after": only how far each note is from the window's start.
