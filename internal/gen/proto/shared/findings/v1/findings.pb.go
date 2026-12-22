@@ -1227,7 +1227,8 @@ type NearbyNote_builder struct {
 	Emoji *string
 	// The note's first line, cut at 100 characters. A note pug wrote has a fixed title instead, as
 	// its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
-	// source" for a traffic source, and "Visitors far below usual" for a gap.
+	// source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
+	// milestone, and "A new page drew many visitors" for a page launch.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp
