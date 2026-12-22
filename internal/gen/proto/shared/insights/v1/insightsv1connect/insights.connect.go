@@ -53,14 +53,15 @@ type InsightsServiceClient interface {
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
 	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
-	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
-	// session stats.
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+	// session stats and usual range (is this count normal for the time of day?).
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
-	// (trends or segmentation with spec.session.metric, or session stats) take no
-	// events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
-	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
+	// (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns:
+	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+	// metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
 	// caps apply. Leave max_age out for live numbers: with it, the answer can come
@@ -87,6 +88,15 @@ type InsightsServiceClient interface {
 	// 370 days of it, and each entry then carries comparison_total, the metric over
 	// that period. A session counts in the period it started in, so one that started
 	// between the two periods counts in neither.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+	// time of day, such as today's visitors so far. Set one event with aggregation
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+	// hours, and no breakdowns. The answer is usual_range: total is the count over
+	// time_range, usual_total the median of the same count on similar past days, and
+	// points the lowest and highest count of each hour on them. With too little
+	// history or under about 500 visitors a day, usual_total and points are absent:
+	// nothing can then be said about what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
@@ -190,14 +200,15 @@ type InsightsServiceHandler interface {
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
 	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
-	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
-	// session stats.
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+	// session stats and usual range (is this count normal for the time of day?).
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
-	// (trends or segmentation with spec.session.metric, or session stats) take no
-	// events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
-	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
+	// (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns:
+	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+	// metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
 	// caps apply. Leave max_age out for live numbers: with it, the answer can come
@@ -224,6 +235,15 @@ type InsightsServiceHandler interface {
 	// 370 days of it, and each entry then carries comparison_total, the metric over
 	// that period. A session counts in the period it started in, so one that started
 	// between the two periods counts in neither.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+	// time of day, such as today's visitors so far. Set one event with aggregation
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+	// hours, and no breakdowns. The answer is usual_range: total is the count over
+	// time_range, usual_total the median of the same count on similar past days, and
+	// points the lowest and highest count of each hour on them. With too little
+	// history or under about 500 visitors a day, usual_total and points are absent:
+	// nothing can then be said about what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under

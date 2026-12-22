@@ -92,6 +92,7 @@ func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: insightsv1.InsightQuerySpec_builder{Session: insightsv1.SessionQuery_builder{
 			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
 		}.Build()}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
 	}
 	for value, name := range insightsv1.InsightType_name {
 		typ := insightsv1.InsightType(value)

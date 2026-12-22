@@ -109,14 +109,19 @@ enum ComparePeriod {
 }
 
 message InsightTileContent {
-  // No tile view draws session stats, and a server without the enum value can't
-  // decode a stored one, which fails the whole dashboard's Get.
+  // No tile view draws session stats or a usual range, and a server without the
+  // enum value can't decode a stored one, which fails the whole dashboard's Get.
   shared.insights.v1.InsightQuerySpec spec = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {
       id: "insight_tile.no_session_stats"
       message: "a dashboard tile can't show session stats; use one session metric with trends or segmentation"
       expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+    },
+    (buf.validate.field).cel = {
+      id: "insight_tile.no_usual_range"
+      message: "a dashboard tile can't show a usual range"
+      expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
     }
   ];
 }

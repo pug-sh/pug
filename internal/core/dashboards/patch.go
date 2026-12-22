@@ -452,8 +452,10 @@ func defaultSize(p TilePayload) (w, h int32) {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
-		// Never reaches here: tile.spec_drawable and insight_tile.no_session_stats refuse it.
-		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
+		// These two never reach here: tile.spec_drawable, insight_tile.no_session_stats
+		// and insight_tile.no_usual_range refuse them.
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
 	}
 	switch p.ViewMode {
 	case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI:
