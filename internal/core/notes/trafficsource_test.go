@@ -892,6 +892,10 @@ func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
 		{"a page view from before the project", at(1, 7, 0), func(p string) []testutil.Event {
 			return visits(p, "wrong clock", 1, at(-20, 12, 0), time.Minute, "")
 		}},
+		{"a page view from before the project, and its site's own ten days after it", at(-10, 7, 0), func(p string) []testutil.Event {
+			return visits(p, "wrong clock", 1, at(-20, 12, 0), time.Minute, "")
+		}},
+		{"an import from before the project", at(4, 7, 0), quiet},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -909,6 +913,21 @@ func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A site's first page view can come in the half hour its project was created in, which starts before the project does.
+func TestHistoryStartsInTheHalfHourOfTheProjectsCreation(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", at(3, 0, 10), p); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(t, append(visits(p, "first", 1, at(3, 0, 12), time.Minute, ""), onDay(p, 20, 4, "news.example.com")...)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	if n := f.countNotes(t, p); n != 1 {
+		t.Errorf("%d notes, want 1: Mar 3 is a day of history without the source", n)
 	}
 }
 
