@@ -372,8 +372,8 @@ func surging(visitors int64, usual float64) bool {
 // noteSource writes the note of c, a surge on the last of the days that start at
 // starts, up to until: a new note, or c's live note extended to cover the day.
 // It writes a live note only when its end moves, it has more visitors, a busier
-// day, or a landing page or campaign with more, or what it says of their next
-// steps changes.
+// day, or a landing page or campaign with more, or the counts of their next steps
+// have news.
 func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, c surge, res *Result) error {
 	key, live := sourceKey(c.domain), c.live
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
@@ -441,11 +441,11 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 		if ctx.Err() != nil {
 			return outcomeErr
 		}
+		outcome = usualOnly(stored.GetOutcome())
 	}
 	// A note with something else to say is worth writing without its next steps,
 	// which a later pass reads again.
-	if !changed && visitors <= stored.GetVisitorCount() &&
-		(outcomeErr != nil || outcomeSentence(outcome) == outcomeSentence(stored.GetOutcome())) {
+	if !changed && visitors <= stored.GetVisitorCount() && (outcomeErr != nil || !outcomeNews(outcome, stored.GetOutcome())) {
 		return outcomeErr
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
@@ -481,6 +481,28 @@ func busier[T interface{ GetPeakDayVisitorCount() int64 }](stored, judged T) T {
 		return judged
 	}
 	return stored
+}
+
+// outcomeNews reports whether counted, a note's outcome now, is worth writing over
+// stored: when it says something else, when stored has no counts of the note's
+// visitors, and when the last of them ran out of time to take a step. The last two
+// can leave what the note says as it is, but not its counts.
+func outcomeNews(counted, stored *annotationsv1.TrafficSourceOutcome) bool {
+	return outcomeSentence(counted) != outcomeSentence(stored) || !stored.HasVisitorCount() ||
+		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0
+}
+
+// usualOnly returns stored with its usual counts alone, or nil when it is nil. Pug
+// counts those once, as a note starts, so a note keeps them when a later count of
+// its own visitors fails.
+func usualOnly(stored *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
+	if stored == nil {
+		return nil
+	}
+	return annotationsv1.TrafficSourceOutcome_builder{
+		UsualVisitorCount:         proto.Int64(stored.GetUsualVisitorCount()),
+		UsualNextStepVisitorCount: proto.Int64(stored.GetUsualNextStepVisitorCount()),
+	}.Build()
 }
 
 // bucketVisitors are a domain's visitors in one half hour.

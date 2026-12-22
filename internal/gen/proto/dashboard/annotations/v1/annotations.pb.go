@@ -1429,7 +1429,8 @@ type TrafficSourceDetails_builder struct {
 	Campaign *TrafficSourceCampaign
 	// How many of its visitors took a next step after arriving, against how many
 	// of the project's visitors usually do. Unset on a note written before pug
-	// counted them, or when the count failed as pug last wrote the note.
+	// counted them. When the count failed as pug last wrote the note, it has only
+	// the usual counts, or is unset if pug had none.
 	Outcome *TrafficSourceOutcome
 }
 

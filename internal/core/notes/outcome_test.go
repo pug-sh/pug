@@ -714,19 +714,31 @@ func TestRunningNoteCountsNextStepsOnceAPass(t *testing.T) {
 	}
 }
 
-// Only the read of next steps joins the profiles, so it alone fails on a project with too many of them, or here with
-// none to read. The note is worth having without its sentence.
-func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
-	f := newFixture(t)
-	p := f.sourceProject(t, "")
-	f.insert(t, usualVisitors(p, 10)...)
-	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+// passWithoutSteps runs svc's pass at now with its reads of next steps failing. Only those join the profiles, so they
+// alone fail on a project with too many of them, or here with no table of them.
+func (f *fixture) passWithoutSteps(t *testing.T, svc *Service, now time.Time) Result {
+	t.Helper()
 	rename := func(from, to string) {
 		t.Helper()
 		if err := f.ch.Conn.Exec(t.Context(), "rename table "+from+" to "+to); err != nil {
 			t.Fatal(err)
 		}
 	}
+	rename("profiles", "profiles_away")
+	res, err := svc.Pass(t.Context(), now)
+	rename("profiles_away", "profiles")
+	if err == nil {
+		t.Errorf("the pass at %s reports no failed read", now)
+	}
+	return res["traffic_source"]
+}
+
+// A note is worth having without the sentence about its visitors' next steps.
+func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
 	const (
 		headline = "20 visitors from news.example.com on Mar 4, usually none."
 		sentence = " None of them has taken a next step so far; usually 8% do within a day."
@@ -734,25 +746,15 @@ func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
 	svc := f.on()
 	for i, step := range []struct {
 		name    string
-		fails   bool
+		pass    func(*testing.T, *Service, time.Time) Result
 		written int
 		text    string
 	}{
-		{"a new note", true, 1, headline},
-		{"the read works again", false, 1, headline + sentence},
-		{"nothing new", true, 0, headline + sentence},
+		{"a new note", f.passWithoutSteps, 1, headline},
+		{"the read works again", sourcePass, 1, headline + sentence},
+		{"nothing new", f.passWithoutSteps, 0, headline + sentence},
 	} {
-		if step.fails {
-			rename("profiles", "profiles_away")
-		}
-		res, err := svc.Pass(t.Context(), sourceNow.Add(time.Duration(i)*passEvery))
-		if step.fails {
-			rename("profiles_away", "profiles")
-		}
-		if (err != nil) != step.fails {
-			t.Errorf("%s: err = %v, want one: %t", step.name, err, step.fails)
-		}
-		if r := res["traffic_source"]; r.Written+r.Extended != step.written {
+		if r := step.pass(t, svc, sourceNow.Add(time.Duration(i)*passEvery)); r.Written+r.Extended != step.written {
 			t.Errorf("%s: result = %+v, want %d notes written", step.name, r, step.written)
 		}
 		got := f.sourceNotes(t, p)
@@ -761,6 +763,90 @@ func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
 		}
 		if got[0].text != step.text {
 			t.Errorf("%s: text = %q, want %q", step.name, got[0].text, step.text)
+		}
+	}
+}
+
+// Where nobody takes a next step, a note says nothing of them and its text never changes. A pass still writes its first
+// counts, or every later pass would count the usual visitors again. It writes the last ones too, once none of its
+// visitors has time left to take a step, or the note would hold them as pending for good.
+func TestCountsThatSayNothingAreStored(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	const n = 20
+	f.insert(t, onDay(p, n, 4, "news.example.com")...)
+
+	svc := f.on()
+	for _, pass := range []struct {
+		name    string
+		run     func(*testing.T, *Service, time.Time) Result
+		at      time.Time
+		wrote   Result
+		counted bool
+		pending int64
+	}{
+		{"the read fails", f.passWithoutSteps, sourceNow, Result{Written: 1}, false, 0},
+		{"it works", sourcePass, sourceNow.Add(passEvery), Result{Extended: 1}, true, n},
+		{"half have run out of time", sourcePass, at(5, 12, 0), Result{}, true, n},
+		{"all have", sourcePass, at(5, 23, 50), Result{Extended: 1}, true, 0},
+		{"nothing new", sourcePass, at(5, 23, 55), Result{}, true, 0},
+	} {
+		pass.wrote.Candidates = 1
+		if res := pass.run(t, svc, pass.at); res != pass.wrote {
+			t.Errorf("%s: result = %+v, want %+v", pass.name, res, pass.wrote)
+		}
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d notes, want 1", pass.name, len(got))
+		}
+		if o := got[0].details.GetOutcome(); o.HasVisitorCount() != pass.counted || o.GetPendingVisitorCount() != pass.pending {
+			t.Errorf("%s: outcome = %v, want counts: %t, with %d visitors pending", pass.name, o, pass.counted, pass.pending)
+		}
+	}
+}
+
+// Pug counts a note's usual visitors once, as it starts, so a later read of next steps that fails must not cost it those
+// counts: the next one would count them again, with whatever an import has added since.
+func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+	const n, referrer = 20, "news.example.com"
+	f.insert(t, visits(p, "early", n, at(4, 12, 0), 9*time.Minute, referrer)...)
+	svc := f.on()
+	sourcePass(t, svc, at(4, 12, 10))
+
+	imported := visits(p, "imported", 50, at(2, 0, 0), 12*time.Hour, "")
+	for _, e := range slices.Clone(imported) {
+		imported = append(imported, click(p, e.DistinctID, e.OccurTime.Add(time.Minute), "Start free"))
+	}
+	f.insert(t, imported...)
+	f.insert(t, visits(p, "late", n, at(4, 12, 10), 4*time.Minute, referrer)...)
+	for _, pass := range []struct {
+		name string
+		run  func(*testing.T, *Service, time.Time) Result
+		at   time.Time
+		says string // after the headline
+	}{
+		{"the read fails", f.passWithoutSteps, at(4, 12, 15), ""},
+		{"it works again", sourcePass, at(4, 12, 20), " None of them has taken a next step so far; usually 8% do within a day."},
+	} {
+		if res := pass.run(t, svc, pass.at); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("%s: result = %+v, want 1 extended", pass.name, res)
+		}
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d notes, want 1", pass.name, len(got))
+		}
+		if want := "40 visitors from news.example.com on Mar 4, usually none." + pass.says; got[0].text != want {
+			t.Errorf("%s: text = %q, want %q", pass.name, got[0].text, want)
+		}
+		o := got[0].details.GetOutcome()
+		if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
+			t.Errorf("%s: outcome = %v, want the usual counts of the note's start: 10 of 128", pass.name, o)
+		}
+		if o.HasVisitorCount() != (pass.says != "") {
+			t.Errorf("%s: outcome = %v, want the note's own counts: %t", pass.name, o, pass.says != "")
 		}
 	}
 }

@@ -112,10 +112,10 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
-  a landing page or campaign with more, as when events arrive late, or what it says of their next
-  steps changes (both below), and never for a day before the note's first or past its last. More
-  visitors or more steps alone don't make it write a note that runs on into the day after: it judges
-  that day next, and counts the note's whole span again.
+  a landing page or campaign with more, as when events arrive late, or news of their next steps (both
+  below), and never for a day before the note's first or past its last. More visitors or more steps
+  alone don't make it write a note that runs on into the day after: it judges that day next, and
+  counts the note's whole span again.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -198,9 +198,12 @@ counts of its start the next time a pass writes it.
 
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
-which is up to the end of the day after the note's last, and writes the note when what it says of
-them changes. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new
-id at midnight UTC, and a step after that isn't tied to their visit.
+which is up to the end of the day after the note's last. It writes the note when what it says of
+them changes, when the note has no counts of them yet, and when the last visitor who had time to
+take a step runs out of it. The last two matter where nobody takes a step: the note then says
+nothing of them, and only its counts can be wrong. Cookieless ids count, as everywhere in the pass,
+but a cookieless visitor gets a new id at midnight UTC, and a step after that isn't tied to their
+visit.
 
 The details (`TrafficSourceOutcome`) hold the counts, and the text adds, right after its first
 sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
@@ -247,8 +250,9 @@ Past the pass's 3 minutes, this source stops with one error, rather than fail on
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
 would otherwise keep passes that are cut short from ever getting to a new one.
 
-A read of next steps that fails costs a note only its sentence, until a later pass can read them.
-The pass reports the error, and leaves a note with nothing else new as it is.
+A read of next steps that fails costs a note only its sentence, until a later pass can read them: the
+note keeps the usual counts of its start. The pass reports the error, and leaves a note with nothing
+else new as it is.
 
 ## Traffic gaps
 
