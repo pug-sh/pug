@@ -349,9 +349,40 @@ func TestWritePugNoteUnknownProject(t *testing.T) {
 	}
 }
 
-// The purge job takes no lock of the writer's, so it can delete a note's
-// project after the writer found the note and before it extends it.
-func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
+// The purge job can delete a note's project after a pass read the note, which
+// is gone by the time the pass writes over it.
+func TestWritePugNoteProjectDeletedSinceRead(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20)); err != nil {
+		t.Fatalf("write the first note: %v", err)
+	}
+	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+	if _, err := f.pg.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
+		t.Fatalf("delete the project: %v", err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, second); !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("WritePugNote over a note gone with its project = %q, %v, %v; want ErrUnknownProject", id, extended, err)
+	}
+}
+
+// Neither a dismissal nor the purge job takes the writer's lock, so either can
+// commit after the writer found the note and before it extends it.
+func TestWritePugNoteChangedWhileExtending(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change string // of the note with id $1
+		want   error
+	}{
+		{"dismissed", "update annotations set delete_time = now() where id = $1", ErrChanged},
+		{"project deleted", "delete from projects where id = (select project_id from annotations where id = $1)", ErrUnknownProject},
+	} {
+		t.Run(c.name, func(t *testing.T) { testChangedWhileExtending(t, c.change, c.want) })
+	}
+}
+
+func testChangedWhileExtending(t *testing.T, change string, want error) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
@@ -403,16 +434,20 @@ func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
 			t.Fatal("WritePugNote never waited for the note's row")
 		}
 	}
-	if _, err := tx.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
-		t.Fatalf("delete the project: %v", err)
+	if _, err := tx.Exec(ctx, change, first); err != nil {
+		t.Fatalf("change the note: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	r := <-done
 	waited = true
-	if !errors.Is(r.err, ErrUnknownProject) {
-		t.Errorf("WritePugNote while its project was deleted = %q, %v, %v; want ErrUnknownProject", r.id, r.extended, r.err)
+	if !errors.Is(r.err, want) {
+		t.Errorf("WritePugNote = %q, %v, %v; want %v", r.id, r.extended, r.err, want)
+	}
+	var written int
+	if err := f.pg.QueryRow(ctx, "select count(*) from annotations where text = 'second'").Scan(&written); err != nil || written != 0 {
+		t.Errorf("notes holding the refused write = %d, %v; want none", written, err)
 	}
 }
 
