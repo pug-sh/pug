@@ -266,6 +266,22 @@ func TestRecoveryStopsTheExtension(t *testing.T) {
 		t.Errorf("a pass after the recovery = %+v, want nothing written", res)
 	}
 	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 13, 0))
+
+	// Visitors stop again while the note is still live: it doesn't grow over
+	// the recovery, and the second gap gets a note of its own.
+	if res := gapPass(t, svc, gapNow.Add(32*time.Hour)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("a pass a quiet day after the recovery = %+v, want nothing written", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 13, 0))
+	if res := gapPass(t, svc, gapNow.Add(55*time.Hour)); res.Written != 1 || res.Extended != 0 {
+		t.Errorf("a pass two quiet days after the recovery = %+v, want 1 written", res)
+	}
+	notes := f.gapNotes(t, p)
+	if len(notes) != 2 {
+		t.Fatalf("%d gap notes, want 2", len(notes))
+	}
+	checkGapSpan(t, notes[0], at(12, 12, 0), at(14, 13, 0))
+	checkGapSpan(t, notes[1], at(14, 19, 0), at(16, 19, 0))
 }
 
 func TestDeadProjectGetsOneNote(t *testing.T) {
