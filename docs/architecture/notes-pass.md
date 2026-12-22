@@ -250,7 +250,10 @@ Extending the note changes only the last.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,
-and it doesn't shrink once they do.
+and it doesn't shrink once they do. When they all come more than a day late and visitors have stopped
+again by then, the note goes on over the second stop too, which gets no note of its own. A pass
+doesn't look for a recovery inside the note, because one late batch of events would then end the note
+of a project that is still dead.
 
 **Cost.** One Postgres read finds the live notes. Every ClickHouse read is of the 30-minute rollup's
 `$__total__` rows, under a 2 GiB `max_memory_usage`:
