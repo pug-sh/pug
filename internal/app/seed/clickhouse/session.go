@@ -489,13 +489,18 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"invoiceId": "inv-" + shortID(), "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "click":
-		return map[string]any{
+		props := map[string]any{
 			"class": []string{"btn-primary", "btn-secondary", "btn-link", "card"}[rand.IntN(4)],
 			"id":    fmt.Sprintf("el-%04d", rand.IntN(200)),
 			"tag":   cssTags[rand.IntN(len(cssTags))],
 			"text":  clickTexts[rand.IntN(len(clickTexts))],
 			"x":     rand.IntN(1920), "y": rand.IntN(1080),
 		}
+		if props["tag"] == "A" {
+			link := clickLinks[rand.IntN(len(clickLinks))]
+			props["text"], props["href"] = link.text, storeURL+link.path
+		}
+		return props
 
 	case "rage_click":
 		// Paws are not a precision instrument.
