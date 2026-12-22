@@ -113,7 +113,8 @@ func (s shift) moved(c dailyCounts, day int) int {
 // cookielessShifts runs the cookieless shift source: it notes the first of two
 // days on which a project's share of cookieless visitors was far from what it
 // had been. Each zone's projects are judged on that zone's days, and a zone or a
-// note that fails doesn't stop the rest.
+// note that fails doesn't stop the rest. The pass's deadline does, since every
+// read after it would fail too.
 func (s *Service) cookielessShifts(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -125,12 +126,19 @@ func (s *Service) cookielessShifts(ctx context.Context, projects []Project, now 
 			errs = append(errs, err)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, failed(ctx, "cut the cookieless shifts short", err))
+	}
 	return res, errors.Join(errs...)
 }
 
 // shiftsInZone finds the shifts of one zone's projects over its last
-// shiftReadDays whole days, and notes the fresh ones.
+// shiftReadDays whole days, and notes the fresh ones. It stops at the pass's
+// deadline, which cookielessShifts reports.
 func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	zone := slog.String("time_zone", z.loc.String())
 	starts := dayStarts(z.loc, now, shiftReadDays+1)
 	days, today := starts[:shiftReadDays], starts[shiftReadDays]
@@ -148,6 +156,10 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 		if !ok {
 			continue
 		}
+		// What is dated before the project was created is a wrong clock's or an import's.
+		for day := range dayHolding(days, z.created[id]) {
+			c.visitors[day], c.cookieless[day] = 0, 0
+		}
 		noted := -1
 		if n := notes[id]; n != nil {
 			// The note's day may be another zone's, if the project's changed since.
@@ -156,6 +168,9 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 		for _, sh := range findShifts(c, noted) {
 			if sh.day+1 < shiftReadDays-shiftFreshDays {
 				continue
+			}
+			if ctx.Err() != nil {
+				return errors.Join(errs...)
 			}
 			res.Candidates++
 			span := coreannotations.Span{Start: days[sh.day], End: days[sh.day+1]}

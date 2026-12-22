@@ -460,9 +460,9 @@ over several days would count that visitor once a day and any other only once.
    both at least 30 percentage points above the share of the days before them, or on both at least
    30 below. One odd day makes none.
 3. **Days before:** the 14 days before those two, with 50 or more visitors in all. Days before the
-   project's first visitors don't count. Nor do the days up to the first day of the shift before
-   this one, so a change that lasts is one shift, and a change back is another, judged against the
-   days between the two.
+   project's first visitors, or before it was created, don't count. Nor do the days up to the first
+   day of the shift before this one, so a change that lasts is one shift, and a change back is
+   another, judged against the days between the two.
 4. **Fresh:** a shift is noted when its second day is one of the last 7, so passes that failed for a
    few days still note it, on the right day. The read lets a pass look for shifts over 28 days,
    oldest first. One that is no longer fresh gets no note, but still ends the days before the next:
@@ -486,8 +486,10 @@ them as cookieless, gains visitors it had all along, and can get a best day or a
 for it. They aren't held back on such a day, since a shift is known only once its second day is
 over.
 
-**Cost.** For each zone, one read of its projects' `$__total__` rows over 43 days, under a 2 GiB
-`max_memory_usage`, and one Postgres read of the last cookieless shift notes.
+**Cost.** For each zone, one read of its projects' `$__total__` rows over 43 days, 5,000 projects at a
+time and under a 2 GiB `max_memory_usage`, and one Postgres read of the last cookieless shift notes.
+
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
 ## Switches
 

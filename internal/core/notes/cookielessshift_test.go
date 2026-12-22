@@ -1,7 +1,13 @@
 package notes
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -295,4 +301,66 @@ func TestShiftSwitchOffWritesNothing(t *testing.T) {
 		t.Errorf("result = %+v, want the note it would write counted: %+v", res, want)
 	}
 	f.checkShiftDays(t, p)
+}
+
+// Every read after the deadline fails too, so the source stops there and says so once. The one note it got to is of the
+// first project it was handed, here the one with the higher id.
+func TestShiftsStopAtTheDeadline(t *testing.T) {
+	for _, c := range []struct {
+		name, until string // the log line the deadline passes at, or "" for before the source runs
+		written     int
+	}{
+		{"before the first zone", "", 0},
+		{"after the first note", "pug note", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			var projects []Project
+			for _, zone := range []string{"UTC", "UTC", "Europe/London"} {
+				p := f.project(t, zone)
+				f.insert(t, append(mixedDays(p, 25, 0, 4, 17), mixedDays(p, 25, 15, 18, 19)...)...)
+				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
+			}
+			slices.Reverse(projects[:2])
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if c.until == "" {
+				cancel()
+			}
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: c.until, do: cancel}))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			res, err := f.shiftsOn().cookielessShifts(ctx, projects, shiftNow)
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+			}
+			if res.Written != c.written {
+				t.Errorf("%d notes written, want %d", res.Written, c.written)
+			}
+			if c.written > 0 && !strings.Contains(logs.String(), `msg="pug note" project_id=`+projects[0].ID) {
+				t.Errorf("the note isn't of %s, the first project handed over:\n%s", projects[0].ID, logs.String())
+			}
+		})
+	}
+}
+
+// A device whose clock is wrong can date an event before the project existed. The days in between have no visitors
+// because there was no project, so they aren't days before a shift.
+func TestDaysBeforeTheProjectAreNotDaysBeforeAShift(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.createdAt(t, p, at(11, 6, 0))
+	f.insert(t, mixedDays(p, 1, 0, 5, 5)...)
+	f.insert(t, append(mixedDays(p, 20, 1, 11, 17), mixedDays(p, 25, 15, 18, 19)...)...)
+
+	shiftPass(t, f.shiftsOn(), shiftNow)
+	d := f.checkShiftDays(t, p, 18)[0].details
+	if d.GetPreviousDayCount() != 7 || d.GetPreviousVisitorCount() != 140 {
+		t.Errorf("judged against %d visitors in %d days, want the 140 in the project's own 7", d.GetPreviousVisitorCount(), d.GetPreviousDayCount())
+	}
 }
