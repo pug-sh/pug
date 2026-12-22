@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -451,6 +452,7 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 	// twoAsk has two requests ask at once for a question that was slow before.
 	twoAsk := func(t *testing.T, ctx context.Context) (*stored, *asking, *asking) {
 		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.executor.ch.timeout = 2 * time.Second
 		s.answer(slowRuns, 1, storedNow)
 		first := s.ask(ctx, later, time.Hour)
 		s.runs()
@@ -480,6 +482,21 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 			t.Errorf("a failure replaced the stored answer with %v", got)
 		}
 	})
+	// Running it again would only hit the limit again.
+	for name, limit := range map[string]error{"too much memory": errTooMuchMemory, "too slow": errTooSlow} {
+		t.Run(name, func(t *testing.T) {
+			s, first, second := twoAsk(t, t.Context())
+			if errors.Is(limit, errTooMuchMemory) {
+				s.conn.ends <- heldResult{err: insightstest.ErrOverMemory}
+			}
+			first.wait()
+			second.wait()
+			if !errors.Is(first.err, limit) || !errors.Is(second.err, limit) {
+				t.Errorf("errors = %v, %v; want %v", first.err, second.err, limit)
+			}
+			s.wantNoQuery()
+		})
+	}
 	t.Run("canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		s, first, second := twoAsk(t, ctx)
@@ -648,6 +665,28 @@ func TestWhatPutsATileOnTheCronsList(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a run past its time limit", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.executor.ch.timeout = 50 * time.Millisecond
+		s.pace = longRuns
+		a := s.ask(t.Context(), storedNow, time.Hour)
+		a.wait()
+		if !errors.Is(a.err, errTooSlow) {
+			t.Fatalf("error = %v, want %v", a.err, errTooSlow)
+		}
+		s.wantListed(true)
+	})
+	t.Run("a run past its memory limit", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.pace = longRuns
+		a := s.ask(t.Context(), storedNow, time.Hour)
+		s.conn.ends <- heldResult{err: insightstest.ErrOverMemory}
+		a.wait()
+		if !errors.Is(a.err, errTooMuchMemory) {
+			t.Fatalf("error = %v, want %v", a.err, errTooMuchMemory)
+		}
+		s.wantListed(false)
+	})
 	t.Run("a view counts from when it was asked", func(t *testing.T) {
 		s := newStored(t, testutil.SetupRedis(t).Client)
 		s.answer(longRuns, 1, storedNow)
@@ -739,7 +778,8 @@ func TestRefresh(t *testing.T) {
 	}{
 		{name: "slow", runs: slowRuns, end: heldResult{value: 2}, want: OutcomeStored, answer: 2, listed: true},
 		{name: "fast", runs: fastRuns, end: heldResult{value: 2}, want: OutcomeFast},
-		{name: "failed", runs: slowRuns, end: heldResult{err: errors.New("memory limit exceeded")}, want: OutcomeFailed, answer: 1, listed: true},
+		{name: "failed", runs: slowRuns, end: heldResult{err: errors.New("connection refused")}, want: OutcomeFailed, answer: 1, listed: true},
+		{name: "too much memory", runs: slowRuns, end: heldResult{err: insightstest.ErrOverMemory}, want: OutcomeCutOff, answer: 1, listed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStored(t, testutil.SetupRedis(t).Client)

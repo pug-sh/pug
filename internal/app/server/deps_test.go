@@ -23,19 +23,22 @@ func TestNewDepsFailsWithoutPostgres(t *testing.T) {
 	}
 }
 
-// The setting sits in a nested struct. Unread, it would quietly put every insight back on the
-// daily rollup.
-func TestConfigReadsTheRollupSetting(t *testing.T) {
+// The settings sit in a nested struct. Unread, they would quietly put every insight back on the
+// daily rollup, and every query under the default memory limit.
+func TestConfigReadsTheInsightsSettings(t *testing.T) {
 	for value, want := range map[string]bool{"true": true, "false": false, "": false} {
 		var cfg config
 		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
 			Target:   &cfg,
-			Lookuper: envconfig.MapLookuper(map[string]string{"PUG_JWT_SECRET_KEY": "key", "PUG_ROLLUP_30M_ENABLED": value}),
+			Lookuper: envconfig.MapLookuper(map[string]string{"PUG_JWT_SECRET_KEY": "key", "PUG_ROLLUP_30M_ENABLED": value, "PUG_INSIGHTS_MAX_MEMORY_USAGE": "5000000000"}),
 		}); err != nil {
 			t.Fatal(err)
 		}
 		if got := cfg.Insights.Rollup30mEnabled; got != want {
 			t.Errorf("PUG_ROLLUP_30M_ENABLED=%q reads as %t, want %t", value, got, want)
+		}
+		if got := cfg.Insights.MaxMemoryUsage; got != 5_000_000_000 {
+			t.Errorf("PUG_INSIGHTS_MAX_MEMORY_USAGE=5000000000 reads as %d", got)
 		}
 	}
 }

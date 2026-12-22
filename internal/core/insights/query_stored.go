@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
@@ -92,6 +93,10 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 			return a.withoutRedis(ctx, err)
 		case p.Answer != nil:
 			return p.Answer, nil
+		case p.End == tilecache.EndTooSlow:
+			return nil, errTooSlow
+		case p.End == tilecache.EndTooMuchMemory:
+			return nil, errTooMuchMemory
 		case p.End == tilecache.EndFailed:
 			// Whoever ran it logged why, maybe on another server.
 			slog.WarnContext(ctx, "the run this request waited for failed",
@@ -155,7 +160,7 @@ func (a *asked) run(ctx context.Context, before tilecache.State, lock tilecache.
 	if before.Gen != "" {
 		// The project had an erasure within a day. ClickHouse's query cache can hold an answer
 		// from before it for a minute, and this one may be stored for a day.
-		ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"enable_reads_from_query_cache": 0}))
+		a.executor = a.executor.with(clickhouse.Settings{"enable_reads_from_query_cache": 0})
 	}
 	r := a.timed(ctx, lock)
 	// The viewer may have left, but those waiting and the cron still have to hear of the run.
@@ -179,6 +184,11 @@ func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left 
 	switch {
 	case r.err != nil && left:
 		return "", a.list(ctx, r.took)
+	case errors.Is(r.err, errTooSlow):
+		// The cron asks one question at a time and gives it longer, so there it may finish.
+		return tilecache.EndTooSlow, a.list(ctx, r.took)
+	case errors.Is(r.err, errTooMuchMemory):
+		return tilecache.EndTooMuchMemory, nil
 	case r.err != nil:
 		return tilecache.EndFailed, nil
 	case r.partial:
@@ -285,7 +295,7 @@ const (
 	OutcomeFast                  // it took under a second, so its tile is live again
 	OutcomeTooBig                // its answer is too big to store, so its tile is live again
 	OutcomeFailed                // the query failed, or its answer lacks names
-	OutcomeCutOff                // ctx ended first
+	OutcomeCutOff                // ctx ended first, or the query hit its memory limit
 	OutcomeErased                // an erasure came in between, so the new answer isn't stored
 )
 
@@ -298,7 +308,7 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 	if !ok {
 		return OutcomeFailed, 0, nil
 	}
-	a := &asked{svc: s, executor: s.executor.oneAtATime(), projectID: projectID, req: req, question: question, now: now.Truncate(time.Millisecond), since: time.Now()}
+	a := &asked{svc: s, executor: s.executor.forCron(threads), projectID: projectID, req: req, question: question, now: now.Truncate(time.Millisecond), since: time.Now()}
 	st, err := s.tiles.Look(ctx, question, time.Time{})
 	if err != nil {
 		return 0, 0, err
@@ -311,16 +321,11 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 		return OutcomeBusy, 0, nil
 	}
 
-	r := a.timed(clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
-		"max_threads":                   threads,
-		"enable_reads_from_query_cache": 0,
-		// Its window ends at this very moment, so no one could read the entry.
-		"enable_writes_to_query_cache": 0,
-	})), lock)
+	r := a.timed(ctx, lock)
 	after := context.WithoutCancel(ctx)
 	end := tilecache.EndNotStored
 	switch {
-	case r.err != nil && ctx.Err() != nil:
+	case r.err != nil && ctx.Err() != nil, errors.Is(r.err, errTooMuchMemory):
 		outcome, end = OutcomeCutOff, ""
 	case r.err != nil || r.partial:
 		outcome, end = OutcomeFailed, "" // a viewer waiting for it can use all the cores
@@ -343,7 +348,9 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 // operator set fewer.
 func (s *Service) Cores(ctx context.Context) (int, error) {
 	var n uint64
-	if err := s.executor.ch.QueryRow(ctx, "SELECT toUInt64(getSetting('max_threads'))").Scan(&n); err != nil {
+	if err := s.executor.ch.eachRow(ctx, "ask for the number of cores", "", "SELECT toUInt64(getSetting('max_threads'))", nil, func(rows driver.Rows) error {
+		return rows.Scan(&n)
+	}); err != nil {
 		return 0, fmt.Errorf("ask ClickHouse how many cores it has: %w", err)
 	}
 	return int(n), nil

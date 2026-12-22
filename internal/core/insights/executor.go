@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -101,7 +102,7 @@ func recordQueryError(ctx context.Context, msg, projectID, sql string, argCount 
 
 // Executor runs pre-built ClickHouse queries and scans the results.
 type Executor struct {
-	ch driver.Conn
+	ch limitedConn
 	// rollup says which event rollup ExecuteQuery may serve from.
 	rollup rollupChoice
 	// serial runs a request's queries one after the other, not side by side.
@@ -119,23 +120,47 @@ func WithRollup30m(on bool) ExecutorOption {
 	return func(e *Executor) { e.rollup = rollupChoice(on) }
 }
 
+// WithMaxMemoryUsage lets each query use at most bytes of memory. 0 keeps the default.
+func WithMaxMemoryUsage(bytes uint64) ExecutorOption {
+	return func(e *Executor) {
+		if bytes > 0 {
+			e.ch = e.ch.with(memorySettings(bytes))
+		}
+	}
+}
+
 // NewExecutor creates an Executor backed by the given ClickHouse connection.
 func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	if ch == nil {
 		panic("insights: ch is nil")
 	}
-	e := &Executor{ch: ch}
+	e := &Executor{ch: limitedConn{conn: ch, timeout: queryTimeout, settings: memorySettings(defaultMaxMemory)}}
 	for _, opt := range opts {
 		opt(e)
 	}
 	return e
 }
 
-// oneAtATime returns an executor like e that runs a request's queries one after the other.
-func (e *Executor) oneAtATime() *Executor {
+// with returns an executor like e whose queries also send settings.
+func (e *Executor) with(settings clickhouse.Settings) *Executor {
 	c := *e
-	c.serial = true
+	c.ch = e.ch.with(settings)
 	return &c
+}
+
+// forCron returns an executor like e for pug cron tiles. It runs a request's queries one after the
+// other, each on at most threads threads and for as long as the cron gives it. None uses
+// ClickHouse's query cache, so the time they take is what the tile really costs.
+func (e *Executor) forCron(threads int) *Executor {
+	c := e.with(clickhouse.Settings{
+		"max_threads":                   threads,
+		"enable_reads_from_query_cache": 0,
+		// Its window ends at this very moment, so no one could read the entry.
+		"enable_writes_to_query_cache": 0,
+	})
+	c.serial = true
+	c.ch.timeout = 0
+	return c
 }
 
 // group is an errgroup for the queries of one request.
@@ -149,21 +174,8 @@ func (e *Executor) group(ctx context.Context) (*errgroup.Group, context.Context)
 
 // QuerySessionStats runs one query of a session stats request.
 func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q SessionStatsQuery) ([]SessionStatsRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query session stats failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QuerySessionStats: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []SessionStatsRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query session stats", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var total uint8
 		row := SessionStatsRow{Values: make([]float64, q.NumMetrics())}
 		dest := make([]any, 0, 3+q.NumMetrics())
@@ -172,16 +184,12 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 			dest = append(dest, &row.Values[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query session stats scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QuerySessionStats: scan: %w", err)
+			return err
 		}
 		row.Total = total == 1
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query session stats iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QuerySessionStats: %w", err)
 	}
 	return result, nil
@@ -190,21 +198,8 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 // QueryTrends executes a trends query and returns rows of (time, event_index, event_kind,
 // [breakdown_0..N], value).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query trends failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTrends: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []TrendRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query trends", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := TrendRow{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 4+q.NumBreakdowns())
 		dest = append(dest, &row.Time, &row.EventIndex, &row.EventKind)
@@ -213,15 +208,11 @@ func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQu
 		}
 		dest = append(dest, &row.Value)
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query trends scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTrends: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query trends iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTrends: %w", err)
 	}
 	return result, nil
@@ -229,30 +220,10 @@ func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQu
 
 // QueryScalar executes a query that returns a single float64 value.
 func (e *Executor) QueryScalar(ctx context.Context, projectID string, q ScalarQuery) (float64, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query scalar failed", projectID, sql, len(args), err)
-		return 0, fmt.Errorf("QueryScalar: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var value float64
-	if rows.Next() {
-		if err := rows.Scan(&value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query scalar scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return 0, fmt.Errorf("QueryScalar: scan: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query scalar iteration failed", projectID, sql, len(args), err)
+	if err := e.ch.eachRow(ctx, "query scalar", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
+		return rows.Scan(&value)
+	}); err != nil {
 		return 0, fmt.Errorf("QueryScalar: %w", err)
 	}
 	return value, nil
@@ -272,40 +243,21 @@ type AggregateKeyMeta struct {
 // (kind/key[, value_type], count, last_seen). The value_type column is optional: property_keys
 // queries emit 4 columns; event_names queries emit 3. Column count is detected via rows.Columns().
 func (e *Executor) QueryAggregateKeys(ctx context.Context, projectID string, sql string, args []any) ([]AggregateKeyMeta, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query aggregate keys failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryAggregateKeys: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
-	// Dispatch on the presence of the value_type column rather than column count:
-	// less brittle if either query ever adds an unrelated projection.
-	hasValueType := slices.Contains(rows.Columns(), "value_type")
-
 	var result []AggregateKeyMeta
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query aggregate keys", projectID, sql, args, func(rows driver.Rows) error {
 		var row AggregateKeyMeta
-		var scanErr error
-		if hasValueType {
-			scanErr = rows.Scan(&row.Key, &row.ValueType, &row.Count, &row.LastSeen)
-		} else {
-			scanErr = rows.Scan(&row.Key, &row.Count, &row.LastSeen)
+		dest := []any{&row.Key, &row.Count, &row.LastSeen}
+		// Dispatch on the presence of the value_type column rather than column count:
+		// less brittle if either query ever adds an unrelated projection.
+		if slices.Contains(rows.Columns(), "value_type") {
+			dest = []any{&row.Key, &row.ValueType, &row.Count, &row.LastSeen}
 		}
-		if scanErr != nil {
-			slog.ErrorContext(ctx, "clickhouse: query aggregate keys scan failed", slogx.Error(scanErr),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, scanErr)
-			return nil, fmt.Errorf("QueryAggregateKeys: scan: %w", scanErr)
+		if err := rows.Scan(dest...); err != nil {
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query aggregate keys iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryAggregateKeys: %w", err)
 	}
 	return result, nil
@@ -313,30 +265,15 @@ func (e *Executor) QueryAggregateKeys(ctx context.Context, projectID string, sql
 
 // QueryStringColumn executes a query and returns a list of string values from the first column.
 func (e *Executor) QueryStringColumn(ctx context.Context, projectID string, sql string, args []any) ([]string, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query string column failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryStringColumn: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []string
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query string column", projectID, sql, args, func(rows driver.Rows) error {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query string column scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryStringColumn: scan: %w", err)
+			return err
 		}
 		result = append(result, id)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query string column iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryStringColumn: %w", err)
 	}
 	return result, nil
@@ -345,21 +282,8 @@ func (e *Executor) QueryStringColumn(ctx context.Context, projectID string, sql 
 // QueryFunnel executes a funnel query and returns rows of
 // (step_index, event_kind[, breakdown_0..N], value).
 func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQuery) ([]FunnelRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryFunnel: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []FunnelRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query funnel", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := FunnelRow{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 3+q.NumBreakdowns())
 		dest = append(dest, &row.StepIndex, &row.EventKind)
@@ -368,15 +292,11 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 		}
 		dest = append(dest, &row.Value)
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query funnel scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryFunnel: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryFunnel: %w", err)
 	}
 	// GroupFunnelSeries adds each row's step to its series in row order: sort by
@@ -401,21 +321,8 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 
 // QueryUserFlow executes a user-flow query and returns rows of (source, target, value).
 func (e *Executor) QueryUserFlow(ctx context.Context, projectID string, q UserFlowQuery) ([]UserFlowRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query user flow failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryUserFlow: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []UserFlowRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query user flow", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var row UserFlowRow
 		// step is emitted as Int32 (toInt32(idx-1)); count() is UInt64 in ClickHouse,
 		// so scan into uint64 then narrow to int64. A session count for a single edge
@@ -424,16 +331,12 @@ func (e *Executor) QueryUserFlow(ctx context.Context, projectID string, q UserFl
 		// value<=0 as a backstop.
 		var value uint64
 		if err := rows.Scan(&row.Step, &row.Source, &row.Target, &value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query user flow scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryUserFlow: scan: %w", err)
+			return err
 		}
 		row.Value = int64(value)
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query user flow iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryUserFlow: %w", err)
 	}
 	return result, nil
@@ -449,41 +352,24 @@ type TopKRow struct {
 // QueryTopK executes a top-K query and returns rows of (dim_value, is_others, value)
 // in SQL order: top rows metric-descending, the $others bucket (if any) last.
 func (e *Executor) QueryTopK(ctx context.Context, projectID string, q TopKQuery) ([]TopKRow, error) {
-	sql := q.SQL()
-	if sql == "" {
+	if q.SQL() == "" {
 		// Defensive: a zero-value TopKQuery means a builder's (TopKQuery, error)
 		// error went unchecked. Fail locally rather than send empty SQL to CH.
 		return nil, errors.New("QueryTopK: empty SQL (unchecked zero-value TopKQuery)")
 	}
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query top k failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTopK: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []TopKRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query top k", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var row TopKRow
 		// is_others is a UInt8 in ClickHouse: if(..., 0, 1) on the default
 		// path, a constant 0 on the omit_others fast path.
 		var isOthers uint8
 		if err := rows.Scan(&row.DimensionValue, &isOthers, &row.Value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query top k scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTopK: scan: %w", err)
+			return err
 		}
 		row.IsOthers = isOthers != 0
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query top k iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTopK: %w", err)
 	}
 	return result, nil
@@ -500,39 +386,21 @@ type TopKProfileRow struct {
 // rows keyed by profile id. The properties column arrives as a JSON string
 // (toJSONString) and is decoded into a plain map.
 func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql string, args []any) (map[string]TopKProfileRow, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query top k profiles failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTopKProfiles: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	result := make(map[string]TopKProfileRow)
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query top k profiles", projectID, sql, args, func(rows driver.Rows) error {
 		var row TopKProfileRow
 		var propertiesJSON string
 		if err := rows.Scan(&row.ID, &row.ExternalID, &propertiesJSON); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query top k profiles scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTopKProfiles: scan: %w", err)
+			return err
 		}
 		if propertiesJSON != "" && propertiesJSON != "{}" {
 			if err := json.Unmarshal([]byte(propertiesJSON), &row.Properties); err != nil {
-				slog.ErrorContext(ctx, "clickhouse: query top k profiles properties decode failed", slogx.Error(err),
-					slog.String("project_id", projectID), slog.String("profile_id", row.ID))
-				telemetry.RecordError(ctx, err)
-				return nil, fmt.Errorf("QueryTopKProfiles: decode properties: %w", err)
+				return fmt.Errorf("decode the properties of profile %s: %w", row.ID, err)
 			}
 		}
 		result[row.ID] = row
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query top k profiles iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTopKProfiles: %w", err)
 	}
 	return result, nil
@@ -542,21 +410,8 @@ func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql 
 // event arrays for Go-side step matching and timing computation.
 // Columns: (user_key, times, step_matches[, breakdown_0..N]).
 func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelUserEvents, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel user events failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryFunnelUserEvents: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []FunnelUserEvents
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query funnel user events", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := FunnelUserEvents{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 3+q.NumBreakdowns())
 		dest = append(dest, &row.UserKey, &row.Times, &row.StepMatches)
@@ -564,15 +419,11 @@ func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, 
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query funnel user events scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryFunnelUserEvents: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel user events iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryFunnelUserEvents: %w", err)
 	}
 	return result, nil
@@ -581,21 +432,8 @@ func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, 
 // QueryRetention executes a retention query and returns rows of
 // (cohort_time, time, value, cohort_size[, breakdown_0..N]).
 func (e *Executor) QueryRetention(ctx context.Context, projectID string, q RetentionQuery) ([]RetentionRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query retention failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryRetention: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []RetentionRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query retention", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := RetentionRow{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 4+q.NumBreakdowns())
 		dest = append(dest, &row.CohortTime, &row.Time, &row.Value, &row.CohortSize)
@@ -603,15 +441,11 @@ func (e *Executor) QueryRetention(ctx context.Context, projectID string, q Reten
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query retention scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryRetention: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query retention iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryRetention: %w", err)
 	}
 	return result, nil

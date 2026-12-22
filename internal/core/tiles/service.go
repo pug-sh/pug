@@ -90,7 +90,7 @@ func (s *Service) Pass(ctx context.Context) error {
 		slog.Int("too_big", outcomes[coreinsights.OutcomeTooBig]),
 		slog.Int("already_running", outcomes[coreinsights.OutcomeBusy]),
 		slog.Int("failed", outcomes[coreinsights.OutcomeFailed]),
-		slog.Int("too_slow", outcomes[coreinsights.OutcomeCutOff]),
+		slog.Int("cut_off", outcomes[coreinsights.OutcomeCutOff]),
 		slog.Int("erased", outcomes[coreinsights.OutcomeErased]),
 		slog.Int("unreached", unreached))
 

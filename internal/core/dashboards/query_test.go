@@ -722,6 +722,47 @@ func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 	}
 }
 
+// oneOverMemory is a ClickHouse on which only the queries for kind need too much memory.
+type oneOverMemory struct {
+	scalarConn
+	kind string
+}
+
+func (c oneOverMemory) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	if slices.Contains(args, any(c.kind)) {
+		return nil, insightstest.ErrOverMemory
+	}
+	return c.scalarConn.Query(ctx, sql, args...)
+}
+
+// The board loads around a tile that hit its limit, and the tile says what to change.
+func TestRenderDashboard_ATileAtItsLimit(t *testing.T) {
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+	}
+	for _, kind := range []string{"huge", "small"} {
+		query, err := SpecMessageToMap(insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
+			Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: &kind}.Build()}.Build()},
+		}.Build())
+		if err != nil {
+			t.Fatal(err)
+		}
+		dashboard.Tiles = append(dashboard.Tiles, dbread.DashboardTile{ID: kind, Kind: int16(TileKindInsight), InsightQuery: query})
+	}
+	rendered, err := RenderDashboard(t.Context(), insightsOver(oneOverMemory{scalarConn{value: 42}, "huge"}), dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	huge, small := rendered.Tiles[0], rendered.Tiles[1]
+	if huge.Result != nil || huge.ErrorMessage != insightstest.TooMuchMemory {
+		t.Errorf("huge = %v, %q; want %q", huge.Result, huge.ErrorMessage, insightstest.TooMuchMemory)
+	}
+	if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {
+		t.Errorf("small = %v, %q; want 42", small.Result, small.ErrorMessage)
+	}
+}
+
 func TestRenderDashboard_UserFlowTile(t *testing.T) {
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),

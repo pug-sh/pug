@@ -110,6 +110,23 @@ Dashboard tiles use `DASHBOARD_TILE_VIEW_MODE_MAP`, which is the only view a map
 - A spec over 256 KiB encoded (`coreinsights.MaxSpecBytes`, ClickHouse's default `max_query_size`) is refused wherever one enters: `Query`, `SegmentUsers` and findings' `Explain` answer `INVALID_INSIGHT_QUERY`, both dashboard `Upsert`s and `AddTiles` answer it naming the tile, a chart note answers `ANNOTATION_CHART_QUERY_INVALID`, and a stored tile renders the refusal as its `error_message`. `SegmentUsers` measures its selection without `page_token` and `page_size`, which have limits of their own, so every page of one selection is admitted alike.
 - A spec stored before a limit applied stays as it is. `Get` returns its tile unchanged, while `QueryDashboard` and public links render the refusal as that tile's `error_message`. The app's `Upsert` sends every tile, so it refuses the board until that tile is edited or removed; the shared patch `Upsert` checks only the tiles it sets, or every tile when it changes the window. A chart note keeps its `chart_query`, and an `Update` that leaves it out succeeds and keeps it, unless its `update_mask` names `chart_query` or `*`, which clears it. An audience fails to evaluate until its rules are edited.
 
+## Query Limits
+
+All projects share one ClickHouse, so each query an insight, a finding or a filter picker sends has limits of its own (`internal/core/insights/limits.go`). A query past one fails, and the others go on.
+
+| Limit | Value | Setting |
+|---|---|---|
+| Time | 45 seconds | the query's context (`queryTimeout`) |
+| Memory | 4 GiB, or `PUG_INSIGHTS_MAX_MEMORY_USAGE` bytes | `max_memory_usage` |
+| Temporary files | 5 GiB | `max_temporary_data_on_disk_size_for_query` |
+
+- **Time:** the app gives up on a request after 60 seconds, and has to hear why its query stopped before then. `pug cron tiles` allows its own queries 2 minutes, since nobody waits for them; its memory limits are the server's. A saved tile that ran out of time goes on the cron's list, and may get its answer there.
+- **Memory:** from three quarters of the limit, grouping and sorting go on in temporary files, so most queries that would need more still finish, only slower. A builder that spills earlier keeps its own threshold (1 GiB for top K, funnels and retention).
+- **Temporary files:** ClickHouse counts what a grouping writes and not what a sort does.
+- **The answer:** a query past a limit returns a `*LimitError`, whose message says what to change, such as "This query needs too much memory. Pick a shorter time range or fewer breakdowns." An RPC answers it with `RESOURCE_EXHAUSTED` (`rpc.InsightErr`), an MCP tool with a tool error, and a dashboard tile with its `error_message`, so the rest of the board loads. Whoever waits for the same stored answer gets the same message.
+- **The server's own trouble is an error, not a limit.** ClickHouse uses one code for a query past its memory limit and for a server out of memory, so `limitHit` reads the message to tell them apart, and a full disk has a code of its own.
+- **New queries:** an `Executor` reaches ClickHouse only through `limitedConn.eachRow`, which sends the limits with each query. On the connection instead, clickhouse-go would replace a time limit by the caller's deadline.
+
 ## Dashboard Window (Default Time Range + Granularity)
 
 The time window and granularity are **dashboard-level**, not per-tile: `dashboards.default_time_range` (a `common.v1.TimeRangePreset`) and `default_granularity` (a `shared.insights.v1.Granularity`) are dedicated columns, so one time picker drives every insight tile. Supported relative presets are `LAST_1_HOUR`, `LAST_6_HOURS`, `LAST_24_HOURS`, `LAST_7_DAYS`, `LAST_14_DAYS`, `LAST_30_DAYS`, `LAST_90_DAYS`, `LAST_180_DAYS`, and `LAST_365_DAYS`. `UNSPECIFIED` is accepted at the RPC boundary and normalized to `LAST_30_DAYS` / `GRANULARITY_DAY` (`DashboardDefaultTimeRangePresetFromDB` / `DashboardGranularityFromDB`).

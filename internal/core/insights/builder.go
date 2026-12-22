@@ -58,7 +58,8 @@ const analyticsCacheTTL = 60
 // project degrades to a slower spilling query rather than OOMing:
 // BuildTopKQuery, BuildFunnelCountsQuery, BuildFunnelTimingQuery,
 // BuildRetentionQuery. Fixed-cardinality builders (trends/segmentation over
-// materialized dims) and rollup-served paths do not need it.
+// materialized dims) and rollup-served paths do not need it. They and every other
+// query spill from three quarters of their memory limit (memorySettings).
 //
 // Because max_bytes_before_external_group_by / _sort are query-global settings,
 // attaching this to the outermost builder also governs the per-user GROUP BY

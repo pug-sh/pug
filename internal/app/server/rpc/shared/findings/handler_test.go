@@ -117,6 +117,7 @@ func TestExplain_Errors(t *testing.T) {
 	if invalid == nil {
 		t.Fatal("a filter for more than \"lots\" was let through")
 	}
+	_, _, overLimit := coreinsights.NewExecutor(insightstest.OverMemory{}).NewestEvent(t.Context(), "proj", time.Now())
 	for name, tc := range map[string]struct {
 		err    error
 		code   connect.Code
@@ -128,6 +129,7 @@ func TestExplain_Errors(t *testing.T) {
 			"That span hasn't run for a minute yet. Pick an earlier one."},
 		"a filter its builder refuses": {fmt.Errorf("explain: %w", invalid), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery,
 			"invalid query parameters: " + invalid.Error()},
+		"a query at its limit": {fmt.Errorf("explain: %w", overLimit), connect.CodeResourceExhausted, apperr.ReasonResourceExhausted, insightstest.TooMuchMemory},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := (&server{service: &fakeExplainer{err: tc.err}}).Explain(inProject(t), request(insightsv1.InsightQuerySpec_builder{Events: signUps()}, nil))

@@ -289,10 +289,13 @@ func buildQueryError(ctx context.Context, projectID, insight string, usedRollup 
 // the generic message: the executor preserves its identity via %w, and callers
 // such as dashboards.renderInsightTile rely on errors.Is(err, context.Canceled)
 // to propagate it as a request-level failure instead of masking it as a per-tile
-// error.
+// error. A *LimitError keeps its message, which is written for whoever asked.
 func queryFailed(err error) error {
 	if isContextError(err) {
 		return err
+	}
+	if limit, ok := errors.AsType[*LimitError](err); ok {
+		return limit
 	}
 	return errors.New("query failed")
 }
