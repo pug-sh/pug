@@ -338,14 +338,17 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 2. **Screen:** a busy page with a view in the 28 days before the day, before the window's first
    day, is an old page, and drops out. The window is the day of the page's first view and the 6
    days after it, so its first day is 6 days before the day judged.
-3. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
+3. **At most 20:** of each project's pages left, the 20 with the most visitors on the day are judged,
+   since every project shares the pass's time. A path that holds `://` is skipped before that: a
+   note can't print it. A page that falls out of the 20 keeps its note as it was.
+4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
    window, but not back to a day before the note's start. One with none is a candidate.
-4. **New:** a candidate whose path holds `://` is skipped, since a note can't print it. Any other
-   is noted when it has no view at all before the window's first day, and its first view came 14 or
-   more days after the project's first day: the day of its first events or of its creation,
-   whichever is later. A page viewed in a project's first days was there before pug saw it, and a
-   project's creation day outweighs events dated earlier, such as a wrong clock's or an import's.
+5. **New:** a candidate is noted when it has no view at all before the window's first day, and its
+   first view came 14 or more days after the project's first day: the day of its first events or of
+   its creation, whichever is later. A page viewed in a project's first days was there before pug
+   saw it, and a project's creation day outweighs events dated earlier, such as a wrong clock's or
+   an import's.
 
 **The note** spans the day's first half hour with a view of the page to 30 minutes after the last,
 or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
@@ -354,12 +357,13 @@ between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 1
 half hour of its first view, its visitors since then, and its peak day. The text names the first
 view's day only when it came before the peak day.
 
-**Cost.** For each zone and each of the two days, one read of the day's page rows of its projects.
-When a page is busy, one read of its projects' page rows over the 22 days before the window, and a
-Postgres read for each page that read leaves: a page first viewed in the window, or one back after
-22 days or more away. For a candidate, one read of its projects' every page row, which is the
-costly one, and one of their `$__total__` rows. A page that the full read rules out, such as one
-back after weeks away, is read again on every pass that day and the next.
+**Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
+and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
+the window, or one back after 22 days or more away. For candidates, a read of their projects' every
+page row, which is the costly one, and one of their `$__total__` rows. A page that the full read
+rules out, such as one back after weeks away, is read again on every pass that day and the next. A
+read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
+256 KiB of query text by default.
 
 ## Switches
 

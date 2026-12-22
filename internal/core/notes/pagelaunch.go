@@ -38,6 +38,12 @@ const (
 	// launchScreenDays is how far back a pass first looks for a busy page's
 	// earlier views, before it reads a page's whole history.
 	launchScreenDays = 28
+	// launchMaxPages is how many of a project's new pages a pass judges for each
+	// day, its busiest: the pass's time is every project's.
+	launchMaxPages = 20
+	// launchReadPages is how many pages a read names at most. A path can take
+	// 4 KiB, and ClickHouse takes 256 KiB of query text by default.
+	launchReadPages = 20
 )
 
 // pathnameDim is the rollup's dimension of page paths.
@@ -64,30 +70,63 @@ type pageDay struct {
 	first, last time.Time
 }
 
-// pageVisits returns pageDay for each page of projectIDs, of paths unless it is
-// nil, viewed over [from, to) by at least least visitors, counting the views
-// ingest didn't tag as a bot's.
-func (r reader) pageVisits(ctx context.Context, projectIDs, paths []string, from, to time.Time, least int64) (map[projectPage]pageDay, error) {
-	conds := []chq.Condition{
+// pathViews holds every read of pages to the views over [from, to) that ingest
+// didn't tag as a bot's.
+func pathViews(from, to time.Time, more ...chq.Condition) []chq.Condition {
+	return append([]chq.Condition{
 		chq.Eq("kind", "page_view"),
 		chq.Eq("dim_name", pathnameDim),
 		chq.BotFilter(false, ""),
 		chq.Gte("bucket", from.UTC()),
 		chq.Lt("bucket", to.UTC()),
-		chq.In("project_id", projectIDs),
 		chq.Neq("dim_value", ""),
-	}
-	if paths != nil {
-		conds = append(conds, chq.In("dim_value", paths))
-	}
-	query, args, err := chq.NewQuery().
+	}, more...)
+}
+
+// pageDays selects each page viewed over [from, to) and its pageDay.
+func pageDays(from, to time.Time, more ...chq.Condition) *chq.Query {
+	return chq.NewQuery().
 		Select("project_id", "dim_value", "uniqMerge(uniq_state) AS visitors", "min(bucket) AS first_half", "max(bucket) AS last_half").
 		From(rollup30m.Table).
-		Where(conds...).
-		GroupBy("project_id", "dim_value").
-		HavingExpr("visitors >= ?", least).
-		WithMaxMemoryUsage(readMaxMemory).
-		Build()
+		Where(pathViews(from, to, more...)...).
+		GroupBy("project_id", "dim_value")
+}
+
+// newPages returns pageDay over [day, until) for each page of projectIDs that
+// drew launchMinVisitors visitors then and has no view over [from, before).
+// ClickHouse matches the two itself: a site can have more busy pages than a
+// query's text can name.
+func (r reader) newPages(ctx context.Context, projectIDs []string, from, before, day, until time.Time) (map[projectPage]pageDay, error) {
+	projects := chq.In("project_id", projectIDs)
+	return r.readPages(ctx, chq.NewQuery().
+		With("busy", pageDays(day, until, projects).HavingExpr("visitors >= ?", int64(launchMinVisitors))).
+		With("old", chq.NewQuery().
+			Select("project_id", "dim_value").
+			From(rollup30m.Table).
+			Where(pathViews(from, before, projects,
+				chq.RawCond("(project_id, dim_value) IN (SELECT project_id, dim_value FROM busy)"))...)).
+		Select("project_id", "dim_value", "visitors", "first_half", "last_half").
+		From("busy").
+		Where(chq.RawCond("(project_id, dim_value) NOT IN (SELECT project_id, dim_value FROM old)")))
+}
+
+// pageVisits returns pageDay over [from, to) for each of pages viewed then,
+// reading launchReadPages of them at a time.
+func (r reader) pageVisits(ctx context.Context, pages []projectPage, from, to time.Time) (map[projectPage]pageDay, error) {
+	out := make(map[projectPage]pageDay, len(pages))
+	for some := range slices.Chunk(pages, launchReadPages) {
+		visits, err := r.readPages(ctx, pageDays(from, to, chq.In("project_id", pageProjects(some)), chq.In("dim_value", pagePaths(some))))
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, visits)
+	}
+	return out, nil
+}
+
+// readPages runs a query that selects what pageDays does.
+func (r reader) readPages(ctx context.Context, q *chq.Query) (map[projectPage]pageDay, error) {
+	query, args, err := q.WithMaxMemoryUsage(readMaxMemory).Build()
 	if err != nil {
 		return nil, fmt.Errorf("build the page visits query: %w", err)
 	}
@@ -113,6 +152,22 @@ func (r reader) pageVisits(ctx context.Context, projectIDs, paths []string, from
 		return nil, fmt.Errorf("read page visits: %w", err)
 	}
 	return out, nil
+}
+
+// busiest returns each project's launchMaxPages most visited of pages, or all
+// of fewer, by project and from its most visited down.
+func busiest(pages map[projectPage]pageDay) []projectPage {
+	sorted := slices.SortedFunc(maps.Keys(pages), func(a, b projectPage) int {
+		return cmp.Or(cmp.Compare(a.projectID, b.projectID), cmp.Compare(pages[b].visitors, pages[a].visitors), cmp.Compare(a.path, b.path))
+	})
+	var out []projectPage
+	count := make(map[string]int)
+	for _, p := range sorted {
+		if count[p.projectID]++; count[p.projectID] <= launchMaxPages {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // pageProjects and pagePaths return pages' projects and paths, each once.
@@ -168,40 +223,40 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 // launchesOnDay judges one zone's projects on the last of the days that start
 // at starts, up to until: that day's end, or now. A page that drew
 // launchMinVisitors visitors that day is busy, and a busy page viewed in the
-// launchScreenDays days before it, before the window's first day, is old. A
-// busy page that isn't old and has a launch note, dismissed or not, extends it
-// while the note's first view is in the window, unless the note starts after the
-// day. One with none is a candidate, noted when it has no views before the
-// window at all and the project's first day came launchMinProjectDays or more
-// days before the page's first view.
+// launchScreenDays days before it, before the window's first day, is old. Of
+// the busy pages that aren't old and whose path a note can print, each
+// project's launchMaxPages busiest are judged. One with a launch note, dismissed
+// or not, extends it while the note's first view is in the window, unless the
+// note starts after the day. One with none is a candidate, noted when it has no
+// views before the window at all and the project's first day came
+// launchMinProjectDays or more days before the page's first view.
 func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, starts []time.Time,
 	until time.Time, res *Result,
 ) error {
 	day := starts[launchScreenDays]
 	windowStart := starts[launchScreenDays-launchWindowDays+1]
 	zone := slog.String("time_zone", z.loc.String())
-	busy, err := r.pageVisits(ctx, z.ids, nil, day, until, launchMinVisitors)
+	busy, err := r.newPages(ctx, z.ids, starts[0], windowStart, day, until)
 	if err != nil {
-		return failed(ctx, "read a day's busy pages", err, zone)
+		return failed(ctx, "read a day's new pages", err, zone)
 	}
-	if len(busy) == 0 {
-		return nil
-	}
-	pages := slices.SortedFunc(maps.Keys(busy), func(a, b projectPage) int {
-		return cmp.Or(cmp.Compare(a.projectID, b.projectID), cmp.Compare(a.path, b.path))
+	maps.DeleteFunc(busy, func(p projectPage, _ pageDay) bool {
+		if cleanValue(p.path) != "" {
+			return false
+		}
+		res.Candidates++
+		res.Skipped++
+		slog.DebugContext(ctx, "not a page launch", slog.String("project_id", p.projectID),
+			slog.String("group_key_digest", keyDigest(pageKey(p.path))), slog.String("reason", "its path holds an address"))
+		return true
 	})
-	seen, err := r.pageVisits(ctx, pageProjects(pages), pagePaths(pages), starts[0], windowStart, 1)
-	if err != nil {
-		return failed(ctx, "read the busy pages' earlier views", err, zone)
-	}
-	pages = slices.DeleteFunc(pages, func(p projectPage) bool { _, ok := seen[p]; return ok })
 
 	var (
 		cands, extending []projectPage
 		notes            = make(map[projectPage]*coreannotations.PugNote)
 		errs             []error
 	)
-	for _, p := range pages {
+	for _, p := range busiest(busy) {
 		n, err := s.notes.LivePugNote(ctx, p.projectID, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, pageKey(p.path), time.Time{})
 		switch {
 		case err != nil:
@@ -218,7 +273,7 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, c
 		}
 	}
 	if len(extending) > 0 {
-		since, err := r.pageVisits(ctx, pageProjects(extending), pagePaths(extending), windowStart, until, 1)
+		since, err := r.pageVisits(ctx, extending, windowStart, until)
 		if err != nil {
 			errs = append(errs, failed(ctx, "read the launched pages' visitors", err, zone))
 		} else {
@@ -234,19 +289,7 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, c
 	}
 
 	res.Candidates += len(cands)
-	cands = slices.DeleteFunc(cands, func(p projectPage) bool {
-		if cleanValue(p.path) != "" {
-			return false
-		}
-		res.Skipped++
-		slog.DebugContext(ctx, "not a page launch", slog.String("project_id", p.projectID),
-			slog.String("group_key_digest", keyDigest(pageKey(p.path))), slog.String("reason", "its path holds an address"))
-		return true
-	})
-	if len(cands) == 0 {
-		return errors.Join(errs...)
-	}
-	history, err := r.pageVisits(ctx, pageProjects(cands), pagePaths(cands), time.Unix(0, 0), until, 1)
+	history, err := r.pageVisits(ctx, cands, time.Unix(0, 0), until)
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the new pages' history", err, zone))...)
 	}

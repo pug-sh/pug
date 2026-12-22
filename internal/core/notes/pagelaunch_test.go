@@ -356,6 +356,53 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 18 visitors on Mar 14.", at(14, 10, 0), 38, 18, at(14, 0, 0))
 	})
 
+	// ClickHouse takes 256 KiB of query text, and these 80 paths have 4 KB each.
+	t.Run("more long paths than a query can name", func(t *testing.T) {
+		f := newFixture(t)
+		var projects []string
+		for i := range 4 {
+			p := f.launchProject(t, "")
+			projects = append(projects, p)
+			var e []testutil.Event
+			for j := range 20 {
+				path := fmt.Sprintf("/%d/%d/%s", i, j, strings.Repeat(launchEmoji, 1000))
+				e = append(e, pageViews(p, fmt.Sprintf("long%d", j), 15, at(14, 10, 0), time.Hour, path)...)
+			}
+			f.insert(t, e...)
+		}
+		launchPass(t, f.launchesOn(), bestNow)
+		for _, p := range projects {
+			if got := f.launchNotes(t, p); len(got) != 20 {
+				t.Errorf("%d page launch notes, want one for each of 20 pages", len(got))
+			}
+		}
+	})
+
+	// The pass's time is every project's. An old page takes none of the places,
+	// and neither does one whose path a note can't print.
+	t.Run("more new pages than a pass judges", func(t *testing.T) {
+		f := newFixture(t)
+		p, other := f.launchProject(t, ""), f.launchProject(t, "")
+		e := append(launchDay(other, launchPath, 18, 14), pageViews(p, "first", 1, at(1, 10, 0), time.Minute, "/old")...)
+		e = append(e, pageViews(p, "old", 60, at(14, 10, 0), time.Hour, "/old")...)
+		e = append(e, pageViews(p, "address", 50, at(14, 10, 0), time.Hour, "/go/https://example.com/")...)
+		for i := range 22 {
+			e = append(e, pageViews(p, fmt.Sprintf("new%d", i), 15+i, at(14, 10, 0), time.Hour, fmt.Sprintf("/new/%d", i))...)
+		}
+		f.insert(t, e...)
+		launchPass(t, f.launchesOn(), bestNow)
+		got := f.launchNotes(t, p)
+		if len(got) != 20 {
+			t.Errorf("%d page launch notes for 22 new pages, want 20", len(got))
+		}
+		for _, n := range got {
+			if v := n.details.GetPeakDayVisitorCount(); v < 17 {
+				t.Errorf("a note of %s with %d visitors, want the 20 busiest, of 17 or more", n.details.GetPath(), v)
+			}
+		}
+		f.oneLaunch(t, other)
+	})
+
 	t.Run("a pass with nothing new", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.launchesOn()
