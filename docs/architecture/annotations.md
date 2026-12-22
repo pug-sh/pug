@@ -370,12 +370,16 @@ write out (`PugNoteWrite.Live`, from `LivePugNote` or `LivePugNotes`), at the `v
 none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
 as a pass that lost its job lock's connection can beside the next pass, and the write changes
 nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
-now, or another episode. The pass skips it, and its next pass reads the note again. When the note
-is the one read, the writer extends it: the span grows to cover the new one too and never shrinks,
-the text and details are replaced, and `delete_time` stays, so a dismissed note stays dismissed. A
-write that would change nothing writes no row, so the note's etag holds. When the pass read none
-and none is there, it writes a new note. `LivePugNote` and `LivePugNotes` read the same note
-without the lock, for one project or every project at once.
+now, or another episode. The pass skips it, and its next pass reads the note again. A note read
+that is gone went with its project, and the write returns `ErrUnknownProject`. Neither a dismissal
+nor the purge job takes the lock, so the extension checks the `version` again as it writes.
+
+When the note is the one read, the writer extends it: the span grows to cover the new one too and
+never shrinks, the text and details are replaced, and `delete_time` stays, so a dismissed note
+stays dismissed. The text and details are of the whole note, so the pass works them out over a span
+that covers the note's. A write that would change nothing writes no row, so the note's etag holds.
+When the pass read none and none is there, it writes a new note. `LivePugNote` and `LivePugNotes`
+read the same note without the lock, for one project or every project at once.
 
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.

@@ -169,13 +169,14 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 	}.Build(), res)
 }
 
-// extendGap moves a live gap note's end to end while block 0 holds at most a
-// fifth of the usual day stored on it, never a new one, which the gap itself
-// drags down. A note grows to 90 days at most, and is written only when its end
-// moves; its usual day and both windows stay as stored.
+// extendGap moves a live gap note's end to end while blocks 0 and 1 each hold at
+// most a fifth of the usual day stored on it, never a new one, which the gap
+// itself drags down. Block 1 keeps a note that a recovery ended from growing over
+// it when visitors stop again. A note grows to 90 days at most, and is written
+// only when its end moves; its usual day and both windows stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
-	if gapFactor*c.blocks[0] > stored.GetUsualDailyVisitorCount() {
+	if gapFactor*max(c.blocks[0], c.blocks[1]) > stored.GetUsualDailyVisitorCount() {
 		return nil
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: end}
