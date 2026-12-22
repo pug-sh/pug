@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
@@ -128,8 +131,8 @@ func TestPassSeesLiveProjectsWithZones(t *testing.T) {
 	}
 }
 
-// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so they aren't left out
-// again.
+// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so it isn't always the
+// same ones.
 func TestEachPassStartsAtAnotherProject(t *testing.T) {
 	f := newFixture(t)
 	want := []string{f.project(t, ""), f.project(t, ""), f.project(t, "")}
@@ -172,6 +175,24 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 	}
 	if len(seen) != len(projects) || seen["utc0"] != "UTC" || seen["utc5000"] != "UTC" || seen["kolkata"] != "Asia/Kolkata" {
 		t.Errorf("%d projects in groups, want all %d, each in its zone", len(seen), len(projects))
+	}
+}
+
+func TestEachSwitchReadsItsVariable(t *testing.T) {
+	for on, want := range map[string]Config{
+		"":                                 {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+	} {
+		var got Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &got, Lookuper: envconfig.MapLookuper(map[string]string{on: "true"}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("with %q on, Config = %+v, want %+v", on, got, want)
+		}
 	}
 }
 
@@ -257,6 +278,24 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 }
 
+// A rebuild that began since the pass read the rollup skips the note, whichever
+// source it is.
+func TestNoteSkipsAnotherBuildsCounts(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	f.svc.build = "an earlier build"
+	var res Result
+	if err := f.svc.note(t.Context(), true, sourceWrite(project), &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored, want none", n)
+	}
+}
+
 // A project deleted since the pass read it is skipped, not a failure.
 func TestNoteSkipsAProjectGone(t *testing.T) {
 	f := newFixture(t)
@@ -290,5 +329,29 @@ func TestNoteLogsTheKeysDigest(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "news.example.com") {
 		t.Errorf("the key is in the log:\n%s", logs.String())
+	}
+}
+
+// A step that the deadline stops has said so. A ClickHouse read says it by the timeout of its connection, which has the
+// pass's deadline too, or by the context's error, whichever comes first.
+func TestCutShortIsSaidOnce(t *testing.T) {
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		errs []error
+		want int
+	}{
+		{"in time, with a failure", t.Context(), []error{refused}, 1},
+		{"between steps", over, nil, 1},
+		{"between steps, after a failure", over, []error{refused}, 2},
+		{"during a step", over, []error{refused, fmt.Errorf("write note: %w", context.DeadlineExceeded)}, 2},
+		{"during a read, by its connection", over, []error{errors.Join(refused, &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded})}, 1},
+	} {
+		if got := cutShort(c.ctx, "the test", c.errs); len(got) != c.want {
+			t.Errorf("%s: %d errors, want %d: %v", c.name, len(got), c.want, got)
+		}
 	}
 }

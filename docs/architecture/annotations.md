@@ -298,7 +298,7 @@ step, such as a signup or a purchase, within a day, how many still have time to,
 project's visitors usually do (`notes-pass.md`, "Outcome").
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
-each of the two quiet 24 hours, and those over the note's span.
+each of the note's first two 24 hours, as counted when pug first wrote it, and those over its span.
 
 Validation stays in protovalidate:
 - the text's length;

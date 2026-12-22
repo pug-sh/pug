@@ -203,9 +203,10 @@ func usually(perDay float64) string {
 }
 
 // gapText words a traffic gap note, its dates in loc. While its span is two
-// blocks at most, it gives the two quiet blocks; after that, the span's visitors
-// a day. Both give the usual day, and say what it most often means.
-func gapText(d *annotationsv1.TrafficGapDetails, span coreannotations.Span, loc *time.Location) string {
+// blocks at most, it gives the two quiet blocks; after that, daily, the average
+// of its days' visitors. Both give the usual day, and say what it most often
+// means.
+func gapText(d *annotationsv1.TrafficGapDetails, daily float64, span coreannotations.Span, loc *time.Location) string {
 	const stopped = " Tracking may have stopped."
 	if span.End.Sub(span.Start) <= 2*blockLen {
 		return fmt.Sprintf("Visitors fell to %d and %d in two days from %s, usually about %d a day.%s",
@@ -213,20 +214,19 @@ func gapText(d *annotationsv1.TrafficGapDetails, span coreannotations.Span, loc 
 			d.GetUsualDailyVisitorCount(), stopped)
 	}
 	return fmt.Sprintf("Visitors far below usual from %s, %s, usually about %d.%s",
-		dateRange(span, loc), perDay(d.GetVisitorCount(), span), d.GetUsualDailyVisitorCount(), stopped)
+		dateRange(span, loc), perDay(d.GetVisitorCount(), daily), d.GetUsualDailyVisitorCount(), stopped)
 }
 
-// perDay phrases visitors over span a day: "no visitors", "under 1 a day",
-// "about N a day" (half up).
-func perDay(visitors int64, span coreannotations.Span) string {
-	n := float64(visitors) / (span.End.Sub(span.Start).Hours() / 24)
+// perDay phrases the average day of a span with visitors in all: "no visitors",
+// "under 1 a day", "about N a day" (half up).
+func perDay(visitors int64, daily float64) string {
 	switch {
 	case visitors == 0:
 		return "no visitors"
-	case n < 1:
+	case daily < 1:
 		return "under 1 a day"
 	default:
-		return fmt.Sprintf("about %d a day", int64(math.Round(n)))
+		return fmt.Sprintf("about %d a day", int64(math.Round(daily)))
 	}
 }
 

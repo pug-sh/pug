@@ -209,9 +209,10 @@ export message TrafficSourceCampaign {
 export message TrafficGapDetails {
   // The usual day's distinct visitors that the fall was judged against.
   int64 usual_daily_visitor_count = 1;
-  // Distinct visitors in the earlier of the two quiet 24 hours.
+  // Distinct visitors in the note's first 24 hours, as counted when pug first
+  // wrote it. Extending the note doesn't change it.
   int64 first_window_visitor_count = 2;
-  // Distinct visitors in the later of them.
+  // The same for the 24 hours after those.
   int64 second_window_visitor_count = 3;
   // Distinct visitors over the note's span.
   int64 visitor_count = 4;
