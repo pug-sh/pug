@@ -101,6 +101,31 @@ func TestWithLockReturnsTheWorkError(t *testing.T) {
 	}
 }
 
+// A pass whose lock connection died, as an idle-in-transaction timeout or a
+// failover ends one, ran part of its time without the lock: the rollback that
+// fails then has to fail the pass, though the work itself succeeded.
+func TestWithLockFailsWhenTheLockConnectionDies(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	pg := testutil.SetupPostgres(t)
+	err := cron.WithLock(t.Context(), pg.PgW, cron.JobUsage, func(ctx context.Context) error {
+		// The lock's holder is the lock tx's backend; this ends it from another
+		// connection and waits until it is gone.
+		var ended bool
+		if err := pg.PgW.QueryRow(ctx, `select pg_terminate_backend(l.pid, 10000) from pg_locks l
+			join pg_database d on d.oid = l.database
+			where l.locktype = 'advisory' and l.granted and d.datname = current_database()`).Scan(&ended); err != nil || !ended {
+			t.Errorf("end the lock's backend = %v, %v; want it ended", ended, err)
+		}
+		return nil
+	})
+	if err == nil || errors.Is(err, cron.ErrLockHeld) {
+		t.Errorf("WithLock = %v, want the failed rollback as a failed pass", err)
+	}
+}
+
 // A tx that cannot begin has to fail the pass: answering nil like contention
 // would leave a broken meter looking healthy to the CronJob.
 func TestWithLockFailsWhenTheTxCannotBegin(t *testing.T) {

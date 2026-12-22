@@ -157,7 +157,9 @@ const minSpan = time.Minute
 // instead. A project deleted since the pass read it is a skip, and so is a
 // note of w's key that another write made or changed since the pass read the
 // key: the next pass reads the note again. So is a new note under minSpan,
-// whose first half hour has only begun: the next pass writes it.
+// whose first half hour has only begun: the next pass writes it. And so is
+// every note once a rebuild of the 30-minute rollup has begun, since w may rest
+// on counts of an emptied table.
 func (s *Service) note(ctx context.Context, on, extending bool, w coreannotations.PugNoteWrite, res *Result) error {
 	attrs := []any{
 		slog.String("project_id", w.ProjectID),
@@ -168,6 +170,17 @@ func (s *Service) note(ctx context.Context, on, extending bool, w coreannotation
 	if !extending && w.Span.End.Sub(w.Span.Start) < minSpan {
 		res.Skipped++
 		slog.InfoContext(ctx, "the note would span under a minute, so the next pass writes it", attrs...)
+		return nil
+	}
+	// A rebuild drops the view before it empties the table, so while the view is
+	// there, what the pass read before now was whole.
+	built, err := s.rollupBuilt(ctx)
+	if err != nil {
+		return failed(ctx, "look up the 30-minute rollup", err, attrs...)
+	}
+	if !built {
+		res.Skipped++
+		slog.WarnContext(ctx, "the 30-minute rollup is being rebuilt, so a pass after the rebuild writes the note", attrs...)
 		return nil
 	}
 	if on {

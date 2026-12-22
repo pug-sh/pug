@@ -22,7 +22,9 @@ lock, and non-zero when a source fails.
 Each pass:
 
 1. Checks that the 30-minute rollup is built (`rollup30m.BuiltQuery`), since the sources read it.
-   Until a build has finished, the pass logs a warning and judges nothing.
+   Until a build has finished, the pass logs a warning and judges nothing. It checks again before
+   each note, and skips the note once a rebuild has begun: an emptied table reads as no visitors, and
+   a rebuild drops the view before it empties the table.
 2. Reads the live projects, each with its reporting zone. A zone this server can't load is UTC,
    with a warning that names the project.
 3. Runs each source over them. A source that fails has logged and recorded its failure, and the
@@ -175,20 +177,29 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    must also hold at most a fifth of the same block a week before, block 7 or 8, when that block
    counts: a project whose weekends are a tenth of its weekdays would get a note every Monday
    otherwise. A real stop passes, since the week before was normal.
+4. **Older projects:** before a new note, one more read looks for events before those 31 blocks. A
+   project that has any is judged again with all 28 history blocks counted, so that a week of
+   visitors after months of silence doesn't end in a gap note.
 
-This source's candidates are the projects with a usual day of at least 20.
+This source's candidates are the projects with a usual day of at least 20 at step 2.
 
 **The note.** A project's gap note is live when it ended no earlier than block 1's start, dismissed
 or not. One Postgres read finds every project's live note, so a project with no rows left in the
 blocks still has its note extended.
 
 - A new note spans blocks 1 and 0.
-- A live note is extended to `end` while block 0 holds at most a fifth of the usual day stored on
-  it, never a new usual day, which the gap itself drags down. Once block 0 holds more, the note ends
-  where it stands, a few hours into the recovery. It is written only when its end moves.
+- A live note is extended to `end` while blocks 0 and 1 each hold at most a fifth of the usual day
+  stored on it, never a new usual day, which the gap itself drags down. It is written only when its
+  end moves.
+- Once block 0 holds more, the note ends where it stands, a few hours into the recovery. Block 1
+  then keeps it there: on a site with quiet Saturdays whose tracking is fixed on a Friday, block 0
+  alone would run the note on across the recovery. If visitors stay away for another two days, that
+  is a new gap, with a note of its own.
 - A note grows to 90 days at most.
-- A project that stays dead gets no second note: its note runs on, and by the time it stops, the
-  project's medians are far under 20.
+- A project that stays dead gets no second note while the pass runs: its note runs on, and by the
+  time it stops, the project's medians are far under 20. If no pass writes for two days, with the
+  job stopped or the switch off, the note is no longer live, and a gap still going on after that
+  gets a second note, over its latest two days. Both notes are right about the days they cover.
 
 Extended past two blocks, the text gives the span's visitors a day, 24 hours of the span rounded
 half up: "Visitors far below usual from Mar 4 to 9, about 2 a day, usually about 170. Tracking may
@@ -201,8 +212,9 @@ was written, and the visitors over the note's span, each counted once.
 absorbs that.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
-`max_memory_usage`: one read of every live project's 31 blocks, and for each note written, one read
-of its project's visitors over the span.
+`max_memory_usage`: one read of every live project's 31 blocks, for each note written, one read of
+its project's visitors over the span, and for each new one, one read of its project's history before
+the 31 blocks.
 
 ## Milestones
 
