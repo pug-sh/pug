@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
@@ -78,6 +79,63 @@ func (f *fixture) countPugNotes(t *testing.T, project string) int {
 	return n
 }
 
+// writeBehind starts w's write behind a lock that hold takes in a transaction,
+// waits until the write waits for it, then runs change in the transaction and
+// commits it. It returns what the write answered.
+func (f *fixture) writeBehind(t *testing.T, w PugNoteWrite, hold, change func(pgx.Tx) error) (id string, extended bool, err error) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := f.pg.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := hold(tx); err != nil {
+		t.Fatalf("take the lock: %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		id, extended, err = f.svc.WritePugNote(ctx, w)
+	}()
+	// Releases the lock if the test stops early, so the write ends before the test does.
+	defer func() {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		<-done
+	}()
+
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var waiting int
+		if err := f.pg.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatalf("read pg_stat_activity: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("WritePugNote never waited for the lock")
+		}
+	}
+	if err := change(tx); err != nil {
+		t.Fatalf("change the note: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	<-done
+	return id, extended, err
+}
+
+// holdNote locks a note's row, so a write of it finds the note and then waits to
+// change it.
+func holdNote(ctx context.Context, id string) func(pgx.Tx) error {
+	return func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "select 1 from annotations where id = $1 for update", id)
+		return err
+	}
+}
+
 func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -86,32 +144,41 @@ func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	if err != nil || id == "" || extended {
 		t.Fatalf("first WritePugNote = %q, %v, %v; want a new note", id, extended, err)
 	}
-	id2, extended, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64)))
+	id2, extended, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(-30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64)))
 	if err != nil || id2 != id || !extended {
 		t.Fatalf("second WritePugNote = %q, %v, %v; want %s extended", id2, extended, err, id)
 	}
 	got := f.stored(t, id)
-	if !sameSpan(got.span, Span{Start: t0, End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
-		t.Errorf("the note = %+v; want [t0, t0+3h), the second text and 64 visitors", got)
+	if !sameSpan(got.span, Span{Start: t0.Add(-30 * time.Minute), End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
+		t.Errorf("the note = %+v; want [t0-30m, t0+3h), the second text and 64 visitors", got)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)
 	}
 }
 
-func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
+// An extension's text and details replace the note's and describe all of it, so
+// they are only right for a span that covers the note.
+func TestWritePugNoteRefusesASpanShortOfTheNote(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(5 * time.Hour)}, "wide", 20))
+	note := Span{Start: t0, End: t0.Add(5 * time.Hour)}
+	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, note, "wide", 20))
 	if err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
-	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}, "narrow", 20))); err != nil {
-		t.Fatalf("WritePugNote: %v", err)
-	}
-	if got := f.stored(t, id).span; !sameSpan(got, Span{Start: t0, End: t0.Add(5 * time.Hour)}) {
-		t.Errorf("the span = %v; want [t0, t0+5h) kept", got)
+	for name, span := range map[string]Span{
+		"starts later": {Start: t0.Add(time.Hour), End: t0.Add(6 * time.Hour)},
+		"ends earlier": {Start: t0.Add(-time.Hour), End: t0.Add(4 * time.Hour)},
+	} {
+		w := f.read(t, sourceWrite(f.project, span, "short", 64))
+		if _, _, err := f.svc.WritePugNote(ctx, w); err == nil || errors.Is(err, ErrChanged) || errors.Is(err, ErrUnknownProject) {
+			t.Errorf("WritePugNote of a span that %s = %v; want an error of its own", name, err)
+		}
+		if got := f.stored(t, id); !sameSpan(got.span, note) || got.text != "wide" || got.visitors != 20 {
+			t.Errorf("the note after a span that %s = %+v; want it as it was", name, got)
+		}
 	}
 }
 
@@ -231,64 +298,20 @@ func TestWritePugNoteWaitsForTheLock(t *testing.T) {
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
 	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64)
-
-	tx, err := f.pg.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := dbwrite.New(tx).LockPugNote(ctx, dbwrite.LockPugNoteParams{
-		ProjectID: f.project, Origin: w.Origin.String(), GroupKey: w.GroupKey,
-	}); err != nil {
-		t.Fatalf("lock: %v", err)
-	}
-	type result struct {
-		id       string
-		extended bool
-		err      error
-	}
-	done := make(chan result, 1)
-	go func() {
-		id, extended, err := f.svc.WritePugNote(ctx, w)
-		done <- result{id, extended, err}
-	}()
-	// Releases the lock if the test stops early, so the write ends before the test does.
-	waited := false
-	defer func() {
-		if !waited {
-			_ = tx.Rollback(context.WithoutCancel(ctx))
-			<-done
-		}
-	}()
-
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		var waiting int
-		if err := f.pg.QueryRow(ctx, `select count(*) from pg_locks l join pg_database d on d.oid = l.database
-			where l.locktype = 'advisory' and not l.granted and d.datname = current_database()`).Scan(&waiting); err != nil {
-			t.Fatalf("read pg_locks: %v", err)
-		}
-		if waiting > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("WritePugNote never waited for the lock")
-		}
-	}
 	first := xid.New().String()
-	if err := dbwrite.New(tx).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
-		ID: first, ProjectID: f.project, StartTime: postgres.NewTimestamptz(t0), EndTime: postgres.NewTimestamptz(t0.Add(time.Hour)),
-		Text: "first", Origin: w.Origin.String(), Details: []byte(`{"visitorCount":"20"}`), GroupKey: w.GroupKey,
-		Emoji: w.Emoji, Category: w.Category.String(),
-	}); err != nil {
-		t.Fatalf("write the first note: %v", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	r := <-done
-	waited = true
-	if !errors.Is(r.err, ErrChanged) {
-		t.Errorf("the waiting WritePugNote = %q, %v, %v; want ErrChanged", r.id, r.extended, r.err)
+	id, extended, err := f.writeBehind(t, w, func(tx pgx.Tx) error {
+		return dbwrite.New(tx).LockPugNote(ctx, dbwrite.LockPugNoteParams{
+			ProjectID: f.project, Origin: w.Origin.String(), GroupKey: w.GroupKey,
+		})
+	}, func(tx pgx.Tx) error {
+		return dbwrite.New(tx).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
+			ID: first, ProjectID: f.project, StartTime: postgres.NewTimestamptz(t0), EndTime: postgres.NewTimestamptz(t0.Add(time.Hour)),
+			Text: "first", Origin: w.Origin.String(), Details: []byte(`{"visitorCount":"20"}`), GroupKey: w.GroupKey,
+			Emoji: w.Emoji, Category: w.Category.String(),
+		})
+	})
+	if !errors.Is(err, ErrChanged) {
+		t.Errorf("the waiting WritePugNote = %q, %v, %v; want ErrChanged", id, extended, err)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)
@@ -349,6 +372,24 @@ func TestWritePugNoteUnknownProject(t *testing.T) {
 	}
 }
 
+// A project deleted after a pass read its note takes the note with it. The write
+// answers that the project is gone, not that the note changed.
+func TestWritePugNoteProjectDeletedAfterRead(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20)); err != nil {
+		t.Fatalf("write the first note: %v", err)
+	}
+	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+	if _, err := f.pg.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
+		t.Fatalf("delete the project: %v", err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, second); !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("WritePugNote after its project was deleted = %q, %v, %v; want ErrUnknownProject", id, extended, err)
+	}
+}
+
 // The purge job takes no lock of the writer's, so it can delete a note's
 // project after the writer found the note and before it extends it.
 func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
@@ -360,59 +401,37 @@ func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
 		t.Fatalf("write the first note: %v", err)
 	}
 	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+	id, extended, err := f.writeBehind(t, second, holdNote(ctx, first), func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "delete from projects where id = $1", f.project)
+		return err
+	})
+	if !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("WritePugNote while its project was deleted = %q, %v, %v; want ErrUnknownProject", id, extended, err)
+	}
+}
 
-	tx, err := f.pg.Begin(ctx)
+// A dismissal takes no lock of the writer's either, so one can commit after the
+// writer found the note as its pass read it and before it extends it.
+func TestWritePugNoteDismissedWhileExtending(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	first, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20))
 	if err != nil {
-		t.Fatalf("begin: %v", err)
+		t.Fatalf("write the first note: %v", err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	// Holds the note's row, so the write finds the note and then waits to
-	// change it.
-	if _, err := tx.Exec(ctx, "select 1 from annotations where id = $1 for update", first); err != nil {
-		t.Fatalf("lock the note's row: %v", err)
+	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+	id, extended, err := f.writeBehind(t, second, holdNote(ctx, first), func(tx pgx.Tx) error {
+		_, err := dbwrite.New(tx).DismissPugAnnotation(ctx, dbwrite.DismissPugAnnotationParams{
+			ProjectID: f.project, ID: first, Origins: []string{second.Origin.String()},
+		})
+		return err
+	})
+	if !errors.Is(err, ErrChanged) {
+		t.Errorf("WritePugNote while its note was dismissed = %q, %v, %v; want ErrChanged", id, extended, err)
 	}
-	type result struct {
-		id       string
-		extended bool
-		err      error
-	}
-	done := make(chan result, 1)
-	go func() {
-		id, extended, err := f.svc.WritePugNote(ctx, second)
-		done <- result{id, extended, err}
-	}()
-	// Releases the row if the test stops early, so the write ends before the test does.
-	waited := false
-	defer func() {
-		if !waited {
-			_ = tx.Rollback(context.WithoutCancel(ctx))
-			<-done
-		}
-	}()
-
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		var waiting int
-		if err := f.pg.QueryRow(ctx, `select count(*) from pg_stat_activity
-			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatalf("read pg_stat_activity: %v", err)
-		}
-		if waiting > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("WritePugNote never waited for the note's row")
-		}
-	}
-	if _, err := tx.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
-		t.Fatalf("delete the project: %v", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	r := <-done
-	waited = true
-	if !errors.Is(r.err, ErrUnknownProject) {
-		t.Errorf("WritePugNote while its project was deleted = %q, %v, %v; want ErrUnknownProject", r.id, r.extended, r.err)
+	if got := f.stored(t, first); !got.deleted || got.text != "first" || got.visitors != 20 {
+		t.Errorf("the note = %+v; want it dismissed, and otherwise as it was", got)
 	}
 }
 
