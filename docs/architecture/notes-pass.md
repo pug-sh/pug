@@ -267,8 +267,8 @@ visits (below).
 **The note.** A best day note spans its days, from the first's start to 30 minutes after the
 last's last half hour with a visitor, or now if that is earlier. Its last day is always its best.
 
-- It is live, dismissed or not, while it has a half hour of yesterday or of today: one whose last
-  day was the day before yesterday ended by yesterday's start, and today can't join it.
+- It is live, dismissed or not, while it reaches into yesterday or today, however little: one whose
+  last day was the day before yesterday ended by yesterday's start, and today can't join it.
 - Yesterday is over, so a live note whose last day is yesterday takes that day's count and end
   again when they moved, as they do with a day's last minutes and with events that come late.
 - Today joins a live note when it is a best day past the note's best day, by step 4, and the note
