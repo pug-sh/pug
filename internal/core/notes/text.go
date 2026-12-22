@@ -21,13 +21,20 @@ const (
 	// maxTextRunes is the most characters an annotation's text holds, by
 	// annotations.proto and its column's check.
 	maxTextRunes = 500
+	// minUsualVisitors is the fewest of a project's visitors over the 28 days
+	// before a traffic source note whose next-step share the note compares with.
+	minUsualVisitors = 30
+	// wilsonZ is the normal quantile of a two-sided 95% interval.
+	wilsonZ = 1.96
 )
 
 // sourceText words a traffic source note: how many visitors the domain brought
 // over span, on which of the project's days, and how many it usually brings,
-// then its top landing page and its campaign, when it has them. A sentence
-// that would take the text past maxTextRunes is left out; the details still
-// hold its value.
+// then what its visitors did, its top landing page and its campaign, when it
+// has them. What they did comes first, since an app shows a note's first
+// characters where it lists notes and the outcome is what a reader skims for.
+// A sentence that would take the text past maxTextRunes is left out; the
+// details still hold its value.
 func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span, loc *time.Location) string {
 	sep := " "
 	if first, last := spanDays(span, loc); !first.Equal(last) {
@@ -35,7 +42,9 @@ func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span
 	}
 	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
-	for _, sentence := range []string{pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign())} {
+	for _, sentence := range []string{
+		outcomeSentence(d.GetOutcome()), pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign()),
+	} {
 		if sentence != "" && utf8.RuneCountInString(text)+1+utf8.RuneCountInString(sentence) <= maxTextRunes {
 			text += " " + sentence
 		}
@@ -67,6 +76,60 @@ func campaignSentence(c *annotationsv1.TrafficSourceCampaign) string {
 		return "Campaign: " + c.GetUtmCampaign() + "."
 	}
 	return "Campaign: " + c.GetUtmCampaign() + " (" + strings.Join(from, ", ") + ")."
+}
+
+// outcomeSentence words what a traffic source's visitors did after arriving:
+// how many took a next step, against the share of the project's visitors that
+// usually do. It says "well under" or "well over" only when the two shares'
+// 95% Wilson intervals don't overlap, so a note with few visitors claims no
+// difference its counts can't show, and it compares with no share of fewer than
+// minUsualVisitors. It is "" when nothing was counted, and when neither the
+// note's visitors nor the project's usual ones took any.
+func outcomeSentence(o *annotationsv1.TrafficSourceOutcome) string {
+	n, k := o.GetVisitorCount(), o.GetNextStepVisitorCount()
+	un, uk := o.GetUsualVisitorCount(), o.GetUsualNextStepVisitorCount()
+	if n == 0 || (k == 0 && uk == 0) {
+		return ""
+	}
+	did := fmt.Sprintf("%d of them (%s) took a next step within a day", k, percent(k, n))
+	if k == 0 {
+		did = "None of them took a next step within a day"
+	}
+	switch {
+	case un < minUsualVisitors:
+		return did + "."
+	case uk == 0:
+		return did + "; usually none do."
+	}
+	usual := percent(uk, un)
+	lo, hi := wilson(k, n)
+	usualLo, usualHi := wilson(uk, un)
+	switch {
+	case hi < usualLo:
+		return did + ", well under the usual " + usual + "."
+	case lo > usualHi:
+		return did + ", well over the usual " + usual + "."
+	}
+	return did + ", against a usual " + usual + "."
+}
+
+// percent phrases k of n, n > 0, as a whole percent rounded half up, or as
+// "under 1%" for a share above zero that rounds to none.
+func percent(k, n int64) string {
+	p := 100 * float64(k) / float64(n)
+	if k > 0 && p < 0.5 {
+		return "under 1%"
+	}
+	return fmt.Sprintf("%d%%", int64(math.Round(p)))
+}
+
+// wilson returns the 95% Wilson score interval of the share k of n, n > 0.
+func wilson(k, n int64) (lo, hi float64) {
+	p, nf := float64(k)/float64(n), float64(n)
+	z2 := wilsonZ * wilsonZ
+	center := (p + z2/(2*nf)) / (1 + z2/nf)
+	margin := wilsonZ * math.Sqrt(p*(1-p)/nf+z2/(4*nf*nf)) / (1 + z2/nf)
+	return center - margin, center + margin
 }
 
 // cleanValue readies a path or UTM value, which a client sent, for a note: it

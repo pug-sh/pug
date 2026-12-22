@@ -49,9 +49,10 @@ leaves cookieless ids out.
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
-domain brought a project far more visitors in a day than on its usual day: "64 visitors from
-news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
-(newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
+domain brought a project far more visitors in a day than on its usual day, and what they did: "64
+visitors from news.example.com on Mar 4, usually about 1 a day. 6 of them (9%) took a next step
+within a day, against a usual 10%. Top landing page: /blog/launch. Campaign: spring (newsletter,
+email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
@@ -137,7 +138,47 @@ campaign's source or medium keeps the rest of the campaign. Logs never print
 the values. A sentence that would take the text past an annotation's 500 characters is left out,
 and the details still hold its value.
 
-**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
+**Outcome.** Each note also says how many of the domain's visitors took a next step, so a surge
+that brought customers reads apart from one that brought only visitors. A next step is an event that
+ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
+
+- a conversion of pug's event catalog (`proto/common/events/v1`): `signup`, `trial_started`,
+  `subscription_started`, `checkout_started`, `add_to_cart`, `purchase`, `payment_succeeded`,
+  `app_install` or `file_downloaded`;
+- an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion
+  (`book`, `contact`, `download`, `demo` and the like) and not as only looking at something
+  (`hover`, `view`, `seen`, `impression`, `shown`), so `tour_booked` counts and `quote_hovered`
+  doesn't;
+- a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
+  free", "Pricing"): a button's, not a paragraph's;
+- a form sent from a page, or to an action, that isn't for signing in or searching, which visitors
+  do with no step toward anything.
+
+A visitor took one when it came within a day of their first page view from the domain over the
+note's span. The usual share is the project's: its visitors over the 28 days before the note
+started, each from their first page view of those days, counted once when the note starts and kept,
+so a pass that writes a note again recounts only its own visitors. A note written before pug counted
+next steps gets the usual counts of the 28 days before its start the next time a pass writes it.
+
+The steps are never cut at the end of the day judged, since a visitor who came minutes before
+midnight may take theirs after it. A pass writes a note again only when its end moves or it has more
+visitors, though, so a step taken after the last such pass isn't counted. Cookieless ids count, as
+everywhere in the pass, but a cookieless visitor gets a new id at midnight UTC, and a step after
+that isn't tied to their visit.
+
+The details (`TrafficSourceOutcome`) hold the four counts, and the text adds, right after its first
+sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
+within a day, well under the usual 15%." It says "well under" or "well over" only when the two
+shares' 95% Wilson intervals don't overlap, so a note of a few dozen visitors claims no difference
+its counts can't show, and otherwise "against a usual 12%". With fewer than 30 usual visitors it
+gives no usual share, with none of them taking a step it says "usually none do", and when neither
+the note's visitors nor the usual ones took any it adds nothing. A click's text, which can describe
+one visitor, is read only to judge it: neither the details nor the text keep it.
+
+These are pug's rules for every project, which needs no setup; one that names its own goals could
+replace them later.
+
+**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
 
 - for each zone, one read of the day's referrer rows of its projects;
@@ -147,8 +188,11 @@ of the 30-minute rollup. For each of the two days:
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
 - for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
-- and, for a note that is new, moves its end or has more visitors, two reads of events, one for the
-  landing page and one for the campaign, over the one project's page views that day.
+- and, for a note that is new, moves its end or has more visitors, three reads of events: one for the
+  landing page and one for the campaign, over the one project's page views that day, and one for the
+  next steps of the domain's visitors over the span. A new note adds a fourth, for the next steps of
+  the project's visitors over the 28 days before it. A read of next steps joins the visitors' first
+  page views with them.
 
 ## Traffic gaps
 

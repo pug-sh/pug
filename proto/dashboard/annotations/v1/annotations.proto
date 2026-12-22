@@ -153,6 +153,29 @@ export message TrafficSourceDetails {
   // The campaign that the most of its visitors arrived with on one day of the
   // note, when 15 or more did. Unset until one did.
   TrafficSourceCampaign campaign = 7;
+  // How many of its visitors took a next step after arriving, against how many
+  // of the project's visitors usually do. Unset on a note written before pug
+  // counted them.
+  TrafficSourceOutcome outcome = 8;
+}
+
+// What a traffic source's visitors did after arriving. A next step is an event,
+// not tagged as a bot's, that pug counts by fixed rules: a signup, a purchase
+// or another conversion of pug's event catalog; an event of the site's own
+// whose name reads as one; a click on a short text that reads as a call to
+// action; or a form sent from a page, or to an action, that isn't for signing
+// in or searching. A visitor took one when it came within a day of their first
+// page view of the period counted.
+export message TrafficSourceOutcome {
+  // The referrer's distinct visitors over the note's span, by their page views.
+  int64 visitor_count = 1;
+  // How many of them took a next step.
+  int64 next_step_visitor_count = 2;
+  // The project's distinct visitors over the 28 days before the note started,
+  // counted when it started.
+  int64 usual_visitor_count = 3;
+  // How many of them took a next step, counted when the note started.
+  int64 usual_next_step_visitor_count = 4;
 }
 
 // A page that a traffic source's visitors landed on.

@@ -311,6 +311,10 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		// the note either.
 		return nil
 	}
+	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
+	if err != nil {
+		return failed(ctx, "read a traffic source's next steps", err, attrs...)
+	}
 	page, campaign, err := r.domainTops(ctx, c.projectID, c.domain, day, until)
 	if err != nil {
 		return failed(ctx, "read a traffic source's landing page and campaign", err, attrs...)
@@ -326,6 +330,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		UsualDailyVisitors:  proto.Float64(usual),
 		LandingPage:         page,
 		Campaign:            campaign,
+		Outcome:             outcome,
 	}.Build()
 	return s.note(ctx, s.cfg.TrafficSources, live != nil, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,

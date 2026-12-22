@@ -185,6 +185,55 @@ func TestSourceTextNamesThePageAndCampaign(t *testing.T) {
 	}
 }
 
+func outcomeOf(visitors, stepped, usualVisitors, usualStepped int64) *annotationsv1.TrafficSourceOutcome {
+	return annotationsv1.TrafficSourceOutcome_builder{
+		VisitorCount:              proto.Int64(visitors),
+		NextStepVisitorCount:      proto.Int64(stepped),
+		UsualVisitorCount:         proto.Int64(usualVisitors),
+		UsualNextStepVisitorCount: proto.Int64(usualStepped),
+	}.Build()
+}
+
+func TestOutcomeSentence(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    *annotationsv1.TrafficSourceOutcome
+		want string
+	}{
+		// By their 95% intervals, 11 of 220 is at most 8.7%, 12 of 220 at most 9.3%, and 12 of 80 at least 8.8%.
+		{"just clearly fewer", outcomeOf(220, 11, 80, 12), "11 of them (5%) took a next step within a day, well under the usual 15%."},
+		{"one more and not clearly", outcomeOf(220, 12, 80, 12), "12 of them (5%) took a next step within a day, against a usual 15%."},
+		{"clearly more", outcomeOf(100, 40, 200, 10), "40 of them (40%) took a next step within a day, well over the usual 5%."},
+		{"no clear difference", outcomeOf(90, 15, 700, 98), "15 of them (17%) took a next step within a day, against a usual 14%."},
+		{"none of them", outcomeOf(75, 0, 200, 26), "None of them took a next step within a day, well under the usual 13%."},
+		{"under one percent", outcomeOf(450, 2, 320, 16), "2 of them (under 1%) took a next step within a day, well under the usual 5%."},
+		{"too few usual visitors to compare", outcomeOf(50, 5, 29, 3), "5 of them (10%) took a next step within a day."},
+		{"usually none", outcomeOf(140, 7, 90, 0), "7 of them (5%) took a next step within a day; usually none do."},
+		{"no next step before or during", outcomeOf(100, 0, 150, 0), ""},
+		{"no visitors counted", outcomeOf(0, 0, 150, 4), ""},
+		{"not counted", nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := outcomeSentence(c.o); got != c.want {
+				t.Errorf("outcomeSentence = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestSourceTextPutsTheOutcomeSecond(t *testing.T) {
+	d := sourceDetails("news.example.com", 64, 1.2)
+	d.SetLandingPage(annotationsv1.TrafficSourcePage_builder{Path: proto.String("/blog/launch")}.Build())
+	d.SetCampaign(campaignOf("spring", "newsletter", "email"))
+	d.SetOutcome(outcomeOf(64, 6, 900, 90))
+	want := "64 visitors from news.example.com on Mar 4, usually about 1 a day. " +
+		"6 of them (9%) took a next step within a day, against a usual 10%. " +
+		"Top landing page: /blog/launch. Campaign: spring (newsletter, email)."
+	if got := sourceText(d, coreannotations.Span{Start: at(4, 9, 30), End: at(4, 21, 0)}, time.UTC); got != want {
+		t.Errorf("sourceText = %q, want %q", got, want)
+	}
+}
+
 func TestSourceTextLeavesOutASentencePastFiveHundred(t *testing.T) {
 	long, path := strings.Repeat("c", 100), "/"+strings.Repeat("p", 99)
 	d := sourceDetails(longDomain, 20, 0)
