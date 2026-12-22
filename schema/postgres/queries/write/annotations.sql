@@ -24,10 +24,12 @@ delete from annotations
 where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
   and (not @check_etag::boolean or version = @version);
 
--- name: DismissBurstAnnotation :execrows
+-- name: DismissPugAnnotation :execrows
+-- Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
+-- an origin the server doesn't know stays as it is, as List leaves it out.
 update annotations
 set delete_time = now()
-where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null
+where project_id = @project_id and id = @id and origin = any(@origins::text[]) and delete_time is null
   and (not @check_etag::boolean or version = @version);
 
 -- name: CreateBurstAnnotation :exec
@@ -62,3 +64,25 @@ where project_id = @project_id and chart_query is not null
   and exists (
     select 1 from jsonb_path_query(chart_query, 'strict $.**') v
     where jsonb_typeof(v) = 'string' and v #>> '{}' = any(@ids::text[]));
+
+-- name: LockPugNote :exec
+-- Serializes the notes pug writes of one origin and key in one project, for the rest of the transaction. It takes
+-- the two-int form, as LockBurstSetup does, under the class 1886742322 ("pug2"), which is used for nothing else.
+select pg_advisory_xact_lock(1886742322, hashtext(@project_id::text || ':' || @origin::text || ':' || @group_key::text));
+
+-- name: CreatePugAnnotation :exec
+insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key, emoji, category)
+values (@id, @project_id, @start_time, @end_time, @text, @origin, @details, @group_key::text, @emoji, @category);
+
+-- name: ExtendPugAnnotation :execrows
+-- Replaces the span, text and details of a note pug wrote, if the note is still at version. A dismissed note stays
+-- dismissed. A write that would change nothing writes no row, so the note's etag holds. The details parameter has no
+-- cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override, as a map.
+update annotations
+set start_time = @start_time::timestamptz,
+    end_time = @end_time::timestamptz,
+    text = @text,
+    details = @details
+where project_id = @project_id and id = @id and version = @version and group_key is not null
+  and (start_time, end_time, text, details) is distinct from
+      (@start_time::timestamptz, @end_time::timestamptz, @text, @details);

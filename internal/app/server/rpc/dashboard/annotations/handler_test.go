@@ -68,6 +68,15 @@ func TestAnnotationErrors(t *testing.T) {
 	}
 }
 
+// The client reads why a note can't be edited, and every note pug writes is one.
+func TestNotEditableMessage(t *testing.T) {
+	var appErr *apperr.Error
+	err := annotationError(coreannotations.ErrNotEditable)
+	if !errors.As(err, &appErr) || appErr.Message() != "a note pug wrote can be dismissed but not edited" {
+		t.Errorf("annotationError(ErrNotEditable) = %v, want \"a note pug wrote can be dismissed but not edited\"", err)
+	}
+}
+
 func TestRequiresProject(t *testing.T) {
 	_, err := NewServer(nil).List(t.Context(), connect.NewRequest(&annotationsv1.ListRequest{}))
 	if got := codeOf(err); got != connect.CodeUnauthenticated {

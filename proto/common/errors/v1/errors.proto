@@ -342,7 +342,7 @@ export enum ErrorReason {
   // Annotations.
   // The requested annotation could not be found. Connect code is NOT_FOUND.
   ERROR_REASON_ANNOTATION_NOT_FOUND = 112;
-  // The annotation is a burst note, which can be dismissed but not edited.
+  // Pug wrote the annotation, so it can be dismissed but not edited.
   // Connect code is FAILED_PRECONDITION.
   ERROR_REASON_ANNOTATION_NOT_EDITABLE = 113;
   // The emoji isn't one Twemoji draws, so the dashboard can't show it.

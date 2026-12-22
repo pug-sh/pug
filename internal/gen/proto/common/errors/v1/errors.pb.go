@@ -351,7 +351,7 @@ const (
 	// Annotations.
 	// The requested annotation could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_ANNOTATION_NOT_FOUND ErrorReason = 112
-	// The annotation is a burst note, which can be dismissed but not edited.
+	// Pug wrote the annotation, so it can be dismissed but not edited.
 	// Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_ANNOTATION_NOT_EDITABLE ErrorReason = 113
 	// The emoji isn't one Twemoji draws, so the dashboard can't show it.
