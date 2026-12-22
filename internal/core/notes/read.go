@@ -20,9 +20,12 @@ const readMaxMemory = 2 << 30
 const readSpillThreshold = readMaxMemory / 2
 
 // reader runs the pass's ClickHouse reads, all of them over the 30-minute
-// rollup but domainTops's, which read events. It returns errors without
-// logging them; the pass logs each one once.
-type reader struct{ ch *chdb.Conn }
+// rollup but domainTops's and nextSteps's, which read events. It returns errors
+// without logging them; the pass logs each one once.
+type reader struct {
+	ch  *chdb.Conn
+	now time.Time // the pass's time
+}
 
 // views are the visitors of some page views, each counted once, and the starts
 // of the first and last half hours with any.
