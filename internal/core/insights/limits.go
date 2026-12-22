@@ -35,8 +35,8 @@ const (
 	tooManyTemporaryFiles = 396 // max_temporary_data_on_disk_size_for_query
 )
 
-// LimitError means a query hit one of its limits and has no answer. The question is too big, and
-// the server is fine, so Message tells whoever asked what to change.
+// LimitError means a query hit one of its limits, or got no turn, and has no answer. The server is
+// fine, so Message tells whoever asked what to do.
 type LimitError struct{ Message string }
 
 func (e *LimitError) Error() string { return e.Message }
@@ -58,6 +58,7 @@ type limitedConn struct {
 	}
 	timeout  time.Duration // 0 leaves it to the caller
 	settings clickhouse.Settings
+	share    *share // nil lets any number run at once
 }
 
 // memorySettings holds a query to maxMemory. Past three quarters of it, grouping and sorting go on
@@ -82,17 +83,10 @@ func (c limitedConn) with(settings clickhouse.Settings) limitedConn {
 }
 
 // eachRow runs sql and hands scan each row of its answer; what names the query in the logs. One
-// that hit a limit returns a *LimitError, or ErrTooManyRows past its max_rows_to_read: that is the
-// question's fault and not the server's. The rows scan had by then are no answer.
+// that hit a limit or got no turn returns a *LimitError, or ErrTooManyRows past its
+// max_rows_to_read: the server is fine. The rows scan had by then are no answer.
 func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) (err error) {
-	// The settings go with the query. On the connection, the driver would replace a time limit by
-	// the caller's deadline.
-	queryCtx := clickhouse.Context(ctx, clickhouse.WithSettings(c.settings))
-	if c.timeout > 0 {
-		var cancel context.CancelFunc
-		queryCtx, cancel = context.WithTimeoutCause(queryCtx, c.timeout, errTimeUp)
-		defer cancel()
-	}
+	queryCtx := ctx
 	fail := func(step string, err error) error {
 		if limit := limitHit(queryCtx, err); limit != nil {
 			slog.WarnContext(ctx, "clickhouse: "+what+" hit a limit", slogx.Error(err),
@@ -101,6 +95,20 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 		}
 		recordQueryError(ctx, "clickhouse: "+what+step+" failed", projectID, sql, len(args), err)
 		return err
+	}
+	// It holds its turn until its rows are closed, as it does its connection.
+	end, err := c.share.turn(ctx, projectID)
+	if err != nil {
+		return fail("", err)
+	}
+	defer end()
+	// The settings go with the query. On the connection, the driver would replace a time limit by
+	// the caller's deadline.
+	queryCtx = clickhouse.Context(ctx, clickhouse.WithSettings(c.settings))
+	if c.timeout > 0 {
+		var cancel context.CancelFunc
+		queryCtx, cancel = context.WithTimeoutCause(queryCtx, c.timeout, errTimeUp)
+		defer cancel()
 	}
 	rows, err := c.conn.Query(queryCtx, sql, args...)
 	if err != nil {
@@ -126,6 +134,9 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 // limitHit returns what to answer for a query that stopped with err at one of its limits, and nil
 // when something else stopped it. ctx is the query's own.
 func limitHit(ctx context.Context, err error) error {
+	if limit, ok := errors.AsType[*LimitError](err); ok {
+		return limit // it got no turn
+	}
 	if ex, ok := errors.AsType[*clickhouse.Exception](err); ok {
 		switch {
 		case ex.Code == tooManyRows:

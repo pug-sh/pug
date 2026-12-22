@@ -97,6 +97,8 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 			return nil, errTooSlow
 		case p.End == tilecache.EndTooMuchMemory:
 			return nil, errTooMuchMemory
+		case p.End == tilecache.EndTooManyQueries:
+			return nil, errTooManyQueries
 		case p.End == tilecache.EndFailed:
 			// Whoever ran it logged why, maybe on another server.
 			slog.WarnContext(ctx, "the run this request waited for failed",
@@ -184,9 +186,11 @@ func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left 
 	switch {
 	case r.err != nil && left:
 		return "", a.list(ctx, r.took)
+	// The cron asks one question at a time and gives it longer, so there these two may finish.
 	case errors.Is(r.err, errTooSlow):
-		// The cron asks one question at a time and gives it longer, so there it may finish.
 		return tilecache.EndTooSlow, a.list(ctx, r.took)
+	case errors.Is(r.err, errTooManyQueries):
+		return tilecache.EndTooManyQueries, a.list(ctx, r.took)
 	case errors.Is(r.err, errTooMuchMemory):
 		return tilecache.EndTooMuchMemory, nil
 	case r.err != nil:

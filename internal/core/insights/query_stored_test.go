@@ -247,6 +247,16 @@ func (s *stored) state() tilecache.State {
 	return st
 }
 
+// takeTheOnlyTurn has the project's queries wait, for no longer than wait, and never get a turn.
+func (s *stored) takeTheOnlyTurn(wait time.Duration) {
+	s.t.Helper()
+	s.executor.ch.share = newShare(1)
+	s.executor.ch.share.wait = wait
+	if _, err := s.executor.ch.share.turn(s.t.Context(), "proj"); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
 func (s *stored) wantListed(want bool) {
 	s.t.Helper()
 	if got := s.state().Listed; got != want {
@@ -497,6 +507,21 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 			s.wantNoQuery()
 		})
 	}
+	t.Run("no turn", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.answer(slowRuns, 1, storedNow)
+		s.takeTheOnlyTurn(time.Second)
+		first := s.ask(t.Context(), later, time.Hour)
+		s.theLock()
+		second := s.ask(t.Context(), later, 0)
+		second.joins()
+		first.wait()
+		second.wait()
+		if !errors.Is(first.err, errTooManyQueries) || !errors.Is(second.err, errTooManyQueries) {
+			t.Errorf("errors = %v, %v; want %v", first.err, second.err, errTooManyQueries)
+		}
+		s.wantNoQuery()
+	})
 	t.Run("canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		s, first, second := twoAsk(t, ctx)
@@ -673,6 +698,17 @@ func TestWhatPutsATileOnTheCronsList(t *testing.T) {
 		a.wait()
 		if !errors.Is(a.err, errTooSlow) {
 			t.Fatalf("error = %v, want %v", a.err, errTooSlow)
+		}
+		s.wantListed(true)
+	})
+	t.Run("a run that got no turn", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.pace = longRuns
+		s.takeTheOnlyTurn(50 * time.Millisecond)
+		a := s.ask(t.Context(), storedNow, time.Hour)
+		a.wait()
+		if !errors.Is(a.err, errTooManyQueries) {
+			t.Fatalf("error = %v, want %v", a.err, errTooManyQueries)
 		}
 		s.wantListed(true)
 	})

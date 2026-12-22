@@ -205,10 +205,11 @@ func (s *Store) Renew(ctx context.Context, q Question, run Run) error {
 type End string
 
 const (
-	EndFailed        End = "failed"          // its query failed
-	EndTooSlow       End = "too-slow"        // its query hit its time limit
-	EndTooMuchMemory End = "too-much-memory" // its query hit its memory limit
-	EndNotStored     End = "not-stored"      // it has an answer, which isn't kept
+	EndFailed         End = "failed"           // its query failed
+	EndTooSlow        End = "too-slow"         // its query hit its time limit
+	EndTooMuchMemory  End = "too-much-memory"  // its query hit its memory limit
+	EndTooManyQueries End = "too-many-queries" // its query got no turn
+	EndNotStored      End = "not-stored"       // it has an answer, which isn't kept
 )
 
 // KEYS: the lock, how the run ended. ARGV: the run, its end or nothing, the end's lifetime in
