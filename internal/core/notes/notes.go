@@ -88,7 +88,7 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 		return nil, failed(ctx, "look up the 30-minute rollup", err)
 	}
 	if build == "" {
-		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it")
+		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it, or pug clickhouse rebuild-rollup --truncate after a rebuild that was cut short")
 		return map[string]Result{}, nil
 	}
 	s.build = build
@@ -147,7 +147,7 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 }
 
 // note writes w when on, and logs it either way by project, origin, span and
-// the digest of its group key, never the key: a key holds what a client sent,
+// the digest of its group key, never the key: a key can hold what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res: when on, as the writer answers, and off, as extended
 // when the caller found a live note of w's key, w.Live. A project deleted since
@@ -171,7 +171,7 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 	}
 	if build != s.build {
 		res.Skipped++
-		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it writes the note", attrs...)
+		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it judges this again", attrs...)
 		return nil
 	}
 	if on {

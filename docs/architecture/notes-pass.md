@@ -24,8 +24,9 @@ Each pass:
    judges nothing. It checks again before each note, and skips the note when that build is gone, even
    if another has finished since: a rebuild drops the view before it empties the table, and makes
    another with a UUID of its own, so counts read in between can be short. A pass after the rebuild
-   writes the note, unless the rebuild took so long that a traffic source's day is no longer today or
-   yesterday.
+   judges again on whole counts, and writes the note if it still holds. A real one is lost if its
+   time has passed by then: a traffic source's day is no longer today or yesterday, or a gap's
+   visitors are back.
 2. Reads the live projects, each with its reporting zone and when it was created. A zone this
    server can't load is UTC, with a warning that names the project.
 3. Runs each source over them. A source that fails has logged and recorded its failure, and the
@@ -43,7 +44,7 @@ changed or dismissed since the source read it is a skip, which the next pass, re
 again, makes good. So is a project deleted since the pass read it.
 
 Each note a source writes, or would write, gets a log line with its project, its origin, its start
-and end, and a digest of its group key: the first 12 hex digits of the key's sha256. The key holds
+and end, and a digest of its group key: the first 12 hex digits of the key's sha256. A key can hold
 what a client sent, such as a referrer domain, and a log is out of reach of any erasure.
 
 ## Who counts
@@ -220,36 +221,45 @@ blocks still has its note extended.
   end moves.
 - Once block 0 holds more, the note ends where it stands, a few hours into the recovery, and stays
   ended: it isn't extended once any 24 hours that ended after it did, on a half hour, held more than
-  a fifth. Otherwise a note on a site with quiet Saturdays, whose tracking is fixed on a Friday,
-  would run on across the recovery. Each pass reads those hours again, so passes that didn't run
-  neither end a note nor hide a recovery. If visitors stay away for another two days, that is a new
-  gap, with a note of its own.
+  a fifth. Otherwise a note on a site with quiet Saturdays, whose tracking is fixed late on a
+  Friday, could run on across the recovery. Each pass reads those hours again, so passes missed for
+  under two days neither end a note nor hide a recovery.
+- If visitors then stay away for another two days, the rule judges them afresh, with the first gap's
+  days as history. After a gap of under four days, the second stop gets a note of its own. After one
+  of five days or more and a recovery of two days or less, one like the first gets none: the first
+  gap's days are most of the week before, so the usual day has fallen to theirs.
 - A note grows to 90 times 24 hours at most. Its visitors are counted over its own span, so unlike a
   traffic source note's, its limit can fall within a day.
 - A project that stays dead gets no second note while the pass runs: its note runs on, and by the
   time it stops, the project's medians are far under 20. If no pass writes for two days, with the
-  job stopped or the switch off, the note is no longer live, and a gap still going on after that
-  gets a second note, over its latest two days. Both notes are right about the days they cover.
+  job stopped or the switch off, the note is no longer live. A gap under five days old then gets a
+  second note, over its latest two days, and both are right about the days they cover. One of six
+  days or more gets none, since its own days are most of the week before.
+- With the switch off there is no stored note to extend, so each pass logs the gap as a new note, and
+  only while the rule holds, for about the gap's first six days.
 
 Extended past two blocks, the text gives the average of the visitors in each whole 24 hours of the
 span, from its start, rounded half up: "Visitors far below usual from Mar 4 to 9, about 2 a day,
 usually about 170. Tracking may have stopped." Someone who comes back each day counts each day, as in
 the usual day. Below 1 it says "under 1 a day", and "no visitors" when the span had none.
 
-Its details (`TrafficGapDetails`) hold the usual day, both blocks' visitors as they were when the note
-was written, and the visitors over the note's span, each counted once.
+Its details (`TrafficGapDetails`) hold the usual day, the visitors in each of the note's first two 24
+hours, as counted when pug first wrote it, and the visitors over its span, each counted once.
+Extending the note changes only the last.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
-absorbs that.
+keeps that from starting a note. A live note can still run on over a recovery whose events come late,
+and it doesn't shrink once they do.
 
-**Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
-`max_memory_usage`:
+**Cost.** One Postgres read finds the live notes. Every ClickHouse read is of the 30-minute rollup's
+`$__total__` rows, under a 2 GiB `max_memory_usage`:
 
 - one read of the live projects' 31 blocks, 5,000 projects at a time;
-- for each note written, one read of its project's visitors over the span;
-- for each new one, one read of its project's history before the 31 blocks;
-- for each live one that blocks 0 and 1 would extend, one read of every 24 hours that ended after it
-  did.
+- for each project that meets the rule and has no live note, one read of its history before the 31
+  blocks;
+- for each live note that blocks 0 and 1 would extend, one read of every 24 hours that ended after it
+  did;
+- for each note written, one read of its project's visitors over the span.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
