@@ -68,3 +68,14 @@ where origin = @origin
   and group_key = @group_key::text
   and end_time >= @ended_after
 order by project_id, end_time desc, id desc;
+
+-- name: ListLivePugAnnotationsByKey :many
+-- GetLivePugAnnotation's note for every key of an origin that has one, for each of project_ids, in one read.
+-- project_ids are cast to the column's own type, or no index on it could find them.
+select distinct on (project_id, group_key) project_id, group_key::text as group_key, id, start_time, end_time, details, version
+from annotations
+where project_id = any(@project_ids::char(20)[])
+  and origin = @origin
+  and group_key is not null
+  and end_time >= @ended_after
+order by project_id, group_key, end_time desc, id desc;

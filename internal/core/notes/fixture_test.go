@@ -58,12 +58,13 @@ func (f *fixture) service(cfg Config) *Service {
 	return s
 }
 
-// project seeds a live project that reports in zone, and returns its id.
+// project seeds a live project that reports in zone, created Jan 1, 2025, long
+// before the passes, and returns its id.
 func (f *fixture) project(t *testing.T, zone string) string {
 	t.Helper()
 	id := xid.New().String()
 	if _, err := f.pg.Exec(t.Context(),
-		"insert into projects (id, org_id, display_name, reporting_timezone) values ($1, $2, $3, $4)",
+		"insert into projects (id, org_id, display_name, reporting_timezone, create_time) values ($1, $2, $3, $4, '2025-01-01Z')",
 		id, f.org, "project "+id, zone); err != nil {
 		t.Fatal(err)
 	}

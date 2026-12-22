@@ -228,7 +228,7 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.TrafficGaps, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.TrafficGaps, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
 		GroupKey:   gapKey,

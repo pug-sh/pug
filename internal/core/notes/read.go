@@ -31,12 +31,13 @@ func totals(from, to time.Time, more ...chq.Condition) []chq.Condition {
 }
 
 // firstEvents returns, for each of projectIDs with any, the start of its first
-// half hour over [from, to) with an event that ingest didn't tag as a bot's.
-func (r reader) firstEvents(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]time.Time, error) {
+// half hour over [from, to) with an event that ingest didn't tag as a bot's, and
+// that meets each of more, such as being a page view.
+func (r reader) firstEvents(ctx context.Context, projectIDs []string, from, to time.Time, more ...chq.Condition) (map[string]time.Time, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "min(bucket)").
 		From(rollup30m.Table).
-		Where(totals(from, to, chq.In("project_id", projectIDs))...).
+		Where(totals(from, to, append([]chq.Condition{chq.In("project_id", projectIDs)}, more...)...)...).
 		GroupBy("project_id").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
