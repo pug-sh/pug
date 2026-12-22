@@ -3,6 +3,7 @@ package insights_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -139,7 +140,7 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 	for _, tc := range []struct {
 		name, project, tz, from, to string
 		days                        []int             // how many days back the total's past days lie
-		hourDays                    func(h int) []int // and those of the range's hour h, none when it has no band
+		hourDays                    func(h int) []int // and those of the chart's hour h, none when it has no band
 		metrics                     []metric
 	}{
 		{
@@ -195,14 +196,17 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 			from: "2026-03-18 10:20:00.0005", to: "2026-03-18 15:45:00.0005",
 			days: weekdays, hourDays: all(weekdays), metrics: []metric{every[0], every[3], every[5]},
 		}, {
-			// At 2:00 the clocks go back to 1:30, and the chart's hours start at half past from there on, which
-			// they do on no other day.
+			// At 2:00 the clocks go back to 1:30, and from there on the chart's hours start at half past, which
+			// they do on no other day. The 26th hour is Monday's first.
 			name: "a Sunday whose clocks go back by half an hour", project: "proj", tz: "Australia/Lord_Howe",
-			from: "2026-04-05 00:00:00", to: "2026-04-06 00:00:00",
-			days: weekends,
+			from: "2026-04-05 00:00:00", to: "2026-04-06 00:30:00",
+			days: []int{7, 14, 21, 28},
 			hourDays: func(h int) []int {
-				if h < 2 {
+				switch {
+				case h < 2:
 					return weekends
+				case h == 25:
+					return beforeMonday
 				}
 				return nil
 			},
@@ -247,7 +251,8 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 					}
 					got := resp.GetUsualRange()
 
-					if total, _ := chartSays(ctx, t, e, tc.project, req, from, to, now); total == 0 || got.GetTotal() != total {
+					total, chart := chartSays(ctx, t, e, tc.project, req, from, to, now)
+					if total == 0 || got.GetTotal() != total {
 						t.Errorf("total %v, the chart says %v", got.GetTotal(), total)
 					}
 					pastTotals, pastHours := map[int]float64{}, map[int]map[time.Time]float64{}
@@ -266,12 +271,11 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 						t.Errorf("usual total %v (set: %v), want %v, the middle one of %v", got.GetUsualTotal(), got.HasUsualTotal(), want, totals)
 					}
 					points := got.GetPoints()
-					hour := time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), 0, 0, 0, loc)
-					for h := 0; hour.Before(to); h, hour = h+1, hour.Add(time.Hour) {
+					for h, hour := range slices.SortedFunc(maps.Keys(chart), time.Time.Compare) {
 						var counts []float64
 						for _, day := range tc.hourDays(h) {
 							_, hours := past(day)
-							counts = append(counts, hours[hour.AddDate(0, 0, -day).UTC()])
+							counts = append(counts, hours[hour.In(loc).AddDate(0, 0, -day).UTC()])
 						}
 						if len(counts) == 0 {
 							continue

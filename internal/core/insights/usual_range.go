@@ -75,7 +75,7 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 	if err := eg.Wait(); err != nil {
 		return nil, queryFailed(err)
 	}
-	result := usualOf(clockHours(from, to), days)
+	result := usualOf(chartHours(from, to), days)
 	result.SetTotal(total)
 	return result, nil
 }
@@ -174,7 +174,7 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 		Build()
 }
 
-// pastEvents adds to q the pieces of an event: for each clock hour, last cut before it (at) and
+// pastEvents adds to q the pieces of an event: for each chart hour, last cut before it (at) and
 // whether its visitors are cookieless, how many events there are (n) and the state of their visitors
 // (u). They come from the 30-minute rollup where it serves the chart, but for the half hours that a
 // cut splits, which come from events.
@@ -232,7 +232,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 	return nil
 }
 
-// pastSessions adds to q the pieces of a session query: for each clock hour and last cut before it
+// pastSessions adds to q the pieces of a session query: for each chart hour and last cut before it
 // (at), how many sessions started (n).
 func pastSessions(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
 	from, to := cuts[0], cuts[len(cuts)-1]
@@ -269,36 +269,35 @@ func millis(times []time.Time) []int64 {
 	return ms
 }
 
-// clockHours returns the start of each clock hour [from, to) touches.
-func clockHours(from, to time.Time) []time.Time {
-	sinceHour := time.Duration(from.Minute())*time.Minute + time.Duration(from.Second())*time.Second + time.Duration(from.Nanosecond())
+// chartHours returns the start of each of the chart's hours that [from, to) touches.
+func chartHours(from, to time.Time) []time.Time {
 	var hours []time.Time
-	for t := from.Add(-sinceHour); t.Before(to); t = t.Add(time.Hour) {
+	for t := hourStart(from); t.Before(to); t = hourStart(t.Add(time.Hour)) {
 		hours = append(hours, t)
 	}
 	return hours
 }
 
-// startsHour reports whether one of the chart's hours starts at t. The chart counts a day's hours from
-// its midnight, so once the clocks have moved by half an hour, as on Lord Howe Island, the rest of that
+// hourStart returns the start of the chart's hour that t is in. The chart counts a day's hours from its
+// midnight, so once the clocks have moved by half an hour, as on Lord Howe Island, the rest of that
 // day's hours start at half past.
-func startsHour(t time.Time) bool {
+func hourStart(t time.Time) time.Time {
 	midnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-	return t.Sub(midnight)%time.Hour == 0
+	return t.Add(-(t.Sub(midnight) % time.Hour))
 }
 
 func isWeekend(t time.Time) bool {
 	return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday
 }
 
-// usualOf returns a usual range's answer but for its own total. hours are the clock hours its
+// usualOf returns a usual range's answer but for its own total. hours are the chart's hours that its
 // time_range touches, and days its past days, from the most recent back.
 func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 	type pastHour struct {
 		count    float64
 		visitors float64 // or sessions
 		weekend  bool
-		missing  bool // the chart has no hour that starts at this time, on that day or in time_range
+		missing  bool // none of the day's hours starts at that time
 	}
 	past := make([][]pastHour, len(days)) // by day, then by hour of time_range
 	empty := make([]bool, len(days))
@@ -311,7 +310,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 				count:    day.hours[at.Unix()],
 				visitors: day.visitors[at.Unix()],
 				weekend:  isWeekend(at),
-				missing:  !sameTime || !startsHour(at) || !startsHour(hour),
+				missing:  !sameTime || !hourStart(at).Equal(at),
 			})
 		}
 	}

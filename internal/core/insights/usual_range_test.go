@@ -40,8 +40,8 @@ func (s madeUpSite) since(month time.Month, day int) madeUpSite {
 	}
 }
 
-// usual is what is usual for the site over [from, to), counted as the query counts it but that
-// nobody comes back within a day.
+// usual is what is usual for the site over [from, to), counted as the query counts it, but that
+// nobody comes back within a day and an hour that the range cuts short counts whole.
 func (s madeUpSite) usual(from, to time.Time) usualAnswer {
 	days := pastDays(from, to)
 	for i := range days {
@@ -57,12 +57,11 @@ func (s madeUpSite) usual(from, to time.Time) usualAnswer {
 			}
 		}
 	}
-	result := usualOf(clockHours(from, to), days)
-	got := usualAnswer{hasTotal: result.HasUsualTotal(), total: result.GetUsualTotal(), bands: map[int]band{}}
+	result := usualOf(chartHours(from, to), days)
+	got := usualAnswer{hasTotal: result.HasUsualTotal(), total: result.GetUsualTotal()}
 	for _, p := range result.GetPoints() {
-		at := p.GetTime().AsTime().In(from.Location())
-		got.hours = append(got.hours, at.Format("Mon 15:04"))
-		got.bands[at.Hour()] = band{p.GetLow(), p.GetHigh()}
+		got.hours = append(got.hours, p.GetTime().AsTime().In(from.Location()).Format("Mon 15:04"))
+		got.bands = append(got.bands, band{p.GetLow(), p.GetHigh()})
 	}
 	return got
 }
@@ -70,8 +69,8 @@ func (s madeUpSite) usual(from, to time.Time) usualAnswer {
 type usualAnswer struct {
 	hasTotal bool
 	total    float64
-	hours    []string     // each point's hour, in order
-	bands    map[int]band // by hour of the day
+	hours    []string // each point's hour, in order
+	bands    []band   // and its band
 }
 
 type band struct{ low, high float64 }
@@ -86,10 +85,16 @@ func (a usualAnswer) check(t *testing.T, total float64, points int) {
 	}
 }
 
-func (a usualAnswer) checkBand(t *testing.T, hour int, low, high float64) {
+// checkBand checks the band of an hour, such as "Mon 15:00". If the hour comes twice, both must have it.
+func (a usualAnswer) checkBand(t *testing.T, hour string, low, high float64) {
 	t.Helper()
-	if got := a.bands[hour]; got != (band{low, high}) {
-		t.Errorf("at %d:00 the band is %v, want %v", hour, got, band{low, high})
+	if !slices.Contains(a.hours, hour) {
+		t.Errorf("%s has no band, only %v", hour, a.hours)
+	}
+	for i, got := range a.bands {
+		if a.hours[i] == hour && got != (band{low, high}) {
+			t.Errorf("at %s the band is %v, want %v", hour, got, band{low, high})
+		}
 	}
 }
 
@@ -119,8 +124,8 @@ func byDaysBefore(day int) madeUpSite {
 func TestUsualRangeOfAWeekday(t *testing.T) {
 	got := byDaysBefore(18).usual(march(18, 0, 0), march(18, 15, 20))
 	got.check(t, 16*107.5, 16)
-	got.checkBand(t, 0, 101, 114)
-	got.checkBand(t, 15, 101, 114)
+	got.checkBand(t, "Wed 00:00", 101, 114)
+	got.checkBand(t, "Wed 15:00", 101, 114)
 	if first, last := got.hours[0], got.hours[15]; first != "Wed 00:00" || last != "Wed 15:00" {
 		t.Errorf("the band runs from %s to %s", first, last)
 	}
@@ -130,7 +135,7 @@ func TestUsualRangeOfAWeekday(t *testing.T) {
 func TestUsualRangeOfAWeekendDay(t *testing.T) {
 	got := byDaysBefore(22).usual(march(22, 0, 0), march(23, 0, 0))
 	got.check(t, 24*114.5, 24)
-	got.checkBand(t, 12, 101, 128)
+	got.checkBand(t, "Sun 12:00", 101, 128)
 }
 
 // From Sunday to Monday afternoon, only the same two days of an earlier week are both alike:
@@ -138,8 +143,10 @@ func TestUsualRangeOfAWeekendDay(t *testing.T) {
 func TestUsualRangeAcrossAWeekendsEdge(t *testing.T) {
 	got := byDaysBefore(23).usual(march(22, 15, 0), march(23, 15, 18))
 	got.check(t, 9*(101+17.5)+16*(100+17.5), 25)
-	got.checkBand(t, 23, 102, 129) // Sunday: weekend days, 1 to 28 days before it
-	got.checkBand(t, 9, 103, 114)  // Monday: the 10 weekdays from Friday back
+	got.checkBand(t, "Sun 15:00", 102, 129) // weekend days, 1 to 28 days before it
+	got.checkBand(t, "Sun 23:00", 102, 129)
+	got.checkBand(t, "Mon 09:00", 103, 114) // the 10 weekdays from Friday back
+	got.checkBand(t, "Mon 15:00", 103, 114)
 }
 
 // A past day needs 50 visitors in the 24 hours from the range's start.
@@ -152,8 +159,8 @@ func TestUsualRangeLeavesOutEmptyDays(t *testing.T) {
 			return 2
 		}).usual(march(18, 0, 0), march(18, 15, 20))
 	}
-	day(49).checkBand(t, 10, 100, 100)
-	day(50).checkBand(t, 10, 2, 100)
+	day(49).checkBand(t, "Wed 10:00", 100, 100)
+	day(50).checkBand(t, "Wed 10:00", 2, 100)
 }
 
 // A past day with nobody in an hour that is usually busy had its tracking off for a while, so none
@@ -190,8 +197,8 @@ func TestUsualRangeLeavesOutBrokenDays(t *testing.T) {
 				}).
 				since(time.March, tc.first)
 			got := site.usual(march(18, 0, 0), march(18, 15, 20))
-			got.checkBand(t, 9, tc.low, tc.top)
-			got.checkBand(t, 10, 100, tc.high)
+			got.checkBand(t, "Wed 09:00", tc.low, tc.top)
+			got.checkBand(t, "Wed 10:00", 100, tc.high)
 		})
 	}
 }
@@ -211,8 +218,8 @@ func TestUsualRangeJudgesAnHourByItsOwnDay(t *testing.T) {
 		return 200
 	})
 	got := site.usual(march(22, 15, 0), march(23, 15, 18))
-	got.checkBand(t, 20, 100, 200)
-	got.checkBand(t, 9, 100, 100)
+	got.checkBand(t, "Sun 20:00", 100, 200)
+	got.checkBand(t, "Mon 09:00", 100, 100)
 }
 
 // The middle one of the past days needs 500 visitors in the 24 hours from the range's start, however
@@ -283,10 +290,10 @@ func TestUsualRangeOverAClockChange(t *testing.T) {
 	from := time.Date(2026, 3, 15, 0, 0, 0, 0, zone(t, "America/New_York"))
 	got := site.usual(from, from.AddDate(0, 0, 1))
 	got.check(t, 22*100+10, 24)
-	got.checkBand(t, 1, 100, 200)
-	got.checkBand(t, 2, 5, 10)
-	got.checkBand(t, 3, 0, 0)
-	got.checkBand(t, 4, 100, 200)
+	got.checkBand(t, "Sun 01:00", 100, 200)
+	got.checkBand(t, "Sun 02:00", 5, 10)
+	got.checkBand(t, "Sun 03:00", 0, 0)
+	got.checkBand(t, "Sun 04:00", 100, 200)
 }
 
 // Lord Howe Island's clocks go forward by half an hour, on 4 October 2026 from 2:00 to 2:30. The chart counts a day's
@@ -296,11 +303,17 @@ func TestUsualRangeAsTheClocksMoveByHalfAnHour(t *testing.T) {
 	midnight := time.Date(2026, 10, 4, 0, 0, 0, 0, zone(t, "Australia/Lord_Howe"))
 	got := steady(100).usual(midnight, midnight.AddDate(0, 0, 1))
 	got.check(t, 24*100, 2)
-	got.checkBand(t, 0, 100, 100)
-	got.checkBand(t, 1, 100, 100)
+	got.checkBand(t, "Sun 00:00", 100, 100)
+	got.checkBand(t, "Sun 01:00", 100, 100)
 
 	from := time.Date(2026, 10, 4, 9, 0, 0, 0, midnight.Location())
 	steady(100).usual(from, from.Add(6*time.Hour)).check(t, 6*100, 0)
+
+	// From midnight on, Monday's hours are like any other day's.
+	got = steady(100).usual(midnight, midnight.Add(25*time.Hour))
+	got.check(t, 26*100, 4)
+	got.checkBand(t, "Mon 00:00", 100, 100)
+	got.checkBand(t, "Mon 01:00", 100, 100)
 }
 
 // A week later that day is a past day, twice as busy here. It has nothing to say about 2:00 and the hours after it,
@@ -309,11 +322,11 @@ func TestUsualRangeAfterTheClocksMovedByHalfAnHour(t *testing.T) {
 	from := time.Date(2026, 10, 11, 0, 0, 0, 0, zone(t, "Australia/Lord_Howe"))
 	got := steady(100).on(time.October, 4, func(int) float64 { return 200 }).usual(from, from.AddDate(0, 0, 1))
 	got.check(t, 24*100, 24)
-	got.checkBand(t, 0, 100, 200)
-	got.checkBand(t, 1, 100, 200)
-	got.checkBand(t, 2, 100, 100)
-	got.checkBand(t, 3, 100, 100)
-	got.checkBand(t, 23, 100, 100)
+	got.checkBand(t, "Sun 00:00", 100, 200)
+	got.checkBand(t, "Sun 01:00", 100, 200)
+	got.checkBand(t, "Sun 02:00", 100, 100)
+	got.checkBand(t, "Sun 03:00", 100, 100)
+	got.checkBand(t, "Sun 23:00", 100, 100)
 }
 
 // A past day starts and ends when its clock says so. A time the clocks skipped that day is the moment
@@ -365,11 +378,13 @@ func TestUsualRangeOfASkippedHour(t *testing.T) {
 	from := time.Date(2026, 3, 15, 2, 0, 0, 0, zone(t, "America/New_York"))
 	got := byDaysBefore(15).usual(from, from.Add(40*time.Minute))
 	got.check(t, 115, 1)
-	got.checkBand(t, 2, 101, 128)
+	got.checkBand(t, "Sun 02:00", 101, 128)
 }
 
-// An hour starts when the project's clock says so, and the first may start before the range does.
-func TestClockHours(t *testing.T) {
+// An hour starts when the project's clock says so, and the first may start before the range does. A day's hours are
+// counted from its midnight, also where the clocks skip it (Santiago) or show it twice (Havana). Once Lord Howe Island's
+// clocks have moved by half an hour, they start at half past until the day ends.
+func TestChartHours(t *testing.T) {
 	for _, tc := range []struct {
 		zone     string
 		from, to string
@@ -378,6 +393,11 @@ func TestClockHours(t *testing.T) {
 		{"Asia/Kathmandu", "2026-03-18T10:20:30", "2026-03-18T12:00:00", []string{"10:00", "11:00"}},
 		{"Europe/Helsinki", "2026-03-29T01:00:00", "2026-03-29T05:10:00", []string{"01:00", "02:00", "04:00", "05:00"}},
 		{"Europe/Helsinki", "2026-10-25T02:00:00", "2026-10-25T04:30:00", []string{"02:00", "03:00", "03:00", "04:00"}},
+		{"America/Santiago", "2026-09-05T22:20:00", "2026-09-06T02:10:00", []string{"22:00", "23:00", "01:00", "02:00"}},
+		{"America/Havana", "2025-11-01T23:20:00", "2025-11-02T02:10:00", []string{"23:00", "00:00", "00:00", "01:00", "02:00"}},
+		{"Australia/Lord_Howe", "2026-10-04T01:20:00", "2026-10-04T03:40:00", []string{"01:00", "02:30", "03:30"}},
+		{"Australia/Lord_Howe", "2026-10-04T22:40:00", "2026-10-05T01:10:00", []string{"22:30", "23:30", "00:00", "01:00"}},
+		{"Australia/Lord_Howe", "2026-04-05T22:40:00", "2026-04-06T01:10:00", []string{"22:30", "23:30", "00:00", "01:00"}},
 	} {
 		loc := zone(t, tc.zone)
 		parse := func(s string) time.Time {
@@ -388,7 +408,7 @@ func TestClockHours(t *testing.T) {
 			return at
 		}
 		var got []string
-		for _, h := range clockHours(parse(tc.from), parse(tc.to)) {
+		for _, h := range chartHours(parse(tc.from), parse(tc.to)) {
 			got = append(got, h.Format("15:04"))
 		}
 		if !slices.Equal(got, tc.want) {
