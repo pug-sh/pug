@@ -118,16 +118,16 @@ var (
 //	 1 | paid medium AND search source/ref                     | Paid Search
 //	 2 | paid medium AND social source/ref                     | Paid Social
 //	 3 | paid medium AND video source/ref                      | Paid Video
-//	 4 | medium ∈ {display, banner, expandable, interstitial,  | Display
+//	 4 | medium in {display, banner, expandable, interstitial, | Display
 //	   |           cpm}                                        |
 //	 5 | paid medium, unmatched source                         | Paid Other
 //	 6 | AI source/ref                                         | AI Assistants
 //	 7 | search source/ref, or medium = organic                | Organic Search
-//	 8 | social source/ref, or medium ∈ {social,               | Organic Social
+//	 8 | social source/ref, or medium in {social,              | Organic Social
 //	   |   social-network, social-media, sm}                   |
 //	 9 | video source/ref, or medium = video                   | Organic Video
-//	10 | source or medium ∈ {email, e-mail, e_mail, newsletter}| Email
-//	   |   or a webmail referrer                               |
+//	10 | source or medium in {email, e-mail, e_mail,           | Email
+//	   |   newsletter}, or a webmail referrer                  |
 //	11 | medium = affiliate                                    | Affiliate
 //	12 | ref != ""                                             | Referral
 //	13 | any UTM, or an unresolvable referrer, but             | Unassigned
