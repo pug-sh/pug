@@ -124,8 +124,9 @@ func checkLaunch(t *testing.T, n storedLaunch, path string, start, end time.Time
 	if n.text != text {
 		t.Errorf("text = %q, want %q", n.text, text)
 	}
-	if n.groupKey != pageKey(path) || n.emoji != launchEmoji || n.category != commonannotationsv1.Category_CATEGORY_TRAFFIC.String() {
-		t.Errorf("group key %q, emoji %q, category %s; want %q, a rocket and traffic", n.groupKey, n.emoji, n.category, pageKey(path))
+	key := pageKey(strings.TrimRight(path, "/"))
+	if n.groupKey != key || n.emoji != launchEmoji || n.category != commonannotationsv1.Category_CATEGORY_TRAFFIC.String() {
+		t.Errorf("group key %q, emoji %q, category %s; want %q, a rocket and traffic", n.groupKey, n.emoji, n.category, key)
 	}
 	d := n.details
 	if d.GetPath() != cleanValue(path) || !d.GetFirstViewTime().AsTime().Equal(first) || d.GetVisitorCount() != visitors ||
@@ -251,6 +252,95 @@ func TestPageLaunch(t *testing.T) {
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
 		res := launchPass(t, f.launchesOn(), now)
 		f.checkNoLaunch(t, res, p)
+	})
+
+	// Its pages were there before it sent a page view, so none is new until it has
+	// sent them on 14 days. One that a wrong clock dates before the project existed
+	// is on none of those days.
+	t.Run("web tracking added to an older project", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.project(t, "")
+		f.insert(t, serverEvents(p, 10, -18, 28)...)
+		f.insert(t, pageViews(p, "clock", 1, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, "/")...)
+		for d := 14; d <= 28; d++ {
+			f.insert(t, pageViews(p, fmt.Sprintf("home%d", d), 20, at(d, 10, 0), 4*time.Hour, "/")...)
+		}
+		f.insert(t, pageViews(p, "pricing", 20, at(14, 10, 0), 4*time.Hour, "/pricing")...)
+		f.checkNoLaunch(t, launchPass(t, svc, now), p)
+		f.insert(t, launchDay(p, "/after-13", 15, 27)...)
+		f.insert(t, launchDay(p, "/after-14", 15, 28)...)
+		launchPass(t, svc, at(28, 18, 0)) // judges the 27th too
+		if got := f.oneLaunch(t, p).details.GetPath(); got != "/after-14" {
+			t.Errorf("the note is of %s, want only the page first viewed after 14 days of page views", got)
+		}
+	})
+
+	// One visitor's clock is wrong. Two may be an import's, whose pages are old.
+	t.Run("a view dated before the project existed", func(t *testing.T) {
+		f := newFixture(t)
+		one, two := f.launchProject(t, ""), f.launchProject(t, "")
+		for p, n := range map[string]int{one: 1, two: 2} {
+			f.insert(t, pageViews(p, "clock", n, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, launchPath)...)
+			f.insert(t, launchDay(p, launchPath, 15, 14)...)
+		}
+		launchPass(t, f.launchesOn(), now)
+		checkLaunch(t, f.oneLaunch(t, one), launchPath, at(14, 10, 0), end,
+			"New page /blog/launch drew 15 visitors on Mar 14.", at(14, 10, 0), 15, 15, at(14, 0, 0))
+		if got := f.launchNotes(t, two); len(got) != 0 {
+			t.Errorf("two visitors before the project existed: %d page launch notes, want none", len(got))
+		}
+	})
+
+	// As when a site starts sending its pages to paths with one. /docs/ was last
+	// viewed before the 28 days that rule a page out first.
+	t.Run("an old page whose path gained or lost its trailing slash", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "gained", 2, at(1, 12, 0), time.Minute, "/pricing")...)
+		f.insert(t, pageViews(p, "lost", 2, at(-30, 12, 0), time.Minute, "/docs/")...)
+		f.insert(t, launchDay(p, "/pricing/", 15, 14)...)
+		f.insert(t, launchDay(p, "/docs", 16, 14)...)
+		res := launchPass(t, f.launchesOn(), now)
+		f.checkNoLaunch(t, res, p)
+		if res.Candidates != 1 {
+			t.Errorf("result = %+v, want 1 candidate, /docs, which its older views rule out", res)
+		}
+	})
+
+	// Ten without the slash and nine with it, three of whom did both.
+	t.Run("a new page viewed with a trailing slash and without", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "bare", 10, at(14, 10, 0), 3*time.Hour, launchPath)...)
+		f.insert(t, pageViews(p, "bare", 3, at(14, 11, 0), time.Hour, launchPath+"/")...)
+		f.insert(t, pageViews(p, "slash", 6, at(14, 12, 0), 3*time.Hour, launchPath+"/")...)
+		launchPass(t, f.launchesOn(), now)
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), end,
+			"New page /blog/launch drew 16 visitors on Mar 14.", at(14, 10, 0), 16, 16, at(14, 0, 0))
+	})
+
+	// Without its slash, a home page's path is empty.
+	t.Run("a home page", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, tagged(everyDay(p, "day", 10, -18, 13), attribution.PropPathname, "/blog")...)
+		f.insert(t, launchDay(p, "/", 15, 14)...)
+		launchPass(t, f.launchesOn(), now)
+		checkLaunch(t, f.oneLaunch(t, p), "/", at(14, 10, 0), end,
+			"New page / drew 15 visitors on Mar 14.", at(14, 10, 0), 15, 15, at(14, 0, 0))
+	})
+
+	t.Run("a launched page whose path gains a trailing slash", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath, 15, 13)...)
+		launchPass(t, svc, at(13, 18, 0))
+		f.insert(t, launchDay(p, launchPath+"/", 18, 14)...)
+		launchPass(t, svc, now)
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(13, 10, 0), at(14, 16, 0),
+			"New page /blog/launch drew 18 visitors on Mar 14, first viewed Mar 13.", at(13, 10, 0), 33, 18, at(14, 0, 0))
 	})
 
 	t.Run("a bot's views", func(t *testing.T) {

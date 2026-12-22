@@ -2672,7 +2672,8 @@ func (x *PageLaunchDetails) ClearPeakDayStartTime() {
 type PageLaunchDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The page's path, cut to 100 characters.
+	// The page's path, cut to 100 characters. A path with a trailing slash and
+	// the same one without are one page, shown without if any view had it so.
 	Path *string
 	// The start of the half hour of the page's first view.
 	FirstViewTime *timestamppb.Timestamp

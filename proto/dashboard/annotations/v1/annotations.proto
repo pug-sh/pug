@@ -242,7 +242,8 @@ export message FirstAiVisit {
 
 // What pug saw of a page that was new and drew many visitors soon after.
 export message PageLaunchDetails {
-  // The page's path, cut to 100 characters.
+  // The page's path, cut to 100 characters. A path with a trailing slash and
+  // the same one without are one page, shown without if any view had it so.
   string path = 1;
   // The start of the half hour of the page's first view.
   google.protobuf.Timestamp first_view_time = 2;

@@ -105,17 +105,23 @@ func bestOf(visitors []int64) (best int64, day int) {
 }
 
 // hasHistory reports whether a project had visitors on bestMinHistoryDays days
-// since it was created. Day i of visitors is [starts[i], starts[i+1]). A wrong
-// clock or an import dates events before the project existed, so those days say
-// nothing of how long pug has counted it.
+// since it was created. Day i of visitors is [starts[i], starts[i+1]).
 func hasHistory(visitors []int64, starts []time.Time, created time.Time) bool {
+	return daysCounted(visitors, starts, created, starts[len(visitors)]) >= bestMinHistoryDays
+}
+
+// daysCounted returns on how many of the days that ended by until a project had
+// visitors, since it was created. Day i of visitors is [starts[i], starts[i+1]).
+// A wrong clock or an import dates events before the project existed, so those
+// days say nothing of how long pug has counted it.
+func daysCounted(visitors []int64, starts []time.Time, created, until time.Time) int {
 	days := 0
 	for i, v := range visitors {
-		if v > 0 && created.Before(starts[i+1]) {
+		if v > 0 && created.Before(starts[i+1]) && !starts[i+1].After(until) {
 			days++
 		}
 	}
-	return days >= bestMinHistoryDays
+	return days
 }
 
 // milestones runs the milestone source. It notes a project's best day yet,
@@ -359,14 +365,15 @@ func thousands(n int64) string {
 	return s
 }
 
-// dailyVisitors returns, for each of projectIDs with any, its visitors on each
-// of the days that start at starts, consecutive days of which the last ends at
-// end, and the start of each day's last half hour with any, in one read. A
+// dailyVisitors returns, for each of projectIDs with any under more conditions,
+// its visitors on each of the days that start at starts, consecutive days of
+// which the last ends at end, and the start of each day's last half hour with
+// any, in one read. A
 // day's visitors are each counted once. The read merges each half hour first,
 // then puts it in the last day that starts at or before it, by the starts
 // themselves rather than ClickHouse's zone functions: a lookup a half hour
 // rather than a row, so that 400 days stay cheap.
-func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts []time.Time, end time.Time) (map[string]dailyCounts, error) {
+func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts []time.Time, end time.Time, more ...chq.Condition) (map[string]dailyCounts, error) {
 	seconds := make([]int64, len(starts))
 	for i, start := range starts {
 		seconds[i] = start.Unix()
@@ -375,6 +382,7 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 		Select("project_id", "bucket", "uniqMergeState(uniq_state) AS state").
 		From(rollup30m.Table).
 		Where(totals(starts[0], end, chq.In("project_id", projectIDs))...).
+		Where(more...).
 		GroupBy("project_id", "bucket")
 	query, args, err := chq.NewQuery().
 		With("halves", halves).

@@ -328,9 +328,10 @@ matter here, though a paid one files the visit in a paid channel.
    Postgres read finds every project's.
 3. **Candidates:** a project with no such note and no visitor from an AI assistant in the 28 days
    before the day.
-4. **First:** it had none before those 28 days either, back to its first events, and it has at
-   least 28 days with visitors among the 400 before the day, counted from its creation, as a best
-   day needs.
+4. **First:** it had none before those 28 days either, back to its first events, but for a wrong
+   clock's (below), and it has at least 28 days with page views among the 400 before the day,
+   counted from its creation. Only a page view tells where a visitor came from, so a project that
+   sent just its server's events until lately may have had such visitors all along, unseen.
 
 **The note** spans the day's first half hour with a visitor from an AI assistant to 30 minutes after
 the last, or now if that is earlier, and grows while the day lasts. The next day's passes give it
@@ -350,6 +351,10 @@ A page launch note marks a new page that drew a crowd in its first week: "New pa
 drew 150 visitors on May 14, first viewed May 12." A page is a `$pathname` of page views that ingest
 didn't tag as a bot's, and its visitors are counted once a day, cookieless ones included.
 
+`/pricing` and `/pricing/` are one page here, though a chart by path shows both: a site can send
+either or both, and can change from one to the other. The note shows the path as its views had it,
+without the slash if any did. A page whose path changes in any other way is a new page.
+
 **The rule**, for each zone in use, over the zone's projects, on yesterday and then on today:
 
 1. **Busy:** a page that drew 15 or more visitors on the day. 15 is also the bar a client value
@@ -361,14 +366,15 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
    day, since every project's notes share its 3 minutes. The rest are skips, and one that has a note
    keeps it as it was. A path that holds `://` is a skip too, and takes none of the 20 places: a
    note can't print it. A page that step 5 rules out has taken one.
-4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
+4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path
+   without the trailing slash.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
    window, but not back to a day before the note's start. One with none is a candidate.
-5. **New:** a candidate is noted when it has no view at all before the window's first day, and its
-   first view came 14 or more days after the project's first day: the day of its first events or of
-   its creation, whichever is later. A page viewed in a project's first days was there before pug
-   saw it, and a project's creation day outweighs events dated earlier, such as a wrong clock's or
-   an import's.
+5. **New:** a candidate is noted when it has no view at all before the window's first day, but for a
+   wrong clock's (below), and the project had page views on 14 or more days before the day of its
+   first view, counted from the project's creation among the last 400. A page viewed in the first
+   days pug counts pages was there before: a new project's, or those of one that sent just its
+   server's events until it added web tracking.
 
 **The note** spans the day's first half hour with a view of the page to 30 minutes after the last,
 or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
@@ -381,11 +387,21 @@ when it came before the peak day.
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
 the window, or one back after 22 days or more away. For candidates, a read of their projects' every
-page row, which is the costly one, and one of their `$__total__` rows. A page that the full read
-rules out, such as one back after weeks away, is read again on every pass that day and the next. A
+page row before the window, which is the costly one, and for those it leaves, one of the window's
+and one of their projects' page view totals over 400 days. A page that the full read rules out,
+such as one back after weeks away, is read again on every pass that day and the next. A
 read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
 256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so a site with very
 many of them slows its zone's read and doesn't fail it.
+
+## Wrong clocks
+
+One phone with a wrong clock can date a page view years back, and would make a page old, or a
+visitor from an AI assistant no longer the first, forever. So page launches and first AI visits
+ignore views dated before the project was created when they are all one visitor's. Two or more
+visitors' are taken for an import's, whose pages and visits are real. A clock that dates a view
+after the project's creation still hides a launch or a first visit: nothing tells that view from a
+real one.
 
 ## Switches
 

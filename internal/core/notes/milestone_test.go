@@ -33,6 +33,16 @@ func everyDay(project, prefix string, n, first, last int) []testutil.Event {
 	return events
 }
 
+// serverEvents is everyDay's visitors as a backend sends them: an event of its
+// own kind, with no property of a page view's.
+func serverEvents(project string, n, first, last int) []testutil.Event {
+	events := everyDay(project, "server", n, first, last)
+	for i := range events {
+		events[i].Kind, events[i].Auto = "order_completed", map[string]string{}
+	}
+	return events
+}
+
 // morning gives n visitors on March d over 08:00 to 12:00 UTC, each new to the
 // project.
 func morning(project string, n, d int) []testutil.Event {
@@ -618,7 +628,7 @@ func TestFirstAIVisit(t *testing.T) {
 	t.Run("one long before", func(t *testing.T) {
 		f := newFixture(t)
 		p := seed(t, f)
-		f.insert(t, visits(p, "long", 1, at(14, 10, 0).AddDate(0, 0, -500), time.Minute, "perplexity.ai")...)
+		f.insert(t, visits(p, "long", 1, at(14, 10, 0).AddDate(0, 0, -400), time.Minute, "perplexity.ai")...)
 		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
 		res := milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 || res.Candidates != 1 {
@@ -634,6 +644,38 @@ func TestFirstAIVisit(t *testing.T) {
 		milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 {
 			t.Errorf("27 days with visitors since its creation: %d first AI visit notes, want none", len(got))
+		}
+	})
+
+	// One visitor's clock is wrong. Two may be an import's, who came then.
+	t.Run("a visit dated before the project existed", func(t *testing.T) {
+		f := newFixture(t)
+		one, two := seed(t, f), seed(t, f)
+		for p, n := range map[string]int{one: 1, two: 2} {
+			f.insert(t, visits(p, "clock", n, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, "chatgpt.com")...)
+			f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		got := f.firstAINotes(t, one)
+		if len(got) != 1 {
+			t.Fatalf("one visitor before the project existed: %d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitors from AI assistants: 2 on Mar 14.", 2)
+		if got := f.firstAINotes(t, two); len(got) != 0 {
+			t.Errorf("two visitors before the project existed: %d first AI visit notes, want none", len(got))
+		}
+	})
+
+	// Its visitors from AI assistants came before too, unseen: pug has none of its
+	// page views from before that day.
+	t.Run("web tracking added to an older project", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, serverEvents(p, 10, -18, 13)...)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("%d notes, want none on its first day of page views: %s", len(got), got[0].text)
 		}
 	})
 
@@ -726,6 +768,21 @@ func TestFirstAIVisit(t *testing.T) {
 			t.Fatalf("%d first AI visit notes, want 1", len(got))
 		}
 		check(t, got[0], at(14, 10, 0), at(15, 0, 0), "First visitors from AI assistants: 2 on Mar 14.", 2)
+	})
+
+	t.Run("a visit earlier that day that comes late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, visits(p, "late", 1, at(14, 8, 10), time.Minute, "chatgpt.com")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 8, 0), at(14, 10, 30), "First visitors from AI assistants: 3 on Mar 14.", 3)
 	})
 
 	// Such as from an app that was offline. The note keeps its day.
