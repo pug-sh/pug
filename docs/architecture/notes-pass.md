@@ -408,7 +408,8 @@ visitor from an AI assistant no longer the first, forever. So page launches and 
 ignore views dated before the project was created when they are all one visitor's. Two or more
 visitors' are taken for an import's, whose pages and visits are real. A clock that dates a view
 after the project's creation still hides a launch or a first visit: nothing tells that view from a
-real one.
+real one. One that dates a page's view within the 28 days of the screen hides its launch too, even
+in a project created since.
 
 ## Switches
 
