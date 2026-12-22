@@ -123,7 +123,7 @@ A Postgres migration (036) creates `annotations`:
 | `details` | `jsonb` | a traffic source or gap note's details: protojson of `TrafficSourceDetails` or `TrafficGapDetails` |
 | `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap |
 
-Migration 037 adds the last three, and files burst notes written
+Migration 037 adds `emoji`, `category` and `uri`, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
 
 Migration 038 adds `ongoing` and `span`, and lets a person's note be a
@@ -174,7 +174,7 @@ Check constraints:
   `details` and a `group_key`, and no other note has either. It has an `end_time` too, which the
   pass moves on while the episode lasts.
 - `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
-  which the pass's recount depends on, and a person's is at least 1 minute after it.
+  which the pass's recount depends on, and any other note's is at least 1 minute after it.
 - A person's range someone types, both ends at once or either end moved, runs at most 400 days,
   so a typo can't paint a whole chart. Ending an ongoing note is exempt, however long it ran, and
   so is a write that leaves both ends as they were, such as an edit of the text. A check can't
@@ -526,16 +526,20 @@ the server's zone.
   `src/components/charts/`. Snap each note to the bucket that contains it, in the project's
   reporting time zone. Notes are an optional prop, so the usage page and public dashboard links
   draw none.
-- **Hover:** hovering a marker shows the text, who wrote it ("pug" for a burst note) and when.
+- **Hover:** hovering a marker shows the text, who wrote it ("pug" for a note pug wrote) and when.
 - **Click:** clicking a bucket lists its notes, with "Add note" for members and admins. Viewers
-  see no write controls. A burst note offers "Dismiss", which calls `Delete`, instead of edit.
+  see no write controls. A note pug wrote offers "Dismiss", which calls `Delete`, instead of edit.
 
 ### Project deletion, erasure, retention
 
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
 the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
 
-A burst note holds no visitor data. A person's note can, in its chart query: a chart filtered on
+A burst or gap note holds no visitor data. A traffic source note can: its landing page's path may
+name a person, even though 15 or more visitors opened that page. The path and the campaign's UTM
+values stay until the project is deleted, since no erasure reaches a note.
+
+A person's note can hold visitor data too, in its chart query: a chart filtered on
 a person's distinct id or external id names them. Data-subject erasure's freeze clears
 `chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
 notes whose chart query holds one of the request's identifiers as a whole string value at any
@@ -547,6 +551,7 @@ that is new data, as an event after the request's cut is (`erasure.md`, "Late wr
 by id finds a person that only a chart query still names, such as once retention deleted their
 events, so a repeat call clears it (`profiles.md`).
 Erasure doesn't reach:
+- a traffic source note's landing page path and UTM values, in its details or its text;
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
 - a value that identifies the person but isn't one of the request's identifiers, such as an email
@@ -583,7 +588,7 @@ Integration tests on the shared containers:
 
 - **Service and RPCs:**
   - create, list a window (with overlap at both edges), update, delete;
-  - a burst note can't be edited, and deleting it leaves a tombstone;
+  - a note pug wrote can't be edited, and deleting it leaves a tombstone;
   - role gating through the interceptor: viewers read, members write.
 - **The pass, over seeded events:**
   - a burst of fresh visitors on one setup is noted once across overlapping passes;
