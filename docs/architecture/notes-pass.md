@@ -28,8 +28,10 @@ Each pass:
    notes extended, skips).
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
-extends the live note of the same group key instead of writing a second one. A project deleted
-since the pass read it is a skip.
+extends the live note of the same group key instead of writing a second one, and only if it is
+still the note the source read, at the version read. A note of the key that another write made,
+changed or dismissed since the source read it is a skip, which the next pass, reading the note
+again, makes good. So is a project deleted since the pass read it.
 
 Each note a source writes, or would write, gets a log line with its project, its origin and a
 digest of its group key: the first 12 hex digits of the key's sha256. The key holds what a client
