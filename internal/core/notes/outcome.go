@@ -40,6 +40,9 @@ const (
 		`filter|\bsort)`
 	// callToAction matches a click's text that reads as a call to action.
 	callToAction = `(?i)\b(book|buy|order|subscribe|sign[- ]?up|get started|start|try|contact|call|whatsapp|download|join|register|demo|enquire|quote|apply|checkout|add to cart|pricing)\b`
+	// shareText matches one that offers to share the page: "Share on WhatsApp",
+	// but not "Join our share market course".
+	shareText = `(?i)\bshare (on|to|via|with|by|this|it)\b`
 	// maxActionRunes is the longest click text that can read as a call to
 	// action: a button's, not a paragraph's.
 	maxActionRunes = 40
@@ -52,6 +55,9 @@ const (
 	contactLink = `(?i)^((tel|sms|mailto|whatsapp|tg|facetime|facetime-audio|skype|callto|sips?):[^?]|` +
 		`https?://(wa\.me/[^?]|((api|web|www)\.)?whatsapp\.com/send/?\?phone=|api\.whatsapp\.com/redacted|` +
 		`(t\.me|telegram\.(me|dog))/redacted|calendly\.com/|cal\.com/))`
+	// shareLink matches the href the browser SDK sends for a link that only shares
+	// the page by email, text message or WhatsApp.
+	shareLink = `(?i)^((mailto|sms|whatsapp):|https?://(wa\.me|((api|web|www)\.)?whatsapp\.com/send)/?)$`
 	// notAGoalForm matches the words of the page or action of a form for signing
 	// in or out or for searching, which visitors send with no step toward
 	// anything. It doesn't match designing, authors, authentic or research.
@@ -104,7 +110,8 @@ func ownConversion() chq.Condition {
 // nextStep is the next-step rule: a conversion of pug's catalog, an event of
 // the site's own that reads as one, a click on a short text that reads as a
 // call to action or on a link that contacts somebody or books a time, or a form
-// that isn't for signing in or out or for searching. It judges a form by its
+// that isn't for signing in or out or for searching. A click that only shares
+// the page is none, though its text may say WhatsApp. It judges a form by its
 // page's path and its action's, never by the action's hostname, which is the same
 // for each of a site's forms, and reads a click's text and href only to judge it.
 // Its columns are those of an events scan with the alias e.
@@ -120,6 +127,8 @@ func nextStep() chq.Condition {
 				chq.And(
 					chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
 					chq.RawCond("match("+text+", ?)", callToAction),
+					chq.RawCond("NOT match("+text+", ?)", shareText),
+					chq.RawCond("NOT match("+href+", ?)", shareLink),
 				),
 				chq.RawCond("match("+href+", ?)", contactLink),
 			),

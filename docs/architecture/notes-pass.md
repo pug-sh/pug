@@ -172,13 +172,15 @@ ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
   undone (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
   (`apply_filter`) doesn't count either;
 - a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
-  free", "Pricing"): a button's, not a paragraph's;
+  free", "Pricing"): a button's, not a paragraph's, nor one that offers to share the page ("Share on
+  WhatsApp");
 - a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
   Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
-  browser SDKs send. A link that shares the page by email or WhatsApp names nobody and doesn't
-  count, nor does a public Telegram name or the invite to a WhatsApp group. A Telegram group's
-  invite reads as a number does, so it counts. For the 28 days after a site starts sending `href`,
-  the usual share still misses some of these clicks;
+  browser SDKs send. A link that shares the page by email, text message or WhatsApp names nobody, so
+  a click on it never counts, even when its text is "WhatsApp". A public Telegram name isn't such a
+  contact either, nor is the invite to a WhatsApp group. A Telegram group's invite reads as a number
+  does, so it counts. For the 28 days after a site starts sending `href`, the usual share still
+  misses some of these clicks;
 - a form that isn't for signing in or out or for searching, which visitors do with no step toward
   anything. Pug judges it by its page's path and its action's, read word by word, so a form on
   `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.
@@ -217,7 +219,8 @@ a day." It compares the two shares only when the pending visitors can't change t
 surge that already brought far more steps than usual says so at once, and one that brought few waits
 until nearly all its visitors have had their day. A visitor is pending for 22 hours, not 24: the
 last pass that judges a day runs minutes before the next one ends, an hour sooner when clocks go
-forward, and a note it left open would say "so far" for good.
+forward, and a note it left open would say "so far" for good. A step in the two hours after that
+still counts, so a later pass can change a sentence that already reads as final.
 
 These are pug's rules for every project, which needs no setup; one that names its own goals could
 replace them later.

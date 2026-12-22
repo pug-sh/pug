@@ -122,6 +122,33 @@ func TestContactLink(t *testing.T) {
 	}
 }
 
+// The forms the browser SDK sends for a link that only shares the page, and those
+// of links that don't.
+func TestShareLink(t *testing.T) {
+	re := regexp.MustCompile(shareLink)
+	for href, want := range map[string]bool{
+		"mailto:":                        true,
+		"sms:":                           true,
+		"whatsapp:":                      true,
+		"https://wa.me/":                 true,
+		"https://api.whatsapp.com/send":  true,
+		"https://api.whatsapp.com/send/": true,
+		"https://web.whatsapp.com/send":  true,
+		"https://whatsapp.com/send":      true,
+
+		"":                       false,
+		"mailto:redacted":        false,
+		"https://wa.me/redacted": false,
+		"https://api.whatsapp.com/send?phone=redacted": false,
+		"https://whatsapp.com/channel/0029":            false,
+		"https://example.com/send":                     false,
+	} {
+		if got := re.MatchString(href); got != want {
+			t.Errorf("%q shares the page = %t, want %t", href, got, want)
+		}
+	}
+}
+
 // Every event here is on one project, and the rule picks the next steps among
 // them in ClickHouse, as a pass does.
 func TestNextStepRule(t *testing.T) {
@@ -237,6 +264,27 @@ func TestNextStepRule(t *testing.T) {
 		"":                                false,
 	} {
 		add(fmt.Sprintf("click %q", text), want, "click", "/", map[string]string{"text": text})
+	}
+	for _, click := range []struct {
+		text, href string
+		want       bool
+	}{
+		{"Book now", "https://example.com/book", true},
+		{"WhatsApp", "https://wa.me/redacted", true},
+		{"", "https://wa.me/redacted", true},
+		// An older browser SDK sends no href.
+		{"WhatsApp", "", true},
+		{"Join our share market course", "", true},
+		{"Share your needs on WhatsApp", "", true},
+
+		{"Share on WhatsApp", "", false},
+		{"Click to share on WhatsApp", "", false},
+		{"Share this quote", "https://example.com/quotes/7", false},
+		{"WhatsApp", "https://wa.me/", false},
+		{"WhatsApp", "https://api.whatsapp.com/send", false},
+		{"Email this quote", "mailto:", false},
+	} {
+		add(fmt.Sprintf("click %q to %q", click.text, click.href), click.want, "click", "/", map[string]string{"text": click.text, "href": click.href})
 	}
 	for _, form := range []struct {
 		path, action string
