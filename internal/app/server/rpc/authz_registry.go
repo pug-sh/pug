@@ -84,6 +84,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
 	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
 
+	// --- dashboard.trackinghealth.v1.TrackingHealthService ---
+	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
+
 	// --- dashboard.audiences.v1.AudiencesService ---
 	"/dashboard.audiences.v1.AudiencesService/Create":  authzspec.ProjGated(authz.ResourceAudience, authz.ActionCreate),
 	"/dashboard.audiences.v1.AudiencesService/Get":     authzspec.ProjGated(authz.ResourceAudience, authz.ActionRead),
