@@ -152,8 +152,19 @@ one's notes out of `List`, with a warning, and finds none of them by id, so the 
 project's notes still show. A server from before 041 leaves nothing out: its `List` fails on a
 page that holds a note of an origin it doesn't know, and so does `Explain` when its window holds
 one. So a pass that writes the new origins is switched on only once no server will be rolled back
-past 041's release; rolling one back past it takes 041's down first, which deletes the new
-origins' notes.
+past 041's release. Rolling back past it goes in this order:
+
+1. Switch off the passes that write the new origins and wait for a running one to end, then take
+   every server and job running 041's code, or a later one, out of service. 041's down drops
+   `details` and `group_key`, which their annotation queries read, so their `List` and `Explain`
+   would fail for every project, whatever origins its notes have. An older server can serve
+   meanwhile only while no note of the new origins is left, since its `List` fails on a page
+   that holds one.
+2. Run 041's down, which deletes the new origins' notes:
+   `pug postgres migrate --direction down --num N`, with N counting 041 and every migration after
+   it. Without `--num` it rolls back every migration.
+3. Check that `annotations` has no `details` or `group_key` column before sending traffic to the
+   older servers.
 
 Check constraints:
 - `origin` is one of the four names.
