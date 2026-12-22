@@ -456,16 +456,6 @@ func TestUnionAll(t *testing.T) {
 		}
 	})
 
-	t.Run("OrderBy appended after union", func(t *testing.T) {
-		sql, _, err := chq.UnionAll(q1, q2).OrderBy("t ASC").Build()
-		if err != nil {
-			t.Fatalf("Build() error: %v", err)
-		}
-		if !containsStr(sql, "ORDER BY t ASC") {
-			t.Errorf("expected ORDER BY t ASC in SQL, got: %s", sql)
-		}
-	})
-
 	t.Run("empty queries error", func(t *testing.T) {
 		if _, _, err := chq.UnionAll().Build(); err == nil {
 			t.Fatal("expected error for empty UnionAll")
@@ -478,6 +468,51 @@ func TestUnionAll(t *testing.T) {
 			t.Fatal("expected error from bad sub-query")
 		}
 	})
+}
+
+// TestUnionAllOrderBy pins where a union's ORDER BY goes. ClickHouse applies an
+// ORDER BY written after the last branch to that branch alone, so a union with
+// one sorts its rows in an outer query, and a union without one is unchanged.
+func TestUnionAllOrderBy(t *testing.T) {
+	q1 := chq.NewQuery().Select("1 AS x").From("events").Where(chq.Eq("project_id", "p1"))
+	q2 := chq.NewQuery().Select("2 AS x").From("events").Where(chq.Eq("project_id", "p2"))
+	for _, tc := range []struct {
+		name  string
+		union *chq.UnionQuery
+		want  string
+	}{
+		{
+			name:  "without ORDER BY",
+			union: chq.UnionAll(q1, q2).WithQueryCache(60),
+			want: "SELECT 1 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"UNION ALL\n" +
+				"SELECT 2 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"SETTINGS use_query_cache = 1, query_cache_ttl = 60",
+		},
+		{
+			name:  "with ORDER BY",
+			union: chq.UnionAll(q1, q2).OrderBy("x ASC").WithQueryCache(60),
+			want: "SELECT *\nFROM (\n" +
+				"SELECT 1 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"UNION ALL\n" +
+				"SELECT 2 AS x\nFROM events\nWHERE project_id = ?\n" +
+				")\nORDER BY x ASC\n" +
+				"SETTINGS use_query_cache = 1, query_cache_ttl = 60",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sql, args, err := tc.union.Build()
+			if err != nil {
+				t.Fatalf("Build() error: %v", err)
+			}
+			if sql != tc.want {
+				t.Errorf("SQL:\n%s\nwant:\n%s", sql, tc.want)
+			}
+			if diff := cmp.Diff([]any{"p1", "p2"}, args); diff != "" {
+				t.Errorf("args mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 // --- SETTINGS helpers ---
