@@ -325,7 +325,8 @@ as many visitors as the note's best.
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
-- for each zone, one read of its projects' 29 days, and one Postgres read of their live notes;
+- for each zone, one read of its projects' 29 days, 5,000 projects at a time, and one Postgres read
+  of their live notes;
 - for each zone with a candidate, one read of the candidates' 400 days, and, for those that pass,
   one of all their older rows;
 - for each live note that says "in over a year", one read of its project's older rows.
@@ -367,10 +368,13 @@ names no assistant: on a day an assistant's domain brings 15 or more visitors, a
 note names it.
 
 **Cost.** For each zone and each of the two days, one read of the day's referrer and utm_source rows
-of its projects, and, when one of them has visitors from AI assistants, one Postgres read of the
-first AI visit notes. For each zone with a candidate, a read of its 28 days of those rows, and only
-for a candidate with none, one of every older row and one of its 400 days. A project with such
-visitors every day stops at the 28 days.
+of its projects, 5,000 of them at a time, and, when one of them has visitors from AI assistants, one
+Postgres read of the first AI visit notes. For each zone with a candidate, a read of its 28 days of
+those rows, and only for a candidate with none, one of every older row and one of its 400 days. A
+project with such visitors every day stops at the 28 days.
+
+Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
+notes they wrote stay.
 
 ## Page launches
 
@@ -412,14 +416,16 @@ from an app that was offline, moves the first view back. The text names the firs
 when it came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
-and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
-the window, or one back after 22 days or more away. For candidates, a read of their projects' every
-page row before the window, which is the costly one, and for those it leaves, one of the window's
-and one of their projects' page view totals over 400 days. A page that the full read rules out,
-such as one back after weeks away, is read again on every pass that day and the next. A
-read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
-256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so a site with very
-many of them slows its zone's read and doesn't fail it.
+and the 22 days before the window, 5,000 projects at a time. Then a Postgres read for each page
+judged: one first viewed in the window, or one back after 22 days or more away. For candidates, a
+read of their projects' every page row before the window, which is the costly one, and for those it
+leaves, one of the window's and one of their projects' page view totals over 400 days. A page that
+the full read rules out, such as one back after weeks away, is read again on every pass that day and
+the next. A read names 20 pages at most, and more take more reads: a path can take 4 KiB, and
+ClickHouse takes 256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so
+a site with very many of them slows its zone's read and doesn't fail it.
+
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
 ## Wrong clocks
 

@@ -106,8 +106,12 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, n
 // those either (views.happened), and among the bestHistoryDays before the day it
 // had page views on bestMinHistoryDays since it was created, so that neither a
 // new project's every first nor the first pug could see is a milestone. A note
-// of that day is extended.
+// of that day is extended. It stops at the pass's deadline, which milestones
+// reports.
 func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	day := starts[bestGateDays]
 	zone := slog.String("time_zone", z.loc.String())
 	visits, err := r.aiVisits(ctx, z.ids, day, until)
@@ -126,6 +130,9 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, st
 		errs  []error
 	)
 	for _, id := range z.ids {
+		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
 		v, ok := visits[id]
 		if !ok {
 			continue
@@ -166,6 +173,9 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, st
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
 	}
 	for _, id := range cands {
+		if ctx.Err() != nil {
+			break
+		}
 		if !hasHistory(history[id].visitors, hstarts, z.created[id]) {
 			continue
 		}

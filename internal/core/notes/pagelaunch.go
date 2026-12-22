@@ -164,12 +164,17 @@ func (r reader) readPages(ctx context.Context, q *chq.Query) (map[projectPage]vi
 	return out, nil
 }
 
-// judgedPages returns the pages of busy that the pass judges: of those whose
-// path a note can print, each project's launchMaxPages with the most visitors.
-// Every other page is a skip.
-func judgedPages(ctx context.Context, busy map[projectPage]viewedPage, res *Result) []projectPage {
+// judgedPages returns the pages of busy that the pass judges, in the order of
+// their projects in projectIDs: of those whose path a note can print, each
+// project's launchMaxPages with the most visitors. Every other page is a skip.
+func judgedPages(ctx context.Context, projectIDs []string, busy map[projectPage]viewedPage, res *Result) []projectPage {
+	place := make(map[string]int, len(projectIDs))
+	for i, id := range projectIDs {
+		place[id] = i
+	}
 	sorted := slices.SortedFunc(maps.Keys(busy), func(a, b projectPage) int {
-		return cmp.Or(cmp.Compare(a.projectID, b.projectID), cmp.Compare(busy[b].visitors, busy[a].visitors), cmp.Compare(a.path, b.path))
+		return cmp.Or(cmp.Compare(place[a.projectID], place[b.projectID]), cmp.Compare(busy[b].visitors, busy[a].visitors),
+			cmp.Compare(a.path, b.path))
 	})
 	var out []projectPage
 	judged := make(map[string]int) // each project's so far, the most visitors first
@@ -214,7 +219,8 @@ func uniqueOf(pages []projectPage, of func(projectPage) string) []string {
 // launchMinVisitors visitors on one of the project's days within
 // launchWindowDays of its first view, and extends the note on each later day
 // of those that draws as many. Each zone's projects are judged on that zone's
-// days, and a zone or a note that fails doesn't stop the rest.
+// days, and a zone or a note that fails doesn't stop the rest. The pass's
+// deadline does, since every read after it would fail too.
 func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -225,6 +231,9 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 		if err := s.launchesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, failed(ctx, "cut the page launches short", err))
 	}
 	return res, errors.Join(errs...)
 }
@@ -249,8 +258,12 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 // or not, extends it while the note's first view is in the window, unless the
 // note starts after the day. One with none is a candidate, noted when it wasn't
 // viewed before the window at all (views.happened) and the project had page
-// views on launchMinProjectDays days before the page's first view.
+// views on launchMinProjectDays days before the page's first view. It stops at
+// the pass's deadline, which pageLaunches reports.
 func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	day := starts[launchScreenDays]
 	windowStart := starts[launchScreenDays-launchWindowDays+1]
 	zone := slog.String("time_zone", z.loc.String())
@@ -263,7 +276,10 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 		notes            = make(map[projectPage]*coreannotations.PugNote)
 		errs             []error
 	)
-	for _, p := range judgedPages(ctx, busy, res) {
+	for _, p := range judgedPages(ctx, z.ids, busy, res) {
+		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
 		n, err := s.notes.LivePugNote(ctx, p.projectID, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, pageKey(p.path), time.Time{})
 		switch {
 		case err != nil:
@@ -285,6 +301,9 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 			errs = append(errs, failed(ctx, "read the launched pages' visitors", err, zone))
 		} else {
 			for _, p := range extending {
+				if ctx.Err() != nil {
+					return errors.Join(errs...)
+				}
 				if err := s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p].views, since[p].views, day, until, res); err != nil {
 					errs = append(errs, err)
 				}
@@ -314,6 +333,9 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 		return errors.Join(append(errs, failed(ctx, "read the projects' days of page views", err, zone))...)
 	}
 	for _, p := range cands {
+		if ctx.Err() != nil {
+			break
+		}
 		v := since[p]
 		if daysCounted(history[p.projectID].visitors, hstarts, z.created[p.projectID], v.first) < launchMinProjectDays {
 			continue

@@ -147,7 +147,8 @@ func daysCounted(visitors []int64, starts []time.Time, created, until time.Time)
 // and its first day to reach one of visitorMarks, and extends the note while
 // each next day is a best day again; and it notes the day of a project's first
 // visitors from AI assistants. Each zone's projects are judged on that zone's
-// days, and a zone or a note that fails doesn't stop the rest.
+// days, and a zone or a note that fails doesn't stop the rest. The pass's
+// deadline does, since every read after it would fail too.
 func (s *Service) milestones(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -163,14 +164,21 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 			errs = append(errs, err)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, failed(ctx, "cut the milestones short", err))
+	}
 	return res, errors.Join(errs...)
 }
 
 // bestDaysInZone judges one zone's projects' days. A project with a live note
 // is judged against it; any other is a candidate when today passes the best of
 // its last bestGateDays days, and only the candidates' longer history is read,
-// in one read for the zone.
+// in one read for the zone. It stops at the pass's deadline, which milestones
+// reports.
 func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, starts []time.Time, now time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
 
@@ -192,6 +200,9 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		errs  []error
 	)
 	for _, id := range z.ids {
+		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
 		c, ok := days[id]
 		if !ok {
 			continue
@@ -230,6 +241,9 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
 	}
 	for _, id := range cands {
+		if ctx.Err() != nil {
+			break
+		}
 		best, bestDay := bestOf(history[id].visitors)
 		c := days[id]
 		count := c.visitors[bestGateDays]
