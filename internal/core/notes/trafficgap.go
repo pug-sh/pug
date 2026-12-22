@@ -80,18 +80,20 @@ func gapUsual(c gapCounts, end time.Time) (int64, bool) {
 	return min(upperMedian(week), upperMedian(all)), true
 }
 
-// isGap applies the rule: usual is at least 20, and blocks 0 and 1 each hold at
-// most a fifth of it, and at most a fifth of block 7 and block 8 respectively
-// when that block counts. The week before keeps a project with quiet weekends
-// from a note every Monday.
+// quiet reports whether blocks 0 and 1 each hold at most a fifth of usual.
+func (c gapCounts) quiet(usual int64) bool {
+	return gapFactor*c.blocks[0] <= usual && gapFactor*c.blocks[1] <= usual
+}
+
+// isGap applies the rule: usual is at least 20, and blocks 0 and 1 are quiet and
+// hold at most a fifth of block 7 and block 8 respectively when that block
+// counts. The week before keeps a project with quiet weekends from a note every
+// Monday.
 func isGap(c gapCounts, end time.Time, usual int64) bool {
-	if usual < gapMinUsual {
+	if usual < gapMinUsual || !c.quiet(usual) {
 		return false
 	}
 	for k := range 2 {
-		if gapFactor*c.blocks[k] > usual {
-			return false
-		}
 		if weekBefore := k + 7; c.counted(end, weekBefore) && gapFactor*c.blocks[k] > c.blocks[weekBefore] {
 			return false
 		}
@@ -169,13 +171,14 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 	}.Build(), res)
 }
 
-// extendGap moves a live gap note's end to end while block 0 holds at most a
-// fifth of the usual day stored on it, never a new one, which the gap itself
-// drags down. A note grows to 90 days at most, and is written only when its end
-// moves; its usual day and both windows stay as stored.
+// extendGap moves a live gap note's end to end while blocks 0 and 1 are quiet by
+// the usual day stored on it, never a new one, which the gap itself drags down.
+// Block 1 keeps a note that ended at a recovery from running on across it when
+// visitors fall again. A note grows to 90 days at most, and is written only when
+// its end moves; its usual day and both windows stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
-	if gapFactor*c.blocks[0] > stored.GetUsualDailyVisitorCount() {
+	if !c.quiet(stored.GetUsualDailyVisitorCount()) {
 		return nil
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: end}

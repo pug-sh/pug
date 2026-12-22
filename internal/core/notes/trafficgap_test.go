@@ -268,6 +268,30 @@ func TestRecoveryStopsTheExtension(t *testing.T) {
 	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 13, 0))
 }
 
+// Visitors come back for six hours, then fall again. Block 0 is quiet a day
+// later, while block 1 still holds the recovery.
+func TestGapAfterARecoveryGetsItsOwnNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+	f.insert(t, visits(p, "back", 100, gapEnd.Add(time.Hour), 6*time.Hour, "")...)
+	svc := f.gapsOn()
+	gapPass(t, svc, gapNow)
+
+	if res := gapPass(t, svc, gapNow.Add(31*time.Hour)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("a pass with the recovery in block 1 = %+v, want nothing written", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+
+	gapPass(t, svc, gapNow.Add(55*time.Hour))
+	got := f.gapNotes(t, p)
+	if len(got) != 2 {
+		t.Fatalf("%d gap notes two quiet days after the recovery, want 2", len(got))
+	}
+	checkGapSpan(t, got[0], at(12, 12, 0), at(14, 12, 0))
+	checkGapSpan(t, got[1], at(14, 19, 0), at(16, 19, 0))
+}
+
 func TestDeadProjectGetsOneNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")

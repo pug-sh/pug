@@ -171,9 +171,13 @@ or not. One Postgres read finds every project's live note, so a project with no 
 blocks still has its note extended.
 
 - A new note spans blocks 1 and 0.
-- A live note is extended to `end` while block 0 holds at most a fifth of the usual day stored on
-  it, never a new usual day, which the gap itself drags down. Once block 0 holds more, the note ends
-  where it stands, a few hours into the recovery. It is written only when its end moves.
+- A live note is extended to `end` while blocks 0 and 1 each hold at most a fifth of the usual day
+  stored on it, never a new usual day, which the gap itself drags down. It is written only when its
+  end moves.
+- Once block 0 holds more, the note ends where it stands, a few hours into the recovery. Block 1
+  then keeps it there: on a site with quiet Saturdays whose tracking is fixed on a Friday, block 0
+  alone would run the note on across the recovery. If visitors stay away for another two days, that
+  is a new gap, with a note of its own.
 - A note grows to 90 days at most.
 - A project that stays dead gets no second note: its note runs on, and by the time it stops, the
   project's medians are far under 20.
