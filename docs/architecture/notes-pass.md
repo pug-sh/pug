@@ -184,8 +184,10 @@ blocks still has its note extended.
   alone would run the note on across the recovery. If visitors stay away for another two days, that
   is a new gap, with a note of its own.
 - A note grows to 90 days at most.
-- A project that stays dead gets no second note: its note runs on, and by the time it stops, the
-  project's medians are far under 20.
+- A project that stays dead gets no second note while the pass runs: its note runs on, and by the
+  time it stops, the project's medians are far under 20. If no pass writes for two days, with the
+  job stopped or the switch off, the note is no longer live, and a gap still going on after that
+  gets a second note, over its latest two days. Both notes are right about the days they cover.
 
 Extended past two blocks, the text gives the span's visitors a day, 24 hours of the span rounded
 half up: "Visitors far below usual from Mar 4 to 9, about 2 a day, usually about 170. Tracking may
