@@ -3,6 +3,7 @@ package email_test
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -135,6 +136,116 @@ func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 			if cap.got.UnsubscribeURL != "" {
 				t.Fatalf("UnsubscribeURL = %q, want none", cap.got.UnsubscribeURL)
 			}
+			for part, body := range map[string]string{"HTML": cap.got.HTMLBody, "text": cap.got.TextBody} {
+				if strings.Contains(strings.ToLower(body), "unsubscribe") {
+					t.Errorf("%s body offers an unsubscribe: %s", part, body)
+				}
+			}
 		})
+	}
+}
+
+func TestSendTrafficGap(t *testing.T) {
+	cases := []struct {
+		name          string
+		first, second int64
+		want          string
+	}{
+		{"a few left", 3, 1, "Acme Web had 3 and 1 visitors over the last two days. It usually has about 60 a day."},
+		{"none on the later day", 3, 0, "Acme Web had 3 and 0 visitors over the last two days. It usually has about 60 a day."},
+		{"none at all", 0, 0, "Acme Web had no visitors over the last two days. It usually has about 60 a day."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cap := &captureProvider{}
+			svc, err := coreemail.NewService(coreemail.Config{
+				DashboardBaseURL: "https://dashboard.example",
+				From:             "alerts@operator.com",
+				ReplyTo:          "reply@operator.com",
+			}, cap)
+			if err != nil {
+				t.Fatalf("NewService: %v", err)
+			}
+			err = svc.SendTrafficGap(context.Background(), "to@example.com", coreemail.TrafficGapAlert{
+				ProjectName:              "Acme Web",
+				UsualDailyVisitorCount:   60,
+				FirstWindowVisitorCount:  tc.first,
+				SecondWindowVisitorCount: tc.second,
+				ChartURL:                 "https://dashboard.example/p/p1/overview?gr=3&note=n1",
+				UnsubscribeURL:           "https://api.example/alerts/unsubscribe?token=tok",
+			}, "key-1")
+			if err != nil {
+				t.Fatalf("SendTrafficGap: %v", err)
+			}
+
+			got := cap.got
+			if got.To != "to@example.com" || got.From != "alerts@operator.com" || got.ReplyTo != "reply@operator.com" || got.IdempotencyKey != "key-1" {
+				t.Errorf("sent to %q from %q, reply to %q, with key %q", got.To, got.From, got.ReplyTo, got.IdempotencyKey)
+			}
+			if want := "Visitors to Acme Web fell far below usual"; got.Subject != want {
+				t.Errorf("Subject = %q, want %q", got.Subject, want)
+			}
+			if want := "https://api.example/alerts/unsubscribe?token=tok"; got.UnsubscribeURL != want {
+				t.Errorf("UnsubscribeURL = %q, want %q", got.UnsubscribeURL, want)
+			}
+			for _, want := range []string{
+				regexp.QuoteMeta(tc.want),
+				`Tracking may have stopped, for example after a change to the site\.`,
+				`<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=3&amp;note=n1"[^>]*>Open the chart</a>`,
+				`You get alerts for Acme Web\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
+			} {
+				if !regexp.MustCompile(want).MatchString(got.HTMLBody) {
+					t.Errorf("HTML body doesn't match %s: %s", want, got.HTMLBody)
+				}
+			}
+			// A mail app makes a link of a URL alone on its line.
+			for _, want := range []string{
+				tc.want,
+				"Tracking may have stopped, for example after a change to the site.",
+				"Open the chart:\n\nhttps://dashboard.example/p/p1/overview?gr=3&note=n1\n",
+				"You get alerts for Acme Web. Unsubscribe:\n\nhttps://api.example/alerts/unsubscribe?token=tok\n",
+			} {
+				if !strings.Contains(got.TextBody, want) {
+					t.Errorf("text body lacks %q: %s", want, got.TextBody)
+				}
+			}
+		})
+	}
+}
+
+// Anyone who can rename a project picks what this email says to the others.
+func TestSendTrafficGapHostileName(t *testing.T) {
+	cap := &captureProvider{}
+	svc, err := coreemail.NewService(coreemail.Config{
+		DashboardBaseURL: "https://dashboard.example",
+		From:             "alerts@operator.com",
+	}, cap)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	err = svc.SendTrafficGap(context.Background(), "to@example.com", coreemail.TrafficGapAlert{
+		ProjectName:            "A\r\nBcc: x <b>" + strings.Repeat("y", 150),
+		UsualDailyVisitorCount: 60,
+		ChartURL:               "https://dashboard.example/p/p1/overview",
+		UnsubscribeURL:         "https://api.example/alerts/unsubscribe?token=tok",
+	}, "key-1")
+	if err != nil {
+		t.Fatalf("SendTrafficGap: %v", err)
+	}
+	subject := cap.got.Subject
+	if strings.ContainsAny(subject, "\r\n") {
+		t.Errorf("Subject %q has a line break", subject)
+	}
+	if len(subject) > 160 {
+		t.Errorf("Subject is %d bytes, want at most 160", len(subject))
+	}
+	if !strings.HasPrefix(subject, "Visitors to ABcc: x <b>yyy") || !strings.HasSuffix(subject, "yyy fell far below usual") {
+		t.Errorf("Subject = %q, want the name shortened and the rest kept", subject)
+	}
+	if strings.Contains(cap.got.HTMLBody, "<b>") {
+		t.Errorf("HTML body has the name's markup: %s", cap.got.HTMLBody)
+	}
+	if strings.Contains(cap.got.TextBody, "\nBcc:") {
+		t.Errorf("text body has the name's line break: %s", cap.got.TextBody)
 	}
 }

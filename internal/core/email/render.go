@@ -14,6 +14,9 @@ import (
 // importing the templates package (mirrors `type Message = spec.Message`).
 type Brand = templates.Brand
 
+// TrafficGapAlert re-exports what the traffic gap email says, as Brand does.
+type TrafficGapAlert = templates.TrafficGapAlert
+
 // Renderer turns typed templ components into email-safe HTML (CSS inlined by
 // go-premailer) plus a hand-written plaintext twin.
 type Renderer struct {
@@ -61,4 +64,14 @@ func (r *Renderer) Invite(ctx context.Context, orgName, inviterName, link string
 		return "", "", err
 	}
 	return html, inviteText(r.brand, orgName, inviterName, link), nil
+}
+
+// TrafficGap renders the alert that a project's visitors fell far below usual.
+// Its ProjectName must be pre-sanitized by the caller, as Invite's names are.
+func (r *Renderer) TrafficGap(ctx context.Context, a TrafficGapAlert) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.TrafficGap(r.brand, a))
+	if err != nil {
+		return "", "", err
+	}
+	return html, trafficGapText(a), nil
 }
