@@ -36,6 +36,11 @@ const (
 	bestMinHistoryDays = 28
 	// bestMaxSpan is the longest a best day note grows.
 	bestMaxSpan = 90 * 24 * time.Hour
+	// burstSettle is how far behind now a pass counts the visitors of best
+	// days. By then the burst pass has noted any burst they came in: its last
+	// pass to see a visitor starts within 30 minutes of them, and takes 3 at
+	// most.
+	burstSettle = 40 * time.Minute
 )
 
 // visitorMarks are the round numbers of visitors that a day can be a
@@ -75,11 +80,39 @@ func isBestDay(today, best int64, cut bool) bool {
 	return beatsBest(today, best) || (!cut && markReached(best, today) > 0)
 }
 
-// dailyCounts are a project's visitors on each of a run of days, and the start
-// of each day's last half hour with any.
+// dailyCounts are a project's visitors on each of a run of days, how many more
+// leaveOut left out of each, and the start of each day's last half hour with
+// any.
 type dailyCounts struct {
 	visitors []int64
+	leftOut  []int64
 	last     []time.Time // zero for a day with none
+}
+
+// leaveOut takes the visitors of bursts out of c, whose days start at starts
+// and the last of which ends at end. A burst's note doesn't tell how many of
+// them came on each side of a midnight, so they are left out of both days, all
+// of them, and neither day counts one.
+func (c dailyCounts) leaveOut(bursts []coreannotations.BurstVisitors, starts []time.Time, end time.Time) {
+	for _, b := range bursts {
+		for i, start := range starts {
+			dayEnd := end
+			if i+1 < len(starts) {
+				dayEnd = starts[i+1]
+			}
+			if b.Span.Start.Before(dayEnd) && !b.Span.End.Before(start) {
+				n := min(b.Count, c.visitors[i])
+				c.visitors[i] -= n
+				c.leftOut[i] += n
+			}
+		}
+	}
+}
+
+// chartPasses reports whether day i of c had more than best visitors when those
+// leaveOut left out are counted, as a chart counts them.
+func (c dailyCounts) chartPasses(i int, best int64) bool {
+	return c.leftOut[i] > 0 && c.visitors[i]+c.leftOut[i] > best
 }
 
 // end returns when day i's last half hour with visitors ends, or now when that
@@ -131,11 +164,12 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		errs []error
 	)
 	r, created := reader{ch: s.ch}, createdTimes(projects)
+	settled := now.Add(-burstSettle).Truncate(halfHour)
 	for _, z := range byZone(projects) {
-		starts := dayStarts(z.loc, now, bestGateDays+1)
-		if err := s.bestDaysInZone(ctx, r, z, created, starts, now, &res); err != nil {
+		if err := s.bestDaysInZone(ctx, r, z, created, settled, &res); err != nil {
 			errs = append(errs, err)
 		}
+		starts := dayStarts(z.loc, now, bestGateDays+1)
 		if err := s.firstAIInZone(ctx, r, z, created, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
@@ -143,19 +177,32 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 	return res, errors.Join(errs...)
 }
 
-// bestDaysInZone judges one zone's projects' days. A project with a live note
-// is judged against it; any other is a candidate when today passes the best of
-// its last bestGateDays days, and only the candidates' longer history is read,
-// in one read for the zone. created is when each project was created, by id.
+// bestDaysInZone judges one zone's projects' days on their visitors before
+// settled, the end of a half hour, leaving out those of the bursts pug noted.
+// Today is the day of the last half hour it counts, so that a day's last one is
+// counted too. A project with a live note is judged against it; any other is a
+// candidate when today passes the best of its last bestGateDays days, and only
+// the candidates' longer history is read, in one read for the zone. created is
+// when each project was created, by id.
 func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	starts []time.Time, now time.Time, res *Result,
+	settled time.Time, res *Result,
 ) error {
+	lastHalf := settled.Add(-halfHour)
+	starts := dayStarts(z.loc, lastHalf, bestGateDays+1)
+	hstarts := dayStarts(z.loc, lastHalf, bestHistoryDays+1)
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
 
-	days, err := r.dailyVisitors(ctx, z.ids, starts, now)
+	days, err := r.dailyVisitors(ctx, z.ids, starts, settled)
 	if err != nil {
 		return failed(ctx, "read the projects' days", err, zone)
+	}
+	bursts, err := s.notes.BurstVisitors(ctx, hstarts[0])
+	if err != nil {
+		return failed(ctx, "read the projects' burst notes", err, zone)
+	}
+	for id, c := range days {
+		c.leaveOut(bursts[id], starts, settled)
 	}
 	// A note whose last day is yesterday or today ends at least a half hour
 	// into yesterday; one whose last day was before ended by yesterday's
@@ -176,7 +223,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		}
 		p := Project{ID: id, Loc: z.loc}
 		if n := live[id]; n != nil {
-			if err := s.extendBestDay(ctx, p, n, c, starts, now, endedAfter, res); err != nil {
+			if err := s.extendBestDay(ctx, p, n, c, len(bursts[id]) > 0, starts, settled, endedAfter, res); err != nil {
 				errs = append(errs, err)
 			}
 			continue
@@ -190,10 +237,12 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		return errors.Join(errs...)
 	}
 
-	hstarts := dayStarts(z.loc, now, bestHistoryDays+1)
 	history, err := r.dailyVisitors(ctx, cands, hstarts[:bestHistoryDays], today)
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
+	}
+	for id, c := range history {
+		c.leaveOut(bursts[id], hstarts[:bestHistoryDays], today)
 	}
 	cands = slices.DeleteFunc(cands, func(id string) bool {
 		visitors := history[id].visitors
@@ -227,7 +276,14 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		} else if mark := markReached(prev, count); mark > 0 {
 			b.MarkVisitorCount = proto.Int64(mark)
 		}
-		span := coreannotations.Span{Start: today, End: c.end(bestGateDays, now)}
+		leftOut := c.chartPasses(bestGateDays, count)
+		for i := range hstarts[:bestHistoryDays] {
+			leftOut = leftOut || history[id].chartPasses(i, prev)
+		}
+		if leftOut {
+			b.BurstsLeftOut = proto.Bool(true)
+		}
+		span := coreannotations.Span{Start: today, End: c.end(bestGateDays, settled)}
 		if err := s.writeBestDay(ctx, Project{ID: id, Loc: z.loc}, nil, endedAfter, span, b.Build(), res); err != nil {
 			errs = append(errs, err)
 		}
@@ -239,10 +295,14 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 // is yesterday or today. Yesterday is over, so its count is final: the note
 // takes it when it grew since. Today joins the note when it is a best day
 // past the note's best, judged against the best day before the note stored
-// on it, and grows the note while it lasts. A note grows to bestMaxSpan at
-// most, and is written only when its best or its end moves.
-func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts,
-	starts []time.Time, now, endedAfter time.Time, res *Result,
+// on it, and grows the note while it lasts. A note keeps its best when a day's
+// count falls below it, as it does while a burst's note has visitors that c
+// doesn't count yet. It grows to bestMaxSpan at most, and is written only when
+// its best or its end moves. It goes on saying that bursts are left out while
+// hasBursts, whether the project has a burst note left: a dismissed one's
+// visitors count again.
+func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts, hasBursts bool,
+	starts []time.Time, settled, endedAfter time.Time, res *Result,
 ) error {
 	stored, _ := n.Details.(*annotationsv1.MilestoneDetails)
 	d := stored.GetBestDay()
@@ -253,15 +313,15 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 	switch {
 	case peakDay.Equal(today):
 		peak = max(peak, todayCount)
-		span.End = later(span.End, c.end(bestGateDays, now))
+		span.End = later(span.End, c.end(bestGateDays, settled))
 	case peakDay.Equal(yesterday):
 		if final := c.visitors[bestGateDays-1]; final > peak {
 			peak = final
-			span.End = later(span.End, c.end(bestGateDays-1, now))
+			span.End = later(span.End, c.end(bestGateDays-1, settled))
 		}
 		if isBestDay(todayCount, peak, d.GetHistoryCut()) {
 			peak, peakDay = todayCount, today
-			span.End = later(span.End, c.end(bestGateDays, now))
+			span.End = later(span.End, c.end(bestGateDays, settled))
 		}
 	default:
 		// Not a note this pass would have left live.
@@ -285,6 +345,14 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 		b.HistoryCut = proto.Bool(true)
 	} else if mark := markReached(d.GetPreviousBestDayVisitorCount(), peak); mark > 0 {
 		b.MarkVisitorCount = proto.Int64(mark)
+	}
+	leftOut := d.GetBurstsLeftOut() && hasBursts
+	for i, start := range starts {
+		inNote := !start.Before(span.Start) && !start.After(peakDay)
+		leftOut = leftOut || (inNote && c.chartPasses(i, peak))
+	}
+	if leftOut {
+		b.BurstsLeftOut = proto.Bool(true)
 	}
 	return s.writeBestDay(ctx, p, n, endedAfter, span, b.Build(), res)
 }
@@ -323,12 +391,17 @@ func (s *Service) writeBestDay(ctx context.Context, p Project, live *coreannotat
 // bestDayText words a best day note, its dates in loc: the best of its days,
 // the best day before them, and the round number of visitors one of them
 // reached first, when one did. With days before the 400 the pass read, it
-// claims only the best day in over a year.
+// claims only the best day in over a year. It says that the counts leave out
+// bursts' visitors when a chart shows more.
 func bestDayText(d *annotationsv1.BestDay, span coreannotations.Span, loc *time.Location) string {
 	peakDay := d.GetPeakDayStartTime().AsTime()
-	counts := fmt.Sprintf("%s visitors on %s, past %s on %s.",
+	counts := fmt.Sprintf("%s visitors on %s, past %s on %s",
 		thousands(d.GetPeakDayVisitorCount()), dayDate(loc, peakDay, peakDay),
 		thousands(d.GetPreviousBestDayVisitorCount()), dayDate(loc, d.GetPreviousBestDayStartTime().AsTime(), peakDay))
+	if d.GetBurstsLeftOut() {
+		counts += ", not counting likely automated ones"
+	}
+	counts += "."
 	first, last := spanDays(span, loc)
 	running := !first.Equal(last)
 	mark := d.GetMarkVisitorCount()
@@ -414,7 +487,7 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 		}
 		c, ok := out[projectID]
 		if !ok {
-			c = dailyCounts{visitors: make([]int64, len(starts)), last: make([]time.Time, len(starts))}
+			c = dailyCounts{visitors: make([]int64, len(starts)), leftOut: make([]int64, len(starts)), last: make([]time.Time, len(starts))}
 			out[projectID] = c
 		}
 		// day is 1-based.

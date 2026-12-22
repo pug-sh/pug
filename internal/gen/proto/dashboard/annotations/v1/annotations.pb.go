@@ -2185,6 +2185,7 @@ type BestDay struct {
 	xxx_hidden_MarkVisitorCount            int64                  `protobuf:"varint,5,opt,name=mark_visitor_count,json=markVisitorCount"`
 	xxx_hidden_DayCount                    int32                  `protobuf:"varint,6,opt,name=day_count,json=dayCount"`
 	xxx_hidden_HistoryCut                  bool                   `protobuf:"varint,7,opt,name=history_cut,json=historyCut"`
+	xxx_hidden_BurstsLeftOut               bool                   `protobuf:"varint,8,opt,name=bursts_left_out,json=burstsLeftOut"`
 	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
 	XXX_presence                           [1]uint32
 	unknownFields                          protoimpl.UnknownFields
@@ -2265,9 +2266,16 @@ func (x *BestDay) GetHistoryCut() bool {
 	return false
 }
 
+func (x *BestDay) GetBurstsLeftOut() bool {
+	if x != nil {
+		return x.xxx_hidden_BurstsLeftOut
+	}
+	return false
+}
+
 func (x *BestDay) SetPeakDayVisitorCount(v int64) {
 	x.xxx_hidden_PeakDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *BestDay) SetPeakDayStartTime(v *timestamppb.Timestamp) {
@@ -2276,7 +2284,7 @@ func (x *BestDay) SetPeakDayStartTime(v *timestamppb.Timestamp) {
 
 func (x *BestDay) SetPreviousBestDayVisitorCount(v int64) {
 	x.xxx_hidden_PreviousBestDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *BestDay) SetPreviousBestDayStartTime(v *timestamppb.Timestamp) {
@@ -2285,17 +2293,22 @@ func (x *BestDay) SetPreviousBestDayStartTime(v *timestamppb.Timestamp) {
 
 func (x *BestDay) SetMarkVisitorCount(v int64) {
 	x.xxx_hidden_MarkVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *BestDay) SetDayCount(v int32) {
 	x.xxx_hidden_DayCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
 }
 
 func (x *BestDay) SetHistoryCut(v bool) {
 	x.xxx_hidden_HistoryCut = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *BestDay) SetBurstsLeftOut(v bool) {
+	x.xxx_hidden_BurstsLeftOut = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *BestDay) HasPeakDayVisitorCount() bool {
@@ -2347,6 +2360,13 @@ func (x *BestDay) HasHistoryCut() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *BestDay) HasBurstsLeftOut() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *BestDay) ClearPeakDayVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_PeakDayVisitorCount = 0
@@ -2380,6 +2400,11 @@ func (x *BestDay) ClearHistoryCut() {
 	x.xxx_hidden_HistoryCut = false
 }
 
+func (x *BestDay) ClearBurstsLeftOut() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_BurstsLeftOut = false
+}
+
 type BestDay_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2402,6 +2427,10 @@ type BestDay_builder struct {
 	// before, so that the note's days are only the best in over a year, and no
 	// mark is claimed.
 	HistoryCut *bool
+	// Whether the best day, or a day before the note's that would have been the
+	// best before it, had visitors of a burst pug noted as likely automated.
+	// They are left out of the counts here, so a chart shows more on that day.
+	BurstsLeftOut *bool
 }
 
 func (b0 BestDay_builder) Build() *BestDay {
@@ -2409,26 +2438,30 @@ func (b0 BestDay_builder) Build() *BestDay {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PeakDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
 	}
 	x.xxx_hidden_PeakDayStartTime = b.PeakDayStartTime
 	if b.PreviousBestDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_PreviousBestDayVisitorCount = *b.PreviousBestDayVisitorCount
 	}
 	x.xxx_hidden_PreviousBestDayStartTime = b.PreviousBestDayStartTime
 	if b.MarkVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_MarkVisitorCount = *b.MarkVisitorCount
 	}
 	if b.DayCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_DayCount = *b.DayCount
 	}
 	if b.HistoryCut != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_HistoryCut = *b.HistoryCut
+	}
+	if b.BurstsLeftOut != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_BurstsLeftOut = *b.BurstsLeftOut
 	}
 	return m0
 }
@@ -4016,7 +4049,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x10MilestoneDetails\x12>\n" +
 	"\bbest_day\x18\x01 \x01(\v2!.dashboard.annotations.v1.BestDayH\x00R\abestDay\x12N\n" +
 	"\x0efirst_ai_visit\x18\x02 \x01(\v2&.dashboard.annotations.v1.FirstAiVisitH\x00R\ffirstAiVisitB\v\n" +
-	"\tmilestoneX\x02\"\x99\x03\n" +
+	"\tmilestoneX\x02\"\xc1\x03\n" +
 	"\aBestDay\x123\n" +
 	"\x16peak_day_visitor_count\x18\x01 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
 	"\x13peak_day_start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTime\x12D\n" +
@@ -4025,7 +4058,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x12mark_visitor_count\x18\x05 \x01(\x03R\x10markVisitorCount\x12\x1b\n" +
 	"\tday_count\x18\x06 \x01(\x05R\bdayCount\x12\x1f\n" +
 	"\vhistory_cut\x18\a \x01(\bR\n" +
-	"historyCutX\x02\"5\n" +
+	"historyCut\x12&\n" +
+	"\x0fbursts_left_out\x18\b \x01(\bR\rburstsLeftOutX\x02\"5\n" +
 	"\fFirstAiVisit\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\x92\x02\n" +
 	"\x11PageLaunchDetails\x12\x12\n" +

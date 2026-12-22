@@ -71,6 +71,10 @@ func TestBestDayText(t *testing.T) {
 			HistoryCut:                  proto.Bool(cut),
 		}.Build()
 	}
+	leftOut := func(d *annotationsv1.BestDay) *annotationsv1.BestDay {
+		d.SetBurstsLeftOut(true)
+		return d
+	}
 	for _, c := range []struct {
 		name string
 		d    *annotationsv1.BestDay
@@ -91,6 +95,11 @@ func TestBestDayText(t *testing.T) {
 			"Best days in over a year, May 10 to 11: 240 visitors on May 11, past 180 on May 9."},
 		{"a best day before in another year", best(240, 11, 180, time.Date(2025, 12, 30, 0, 0, 0, 0, time.UTC), 0, 1, false), span(11, 11),
 			"Best day yet: 240 visitors on May 11, past 180 on Dec 30, 2025."},
+		{"bursts left out", leftOut(best(240, 11, 180, day(10), 0, 1, false)), span(11, 11),
+			"Best day yet: 240 visitors on May 11, past 180 on May 10, not counting likely automated ones."},
+		{"bursts left out of days running, with a mark", leftOut(best(1500, 12, 780, day(9), 1000, 2, false)), span(11, 12),
+			"Best days yet, May 11 to 12: 1,500 visitors on May 12, past 780 on May 9, not counting likely automated ones. " +
+				"No earlier day reached 1,000."},
 	} {
 		if got := bestDayText(c.d, c.span, time.UTC); got != c.want {
 			t.Errorf("%s: bestDayText = %q, want %q", c.name, got, c.want)

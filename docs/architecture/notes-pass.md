@@ -233,48 +233,64 @@ are, and a day's visitors are of every kind of event.
 **The rule**, for each zone in use, over the zone's projects:
 
 1. **Read:** each project's visitors on today and on each of the 28 days before it, and the start
-   of each day's last half hour with any, in one read.
-2. **Candidates:** a project with no live note (below) whose today passes the best of those 28
-   days, by the rule in step 4. Only the candidates are read further back, in one read for the
+   of each day's last half hour with any, in one read. It counts the half hours that ended at
+   least 40 minutes before the pass, and today is the day of the last one, so a day's last half
+   hour is counted after the day, and the day is judged with it.
+2. **Bursts:** a day's count leaves out the visitors of every burst note
+   ([annotations.md](annotations.md)) that reaches it, here and in the reads below, so automated
+   traffic neither makes a best day nor hides the next real one. The 40 minutes give the burst
+   pass time to note a burst: its last pass to see a visitor starts within 30 minutes of them, and
+   takes 3 at most. A burst's note doesn't tell how many of its visitors came on each side of a
+   midnight, so both days leave out all of them. A dismissed burst note's visitors count, as
+   whoever dismissed it says they were people. With `PUG_BURST_NOTES_ENABLED` off there are no
+   burst notes, and nothing is left out.
+3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
+   days, by the rule in step 5. Only the candidates are read further back, in one read for the
    zone: their visitors on each of the 400 days before today.
-3. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
+4. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
    every day would be its best yet. Only days since the project was created count toward the 28,
    its creation day included: a wrong clock or an import dates events before the project existed.
    Its best day before today is the one of all 400 with the most visitors, the latest on a tie, as
    the chart shows the days before its creation too.
-4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
+5. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
    project's slow climb from a note every few days. A project that passes is read once more, for
-   its best day before the 400, by UTC days. When that day had more visitors than the best of the
-   400, it may have reached the round number, so only the tenth counts, and the note says "Best day
-   in over a year" instead. Older events that made no better day, such as a wrong clock's, change
-   nothing.
+   its best day before the 400, by UTC days and with any burst's visitors. When that day had more
+   visitors than the best of the 400, it may have reached the round number, so only the tenth
+   counts, and the note says "Best day in over a year" instead. Older events that made no better
+   day, such as a wrong clock's, change nothing.
 
-This source's candidates are the projects that step 2 reads further back, and those of first AI
+This source's candidates are the projects that step 3 reads further back, and those of first AI
 visits (below).
 
-**The note.** A best day note spans its days, from the first's start to 30 minutes after the
-last's last half hour with a visitor, or now if that is earlier. Its last day is always its best.
+**The note.** A best day note spans its days, from the first's start to the end of the last's last
+half hour with a visitor. Its last day is always its best.
 
 - It is live, dismissed or not, while it has a half hour of yesterday or of today: one whose last
   day was the day before yesterday ended by yesterday's start, and today can't join it.
 - Yesterday is over, so a live note whose last day is yesterday takes that day's count again when
   it grew, as it does with a day's last minutes and with events that come late.
-- Today joins a live note when it is a best day past the note's best day, by step 4, and the note
+- Today joins a live note when it is a best day past the note's best day, by step 5, and the note
   then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
   number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
   reached 1,000."
 - A note keeps the best day before it as stored when it started, grows to 90 days at most, and is
-  written only when its best day's visitors or its end move.
+  written only when its best day's visitors or its end move. It keeps its best day's visitors when
+  a later pass counts fewer, as one does while a burst's note has visitors too recent to count.
+- A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
+  day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
+  past 180 on Apr 2, not counting likely automated ones." Once the project's burst notes are all
+  dismissed, it stops saying so when it is next written.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
-its start, the round number reached, the note's days, and whether a day before the 400 was better
-than the best of them.
+its start, the round number reached, the note's days, whether a day before the 400 was better than
+the best of them, and whether a chart shows more because of a burst.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
-- for each zone, one read of its projects' 29 days, and one Postgres read of their live notes;
+- for each zone, one read of its projects' 29 days, and two of Postgres: of the live notes, and of
+  the burst notes of the 400 days;
 - for each zone with a candidate, one read of the candidates' 400 days, and, for those that pass,
   one of all their older rows.
 
@@ -365,6 +381,9 @@ Each source has its own switch, off by default:
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on.
+
+Best days leave out only the bursts that have a note, so milestones should go on once
+`PUG_BURST_NOTES_ENABLED` is.
 
 ## Cost
 

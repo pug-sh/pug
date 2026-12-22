@@ -231,6 +231,10 @@ export message BestDay {
   // before, so that the note's days are only the best in over a year, and no
   // mark is claimed.
   bool history_cut = 7;
+  // Whether the best day, or a day before the note's that would have been the
+  // best before it, had visitors of a burst pug noted as likely automated.
+  // They are left out of the counts here, so a chart shows more on that day.
+  bool bursts_left_out = 8;
 }
 
 // The project's first visitors from AI assistants, as the channel taxonomy

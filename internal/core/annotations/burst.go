@@ -99,6 +99,33 @@ func (s *Service) BurstNoteSpans(ctx context.Context, projectID string, setupKey
 	return spans, nil
 }
 
+// BurstVisitors are the new visitors a burst note counts, over its span.
+type BurstVisitors struct {
+	Span  Span
+	Count int64
+}
+
+// BurstVisitors returns the new visitors of every project's undeleted burst
+// notes that ended at or after endedAfter, by project id, in one read.
+func (s *Service) BurstVisitors(ctx context.Context, endedAfter time.Time) (map[string][]BurstVisitors, error) {
+	rows, err := s.read.ListBurstAnnotations(ctx, postgres.NewTimestamptz(endedAfter))
+	if err != nil {
+		return nil, fmt.Errorf("list burst annotations: %w", err)
+	}
+	visitors := make(map[string][]BurstVisitors)
+	for _, r := range rows {
+		d, err := decodeBurst(r.Burst)
+		if err != nil {
+			return nil, fmt.Errorf("annotation %s: %w", r.ID, err)
+		}
+		visitors[r.ProjectID] = append(visitors[r.ProjectID], BurstVisitors{
+			Span:  Span{Start: r.StartTime.Time, End: r.EndTime.Time},
+			Count: d.GetNewVisitorCount(),
+		})
+	}
+	return visitors, nil
+}
+
 // CreateBurstNote writes a burst note for the setup whose key is setupKey, and
 // returns its id. newSince is the start of the window that found the burst,
 // no later than span.Start. Under a lock on the project and setup key, it
