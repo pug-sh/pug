@@ -757,6 +757,18 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 			25, at(14, 0, 0), 20, at(10, 0, 0), 0, 1)
 	})
 
+	// Mar 10 shows 40 visitors with its burst's, fewer than the best day before.
+	t.Run("on a day below a better one before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, visits(p, "old", 60, beforeThe400, time.Minute, "")...)
+		f.burst(t, p, 30, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 80, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 80 visitors on Mar 14, past 60 on Feb 6, 2025.", 80, at(14, 0, 0), 60, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 0, 1)
+	})
+
 	t.Run("a day of nobody else isn't one of the 28", func(t *testing.T) {
 		f := newFixture(t)
 		p := f.project(t, "")
