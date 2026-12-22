@@ -3,6 +3,7 @@ package annotations
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -545,6 +546,55 @@ func TestLivePugNotesByProject(t *testing.T) {
 	}
 	if notes, err = f.svc.LivePugNotes(ctx, gap, "project", endedAfter); err != nil || idOf(notes[f.project]) != latest {
 		t.Errorf("LivePugNotes after Delete = %v, %v; want the dismissed note %s still", notes[f.project], err, latest)
+	}
+}
+
+func TestLivePugNotesByKey(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	unasked := xid.New().String()
+	if _, err := f.pg.Exec(ctx, "insert into projects (id, org_id, display_name) select $1, org_id, 'third' from projects where id = $2",
+		unasked, f.project); err != nil {
+		t.Fatalf("seed a third project: %v", err)
+	}
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	source, gap := annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP
+	const otherKey, goneKey = "referrer:blog.example.com", "referrer:gone.example.com"
+	insert := func(project string, origin annotationsv1.Origin, key string, end time.Duration, visitors string) string {
+		return insertPugNote(t, f.pg, project, origin.String(), key, Span{Start: t0.Add(-3 * time.Hour), End: t0.Add(end)},
+			`{"visitorCount":"`+visitors+`"}`)
+	}
+	insert(f.project, source, sourceKey, time.Hour, "20")
+	latest := insert(f.project, source, sourceKey, 2*time.Hour, "40")
+	dismissed := insert(f.project, source, otherKey, 0, "15")
+	if err := f.svc.Delete(ctx, f.project, dismissed, ""); err != nil {
+		t.Fatalf("dismiss a note: %v", err)
+	}
+	insert(f.project, source, goneKey, -time.Microsecond, "15")
+	insertPugNote(t, f.pg, f.project, gap.String(), "project", Span{Start: t0, End: t0.Add(time.Hour)}, "{}")
+	other := insert(f.other, source, sourceKey, time.Hour, "30")
+	insert(unasked, source, sourceKey, time.Hour, "50")
+
+	notes, err := f.svc.LivePugNotesByKey(ctx, source, []string{f.project, f.other}, t0)
+	if err != nil {
+		t.Fatalf("LivePugNotesByKey: %v", err)
+	}
+	got := map[string]string{}
+	for project, byKey := range notes {
+		for key, n := range byKey {
+			got[project+" "+key] = n.ID
+		}
+	}
+	want := map[string]string{f.project + " " + sourceKey: latest, f.project + " " + otherKey: dismissed, f.other + " " + sourceKey: other}
+	if !maps.Equal(got, want) {
+		t.Fatalf("LivePugNotesByKey = %v; want %v", got, want)
+	}
+	for key := range notes[f.project] {
+		// Each is the note LivePugNote returns for its key.
+		if n, err := f.svc.LivePugNote(ctx, f.project, source, key, t0); err != nil || n == nil || n.ID != notes[f.project][key].ID ||
+			n.Version != notes[f.project][key].Version || n.Span != notes[f.project][key].Span || !proto.Equal(n.Details, notes[f.project][key].Details) {
+			t.Errorf("%s = %+v; want LivePugNote's %+v, %v", key, notes[f.project][key], n, err)
+		}
 	}
 }
 

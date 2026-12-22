@@ -4,7 +4,9 @@ Status: built.
 
 A note pinned to a moment on a project's charts, saying why the line moved. People write notes,
 and pug writes one by itself when it finds an automated burst: many fresh browsers with one
-identical setup arriving at once.
+identical setup arriving at once. The notes pug writes about a project's own traffic, such as a
+referrer that brought far more visitors than usual, come from another pass: see
+[notes-pass.md](notes-pass.md).
 
 ## Why
 
@@ -347,8 +349,8 @@ The other notes pug writes, of `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`,
 and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
 burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
 `EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
-write out (`PugNoteWrite.Live`, from `LivePugNote` or `LivePugNotes`), at the `version` read, or
-none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNotes` or `LivePugNotesByKey`), at the
+`version` read, or none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
 as a pass that lost its job lock's connection can beside the next pass, and the write changes
 nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
 now, or another episode. The pass skips it, and its next pass reads the note again. When the note
@@ -356,8 +358,8 @@ is the one read, the writer extends it: the pass's span, text and details replac
 `delete_time` stays, so a dismissed note stays dismissed. The text and details describe the whole
 note, so the writer refuses a span that doesn't cover the note's. A write that would change nothing
 writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
-note. `LivePugNote` and `LivePugNotes` read the same note without the lock, for one project or
-every project at once.
+note. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note without the lock:
+for one project and key, for one key of every project, or for every key of some projects.
 
 The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
 and the extension. The extension's `UPDATE` therefore names the version too. When it changes no
