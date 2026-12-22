@@ -27,8 +27,7 @@ const (
 	gapFactor = 5
 	// gapMaxSpan is the longest a gap note grows.
 	gapMaxSpan = 90 * 24 * time.Hour
-	// blockLen is the length of a block.
-	blockLen = 24 * time.Hour
+	blockLen   = 24 * time.Hour
 	// gapReadProjects is the most projects a read names, for the reason
 	// maxZoneProjects is.
 	gapReadProjects = maxZoneProjects
@@ -69,27 +68,21 @@ func (c gapCounts) counted(end time.Time, k int) bool {
 	return !blockStart(end, k).Before(c.first)
 }
 
-// gapUsual returns the usual day for blocks 0 and 1, and false when fewer than 2
-// history blocks count. History is blocks 2 to 29; a block counts when it
-// starts at or after c.first. The usual day is the smaller of two medians: of
-// the counted blocks among 2 to 8, the week before, and of every counted block,
-// so that the end of a short surge doesn't look like a stop.
+// gapUsual returns the usual day for blocks 0 and 1, and false until block 8
+// counts, nine days after c.first: before that, a busy launch day can be most of
+// the history, and a first quiet weekend has no week before to be compared with.
+// The usual day is the smaller of two medians, of blocks 2 to 8, the week before,
+// and of every block from 2 on that counts, so that the end of a short surge
+// doesn't look like a stop.
 func gapUsual(c gapCounts, end time.Time) (int64, bool) {
-	var week, all []int64
-	for k := 2; k < len(c.blocks); k++ {
-		if !c.counted(end, k) {
-			continue
-		}
-		all = append(all, c.blocks[k])
-		if k <= 8 {
-			week = append(week, c.blocks[k])
-		}
-	}
-	if len(all) < 2 {
+	if !c.counted(end, 8) {
 		return 0, false
 	}
-	// Blocks 2 and 3 count when any two do, so the week is never empty.
-	return min(upperMedian(week), upperMedian(all)), true
+	n := len(c.blocks)
+	for !c.counted(end, n-1) {
+		n--
+	}
+	return min(upperMedian(c.blocks[2:9]), upperMedian(c.blocks[2:n])), true
 }
 
 // quiet reports whether blocks 0 and 1 each hold at most a fifth of usual.
@@ -97,17 +90,17 @@ func (c gapCounts) quiet(usual int64) bool {
 	return gapFactor*c.blocks[0] <= usual && gapFactor*c.blocks[1] <= usual
 }
 
-// isGap applies the rule: usual is at least 20, and blocks 0 and 1 are quiet and
-// hold at most a fifth of block 7 and block 8 respectively when that block
-// counts. The week before keeps a project with quiet weekends from a note every
-// Monday. A block with no visitors is compared as if it had one, so that a weekend
-// with none isn't a fall from one with four or fewer.
-func isGap(c gapCounts, end time.Time, usual int64) bool {
+// isGap applies the rule to a project with a usual day: it is at least 20, and
+// blocks 0 and 1 are quiet and hold at most a fifth of block 7 and block 8
+// respectively. The week before keeps a project with quiet weekends from a note
+// every Monday. A block with no visitors is compared as if it had one, so that a
+// weekend with none isn't a fall from one with four or fewer.
+func isGap(c gapCounts, usual int64) bool {
 	if usual < gapMinUsual || !c.quiet(usual) {
 		return false
 	}
 	for k := range 2 {
-		if weekBefore := k + 7; c.counted(end, weekBefore) && gapFactor*max(c.blocks[k], 1) > c.blocks[weekBefore] {
+		if gapFactor*max(c.blocks[k], 1) > c.blocks[k+7] {
 			return false
 		}
 	}
@@ -163,7 +156,7 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 		switch n := live[p.ID]; {
 		case n != nil:
 			err = s.extendGap(ctx, r, p, n, c, end, &res)
-		case judged && isGap(c, end, usual):
+		case judged && isGap(c, usual):
 			err = s.noteGap(ctx, r, p, c, end, usual, &res)
 		}
 		if err != nil {
@@ -184,7 +177,7 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 	}
 	if first, ok := older[p.ID]; ok {
 		c.first = first
-		if usual, _ = gapUsual(c, end); !isGap(c, end, usual) {
+		if usual, _ = gapUsual(c, end); !isGap(c, usual) {
 			return nil
 		}
 	}

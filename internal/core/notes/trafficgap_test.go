@@ -203,18 +203,68 @@ func TestUsualUnderTwentyIsNotJudged(t *testing.T) {
 	f.checkNoGap(t, res, p)
 }
 
-func TestThreeDayOldProjectThatStopsIsNoted(t *testing.T) {
+// eachDay gives n(d) new visitors over day d from start, for d from 0 to days-1.
+func eachDay(project string, start time.Time, days int, n func(d int) int) []testutil.Event {
+	var events []testutil.Event
+	for d := range days {
+		events = append(events, visits(project, fmt.Sprintf("day%d", d), n(d), start.AddDate(0, 0, d), 24*time.Hour, "")...)
+	}
+	return events
+}
+
+// Nothing stopped on either project. Judged by its first days alone, each would
+// get a note.
+func TestNewProjectsFirstDaysAreNotAGap(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		start time.Time
+		n     func(d int) int
+	}{
+		{"a busy launch day", at(10, 12, 0), func(d int) int {
+			if d == 0 {
+				return 500
+			}
+			return 50
+		}},
+		// Mar 9 is a Monday.
+		{"quiet weekends", at(9, 0, 0), func(d int) int {
+			if d%7 >= 5 {
+				return 10
+			}
+			return 100
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.insert(t, eachDay(p, c.start, 21, c.n)...)
+			svc := f.gapsOn()
+			for d := range 21 {
+				gapPass(t, svc, c.start.AddDate(0, 0, d+1).Add(10*time.Minute))
+			}
+			for _, n := range f.gapNotes(t, p) {
+				t.Errorf("[%s, %s) %s", n.start.UTC(), n.end.UTC(), n.text)
+			}
+		})
+	}
+}
+
+// A project that stops in its first week is noted once it is nine days old.
+func TestStopInTheFirstWeekIsNotedAtNineDays(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
-		if k >= 2 && k <= 4 {
-			return 100
-		}
-		return 0
-	})...)
+	start := at(2, 12, 0)
+	f.insert(t, eachDay(p, start, 4, func(int) int { return 100 })...)
+	svc := f.gapsOn()
 
-	gapPass(t, f.gapsOn(), gapNow)
-	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+	nine := start.AddDate(0, 0, 9)
+	res := gapPass(t, svc, nine.Add(-time.Minute))
+	if res.Candidates != 0 {
+		t.Errorf("a pass before nine days = %+v, want no candidate", res)
+	}
+	f.checkNoGap(t, res, p)
+	gapPass(t, svc, nine)
+	checkGapSpan(t, f.oneGap(t, p), nine.AddDate(0, 0, -2), nine)
 }
 
 func TestEndOfShortSurgeIsNotAGap(t *testing.T) {
@@ -414,23 +464,6 @@ func TestBotsDoNotHideAGap(t *testing.T) {
 
 	gapPass(t, f.gapsOn(), gapNow)
 	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
-}
-
-func TestUnderTwoBlocksOfHistoryIsNotJudged(t *testing.T) {
-	f := newFixture(t)
-	p := f.project(t, "")
-	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
-		if k == 2 {
-			return 100
-		}
-		return 0
-	})...)
-
-	res := gapPass(t, f.gapsOn(), gapNow)
-	if res.Candidates != 0 {
-		t.Errorf("result = %+v, want no candidate", res)
-	}
-	f.checkNoGap(t, res, p)
 }
 
 func TestQuietWeekendsAreNotGaps(t *testing.T) {

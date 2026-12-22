@@ -189,20 +189,24 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    block.
 2. **History:** a block counts when it starts at or after both the project's first events and its
    creation, since a device with a wrong clock can date an event before the project existed. One
-   before them is left out, not counted as zero, so a project that breaks in its first week is still
-   judged, and at least 2 history blocks must count. The usual day is the smaller of two medians,
-   the upper middle value when the count is even: of the counted blocks among 2 to 8, the week
-   before, and of all counted blocks. A single surge day can't move a median, and the smaller one
-   keeps the end of a surge of several days from looking like a stop.
+   before them is left out, not counted as zero. A project is judged once block 8 counts, nine days
+   after both. Before that, a busy launch day can be most of its history, and its first quiet weekend
+   has no week before to be compared with, so a project where nothing stopped would get a note. The
+   price is that a project that stops in its first three days gets no note, and one that stops later
+   in its first week gets it at nine days old. The usual day is the smaller of two medians, the upper
+   middle value when the count is even: of blocks 2 to 8, the week before, and of every block from 2
+   on that counts. A single surge day can't move a median, and the smaller one keeps the end of a
+   surge of several days from looking like a stop.
 3. **Gap:** the usual day is at least 20, and blocks 0 and 1 each hold at most a fifth of it. Each
-   must also hold at most a fifth of the same block a week before, block 7 or 8, when that block
-   counts: a project whose weekends are a tenth of its weekdays would get a note every Monday
-   otherwise. A block with no visitors is compared as if it had one, so a weekend with none isn't a
-   fall from one with four or fewer. A real stop passes, since the week before was normal. On a site
-   with no weekend visitors that stops on a Friday, it passes once both blocks are weekdays.
+   must also hold at most a fifth of the same block a week before, block 7 or 8: a project whose
+   weekends are a tenth of its weekdays would get a note every Monday otherwise. A block with no
+   visitors is compared as if it had one, so a weekend with none isn't a fall from one with four or
+   fewer. A real stop passes, since the week before was normal. On a site with no weekend visitors
+   that stops late on a Friday, it passes early on Tuesday: only then did both blocks, a week before,
+   hold five visitors or more.
 4. **Older projects:** before a new note, one more read looks for events before those 31 blocks, back
-   to the project's creation. A project that has any is judged again with all 28 history blocks counted, so that a week of
-   visitors after months of silence doesn't end in a gap note.
+   to the project's creation. A project that has any is judged again with all 28 history blocks
+   counted, so that a week of visitors after months of silence doesn't end in a gap note.
 
 This source's candidates are the projects with a usual day of at least 20 at step 2.
 

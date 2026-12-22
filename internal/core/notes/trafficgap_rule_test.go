@@ -30,27 +30,28 @@ func TestUpperMedian(t *testing.T) {
 }
 
 func TestGapUsualLeavesOutBlocksBeforeFirstEvents(t *testing.T) {
-	c := gapCounts{first: blockStart(gapEnd, 4)}
-	for k := 2; k <= 4; k++ {
+	c := gapCounts{first: blockStart(gapEnd, 9)}
+	for k := 2; k <= 9; k++ {
 		c.blocks[k] = 100
 	}
-	// Blocks 5 and on hold none, and would make the usual day 0 if they counted.
+	// Blocks 10 and on hold none, and would make the usual day 0 if they counted.
 	if usual, ok := gapUsual(c, gapEnd); !ok || usual != 100 {
 		t.Errorf("gapUsual = %d, %t; want 100, true", usual, ok)
 	}
 }
 
-func TestGapUsualNeedsTwoCountedBlocks(t *testing.T) {
-	one := gapCounts{first: blockStart(gapEnd, 2)}
-	one.blocks[2] = 100
-	if usual, ok := gapUsual(one, gapEnd); ok {
-		t.Errorf("gapUsual = %d, true with one counted block, want false", usual)
+// Block 8 starts nine days before the blocks end.
+func TestGapUsualNeedsNineDays(t *testing.T) {
+	c := gapCounts{first: blockStart(gapEnd, 8)}
+	for k := 2; k <= 8; k++ {
+		c.blocks[k] = 100
 	}
-
-	two := gapCounts{first: blockStart(gapEnd, 3)}
-	two.blocks[2], two.blocks[3] = 100, 100
-	if usual, ok := gapUsual(two, gapEnd); !ok || usual != 100 {
-		t.Errorf("gapUsual = %d, %t with two counted blocks; want 100, true", usual, ok)
+	if usual, ok := gapUsual(c, gapEnd); !ok || usual != 100 {
+		t.Errorf("gapUsual = %d, %t after nine days; want 100, true", usual, ok)
+	}
+	c.first = c.first.Add(halfHour)
+	if usual, ok := gapUsual(c, gapEnd); ok {
+		t.Errorf("gapUsual = %d, true half an hour short of nine days, want false", usual)
 	}
 }
 
@@ -77,6 +78,19 @@ func TestGapUsualTakesTheSmallerMedian(t *testing.T) {
 	}
 }
 
+func TestGapUsualsWeekIsBlocks2To8(t *testing.T) {
+	c := gapCounts{first: blockStart(gapEnd, 30)}
+	for k := 2; k < len(c.blocks); k++ {
+		c.blocks[k] = 200
+		if k <= 8 {
+			c.blocks[k] = int64(100 - k)
+		}
+	}
+	if usual, _ := gapUsual(c, gapEnd); usual != 95 {
+		t.Errorf("gapUsual = %d, want 95, the middle of 92 to 98", usual)
+	}
+}
+
 func TestIsGap(t *testing.T) {
 	// quiet is two quiet blocks after four weeks at 100 visitors a day.
 	quiet := func() gapCounts {
@@ -95,12 +109,14 @@ func TestIsGap(t *testing.T) {
 	}{
 		{"two quiet days", func(*gapCounts) {}, 100, true},
 		{"a usual day under 20", func(*gapCounts) {}, 19, false},
+		{"a usual day of 20", func(*gapCounts) {}, 20, true},
 		{"exactly a fifth", func(c *gapCounts) { c.blocks[0], c.blocks[1] = 20, 20 }, 100, true},
-		{"over a fifth today", func(c *gapCounts) { c.blocks[0] = 21 }, 100, false},
-		{"over a fifth yesterday", func(c *gapCounts) { c.blocks[1] = 21 }, 100, false},
+		{"over a fifth today", func(c *gapCounts) { c.blocks[0], c.blocks[7] = 21, 1000 }, 100, false},
+		{"over a fifth yesterday", func(c *gapCounts) { c.blocks[1], c.blocks[8] = 21, 1000 }, 100, false},
 		{"over a fifth of a week ago", func(c *gapCounts) { c.blocks[7] = 14 }, 100, false},
 		{"over a fifth of a week and a day ago", func(c *gapCounts) { c.blocks[8] = 14 }, 100, false},
 		{"a fifth of the week before", func(c *gapCounts) { c.blocks[7], c.blocks[8] = 15, 15 }, 100, true},
+		{"a fifth of the same day a week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 1, 10, 5, 50 }, 100, true},
 		{"none, as the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 0, 0 }, 100, false},
 		{"none, after 4 a day the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 4, 4 }, 100, false},
 		{"none, after 5 a day the week before", func(c *gapCounts) { c.blocks[0], c.blocks[1], c.blocks[7], c.blocks[8] = 0, 0, 5, 5 }, 100, true},
@@ -108,23 +124,10 @@ func TestIsGap(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			counts := quiet()
 			c.edit(&counts)
-			if got := isGap(counts, gapEnd, c.usual); got != c.want {
+			if got := isGap(counts, c.usual); got != c.want {
 				t.Errorf("isGap = %t, want %t", got, c.want)
 			}
 		})
-	}
-}
-
-func TestIsGapSkipsTheWeekBeforeWhenItDoesNotCount(t *testing.T) {
-	// The project's first events were 7 days ago, so blocks 7 and 8, which
-	// hold none, start before them.
-	c := gapCounts{first: blockStart(gapEnd, 6)}
-	for k := 2; k <= 6; k++ {
-		c.blocks[k] = 100
-	}
-	c.blocks[0], c.blocks[1] = 3, 3
-	if !isGap(c, gapEnd, 100) {
-		t.Error("isGap = false, want true: blocks 7 and 8 don't count")
 	}
 }
 
