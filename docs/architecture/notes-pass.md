@@ -403,11 +403,11 @@ matter here, though a paid one files the visit in a paid channel.
 2. **Once:** a project with a first AI visit note of any age, dismissed or not, gets no other. One
    Postgres read finds every project's.
 3. **Candidates:** a project with no such note and no visitor from an AI assistant in the 28 days
-   before the day.
-4. **First:** it had none before those 28 days either, back to its first events, but for a wrong
-   clock's (below), and it has at least 28 days with page views among the 400 before the day,
-   counted from its creation. Only a page view tells where a visitor came from, so a project that
-   sent just its server's events until lately may have had such visitors all along, unseen.
+   before the day, but for a wrong clock's (below).
+4. **First:** it had none before the day at all, back to its first events, with the same exception,
+   and it has at least 28 days with page views among the 400 before the day, counted from its
+   creation. Only a page view tells where a visitor came from, so a project that sent just its
+   server's events until lately may have had such visitors all along, unseen.
 
 **The note** spans the day's first half hour with a visitor from an AI assistant to 30 minutes after
 the last, or now if that is earlier, and grows while the day lasts. The next day's passes give it
@@ -418,13 +418,13 @@ note names it.
 **Cost.** For each zone and each of the two days, one read of the day's referrer and utm_source rows
 of its projects, 5,000 of them at a time, and, when one of them has visitors from AI assistants, one
 Postgres read of the first AI visit notes. For each zone with a candidate, a read of its 28 days of
-those rows, and only for a candidate with none, one of every older row and one of its 400 days. A
-project with such visitors every day stops at the 28 days.
+those rows, and only for a candidate with none, one of every such row before the day and one of its
+400 days. A project with such visitors every day stops at the 28 days.
 
 Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
-notes they wrote stay. Both write a zone's new notes before they extend its live ones, as traffic
-sources do. A best day needs that most, since a day that has been judged to its end is never noted
-later.
+notes they wrote stay. Both write new notes before they extend live ones, as traffic sources do:
+best days for a zone, first AI visits for each of its two days. A best day needs that most, since a
+day that has been judged to its end is never noted later.
 
 ## Page launches
 
@@ -462,8 +462,9 @@ or now if that is earlier. Each later day of the window that draws 15 or more gr
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
-from an app that was offline, moves the first view back. The text names the first view's day only
-when it came before the peak day.
+from an app that was offline, moves the first view back. A busy day is judged until the next one
+ends, so views that come later than that count only once another busy day grows the note. The text
+names the first view's day only when it came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window, 5,000 projects at a time. Then a Postgres read for each page
@@ -476,7 +477,7 @@ ClickHouse takes 256 KiB of query text by default. Past 1 GiB of pages a read go
 a site with very many of them slows its zone's read and doesn't fail it.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. It
-writes a zone's new notes first too.
+writes each day's new notes first too.
 
 ## Wrong clocks
 

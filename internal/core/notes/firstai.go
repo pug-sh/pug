@@ -151,9 +151,11 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, st
 // zone's projects without a note of the key, whose visits, on the last of the days
 // that start at starts, were their first. A project is a candidate when it had
 // none in the bestGateDays days before that one. It is noted when it had none
-// before those either (views.happened), and among the bestHistoryDays before the
-// day it had page views on bestMinHistoryDays since it was created, so that
-// neither a new project's every first nor the first pug could see is a milestone.
+// before that one at all, and had page views on bestMinHistoryDays of the
+// bestHistoryDays before it since it was created, so that neither a new project's
+// every first nor the first pug could see is a milestone. Visits that a wrong
+// clock dated (views.happened) count for neither. The second read takes in the
+// first's days again: a visitor in each makes two, which no wrong clock explains.
 func (s *Service) noteFirstAI(ctx context.Context, r reader, z zoneProjects, ids []string, visits map[string]views,
 	starts []time.Time, until time.Time, res *Result,
 ) error {
@@ -163,16 +165,16 @@ func (s *Service) noteFirstAI(ctx context.Context, r reader, z zoneProjects, ids
 	if err != nil {
 		return failed(ctx, "read the candidates' recent visitors from AI assistants", err, zone)
 	}
-	cands := slices.DeleteFunc(ids, func(id string) bool { _, ok := recent[id]; return ok })
+	cands := slices.DeleteFunc(ids, func(id string) bool { return recent[id].happened(z.created[id]) })
 	res.Candidates += len(cands)
 	if len(cands) == 0 {
 		return nil
 	}
-	older, err := r.aiVisits(ctx, cands, time.Unix(0, 0), starts[0])
+	before, err := r.aiVisits(ctx, cands, time.Unix(0, 0), day)
 	if err != nil {
-		return failed(ctx, "read the candidates' older visitors from AI assistants", err, zone)
+		return failed(ctx, "read the candidates' earlier visitors from AI assistants", err, zone)
 	}
-	cands = slices.DeleteFunc(cands, func(id string) bool { return older[id].happened(z.created[id]) })
+	cands = slices.DeleteFunc(cands, func(id string) bool { return before[id].happened(z.created[id]) })
 	if len(cands) == 0 {
 		return nil
 	}

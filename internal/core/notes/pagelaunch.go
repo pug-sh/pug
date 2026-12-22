@@ -305,7 +305,7 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 		if ctx.Err() != nil {
 			break
 		}
-		errs = append(errs, s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p].views, since[p].views, day, until, res))
+		errs = append(errs, s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p].views, since[p], day, until, res))
 	}
 	return errors.Join(errs...)
 }
@@ -347,7 +347,7 @@ func (s *Service) noteLaunches(ctx context.Context, r reader, z zoneProjects, ca
 		}
 		b := busy[p]
 		d := annotationsv1.PageLaunchDetails_builder{
-			Path:                proto.String(cleanValue(b.path)),
+			Path:                proto.String(cleanValue(v.path)),
 			FirstViewTime:       timestamppb.New(v.first),
 			VisitorCount:        proto.Int64(v.visitors),
 			PeakDayVisitorCount: proto.Int64(b.visitors),
@@ -364,9 +364,11 @@ func (s *Service) noteLaunches(ctx context.Context, r reader, z zoneProjects, ca
 // extendLaunch grows a page's launch note to cover the day that starts at day,
 // which drew b up to until, with since its visits over the window so far. The
 // day becomes its peak day when it drew more than the peak, and a view that came
-// late moves its first view back. It is written only when its span, its first
-// view or its counts changed.
-func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *coreannotations.PugNote, b, since views,
+// late moves its first view back. The path loses its trailing slash once a view
+// had it without, and never gets it back: yesterday, which every pass judges
+// before today, may have had no such view. It is written only when its span, its
+// first view, its counts or its path changed.
+func (s *Service) extendLaunch(ctx context.Context, p Project, page string, n *coreannotations.PugNote, b views, since viewedPage,
 	day, until time.Time, res *Result,
 ) error {
 	stored, _ := n.Details.(*annotationsv1.PageLaunchDetails)
@@ -382,19 +384,24 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *c
 	if !since.first.IsZero() && since.first.Before(first) {
 		first = since.first // of a view that came late
 	}
+	path := stored.GetPath()
+	if viewed := cleanValue(since.path); viewed != "" {
+		path = min(path, viewed) // the one without the slash
+	}
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, until))}
 	if peak == stored.GetPeakDayVisitorCount() && peakDay.Equal(stored.GetPeakDayStartTime().AsTime()) &&
-		visitors == stored.GetVisitorCount() && first.Equal(stored.GetFirstViewTime().AsTime()) && sameSpan(span, n.Span) {
+		visitors == stored.GetVisitorCount() && first.Equal(stored.GetFirstViewTime().AsTime()) && path == stored.GetPath() &&
+		sameSpan(span, n.Span) {
 		return nil
 	}
 	d := annotationsv1.PageLaunchDetails_builder{
-		Path:                proto.String(stored.GetPath()),
+		Path:                proto.String(path),
 		FirstViewTime:       timestamppb.New(first),
 		VisitorCount:        proto.Int64(visitors),
 		PeakDayVisitorCount: proto.Int64(peak),
 		PeakDayStartTime:    timestamppb.New(peakDay),
 	}.Build()
-	return s.writeLaunch(ctx, p, n, path, span, d, res)
+	return s.writeLaunch(ctx, p, n, page, span, d, res)
 }
 
 // writeLaunch writes the launch note of the page at path over span. live is the
