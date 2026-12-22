@@ -34,8 +34,6 @@ const (
 	// project was created, that it needs to be judged, so that a new project's
 	// every day isn't its best yet.
 	bestMinHistoryDays = 28
-	// bestMaxSpan is the longest a best day note grows.
-	bestMaxSpan = 90 * 24 * time.Hour
 )
 
 // visitorMarks are the round numbers of visitors that a day can be a
@@ -240,8 +238,8 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 // is yesterday or today. Yesterday is over, so its count and its end are final:
 // the note takes them when they moved since. Today joins the note when it is a
 // best day past the note's best, judged against the best day before the note
-// stored on it, unless the note holds bestMaxSpan's days already, and grows the
-// note while it lasts. A note is written only when its best or its end moves.
+// stored on it, unless the note holds maxNoteDays already, and grows the note
+// while it lasts. A note is written only when its best or its end moves.
 func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, now, endedAfter time.Time, res *Result,
 ) error {
@@ -258,17 +256,13 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 	case peakDay.Equal(yesterday):
 		peak = max(peak, c.visitors[bestGateDays-1])
 		span.End = later(span.End, c.end(bestGateDays-1, now))
-		fits := localDate(p.Loc, today).Sub(localDate(p.Loc, span.Start)) < bestMaxSpan
-		if fits && isBestDay(todayCount, peak, d.GetHistoryCut()) {
+		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, d.GetHistoryCut()) {
 			peak, peakDay = todayCount, today
 			span.End = later(span.End, c.end(bestGateDays, now))
 		}
 	default:
 		// Not a note this pass would have left live.
 		return nil
-	}
-	if limit := span.Start.Add(bestMaxSpan); limit.Before(span.End) {
-		span.End = limit
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) {
 		return nil

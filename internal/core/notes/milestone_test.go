@@ -275,6 +275,34 @@ func TestBestDay(t *testing.T) {
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(16, 10, 0),
 			"Best days yet, Mar 14 to 16: 40 visitors on Mar 16, past 10 on Mar 13.", 40, at(16, 0, 0), 10, at(13, 0, 0), 0, 3)
 	})
+	// New York's clocks go back an hour on Nov 1, so 90 times 24 hours from the
+	// note's start end at 23:00 on its 90th day.
+	t.Run("the 90th day, past a clock change", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p, ny := f.project(t, "America/New_York"), mustLoad(t, "America/New_York")
+		nov := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, ny) }
+		f.insert(t, visits(p, "89th", 25, nov(11).Add(8*time.Hour), 4*time.Hour, "")...)
+		f.insert(t, visits(p, "90th", 40, nov(12).Add(8*time.Hour), 4*time.Hour, "")...)
+		f.insert(t, visits(p, "late", 5, nov(12).Add(23*time.Hour), 50*time.Minute, "")...)
+		first := time.Date(2026, 8, 15, 0, 0, 0, 0, ny)
+		stored := annotationsv1.BestDay_builder{
+			PeakDayVisitorCount:         proto.Int64(25),
+			PeakDayStartTime:            timestamppb.New(nov(11)),
+			PreviousBestDayVisitorCount: proto.Int64(10),
+			PreviousBestDayStartTime:    timestamppb.New(first.AddDate(0, 0, -1)),
+			DayCount:                    proto.Int32(89),
+		}.Build()
+		var res Result
+		span := coreannotations.Span{Start: first, End: nov(11).Add(12 * time.Hour)}
+		if err := svc.writeBestDay(t.Context(), Project{ID: p, Loc: ny}, nil, first, span, stored, &res); err != nil {
+			t.Fatal(err)
+		}
+		milestonePass(t, svc, nov(13).Add(-2*time.Minute))
+		milestonePass(t, svc, nov(13).Add(45*time.Minute))
+		checkBestDay(t, f.oneMilestone(t, p), first, nov(13),
+			"Best days yet, Aug 15 to Nov 12: 45 visitors on Nov 12, past 10 on Aug 14.", 45, nov(12), 10, first.AddDate(0, 0, -1), 0, 90)
+	})
 	t.Run("the 91st day", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
