@@ -961,37 +961,50 @@ func TestCampaignStaysOneNote(t *testing.T) {
 	}
 }
 
+// A note holds 90 of the project's days at most. A day past them isn't judged, so its visitors
+// change nothing on the note, its busiest day included.
 func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
-	f := newFixture(t)
-	p := f.sourceProject(t, "")
-	// A live note of social.example.com that started 90 days before Mar 5
-	// 14:00.
-	start := time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC)
-	w := sourceWrite(p)
-	w.GroupKey = sourceKey("social.example.com")
-	w.EndedAfter = at(3, 0, 0)
-	w.Span = coreannotations.Span{Start: start, End: at(4, 20, 0)}
-	w.Details = annotationsv1.TrafficSourceDetails_builder{
-		ReferrerDomain:     proto.String("social.example.com"),
-		UsualDailyVisitors: proto.Float64(1),
-	}.Build()
-	if _, _, err := f.notes.WritePugNote(t.Context(), w); err != nil {
-		t.Fatal(err)
-	}
-	f.insert(t, append(onDay(p, 20, 5, "social.example.com"), onDay(p, 20, 6, "social.example.com")...)...)
+	for _, c := range []struct {
+		name, zone string
+		start      time.Time
+		last       int // the day of March that is the note's 90th
+	}{
+		{"in UTC", "", time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC), 4},
+		{"over a clock change", "America/New_York", time.Date(2025, 12, 9, 14, 0, 0, 0, mustLoad(t, "America/New_York")), 8},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.sourceProject(t, c.zone)
+			w := sourceWrite(p)
+			w.GroupKey = sourceKey("social.example.com")
+			w.EndedAfter = at(c.last-1, 0, 0)
+			w.Span = coreannotations.Span{Start: c.start, End: at(c.last-1, 20, 0)}
+			w.Details = annotationsv1.TrafficSourceDetails_builder{
+				ReferrerDomain:     proto.String("social.example.com"),
+				UsualDailyVisitors: proto.Float64(1),
+			}.Build()
+			if _, _, err := f.notes.WritePugNote(t.Context(), w); err != nil {
+				t.Fatal(err)
+			}
+			f.insert(t, append(onDay(p, 20, c.last, "social.example.com"), onDay(p, 40, c.last+1, "social.example.com")...)...)
 
-	svc := f.on()
-	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 {
-		t.Errorf("Mar 5's result = %+v, want the note extended", res)
+			svc := f.on()
+			if res := sourcePass(t, svc, at(c.last, 20, 5)); res.Extended != 1 {
+				t.Errorf("the 90th day's result = %+v, want the note extended", res)
+			}
+			if res := sourcePass(t, svc, at(c.last+1, 20, 5)); res.Written != 0 || res.Extended != 0 {
+				t.Errorf("the 91st day's result = %+v, want nothing written", res)
+			}
+			got := f.sourceNotes(t, p)
+			if len(got) != 1 {
+				t.Fatalf("%d notes, want 1", len(got))
+			}
+			checkSpan(t, got[0], c.start, at(c.last, 19, 30))
+			if d := got[0].details; d.GetDayCount() != 90 || d.GetPeakDayVisitorCount() != 20 || d.GetVisitorCount() != 20 {
+				t.Errorf("details = %v, want 90 days, and 20 visitors, all on its last", d)
+			}
+		})
 	}
-	if res := sourcePass(t, svc, at(6, 20, 5)); res.Written != 0 || res.Extended != 0 {
-		t.Errorf("Mar 6's result = %+v, want nothing written", res)
-	}
-	got := f.sourceNotes(t, p)
-	if len(got) != 1 {
-		t.Fatalf("%d notes, want 1", len(got))
-	}
-	checkSpan(t, got[0], start, start.Add(90*24*time.Hour))
 }
 
 // ClickHouse takes 256 KiB of query text by default, and these domains' names take about 300 KB together.
