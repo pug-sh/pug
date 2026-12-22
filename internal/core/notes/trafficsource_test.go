@@ -525,7 +525,7 @@ func TestNoteThatEndedMinutesIntoADayRunsOn(t *testing.T) {
 	// The next day's pass fails on yesterday, which would move the end, and judges today.
 	now := at(5, 20, 5)
 	var res Result
-	if err := svc.sourcesOnDay(t.Context(), reader{ch: f.ch.Conn}, zoneProjects{loc: time.UTC, ids: []string{p}}, nil,
+	if err := svc.sourcesOnDay(t.Context(), reader{ch: f.ch.Conn}, zoneProjects{loc: time.UTC, ids: []string{p}},
 		dayStarts(time.UTC, now, historyDays+1), now, &res); err != nil {
 		t.Fatal(err)
 	}

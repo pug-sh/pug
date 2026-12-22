@@ -137,15 +137,6 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
-// createdTimes returns when each of projects was created, by id.
-func createdTimes(projects []Project) map[string]time.Time {
-	created := make(map[string]time.Time, len(projects))
-	for _, p := range projects {
-		created[p.ID] = p.Created
-	}
-	return created
-}
-
 // note writes w when on, and logs it either way by project, origin, span and
 // the digest of its group key, never the key: a key holds what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
