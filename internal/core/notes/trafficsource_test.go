@@ -434,6 +434,114 @@ func TestQuietDayBetweenSurgesMakesTwoNotes(t *testing.T) {
 	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
 }
 
+// A surge that lasts into its day's last half hour ends its note at midnight, where the quiet day starts.
+func TestQuietDayAfterASurgeToMidnightMakesTwoNotes(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(visits(p, "evening", 20, at(3, 20, 0), 4*time.Hour, "social.example.com"),
+		onDay(p, 20, 5, "social.example.com")...)...)
+
+	svc := f.on()
+	for d := 4; d <= 5; d++ {
+		sourcePass(t, svc, at(d, 20, 5))
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 2 {
+		t.Fatalf("%d notes, want 2", len(got))
+	}
+	checkSpan(t, got[0], at(3, 20, 0), at(4, 0, 0))
+	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
+}
+
+// Visitors whose events arrive late, inside the span a note already has, still reach its counts and text.
+func TestNoteCountsVisitorsWhoArriveLate(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "social.example.com"), onDay(p, 16, 5, "social.example.com")...)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	sourcePass(t, svc, at(5, 20, 5))
+
+	// Six more on Mar 4, yesterday by now, and none in a half hour that would move the note's end.
+	f.insert(t, visits(p, "late", 6, at(4, 9, 0), time.Hour, "social.example.com")...)
+	if res := sourcePass(t, svc, at(5, 20, 10)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("the pass after they arrived: result = %+v, want 1 extended", res)
+	}
+	if res := sourcePass(t, svc, at(5, 20, 15)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("the pass after it: result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	checkSpan(t, n, at(4, 8, 0), at(5, 19, 30))
+	if want := "42 visitors from social.example.com, Mar 4 to 5, usually none."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetVisitorCount() != 42 || d.GetPeakDayVisitorCount() != 26 || d.GetDayCount() != 2 {
+		t.Errorf("details = %v, want 42 visitors, a peak day of 26 and 2 days", d)
+	}
+}
+
+// A day before the note's first isn't the note's, however many visitors it had: a pass that failed on yesterday still
+// notes today, and the next one then finds that note when it judges yesterday.
+func TestDayBeforeANoteIsNotItsPeak(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 5, "social.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, at(5, 20, 5))
+
+	f.insert(t, onDay(p, 30, 4, "social.example.com")...)
+	if res := sourcePass(t, svc, at(5, 20, 10)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], at(5, 8, 0), at(5, 19, 30))
+	if d := got[0].details; d.GetVisitorCount() != 20 || d.GetPeakDayVisitorCount() != 20 || d.GetDayCount() != 1 {
+		t.Errorf("details = %v, want 20 visitors, a peak day of 20 and 1 day", d)
+	}
+}
+
+// One project with many surging domains can't use up the pass, which every project shares.
+func TestAProjectsBusiestTwentySourcesAreNoted(t *testing.T) {
+	f := newFixture(t)
+	p, other := f.sourceProject(t, ""), f.sourceProject(t, "")
+	var events []testutil.Event
+	for i := range 21 {
+		// The first in name order has the fewest visitors, and the search engine and its own hostname the most.
+		n := 16
+		if i == 0 {
+			n = 15
+		}
+		events = append(events, onDay(p, n, 4, fmt.Sprintf("blog%02d.example.net", i))...)
+	}
+	events = append(events, onDay(p, 40, 4, "google.com")...)
+	events = append(events, onDay(p, 40, 4, "example.com")...)
+	events = append(events, onDay(other, 15, 4, "blog00.example.net")...)
+	f.insert(t, events...)
+
+	if res := sourcePass(t, f.on(), sourceNow); res.Written != 21 {
+		t.Errorf("result = %+v, want 21 written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 20 {
+		t.Errorf("%d notes on the project with 21 sources, want 20", len(got))
+	}
+	for _, n := range got {
+		if n.groupKey == sourceKey("blog00.example.net") {
+			t.Error("the source with the fewest visitors got a note")
+		}
+	}
+	if n := len(f.sourceNotes(t, other)); n != 1 {
+		t.Errorf("%d notes on the other project, want 1", n)
+	}
+}
+
 func TestProjectAheadOfUTCIsJudgedOnItsDay(t *testing.T) {
 	f := newFixture(t)
 	utc, kolkata := f.sourceProject(t, ""), f.sourceProject(t, "Asia/Kolkata")
