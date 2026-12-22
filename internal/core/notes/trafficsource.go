@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -28,10 +29,15 @@ const (
 	// sourceFactor is how many times its usual day a domain's visitors in a day
 	// must be.
 	sourceFactor = 5
-	// sourceMaxPerProject is the most domains the pass judges for a project on
-	// one day, those with the most visitors, so that one project can't use up
-	// the time every project's notes share.
+	// sourceMaxPerProject is the most of a project's domains that have a note on
+	// one day. Anyone with a project's public key can make domains up, and past
+	// these they would fill its chart, and use up the time every project's notes
+	// share.
 	sourceMaxPerProject = 20
+	// sourceMaxJudged is the most domains without a live note that the pass
+	// judges for a project on one day, those with the most visitors, since judging
+	// one takes a read of its history.
+	sourceMaxJudged = 200
 	// sourceReadDomains is the most domains a read names. One can take 253 bytes,
 	// and ClickHouse takes 256 KiB of query text by default.
 	sourceReadDomains = 200
@@ -67,18 +73,27 @@ type pairKey struct{ projectID, domain string }
 
 func (c sourceCandidate) key() pairKey { return pairKey{c.projectID, c.domain} }
 
-// zoneProjects are the live projects in one reporting zone.
+// maxZoneProjects is the most projects in a zoneProjects, all of which a read
+// names. An id takes 24 bytes of a query, and ClickHouse takes 256 KiB of query
+// text by default.
+const maxZoneProjects = 5000
+
+// zoneProjects are live projects in one reporting zone, at most maxZoneProjects
+// of them.
 type zoneProjects struct {
 	loc     *time.Location
 	ids     []string
 	created map[string]time.Time // when each was created, by id
 }
 
-// byZone groups projects by their zone, in the zones' name order.
+// byZone groups projects by their zone, in the order projects first name each. A
+// zone with more than maxZoneProjects has several groups.
 func byZone(projects []Project) []zoneProjects {
 	var out []zoneProjects
 	for _, p := range projects {
-		i := slices.IndexFunc(out, func(z zoneProjects) bool { return z.loc.String() == p.Loc.String() })
+		i := slices.IndexFunc(out, func(z zoneProjects) bool {
+			return z.loc.String() == p.Loc.String() && len(z.ids) < maxZoneProjects
+		})
 		if i < 0 {
 			i = len(out)
 			out = append(out, zoneProjects{loc: p.Loc, created: make(map[string]time.Time)})
@@ -86,14 +101,14 @@ func byZone(projects []Project) []zoneProjects {
 		out[i].ids = append(out[i].ids, p.ID)
 		out[i].created[p.ID] = p.Created
 	}
-	slices.SortFunc(out, func(a, b zoneProjects) int { return strings.Compare(a.loc.String(), b.loc.String()) })
 	return out
 }
 
 // trafficSources runs the traffic_source source: it notes a referrer domain
 // that brought a project far more visitors yesterday or today than on its usual
 // day. Each zone's projects are judged on that zone's days, and a zone, a day or
-// a note that fails doesn't stop the rest.
+// a note that fails doesn't stop the rest. The pass's deadline does, since every
+// read after it would fail too.
 func (s *Service) trafficSources(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -104,6 +119,9 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, failed(ctx, "cut the traffic sources short", err))
 	}
 	return res, errors.Join(errs...)
 }
@@ -121,8 +139,12 @@ func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, n
 
 // sourcesOnDay judges the referrer domains of one zone's projects on the last of
 // the days that start at starts, up to until: that day's end, or now. The
-// historyDays before it are its history.
+// historyDays before it are its history. It stops at the pass's deadline, which
+// trafficSources reports.
 func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	day := starts[historyDays]
 	zone := slog.String("time_zone", z.loc.String())
 
@@ -138,14 +160,8 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 	if err != nil {
 		return failed(ctx, "read the projects' hostnames", err, zone)
 	}
-	sources := map[string]int{} // each project's so far, the most visitors first
 	cands = slices.DeleteFunc(cands, func(c sourceCandidate) bool {
 		why := notASource(c.domain, hosts[c.projectID])
-		if why == "" {
-			if sources[c.projectID]++; sources[c.projectID] > sourceMaxPerProject {
-				why = "past the project's busiest sources"
-			}
-		}
 		if why != "" {
 			res.Skipped++
 			slog.DebugContext(ctx, "not judged as a traffic source", slog.String("project_id", c.projectID),
@@ -157,29 +173,149 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 		return nil
 	}
 
-	first, err := r.firstEvents(ctx, candidateProjects(cands), starts[0].Add(-24*time.Hour), until)
+	live, err := s.notes.LivePugNotesByKey(ctx, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, candidateProjects(cands), liveSince(starts))
 	if err != nil {
-		return failed(ctx, "read the projects' first events", err, zone)
+		return failed(ctx, "look up the live traffic source notes", err, zone)
 	}
-	history, err := r.sourceHistory(ctx, cands, starts[:historyDays], day)
-	if err != nil {
-		return failed(ctx, "read the traffic sources' history", err, zone)
+	surges, fresh := goingOn(ctx, z.loc, cands, live, day, res)
+	if len(fresh) > 0 {
+		first, err := r.firstEvents(ctx, candidateProjects(fresh), starts[0].Add(-24*time.Hour), until, chq.Eq("kind", "page_view"))
+		if err != nil {
+			return failed(ctx, "read the projects' first page views", err, zone)
+		}
+		history, err := r.sourceHistory(ctx, fresh, starts[:historyDays], day)
+		if err != nil {
+			return failed(ctx, "read the traffic sources' history", err, zone)
+		}
+		// Those that go on come first, so they come first for a place too.
+		surges = append(surges, starting(fresh, first, z.created, starts[:historyDays], history)...)
 	}
+
 	var errs []error
-	for _, c := range cands {
-		firstEvents, ok := first[c.projectID]
-		if !ok {
-			continue
+	for _, sg := range placed(ctx, surges, live, day, until, res) {
+		if ctx.Err() != nil {
+			break
 		}
-		usual, judged := usualDay(starts[:historyDays], firstEvents, history[c.key()])
-		if !judged {
-			continue
-		}
-		if err := s.noteSource(ctx, r, z.loc, starts, until, c, usual, res); err != nil {
+		if err := s.noteSource(ctx, r, z.loc, starts, until, sg, res); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// surge is a candidate that passes the rule. usual is the usual day it was judged
+// against, and live is its domain's live note, or nil when it has none.
+type surge struct {
+	sourceCandidate
+	usual float64
+	live  *coreannotations.PugNote
+}
+
+// liveSince returns when a note must have ended, or later, to be live for the
+// last of the days that start at starts. A note with a visitor on the day before
+// ends after that day starts, by minutes when no later pass moved its end. One
+// that ends as the day starts had its last visitor earlier, and a quiet day since.
+// The bound is inclusive, and a note's times are in microseconds.
+func liveSince(starts []time.Time) time.Time { return starts[historyDays-1].Add(time.Microsecond) }
+
+// goingOn judges the candidates whose domain has a live note, and returns those
+// that go on surging on day, and the candidates without one: each project's
+// sourceMaxJudged with the most visitors, with the rest as skips. Both keep the
+// candidates' order. A live note is judged against the usual day stored when it
+// started, since a surge's own days raise the later days' usual day.
+func goingOn(ctx context.Context, loc *time.Location, cands []sourceCandidate, live map[string]map[string]*coreannotations.PugNote,
+	day time.Time, res *Result,
+) (surges []surge, fresh []sourceCandidate) {
+	judged, unjudged := map[string]int{}, map[string]int{} // of the candidates without a live note, by project
+	for _, c := range cands {
+		n := live[c.projectID][sourceKey(c.domain)]
+		if n == nil {
+			if judged[c.projectID] == sourceMaxJudged {
+				unjudged[c.projectID]++
+				continue
+			}
+			judged[c.projectID]++
+			fresh = append(fresh, c)
+			continue
+		}
+		if !holdsDay(loc, n.Span.Start, day) {
+			// The note started after the day, as when an earlier pass failed on it,
+			// or has all its days.
+			continue
+		}
+		stored, _ := n.Details.(*annotationsv1.TrafficSourceDetails)
+		if usual := stored.GetUsualDailyVisitors(); surging(c.visitors, usual) {
+			surges = append(surges, surge{sourceCandidate: c, usual: usual, live: n})
+		}
+	}
+	for _, projectID := range slices.Sorted(maps.Keys(unjudged)) {
+		res.Skipped += unjudged[projectID]
+		slog.InfoContext(ctx, "a project has more new traffic sources on a day than a pass judges",
+			slog.String("project_id", projectID), slog.Time("day", day), slog.Int("unjudged", unjudged[projectID]))
+	}
+	return surges, fresh
+}
+
+// starting returns the candidates without a live note that surge against their
+// history, their visitors on each of the days that start at starts. A day counts
+// only when it starts at or after the project's first page view, in first, and
+// after the project was created, or a site's regular sources would be surges
+// against the days before pug tracked it. A page view dated before the project
+// was created is a wrong clock's or an import's.
+func starting(cands []sourceCandidate, first, created map[string]time.Time, starts []time.Time, history map[pairKey][]int64) []surge {
+	var surges []surge
+	for _, c := range cands {
+		tracked, ok := first[c.projectID]
+		if !ok {
+			continue
+		}
+		if created[c.projectID].After(tracked) {
+			tracked = created[c.projectID]
+		}
+		if usual, judged := usualDay(starts, tracked, history[c.key()]); judged && surging(c.visitors, usual) {
+			surges = append(surges, surge{sourceCandidate: c, usual: usual})
+		}
+	}
+	return surges
+}
+
+// covers reports whether n, if there is one, spans some of [from, to).
+func covers(n *coreannotations.PugNote, from, to time.Time) bool {
+	return n != nil && n.Span.End.After(from) && n.Span.Start.Before(to)
+}
+
+// placed returns the surges that get a note on day, up to until, or more of the
+// one they have, so that at most sourceMaxPerProject of a project's notes cover
+// some of it. A domain whose note does already keeps its place, and the places
+// left go to a project's first surges. The rest are skips, and the log says how
+// many each project has.
+func placed(ctx context.Context, surges []surge, live map[string]map[string]*coreannotations.PugNote, day, until time.Time, res *Result) []surge {
+	taken := map[string]int{} // places, by project
+	for projectID, notes := range live {
+		for _, n := range notes {
+			if covers(n, day, until) {
+				taken[projectID]++
+			}
+		}
+	}
+	left := map[string]int{} // surges without a place, by project
+	surges = slices.DeleteFunc(surges, func(sg surge) bool {
+		if covers(sg.live, day, until) {
+			return false
+		}
+		if taken[sg.projectID] >= sourceMaxPerProject {
+			left[sg.projectID]++
+			return true
+		}
+		taken[sg.projectID]++
+		return false
+	})
+	for _, projectID := range slices.Sorted(maps.Keys(left)) {
+		res.Skipped += left[projectID]
+		slog.InfoContext(ctx, "a project has all its traffic source notes for a day, so its other surges get none",
+			slog.String("project_id", projectID), slog.Time("day", day), slog.Int("surges", left[projectID]))
+	}
+	return surges
 }
 
 // notASource returns why a referrer domain is no traffic source of a project
@@ -204,14 +340,15 @@ func bareHost(host string) string {
 	return strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "."), "www.")
 }
 
-// usualDay averages a domain's visitors over the history days that start at
-// or after the project's first events, a day with none counting zero. judged
-// is false when no day does: the project has no history to judge by.
-func usualDay(starts []time.Time, firstEvents time.Time, visitors []int64) (usual float64, judged bool) {
+// usualDay averages a domain's visitors over the history days that start at or
+// after tracked, when pug began to track the project's site, a day with none
+// counting zero. judged is false when no day does: the project has no history to
+// judge by.
+func usualDay(starts []time.Time, tracked time.Time, visitors []int64) (usual float64, judged bool) {
 	var sum int64
 	days := 0
 	for i, start := range starts {
-		if start.Before(firstEvents) {
+		if start.Before(tracked) {
 			continue
 		}
 		sum += visitors[i]
@@ -229,40 +366,17 @@ func surging(visitors int64, usual float64) bool {
 	return visitors >= sourceMinVisitors && float64(visitors) >= sourceFactor*usual
 }
 
-// noteSource judges a candidate whose project has a usual day on the last of the
-// days that start at starts, up to until, and writes its note when the domain
-// passes the rule. A live note is judged against the usual day stored when it
-// started, since a surge's own days raise the later days' usual day, and is
-// extended; otherwise a new note needs usual, the judged day's, passed. A note
-// holds maxNoteDays at most, and is written again only when its end moves, it has
-// more visitors, or a landing page or campaign with more.
-func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
-	c sourceCandidate, usual float64, res *Result,
-) error {
-	key := sourceKey(c.domain)
+// noteSource writes the note of c, a surge on the last of the days that start at
+// starts, up to until: a new note, or c's live note extended to cover the day.
+// It writes a live note only when its end moves, or it has more visitors, a busier
+// day, or a landing page or campaign with more.
+func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time, c surge, res *Result) error {
+	key, live := sourceKey(c.domain), c.live
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
 	day := starts[historyDays]
-	// A note with a visitor on the day before ends after that day starts, by
-	// minutes when no later pass moved its end. One that ends as the day starts had
-	// its last visitor earlier, and a quiet day since. The bound is inclusive, and
-	// a note's times are in microseconds.
-	endedAfter := starts[historyDays-1].Add(time.Microsecond)
-	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, endedAfter)
-	if err != nil {
-		return failed(ctx, "look up a live traffic source note", err, attrs...)
-	}
 	var stored *annotationsv1.TrafficSourceDetails
 	if live != nil {
-		if !holdsDay(loc, live.Span.Start, day) {
-			// The note started after the day, as when an earlier pass failed on it,
-			// or has all its days.
-			return nil
-		}
 		stored, _ = live.Details.(*annotationsv1.TrafficSourceDetails)
-		usual = stored.GetUsualDailyVisitors()
-	}
-	if !surging(c.visitors, usual) {
-		return nil
 	}
 	buckets, err := r.domainBuckets(ctx, c.projectID, c.domain, day, until)
 	if err != nil {
@@ -277,7 +391,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	if until.Before(end) {
 		end = until
 	}
-	span := coreannotations.Span{Start: surgeStart(buckets, usual), End: end}
+	span := coreannotations.Span{Start: surgeStart(buckets, c.usual), End: end}
 	peak := c.visitors
 	if live != nil {
 		span.Start = live.Span.Start
@@ -302,8 +416,10 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	}
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
-		if !span.End.After(live.Span.End) &&
-			visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() &&
+		// A note that covers some of the next day too is judged on it next, over its
+		// whole span again, so more visitors alone are left for that write.
+		more := visitors > stored.GetVisitorCount() && !live.Span.End.After(until)
+		if !span.End.After(live.Span.End) && !more && peak <= stored.GetPeakDayVisitorCount() &&
 			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) {
 			// Nothing to add. A count that fell, as after an erasure, doesn't change
 			// the note either.
@@ -315,15 +431,15 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		VisitorCount:        proto.Int64(visitors),
 		PeakDayVisitorCount: proto.Int64(peak),
 		DayCount:            proto.Int32(int32(lastDay.Sub(firstDay)/(24*time.Hour)) + 1),
-		UsualDailyVisitors:  proto.Float64(usual),
+		UsualDailyVisitors:  proto.Float64(c.usual),
 		LandingPage:         page,
 		Campaign:            campaign,
 	}.Build()
-	return s.note(ctx, s.cfg.TrafficSources, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		GroupKey:   key,
-		EndedAfter: endedAfter,
+		EndedAfter: liveSince(starts),
 		Live:       live,
 		Span:       span,
 		Text:       sourceText(details, span, loc),
@@ -608,19 +724,24 @@ func landed(domain string, from, to time.Time, more ...chq.Condition) []chq.Cond
 // domainTops returns the path that the most visitors from domain to the
 // project landed on over [from, to), and the campaign (its UTM campaign,
 // source and medium) that the most arrived with, each nil when fewer than
-// valueMinVisitors had it. A tie goes to the first value in order. It reads
-// events, since the rollup holds one dimension a row, and its values are
-// cleanValue's.
+// valueMinVisitors had it. A session lands on the first page it views from
+// domain: a single-page site's referrer stays the same as its visitors open
+// other pages. A tie goes to the first value in order. It reads events, since
+// the rollup holds one dimension a row, and its values are cleanValue's.
 func (r reader) domainTops(ctx context.Context, projectID, domain string, from, to time.Time) (
 	*annotationsv1.TrafficSourcePage, *annotationsv1.TrafficSourceCampaign, error,
 ) {
 	query, args, err := chq.NewQuery().
-		Select("pathname", "uniqExact(distinct_id) AS visitors").
-		From("events").
-		Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("pathname", ""))...).
-		GroupBy("pathname").
+		With("landings", chq.NewQuery().
+			Select("distinct_id", "argMin(pathname, occur_time) AS landing").
+			From("events").
+			Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("pathname", ""))...).
+			GroupBy("session_id", "distinct_id")).
+		Select("landing", "uniqExact(distinct_id) AS visitors").
+		From("landings").
+		GroupBy("landing").
 		HavingExpr("visitors >= ?", valueMinVisitors).
-		OrderBy("visitors DESC", "pathname").
+		OrderBy("visitors DESC", "landing").
 		Limit(1).
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()

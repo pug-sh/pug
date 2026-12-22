@@ -336,7 +336,7 @@ func sameSpan(a, b coreannotations.Span) bool { return a.Start.Equal(b.Start) &&
 func (s *Service) writeBestDay(ctx context.Context, p Project, live *coreannotations.PugNote, endedAfter time.Time,
 	span coreannotations.Span, d *annotationsv1.BestDay, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.Milestones, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.Milestones, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_MILESTONE,
 		GroupKey:   bestDayKey,

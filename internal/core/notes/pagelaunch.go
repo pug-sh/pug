@@ -376,7 +376,7 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *c
 func (s *Service) writeLaunch(ctx context.Context, p Project, live *coreannotations.PugNote, path string,
 	span coreannotations.Span, d *annotationsv1.PageLaunchDetails, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.PageLaunches, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.PageLaunches, coreannotations.PugNoteWrite{
 		ProjectID: p.ID,
 		Origin:    annotationsv1.Origin_ORIGIN_PAGE_LAUNCH,
 		GroupKey:  pageKey(path),

@@ -200,7 +200,7 @@ func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotatio
 func (s *Service) writeFirstAI(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	d *annotationsv1.FirstAiVisit, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.Milestones, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.Milestones, coreannotations.PugNoteWrite{
 		ProjectID: p.ID,
 		Origin:    annotationsv1.Origin_ORIGIN_MILESTONE,
 		GroupKey:  firstAIKey,
