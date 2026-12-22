@@ -378,7 +378,8 @@ Each source has its own switch, off by default:
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
-write a note logs it again, and all but a best day's are logged on the next day too.
+write a note logs it again: a traffic source's, a first AI visit's and a page launch's on the next
+day too.
 
 ## Cost
 
