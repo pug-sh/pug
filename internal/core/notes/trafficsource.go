@@ -234,18 +234,19 @@ func surging(visitors int64, usual float64) bool {
 // passes the rule. A live note is judged against the usual day stored when it
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
-// grows to sourceMaxSpan at most, and is written again only when its end moves
-// or it has more visitors.
+// grows to sourceMaxSpan at most, and is written again only when its end moves,
+// it has more visitors, or a landing page or campaign with more.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
 	key := sourceKey(c.domain)
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
 	day := starts[historyDays]
-	// A note with a visitor on the day before ends at least a half hour into it.
-	// One that ends as that day starts had its last visitor earlier, and a quiet
-	// day since.
-	endedAfter := starts[historyDays-1].Add(halfHour)
+	// A note with a visitor on the day before ends after that day starts, by
+	// minutes when no later pass moved its end. One that ends as the day starts had
+	// its last visitor earlier, and a quiet day since. The bound is inclusive, and
+	// a note's times are in microseconds.
+	endedAfter := starts[historyDays-1].Add(time.Microsecond)
 	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, endedAfter)
 	if err != nil {
 		return failed(ctx, "look up a live traffic source note", err, attrs...)
@@ -298,18 +299,19 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		// since the day's were read.
 		peak = max(peak, visitors)
 	}
-	if live != nil && !span.End.After(live.Span.End) &&
-		visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() {
-		// Nothing to add. A count that fell, as after an erasure, doesn't change
-		// the note either.
-		return nil
-	}
 	page, campaign, err := r.domainTops(ctx, c.projectID, c.domain, day, until)
 	if err != nil {
 		return failed(ctx, "read a traffic source's landing page and campaign", err, attrs...)
 	}
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
+		if !span.End.After(live.Span.End) &&
+			visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() &&
+			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) {
+			// Nothing to add. A count that fell, as after an erasure, doesn't change
+			// the note either.
+			return nil
+		}
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),

@@ -2,6 +2,7 @@ package notes
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func stopped(quiet int) func(int) int {
 
 // gapsOn is f's Service with the traffic gap switch on.
 func (f *fixture) gapsOn() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficGaps: true})
+	return f.service(Config{TrafficGaps: true})
 }
 
 // gapPass runs svc's pass at now, and returns what the traffic gap source did.
@@ -314,6 +315,38 @@ func TestRecoveryStopsTheExtension(t *testing.T) {
 	checkGapSpan(t, notes[1], at(14, 19, 0), at(16, 19, 0))
 }
 
+// Two bursts of visitors an hour apart are one day's visitors for 23 hours, and then each block has one burst. A note
+// that ended while the day had too many doesn't run on once neither block does, whether or not a pass saw that day.
+func TestNoteStaysEndedAfterASmallRecovery(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		burst  int             // each burst's visitors; the usual day is 100
+		passes []time.Duration // after the pass that writes the note
+		end    time.Time
+	}{
+		{"over a fifth", 15, []time.Duration{90 * time.Minute, 2 * time.Hour, 25 * time.Hour}, at(14, 13, 30)},
+		{"over a fifth, with no pass that day", 15, []time.Duration{25 * time.Hour}, at(14, 12, 0)},
+		{"a fifth", 10, []time.Duration{90 * time.Minute, 2 * time.Hour, 25 * time.Hour}, at(15, 13, 0)},
+		{"a fifth, with no pass that day", 10, []time.Duration{25 * time.Hour}, at(15, 13, 0)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.insert(t, slices.Concat(
+				blocks(p, "human", gapEnd, stopped(0)),
+				visits(p, "first", c.burst, gapEnd.Add(30*time.Minute), 10*time.Minute, ""),
+				visits(p, "second", c.burst, gapEnd.Add(90*time.Minute), 10*time.Minute, ""),
+			)...)
+			svc := f.gapsOn()
+			gapPass(t, svc, gapNow)
+			for _, after := range c.passes {
+				gapPass(t, svc, gapNow.Add(after))
+			}
+			checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), c.end)
+		})
+	}
+}
+
 func TestDeadProjectGetsOneNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
@@ -396,30 +429,34 @@ func TestUnderTwoBlocksOfHistoryIsNotJudged(t *testing.T) {
 }
 
 func TestQuietWeekendsAreNotGaps(t *testing.T) {
-	f := newFixture(t)
-	p := f.project(t, "")
-	var events []testutil.Event
-	for day := at(-15, 0, 0); day.Before(at(19, 0, 0)); day = day.AddDate(0, 0, 1) { // Fri Feb 13 to Wed Mar 18
-		n := 100
-		switch {
-		case day.Weekday() == time.Saturday || day.Weekday() == time.Sunday:
-			n = 10
-		case !day.Before(at(17, 0, 0)): // Tue Mar 17 and Wed Mar 18
-			n = 3
-		}
-		events = append(events, visits(p, day.Format("Jan2"), n, day, 24*time.Hour, "")...)
-	}
-	f.insert(t, events...)
-	svc := f.gapsOn()
+	for _, weekend := range []int{10, 0} {
+		t.Run(fmt.Sprintf("%d visitors a day", weekend), func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			var events []testutil.Event
+			for day := at(-15, 0, 0); day.Before(at(19, 0, 0)); day = day.AddDate(0, 0, 1) { // Fri Feb 13 to Wed Mar 18
+				n := 100
+				switch {
+				case day.Weekday() == time.Saturday || day.Weekday() == time.Sunday:
+					n = weekend
+				case !day.Before(at(17, 0, 0)): // Tue Mar 17 and Wed Mar 18
+					n = 3
+				}
+				events = append(events, visits(p, day.Format("Jan2"), n, day, 24*time.Hour, "")...)
+			}
+			f.insert(t, events...)
+			svc := f.gapsOn()
 
-	// Blocks 0 and 1 are Sunday and Saturday.
-	f.checkNoGap(t, gapPass(t, svc, at(16, 0, 10)), p)
+			// Blocks 0 and 1 are Sunday and Saturday.
+			f.checkNoGap(t, gapPass(t, svc, at(16, 0, 10)), p)
 
-	// Blocks 0 and 1 are Wednesday and Tuesday.
-	if res := gapPass(t, svc, at(19, 0, 10)); res.Written != 1 {
-		t.Errorf("result = %+v, want 1 written", res)
+			// Blocks 0 and 1 are Wednesday and Tuesday.
+			if res := gapPass(t, svc, at(19, 0, 10)); res.Written != 1 {
+				t.Errorf("result = %+v, want 1 written", res)
+			}
+			checkGapSpan(t, f.oneGap(t, p), at(17, 0, 0), at(19, 0, 0))
+		})
 	}
-	checkGapSpan(t, f.oneGap(t, p), at(17, 0, 0), at(19, 0, 0))
 }
 
 func TestGapSwitchOffWritesNothing(t *testing.T) {

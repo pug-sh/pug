@@ -42,7 +42,7 @@ func mixed(project string, n, withoutCookies int, from time.Time, over time.Dura
 
 // shiftsOn is f's Service with the cookieless shift switch on.
 func (f *fixture) shiftsOn() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{CookielessShifts: true})
+	return f.service(Config{CookielessShifts: true})
 }
 
 // shiftPass runs svc's pass at now, and returns what the cookieless shift
