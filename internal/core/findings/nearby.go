@@ -112,15 +112,20 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 	return out
 }
 
-// burstTitle is a burst note's title. Its text says what the burst pass saw, and findings show
-// none of that.
-const burstTitle = "Likely automated traffic"
+// pugTitles are the titles of the notes pug writes, by origin. Their text says what a pass saw,
+// such as a referrer's domain, and findings show none of that.
+var pugTitles = map[annotationsv1.Origin]string{
+	annotationsv1.Origin_ORIGIN_BURST:          "Likely automated traffic",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: "Traffic from one source",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    "Visitors far below usual",
+}
 
-// title returns a note's first line, cut at titleLength characters, or burstTitle for a burst.
+// title returns a person's note's first line, cut at titleLength characters, or the fixed title
+// of a note pug wrote.
 func title(n *annotationsv1.Annotation) string {
-	if n.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST {
-		// Its text is what the burst pass saw, which API keys and assistants don't read.
-		return burstTitle
+	if n.GetOrigin() != annotationsv1.Origin_ORIGIN_PERSON {
+		// Its text is what a pass saw, which API keys and assistants don't read.
+		return pugTitles[n.GetOrigin()]
 	}
 	line, _, _ := strings.Cut(n.GetText(), "\n")
 	line = strings.TrimSuffix(line, "\r")
@@ -130,12 +135,12 @@ func title(n *annotationsv1.Annotation) string {
 	return line
 }
 
-// markingNote returns the id of the incident or burst note that covers at least a tenth of w, the
-// one that covers most if several do, and "" if none does.
+// markingNote returns the id of the incident note or note pug wrote that covers at least a tenth of
+// w, the one that covers most if several do, and "" if none does.
 func markingNote(notes []*annotationsv1.Annotation, w insights.TimeWindow) string {
 	best, most := "", time.Duration(0)
 	for _, n := range notes {
-		if n.GetCategory() != commonannotationsv1.Category_CATEGORY_INCIDENT && n.GetOrigin() != annotationsv1.Origin_ORIGIN_BURST {
+		if _, pug := pugTitles[n.GetOrigin()]; !pug && n.GetCategory() != commonannotationsv1.Category_CATEGORY_INCIDENT {
 			continue
 		}
 		c := covered(n, w)

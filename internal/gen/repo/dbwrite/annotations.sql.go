@@ -105,6 +105,40 @@ func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnno
 	return err
 }
 
+const createPugAnnotation = `-- name: CreatePugAnnotation :exec
+insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key, emoji, category)
+values ($1, $2, $3, $4, $5, $6, $7, $8::text, $9, $10)
+`
+
+type CreatePugAnnotationParams struct {
+	ID        string
+	ProjectID string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Text      string
+	Origin    string
+	Details   []byte
+	GroupKey  string
+	Emoji     string
+	Category  string
+}
+
+func (q *Queries) CreatePugAnnotation(ctx context.Context, arg CreatePugAnnotationParams) error {
+	_, err := q.db.Exec(ctx, createPugAnnotation,
+		arg.ID,
+		arg.ProjectID,
+		arg.StartTime,
+		arg.EndTime,
+		arg.Text,
+		arg.Origin,
+		arg.Details,
+		arg.GroupKey,
+		arg.Emoji,
+		arg.Category,
+	)
+	return err
+}
+
 const deletePersonAnnotation = `-- name: DeletePersonAnnotation :execrows
 delete from annotations
 where project_id = $1 and id = $2 and origin = 'ORIGIN_PERSON'
@@ -131,24 +165,28 @@ func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAn
 	return result.RowsAffected(), nil
 }
 
-const dismissBurstAnnotation = `-- name: DismissBurstAnnotation :execrows
+const dismissPugAnnotation = `-- name: DismissPugAnnotation :execrows
 update annotations
 set delete_time = now()
-where project_id = $1 and id = $2 and origin = 'ORIGIN_BURST' and delete_time is null
-  and (not $3::boolean or version = $4)
+where project_id = $1 and id = $2 and origin = any($3::text[]) and delete_time is null
+  and (not $4::boolean or version = $5)
 `
 
-type DismissBurstAnnotationParams struct {
+type DismissPugAnnotationParams struct {
 	ProjectID string
 	ID        string
+	Origins   []string
 	CheckEtag bool
 	Version   int64
 }
 
-func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAnnotationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, dismissBurstAnnotation,
+// Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
+// an origin the server doesn't know stays as it is, as List leaves it out.
+func (q *Queries) DismissPugAnnotation(ctx context.Context, arg DismissPugAnnotationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissPugAnnotation,
 		arg.ProjectID,
 		arg.ID,
+		arg.Origins,
 		arg.CheckEtag,
 		arg.Version,
 	)
@@ -188,6 +226,46 @@ func (q *Queries) ExtendBurstAnnotation(ctx context.Context, arg ExtendBurstAnno
 	return result.RowsAffected(), nil
 }
 
+const extendPugAnnotation = `-- name: ExtendPugAnnotation :execrows
+update annotations
+set start_time = $1::timestamptz,
+    end_time = $2::timestamptz,
+    text = $3,
+    details = $4
+where project_id = $5 and id = $6 and version = $7 and group_key is not null
+  and (start_time, end_time, text, details) is distinct from
+      ($1::timestamptz, $2::timestamptz, $3, $4)
+`
+
+type ExtendPugAnnotationParams struct {
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Text      string
+	Details   []byte
+	ProjectID string
+	ID        string
+	Version   int64
+}
+
+// Replaces the span, text and details of a note pug wrote, if the note is still at version. A dismissed note stays
+// dismissed. A write that would change nothing writes no row, so the note's etag holds. The details parameter has no
+// cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override, as a map.
+func (q *Queries) ExtendPugAnnotation(ctx context.Context, arg ExtendPugAnnotationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, extendPugAnnotation,
+		arg.StartTime,
+		arg.EndTime,
+		arg.Text,
+		arg.Details,
+		arg.ProjectID,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockAnnotationWrites = `-- name: LockAnnotationWrites :exec
 lock table annotations in share row exclusive mode
 `
@@ -216,6 +294,23 @@ type LockBurstSetupParams struct {
 // nothing else.
 func (q *Queries) LockBurstSetup(ctx context.Context, arg LockBurstSetupParams) error {
 	_, err := q.db.Exec(ctx, lockBurstSetup, arg.ProjectID, arg.SetupKey)
+	return err
+}
+
+const lockPugNote = `-- name: LockPugNote :exec
+select pg_advisory_xact_lock(1886742322, hashtext($1::text || ':' || $2::text || ':' || $3::text))
+`
+
+type LockPugNoteParams struct {
+	ProjectID string
+	Origin    string
+	GroupKey  string
+}
+
+// Serializes the notes pug writes of one origin and key in one project, for the rest of the transaction. It takes
+// the two-int form, as LockBurstSetup does, under the class 1886742322 ("pug2"), which is used for nothing else.
+func (q *Queries) LockPugNote(ctx context.Context, arg LockPugNoteParams) error {
+	_, err := q.db.Exec(ctx, lockPugNote, arg.ProjectID, arg.Origin, arg.GroupKey)
 	return err
 }
 

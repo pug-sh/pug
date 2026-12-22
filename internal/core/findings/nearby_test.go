@@ -248,3 +248,51 @@ func TestExplain_NamesNearbyNotes(t *testing.T) {
 		t.Errorf("listed notes over %v to %v, want %v to the window's end", notes.start, notes.end, want)
 	}
 }
+
+// pugNote is a note pug wrote of origin over [start, end), whose text names what the pass saw.
+func pugNote(id string, origin annotationsv1.Origin, start, end time.Time) *annotationsv1.Annotation {
+	return annotationsv1.Annotation_builder{
+		Id:        proto.String(id),
+		Text:      proto.String("64 visitors from news.example.com"),
+		Category:  commonannotationsv1.Category_CATEGORY_TRAFFIC.Enum(),
+		Origin:    origin.Enum(),
+		StartTime: timestamppb.New(start),
+		EndTime:   timestamppb.New(end),
+	}.Build()
+}
+
+// A finding never repeats what a pass saw, such as a referrer's domain: API keys and assistants read findings.
+func TestEveryPugOriginHasAFixedTitle(t *testing.T) {
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	for value, name := range annotationsv1.Origin_name {
+		origin := annotationsv1.Origin(value)
+		if origin == annotationsv1.Origin_ORIGIN_UNSPECIFIED || origin == annotationsv1.Origin_ORIGIN_PERSON {
+			continue
+		}
+		if got := title(pugNote("n", origin, t0, t0.Add(time.Hour))); got == "" || strings.Contains(got, "news.example.com") {
+			t.Errorf("a %s note's title = %q; want a fixed one, without what pug saw", name, got)
+		}
+	}
+}
+
+func TestPugNotesMarkUnusualWeeks(t *testing.T) {
+	t0 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	w := insights.TimeWindow{From: t0, To: t0.Add(10 * time.Hour)}
+	source := pugNote("source", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, t0, t0.Add(time.Hour))
+	if got := markingNote([]*annotationsv1.Annotation{source}, w); got != "source" {
+		t.Errorf("markingNote of a traffic source note over a tenth of the window = %q, want source", got)
+	}
+	person := note("person", commonannotationsv1.Category_CATEGORY_TRAFFIC, "Newsletter", w.From, w.To)
+	if got := markingNote([]*annotationsv1.Annotation{person}, w); got != "" {
+		t.Errorf("markingNote of a person's traffic note over the whole window = %q, want none", got)
+	}
+}
+
+// Only a burst note's end is an arrival it covers; every other note pug writes ends exclusive.
+func TestTrafficNoteSpansEndExclusive(t *testing.T) {
+	t0 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	gap := pugNote("gap", annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, t0, t0.Add(48*time.Hour))
+	if _, to, open := noteSpan(gap); open || !to.Equal(t0.Add(48*time.Hour)) {
+		t.Errorf("noteSpan of a gap note ends at %s (open %v), want %s", to, open, t0.Add(48*time.Hour))
+	}
+}
