@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +37,8 @@ type Project struct {
 	// Loc is its reporting zone: UTC for "" and for a zone this server can't
 	// load.
 	Loc *time.Location
+	// Created is when it was created.
+	Created time.Time
 }
 
 // Result counts what a source did. With its switch off, Written and Extended
@@ -44,10 +47,13 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 
 // source is one kind of note the pass writes.
 type source struct {
-	name string // "traffic_source" or "traffic_gap": its log line's and Pass's key
+	name string // its log line's and Pass's key, such as "traffic_source"
 	on   bool   // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
+
+// passEvery is how often the CronJob runs a pass.
+const passEvery = 5 * time.Minute
 
 // Service runs notes passes.
 type Service struct {
@@ -67,7 +73,8 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 // Pass runs each source over the live projects, once the 30-minute rollup the
 // sources read is built. A source that fails has logged and recorded its
 // failure, and the next one still runs; Pass returns every failure. Its
-// results are keyed by source name.
+// results are keyed by source name. A pass that is cut short leaves out the
+// projects it didn't get to, so each pass starts at another one.
 func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, error) {
 	built, err := s.rollupBuilt(ctx)
 	if err != nil {
@@ -80,6 +87,10 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 	projects, err := s.projects(ctx)
 	if err != nil {
 		return nil, failed(ctx, "list projects", err)
+	}
+	if len(projects) > 0 {
+		first := int(now.Unix()/int64(passEvery/time.Second)) % len(projects)
+		projects = slices.Concat(projects[first:], projects[:first])
 	}
 
 	results := make(map[string]Result, len(s.sources))
@@ -106,8 +117,8 @@ func (s *Service) rollupBuilt(ctx context.Context) (bool, error) {
 	return n > 0, nil
 }
 
-// projects reads the live projects, each in its reporting zone. A zone this
-// server can't load is UTC, with a warning.
+// projects reads the live projects, each in its reporting zone and with when it
+// was created. A zone this server can't load is UTC, with a warning.
 func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	rows, err := s.read.ListLiveProjectTimezones(ctx)
 	if err != nil {
@@ -121,20 +132,29 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 				slog.String("project_id", r.ID), slogx.Error(err))
 			loc = time.UTC
 		}
-		projects = append(projects, Project{ID: r.ID, Loc: loc})
+		projects = append(projects, Project{ID: r.ID, Loc: loc, Created: r.CreateTime.Time})
 	}
 	return projects, nil
+}
+
+// createdTimes returns when each of projects was created, by id.
+func createdTimes(projects []Project) map[string]time.Time {
+	created := make(map[string]time.Time, len(projects))
+	for _, p := range projects {
+		created[p.ID] = p.Created
+	}
+	return created
 }
 
 // note writes w when on, and logs it either way by project, origin, span and
 // the digest of its group key, never the key: a key holds what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
-// counts the write in res. extending is whether the caller found a live note
-// of w's key, which it passes as w.Live; on, the writer's answer counts
-// instead. A project deleted since the pass read it is a skip, and so is a
-// note of w's key that another write made or changed since the pass read the
-// key: the next pass reads the note again.
-func (s *Service) note(ctx context.Context, on, extending bool, w coreannotations.PugNoteWrite, res *Result) error {
+// counts the write in res: when on, as the writer answers, and off, as extended
+// when the caller found a live note of w's key, w.Live. A project deleted since
+// the pass read it is a skip, and so is a note of w's key that another write made
+// or changed since the pass read the key: the next pass reads the note again.
+func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
+	extending := w.Live != nil
 	attrs := []any{
 		slog.String("project_id", w.ProjectID),
 		slog.String("origin", w.Origin.String()),

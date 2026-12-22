@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rs/xid"
 
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 )
 
@@ -86,6 +89,53 @@ func TestPassSeesLiveProjectsWithZones(t *testing.T) {
 	}
 }
 
+// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so they aren't left out
+// again.
+func TestEachPassStartsAtAnotherProject(t *testing.T) {
+	f := newFixture(t)
+	want := []string{f.project(t, ""), f.project(t, ""), f.project(t, "")}
+	var got []Project
+	f.svc.sources = []source{runs("fake", nil, &got)}
+
+	var first []string
+	for i := range want {
+		if _, err := f.svc.Pass(t.Context(), passNow.Add(time.Duration(i)*5*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("the source was handed %d projects, want %d", len(got), len(want))
+		}
+		first = append(first, got[0].ID)
+	}
+	slices.Sort(first)
+	slices.Sort(want)
+	if !slices.Equal(first, want) {
+		t.Errorf("the passes started at %v, want each of %v", first, want)
+	}
+}
+
+func TestByZoneSplitsABigZone(t *testing.T) {
+	kolkata := mustLoad(t, "Asia/Kolkata")
+	var projects []Project
+	for i := range 5001 {
+		projects = append(projects, Project{ID: fmt.Sprintf("utc%d", i), Loc: time.UTC})
+	}
+	projects = append(projects, Project{ID: "kolkata", Loc: kolkata})
+
+	seen := map[string]string{} // each project's zone
+	for _, z := range byZone(projects) {
+		if len(z.ids) > 5000 {
+			t.Errorf("a group of %d projects, want 5,000 at most", len(z.ids))
+		}
+		for _, id := range z.ids {
+			seen[id] = z.loc.String()
+		}
+	}
+	if len(seen) != len(projects) || seen["utc0"] != "UTC" || seen["utc5000"] != "UTC" || seen["kolkata"] != "Asia/Kolkata" {
+		t.Errorf("%d projects in groups, want all %d, each in its zone", len(seen), len(projects))
+	}
+}
+
 func TestKeyDigest(t *testing.T) {
 	const key = "referrer:news.example.com"
 	d := keyDigest(key)
@@ -100,14 +150,16 @@ func TestKeyDigest(t *testing.T) {
 	}
 }
 
-// Off, note writes nothing and counts what it would write: the caller says
-// whether it would extend a note.
+// Off, note writes nothing and counts what it would write: a note, or more of
+// the live one the caller found.
 func TestNoteCountsWhatItWouldWrite(t *testing.T) {
 	f := newFixture(t)
 	project := f.project(t, "")
 	var res Result
-	for _, extending := range []bool{false, true} {
-		if err := f.svc.note(t.Context(), false, extending, sourceWrite(project), &res); err != nil {
+	w := sourceWrite(project)
+	for _, live := range []*coreannotations.PugNote{nil, {ID: xid.New().String(), Span: w.Span}} {
+		w.Live = live
+		if err := f.svc.note(t.Context(), false, w, &res); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -119,14 +171,13 @@ func TestNoteCountsWhatItWouldWrite(t *testing.T) {
 	}
 }
 
-// On, the writer says whether it extended a note, whatever the caller
-// thought: another pass may have written one since the caller looked.
+// On, note counts what the writer did: it writes a note, then extends it.
 func TestNoteWritesThenExtends(t *testing.T) {
 	f := newFixture(t)
 	project := f.project(t, "")
 	var res Result
 	w := sourceWrite(project)
-	if err := f.svc.note(t.Context(), true, false, w, &res); err != nil {
+	if err := f.svc.note(t.Context(), true, w, &res); err != nil {
 		t.Fatal(err)
 	}
 	live, err := f.notes.LivePugNote(t.Context(), project, w.Origin, w.GroupKey, w.EndedAfter)
@@ -134,7 +185,7 @@ func TestNoteWritesThenExtends(t *testing.T) {
 		t.Fatalf("LivePugNote = %+v, %v; want the note just written", live, err)
 	}
 	w.Live = live
-	if err := f.svc.note(t.Context(), true, true, w, &res); err != nil {
+	if err := f.svc.note(t.Context(), true, w, &res); err != nil {
 		t.Fatal(err)
 	}
 	if want := (Result{Written: 1, Extended: 1}); res != want {
@@ -156,7 +207,7 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 	// w read no note: the pass read the key before the write above.
 	var res Result
-	if err := f.svc.note(t.Context(), true, false, w, &res); err != nil {
+	if err := f.svc.note(t.Context(), true, w, &res); err != nil {
 		t.Fatalf("note: %v", err)
 	}
 	if want := (Result{Skipped: 1}); res != want {
@@ -171,7 +222,7 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 func TestNoteSkipsAProjectGone(t *testing.T) {
 	f := newFixture(t)
 	var res Result
-	if err := f.svc.note(t.Context(), true, false, sourceWrite(xid.New().String()), &res); err != nil {
+	if err := f.svc.note(t.Context(), true, sourceWrite(xid.New().String()), &res); err != nil {
 		t.Fatalf("note: %v", err)
 	}
 	if want := (Result{Skipped: 1}); res != want {
@@ -191,7 +242,7 @@ func TestNoteLogsTheKeysDigest(t *testing.T) {
 
 	var res Result
 	for _, on := range []bool{false, true} {
-		if err := f.svc.note(t.Context(), on, false, sourceWrite(project), &res); err != nil {
+		if err := f.svc.note(t.Context(), on, sourceWrite(project), &res); err != nil {
 			t.Fatal(err)
 		}
 	}

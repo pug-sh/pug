@@ -35,8 +35,9 @@ where k.token = @token and k.kind = 'public' and p.deletion_time is null;
 select id, org_id from projects where deletion_time is null order by id;
 
 -- name: ListLiveProjectTimezones :many
--- Every project the notes pass judges, with the zone its days are in.
-select id, reporting_timezone from projects where deletion_time is null order by id;
+-- Every project the notes pass judges, with the zone its days are in and when
+-- it was created.
+select id, reporting_timezone, create_time from projects where deletion_time is null order by id;
 
 -- name: GetProjectsWithOrgByCustomerID :many
 -- Every live project in every org the customer belongs to, with any role.

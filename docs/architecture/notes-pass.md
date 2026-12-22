@@ -20,12 +20,16 @@ Each pass:
 
 1. Checks that the 30-minute rollup is built (`rollup30m.BuiltQuery`), since the sources read it.
    Until a build has finished, the pass logs a warning and judges nothing.
-2. Reads the live projects, each with its reporting zone. A zone this server can't load is UTC,
-   with a warning that names the project.
+2. Reads the live projects, each with its reporting zone and when it was created. A zone this
+   server can't load is UTC, with a warning that names the project.
 3. Runs each source over them. A source that fails has logged and recorded its failure, and the
    next one still runs.
 4. Logs one line for each source: its switch, and what it counted (candidates, notes written,
    notes extended, skips).
+
+A pass that runs out of its 3 minutes stops there, rather than fail on every read it has left, and
+keeps the notes it wrote. Each pass takes the projects from another one on, so those it didn't get
+to aren't left out by the next.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
@@ -73,17 +77,25 @@ would leave their visitors out.
    - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
      the channel taxonomy stays the one list;
    - a domain without a DNS name's shape (`attribution.ValidHostname`);
-   - a domain past the project's 20 with the most visitors that day, once the others are out. Every
-     project's notes share the pass's 3 minutes, and one project's domains could otherwise use them up.
-3. **History:** the domain's visitors on each of the 28 days before the day. Only the days that start
-   at or after the project's first events count: its first half hour with an event, read from a
-   day before the first of the 28. The usual day averages the days that count, a day with none
-   counting zero. A project with no day that counts isn't judged, or a new project's regular
-   referrers would be surges against the days before it existed.
-4. **Surge:** the day's visitors are at least 15, and at least 5 times the usual day. A domain
-   with a live note (below) is judged against the usual day stored when that note started
-   instead: a campaign's own days raise the later days' averages, and would otherwise end its
-   note while it still runs.
+   - of the domains without a live note (below), one past the project's 200 with the most visitors
+     that day, since each takes a read of its history.
+3. **Usual day:** the average of the domain's visitors over the 28 days before the day, a day with
+   none counting zero. Only the days since pug began to track the site count, or its regular
+   referrers would be surges against the days before: those that start at or after both the
+   project's first page view, to the half hour and read from a day before the first of the 28, and
+   its creation. So a server's events, a crawler's page views and a page view dated before the
+   project existed are no history of the site. A project with no day that counts isn't judged.
+   A domain with a live note is judged against the usual day stored when that note started instead:
+   a campaign's own days raise the later days' averages, and would otherwise end its note while it
+   still runs.
+4. **Surge:** the day's visitors are at least 15, and at least 5 times the usual day.
+5. **Places:** at most 20 of a project's notes cover part of a day, dismissed ones too. Anyone
+   holding a project's public key can make domains up, which could otherwise fill its chart, and use
+   up the 3 minutes every project's notes share. A domain whose note already covers part of the day
+   keeps its place. The places left go first to the domains with a live note from the day before,
+   then to those with the most visitors. A surge without a place is a skip, and each pass logs how
+   many a project has. So once 20 sources have notes on a day, one that surges later that day gets
+   none, however many visitors it brings.
 
 **The note.** A note of the domain is live when it had a visitor on the day before the one judged, or
 later: it ended after that day started, dismissed or not. One that ended as that day started had its
@@ -94,7 +106,8 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
   or a landing page or campaign with more (below), as when events arrive late, and never for a day
-  before the note's first or past its last.
+  before the note's first or past its last. More visitors alone don't make it write a note that runs
+  on into the day after: it judges that day next, and counts the note's whole span again.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -140,15 +153,15 @@ and the details still hold its value.
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
 of the 30-minute rollup. For each of the two days:
 
-- for each zone, one read of the day's referrer rows of its projects;
-- for the projects with a candidate left, their hostnames and their first events, and the
-  candidates' history, at most 200 domains a read, since ClickHouse takes 256 KiB of query text by
-  default;
-- for each candidate whose project has a usual day, one Postgres read of its live note, which the
-  rule needs;
-- for each note, two reads of the one domain's rows, the day's half hours and the span's visitors,
-  and two reads of events, one for the landing page and one for the campaign, over the one project's
-  page views that day.
+- for each zone, one read of the day's referrer rows of its projects, 5,000 of them at a time, since
+  a read names each and ClickHouse takes 256 KiB of query text by default;
+- for the projects with a candidate, their hostnames, and one Postgres read of their sources' live
+  notes;
+- for the candidates without a live note, their projects' first page views and their history, at most
+  200 domains a read;
+- for each surge with a place, at most 20 a project, two reads of the one domain's rows, the day's
+  half hours and the span's visitors, and two reads of events, one for the landing page and one for
+  the campaign, over the one project's page views that day.
 
 ## Switches
 
