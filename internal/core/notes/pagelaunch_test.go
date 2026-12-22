@@ -400,7 +400,9 @@ func TestPageLaunch(t *testing.T) {
 			e = append(e, pageViews(p, fmt.Sprintf("new%d", i), 15+i, at(14, 10, 0), time.Hour, fmt.Sprintf("/new/%d", i))...)
 		}
 		f.insert(t, e...)
-		launchPass(t, f.launchesOn(), bestNow)
+		if res := launchPass(t, f.launchesOn(), bestNow); res.Written != 21 || res.Skipped != 3 {
+			t.Errorf("result = %+v, want 21 written, and the address and two pages past the 20 skipped", res)
+		}
 		got := f.launchNotes(t, p)
 		if len(got) != 20 {
 			t.Errorf("%d page launch notes for 22 new pages, want 20", len(got))

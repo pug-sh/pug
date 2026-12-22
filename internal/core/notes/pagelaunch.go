@@ -38,8 +38,9 @@ const (
 	// launchScreenDays is how far back a pass first looks for a busy page's
 	// earlier views, before it reads a page's whole history.
 	launchScreenDays = 28
-	// launchMaxPages is how many of a project's new pages a pass judges for each
-	// day, its busiest: the pass's time is every project's.
+	// launchMaxPages is the most new pages the pass judges for a project on one
+	// day, those with the most visitors, so that one project can't use up the
+	// time every project's notes share.
 	launchMaxPages = 20
 	// launchReadPages is how many pages a read names at most. A path can take
 	// 4 KiB, and ClickHouse takes 256 KiB of query text by default.
@@ -154,18 +155,30 @@ func (r reader) readPages(ctx context.Context, q *chq.Query) (map[projectPage]pa
 	return out, nil
 }
 
-// busiest returns each project's launchMaxPages most visited of pages, or all
-// of fewer, by project and from its most visited down.
-func busiest(pages map[projectPage]pageDay) []projectPage {
-	sorted := slices.SortedFunc(maps.Keys(pages), func(a, b projectPage) int {
-		return cmp.Or(cmp.Compare(a.projectID, b.projectID), cmp.Compare(pages[b].visitors, pages[a].visitors), cmp.Compare(a.path, b.path))
+// judgedPages returns the pages of busy that the pass judges: of those whose
+// path a note can print, each project's launchMaxPages with the most visitors.
+// Every other page is a skip.
+func judgedPages(ctx context.Context, busy map[projectPage]pageDay, res *Result) []projectPage {
+	sorted := slices.SortedFunc(maps.Keys(busy), func(a, b projectPage) int {
+		return cmp.Or(cmp.Compare(a.projectID, b.projectID), cmp.Compare(busy[b].visitors, busy[a].visitors), cmp.Compare(a.path, b.path))
 	})
 	var out []projectPage
-	count := make(map[string]int)
+	judged := make(map[string]int) // each project's so far, the most visitors first
 	for _, p := range sorted {
-		if count[p.projectID]++; count[p.projectID] <= launchMaxPages {
-			out = append(out, p)
+		var why string
+		if cleanValue(p.path) == "" {
+			why = "its path holds an address"
+		} else if judged[p.projectID]++; judged[p.projectID] > launchMaxPages {
+			why = "past the project's busiest new pages"
 		}
+		if why == "" {
+			out = append(out, p)
+			continue
+		}
+		res.Candidates++
+		res.Skipped++
+		slog.DebugContext(ctx, "not judged as a page launch", slog.String("project_id", p.projectID),
+			slog.String("group_key_digest", keyDigest(pageKey(p.path))), slog.String("reason", why))
 	}
 	return out
 }
@@ -240,23 +253,12 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, c
 	if err != nil {
 		return failed(ctx, "read a day's new pages", err, zone)
 	}
-	maps.DeleteFunc(busy, func(p projectPage, _ pageDay) bool {
-		if cleanValue(p.path) != "" {
-			return false
-		}
-		res.Candidates++
-		res.Skipped++
-		slog.DebugContext(ctx, "not a page launch", slog.String("project_id", p.projectID),
-			slog.String("group_key_digest", keyDigest(pageKey(p.path))), slog.String("reason", "its path holds an address"))
-		return true
-	})
-
 	var (
 		cands, extending []projectPage
 		notes            = make(map[projectPage]*coreannotations.PugNote)
 		errs             []error
 	)
-	for _, p := range busiest(busy) {
+	for _, p := range judgedPages(ctx, busy, res) {
 		n, err := s.notes.LivePugNote(ctx, p.projectID, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, pageKey(p.path), time.Time{})
 		switch {
 		case err != nil:

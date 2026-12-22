@@ -343,9 +343,10 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 2. **Screen:** a busy page with a view in the 28 days before the day, before the window's first
    day, is an old page, and drops out. The window is the day of the page's first view and the 6
    days after it, so its first day is 6 days before the day judged.
-3. **At most 20:** of each project's pages left, the 20 with the most visitors on the day are judged,
-   since every project shares the pass's time. A path that holds `://` is skipped before that: a
-   note can't print it. A page that falls out of the 20 keeps its note as it was.
+3. **At most 20:** of each project's pages left, the pass judges the 20 with the most visitors on the
+   day, since every project's notes share its 3 minutes. The rest are skips, and one that has a note
+   keeps it as it was. A path that holds `://` is a skip too, and takes none of the 20 places: a
+   note can't print it.
 4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
    window, but not back to a day before the note's start. One with none is a candidate.
