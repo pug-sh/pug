@@ -17,12 +17,12 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// seedVisits gives a project about 1,300 visits a day from 16 February to 24 March 2026, but for the
+// seedVisits gives a project about 1,300 visits a day from 16 February to 12 April 2026, but for the
 // spans it was off. A visit is a session of 1 to 4 events, 9 minutes apart, by one of 5,000 people.
 // Events are on whole minutes, so some fall on the very start and end of a range.
 func seedVisits(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, project string, off ...insights.TimeWindow) {
 	t.Helper()
-	const days = 37
+	const days = 56
 	var args []any
 	on := []string{"1"}
 	for _, span := range off {
@@ -139,7 +139,7 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 	for _, tc := range []struct {
 		name, project, tz, from, to string
 		days                        []int             // how many days back the total's past days lie
-		hourDays                    func(h int) []int // and those of the range's hour h
+		hourDays                    func(h int) []int // and those of the range's hour h, none when it has no band
 		metrics                     []metric
 	}{
 		{
@@ -179,7 +179,7 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 			name: "a Wednesday after two outages", project: "proj_outages", tz: "UTC",
 			from: "2026-03-18 00:00:00", to: "2026-03-18 15:20:00",
 			days: []int{1, 2, 5, 6, 8, 9, 12, 14, 15, 16}, hourDays: all([]int{1, 2, 5, 6, 8, 9, 12, 14, 15, 16}),
-			metrics: []metric{visitorsOnRollup, every[5]},
+			metrics: []metric{visitorsOnRollup, every[3], every[5]},
 		}, {
 			// 5:45 ahead of UTC, so no half hour of the rollup starts one of its hours.
 			name: "a zone between two half hours", project: "proj", tz: "Asia/Kathmandu",
@@ -189,6 +189,35 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 			name: "from 10:20 to 15:45:30.5", project: "proj", tz: "UTC",
 			from: "2026-03-18 10:20:00", to: "2026-03-18 15:45:30.5",
 			days: weekdays, hourDays: all(weekdays), metrics: []metric{every[0], every[3], every[5]},
+		}, {
+			// The chart leaves out the events of 10:20 sharp, and counts those of 15:45 sharp.
+			name: "from half a millisecond past 10:20 to half a millisecond past 15:45", project: "proj", tz: "UTC",
+			from: "2026-03-18 10:20:00.0005", to: "2026-03-18 15:45:00.0005",
+			days: weekdays, hourDays: all(weekdays), metrics: []metric{every[0], every[3], every[5]},
+		}, {
+			// At 2:00 the clocks go back to 1:30, and the chart's hours start at half past from there on, which
+			// they do on no other day.
+			name: "a Sunday whose clocks go back by half an hour", project: "proj", tz: "Australia/Lord_Howe",
+			from: "2026-04-05 00:00:00", to: "2026-04-06 00:00:00",
+			days: weekends,
+			hourDays: func(h int) []int {
+				if h < 2 {
+					return weekends
+				}
+				return nil
+			},
+			metrics: []metric{visitorsOnRollup, every[5]},
+		}, {
+			name: "the Sunday after it", project: "proj", tz: "Australia/Lord_Howe",
+			from: "2026-04-12 00:00:00", to: "2026-04-12 23:00:00",
+			days: weekends,
+			hourDays: func(h int) []int {
+				if h < 2 {
+					return weekends
+				}
+				return []int{1, 8, 14, 15, 21, 22, 28}
+			},
+			metrics: []metric{visitorsOnRollup, every[5]},
 		},
 	} {
 		loc, err := time.LoadLocation(tc.tz)
@@ -236,23 +265,28 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 					if want := middle(totals); !got.HasUsualTotal() || got.GetUsualTotal() != want {
 						t.Errorf("usual total %v (set: %v), want %v, the middle one of %v", got.GetUsualTotal(), got.HasUsualTotal(), want, totals)
 					}
-					hour := from.Add(-time.Duration(from.Minute()) * time.Minute)
-					for h, points := 0, got.GetPoints(); hour.Before(to); h, hour = h+1, hour.Add(time.Hour) {
-						if h >= len(points) {
-							t.Fatalf("%d hours have a band, and %s has none", len(points), hour)
-						}
+					points := got.GetPoints()
+					hour := time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), 0, 0, 0, loc)
+					for h := 0; hour.Before(to); h, hour = h+1, hour.Add(time.Hour) {
 						var counts []float64
 						for _, day := range tc.hourDays(h) {
 							_, hours := past(day)
 							counts = append(counts, hours[hour.AddDate(0, 0, -day).UTC()])
 						}
-						p := points[h]
+						if len(counts) == 0 {
+							continue
+						}
+						if len(points) == 0 {
+							t.Fatalf("%s has no band", hour)
+						}
+						p := points[0]
+						points = points[1:]
 						if at := p.GetTime().AsTime(); !at.Equal(hour) || p.GetLow() != slices.Min(counts) || p.GetHigh() != slices.Max(counts) {
 							t.Errorf("hour %d: %s from %v to %v, want %s from %v to %v", h, at, p.GetLow(), p.GetHigh(), hour.UTC(), slices.Min(counts), slices.Max(counts))
 						}
-						if h == len(points)-1 && hour.Add(time.Hour).Before(to) {
-							t.Errorf("the last band is at %s", hour)
-						}
+					}
+					if len(points) > 0 {
+						t.Errorf("%d more hours have a band, the first at %s", len(points), points[0].GetTime().AsTime().In(loc))
 					}
 				})
 			}
@@ -315,6 +349,65 @@ func TestIntegration_UsualRangeFloor(t *testing.T) {
 			if got.HasUsualTotal() != tc.want || (len(got.GetPoints()) == 2) != tc.want {
 				t.Errorf("%s of %s (30-minute rollup: %v): usual total %v and %d bands, want them: %v",
 					tc.name, tc.project, rollup, got.HasUsualTotal(), len(got.GetPoints()), tc.want)
+			}
+		}
+	}
+}
+
+// Whether an hour is busy, and whether nobody came in it, goes by its visitors, whatever the range counts. Every day one
+// person views 12 pages at 9:05, and 600 people view one each at 10:10. On the 17th that person stayed away, which says
+// nothing about tracking. On the 16th the 600 came at 10:25, after the part of the hour that the range compares. Before
+// that came only a cookieless visitor, whom the range doesn't count as one.
+func TestIntegration_UsualRangeBrokenDaysGoByVisitors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	var events []testutil.Event
+	view := func(visitor string, at time.Time) {
+		e := windowEvent("proj", "page_view", at, nil)
+		e.DistinctID = visitor
+		events = append(events, e)
+	}
+	for day := 2; day <= 17; day++ {
+		if day != 17 {
+			for range 12 {
+				view("regular", utc(3, day, 9, 5))
+			}
+		}
+		others := utc(3, day, 10, 10)
+		if day == 16 {
+			view("cookieless-1", others)
+			others = utc(3, day, 10, 25)
+		}
+		for i := range 600 {
+			view(fmt.Sprint("u", i), others)
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	type band struct{ low, high float64 }
+	for name, tc := range map[string]struct {
+		agg       insightsv1.AggregationType
+		at9, at10 band
+	}{
+		"pageviews": {insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, band{0, 12}, band{600, 600}},
+		"visitors":  {insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, band{0, 1}, band{600, 600}},
+	} {
+		for _, rollup := range []bool{false, true} {
+			e := insights.NewExecutor(ch.Conn, insights.WithRollup30m(rollup))
+			req := usualRangeReq(parityTrendsSpec(tc.agg, "", false, false), "UTC", utc(3, 18, 9, 0), utc(3, 18, 10, 20))
+			resp, err := insights.ExecuteQuery(ctx, e, "proj", req, utc(3, 18, 10, 20))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []band
+			for _, p := range resp.GetUsualRange().GetPoints() {
+				got = append(got, band{p.GetLow(), p.GetHigh()})
+			}
+			if want := []band{tc.at9, tc.at10}; !slices.Equal(got, want) {
+				t.Errorf("%s (30-minute rollup: %v): bands %v, want %v", name, rollup, got, want)
 			}
 		}
 	}

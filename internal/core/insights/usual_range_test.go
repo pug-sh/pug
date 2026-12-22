@@ -53,7 +53,7 @@ func (s madeUpSite) usual(from, to time.Time) usualAnswer {
 			}
 			if h.Before(d.to) && n > 0 {
 				d.total += n
-				d.hours[h.Unix()] = n
+				d.hours[h.Unix()], d.visitors[h.Unix()] = n, n
 			}
 		}
 	}
@@ -287,6 +287,33 @@ func TestUsualRangeOverAClockChange(t *testing.T) {
 	got.checkBand(t, 2, 5, 10)
 	got.checkBand(t, 3, 0, 0)
 	got.checkBand(t, 4, 100, 200)
+}
+
+// Lord Howe Island's clocks go forward by half an hour, on 4 October 2026 from 2:00 to 2:30. The chart counts a day's
+// hours from its midnight, so that day's start at 2:30, 3:30 and so on, and no other day has an hour that starts then.
+// What is usual for them can't be told, however late in the day the range starts.
+func TestUsualRangeAsTheClocksMoveByHalfAnHour(t *testing.T) {
+	midnight := time.Date(2026, 10, 4, 0, 0, 0, 0, zone(t, "Australia/Lord_Howe"))
+	got := steady(100).usual(midnight, midnight.AddDate(0, 0, 1))
+	got.check(t, 24*100, 2)
+	got.checkBand(t, 0, 100, 100)
+	got.checkBand(t, 1, 100, 100)
+
+	from := time.Date(2026, 10, 4, 9, 0, 0, 0, midnight.Location())
+	steady(100).usual(from, from.Add(6*time.Hour)).check(t, 6*100, 0)
+}
+
+// A week later that day is a past day, twice as busy here. It has nothing to say about 2:00 and the hours after it,
+// and isn't broken for having none that starts then.
+func TestUsualRangeAfterTheClocksMovedByHalfAnHour(t *testing.T) {
+	from := time.Date(2026, 10, 11, 0, 0, 0, 0, zone(t, "Australia/Lord_Howe"))
+	got := steady(100).on(time.October, 4, func(int) float64 { return 200 }).usual(from, from.AddDate(0, 0, 1))
+	got.check(t, 24*100, 24)
+	got.checkBand(t, 0, 100, 200)
+	got.checkBand(t, 1, 100, 200)
+	got.checkBand(t, 2, 100, 100)
+	got.checkBand(t, 3, 100, 100)
+	got.checkBand(t, 23, 100, 100)
 }
 
 // A past day starts and ends when its clock says so. A time the clocks skipped that day is the moment
