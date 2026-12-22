@@ -320,6 +320,16 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 16 visitors on Mar 14.", at(14, 10, 0), 16, 16, at(14, 0, 0))
 	})
 
+	t.Run("a new page viewed without its trailing slash days before", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "early", 2, at(11, 21, 0), time.Minute, launchPath)...)
+		f.insert(t, launchDay(p, launchPath+"/", 15, 14)...)
+		launchPass(t, f.launchesOn(), now)
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), end,
+			"New page /blog/launch drew 15 visitors on Mar 14, first viewed Mar 11.", at(11, 21, 0), 17, 15, at(14, 0, 0))
+	})
+
 	// Without its slash, a home page's path is empty.
 	t.Run("a home page", func(t *testing.T) {
 		f := newFixture(t)
@@ -341,6 +351,29 @@ func TestPageLaunch(t *testing.T) {
 		launchPass(t, svc, now)
 		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(13, 10, 0), at(14, 16, 0),
 			"New page /blog/launch drew 18 visitors on Mar 14, first viewed Mar 13.", at(13, 10, 0), 33, 18, at(14, 0, 0))
+	})
+
+	// The day before has no view without the slash, and each pass judges it again
+	// first, which must not put the slash back.
+	t.Run("a launched page whose path loses its trailing slash", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath+"/", 18, 13)...)
+		f.insert(t, launchDay(p, launchPath+"/", 15, 14)...)
+		launchPass(t, svc, now)
+		checkLaunch(t, f.oneLaunch(t, p), launchPath+"/", at(13, 10, 0), end,
+			"New page /blog/launch/ drew 18 visitors on Mar 13.", at(13, 10, 0), 33, 18, at(13, 0, 0))
+		// One of the day's visitors again, so that only the path changes.
+		f.insert(t, pageViews(p, "launch14", 1, at(14, 10, 5), time.Minute, launchPath)...)
+		if res := launchPass(t, svc, now.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want the note extended once", res)
+		}
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(13, 10, 0), end,
+			"New page /blog/launch drew 18 visitors on Mar 13.", at(13, 10, 0), 33, 18, at(13, 0, 0))
+		if res := launchPass(t, svc, now.Add(10*time.Minute)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
 	})
 
 	t.Run("a bot's views", func(t *testing.T) {

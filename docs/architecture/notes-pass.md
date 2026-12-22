@@ -390,8 +390,9 @@ those rows, and only for a candidate with none, one of every such row before the
 400 days. A project with such visitors every day stops at the 28 days.
 
 Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
-notes they wrote stay. Both write a zone's new notes before they extend its live ones, as traffic
-sources do. A best day needs that most, since no later day's pass can note it.
+notes they wrote stay. Both write new notes before they extend live ones, as traffic sources do:
+best days for a zone, first AI visits for each of its two days. A best day needs that most, since no
+later day's pass can note it.
 
 ## Page launches
 
@@ -429,8 +430,9 @@ or now if that is earlier. Each later day of the window that draws 15 or more gr
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
-from an app that was offline, moves the first view back. The text names the first view's day only
-when it came before the peak day.
+from an app that was offline, moves the first view back. A busy day is judged until the next one
+ends, so views that come later than that count only once another busy day grows the note. The text
+names the first view's day only when it came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window, 5,000 projects at a time. Then a Postgres read for each page
@@ -443,7 +445,7 @@ ClickHouse takes 256 KiB of query text by default. Past 1 GiB of pages a read go
 a site with very many of them slows its zone's read and doesn't fail it.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. It
-writes a zone's new notes first too.
+writes each day's new notes first too.
 
 ## Wrong clocks
 
