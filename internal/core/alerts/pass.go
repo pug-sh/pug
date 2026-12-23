@@ -185,7 +185,9 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 		return recorded(ctx, err)
 	}
 
-	// Counted first, or a job that dies while sending would send it every time.
+	// Counted first, or a job that dies while sending would send it every time. The
+	// wait starts with the pass: counted from a try made late in one, 5 minutes
+	// would miss the next pass and take 10.
 	next := now
 	if tries < len(retryWaits) {
 		next = now.Add(retryWaits[tries])
