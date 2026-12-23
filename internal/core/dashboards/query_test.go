@@ -848,7 +848,7 @@ func TestRenderDashboard_ATileOutOfTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		endless, small := rendered.Tiles[0], rendered.Tiles[1]
-		if want := "This query ran past 45 seconds. Pick a shorter time range or fewer breakdowns."; endless.Result != nil || endless.ErrorMessage != want {
+		if want := "This query didn't finish in time. Try again in a moment."; endless.Result != nil || endless.ErrorMessage != want {
 			t.Errorf("endless = %v, %q; want %q", endless.Result, endless.ErrorMessage, want)
 		}
 		if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {

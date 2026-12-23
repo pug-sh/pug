@@ -134,6 +134,7 @@ func TestHowLongAQueryMayTake(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				executor := NewExecutor(endlessConn{}, WithProjectShare(1))
+				executor.ch.patience = never // as if ClickHouse had reported progress
 				others, leave := context.WithCancel(t.Context())
 				var busy sync.WaitGroup
 				if tc.waits > 0 {

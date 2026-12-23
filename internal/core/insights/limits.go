@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -35,8 +36,8 @@ const (
 	tooManyTemporaryFiles = 396 // max_temporary_data_on_disk_size_for_query
 )
 
-// LimitError means a query has no answer because it hit one of its limits, got no turn, or ran out
-// of its request's time. The server is fine, so Message tells whoever asked what to do.
+// LimitError means a query has no answer because it hit one of its limits, got no turn, or wasn't
+// done in time. Message tells whoever asked what to do.
 type LimitError struct{ Message string }
 
 func (e *LimitError) Error() string { return e.Message }
@@ -82,6 +83,28 @@ func until(ctx context.Context, d time.Duration) (context.Context, context.Cance
 	return context.WithTimeoutCause(ctx, d, errTimeUp)
 }
 
+// maxSilence is how long ClickHouse may say nothing of a query. While it works on one, whatever that
+// does, it reports progress ten times a second (over its native protocol; HTTP has none). So past this
+// it hangs, or the query still waits for a connection.
+const maxSilence = 5 * time.Second
+
+// silence measures how long ClickHouse says nothing of a query.
+type silence struct {
+	mu      sync.Mutex
+	since   time.Time
+	longest time.Duration
+}
+
+// end ends the silence that began with the last call, and returns the longest so far.
+func (s *silence) end() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	s.longest = max(s.longest, now.Sub(s.since))
+	s.since = now
+	return s.longest
+}
+
 // limitedConn runs queries on ClickHouse, each within its limits. It is all an Executor has of the
 // connection, so no query goes out without them.
 type limitedConn struct {
@@ -89,6 +112,7 @@ type limitedConn struct {
 		Query(ctx context.Context, sql string, args ...any) (driver.Rows, error)
 	}
 	timeout  time.Duration // 0 leaves it to the caller
+	patience time.Duration // a query that ClickHouse says nothing of for so long has stalled
 	settings clickhouse.Settings
 	share    *share    // nil lets any number run at once
 	held     *heldTurn // nil gives each query a turn of its own
@@ -118,7 +142,7 @@ func (c limitedConn) with(settings clickhouse.Settings) limitedConn {
 }
 
 // eachRow runs sql and hands scan each row of its answer; what names the query in the logs. One
-// that stopped at a limit, got no turn or ran out of its request's time returns a *LimitError, or
+// that stopped at a limit, got no turn or wasn't done in time returns a *LimitError, or
 // ErrTooManyRows past its max_rows_to_read. The rows scan had by then are no answer.
 func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) (err error) {
 	if c.timeout > 0 {
@@ -143,21 +167,29 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 	}
 	defer end()
 
+	quiet := &silence{since: time.Now()}
+	heard := clickhouse.WithProgress(func(*clickhouse.Progress) { quiet.end() })
 	// The settings go with the query. On the connection, the driver would replace a time limit by
 	// the caller's deadline.
-	queryCtx := clickhouse.Context(ctx, clickhouse.WithSettings(c.settings))
+	queryCtx := clickhouse.Context(ctx, clickhouse.WithSettings(c.settings), heard)
 	if c.timeout > 0 {
 		var cancel context.CancelFunc
 		queryCtx, cancel = until(queryCtx, c.timeout)
 		defer cancel()
 	}
 	fail := func(step string, err error) error {
-		if limit := limitHit(queryCtx, err); limit != nil {
-			says := " hit a limit"
-			if errors.Is(limit, errOutOfTime) {
-				says = " ran out of time"
-			}
-			warn(says, err)
+		limit := limitHit(queryCtx, err)
+		_, answered := errors.AsType[*clickhouse.Exception](err) // ClickHouse itself says what is wrong
+		switch {
+		// Its time ran out, or the driver gave up on a connection, for which it has a time of its own.
+		case !answered && (limit != nil || ctx.Err() == nil) && quiet.end() >= c.patience:
+			recordQueryError(ctx, "clickhouse: "+what+" stalled", projectID, sql, len(args), err)
+			return errOutOfTime
+		case errors.Is(limit, errOutOfTime):
+			warn(" ran out of time", err)
+			return limit
+		case limit != nil:
+			warn(" hit a limit", err)
 			return limit
 		}
 		// The driver can return why ctx ended, which may be what another query of the request ran into.
