@@ -155,7 +155,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	for _, z := range byZone(projects) {
 		starts := dayStarts(z.loc, now, bestGateDays+1)
 		if err := s.bestDaysInZone(ctx, r, z, starts, now, &res); err != nil {

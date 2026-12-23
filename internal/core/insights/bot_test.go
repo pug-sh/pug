@@ -111,6 +111,28 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			return scans
 		},
 
+		// Its total is a segmentation; these are its past days.
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: func(t *testing.T, include bool) []botScan {
+			from := time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)
+			scan := func(name string, choice rollupChoice, spec *insightsv1.InsightQuerySpec, needle string, scans int) botScan {
+				spec.SetIncludeBots(include)
+				req := rollupDayReq(spec)
+				req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
+				sql, _, err := (&Executor{rollup: choice}).pastDaysQuery("p1", req, pastDays(from, from.Add(10*time.Hour+20*time.Minute)))
+				must(t, err)
+				return botScan{name, sql, needle, scans}
+			}
+			sessions := insightsv1.InsightQuerySpec_builder{
+				Session: insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
+			}.Build()
+			return []botScan{
+				scan("raw", useDailyRollup, rollupSegSpec(uu, "page_view"), botNeedle, 1),
+				// The rollup, and events for the half hour that 10:20 splits.
+				scan("rollup", use30mRollup, rollupSegSpec(uu, "page_view"), botNeedle, 2),
+				scan("sessions", use30mRollup, sessions, botSessionNeedle, 1),
+			}
+		},
+
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: func(t *testing.T, include bool) []botScan {
 			req := rollupDayReq(botScanTrendsSpec(uu, include))
 			raw, err := BuildTrendsQuery(req, "p1")
