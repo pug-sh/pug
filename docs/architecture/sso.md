@@ -19,7 +19,7 @@ This adds five things. Org admins control all of them.
 4. **Require SSO.** A per-domain switch. `@acme.com` accounts can then only sign
    in through SSO. Passwords and email links stop working for them.
 5. **Company SSO connections.** An org admin connects the company's own identity
-   providers (Okta, Entra ID, Keycloak…) through OIDC, from the UI, and picks
+   providers (Okta, Entra ID, Keycloak...) through OIDC, from the UI, and picks
    the domains each one signs in. Sign-in asks for the email first and sends the
    person to the right one.
 
@@ -87,7 +87,7 @@ It is the same code on both. Three things differ.
 | | Cloud | Self-hosted |
 |---|---|---|
 | Google SSO | Works for every org with no setup, through Pug's shared Google client. The admin only verifies the domain and turns on the settings. | The operator adds their own Google client to `PUG_CONFIG_FILE` once. `hd` works the same with any client. |
-| Company identity providers (Okta, Keycloak, Entra ID…) | Per org, set up by org admins (phase 3) | Per org (phase 3), or for the whole server in `PUG_CONFIG_FILE` with `emailDomains` |
+| Company identity providers (Okta, Keycloak, Entra ID...) | Per org, set up by org admins (phase 3) | Per org (phase 3), or for the whole server in `PUG_CONFIG_FILE` with `emailDomains` |
 | Verifying a domain | DNS TXT record. The pug team can also run `pug domains verify` for support. | DNS TXT record, or the operator runs `pug domains verify` |
 
 Everything else is shared: the two org settings, no default org for people who
@@ -123,8 +123,8 @@ they speak for. A new optional provider field does that:
   "id": "okta",
   "type": "oidc",
   "displayName": "Acme SSO",
-  "clientId": "…",
-  "clientSecret": "…",
+  "clientId": "...",
+  "clientSecret": "...",
   "issuerUrl": "https://acme.okta.com",
   "emailDomains": ["acme.com"]
 }
@@ -237,8 +237,9 @@ connections live in Postgres and add to the file. They never replace it.
 
 ### Admin: the SSO & domains tab
 
-A new tab, **Settings → SSO & domains**, for admins only. It holds the two org
-settings, the list of domains and, in phase 3, the SSO connections.
+Shipped as its own tab, and part of **Settings > Organization** since December
+2026, where only admins see it. It holds the two org settings, the list of
+domains and, in phase 3, the SSO connections.
 
 ```
 SSO & domains
@@ -253,9 +254,9 @@ Let members create their own orgs                         [ on  ]
   create new orgs, and get no default org when they sign up.
   Admins of this org still can.
 ─────────────────────────────────────────────────────────────────
-acme.com    ● Verified                                          🗑
+acme.com    ● Verified                                   [remove]
   Require SSO                                             [ on  ]
-acme.io     ○ Pending    [Verify now]                           🗑
+acme.io     ○ Pending    [Verify now]                    [remove]
 ─────────────────────────────────────────────────────────────────
 [+ Add domain]
 ```
@@ -286,7 +287,7 @@ Add a domain
   Add this record at your DNS provider, and keep it there:
     Type   TXT
     Name   _pug-verification.acme.com          [copy]
-    Value  pug-verification=7f3c9a41…          [copy]
+    Value  pug-verification=7f3c9a41...        [copy]
 
   DNS changes can take a few minutes to show up.
 
@@ -320,7 +321,7 @@ Each verified domain's row has a **Require SSO** switch (phase 2), under its
 record.
 
 ```
-acme.com                                          Verified   🗑
+acme.com                                      Verified   [remove]
   Require SSO                                             [ off ]
     acme.com accounts must sign in through SSO.
     Passwords and email links stop working for them.
@@ -426,10 +427,10 @@ dodged by signing in a weaker way.
 |---|---|
 | Google with `hd = acme.com` | Yes |
 | Google without `hd` (personal account) | No |
-| A `PUG_CONFIG_FILE` provider whose `emailDomains` lists `acme.com`, with an `…@acme.com` email | Yes |
-| The connection that speaks for `acme.com` (phase 3, rule 1), with an `…@acme.com` email | Yes |
+| A `PUG_CONFIG_FILE` provider whose `emailDomains` lists `acme.com`, with an `...@acme.com` email | Yes |
+| The connection that speaks for `acme.com` (phase 3, rule 1), with an `...@acme.com` email | Yes |
 | Any other provider | No |
-| Email link to `…@acme.com` | No, in v1 (open question 1) |
+| Email link to `...@acme.com` | No, in v1 (open question 1) |
 | Password | No |
 
 ### Auto-join
@@ -663,7 +664,7 @@ SSO connections                                   [+ Add connection]
 
   Button label    [ Acme SSO                         ]
   Issuer URL      [ https://acme.okta.com            ]
-  Client ID       [ 0oa1b2c3d4…                      ]
+  Client ID       [ 0oa1b2c3d4...                    ]
   Client secret   [ ••••••••••••                     ]
   Domains         [x] acme.com   [ ] globex.com
 
@@ -695,7 +696,7 @@ email's domain uses:
 
   [ Continue with Acme SSO ]
 
-  Email me a link instead           ← hidden when Require SSO is on
+  Email me a link instead           (hidden when Require SSO is on)
 ```
 
 If the domain has no connection and no Require SSO, Continue sends the email
@@ -957,10 +958,10 @@ the same shape as `ApplyInviteAcceptanceInTx`.
 |---|---|
 | `ListDomains`, `AddDomain`, `VerifyDomain`, `RemoveDomain`, `SetDomainSettings`, `UpdateDomain` (phase 2) | The new org RPCs |
 | `VerifyDomainByOperator`, `DomainClaims`, `ReleaseDomain`, `UnenforceDomain` (phase 2) | `pug domains` |
-| `AutoJoinInTx(w, customerID, email, provenDomain)` → joined org ids | SSO sign-in and session refresh |
+| `AutoJoinInTx(w, customerID, email, provenDomain)`, which returns the joined org ids | SSO sign-in and session refresh |
 | `MarkSSOSeenInTx(w, provenDomain)` | SSO sign-in only: a refresh can carry proof from months ago. Marks verified claims only, so a pending claim can't learn that people sign in through SSO. |
 | `OrgCreationAllowedInTx(q, customerID, email)` | `FinishSignup` and `OrgsService.Create`. `OrgsService.List` calls it through `OrgCreationAllowed`. |
-| `CheckSignInInTx(q, email, provenDomain)` → `*SSORequiredError` | Every sign-in path but `DemoSignIn`, plus `RefreshSession` and `SetPassword` (phase 2) |
+| `CheckSignInInTx(q, email, provenDomain)`, which returns a `*SSORequiredError` | Every sign-in path but `DemoSignIn`, plus `RefreshSession` and `SetPassword` (phase 2) |
 
 `VerifyDomain` looks up the TXT record, with a 5-second timeout. The name ends in
 a dot, so the resolver never tries the server's search domains first. Setting
@@ -1073,7 +1074,7 @@ only adds members.
 | `src/pages/select-org.tsx`, `src/pages/routegen/settings/organization/index.page.tsx` | Hide "create organization" when `can_create_org` is false. |
 | `src/pages/sign-in.tsx` | Phase 2: on `SSO_REQUIRED`, show the blocked screen with the listed providers. |
 | `src/network/transport.ts` | Phase 2: a refused refresh that carries `SSO_REQUIRED` shows the blocked screen instead of "Session expired". |
-| `src/pages/magic-link.tsx` | Phase 2: invite + `SSO_REQUIRED` → keep the invite token, go through SSO. |
+| `src/pages/magic-link.tsx` | Phase 2: when an invite gets `SSO_REQUIRED`, keep the invite token and go through SSO. |
 | `src/pages/routegen/settings/sso/` (new), `settings-layout.tsx` | The SSO & domains tab: the two org settings, the domain list and the stricter-elsewhere notes. |
 | `src/pages/routegen/members/index.page.tsx` | The `via acme.com` badge and the remove-dialog line. |
 | `src/pages/routegen/settings/account/` | Phase 2: no change. The existing error toast shows the server's `SSO_REQUIRED` message on Set password. |
