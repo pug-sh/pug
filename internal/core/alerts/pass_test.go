@@ -408,6 +408,22 @@ func TestPassCountsTryBeforeSending(t *testing.T) {
 	f.wantEmails(t, "ann failed 5")
 }
 
+// The emails queued before a failure go out in the same pass, so they count.
+func TestPassCountsWhatItQueued(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	bob := f.person(t, "bob", member)
+	f.gapNote(t, f.project, start.Add(-time.Minute))
+	f.exec(t, fmt.Sprintf("alter table alert_emails add check (customer_id <> '%s')", bob))
+
+	var m fakeMailer
+	res, err := f.pass(t, &m, 0)
+	if want := (Result{Notes: 1, Queued: 1, Sent: 1}); err == nil || res != want {
+		t.Fatalf("Pass = %+v, %v, want %+v and an error", res, err, want)
+	}
+	f.wantEmails(t, "ann sent 1")
+}
+
 func TestPassFailureDoesNotStopOthers(t *testing.T) {
 	f := newFixture(t)
 	for _, name := range []string{"ann", "bob", "cat"} {

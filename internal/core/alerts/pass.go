@@ -136,8 +136,8 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, enabled
 			return recorded(ctx, fmt.Errorf("queue an email about note %s: %w", n.ID, err))
 		}
 		queued += int(added)
+		res.Queued += int(added) // Here, since a later one may fail.
 	}
-	res.Queued += queued
 	attrs := []any{slog.String("annotation_id", n.ID), slog.String("project_id", n.ProjectID), slog.Int("people", people)}
 	switch {
 	case !enabled:
