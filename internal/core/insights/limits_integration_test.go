@@ -11,6 +11,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -82,7 +83,9 @@ func wantLimits(t *testing.T, q loggedQuery, timeout time.Duration) {
 
 func TestIntegration_EveryQueryHasItsLimits(t *testing.T) {
 	svc, conn := newStoredOnClickHouse(t)
-	ctx, mark := t.Context(), uuid.NewString()
+	// A request has a span, which goes to ClickHouse in the same context as the limits.
+	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{1}}))
+	mark := uuid.NewString()
 	svc.executor = marked(svc.executor, mark)
 	testutil.InsertEvents(ctx, t, conn.Conn, view("ada", "IN", uuid.NewString(), storedNow.AddDate(0, 0, -1)))
 
