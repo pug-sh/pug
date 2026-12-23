@@ -115,7 +115,7 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	for _, z := range byZone(projects) {
 		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
@@ -201,7 +201,7 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 		if ctx.Err() != nil {
 			break
 		}
-		if err := s.noteSource(ctx, r, z.loc, starts, until, sg, res); err != nil {
+		if err := s.noteSource(ctx, r, z, starts, until, sg, res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -368,9 +368,10 @@ func surging(visitors int64, usual float64) bool {
 
 // noteSource writes the note of c, a surge on the last of the days that start at
 // starts, up to until: a new note, or c's live note extended to cover the day.
-// It writes a live note only when its end moves, or it has more visitors, a busier
-// day, or a landing page or campaign with more.
-func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time, c surge, res *Result) error {
+// It writes a live note only when its end moves, it has more visitors, a busier
+// day, or a landing page or campaign with more, or the counts of their next steps
+// have news.
+func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, c surge, res *Result) error {
 	key, live := sourceKey(c.domain), c.live
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
 	day := starts[historyDays]
@@ -404,7 +405,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
 	}
-	firstDay, lastDay := spanDays(span, loc)
+	firstDay, lastDay := spanDays(span, z.loc)
 	if firstDay.Equal(lastDay) {
 		// The span lies within the day, and some of its visitors may have come
 		// since the day's were read.
@@ -416,15 +417,29 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	}
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
-		// A note that covers some of the next day too is judged on it next, over its
-		// whole span again, so more visitors alone are left for that write.
-		more := visitors > stored.GetVisitorCount() && !live.Span.End.After(until)
-		if !span.End.After(live.Span.End) && !more && peak <= stored.GetPeakDayVisitorCount() &&
-			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) {
-			// Nothing to add. A count that fell, as after an erasure, doesn't change
-			// the note either.
-			return nil
+	}
+	// Whether the day itself changes the note. A count that fell, as after an
+	// erasure, doesn't.
+	changed := live == nil || span.End.After(live.Span.End) || peak > stored.GetPeakDayVisitorCount() ||
+		!proto.Equal(page, stored.GetLandingPage()) || !proto.Equal(campaign, stored.GetCampaign())
+	if !changed && live.Span.End.After(until) {
+		// The note covers some of the next day too, and is judged on it next, over its
+		// whole span again. More visitors, and what they did next, are left for that
+		// write.
+		return nil
+	}
+	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, z.created[c.projectID], span, stored.GetOutcome())
+	if outcomeErr != nil {
+		outcomeErr = failed(ctx, "read a traffic source's next steps", outcomeErr, attrs...)
+		if ctx.Err() != nil {
+			return outcomeErr
 		}
+		outcome = usualOnly(stored.GetOutcome())
+	}
+	// A note with something else to say is worth writing without its next steps,
+	// which a later pass reads again.
+	if !changed && visitors <= stored.GetVisitorCount() && (outcomeErr != nil || !outcomeNews(outcome, stored.GetOutcome())) {
+		return outcomeErr
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),
@@ -434,19 +449,21 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		UsualDailyVisitors:  proto.Float64(c.usual),
 		LandingPage:         page,
 		Campaign:            campaign,
+		Outcome:             outcome,
 	}.Build()
-	return s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
+	err = s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		GroupKey:   key,
 		EndedAfter: liveSince(starts),
 		Live:       live,
 		Span:       span,
-		Text:       sourceText(details, span, loc),
+		Text:       sourceText(details, span, z.loc),
 		Details:    details,
 		Emoji:      sourceEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
 	}, res)
+	return errors.Join(outcomeErr, err)
 }
 
 // busier returns whichever of a note's stored value and the judged day's had
@@ -457,6 +474,28 @@ func busier[T interface{ GetPeakDayVisitorCount() int64 }](stored, judged T) T {
 		return judged
 	}
 	return stored
+}
+
+// outcomeNews reports whether counted, a note's outcome now, is worth writing over
+// stored: when it says something else, when stored has no counts of the note's
+// visitors, and when the last of them ran out of time to take a step. The last two
+// can leave what the note says as it is, but not its counts.
+func outcomeNews(counted, stored *annotationsv1.TrafficSourceOutcome) bool {
+	return outcomeSentence(counted) != outcomeSentence(stored) || !stored.HasVisitorCount() ||
+		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0
+}
+
+// usualOnly returns stored with its usual counts alone, or nil when it is nil. Pug
+// counts those once, as a note starts, so a note keeps them when a later count of
+// its own visitors fails.
+func usualOnly(stored *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
+	if stored == nil {
+		return nil
+	}
+	return annotationsv1.TrafficSourceOutcome_builder{
+		UsualVisitorCount:         proto.Int64(stored.GetUsualVisitorCount()),
+		UsualNextStepVisitorCount: proto.Int64(stored.GetUsualNextStepVisitorCount()),
+	}.Build()
 }
 
 // bucketVisitors are a domain's visitors in one half hour.

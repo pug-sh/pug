@@ -24,6 +24,7 @@ import (
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
 	orgsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/orgs"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/projects"
+	trackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/trackinghealth"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/usage"
 	"github.com/pug-sh/pug/internal/app/server/rpc/public/auth"
 	publicdashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/dashboards"
@@ -51,6 +52,7 @@ import (
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
@@ -63,6 +65,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1/orgsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1/projectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1/trackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1/publicdashboardsv1connect"
@@ -120,7 +123,9 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)))
+	insightsExecutor := coreinsights.NewExecutor(d.ch,
+		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
+		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
@@ -189,6 +194,8 @@ func start(ctx context.Context, d *deps) error {
 		annotationsrpc.NewServer(annotationsSvc), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
+	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
+		trackinghealthrpc.NewServer(coretrackinghealth.NewService(d.ch)), handlerOpts)
 
 	// Shared
 	sharedProjectsPath, sharedProjectsHandler := sharedprojectsv1connect.NewProjectsServiceHandler(
@@ -246,6 +253,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(dashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(dashboardsHandler)))
 	handle(annotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(annotationsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
+	handle(trackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(trackingHealthHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))
 	handle(mcpGrantsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(mcpGrantsHandler)))
 	handle(usagePath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(usageHandler)))

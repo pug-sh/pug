@@ -2,7 +2,6 @@ package insights
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -62,10 +61,7 @@ func (s *server) Query(
 
 	resp, err := s.service.Query(ctx, principal.Project.ID, req.Msg, time.Now())
 	if err != nil {
-		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
-			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+invalid.Message)
-		}
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -97,7 +93,7 @@ func (s *server) SegmentUsers(
 
 	ids, err := s.executor.QueryStringColumn(ctx, principal.Project.ID, sql, args)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	pageSize := req.Msg.GetPageSize()
@@ -148,7 +144,7 @@ func (s *server) GetFilterSchema(
 
 	schema, err := s.service.GetFilterSchema(ctx, projectID, req.Msg.GetEventKind(), req.Msg.GetAllowedTypes())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(schema), nil
@@ -171,7 +167,7 @@ func (s *server) GetPropertyValues(
 
 	values, err := s.service.GetPropertyValues(ctx, projectID, req.Msg.GetPropertyKey(), req.Msg.GetEventKind(), req.Msg.GetSource())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(insightsv1.GetPropertyValuesResponse_builder{Values: values}.Build()), nil

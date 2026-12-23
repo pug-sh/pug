@@ -302,7 +302,9 @@ link sent to one person, but a page about a person can draw 15 visitors, and its
 them. A note keeps these values until its project is deleted, since no erasure reaches a note
 and dismissing one keeps its row. So a pass stores only a value that the site or a campaign set
 and that many visitors share, as a path and UTM values are, never one that describes a single
-visitor, such as a trait or a distinct id.
+visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
+step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
+project's visitors usually do (`notes-pass.md`, "Outcome").
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
 each of the note's first two 24 hours, as counted when pug first wrote it, and those over its span.
@@ -316,8 +318,9 @@ whether a chart shows more visitors than these counts, which leave out those of 
 `FirstAiVisit` carries the distinct visitors from AI assistants over the note's span.
 
 `PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
-of its first view, its distinct visitors from then to the note's end, and its busiest day's
-visitors and that day's start, of the days a pass saw it draw 15 or more.
+of its first view, its distinct visitors from then to the note's end, as counted when pug last
+wrote it, and its busiest day's visitors and that day's start, of the days a pass saw it draw 15 or
+more.
 
 Validation stays in protovalidate:
 - the text's length;

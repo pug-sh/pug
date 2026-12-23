@@ -226,7 +226,7 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	for _, z := range byZone(projects) {
 		if err := s.launchesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
@@ -363,11 +363,12 @@ func (s *Service) noteLaunches(ctx context.Context, r reader, z zoneProjects, ca
 
 // extendLaunch grows a page's launch note to cover the day that starts at day,
 // which drew b up to until, with since its visits over the window so far. The
-// day becomes its peak day when it drew more than the peak, and a view that came
-// late moves its first view back. The path loses its trailing slash once a view
-// had it without, and never gets it back: yesterday, which every pass judges
-// before today, may have had no such view. It is written only when its span, its
-// first view, its counts or its path changed.
+// day becomes its peak day when it drew more than the peak. A view that came late
+// moves its first view back, and its start too when it is of the note's first
+// day. The path loses its trailing slash once a view had it without, and never
+// gets it back: yesterday, which every pass judges before today, may have had no
+// such view. It is written only when its span, its first view, its counts or its
+// path changed.
 func (s *Service) extendLaunch(ctx context.Context, p Project, page string, n *coreannotations.PugNote, b views, since viewedPage,
 	day, until time.Time, res *Result,
 ) error {
@@ -389,6 +390,9 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, page string, n *c
 		path = min(path, viewed) // the one without the slash
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, until))}
+	if b.first.Before(span.Start) {
+		span.Start = b.first
+	}
 	if peak == stored.GetPeakDayVisitorCount() && peakDay.Equal(stored.GetPeakDayStartTime().AsTime()) &&
 		visitors == stored.GetVisitorCount() && first.Equal(stored.GetFirstViewTime().AsTime()) && path == stored.GetPath() &&
 		sameSpan(span, n.Span) {

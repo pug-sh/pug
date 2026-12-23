@@ -70,9 +70,10 @@ least 65 minutes behind, so a day's last visitors are counted before the next da
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
-domain brought a project far more visitors in a day than on its usual day: "64 visitors from
-news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
-(newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
+domain brought a project far more visitors in a day than on its usual day, and what they did: "64
+visitors from news.example.com on Mar 4, usually about 1 a day. 6 of them (9%) took a next step
+within a day, against a usual 10%. Top landing page: /blog/launch. Campaign: spring (newsletter,
+email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
@@ -125,9 +126,10 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
-  or a landing page or campaign with more (below), as when events arrive late, and never for a day
-  before the note's first or past its last. More visitors alone don't make it write a note that runs
-  on into the day after: it judges that day next, and counts the note's whole span again.
+  a landing page or campaign with more, as when events arrive late, or news of their next steps (both
+  below), and never for a day before the note's first or past its last. More visitors or more steps
+  alone don't make it write a note that runs on into the day after: it judges that day next, and
+  counts the note's whole span again.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -168,7 +170,77 @@ campaign's source or medium keeps the rest of the campaign. Logs never print
 the values. A sentence that would take the text past an annotation's 500 characters is left out,
 and the details still hold its value.
 
-**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
+**Outcome.** Each note also says how many of the domain's visitors took a next step, so a surge
+that brought customers reads apart from one that brought only visitors. A next step is an event that
+ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
+
+- a conversion of pug's event catalog (`proto/common/events/v1`): `signup`, `trial_started`,
+  `trial_converted`, `subscription_started`, `checkout_started`, `add_to_cart`, `purchase`,
+  `payment_succeeded`, `app_install` or `file_downloaded`;
+- an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion that
+  went through. The name is read word by word, however it joins its words (`tour_booked`,
+  `tourBooked`), so `tour_booked` and `user_signed_up` count and `bookmark_added` doesn't. A name
+  that only looked at something (`quote_hovered`), failed (`signup_failed`), was called off or
+  undone (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
+  (`apply_filter`) doesn't count either;
+- a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
+  free", "Pricing"): a button's, not a paragraph's, nor one that offers to share the page ("Share on
+  WhatsApp");
+- a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
+  Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
+  browser SDKs send. A link that shares the page by email, text message or WhatsApp names nobody, so
+  a click on it never counts, even when its text is "WhatsApp". A public Telegram name isn't such a
+  contact either, nor is the invite to a WhatsApp group. A Telegram group's invite reads as a number
+  does, so it counts. For the 28 days after a site starts sending `href`, the usual share still
+  misses some of these clicks;
+- a form that isn't for signing in or out or for searching, which visitors do with no step toward
+  anything. Pug judges it by its page's path and its action's, read word by word, so a form on
+  `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.
+
+A visitor took one when it came within a day of their first page view from the domain over the
+note's span. The visitors are distinct ids, as in the note's own count, but a step is matched to
+them by person, through `identity_union` as funnels do (`insights.md`, "Identity Resolution"):
+`identify()` gives a visitor another id, and a site sends most sign-ups and purchases under it. The
+usual share is the project's: its visitors over the 28 days before the note started, each from their
+first page view of those days. As with the usual day, a page view dated before the project was
+created doesn't count: an import that brought no next steps would make any surge look better than
+usual. Pug counts them once, when the note starts, and keeps the counts, so a pass that writes a note
+again recounts only its own visitors. A note written before pug counted next steps gets the usual
+counts of its start the next time a pass writes it.
+
+The steps are never cut at the end of the day judged, since a visitor who came minutes before
+midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
+which is up to the end of the day after the note's last. It writes the note when what it says of
+them changes, when the note has no counts of them yet, and when the last visitor who had time to
+take a step runs out of it. The last two matter where nobody takes a step: the note then says
+nothing of them, and only its counts can be wrong. Cookieless ids count, as everywhere in the pass,
+but a cookieless visitor gets a new id at midnight UTC, and a step after that isn't tied to their
+visit.
+
+The details (`TrafficSourceOutcome`) hold the counts, and the text adds, right after its first
+sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
+within a day, well under the usual 15%." It says "well under" or "well over" only when the two
+shares' 95% Wilson intervals don't overlap, so a note of a few dozen visitors claims no difference
+its counts can't show, and one share is at least 1.5 times the other, since thousands of visitors
+show even a slight one. Otherwise it says "against a usual 12%". With fewer than 30 usual visitors
+it gives no usual share, with none of them taking a step it says "usually none do", and when neither
+the note's visitors nor the usual ones took any it adds nothing. A click's text, which can describe
+one visitor, is read only to judge it: neither the details nor the text keep it.
+
+A pass writes a note minutes after its first visitors came, when most of their steps are still to
+come. A visitor with no step who still has time to take one is pending (`pending_visitor_count`),
+and while the note has any it says "None of them has taken a next step so far; usually 15% do within
+a day." It compares the two shares only when the pending visitors can't change the answer, so a
+surge that already brought far more steps than usual says so at once, and one that brought few waits
+until nearly all its visitors have had their day. A visitor is pending for 22 hours, not 24: the
+last pass that judges a day runs minutes before the next one ends, an hour sooner when clocks go
+forward, and a note it left open would say "so far" for good. A step in the two hours after that
+still counts, so a later pass can change a sentence that already reads as final.
+
+These are pug's rules for every project, which needs no setup; one that names its own goals could
+replace them later.
+
+**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
 
 - for each zone, one read of the day's referrer rows of its projects, 5,000 of them at a time, since
@@ -179,11 +251,20 @@ of the 30-minute rollup. For each of the two days:
   project that has any from before its creation, and their history, at most 200 domains a read;
 - for each surge with a place, at most 20 a project, two reads of the one domain's rows, the day's
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
-  the campaign, over the one project's page views that day.
+  the campaign, over the one project's page views that day;
+- for each of those whose note doesn't run on into the day after, or that the day changed, one read
+  of events for the next steps of the domain's visitors over the note's span, and for a new note
+  another, for those of the project's visitors over the 28 days before it. Such a read joins each
+  visitor's first page view with the next step after it, and both sides with the project's profiles
+  and aliases, which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
 would otherwise keep passes that are cut short from ever getting to a new one.
+
+A read of next steps that fails costs a note only its sentence, until a later pass can read them: the
+note keeps the usual counts of its start. The pass reports the error, and leaves a note with nothing
+else new as it is.
 
 ## Traffic gaps
 
@@ -262,7 +343,10 @@ Extending the note changes only the last.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,
-and it doesn't shrink once they do.
+and it doesn't shrink once they do. When they all come more than a day late and visitors have stopped
+again by then, the note goes on over the second stop too, which gets no note of its own. A pass
+doesn't look for a recovery inside the note, because one late batch of events would then end the note
+of a project that is still dead.
 
 **Cost.** One Postgres read finds the live notes. Every ClickHouse read is of the 30-minute rollup's
 `$__total__` rows, under a 2 GiB `max_memory_usage`:
@@ -341,16 +425,18 @@ visits (below).
 - With `PUG_BURST_NOTES_ENABLED` off no new burst gets a note, and those noted before stay left out.
 
 **The note.** A best day note spans its days, from the first's start to the end of the last's last
-half hour with a visitor. Its last day is always its best.
+half hour with a visitor. It names the best of them: the last, which joined it as a best day, unless
+an earlier one has passed it since.
 
 - It is live, dismissed or not, while it reaches into yesterday or today, however little: one whose
   last day was the day before yesterday ended by yesterday's start, and today can't join it.
-- Yesterday is over, so a live note whose last day is yesterday takes that day's count and end
-  again when they moved, as they do with events that come late.
+- Each pass counts a live note's days again, each by its fewest, back to 28 days before today, since
+  an app that was offline sends its events days late. A day that now has more visitors than the
+  note's best becomes its best, whichever of them it is. The note takes its last day's end again too.
 - Today joins a live note when it is a best day by step 5, past the note's best day and past the
-  most people yesterday can have had. The note then reads "Best days yet, May 14 to 15: 260 visitors
-  on May 15, past 180 on Apr 2."; a round number one of its days reached and no earlier day did gets
-  a sentence of its own: "No earlier day reached 1,000."
+  most people any of the note's days can have had. The note then reads "Best days yet, May 14 to 15:
+  260 visitors on May 15, past 180 on Apr 2."; a round number one of its days reached and no earlier
+  day did gets a sentence of its own: "No earlier day reached 1,000."
 - A note keeps the best day before it as stored when it started. One that says "in over a year" is
   the exception: once its best day passes the better day before the 400, it is the best yet, and
   names that day.
@@ -359,8 +445,8 @@ half hour with a visitor. Its last day is always its best.
   It keeps its best day's visitors when a later pass counts fewer, as one does while a burst's note
   has visitors too recent to count. So when a burst is noted only after a best day counted it, as
   after an outage of the burst pass, that count stays too high, and the next best day has to pass it.
-- Its last day is told from its end, not from the start it stores, since a project that changes its
-  time zone has days that start at other times.
+- Its last day is told from its end, and its best is the day that holds the noon of the one it
+  stores, since a project that changes its time zone has days that start at other times.
 - A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
   day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
   past 180 on Apr 2, not counting likely automated ones." It goes on saying so once the burst's note
@@ -462,9 +548,10 @@ or now if that is earlier. Each later day of the window that draws 15 or more gr
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
-from an app that was offline, moves the first view back. A busy day is judged until the next one
-ends, so views that come later than that count only once another busy day grows the note. The text
-names the first view's day only when it came before the peak day.
+from an app that was offline, moves the first view back, and the note's start too when it is of the
+note's first day. A busy day is judged until the next one ends, so views that come later than that
+count only once another busy day grows the note. The text names the first view's day only when it
+came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window, 5,000 projects at a time. Then a Postgres read for each page

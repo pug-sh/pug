@@ -297,6 +297,28 @@ func TestBestDay(t *testing.T) {
 			"Best days yet, Mar 14 to 15: 60 visitors on Mar 15, past 10 on Mar 13.", 60, at(14, 18, 30), 10, at(13, 0, 0), 0, 2)
 	})
 
+	// March 14 starts at 04:00 UTC in New York, where midnight UTC, the start the
+	// note stored, is still March 13.
+	t.Run("the project's zone changes to one whose days start later", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'America/New_York' where id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, visits(p, "morning14", 25, at(14, 19, 0), time.Hour, "")...) // the same visitors
+		milestonePass(t, svc, at(14, 22, 0))
+		n := f.oneMilestone(t, p)
+		d := n.details.GetBestDay()
+		if d.GetPeakDayVisitorCount() != 25 || !d.GetPeakDayStartTime().AsTime().Equal(at(14, 4, 0)) || !n.end.Equal(at(14, 20, 0)) {
+			t.Errorf("note ends at %s with %v; want it to end at %s with 25 visitors on the day starting %s",
+				n.end.UTC(), d, at(14, 20, 0), at(14, 4, 0))
+		}
+	})
+
 	// The next pass is one that counts all of the day.
 	t.Run("visitors after the day's last pass", func(t *testing.T) {
 		f := newFixture(t)
@@ -407,6 +429,69 @@ func TestBestDay(t *testing.T) {
 		checkBestDay(t, f.oneMilestone(t, more), at(14, 0, 0), at(15, 12, 0),
 			"Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13.", 28, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
 		checkBestDay(t, f.oneMilestone(t, fewer), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+	})
+
+	// Such as from an app that was offline. They can put an earlier one of the
+	// note's days past its last, which goes on without taking that day's count.
+	t.Run("visitors of the day before that come late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(p, 30, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 30 visitors on Mar 15, past 10 on Mar 13.", 30, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+		f.insert(t, visits(p, "late", 20, at(14, 13, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(15, 18, 5))
+		const text = "Best days yet, Mar 14 to 15: 45 visitors on Mar 14, past 10 on Mar 13."
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0), text, 45, at(14, 0, 0), 10, at(13, 0, 0), 0, 2)
+		if res := milestonePass(t, svc, at(15, 18, 10)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
+		f.insert(t, visits(p, "evening", 10, at(15, 20, 0), 20*time.Minute, "")...)
+		milestonePass(t, svc, at(15, 22, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 20, 30), text, 45, at(14, 0, 0), 10, at(13, 0, 0), 0, 2)
+	})
+
+	// March 16's 45 are a tenth more than March 15's 40, but March 14 had as many
+	// by then.
+	t.Run("visitors of two days before that come late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(p, 40, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		f.insert(t, visits(p, "late", 20, at(14, 13, 0), time.Hour, "")...)
+		f.insert(t, morning(p, 45, 16)...)
+		milestonePass(t, svc, at(16, 14, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 45 visitors on Mar 14, past 10 on Mar 13.", 45, at(14, 0, 0), 10, at(13, 0, 0), 0, 2)
+		f.insert(t, visits(p, "afternoon", 5, at(16, 15, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(16, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(16, 16, 0),
+			"Best days yet, Mar 14 to 16: 50 visitors on Mar 16, past 10 on Mar 13.", 50, at(16, 0, 0), 10, at(13, 0, 0), 0, 3)
+	})
+
+	// That day is none of the note's, which keeps the best day before it as stored.
+	t.Run("visitors of a day before the note's that come late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, visits(p, "late", 30, at(13, 13, 0), time.Hour, "")...)
+		if res := milestonePass(t, svc, bestNow.Add(5*time.Minute)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("result = %+v, want nothing written", res)
+		}
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 

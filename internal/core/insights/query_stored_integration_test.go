@@ -60,20 +60,8 @@ func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRe
 	return req
 }
 
-func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
-	svc, conn := newStoredOnClickHouse(t)
-	ctx := t.Context()
-	for i, user := range []string{"ada", "bo", "cy"} {
-		for n := range i + 1 {
-			at := storedNow.AddDate(0, 0, -n-1)
-			session := uuid.NewString()
-			seen := view(user, []string{"IN", "US", "DE"}[i], session, at)
-			bought := seen
-			bought.EventID, bought.Kind, bought.OccurTime = uuid.NewString(), "buy", at.Add(time.Minute)
-			testutil.InsertEvents(ctx, t, conn.Conn, seen, bought)
-		}
-	}
-
+// everyInsight is a question of each insight type.
+func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
 	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
 			Events:     eventQueries("view", "buy"),
@@ -92,18 +80,38 @@ func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: insightsv1.InsightQuerySpec_builder{Session: insightsv1.SessionQuery_builder{
 			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
 		}.Build()}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
 	}
+	for typ, spec := range specs {
+		spec.SetInsightType(typ)
+	}
+	return specs
+}
+
+func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
+	svc, conn := newStoredOnClickHouse(t)
+	ctx := t.Context()
+	for i, user := range []string{"ada", "bo", "cy"} {
+		for n := range i + 1 {
+			at := storedNow.AddDate(0, 0, -n-1)
+			session := uuid.NewString()
+			seen := view(user, []string{"IN", "US", "DE"}[i], session, at)
+			bought := seen
+			bought.EventID, bought.Kind, bought.OccurTime = uuid.NewString(), "buy", at.Add(time.Minute)
+			testutil.InsertEvents(ctx, t, conn.Conn, seen, bought)
+		}
+	}
+
 	for value, name := range insightsv1.InsightType_name {
 		typ := insightsv1.InsightType(value)
 		if typ == insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			spec, ok := specs[typ]
+			spec, ok := everyInsight()[typ]
 			if !ok {
 				t.Fatal("this test asks nothing of the insight type")
 			}
-			spec.SetInsightType(typ)
 			req := askAt(storedNow, spec)
 			made, err := svc.Query(ctx, "proj", req, storedNow)
 			if err != nil {
@@ -193,7 +201,8 @@ func TestIntegration_ARefreshDropsACopiedEvent(t *testing.T) {
 // after it.
 func TestIntegration_ARunAfterAnErasureReadsNoCachedResult(t *testing.T) {
 	svc, conn := newStoredOnClickHouse(t)
-	ctx := t.Context()
+	ctx, mark := t.Context(), uuid.NewString()
+	svc.executor = marked(svc.executor, mark)
 	ask := func() float64 {
 		t.Helper()
 		resp, err := svc.Query(ctx, "proj", counted(storedNow), storedNow)
@@ -216,6 +225,11 @@ func TestIntegration_ARunAfterAnErasureReadsNoCachedResult(t *testing.T) {
 	if got := ask(); got != 2 {
 		t.Errorf("count after an erasure = %v, want 2", got)
 	}
+	queries := logged(t, conn.Conn, mark)
+	if len(queries) != 3 {
+		t.Fatalf("ClickHouse ran %d queries, want 3", len(queries))
+	}
+	wantLimits(t, queries[2], queryTimeout)
 }
 
 func TestIntegration_RefreshIsGentle(t *testing.T) {
@@ -226,29 +240,20 @@ func TestIntegration_RefreshIsGentle(t *testing.T) {
 	if err != nil || cores < 1 {
 		t.Fatalf("Cores = %d, %v", cores, err)
 	}
-	// Unlike any other query on the server, for the log.
-	req := counted(storedNow)
-	kind := "view-" + uuid.NewString()
-	req.GetSpec().SetEvents(eventQueries(kind))
-	if outcome, _, err := svc.Refresh(ctx, "proj", req, 3, storedNow); err != nil || outcome != OutcomeStored {
+	mark := uuid.NewString()
+	svc.executor = marked(svc.executor, mark)
+	if outcome, _, err := svc.Refresh(ctx, "proj", counted(storedNow), 3, storedNow); err != nil || outcome != OutcomeStored {
 		t.Fatalf("Refresh = %v, %v", outcome, err)
 	}
 
-	if err := conn.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
-		t.Fatal(err)
-	}
-	var settings map[string]string
-	if err := conn.QueryRow(ctx, `SELECT Settings FROM system.query_log
-		WHERE type = 'QueryFinish' AND current_database = currentDatabase() AND position(query, ?) > 0
-		AND position(query, 'query_log') = 0`, kind).Scan(&settings); err != nil {
-		t.Fatal(err)
+	queries := logged(t, conn.Conn, mark)
+	if len(queries) != 1 {
+		t.Fatalf("ClickHouse ran %d queries, want 1", len(queries))
 	}
 	for name, want := range map[string]string{"max_threads": "3", "enable_reads_from_query_cache": "0", "enable_writes_to_query_cache": "0"} {
-		if settings[name] != want {
-			t.Errorf("%s = %q, want %s", name, settings[name], want)
+		if got := queries[0].settings[name]; got != want {
+			t.Errorf("%s = %q, want %s", name, got, want)
 		}
 	}
-	if limit := settings["max_execution_time"]; limit == "" || limit == "0" {
-		t.Errorf("max_execution_time = %q, so ClickHouse would go on after the timeout", limit)
-	}
+	wantLimits(t, queries[0], 2*time.Minute)
 }

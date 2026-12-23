@@ -1,0 +1,195 @@
+package insights
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/sethvargo/go-envconfig"
+
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+)
+
+// endlessConn answers no query, and returns when the query's context ends.
+type endlessConn struct{ driver.Conn }
+
+func (endlessConn) Query(ctx context.Context, _ string, _ ...any) (driver.Rows, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// ioTimeoutConn answers no query. It gives the query's deadline to its socket, as the driver
+// does, and returns what that says.
+type ioTimeoutConn struct{ driver.Conn }
+
+func (ioTimeoutConn) Query(ctx context.Context, _ string, _ ...any) (driver.Rows, error) {
+	deadline, _ := ctx.Deadline()
+	time.Sleep(time.Until(deadline))
+	return nil, fmt.Errorf("query processing: failed to read first block packet: %w", os.ErrDeadlineExceeded)
+}
+
+func isLimit(err error) bool {
+	_, ok := errors.AsType[*LimitError](err)
+	return ok
+}
+
+// The limit holds for every query, also when its caller would wait longer.
+func TestAQueryStopsAtItsTimeLimit(t *testing.T) {
+	for conn, waits := range map[driver.Conn]string{endlessConn{}: "the context", ioTimeoutConn{}: "the socket"} {
+		for name, query := range executorQueries(NewExecutor(conn)) {
+			t.Run(waits+" "+name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+					defer cancel()
+					began := time.Now()
+					if err := query(ctx); !errors.Is(err, errTooSlow) {
+						t.Errorf("err = %v, want %v", err, errTooSlow)
+					}
+					if took := time.Since(began); took != queryTimeout {
+						t.Errorf("it ran for %s, want %s", took, queryTimeout)
+					}
+				})
+			})
+		}
+	}
+}
+
+// A request that ran out of its own time isn't told that its question is too big. The cron gives
+// a query longer than a viewer's.
+func TestACallersOwnTimeoutIsNoLimit(t *testing.T) {
+	viewers := NewExecutor(endlessConn{})
+	for timeout, executor := range map[time.Duration]*Executor{10 * time.Second: viewers, 2 * time.Minute: viewers.forCron(1)} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), timeout)
+			defer cancel()
+			began := time.Now()
+			_, err := executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
+			if !errors.Is(err, context.DeadlineExceeded) || isLimit(err) {
+				t.Errorf("err = %v, want the caller's deadline", err)
+			}
+			if took := time.Since(began); took != timeout {
+				t.Errorf("it ran for %s, want %s", took, timeout)
+			}
+		})
+	}
+}
+
+// An empty variable reads as 0, which must not lift the limit.
+func TestTheMemorySettingMovesTheLimit(t *testing.T) {
+	for value, want := range map[string]struct{ limit, spill uint64 }{
+		"":           {4 << 30, 3 << 30},
+		"0":          {4 << 30, 3 << 30},
+		"8589934592": {8 << 30, 6 << 30},
+	} {
+		var cfg Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &cfg, Lookuper: envconfig.MapLookuper(map[string]string{"PUG_INSIGHTS_MAX_MEMORY_USAGE": value}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sent := NewExecutor(endlessConn{}, WithMaxMemoryUsage(cfg.MaxMemoryUsage)).ch.settings
+		if sent["max_memory_usage"] != want.limit || sent["max_bytes_before_external_group_by"] != want.spill || sent["max_bytes_before_external_sort"] != want.spill {
+			t.Errorf("%q sends %v, want at most %d and temporary files from %d", value, sent, want.limit, want.spill)
+		}
+	}
+}
+
+// The read after an erasure and the cron send settings of their own. Everyone else's queries go on
+// as before.
+func TestAnExecutorsCopyLeavesItAsItWas(t *testing.T) {
+	viewers := NewExecutor(endlessConn{})
+	before := maps.Clone(viewers.ch.settings)
+	viewers.with(clickhouse.Settings{"enable_reads_from_query_cache": 0})
+	viewers.forCron(1)
+	if !maps.Equal(viewers.ch.settings, before) || viewers.ch.timeout != queryTimeout || viewers.serial {
+		t.Errorf("it now sends %v for %s (serial %t), want %v for %s", viewers.ch.settings, viewers.ch.timeout, viewers.serial, before, queryTimeout)
+	}
+}
+
+// tooBigConn fails the query "too big" for its memory, and answers no other.
+type tooBigConn struct{ endlessConn }
+
+func (c tooBigConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	if sql == "too big" {
+		return nil, insightstest.ErrOverMemory
+	}
+	return c.endlessConn.Query(ctx, sql, args...)
+}
+
+// The first of a request's queries to fail cancels the others, and only the first hit a limit.
+func TestAQueryCanceledByAnothersLimitHitNone(t *testing.T) {
+	executor := NewExecutor(tooBigConn{})
+	group, ctx := executor.group(t.Context())
+	var canceled error
+	group.Go(func() error {
+		_, canceled = executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
+		return canceled
+	})
+	group.Go(func() error {
+		_, err := executor.QueryStringColumn(ctx, "p", "too big", nil)
+		return err
+	})
+	if err := group.Wait(); !errors.Is(err, errTooMuchMemory) {
+		t.Errorf("the request's error = %v, want %v", err, errTooMuchMemory)
+	}
+	if !errors.Is(canceled, context.Canceled) || isLimit(canceled) {
+		t.Errorf("the canceled query's error = %v, want that it was canceled", canceled)
+	}
+}
+
+// A question that is too big is a warning, and its asker's to change. Trouble of the server's own
+// is an error, and says nothing of itself.
+func TestWhichFailuresAreTheQuerysLimit(t *testing.T) {
+	logs := captureLogs(t)
+	for name, tc := range map[string]struct {
+		exception clickhouse.Exception
+		want      error // nil when it is the server's trouble
+	}{
+		"the query's memory": {
+			clickhouse.Exception{Code: 241, Message: "Query memory limit exceeded: would use 4.01 GiB (attempt to allocate chunk of 8.00 MiB), maximum: 4.00 GiB.: While executing AggregatingTransform."},
+			errTooMuchMemory,
+		},
+		"the query's temporary files": {
+			clickhouse.Exception{Code: 396, Message: "Limit for temporary files size exceeded (would consume 5368709121 / 5368709120 bytes)."},
+			errTooMuchMemory,
+		},
+		"the server's memory": {
+			clickhouse.Exception{Code: 241, Message: "(total) memory limit exceeded: would use 57.61 GiB (attempt to allocate chunk of 8.00 MiB), maximum: 57.60 GiB."},
+			nil,
+		},
+		"a full disk": {
+			clickhouse.Exception{Code: 243, Message: "Could not reserve 1.00 MiB on disk default for temporary files."},
+			nil,
+		},
+	} {
+		for _, midStream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, mid-stream %t", name, midStream), func(t *testing.T) {
+				logs.Reset()
+				values, err := NewExecutor(streamConn{err: &tc.exception, midStream: midStream}).QueryStringColumn(t.Context(), "proj", "SELECT 1", nil)
+				if values != nil {
+					t.Errorf("it returned %v", values)
+				}
+				want, level := tc.want, "level=WARN"
+				if want == nil {
+					want, level = &tc.exception, "level=ERROR"
+				}
+				if !errors.Is(err, want) || isLimit(err) != (tc.want != nil) {
+					t.Errorf("err = %v, want %v", err, want)
+				}
+				if got := strings.TrimSpace(logs.String()); strings.Count(got, "\n") != 0 ||
+					!strings.Contains(got, level) || !strings.Contains(got, "project_id=proj") || !strings.Contains(got, `sql="SELECT 1"`) ||
+					!strings.Contains(got, tc.exception.Message[:20]) {
+					t.Errorf("logged %q, want one line at %s that names the project, the query and the cause", got, level)
+				}
+			})
+		}
+	}
+}

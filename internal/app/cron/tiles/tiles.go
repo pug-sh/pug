@@ -83,7 +83,9 @@ func Run(ctx context.Context) error {
 	}
 	defer rd.Close(ctx)
 
-	executor := coreinsights.NewExecutor(ch, coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, ch, insightsCfg)))
+	executor := coreinsights.NewExecutor(ch,
+		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, ch, insightsCfg)),
+		coreinsights.WithMaxMemoryUsage(insightsCfg.MaxMemoryUsage))
 	svc := coretiles.NewService(pgW, coreinsights.NewService(executor, rd.Unwrap()), tilecache.NewStore(rd.Unwrap()))
 	err = cron.WithLock(ctx, pgW, cron.JobTiles, func(ctx context.Context) error {
 		err := svc.Pass(ctx)

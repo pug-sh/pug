@@ -771,6 +771,26 @@ func TestFirstEventsAsTheProjectWasCreatedCount(t *testing.T) {
 	f.checkNoGap(t, gapPass(t, f.gapsOn(), gapNow), p)
 }
 
+// The block that starts with the half hour a project was created in starts before
+// the project did, so it isn't history, even though the read for older events finds
+// one in it. The usual day would be 1 with it, and is 100 without.
+func TestBlockThatStartsBeforeTheProjectIsLeftOut(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	halfHour := blockStart(gapEnd, 12)
+	f.createdAt(t, p, halfHour.Add(17*time.Minute))
+	f.insert(t, visits(p, "try-out", 1, halfHour.Add(20*time.Minute), time.Minute, "")...)
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k == 2 || k == 3 || k >= 7 && k <= 9 {
+			return 100
+		}
+		return 0
+	})...)
+
+	gapPass(t, f.gapsOn(), gapNow)
+	checkGapSpan(t, f.oneGap(t, p), blockStart(gapEnd, 1), gapEnd)
+}
+
 // ClickHouse takes 256 KiB of query text by default, about 10,900 project ids.
 func TestGapCountsReadManyProjects(t *testing.T) {
 	f := newFixture(t)

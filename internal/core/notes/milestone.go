@@ -206,7 +206,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	settled := now.Add(-burstSettle).Truncate(halfHour)
 	for _, z := range byZone(projects) {
 		if err := s.bestDaysInZone(ctx, r, z, settled, &res); err != nil {
@@ -351,18 +351,19 @@ func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, ca
 	return errors.Join(errs...)
 }
 
-// extendBestDay judges a live best day note, whose last day is its best and
-// is yesterday or today. Yesterday is over, so its count and its end are final:
-// the note takes them when they moved since. Today joins the note when it is a
-// best day past the note's best, and past the most people that yesterday can
-// have had, unless the note holds maxNoteDays already, and grows the note while
-// it lasts. A note that is only the best in over a year becomes the best yet once
-// its best day passes the better day before that. A note keeps its best when a
-// day's count falls below it, as it does while a burst's note has visitors that c
-// doesn't count yet. It is written only when its best or its end moves, or when a
-// chart first shows more than its best because of a burst. Once it says that
-// bursts are left out it goes on saying so, their notes dismissed or not: the best
-// day before it stays as stored, without them.
+// extendBestDay judges a live best day note, whose last day is yesterday or
+// today. Each of the note's days that c has becomes its best once it has more
+// visitors than that. Mostly it is the last, which joined it as a best day, but
+// visitors that come late can put an earlier one past it. Today joins the note
+// when it is a best day past the note's best, and past the most people that any
+// of the note's days can have had, unless the note holds maxNoteDays already,
+// and grows the note while it lasts. A note that is only the best in over a year
+// becomes the best yet once its best day passes the better day before that. A
+// note keeps its best when a day's count falls below it, as it does while a
+// burst's note has visitors that c doesn't count yet. It is written only when its
+// best or its end moves, or when a chart first shows more than its best because
+// of a burst. Once it says that bursts are left out it goes on saying so, their
+// notes dismissed or not: the best day before it stays as stored, without them.
 func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, settled, endedAfter time.Time, res *Result,
 ) error {
@@ -376,36 +377,40 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 		}
 		older = best[p.ID]
 	}
-	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	// The note ended in its last day, which is today when that is past today's
-	// start. The day's stored start doesn't tell: in a zone the project has
-	// changed to since, its days start at other times.
-	peak, peakDay := d.GetPeakDayVisitorCount(), yesterday
+	// start, and yesterday otherwise.
+	today, last := starts[bestGateDays], bestGateDays-1
 	if n.Span.End.After(today) {
-		peakDay = today
+		last = bestGateDays
 	}
-	span := n.Span
-	todayCount := c.least[bestGateDays]
-	if peakDay.Equal(today) {
-		peak = max(peak, todayCount)
-		span.End = later(span.End, c.end(bestGateDays, settled))
-	} else {
-		peak = max(peak, c.least[bestGateDays-1])
-		span.End = later(span.End, c.end(bestGateDays-1, settled))
-		best := max(peak, c.most[bestGateDays-1])
-		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, best, older.visitors) {
-			peak, peakDay = todayCount, today
-			span.End = later(span.End, c.end(bestGateDays, settled))
+	// The best day it stored is the one that holds that day's noon: in a zone the
+	// project has changed to since, days start at other times.
+	peak := d.GetPeakDayVisitorCount()
+	peakDay := dayStarts(p.Loc, d.GetPeakDayStartTime().AsTime().Add(12*time.Hour), 1)[0]
+	most := peak // the most people any of its days can have had
+	for i, start := range starts[:last+1] {
+		if !holdsDay(p.Loc, n.Span.Start, start) {
+			continue
 		}
+		if c.least[i] > peak {
+			peak, peakDay = c.least[i], start
+		}
+		most = max(most, c.most[i])
+	}
+	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, c.end(last, settled))}
+	todayCount := c.least[bestGateDays]
+	if last < bestGateDays && holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, most, older.visitors) {
+		last, peak, peakDay = bestGateDays, todayCount, today
+		span.End = later(span.End, c.end(last, settled))
 	}
 	leftOut := d.GetBurstsLeftOut()
-	for i := max(dayIndex(starts, span.Start), 0); i <= dayIndex(starts, peakDay); i++ {
+	for i := max(dayIndex(starts, span.Start), 0); i <= last; i++ {
 		leftOut = leftOut || c.chartPasses(i, peak)
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) && leftOut == d.GetBurstsLeftOut() {
 		return nil
 	}
-	days := localDate(p.Loc, peakDay).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
+	days := localDate(p.Loc, starts[last]).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
 	prev, cut := bestPassed(peak, dayCount{visitors: d.GetPreviousBestDayVisitorCount(), start: d.GetPreviousBestDayStartTime().AsTime()}, older)
 	b := annotationsv1.BestDay_builder{
 		PeakDayVisitorCount:         proto.Int64(peak),
