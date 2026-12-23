@@ -130,8 +130,9 @@ func TestCookielessShiftIsNoted(t *testing.T) {
 	if res, want := shiftPass(t, svc, at(20, 0, 0)), (Result{Candidates: 1, Written: 1}); res != want {
 		t.Errorf("once it is over: result = %+v, want %+v", res, want)
 	}
+	f.insert(t, append(mixed(p, 5, 0, at(17, 22, 0), time.Hour), mixed(p, 5, 5, at(18, 22, 0), time.Hour)...)...)
 	if res := shiftPass(t, svc, shiftNow); res != (Result{}) {
-		t.Errorf("a later pass: result = %+v, want nothing", res)
+		t.Errorf("once more visitors of its days came in: result = %+v, want nothing", res)
 	}
 
 	n := f.checkShiftDays(t, p, 18)[0]

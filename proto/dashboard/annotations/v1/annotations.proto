@@ -294,7 +294,8 @@ export message PageLaunchDetails {
 
 // What pug saw when the share of the project's visitors that are cookieless
 // moved: the visitors of the note's day and the day after it, against those of
-// the days before. Each day's visitors are counted on their own, then summed.
+// the days before. Each day's visitors are counted on their own, then summed, as
+// they were when pug wrote the note: it never counts them again.
 export message CookielessShiftDetails {
   // Visitors over the two days, cookieless ones included.
   int64 visitor_count = 1;

@@ -3002,7 +3002,8 @@ func (b0 PageLaunchDetails_builder) Build() *PageLaunchDetails {
 
 // What pug saw when the share of the project's visitors that are cookieless
 // moved: the visitors of the note's day and the day after it, against those of
-// the days before. Each day's visitors are counted on their own, then summed.
+// the days before. Each day's visitors are counted on their own, then summed, as
+// they were when pug wrote the note: it never counts them again.
 type CookielessShiftDetails struct {
 	state                                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_VisitorCount                   int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
