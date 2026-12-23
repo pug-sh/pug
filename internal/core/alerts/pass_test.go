@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
@@ -68,6 +70,9 @@ func (f *fixture) pass(t *testing.T, m Mailer, after time.Duration) (Result, err
 	return f.svc.Pass(t.Context(), m, enabled, start.Add(after))
 }
 
+// lastVisitor is when the last half hour with a visitor starts, in gapDetails.
+var lastVisitor = start.Add(-40 * time.Hour)
+
 // gapDetails is a gap note's: 3 visitors, then none, where 60 a day is usual.
 func gapDetails(visitors int64) *annotationsv1.TrafficGapDetails {
 	return annotationsv1.TrafficGapDetails_builder{
@@ -75,6 +80,8 @@ func gapDetails(visitors int64) *annotationsv1.TrafficGapDetails {
 		FirstWindowVisitorCount:  proto.Int64(3),
 		SecondWindowVisitorCount: proto.Int64(0),
 		VisitorCount:             proto.Int64(visitors),
+		DailyVisitorCounts:       []int64{58, 61, 60, 3, 0},
+		LastVisitorTime:          timestamppb.New(lastVisitor),
 	}.Build()
 }
 
@@ -253,8 +260,8 @@ func TestPassRetriesThenGivesUp(t *testing.T) {
 		if len(m.mails) != i+1 {
 			t.Fatalf("try %d: %d sends", i+1, len(m.mails))
 		}
-		if m.mails[i] != m.mails[0] {
-			t.Fatalf("try %d sent %+v, not the first try's %+v", i+1, m.mails[i], m.mails[0])
+		if diff := cmp.Diff(m.mails[0], m.mails[i], cmp.AllowUnexported(mail{})); diff != "" {
+			t.Fatalf("try %d differs from the first (-first +this):\n%s", i+1, diff)
 		}
 		state := "pending"
 		if last {
@@ -488,9 +495,10 @@ func TestPassDisabledOnlyLogs(t *testing.T) {
 	}
 }
 
-func TestPassLinks(t *testing.T) {
+func TestPassAlert(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
+	f.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", f.project)
 	note := f.gapNote(t, f.project, start.Add(-time.Minute))
 	var m fakeMailer
 	if _, err := f.pass(t, &m, 0); err != nil {
@@ -507,11 +515,49 @@ func TestPassLinks(t *testing.T) {
 		ProjectName:             "Acme Web",
 		UsualDailyVisitorCount:  60,
 		FirstWindowVisitorCount: 3,
+		DailyVisitorCounts:      []int64{58, 61, 60, 3, 0},
+		FirstDay:                start.Add(-time.Minute).AddDate(0, 0, -5),
+		LastVisitorTime:         lastVisitor,
 		ChartURL: fmt.Sprintf("https://app.example.com/p/%s/overview?tf=%d&tt=%d&gr=3&note=%s",
 			f.project, start.AddDate(0, 0, -30).UnixMilli(), start.UnixMilli(), note),
 		UnsubscribeURL: "https://api.example.com/alerts/unsubscribe?token=" + token,
 	}
-	if got := m.mails[0]; got.alert != want || got.to != "ann@example.com" {
-		t.Fatalf("sent %+v, want %+v", got, want)
+	got := m.mails[0]
+	if diff := cmp.Diff(want, got.alert); diff != "" || got.to != "ann@example.com" {
+		t.Fatalf("sent to %s (-want +got):\n%s", got.to, diff)
+	}
+	for name, at := range map[string]time.Time{"the first day": got.alert.FirstDay, "the last visitor": got.alert.LastVisitorTime} {
+		if zone := at.Location().String(); zone != "Asia/Kolkata" {
+			t.Errorf("%s is in %s, not the project's zone", name, zone)
+		}
+	}
+}
+
+// A note from before pug kept the days still gets its email.
+func TestPassAlertWithoutDays(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	note := f.gapNote(t, f.project, start.Add(-time.Minute))
+	f.exec(t, "update annotations set details = details - 'dailyVisitorCounts' - 'lastVisitorTime' where id = $1", note)
+	var m fakeMailer
+	if res, err := f.pass(t, &m, 0); err != nil || res.Sent != 1 {
+		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
+	}
+	if a := m.mails[0].alert; len(a.DailyVisitorCounts) != 0 || !a.LastVisitorTime.IsZero() {
+		t.Errorf("days %v and last visitor %s, want neither", a.DailyVisitorCounts, a.LastVisitorTime)
+	}
+}
+
+func TestPassAlertInUnknownZone(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	f.exec(t, "update projects set reporting_timezone = 'Mars/Olympus' where id = $1", f.project)
+	f.gapNote(t, f.project, start.Add(-time.Minute))
+	var m fakeMailer
+	if res, err := f.pass(t, &m, 0); err != nil || res.Sent != 1 {
+		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
+	}
+	if got := m.mails[0].alert.LastVisitorTime; !got.Equal(lastVisitor) || got.Location() != time.UTC {
+		t.Errorf("last visitor = %s, want %s", got, lastVisitor)
 	}
 }

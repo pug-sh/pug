@@ -144,7 +144,7 @@ func (s *Service) SendTrafficGap(ctx context.Context, emailAddr string, a Traffi
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	msg.Subject = fmt.Sprintf("Visitors to %s fell far below usual", a.ProjectName)
+	msg.Subject = a.Headline()
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
 	msg.UnsubscribeURL = a.UnsubscribeURL
