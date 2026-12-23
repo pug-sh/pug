@@ -12,11 +12,12 @@ import (
 
 type captureProvider struct {
 	got coreemail.Message
+	err error
 }
 
 func (p *captureProvider) Send(_ context.Context, msg coreemail.Message) error {
 	p.got = msg
-	return nil
+	return p.err
 }
 
 func TestServiceSendsFromOperator(t *testing.T) {
@@ -120,6 +121,10 @@ func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", "Alice", "tok", "key-2")
 		},
 	}
+	notes := map[string]string{
+		"magic link": "You received this because a sign-in was requested for this address.",
+		"invite":     "This invitation expires in 7 days.",
+	}
 	for name, send := range sends {
 		t.Run(name, func(t *testing.T) {
 			cap := &captureProvider{}
@@ -135,6 +140,9 @@ func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 			}
 			if cap.got.UnsubscribeURL != "" {
 				t.Fatalf("UnsubscribeURL = %q, want none", cap.got.UnsubscribeURL)
+			}
+			if want := notes[name]; !strings.Contains(cap.got.HTMLBody, want) {
+				t.Errorf("HTML body lacks %q: %s", want, cap.got.HTMLBody)
 			}
 			for part, body := range map[string]string{"HTML": cap.got.HTMLBody, "text": cap.got.TextBody} {
 				if strings.Contains(strings.ToLower(body), "unsubscribe") {
@@ -153,6 +161,7 @@ func TestSendTrafficGap(t *testing.T) {
 	}{
 		{"a few left", 3, 1, "Acme Web had 3 and 1 visitors over the last two days. It usually has about 60 a day."},
 		{"none on the later day", 3, 0, "Acme Web had 3 and 0 visitors over the last two days. It usually has about 60 a day."},
+		{"none on the earlier day", 0, 4, "Acme Web had 0 and 4 visitors over the last two days. It usually has about 60 a day."},
 		{"none at all", 0, 0, "Acme Web had no visitors over the last two days. It usually has about 60 a day."},
 	}
 	for _, tc := range cases {
@@ -189,7 +198,8 @@ func TestSendTrafficGap(t *testing.T) {
 				t.Errorf("UnsubscribeURL = %q, want %q", got.UnsubscribeURL, want)
 			}
 			for _, want := range []string{
-				regexp.QuoteMeta(tc.want),
+				`<span [^>]*>` + regexp.QuoteMeta(tc.want) + `</span>`, // the preview an inbox shows
+				`<p [^>]*>` + regexp.QuoteMeta(tc.want) + `</p>`,
 				`Tracking may have stopped, for example after a change to the site\.`,
 				`<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=3&amp;note=n1"[^>]*>Open the chart</a>`,
 				`You get alerts for Acme Web\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
@@ -247,5 +257,23 @@ func TestSendTrafficGapHostileName(t *testing.T) {
 	}
 	if strings.Contains(cap.got.TextBody, "\nBcc:") {
 		t.Errorf("text body has the name's line break: %s", cap.got.TextBody)
+	}
+}
+
+// The alerts pass picks sent, retry or failed from this error.
+func TestSendTrafficGapReturnsTheSendError(t *testing.T) {
+	svc, err := coreemail.NewService(coreemail.Config{
+		DashboardBaseURL: "https://dashboard.example",
+		From:             "alerts@operator.com",
+	}, &captureProvider{err: coreemail.NewPermanentError(errors.New("blocked"))})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	err = svc.SendTrafficGap(context.Background(), "to@example.com", coreemail.TrafficGapAlert{
+		ProjectName:    "Acme Web",
+		UnsubscribeURL: "https://api.example/alerts/unsubscribe?token=tok",
+	}, "key-1")
+	if !coreemail.IsPermanentError(err) {
+		t.Fatalf("SendTrafficGap error = %v, want the provider's permanent error", err)
 	}
 }

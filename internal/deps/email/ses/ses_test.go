@@ -125,6 +125,34 @@ func TestProviderSendMarksTextAsUTF8(t *testing.T) {
 	}
 }
 
+// A project's name reaches the subject, and a line break in one could add a
+// header. The service strips them too.
+func TestProviderSendStripsLineBreaks(t *testing.T) {
+	fake := &fakeSender{output: &sesv2.SendEmailOutput{MessageId: stringPtr("message-123")}}
+	provider := &Provider{client: fake}
+	err := provider.Send(context.Background(), emailspec.Message{
+		From:     "noreply@example.com\r\n",
+		ReplyTo:  "support@example.com\n",
+		To:       "user@example.com\r",
+		Subject:  "Visitors to A\r\nBcc: x fell",
+		HTMLBody: "<p>Hello</p>",
+		TextBody: "Hello",
+	})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	for _, field := range []struct{ name, got, want string }{
+		{"subject", *fake.input.Content.Simple.Subject.Data, "Visitors to ABcc: x fell"},
+		{"from", *fake.input.FromEmailAddress, "noreply@example.com"},
+		{"to", fake.input.Destination.ToAddresses[0], "user@example.com"},
+		{"reply to", fake.input.ReplyToAddresses[0], "support@example.com"},
+	} {
+		if field.got != field.want {
+			t.Errorf("%s = %q, want %q", field.name, field.got, field.want)
+		}
+	}
+}
+
 // TestProviderSendEmptyMessageIDIsPermanent pins the response-validation
 // branch at ses.go:75. SES returning a 200 with an absent or empty MessageId
 // is anomalous; treating it as transient would cause the worker to retry

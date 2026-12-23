@@ -119,6 +119,7 @@ func TestAlertMailConfig(t *testing.T) {
 	}{
 		{"its own", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com", "PUG_ALERT_EMAIL_FROM": "alerts@example.com"}, "alerts@example.com"},
 		{"its own only", map[string]string{"PUG_ALERT_EMAIL_FROM": "alerts@example.com"}, "alerts@example.com"},
+		{"padded", map[string]string{"PUG_ALERT_EMAIL_FROM": " alerts@example.com\n"}, "alerts@example.com"},
 		{"unset", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com"}, "noreply@example.com"},
 		{"blank", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com", "PUG_ALERT_EMAIL_FROM": " \n"}, "noreply@example.com"},
 	}
