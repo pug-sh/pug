@@ -296,9 +296,10 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
 3. **Gap:** the usual day is at least 20, and blocks 0 and 1 each hold at most a tenth of it. When
    tracking stops, almost no visitors are left. At a fifth, a project whose visitors only went back
    to normal after a launch or a campaign would get a note too, once its days fill most of the week
-   before and half of the history, and so set the usual day. The price is that a project whose
-   visitors stay between a tenth and a fifth of usual, as when tracking breaks on most of its pages,
-   gets no note.
+   before and half of the history, and so set the usual day. At a tenth, it still gets one if the
+   surge brought ten times its normal visitors or more. The price is that a project whose visitors
+   stay between a tenth and a fifth of usual, as when tracking breaks on most of its pages, gets no
+   note.
    Each block must also hold at most a fifth of the same block a week before, block 7 or 8: a
    project whose weekends are a tenth of its weekdays would get a note every Monday otherwise. A
    block with no visitors is compared as if it had one, so a weekend with none isn't a fall from one
