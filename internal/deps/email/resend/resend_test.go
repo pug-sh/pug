@@ -44,9 +44,8 @@ func TestProviderSendWrapsClientErrorsAsPermanent(t *testing.T) {
 	}
 }
 
-// TestProviderSendEmptyResponseIsPermanent pins resend.go:53. A 200 with an
-// empty id is anomalous, likely an API surface drift or a proxy stripping
-// the body. Retrying won't help, so the worker must DLQ.
+// A 200 with an empty id is anomalous, likely an API surface drift or a proxy
+// stripping the body. Retrying won't help, so the worker must DLQ.
 func TestProviderSendEmptyResponseIsPermanent(t *testing.T) {
 	cases := []struct {
 		name string
@@ -216,7 +215,7 @@ func TestProviderSendKeepsRateLimitsRetryable(t *testing.T) {
 }
 
 // A mail app shows its own unsubscribe button only for an email with both
-// headers. A sign-in email has no link, so it must get neither.
+// headers. A sign-in email has no unsubscribe link, so it must get neither.
 func TestProviderSendUnsubscribeHeaders(t *testing.T) {
 	cases := []struct {
 		name string

@@ -12,8 +12,8 @@ type TrafficGapAlert struct {
 	ChartURL, UnsubscribeURL                          string
 }
 
-// Summary is what both bodies open with, and the preview an inbox shows. Both
-// days are most often zero, since tracking that broke counts nobody.
+// Summary is what both bodies open with, and the preview an inbox shows. With no
+// visitors on either day, as when tracking broke, it says so in words.
 func (a TrafficGapAlert) Summary() string {
 	visitors := "no visitors"
 	if a.FirstWindowVisitorCount != 0 || a.SecondWindowVisitorCount != 0 {

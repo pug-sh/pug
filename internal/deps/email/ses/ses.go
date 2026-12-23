@@ -40,11 +40,9 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	return &Provider{client: sesv2.NewFromConfig(awsCfg)}, nil
 }
 
-// sanitizeHeader strips CR and LF from header values. The SES SDK likely
-// rejects malformed headers internally, but stripping here keeps parity with
-// the SMTP provider's defense-in-depth (smtp.go::sanitizeHeader): any
-// user-controlled string that reaches Subject or Reply-To has already been
-// scrubbed once at the application layer, this is the second pass.
+// sanitizeHeader strips line breaks from a header's value, where one could start
+// another header. It is a second pass: the service has already stripped them from
+// the names people choose.
 func sanitizeHeader(v string) string {
 	return strings.NewReplacer("\r", "", "\n", "").Replace(v)
 }

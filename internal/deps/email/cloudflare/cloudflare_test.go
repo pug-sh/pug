@@ -93,7 +93,7 @@ func TestProviderSendBuildsRequest(t *testing.T) {
 }
 
 // A mail app shows its own unsubscribe button only for an email with both
-// headers. A sign-in email has no link, so it must get neither.
+// headers. A sign-in email has no unsubscribe link, so it must get neither.
 func TestProviderSendUnsubscribeHeaders(t *testing.T) {
 	cases := []struct {
 		name string

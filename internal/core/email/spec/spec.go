@@ -22,8 +22,8 @@ type Message struct {
 }
 
 // UnsubscribeHeaders returns the two headers behind a mail app's own unsubscribe
-// button (RFC 8058), or nil without an https UnsubscribeURL: the RFC allows no
-// other scheme, and Cloudflare refuses an email that uses one.
+// button (RFC 8058), or nil without an https UnsubscribeURL: the RFC needs an
+// https link, and Cloudflare refuses an email with a plain http one.
 func (m Message) UnsubscribeHeaders() map[string]string {
 	u, err := url.Parse(m.UnsubscribeURL)
 	if err != nil || u.Scheme != "https" {

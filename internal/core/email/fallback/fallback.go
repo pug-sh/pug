@@ -16,7 +16,7 @@ import (
 )
 
 // ProviderName is the closed set of operator providers selectable via
-// PUG_EMAIL_PROVIDER.
+// PUG_EMAIL_PROVIDER and PUG_ALERT_EMAIL_PROVIDER.
 type ProviderName string
 
 const (
@@ -67,8 +67,9 @@ type alertConfig struct {
 
 // NewAlertProvider builds the Provider alert emails go through:
 // PUG_ALERT_EMAIL_PROVIDER's, or NewProvider's when that is unset. Once someone
-// marks an email as spam, Resend sends them nothing more from the whole team, so
-// with Resend for both a complaint about an alert also stops their sign-in links.
+// marks an email as spam, Resend sends them nothing more from the whole team, and
+// SES nothing more from the account's whole region unless told otherwise. With
+// either one for both, a complaint about an alert also stops their sign-in links.
 func NewAlertProvider(ctx context.Context) (coreemail.Provider, error) {
 	var cfg alertConfig
 	if err := envconfig.Process(ctx, &cfg); err != nil {

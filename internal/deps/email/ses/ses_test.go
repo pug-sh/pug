@@ -56,7 +56,7 @@ func TestProviderSendBuildsSESRequest(t *testing.T) {
 }
 
 // A mail app shows its own unsubscribe button only for an email with both
-// headers. A sign-in email has no link, so it must get neither.
+// headers. A sign-in email has no unsubscribe link, so it must get neither.
 func TestProviderSendUnsubscribeHeaders(t *testing.T) {
 	cases := []struct {
 		name string
@@ -153,10 +153,9 @@ func TestProviderSendStripsLineBreaks(t *testing.T) {
 	}
 }
 
-// TestProviderSendEmptyMessageIDIsPermanent pins the response-validation
-// branch at ses.go:75. SES returning a 200 with an absent or empty MessageId
-// is anomalous; treating it as transient would cause the worker to retry
-// indefinitely on a class of broken responses that the next attempt won't fix.
+// SES returning a 200 with an absent or empty MessageId is anomalous; treating it
+// as transient would cause the worker to retry on a class of broken responses
+// that the next attempt won't fix.
 func TestProviderSendEmptyMessageIDIsPermanent(t *testing.T) {
 	cases := []struct {
 		name   string
