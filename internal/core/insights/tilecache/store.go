@@ -273,20 +273,21 @@ func (s *Store) Follow(ctx context.Context, q Question, run Run) (Progress, erro
 }
 
 // KEYS: the answer, the project's index of answers, its last erasure. ARGV: that erasure as
-// read before the run, when the run started, the answer, its index member, the answer's
-// lifetime, whether one it replaces passes on its own, the oldest start the index keeps, the
-// index's lifetime, the most answers a project keeps. Times are in ms. It returns whether the
-// answer, or a later one, is stored, then the index members over the limit, oldest first.
+// read before the run, when the run started, the answer, its lifetime, whether one it replaces
+// passes on its own and its place, its index member and place, the lowest place the index keeps,
+// the index's lifetime, the most answers it holds. Times are in ms. It returns whether the
+// answer, or a later one, is stored, then the index members over the limit, lowest first.
 var putScript = redis.NewScript(`
 if (redis.call('GET', KEYS[3]) or '') ~= ARGV[1] then return {0} end
 local stored = redis.call('HGET', KEYS[1], 'at')
 if stored and tonumber(stored) > tonumber(ARGV[2]) then return {1} end
 redis.call('HSET', KEYS[1], 'at', ARGV[2], 'body', ARGV[3])
-if not stored or ARGV[6] == '0' then redis.call('PEXPIRE', KEYS[1], ARGV[5]) end
-redis.call('ZADD', KEYS[2], ARGV[2], ARGV[4])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[7])
-redis.call('PEXPIRE', KEYS[2], ARGV[8])
-local over = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[9])
+if stored and ARGV[5] == '1' then return {1} end
+redis.call('PEXPIRE', KEYS[1], ARGV[4])
+redis.call('ZADD', KEYS[2], ARGV[7], ARGV[6])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[8])
+redis.call('PEXPIRE', KEYS[2], ARGV[9])
+local over = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[10])
 if over <= 0 then return {1} end
 return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
 `)
@@ -297,7 +298,7 @@ return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
 //
 // A fast answer lasts as long as the stored one it replaces would have. So a tile that became fast
 // is live again within a day, and shows no older numbers until then. Without one to replace, it
-// lasts only until those who wait for its run have it.
+// lasts only until those who wait for its run have it, and pushes no other answer out.
 func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insightsv1.QueryResponse, fast bool, now time.Time) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
@@ -307,14 +308,17 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 		return false, fmt.Errorf("encode an answer: %w", err)
 	}
 	made := answer.GetComputedAt().AsTime()
-	lifetime := endTTL
-	if !fast {
-		lifetime = max(time.Millisecond, answerTTL-now.Sub(made))
+	lifetime, most := max(time.Millisecond, answerTTL-now.Sub(made)), maxAnswers
+	if fast {
+		lifetime, most = endTTL, maxAnswers+1 // or a full index would lose it at once
 	}
+	// The index holds an answer at a day before it expires. For one good for a day, that is when
+	// its run started.
+	place := now.Add(lifetime - answerTTL)
 	res, err := putScript.Run(ctx, s.redis,
 		[]string{q.key("answer"), projectKey("answers", q.projectID), projectKey("gen", q.projectID)},
-		gen, made.UnixMilli(), body, q.indexMember(), lifetime.Milliseconds(), fast,
-		now.Add(-answerTTL-indexSlack).UnixMilli(), (answerTTL + indexSlack).Milliseconds(), maxAnswers).Slice()
+		gen, made.UnixMilli(), body, lifetime.Milliseconds(), fast, q.indexMember(), place.UnixMilli(),
+		now.Add(-answerTTL-indexSlack).UnixMilli(), (answerTTL + indexSlack).Milliseconds(), most).Slice()
 	if err != nil {
 		return false, fmt.Errorf("store an answer: %w", err)
 	}

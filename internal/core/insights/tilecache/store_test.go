@@ -136,6 +136,46 @@ func TestAProjectKeepsItsLatest200Answers(t *testing.T) {
 	}
 }
 
+// An answer that lasts 10 seconds takes no place from one that is good for longer.
+func TestAShortAnswerPushesNoOtherOut(t *testing.T) {
+	s, _ := newStore(t)
+	store := func(kind string, made time.Time, fast bool) Question {
+		t.Helper()
+		q := question(t, trends(kind))
+		put(t, s, q, "", answer(made, 1), fast, true)
+		return q
+	}
+	left := func(questions ...Question) (n int) {
+		t.Helper()
+		for _, q := range questions {
+			if look(t, s, q).Answer != nil {
+				n++
+			}
+		}
+		return n
+	}
+	var good []Question // the first has a minute left, the next two
+	for i := range maxAnswers {
+		good = append(good, store(fmt.Sprintf("good-%d", i), now.Add(time.Duration(i+1)*time.Minute-answerTTL), false))
+	}
+
+	short := []Question{store("short", now, true), store("another", now, true)}
+	if all, one := left(good...), left(short...); all != maxAnswers || one != 1 {
+		t.Errorf("%d of %d good answers are left, and %d of 2 short ones; want all, and 1", all, maxAnswers, one)
+	}
+
+	// Newer numbers change nothing about how long each has left. So the next to go are the short one
+	// and the one with a minute left.
+	for i := range good {
+		store(fmt.Sprintf("good-%d", i), now, true)
+	}
+	store("new", now, false)
+	if left(short...) != 0 || left(good[0]) != 0 || left(good[1:]...) != maxAnswers-1 {
+		t.Errorf("after one more, %d short ones are left, %d of the oldest, and %d of the other %d; want 0, 0 and all",
+			left(short...), left(good[0]), left(good[1:]...), maxAnswers-1)
+	}
+}
+
 func TestErase(t *testing.T) {
 	s, client := newStore(t)
 	byEmail := func(kind string) Question {
