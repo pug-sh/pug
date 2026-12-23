@@ -400,12 +400,15 @@ This source's candidates are the projects that step 2 reads further back, and th
 visits (below).
 
 **The note.** A best day note spans its days, from the first's start to 30 minutes after the
-last's last half hour with a visitor, or now if that is earlier. Its last day is always its best.
+last's last half hour with a visitor, or now if that is earlier. It names the best of them: the
+last, which joined it as a best day, unless an earlier one has passed it since.
 
 - It is live, dismissed or not, while it reaches into yesterday or today, however little: one whose
   last day was the day before yesterday ended by yesterday's start, and today can't join it.
-- Yesterday is over, so a live note whose last day is yesterday takes that day's count and end
-  again when they moved, as they do with a day's last minutes and with events that come late.
+- Each pass counts a live note's days again, back to 28 days before today, since a day's last
+  visitors come after its last pass, and an app that was offline sends its events days late. A day
+  that now has more visitors than the note's best becomes its best, whichever of them it is. The
+  note takes its last day's end again too.
 - Today joins a live note when it is a best day past the note's best day, by step 4, and the note
   then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
   number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
@@ -415,8 +418,8 @@ last's last half hour with a visitor, or now if that is earlier. Its last day is
   names that day.
 - It holds 90 days at most, so that a best day after them doesn't join it, and is written only when
   its best day's visitors or its end move.
-- Its last day is told from its end, not from the start it stores, since a project that changes its
-  time zone has days that start at other times.
+- Its last day is told from its end, and its best is the day that holds the noon of the one it
+  stores, since a project that changes its time zone has days that start at other times.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
 its start, the round number reached, the note's days, and whether a day before the 400 had at least
@@ -514,9 +517,10 @@ or now if that is earlier. Each later day of the window that draws 15 or more gr
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
-from an app that was offline, moves the first view back. A busy day is judged until the next one
-ends, so views that come later than that count only once another busy day grows the note. The text
-names the first view's day only when it came before the peak day.
+from an app that was offline, moves the first view back, and the note's start too when it is of the
+note's first day. A busy day is judged until the next one ends, so views that come later than that
+count only once another busy day grows the note. The text names the first view's day only when it
+came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window, 5,000 projects at a time. Then a Postgres read for each page

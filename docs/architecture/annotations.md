@@ -315,8 +315,9 @@ least as many visitors as its best, so that the best day before is only the best
 `FirstAiVisit` carries the distinct visitors from AI assistants over the note's span.
 
 `PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
-of its first view, its distinct visitors from then to the note's end, and its busiest day's
-visitors and that day's start, of the days a pass saw it draw 15 or more.
+of its first view, its distinct visitors from then to the note's end, as counted when pug last
+wrote it, and its busiest day's visitors and that day's start, of the days a pass saw it draw 15 or
+more.
 
 Validation stays in protovalidate:
 - the text's length;

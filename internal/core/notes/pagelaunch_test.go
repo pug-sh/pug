@@ -465,6 +465,27 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 22 visitors on Mar 14.", at(14, 20, 0), 22, 22, at(14, 0, 0))
 	})
 
+	// The next day's passes judge the day once more, so they take in a view that
+	// comes as late as that.
+	t.Run("a view earlier that day that comes late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath, 15, 14)...)
+		launchPass(t, svc, now)
+		f.insert(t, pageViews(p, "late", 1, at(14, 8, 10), time.Minute, launchPath)...)
+		launchPass(t, svc, now.Add(5*time.Minute))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 8, 0), end,
+			"New page /blog/launch drew 16 visitors on Mar 14.", at(14, 8, 0), 16, 16, at(14, 0, 0))
+		f.insert(t, pageViews(p, "later", 1, at(14, 6, 40), time.Minute, launchPath)...)
+		launchPass(t, svc, at(15, 9, 0))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 6, 30), end,
+			"New page /blog/launch drew 17 visitors on Mar 14.", at(14, 6, 30), 17, 17, at(14, 0, 0))
+		if res := launchPass(t, svc, at(15, 9, 5)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
+	})
+
 	// Such as from an app that was offline. They count toward the page's visitors
 	// and move its first view back, but no day before the note's can be its busiest.
 	t.Run("visitors of the day before that come late", func(t *testing.T) {
