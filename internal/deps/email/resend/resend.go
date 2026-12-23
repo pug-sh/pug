@@ -26,7 +26,7 @@ type Provider struct {
 
 func New(cfg Config) (*Provider, error) {
 	if cfg.APIKey == "" {
-		return nil, errors.New("resend: API key is required")
+		return nil, errors.New("resend: API key is required (set PUG_RESEND_API_KEY)")
 	}
 	return &Provider{
 		client: newClient(newObservedHTTPClient(nil), cfg.APIKey),
