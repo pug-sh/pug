@@ -129,7 +129,10 @@ func ExecuteQuery(
 				if egCtx.Err() != nil {
 					return egCtx.Err() // one at a time, the counts can have failed already
 				}
-				users, err := executor.QueryFunnelUserEvents(egCtx, projectID, timingQ)
+				// The counts can still be waiting for their turn while this computes.
+				timed, end := executor.asOneQuery()
+				defer end()
+				users, err := timed.QueryFunnelUserEvents(egCtx, projectID, timingQ)
 				if err != nil {
 					return err
 				}

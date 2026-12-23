@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -28,6 +29,7 @@ import (
 type slowConn struct {
 	driver.Conn
 	answer     func(sql string) (time.Duration, error)
+	empty      bool // its answers have no row
 	start      time.Time
 	mu         sync.Mutex
 	began      map[string]time.Duration
@@ -64,7 +66,7 @@ func (r *slowRows) Next() bool {
 	select {
 	case <-time.After(r.takes):
 		r.err = r.fails
-		return r.err == nil && r.heldRows.Next()
+		return r.err == nil && !r.conn.empty && r.heldRows.Next()
 	case <-r.ctx.Done():
 		r.err = r.ctx.Err()
 		return false
@@ -364,41 +366,65 @@ func TestARankingKeepsItsTurnForItsNames(t *testing.T) {
 	}
 }
 
+// slowComputing makes the computing of a funnel without users take that long, at the line it logs.
+type slowComputing struct {
+	slog.Handler
+	takes time.Duration
+}
+
+func (slowComputing) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h slowComputing) Handle(_ context.Context, line slog.Record) error {
+	if strings.HasPrefix(line.Message, "funnel timing: no matching users") {
+		time.Sleep(h.takes)
+	}
+	return nil
+}
+
 // What a run costs says whether its answer is stored and its tile kept warm. A wait for a turn
-// costs nothing, but a query that ran meanwhile does.
+// costs nothing, but what ran or was computed meanwhile does.
 func TestWhatARunCosts(t *testing.T) {
+	before := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(before) })
 	svc := NewService(NewExecutor(rowConn{}), insightstest.NoRedis())
 	svc.pace = fastRuns // no run takes a lock
 	funnel := askAt(storedNow, everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_FUNNEL])
 	for name, tc := range map[string]struct {
-		req   *insightsv1.QueryRequest
-		takes []time.Duration // how long its queries run, in the order they start
-		want  time.Duration
+		req      *insightsv1.QueryRequest
+		takes    []time.Duration // how long its queries run, in the order they start
+		computes time.Duration   // how long a funnel computes over one of its answers
+		want     time.Duration
 	}{
-		"one query":                       {total(storedNow, 0), []time.Duration{2 * time.Second}, 2 * time.Second},
-		"two at once, the slow one first": {funnel, []time.Duration{10 * time.Second, time.Second}, 10 * time.Second},
-		"two at once, the fast one first": {funnel, []time.Duration{time.Second, 10 * time.Second}, 10 * time.Second},
-		"a ranking, then its names":       {topK(storedNow, insightsv1.TopKQuery_DIMENSION_USER), []time.Duration{3 * time.Second, 2 * time.Second}, 5 * time.Second},
+		"one query":                       {total(storedNow, 0), []time.Duration{2 * time.Second}, 0, 2 * time.Second},
+		"two at once, the slow one first": {funnel, []time.Duration{10 * time.Second, time.Second}, 0, 10 * time.Second},
+		"two at once, the fast one first": {funnel, []time.Duration{time.Second, 10 * time.Second}, 0, 10 * time.Second},
+		"two at once, and computing":      {funnel, []time.Duration{3 * time.Second, 3 * time.Second}, 2 * time.Second, 5 * time.Second},
+		"a ranking, then its names":       {topK(storedNow, insightsv1.TopKQuery_DIMENSION_USER), []time.Duration{3 * time.Second, 2 * time.Second}, 0, 5 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				left := tc.takes
-				executor := NewExecutor(newSlowConn(func(string) (time.Duration, error) {
-					took := left[0]
-					left = left[1:]
-					return took, nil
-				}), WithProjectShare(1))
-				_, giveBack, err := executor.ch.share.turn(t.Context(), "p")
-				if err != nil {
-					t.Fatal(err)
-				}
-				time.AfterFunc(5*time.Second, giveBack)
+			slog.SetDefault(slog.New(slowComputing{slog.DiscardHandler, tc.computes}))
+			for range 50 { // either query of a funnel can be the first
+				synctest.Test(t, func(t *testing.T) {
+					left := tc.takes
+					conn := newSlowConn(func(string) (time.Duration, error) {
+						took := left[0]
+						left = left[1:]
+						return took, nil
+					})
+					conn.empty = tc.computes > 0
+					executor := NewExecutor(conn, WithProjectShare(1))
+					_, giveBack, err := executor.ch.share.turn(t.Context(), "p")
+					if err != nil {
+						t.Fatal(err)
+					}
+					time.AfterFunc(5*time.Second, giveBack)
 
-				a := &asked{svc: svc, executor: executor, projectID: "p", req: tc.req, now: storedNow, since: time.Now()}
-				if r := a.timed(t.Context(), tilecache.Run{}); r.err != nil || len(left) != 0 || r.took != tc.want {
-					t.Errorf("it cost %s, %v with %d queries left; want %s", r.took, r.err, len(left), tc.want)
-				}
-			})
+					a := &asked{svc: svc, executor: executor, projectID: "p", req: tc.req, now: storedNow, since: time.Now()}
+					if r := a.timed(t.Context(), tilecache.Run{}); r.err != nil || len(left) != 0 || r.took != tc.want {
+						t.Errorf("it cost %s, %v with %d queries left; want %s", r.took, r.err, len(left), tc.want)
+					}
+				})
+			}
 		})
 	}
 }

@@ -95,6 +95,14 @@ func (c limitedConn) turn(ctx context.Context, projectID string) (waited time.Du
 	return waited, func() {}, err
 }
 
+// asOneQuery returns a copy of e for one query of a run. What the caller computes over its answer,
+// until it calls end, counts as the query still running.
+func (e *Executor) asOneQuery() (_ *Executor, end func()) {
+	one, own, began := *e, new(spent), time.Now()
+	one.ch.spent = own
+	return &one, func() { e.ch.spent.add(own.waited, own.cost(time.Since(began))) }
+}
+
 // spent is the longest that any query of a run waited for its turn, and the longest that any ran.
 type spent struct {
 	mu          sync.Mutex
