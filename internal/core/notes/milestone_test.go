@@ -495,6 +495,27 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
+	// Mar 15's 30 pass the note's 25, but not the 40 that Mar 13 has by then.
+	t.Run("late visitors put a day before the note's past the next day", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		past, within := f.project(t, ""), f.project(t, "")
+		for _, p := range []string{past, within} {
+			f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		for p, n := range map[string]int{past: 50, within: 30} {
+			f.insert(t, visits(p, "late", 30, at(13, 13, 0), time.Hour, "")...)
+			f.insert(t, morning(p, n, 15)...)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, past), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 50 visitors on Mar 15, past 10 on Mar 13.", 50, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+		checkBestDay(t, f.oneMilestone(t, within), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+	})
+
 	// Short of it, a day is only the best in over a year, and claims no round
 	// number the older day reached: 100 past 95 isn't a tenth more, so it gets no
 	// note. Neither does a tie as the day grows make it the best yet.
@@ -947,6 +968,22 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		if !n.details.GetBestDay().GetBurstsLeftOut() {
 			t.Error("bursts_left_out = false after the day grew, want true")
 		}
+	})
+
+	// Mar 10 then had 110 people, more than Mar 15's 30.
+	t.Run("a burst note of a day before dismissed before the next day", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		id := f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, morning(p, 30, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
 	})
 
 	// The note doesn't tell that 95 of the 100 came after midnight, so all 100

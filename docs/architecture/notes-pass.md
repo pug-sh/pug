@@ -434,9 +434,10 @@ an earlier one has passed it since.
   an app that was offline sends its events days late. A day that now has more visitors than the
   note's best becomes its best, whichever of them it is. The note takes its last day's end again too.
 - Today joins a live note when it is a best day by step 5, past the note's best day and past the
-  most people any of the note's days can have had. The note then reads "Best days yet, May 14 to 15:
-  260 visitors on May 15, past 180 on Apr 2."; a round number one of its days reached and no earlier
-  day did gets a sentence of its own: "No earlier day reached 1,000."
+  most people that any of the 28 days before today can have had, the note's or not. The note then
+  reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round number one
+  of its days reached and no earlier day did gets a sentence of its own: "No earlier day reached
+  1,000."
 - A note keeps the best day before it as stored when it started. One that says "in over a year" is
   the exception: once its best day passes the better day before the 400, it is the best yet, and
   names that day.

@@ -356,7 +356,7 @@ func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, ca
 // visitors than that. Mostly it is the last, which joined it as a best day, but
 // visitors that come late can put an earlier one past it. Today joins the note
 // when it is a best day past the note's best, and past the most people that any
-// of the note's days can have had, unless the note holds maxNoteDays already,
+// of c's days before it can have had, unless the note holds maxNoteDays already,
 // and grows the note while it lasts. A note that is only the best in over a year
 // becomes the best yet once its best day passes the better day before that. A
 // note keeps its best when a day's count falls below it, as it does while a
@@ -387,12 +387,9 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 	// project has changed to since, days start at other times.
 	peak := d.GetPeakDayVisitorCount()
 	peakDay := dayStarts(p.Loc, d.GetPeakDayStartTime().AsTime().Add(12*time.Hour), 1)[0]
-	most := peak // the most people any of its days can have had
+	most := peak // the most people that a day before today can have had
 	for i, start := range starts[:last+1] {
-		if !holdsDay(p.Loc, n.Span.Start, start) {
-			continue
-		}
-		if c.least[i] > peak {
+		if holdsDay(p.Loc, n.Span.Start, start) && c.least[i] > peak {
 			peak, peakDay = c.least[i], start
 		}
 		most = max(most, c.most[i])
