@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
@@ -49,6 +51,10 @@ const cookielessShiftKey = "project"
 // shiftEmoji is a cookie.
 var shiftEmoji = string(rune(0x1F36A))
 
+// dailyMix is a project's visitors on each of a run of days, and the cookieless
+// ones among them.
+type dailyMix struct{ visitors, cookieless []int64 }
+
 // shift is a move of a project's cookieless share that lasted two days, and the
 // counts it was judged by. Each day's visitors are counted on their own, then
 // summed: a cookieless visitor's id changes every day, so distinct ids over
@@ -66,7 +72,7 @@ type shift struct {
 // day of the shift before it. So a change that lasts is one shift, and a change
 // back is another. noted is the first day of the project's last noted shift, or
 // -1 for none.
-func findShifts(c dailyCounts, noted int) []shift {
+func findShifts(c dailyMix, noted int) []shift {
 	first := slices.IndexFunc(c.visitors, func(v int64) bool { return v > 0 })
 	var shifts []shift
 	for day := shiftDaysBefore; day+1 < len(c.visitors); day++ {
@@ -92,7 +98,7 @@ func findShifts(c dailyCounts, noted int) []shift {
 // moved returns 1 when the cookieless share on day is at least shiftMinPoints
 // above the share of the days before s, -1 when it is at least as far below,
 // and 0 when it is closer or either has too few visitors to tell.
-func (s shift) moved(c dailyCounts, day int) int {
+func (s shift) moved(c dailyMix, day int) int {
 	visitors := c.visitors[day]
 	if visitors < shiftMinVisitors || s.visitorsBefore < shiftMinVisitorsBefore {
 		return 0
@@ -139,9 +145,19 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 	zone := slog.String("time_zone", z.loc.String())
 	starts := dayStarts(z.loc, now, shiftReadDays+1)
 	days, today := starts[:shiftReadDays], starts[shiftReadDays]
-	counts, err := r.dailyVisitors(ctx, z.ids, days, today)
+	// The cookieless ones first, so that visitors who come in between the two
+	// reads can't make them outnumber all visitors.
+	cookieless, err := r.dailyVisitors(ctx, z.ids, days, today, chq.Eq("cookieless", 1))
 	if err != nil {
-		return failed(ctx, "read the projects' days", err, zone)
+		return failed(ctx, "read the projects' cookieless visitors", err, zone)
+	}
+	// A project without any has no shift.
+	if len(cookieless) == 0 {
+		return nil
+	}
+	all, err := r.dailyVisitors(ctx, slices.Collect(maps.Keys(cookieless)), days, today)
+	if err != nil {
+		return failed(ctx, "read the projects' visitors", err, zone)
 	}
 	notes, err := s.notes.LivePugNotes(ctx, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, cookielessShiftKey, days[0])
 	if err != nil {
@@ -149,10 +165,11 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 	}
 	var errs []error
 	for _, id := range z.ids {
-		c, ok := counts[id]
+		counts, ok := all[id]
 		if !ok {
 			continue
 		}
+		c := dailyMix{visitors: counts.visitors, cookieless: cookieless[id].visitors}
 		// What is dated before the project was created is a wrong clock's or an import's.
 		for day := range dayHolding(days, z.created[id]) {
 			c.visitors[day], c.cookieless[day] = 0, 0

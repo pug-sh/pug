@@ -16,8 +16,8 @@ import (
 type sameDays struct{ days, visitors, cookieless int64 }
 
 // daysOf is a project's days, run after run.
-func daysOf(runs ...sameDays) dailyCounts {
-	var c dailyCounts
+func daysOf(runs ...sameDays) dailyMix {
+	var c dailyMix
 	for _, r := range runs {
 		for range r.days {
 			c.visitors = append(c.visitors, r.visitors)

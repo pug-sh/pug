@@ -16,6 +16,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/autoprop"
 	"github.com/pug-sh/pug/internal/cookieless"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -294,6 +295,25 @@ func TestTaggedBotsMakeNoShift(t *testing.T) {
 	f.checkShiftDays(t, p)
 }
 
+// Cookieless visitors who come in between the source's two reads are among all visitors, but not yet among the
+// cookieless ones, so those never outnumber them.
+func TestVisitorsBetweenTheReadsOfAShift(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, append(mixedDays(p, 25, 0, 4, 17), mixedDays(p, 25, 25, 18, 19)...)...)
+	svc := f.shiftsOn()
+	svc.ch = &chdb.Conn{Conn: &cutConn{Conn: f.ch.Conn, at: 1, cut: func() {
+		f.insert(t, mixed(p, 5, 5, at(19, 22, 0), time.Hour)...)
+	}}}
+	if _, err := svc.cookielessShifts(t.Context(), []Project{{ID: p, Loc: time.UTC}}, shiftNow); err != nil {
+		t.Fatal(err)
+	}
+	d := f.checkShiftDays(t, p, 18)[0].details
+	if d.GetCookielessVisitorCount() != 50 || d.GetVisitorCount() != 55 {
+		t.Errorf("%d cookieless of %d visitors, want 50 of 55", d.GetCookielessVisitorCount(), d.GetVisitorCount())
+	}
+}
+
 func TestShiftSwitchOffWritesNothing(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
@@ -308,13 +328,17 @@ func TestShiftSwitchOffWritesNothing(t *testing.T) {
 // that is the error. The one note it got to is of the first project it was handed, here the one with the higher id.
 func TestShiftsStopAtTheDeadline(t *testing.T) {
 	for _, c := range []struct {
-		name, until string // the log line the deadline passes at, or "" for before the source runs
-		during      bool   // whether the first note's write is still waiting for a lock at the deadline
-		written     int
+		name    string
+		read    int    // the read the deadline passes at, from 1, or 0 for none
+		until   string // the log line it passes at, or "" for none. With neither, it passes before the source runs.
+		during  bool   // whether the first note's write is still waiting for a lock at the deadline
+		written int
 	}{
-		{"before the first zone", "", false, 0},
-		{"after the first note", "pug note", false, 1},
-		{"during the first note's write", "pug note", true, 0},
+		{"before the first zone", 0, "", false, 0},
+		{"during the read of the cookieless visitors", 1, "", false, 0},
+		{"during the read of all visitors", 2, "", false, 0},
+		{"after the first note", 0, "pug note", false, 1},
+		{"during the first note's write", 0, "pug note", true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -328,7 +352,7 @@ func TestShiftsStopAtTheDeadline(t *testing.T) {
 
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			if c.until == "" {
+			if c.read == 0 && c.until == "" {
 				cancel()
 			}
 			if c.during {
@@ -346,7 +370,9 @@ func TestShiftsStopAtTheDeadline(t *testing.T) {
 			prev := slog.Default()
 			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: c.until, do: cancel}))
 			t.Cleanup(func() { slog.SetDefault(prev) })
-			res, err := f.shiftsOn().cookielessShifts(ctx, projects, shiftNow)
+			svc := f.shiftsOn()
+			svc.ch = &chdb.Conn{Conn: &cutConn{Conn: f.ch.Conn, at: c.read - 1, cut: cancel}}
+			res, err := svc.cookielessShifts(ctx, projects, shiftNow)
 			if !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the deadline's", err)
 			}

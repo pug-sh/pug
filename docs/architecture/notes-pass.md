@@ -562,8 +562,9 @@ over several days would count that visitor once a day and any other only once.
 
 **The rule**, for each zone in use, over the zone's projects:
 
-1. **Read:** each project's visitors on each of the last 43 whole days, and the cookieless ones
-   among them, in one read.
+1. **Read:** each project's cookieless visitors on each of the last 43 whole days, then all the
+   visitors of the projects that had any, since the others have no shift. In this order, visitors
+   who come in between the two reads can't make the cookieless ones outnumber them all.
 2. **Shift:** two days in a row with 20 or more visitors each, and a cookieless share that is on
    both at least 30 percentage points above the share of the days before them, or on both at least
    30 below. One odd day makes none.
@@ -595,8 +596,10 @@ them as cookieless, gains visitors it had all along, and can get a best day or a
 for it. They aren't held back on such a day, since a shift is known only once its second day is
 over.
 
-**Cost.** For each zone, one read of its projects' `$__total__` rows over 43 days, 5,000 projects at a
-time and under a 2 GiB `max_memory_usage`, and one Postgres read of the last cookieless shift notes.
+**Cost.** For each zone, 5,000 projects at a time: two reads of `$__total__` rows over 43 days, each
+under a 2 GiB `max_memory_usage`, and one Postgres read of the last cookieless shift notes. The
+second read is of the projects with cookieless visitors alone. Where there are none, the source
+stops after the first.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
