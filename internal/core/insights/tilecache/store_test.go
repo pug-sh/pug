@@ -77,8 +77,12 @@ func TestPut(t *testing.T) {
 		return ttl.Round(time.Minute)
 	}
 
-	put(t, s, q, "", answer(now.Add(-time.Hour), 1), true, false)
-	wantAnswer(t, s, q, nil)
+	fast := answer(now.Add(-time.Hour), 1)
+	put(t, s, q, "", fast, true, true)
+	wantAnswer(t, s, q, fast)
+	if ttl := client.PTTL(t.Context(), q.key("answer")).Val(); ttl <= 0 || ttl > endTTL {
+		t.Errorf("a fast answer lives %s, want the %s those waiting for it need", ttl, endTTL)
+	}
 
 	slow := answer(now.Add(-time.Hour), 2)
 	put(t, s, q, "", slow, false, true)
@@ -95,7 +99,7 @@ func TestPut(t *testing.T) {
 	put(t, s, q, "", answer(now.Add(-2*time.Hour), 3), false, true)
 	wantAnswer(t, s, q, slow)
 
-	fast := answer(now, 4)
+	fast = answer(now, 4)
 	put(t, s, q, "", fast, true, true)
 	wantAnswer(t, s, q, fast)
 	if got := lives(); got != 23*time.Hour {
@@ -141,7 +145,7 @@ func TestErase(t *testing.T) {
 	}
 	personal, another, totals := byEmail("view"), byEmail("buy"), question(t, trends("view"))
 	put(t, s, personal, "", answer(now, 1), false, true)
-	put(t, s, another, "", answer(now, 1), false, true)
+	put(t, s, another, "", answer(now, 1), true, true)
 	put(t, s, totals, "", answer(now, 2), false, true)
 
 	started := look(t, s, personal).Gen
@@ -154,7 +158,9 @@ func TestErase(t *testing.T) {
 	wantAnswer(t, s, totals, answer(now, 2))
 
 	put(t, s, personal, started, answer(now, 3), false, false)
+	put(t, s, another, started, answer(now, 3), true, false)
 	wantAnswer(t, s, personal, nil)
+	wantAnswer(t, s, another, nil)
 
 	gen := look(t, s, personal).Gen
 	put(t, s, personal, gen, answer(now, 4), false, true)

@@ -205,11 +205,10 @@ func (s *Store) Renew(ctx context.Context, q Question, run Run) error {
 type End string
 
 const (
-	EndFailed         End = "failed"           // its query failed
-	EndTooSlow        End = "too-slow"         // its query hit its time limit
-	EndTooMuchMemory  End = "too-much-memory"  // its query hit its memory limit
-	EndTooManyQueries End = "too-many-queries" // its query got no turn
-	EndNotStored      End = "not-stored"       // it has an answer, which isn't kept
+	EndFailed        End = "failed"          // its query failed
+	EndTooSlow       End = "too-slow"        // its query hit its time limit
+	EndTooMuchMemory End = "too-much-memory" // its query hit its memory limit
+	EndNotStored     End = "not-stored"      // it has an answer, which isn't kept
 )
 
 // KEYS: the lock, how the run ended. ARGV: the run, its end or nothing, the end's lifetime in
@@ -238,8 +237,8 @@ func (s *Store) Unlock(ctx context.Context, q Question, run Run, end End) error 
 }
 
 // Progress is what has come of a run that someone waits on. When all of it is zero, one of those
-// waiting has to run q: the run was cancelled, its server died, its answer lacks names, or it was
-// the cron's and failed.
+// waiting has to run q: the run was cut off or got no turn, its server died, its answer lacks
+// names, or it was the cron's and failed.
 type Progress struct {
 	Answer *insightsv1.QueryResponse // the run's answer, or a later one
 	End    End                       // how the run ended without one
@@ -275,20 +274,19 @@ func (s *Store) Follow(ctx context.Context, q Question, run Run) (Progress, erro
 
 // KEYS: the answer, the project's index of answers, its last erasure. ARGV: that erasure as
 // read before the run, when the run started, the answer, its index member, the answer's
-// lifetime or nothing to only replace a stored one, the oldest start the index keeps, the
+// lifetime, whether one it replaces passes on its own, the oldest start the index keeps, the
 // index's lifetime, the most answers a project keeps. Times are in ms. It returns whether the
 // answer, or a later one, is stored, then the index members over the limit, oldest first.
 var putScript = redis.NewScript(`
 if (redis.call('GET', KEYS[3]) or '') ~= ARGV[1] then return {0} end
 local stored = redis.call('HGET', KEYS[1], 'at')
 if stored and tonumber(stored) > tonumber(ARGV[2]) then return {1} end
-if ARGV[5] == '' and not stored then return {0} end
 redis.call('HSET', KEYS[1], 'at', ARGV[2], 'body', ARGV[3])
-if ARGV[5] ~= '' then redis.call('PEXPIRE', KEYS[1], ARGV[5]) end
+if not stored or ARGV[6] == '0' then redis.call('PEXPIRE', KEYS[1], ARGV[5]) end
 redis.call('ZADD', KEYS[2], ARGV[2], ARGV[4])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[6])
-redis.call('PEXPIRE', KEYS[2], ARGV[7])
-local over = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[8])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[7])
+redis.call('PEXPIRE', KEYS[2], ARGV[8])
+local over = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[9])
 if over <= 0 then return {1} end
 return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
 `)
@@ -297,8 +295,9 @@ return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
 // reports whether it, or a later answer, is stored. gen is the State's from before the run: an
 // erasure since then may have deleted events the run still read.
 //
-// A fast answer only replaces a stored one, and lasts no longer than that one would have. So
-// a tile that became fast is live again within a day, and shows no older numbers until then.
+// A fast answer lasts as long as the stored one it replaces would have. So a tile that became fast
+// is live again within a day, and shows no older numbers until then. Without one to replace, it
+// lasts only until those who wait for its run have it.
 func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insightsv1.QueryResponse, fast bool, now time.Time) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
@@ -308,13 +307,13 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 		return false, fmt.Errorf("encode an answer: %w", err)
 	}
 	made := answer.GetComputedAt().AsTime()
-	var lifetime any = ""
+	lifetime := endTTL
 	if !fast {
-		lifetime = max(time.Millisecond, answerTTL-now.Sub(made)).Milliseconds()
+		lifetime = max(time.Millisecond, answerTTL-now.Sub(made))
 	}
 	res, err := putScript.Run(ctx, s.redis,
 		[]string{q.key("answer"), projectKey("answers", q.projectID), projectKey("gen", q.projectID)},
-		gen, made.UnixMilli(), body, q.indexMember(), lifetime,
+		gen, made.UnixMilli(), body, q.indexMember(), lifetime.Milliseconds(), fast,
 		now.Add(-answerTTL-indexSlack).UnixMilli(), (answerTTL + indexSlack).Milliseconds(), maxAnswers).Slice()
 	if err != nil {
 		return false, fmt.Errorf("store an answer: %w", err)

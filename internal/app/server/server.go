@@ -100,7 +100,7 @@ func newInsightsExecutor(ctx context.Context, d *deps) *coreinsights.Executor {
 	return coreinsights.NewExecutor(d.ch,
 		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
 		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage),
-		// Half of this server's connections, so that the other half stays free for other projects.
+		// Half of this server's connections, so that no single project can take them all.
 		coreinsights.WithProjectShare(d.ch.Stats().MaxOpenConns/2))
 }
 

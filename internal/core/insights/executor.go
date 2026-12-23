@@ -384,10 +384,13 @@ type TopKProfileRow struct {
 
 // QueryTopKProfiles executes the top-K profile enrichment lookup and returns
 // rows keyed by profile id. The properties column arrives as a JSON string
-// (toJSONString) and is decoded into a plain map.
+// (toJSONString) and is decoded into a plain map. It takes no turn: its ranking had
+// one, and shouldn't wait in line again when it is ready.
 func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql string, args []any) (map[string]TopKProfileRow, error) {
+	ch := e.ch
+	ch.share = nil
 	result := make(map[string]TopKProfileRow)
-	if err := e.ch.eachRow(ctx, "query top k profiles", projectID, sql, args, func(rows driver.Rows) error {
+	if err := ch.eachRow(ctx, "query top k profiles", projectID, sql, args, func(rows driver.Rows) error {
 		var row TopKProfileRow
 		var propertiesJSON string
 		if err := rows.Scan(&row.ID, &row.ExternalID, &propertiesJSON); err != nil {

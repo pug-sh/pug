@@ -6,18 +6,17 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"golang.org/x/sync/semaphore"
 )
 
-// maxWait is how long a query waits for its turn. Like queryTimeout, it is up before the app gives
-// up on the request.
+// maxWait is how long a query waits for its turn, unless its request's time is up before.
 const maxWait = 45 * time.Second
 
 var errTooManyQueries = &LimitError{"This project has too many queries running. Try again in a moment."}
 
-// share lets each project run only so many queries at once, so that a busy one leaves the rest of
-// this server's ClickHouse connections to the others. A query past it waits for its turn, first
-// come, first served.
+// share lets each project run only so many queries at once, so that no single one can take all of
+// this server's ClickHouse connections. A query past it waits for its turn, first come, first served.
 type share struct {
 	queries int64         // how many of a project's run at once
 	wait    time.Duration // how long one waits
@@ -35,11 +34,11 @@ func newShare(queries int) *share {
 	return &share{queries: int64(max(1, queries)), wait: maxWait, projects: map[string]*semaphore.Weighted{}}
 }
 
-// turn waits until one more of the project's queries may run. The caller calls end once it has.
-// A nil share makes nobody wait.
-func (s *share) turn(ctx context.Context, projectID string) (end func(), err error) {
+// turn waits until one more of the project's queries may run, and returns how long that took. The
+// caller calls end once the query has run. A nil share makes nobody wait.
+func (s *share) turn(ctx context.Context, projectID string) (waited time.Duration, end func(), err error) {
 	if s == nil {
-		return func() {}, nil
+		return 0, func() {}, nil
 	}
 	s.mu.Lock()
 	running, ok := s.projects[projectID]
@@ -49,13 +48,45 @@ func (s *share) turn(ctx context.Context, projectID string) (end func(), err err
 	}
 	s.mu.Unlock()
 
-	ctx, cancel := context.WithTimeoutCause(ctx, s.wait, errTimeUp)
-	defer cancel()
-	if err := running.Acquire(ctx, 1); err != nil {
-		if errors.Is(context.Cause(ctx), errTimeUp) {
-			return nil, errTooManyQueries
-		}
-		return nil, err
+	end = func() { running.Release(1) }
+	if running.TryAcquire(1) { // it fails while others wait
+		return 0, end, nil
 	}
-	return func() { running.Release(1) }, nil
+	ctx, span := otel.Tracer("insights").Start(ctx, "insights.wait_for_turn")
+	defer span.End()
+	ctx, cancel := until(ctx, s.wait)
+	defer cancel()
+	began := time.Now()
+	err = running.Acquire(ctx, 1)
+	waited = time.Since(began)
+	if err == nil {
+		return waited, end, nil
+	}
+	if cause := context.Cause(ctx); errors.Is(cause, errTimeUp) || errors.Is(cause, errRequestTimeUp) {
+		err = errTooManyQueries
+	}
+	return waited, nil, err
+}
+
+// spent is the longest that any query of a run waited for its turn, and the longest that any ran.
+type spent struct {
+	mu          sync.Mutex
+	waited, ran time.Duration
+}
+
+func (s *spent) add(waited, ran time.Duration) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.waited, s.ran = max(s.waited, waited), max(s.ran, ran)
+}
+
+// cost is how long a run that took so long takes when no query waits. It is never less than the
+// longest query, since one can run while another waits.
+func (s *spent) cost(took time.Duration) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return max(took-s.waited, s.ran)
 }
