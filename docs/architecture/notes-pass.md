@@ -471,6 +471,11 @@ find each half hour's day in the project's zone instead, since an event can be d
 the day of its last second, so that a day starts where it does in the other reads. A project whose
 today passes its 28 days but not its 400 is read again on every pass that day.
 
+The read of 400 days holds each half hour's visitors in memory, so a candidate with more than about
+8,000 of them in most half hours of those days takes it past the cap. The read then fails, and while
+that project is a candidate, none of those read with it gets a note. Live notes still grow, and the
+pass exits non-zero.
+
 ### First visitors from AI assistants
 
 A first AI visit note (group key `first-ai`) marks the day a project's first visitors from AI
