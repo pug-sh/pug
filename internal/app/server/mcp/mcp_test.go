@@ -31,6 +31,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/authz"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/correlation"
@@ -830,6 +831,23 @@ func TestE2E_QueryInsightsSessionStatsReachesHandler(t *testing.T) {
 	}
 	if !got.HasComparisonTimeRange() {
 		t.Error("handler saw no comparison_time_range")
+	}
+}
+
+// The agent can only ask for less if the tool error tells it to.
+func TestE2E_AQueryAtItsLimitTellsTheAgent(t *testing.T) {
+	executor := coreinsights.NewExecutor(insightstest.OverMemory{})
+	deps := newTestServerServing(t, OAuth{},
+		insightsrpc.NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor),
+		findingsv1connect.UnimplementedFindingsServiceHandler{})
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+
+	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "query_insights", Arguments: sessionStatsArgs()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !strings.Contains(toolText(res), insightstest.TooMuchMemory) {
+		t.Errorf("the tool answered %q (error %t), want %q", toolText(res), res.IsError, insightstest.TooMuchMemory)
 	}
 }
 

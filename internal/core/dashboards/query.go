@@ -196,6 +196,9 @@ func renderInsightTile(
 		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
 			return nil, "invalid query parameters: " + invalid.Message, nil
 		}
+		if limit, ok := errors.AsType[*coreinsights.LimitError](err); ok {
+			return nil, limit.Message, nil
+		}
 		return nil, "query failed", nil
 	}
 	if result == nil {

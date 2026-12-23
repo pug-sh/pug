@@ -277,14 +277,15 @@ func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, ca
 	return errors.Join(errs...)
 }
 
-// extendBestDay judges a live best day note, whose last day is its best and
-// is yesterday or today. Yesterday is over, so its count and its end are final:
-// the note takes them when they moved since. Today joins the note when it is a
-// best day past the note's best, judged against the best day before the note
-// stored on it, unless the note holds maxNoteDays already, and grows the note
-// while it lasts. A note that is only the best in over a year becomes the best
-// yet once its best day passes the better day before that. A note is written only
-// when its best or its end moves.
+// extendBestDay judges a live best day note, whose last day is yesterday or
+// today. Each of the note's days that c has becomes its best once it has more
+// visitors than that. Mostly it is the last, which joined it as a best day, but
+// visitors that come late can put an earlier one past it. Today joins the note
+// when it is a best day past the note's best, judged against the best day before
+// the note stored on it, unless the note holds maxNoteDays already, and grows the
+// note while it lasts. A note that is only the best in over a year becomes the
+// best yet once its best day passes the better day before that. A note is written
+// only when its best or its end moves.
 func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, now, endedAfter time.Time, res *Result,
 ) error {
@@ -298,31 +299,31 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 		}
 		older = best[p.ID]
 	}
-	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	// The note ended in its last day, which is today when that is past today's
-	// start. The day's stored start doesn't tell: in a zone the project has
-	// changed to since, its days start at other times.
-	peak, peakDay := d.GetPeakDayVisitorCount(), yesterday
+	// start, and yesterday otherwise.
+	today, last := starts[bestGateDays], bestGateDays-1
 	if n.Span.End.After(today) {
-		peakDay = today
+		last = bestGateDays
 	}
-	span := n.Span
-	todayCount := c.visitors[bestGateDays]
-	if peakDay.Equal(today) {
-		peak = max(peak, todayCount)
-		span.End = later(span.End, c.end(bestGateDays, now))
-	} else {
-		peak = max(peak, c.visitors[bestGateDays-1])
-		span.End = later(span.End, c.end(bestGateDays-1, now))
-		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, older.visitors) {
-			peak, peakDay = todayCount, today
-			span.End = later(span.End, c.end(bestGateDays, now))
+	// The best day it stored is the one that holds that day's noon: in a zone the
+	// project has changed to since, days start at other times.
+	peak := d.GetPeakDayVisitorCount()
+	peakDay := dayStarts(p.Loc, d.GetPeakDayStartTime().AsTime().Add(12*time.Hour), 1)[0]
+	for i, start := range starts[:last+1] {
+		if holdsDay(p.Loc, n.Span.Start, start) && c.visitors[i] > peak {
+			peak, peakDay = c.visitors[i], start
 		}
+	}
+	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, c.end(last, now))}
+	todayCount := c.visitors[bestGateDays]
+	if last < bestGateDays && holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, older.visitors) {
+		last, peak, peakDay = bestGateDays, todayCount, today
+		span.End = later(span.End, c.end(last, now))
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) {
 		return nil
 	}
-	days := localDate(p.Loc, peakDay).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
+	days := localDate(p.Loc, starts[last]).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
 	prev, cut := bestPassed(peak, dayCount{visitors: d.GetPreviousBestDayVisitorCount(), start: d.GetPreviousBestDayStartTime().AsTime()}, older)
 	b := annotationsv1.BestDay_builder{
 		PeakDayVisitorCount:         proto.Int64(peak),

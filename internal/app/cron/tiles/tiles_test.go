@@ -109,6 +109,21 @@ func TestRunAsksADueQuestion(t *testing.T) {
 	}
 }
 
+// The cron's queries get the same limit as the servers', whose answers it replaces.
+func TestRunReadsTheMemorySetting(t *testing.T) {
+	s := setupStack(t)
+	t.Setenv("PUG_INSIGHTS_MAX_MEMORY_USAGE", "5000000000")
+	must(t, Run(t.Context()))
+	must(t, s.ch.Conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"))
+	var limits []string
+	must(t, s.ch.Conn.QueryRow(t.Context(), `SELECT groupUniqArray(Settings['max_memory_usage']) FROM system.query_log
+		WHERE type = 'QueryFinish' AND current_database = currentDatabase() AND position(query, ?) > 0
+		AND position(query, 'query_log') = 0`, s.project).Scan(&limits))
+	if len(limits) != 1 || limits[0] != "5000000000" {
+		t.Errorf("the tile's queries ran with max_memory_usage %q, want 5000000000", limits)
+	}
+}
+
 // A pass whose only query fails says so, and the old answer stays.
 func TestRunFailsWhenEveryQueryDoes(t *testing.T) {
 	s := setupStack(t)

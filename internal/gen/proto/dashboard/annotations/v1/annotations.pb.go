@@ -2968,7 +2968,9 @@ type PageLaunchDetails_builder struct {
 	Path *string
 	// The start of the half hour of the page's first view.
 	FirstViewTime *timestamppb.Timestamp
-	// Distinct visitors that viewed it from its first view to the note's end.
+	// Distinct visitors that viewed it from its first view to the note's end, as
+	// counted when pug last wrote it. Views that come in after the day following a
+	// busy one count only once another busy day grows the note.
 	VisitorCount *int64
 	// Its busiest day's distinct visitors, of the days a pass saw it draw at
 	// least 15.
