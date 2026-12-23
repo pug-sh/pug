@@ -1033,6 +1033,51 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		}
 	})
 
+	// Neither note's count nor its end moves. On Mar 10 a chart then shows 18
+	// visitors in one project, more than the 10 its note says Mar 14 passed, and 9
+	// in the other.
+	t.Run("on a day before, after the note", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		more, fewer := seed(t, f), f.project(t, "")
+		f.insert(t, everyDay(fewer, "day", 1, -18, 12)...)
+		f.insert(t, everyDay(fewer, "day", 10, 13, 13)...)
+		for _, p := range []string{more, fewer} {
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		for _, p := range []string{more, fewer} {
+			check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+			f.burst(t, p, 8, at(10, 13, 0), 10*time.Minute)
+		}
+		if res := milestonePass(t, svc, bestNow.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want one note extended", res)
+		}
+		check(t, f.oneMilestone(t, more), at(14, 12, 0), true)
+		check(t, f.oneMilestone(t, fewer), at(14, 12, 0), false)
+	})
+
+	// A chart shows 100 visitors on Mar 10, more than the 95 that the note first
+	// says Mar 14 passed, but fewer than the 118 that it says once it has 125.
+	t.Run("on a day before, as the note passes a better one before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 12)...)
+		f.insert(t, morning(p, 95, 13)...)
+		f.insert(t, visits(p, "old", 118, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 105, 14)...)
+		milestonePass(t, svc, bestNow)
+		if got, want := f.oneMilestone(t, p).text, "Best day in over a year: 105 visitors on Mar 14, past 95 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+		f.burst(t, p, 90, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, visits(p, "afternoon", 20, at(14, 13, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 14, 0),
+			"Best day yet: 125 visitors on Mar 14, past 118 on Feb 6, 2025.", 125, at(14, 0, 0), 118, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 0, 1)
+	})
+
 	// The burst pass can take 63 minutes to count a visitor in a note, so no pass
 	// counts one before.
 	t.Run("before the burst pass noted them", func(t *testing.T) {

@@ -361,8 +361,9 @@ func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, ca
 // becomes the best yet once its best day passes the better day before that. A
 // note keeps its best when a day's count falls below it, as it does while a
 // burst's note has visitors that c doesn't count yet. It is written only when its
-// best or its end moves, or when a chart first shows more than its best because
-// of a burst. Once it says that bursts are left out it goes on saying so, their
+// best or its end moves, or when a chart first shows more because of a burst: than
+// its best on one of its days, or than the best day before it on one of c's days
+// before them. Once it says that bursts are left out it goes on saying so, their
 // notes dismissed or not: the best day before it stays as stored, without them.
 func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, settled, endedAfter time.Time, res *Result,
@@ -400,15 +401,19 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 		last, peak, peakDay = bestGateDays, todayCount, today
 		span.End = later(span.End, c.end(last, settled))
 	}
-	leftOut := d.GetBurstsLeftOut()
-	for i := max(dayIndex(starts, span.Start), 0); i <= last; i++ {
-		leftOut = leftOut || c.chartPasses(i, peak)
+	prev, cut := bestPassed(peak, dayCount{visitors: d.GetPreviousBestDayVisitorCount(), start: d.GetPreviousBestDayStartTime().AsTime()}, older)
+	leftOut, first := d.GetBurstsLeftOut(), dayIndex(starts, span.Start)
+	for i := range starts[:last+1] {
+		best := peak
+		if i < first {
+			best = prev.visitors
+		}
+		leftOut = leftOut || c.chartPasses(i, best)
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) && leftOut == d.GetBurstsLeftOut() {
 		return nil
 	}
 	days := localDate(p.Loc, starts[last]).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
-	prev, cut := bestPassed(peak, dayCount{visitors: d.GetPreviousBestDayVisitorCount(), start: d.GetPreviousBestDayStartTime().AsTime()}, older)
 	b := annotationsv1.BestDay_builder{
 		PeakDayVisitorCount:         proto.Int64(peak),
 		PeakDayStartTime:            timestamppb.New(peakDay),

@@ -393,7 +393,8 @@ are, and a day's visitors are of every kind of event.
 
    A day is judged by its fewest against the most of the days before it, so what the notes don't
    tell never makes a day the best. It can hide a best day: one that a burst reaches over a
-   midnight, or one after a day that had several bursts.
+   midnight, one after a day that had several bursts, or one that would join a note 28 days after a
+   burst over a midnight.
 3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
    days, each by its fewest, by the rule in step 5. Only the candidates are read further back, in
    one read for the zone: their visitors on each of the 400 days before today.
@@ -450,8 +451,9 @@ an earlier one has passed it since.
   stores, since a project that changes its time zone has days that start at other times.
 - A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
   day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
-  past 180 on Apr 2, not counting likely automated ones." It goes on saying so once the burst's note
-  is dismissed, as the best day before the note's stays as stored, without those visitors.
+  past 180 on Apr 2, not counting likely automated ones." Each pass looks at the 28 days before today
+  again, since a burst can be noted late. The note goes on saying so once the burst's note is
+  dismissed, as the best day before the note's stays as stored, without those visitors.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
 its start, the round number reached, the note's days, whether a day before the 400 had at least as
