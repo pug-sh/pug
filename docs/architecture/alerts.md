@@ -22,6 +22,22 @@ only the demo accounts can't. `GetSubscription` also says whether the deployment
 
 One query, `ListAlertRecipients`, answers for the setting, for the queue and again before every send.
 
+## What it says
+
+The subject says how far visitors fell over the two days, as a share of the usual day that is rounded
+down, or that nobody came. The body gives the visitors on each day, the usual day, a chart of the
+last 14 days or as many as count, when the last visitor came, three things that can stop visitors
+from being counted, and links to the project's own chart and to the install guides. A project can be
+a site or an app, so none of it speaks of a site alone. Dates and times are in the project's
+reporting zone, and the last visitor's time names it.
+
+The chart is made of table cells, since a mail app may block an image and drop an SVG. All its days
+share one scale. That ends at the busiest day, but no lower than one and a half usual days, and no
+higher than three: a launch day is cut off there, or it would flatten the rest.
+
+All of it comes from the note and the project's row. A note written before pug kept its days gets an
+email with no chart and no last visitor.
+
 ## The pass
 
 A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
@@ -58,11 +74,12 @@ but before that was stored, would send it again on every pass. Resend knows a re
 idempotency key, the row's id. SES and Cloudflare don't, so five copies is the most that one person
 can get.
 
-**Every try sends the same email.** Resend refuses a key it has seen with other content, for good. So
-the email leaves out the one count that extending the note changes, and dates its chart link by the
-row's `create_time` instead of the clock. Some changes between two tries still show in it: a renamed
-project, another sender or base URL, or a release that rewords it. Resend may then refuse the rest.
-Another provider doesn't know the key at all, so its try can be a second copy.
+**Every try sends the same email.** Resend refuses a key it has seen with other content, for good.
+So the email leaves out the one count that extending the note changes, and dates its chart link by
+the row's `create_time` instead of the clock. Some changes between two tries still show in it: a
+renamed project, another reporting zone, another sender or base URL, or a release that rewords it.
+Resend may then refuse the rest. Another provider doesn't know the key at all, so its try can be a
+second copy.
 
 ## The provider
 
@@ -124,7 +141,10 @@ For step 3, sign in to a local pug with an address you read, then give your proj
 insert into annotations (id, project_id, start_time, end_time, text, origin, category, group_key, details)
 values ('testgap0000000000001', '<project id>', now() - interval '2 days', now(), 'Visitors fell',
   'ORIGIN_TRAFFIC_GAP', 'CATEGORY_DATA', 'project',
-  '{"usualDailyVisitorCount": "60", "firstWindowVisitorCount": "3", "secondWindowVisitorCount": "0"}');
+  '{"usualDailyVisitorCount": "60", "firstWindowVisitorCount": "3", "secondWindowVisitorCount": "0",
+    "dailyVisitorCounts": ["58", "64", "71", "66", "49", "41", "60", "63", "69", "74", "67", "52", "3", "0"]}'::jsonb
+  || jsonb_build_object('lastVisitorTime',
+    to_char(now() at time zone 'UTC' - interval '26 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
 ```
 
 and run `PUG_ALERT_EMAILS_ENABLED=true ./bin/pug cron alerts`.

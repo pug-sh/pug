@@ -39,6 +39,16 @@ func inviteText(b Brand, orgName, inviterName, link string) string {
 func trafficGapText(a TrafficGapAlert) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Summary())
+	if days := a.DailyVisitorCounts; len(days) > 0 {
+		fmt.Fprintf(&sb, "Visitors a day, last %d days: ", len(days))
+		for i, n := range days {
+			if i > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprint(&sb, n)
+		}
+		sb.WriteString("\n\n")
+	}
 	if last := a.LastVisitor(); last != "" {
 		fmt.Fprintf(&sb, "Last visitor: %s\n\n", last)
 	}

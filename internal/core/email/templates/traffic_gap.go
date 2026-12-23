@@ -74,7 +74,7 @@ func (a TrafficGapAlert) LastVisitor() string {
 	}
 	zone := a.LastVisitorTime.Format("MST")
 	if strings.HasPrefix(zone, "+") || strings.HasPrefix(zone, "-") {
-		zone = "UTC" + zone // A zone with no short name is named by its offset.
+		zone = a.LastVisitorTime.Format("UTC-07:00") // The zone has no short name.
 	}
 	return a.LastVisitorTime.Format("Mon, Jan 2, around 3:04 PM ") + zone
 }

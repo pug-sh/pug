@@ -114,12 +114,49 @@ func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	}
 }
 
+func TestRenderTrafficGapChart(t *testing.T) {
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for _, want := range []string{"Visitors a day, last 14 days", ">usual<", ">60<", ">Mar 2<", ">last two days<"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML body lacks %q: %s", want, html)
+		}
+	}
+	// Seven of the twelve days before the gap were above the usual 60.
+	for color, want := range map[string]int{templates.ColorChart: 12 + 7, templates.ColorFall: 2} {
+		if got := strings.Count(html, "background-color:"+color); got != want {
+			t.Errorf("%d columns in %s, want %d: %s", got, color, want, html)
+		}
+	}
+	if want := "\n\nVisitors a day, last 14 days: 58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0\n\n"; !strings.Contains(text, want) {
+		t.Errorf("text body lacks %q: %s", want, text)
+	}
+}
+
+// A note from before pug kept its days has none to draw.
+func TestRenderTrafficGapWithoutDays(t *testing.T) {
+	a := gapAlert
+	a.DailyVisitorCounts = nil
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), a)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": html, "text": text} {
+		if strings.Contains(body, "Visitors a day") {
+			t.Errorf("%s body has a chart: %s", part, body)
+		}
+	}
+}
+
 // A color written by hand in a template would miss the palette's next change.
 func TestEmailsUseOnlyThePalette(t *testing.T) {
 	palette := []string{
 		templates.ColorPrimary, templates.ColorPrimaryForeground, templates.ColorHeading,
 		templates.ColorForeground, templates.ColorMutedForeground, templates.ColorBackground,
 		templates.ColorCard, templates.ColorBorder, templates.ColorMutedBackground,
+		templates.ColorChart, templates.ColorFall, templates.ColorFallBackground,
 	}
 	hex := regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
 	for name, html := range renderAll(t) {

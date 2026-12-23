@@ -53,8 +53,8 @@ func TestTrafficGapLastVisitor(t *testing.T) {
 		{"Asia/Kolkata", last, "Wed, Dec 23, around 2:00 AM IST"},
 		{"America/New_York", last, "Tue, Dec 22, around 3:30 PM EST"},
 		// Zones whose only short name is their offset.
-		{"Asia/Dubai", last, "Wed, Dec 23, around 12:30 AM UTC+04"},
-		{"America/Sao_Paulo", last, "Tue, Dec 22, around 5:30 PM UTC-03"},
+		{"Asia/Kathmandu", last, "Wed, Dec 23, around 2:15 AM UTC+05:45"},
+		{"America/Sao_Paulo", last, "Tue, Dec 22, around 5:30 PM UTC-03:00"},
 		// A note from before pug kept it.
 		{"UTC", time.Time{}, ""},
 	} {

@@ -310,8 +310,10 @@ visitor, such as a trait or a distinct id. Its `outcome` counts how many of the 
 step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
 project's visitors usually do (`notes-pass.md`, "Outcome").
 
-`TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
-each of the note's first two 24 hours, as counted when pug first wrote it, and those over its span.
+`TrafficGapDetails` carries the usual day the fall was judged against and the distinct visitors
+over the note's span. As counted when pug first wrote the note, it also carries the distinct
+visitors in each of its first two 24 hours and in each of the 14 that end with them, and when
+the last half hour with a visitor starts.
 
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
 best of the note's days and that day's start, the best day before the note's first and that day's
@@ -569,7 +571,8 @@ the server's zone.
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
 the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
 
-A burst, gap or milestone note holds no visitor data. A traffic source note and a page launch note
+A burst, gap or milestone note holds no visitor data: a gap note's last visitor is a half hour, with
+nothing about who came. A traffic source note and a page launch note
 can: a page's path may name a person, even though 15 or more visitors opened that page, and so may a
 source's domain, as a personal site's does. The path, the domain and a campaign's UTM values stay
 until the project is deleted, since no erasure reaches a note.

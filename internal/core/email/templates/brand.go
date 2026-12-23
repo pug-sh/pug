@@ -28,6 +28,9 @@ const (
 	ColorCard              = "#ffffff" // --card: content card
 	ColorBorder            = "#e5e5ea" // --border: dividers, card border
 	ColorMutedBackground   = "#f2f2f7" // --muted: the pasted link's ground
+	ColorChart             = "#666ed8" // --chart-line-primary: a day's column
+	ColorFall              = "#dc2626" // --destructive: a column of the gap
+	ColorFallBackground    = "#fdf0f0" // a tint of it, behind the gap's columns
 )
 
 // Font stacks, led by the app's own faces (--font-sans and --font-mono in its

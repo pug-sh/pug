@@ -8,6 +8,9 @@ templ TrafficGap(b Brand, a TrafficGapAlert) {
 		@Paragraph() {
 			{ a.Summary() }
 		}
+		if len(a.DailyVisitorCounts) > 0 {
+			@GapChart(a)
+		}
 		if a.LastVisitor() != "" {
 			@Paragraph() {
 				Last visitor: { a.LastVisitor() }
