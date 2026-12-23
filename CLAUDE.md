@@ -155,9 +155,10 @@ make clickstack
 # the servers' PUG_ROLLUP_30M_ENABLED so both read the same tables, and their
 # PUG_INSIGHTS_MAX_MEMORY_USAGE so both allow a query the same memory. It runs one query
 # at a time on a quarter of ClickHouse's cores and rests three times as long as each
-# took. It runs only what saved tiles ask and what once took over 3s, so it does
-# nothing until a client sends `max_age` or opens a public link. Nothing else
-# schedules it: without it a stored answer is refreshed when someone opens the board.
+# took. It runs only what saved tiles ask and what once took over 3s, got no turn or
+# ran out of time, so it does nothing until a client sends `max_age` or opens a public
+# link. Nothing else schedules it: without it a stored answer is refreshed when someone
+# opens the board.
 ./bin/pug cron tiles
 # One burst-notes pass, then exits (docs/architecture/annotations.md). Deployed as a
 # k8s CronJob every 5 minutes (image `cron-bursts`, cmd/cron/bursts), under its own
