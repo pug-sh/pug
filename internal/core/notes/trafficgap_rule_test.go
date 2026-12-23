@@ -2,6 +2,7 @@ package notes
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -126,6 +127,49 @@ func TestIsGap(t *testing.T) {
 			c.edit(&counts)
 			if got := isGap(counts, c.usual); got != c.want {
 				t.Errorf("isGap = %t, want %t", got, c.want)
+			}
+		})
+	}
+}
+
+func TestFellTogether(t *testing.T) {
+	// day is a project with a usual day of 100, by its visitors in blocks 0 and 1.
+	day := func(today, before int64) judgedGap {
+		c := gapCounts{first: blockStart(gapEnd, 30)}
+		for k := 2; k < len(c.blocks); k++ {
+			c.blocks[k] = 100
+		}
+		c.blocks[0], c.blocks[1] = today, before
+		return judgedGap{counts: c, usual: 100}
+	}
+	busy, gone := day(100, 100), day(0, 0)
+	weekend := day(0, 0)
+	weekend.counts.blocks[7], weekend.counts.blocks[8] = 0, 0
+	for _, c := range []struct {
+		name     string
+		judged   []judgedGap
+		fell     int
+		together bool
+	}{
+		{"none judged", nil, 0, false},
+		{"two of two", []judgedGap{gone, gone}, 2, false},
+		{"three of three", []judgedGap{gone, gone, gone}, 3, true},
+		{"three of six", []judgedGap{gone, gone, gone, busy, busy, busy}, 3, true},
+		{"three of seven", []judgedGap{gone, gone, gone, busy, busy, busy, busy}, 3, false},
+		{"in block 0 only", []judgedGap{day(0, 100), day(0, 100), day(0, 100)}, 3, true},
+		{"in block 1 only", []judgedGap{day(100, 0), day(100, 0), day(100, 0)}, 3, true},
+		{"two in each block", []judgedGap{day(0, 100), day(0, 100), day(100, 0), day(100, 0)}, 2, false},
+		{"to a fifth", []judgedGap{day(20, 100), day(20, 100), day(20, 100)}, 3, true},
+		{"to over a fifth", []judgedGap{day(21, 100), day(21, 100), day(21, 100)}, 0, false},
+		{"quiet a week before too", []judgedGap{weekend, weekend, weekend}, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			judged := make(map[string]judgedGap, len(c.judged))
+			for i, j := range c.judged {
+				judged[strconv.Itoa(i)] = j
+			}
+			if fell, together := fellTogether(judged); fell != c.fell || together != c.together {
+				t.Errorf("fellTogether = %d, %t, want %d, %t", fell, together, c.fell, c.together)
 			}
 		})
 	}
