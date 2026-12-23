@@ -277,3 +277,49 @@ func TestSendTrafficGapReturnsTheSendError(t *testing.T) {
 		t.Fatalf("SendTrafficGap error = %v, want the provider's permanent error", err)
 	}
 }
+
+// Everyone can unsubscribe from an alert, so one without a link must not go out.
+// The link comes from a setting, so the send can work once that is fixed.
+func TestSendTrafficGapNeedsAnUnsubscribeLink(t *testing.T) {
+	cases := []struct {
+		name, link string
+		sent       bool
+	}{
+		{"https", "https://api.example/alerts/unsubscribe?token=tok", true},
+		{"http, as in development", "http://localhost:3000/alerts/unsubscribe?token=tok", true},
+		{"none", "", false},
+		{"only a path", "/alerts/unsubscribe?token=tok", false},
+		{"no scheme", "api.example/alerts/unsubscribe?token=tok", false},
+		{"no host", "https:///alerts/unsubscribe?token=tok", false},
+		{"an email address", "mailto:alerts@operator.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cap := &captureProvider{}
+			svc, err := coreemail.NewService(coreemail.Config{
+				DashboardBaseURL: "https://dashboard.example",
+				From:             "alerts@operator.com",
+			}, cap)
+			if err != nil {
+				t.Fatalf("NewService: %v", err)
+			}
+			err = svc.SendTrafficGap(context.Background(), "to@example.com",
+				coreemail.TrafficGapAlert{ProjectName: "Acme Web", UnsubscribeURL: tc.link}, "key-1")
+			if sent := cap.got.To != ""; sent != tc.sent {
+				t.Errorf("sent = %t, want %t", sent, tc.sent)
+			}
+			if tc.sent {
+				if err != nil {
+					t.Errorf("SendTrafficGap: %v", err)
+				}
+				return
+			}
+			if err == nil || coreemail.IsPermanentError(err) {
+				t.Fatalf("SendTrafficGap error = %v, want one that isn't permanent", err)
+			}
+			if strings.Contains(err.Error(), "token=tok") {
+				t.Errorf("error %q holds the link's token", err)
+			}
+		})
+	}
+}
