@@ -272,7 +272,8 @@ else new as it is.
 A traffic gap note (`ORIGIN_TRAFFIC_GAP`, group key `project`) says that a project's visitors fell
 far below usual for two days, which most often means its tracking stopped: "Visitors fell to 6 and 1
 in two days from Mar 4, usually about 170 a day. Tracking may have stopped." Its emoji is a warning
-sign (U+26A0), in the Data category.
+sign (U+26A0), in the Data category. `pug cron alerts` emails the project's people about each new one
+([alerts.md](alerts.md)).
 
 **Blocks.** No zone: the blocks are 24 hours long and end on the last whole half hour, `end`, which
 is now floored to the half hour. Block 0 is the latest 24 hours, block 1 the 24 hours before it, and
