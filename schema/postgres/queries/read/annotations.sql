@@ -79,3 +79,12 @@ where project_id = any(@project_ids::char(20)[])
   and group_key is not null
   and end_time >= @ended_after
 order by project_id, group_key, end_time desc, id desc;
+
+-- name: ListBurstAnnotations :many
+-- Every project's burst notes that ended at or after ended_after, but the dismissed ones.
+select id, project_id, start_time, end_time, burst
+from annotations
+where origin = 'ORIGIN_BURST'
+  and delete_time is null
+  and end_time >= @ended_after
+order by project_id, start_time, id;

@@ -39,6 +39,11 @@ const (
 	// new visitor can fall, and the note still be extended. A visitor late in
 	// the window can so join a note after a gap of up to window plus liveGap.
 	liveGap = 30 * time.Minute
+	// NotedWithin is how long after a visitor came the last pass can start that
+	// is the first to count them in a note: one who came after a live note's last
+	// new visitor, when too few came to extend it, joins it if more come while it
+	// is still live.
+	NotedWithin = window + liveGap
 	// maxSpan is the longest a burst note grows: a note whose window began
 	// longer ago isn't extended, and a burst still going after that starts a
 	// second note.

@@ -2,6 +2,7 @@ package annotations
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -110,6 +111,42 @@ func TestBurstNotes(t *testing.T) {
 
 	if _, _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, span.Start, Live{}, d1); !errors.Is(err, ErrUnknownProject) {
 		t.Errorf("CreateBurstNote in a project with no row = %v, want ErrUnknownProject", err)
+	}
+}
+
+func TestBurstVisitors(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	// write notes a burst of n new visitors from the minute from after t0 to the
+	// minute to, and returns its id and what BurstVisitors gives for it.
+	write := func(project, key string, n int64, from, to int) (string, BurstVisitors) {
+		t.Helper()
+		span := Span{Start: t0.Add(time.Duration(from) * time.Minute), End: t0.Add(time.Duration(to) * time.Minute)}
+		d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(n), PageViewCount: proto.Int64(2 * n)}.Build()
+		id, _, err := f.svc.CreateBurstNote(ctx, project, key, "Likely automated", span, span.Start, Live{EndedAfter: span.Start}, d)
+		if err != nil {
+			t.Fatalf("CreateBurstNote: %v", err)
+		}
+		return id, BurstVisitors{Span: span, Count: n}
+	}
+	write(f.project, "k1", 70, -30, -1) // ended before t0
+	_, first := write(f.project, "k2", 80, -30, 0)
+	_, second := write(f.project, "k1", 90, 10, 20)
+	dismissed, _ := write(f.project, "k3", 100, 10, 20)
+	_, third := write(f.other, "k1", 110, 5, 6)
+	if err := f.svc.Delete(ctx, f.project, dismissed, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	got, err := f.svc.BurstVisitors(ctx, t0)
+	if err != nil {
+		t.Fatalf("BurstVisitors: %v", err)
+	}
+	want := map[string][]BurstVisitors{f.project: {first, second}, f.other: {third}}
+	same := func(a, b BurstVisitors) bool { return a.Count == b.Count && sameSpan(a.Span, b.Span) }
+	if len(got) != len(want) || !slices.EqualFunc(got[f.project], want[f.project], same) || !slices.EqualFunc(got[f.other], want[f.other], same) {
+		t.Errorf("BurstVisitors = %v, want %v", got, want)
 	}
 }
 
