@@ -2127,6 +2127,8 @@ type TrafficGapDetails struct {
 	xxx_hidden_FirstWindowVisitorCount  int64                  `protobuf:"varint,2,opt,name=first_window_visitor_count,json=firstWindowVisitorCount"`
 	xxx_hidden_SecondWindowVisitorCount int64                  `protobuf:"varint,3,opt,name=second_window_visitor_count,json=secondWindowVisitorCount"`
 	xxx_hidden_VisitorCount             int64                  `protobuf:"varint,4,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_DailyVisitorCounts       []int64                `protobuf:"varint,5,rep,packed,name=daily_visitor_counts,json=dailyVisitorCounts"`
+	xxx_hidden_LastVisitorTime          *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_visitor_time,json=lastVisitorTime"`
 	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
 	XXX_presence                        [1]uint32
 	unknownFields                       protoimpl.UnknownFields
@@ -2186,24 +2188,46 @@ func (x *TrafficGapDetails) GetVisitorCount() int64 {
 	return 0
 }
 
+func (x *TrafficGapDetails) GetDailyVisitorCounts() []int64 {
+	if x != nil {
+		return x.xxx_hidden_DailyVisitorCounts
+	}
+	return nil
+}
+
+func (x *TrafficGapDetails) GetLastVisitorTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_LastVisitorTime
+	}
+	return nil
+}
+
 func (x *TrafficGapDetails) SetUsualDailyVisitorCount(v int64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *TrafficGapDetails) SetFirstWindowVisitorCount(v int64) {
 	x.xxx_hidden_FirstWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *TrafficGapDetails) SetSecondWindowVisitorCount(v int64) {
 	x.xxx_hidden_SecondWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *TrafficGapDetails) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *TrafficGapDetails) SetDailyVisitorCounts(v []int64) {
+	x.xxx_hidden_DailyVisitorCounts = v
+}
+
+func (x *TrafficGapDetails) SetLastVisitorTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastVisitorTime = v
 }
 
 func (x *TrafficGapDetails) HasUsualDailyVisitorCount() bool {
@@ -2234,6 +2258,13 @@ func (x *TrafficGapDetails) HasVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *TrafficGapDetails) HasLastVisitorTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastVisitorTime != nil
+}
+
 func (x *TrafficGapDetails) ClearUsualDailyVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_UsualDailyVisitorCount = 0
@@ -2254,6 +2285,10 @@ func (x *TrafficGapDetails) ClearVisitorCount() {
 	x.xxx_hidden_VisitorCount = 0
 }
 
+func (x *TrafficGapDetails) ClearLastVisitorTime() {
+	x.xxx_hidden_LastVisitorTime = nil
+}
+
 type TrafficGapDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2266,6 +2301,14 @@ type TrafficGapDetails_builder struct {
 	SecondWindowVisitorCount *int64
 	// Distinct visitors over the note's span.
 	VisitorCount *int64
+	// Distinct visitors in each 24 hours up to the end of the second window, the
+	// earliest first: 14 counts, or fewer for a project whose first events are more
+	// recent. Kept as pug first counted them, as the two windows are. Empty on a
+	// note written before pug kept them.
+	DailyVisitorCounts []int64
+	// When the last half hour with a visitor before the end of the second window
+	// starts, kept in the same way. Unset on a note written before pug kept it.
+	LastVisitorTime *timestamppb.Timestamp
 }
 
 func (b0 TrafficGapDetails_builder) Build() *TrafficGapDetails {
@@ -2273,21 +2316,23 @@ func (b0 TrafficGapDetails_builder) Build() *TrafficGapDetails {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
 	if b.FirstWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_FirstWindowVisitorCount = *b.FirstWindowVisitorCount
 	}
 	if b.SecondWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_SecondWindowVisitorCount = *b.SecondWindowVisitorCount
 	}
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
+	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
+	x.xxx_hidden_LastVisitorTime = b.LastVisitorTime
 	return m0
 }
 
@@ -4550,12 +4595,14 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"utm_source\x18\x02 \x01(\tR\tutmSource\x12\x1d\n" +
 	"\n" +
 	"utm_medium\x18\x03 \x01(\tR\tutmMedium\x123\n" +
-	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCountX\x02\"\xf1\x01\n" +
+	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCountX\x02\"\xeb\x02\n" +
 	"\x11TrafficGapDetails\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x12;\n" +
 	"\x1afirst_window_visitor_count\x18\x02 \x01(\x03R\x17firstWindowVisitorCount\x12=\n" +
 	"\x1bsecond_window_visitor_count\x18\x03 \x01(\x03R\x18secondWindowVisitorCount\x12#\n" +
-	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCountX\x02\"\xb1\x01\n" +
+	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x120\n" +
+	"\x14daily_visitor_counts\x18\x05 \x03(\x03R\x12dailyVisitorCounts\x12F\n" +
+	"\x11last_visitor_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastVisitorTimeX\x02\"\xb1\x01\n" +
 	"\x10MilestoneDetails\x12>\n" +
 	"\bbest_day\x18\x01 \x01(\v2!.dashboard.annotations.v1.BestDayH\x00R\abestDay\x12N\n" +
 	"\x0efirst_ai_visit\x18\x02 \x01(\v2&.dashboard.annotations.v1.FirstAiVisitH\x00R\ffirstAiVisitB\v\n" +
@@ -4706,39 +4753,40 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	5,  // 13: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
 	6,  // 14: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
 	4,  // 15: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
-	9,  // 16: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
-	10, // 17: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	21, // 18: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	21, // 19: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	21, // 20: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	21, // 21: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	21, // 22: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 23: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	1,  // 24: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	21, // 25: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	22, // 26: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	21, // 27: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	23, // 28: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 29: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	21, // 30: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	22, // 31: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	24, // 32: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	21, // 33: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	23, // 34: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 35: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	13, // 36: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	15, // 37: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	17, // 38: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	19, // 39: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	14, // 40: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	16, // 41: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	18, // 42: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	20, // 43: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	40, // [40:44] is the sub-list for method output_type
-	36, // [36:40] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	21, // 16: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
+	9,  // 17: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
+	10, // 18: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
+	21, // 19: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 20: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 21: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	21, // 22: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 23: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 24: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	1,  // 25: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	21, // 26: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 27: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	21, // 28: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 29: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 30: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	21, // 31: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 32: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	24, // 33: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	21, // 34: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 35: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 36: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	13, // 37: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	15, // 38: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	17, // 39: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	19, // 40: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	14, // 41: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	16, // 42: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	18, // 43: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	20, // 44: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	41, // [41:45] is the sub-list for method output_type
+	37, // [37:41] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }

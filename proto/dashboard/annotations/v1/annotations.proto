@@ -233,6 +233,14 @@ export message TrafficGapDetails {
   int64 second_window_visitor_count = 3;
   // Distinct visitors over the note's span.
   int64 visitor_count = 4;
+  // Distinct visitors in each 24 hours up to the end of the second window, the
+  // earliest first: 14 counts, or fewer for a project whose first events are more
+  // recent. Kept as pug first counted them, as the two windows are. Empty on a
+  // note written before pug kept them.
+  repeated int64 daily_visitor_counts = 5;
+  // When the last half hour with a visitor before the end of the second window
+  // starts, kept in the same way. Unset on a note written before pug kept it.
+  google.protobuf.Timestamp last_visitor_time = 6;
 }
 
 // What pug saw at a milestone of the project's own.
