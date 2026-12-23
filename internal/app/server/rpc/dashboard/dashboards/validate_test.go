@@ -2,6 +2,8 @@ package dashboards
 
 import (
 	"errors"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -440,6 +442,46 @@ func TestVisualizationOptions_DecimalsAndAffixes(t *testing.T) {
 		{"negative decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(-1)}.Build(), false},
 		{"affixes at the cap", dashboardsv1.VisualizationOptions_builder{Prefix: proto.String("~"), Suffix: proto.String(" users/12ch")}.Build(), true},
 		{"suffix past the cap", dashboardsv1.VisualizationOptions_builder{Suffix: proto.String(" requests/sec")}.Build(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tile := validTileInput()
+			tile.SetVisualization(tc.opts)
+			err := protovalidate.Validate(tile)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok = %v, err = %v", tc.ok, err)
+			}
+		})
+	}
+}
+
+func TestVisualizationOptions_Analysis(t *testing.T) {
+	goal := func(value float64, label string) *dashboardsv1.GoalLine {
+		return dashboardsv1.GoalLine_builder{Value: proto.Float64(value), Label: proto.String(label)}.Build()
+	}
+	goals := func(n int) []*dashboardsv1.GoalLine {
+		return slices.Repeat([]*dashboardsv1.GoalLine{goal(100, "")}, n)
+	}
+	cases := []struct {
+		name string
+		opts *dashboardsv1.VisualizationOptions
+		ok   bool
+	}{
+		{"shortest window", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(2)}.Build(), true},
+		{"longest window", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(90)}.Build(), true},
+		{"window of one bucket", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(1)}.Build(), false},
+		{"window of no buckets", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(0)}.Build(), false},
+		{"window past the cap", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(91)}.Build(), false},
+		{"running total", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(true)}.Build(), true},
+		{"running total of a rolling average", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(true), RollingWindow: proto.Int32(7)}.Build(), false},
+		{"rolling average with the running total off", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(false), RollingWindow: proto.Int32(7)}.Build(), true},
+		{"five goals", dashboardsv1.VisualizationOptions_builder{GoalLines: goals(5)}.Build(), true},
+		{"six goals", dashboardsv1.VisualizationOptions_builder{GoalLines: goals(6)}.Build(), false},
+		{"goal at zero", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(0, "Break even")}}.Build(), true},
+		{"goal with no value", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{dashboardsv1.GoalLine_builder{Label: proto.String("Target")}.Build()}}.Build(), false},
+		{"goal at infinity", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(math.Inf(1), "")}}.Build(), false},
+		{"label at the cap", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(1, strings.Repeat("a", 40))}}.Build(), true},
+		{"label past the cap", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(1, strings.Repeat("a", 41))}}.Build(), false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

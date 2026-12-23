@@ -558,6 +558,13 @@ func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
 			LogScale:     proto.Bool(true),
 			HideLegend:   proto.Bool(true),
 			ZeroBaseline: proto.Bool(false),
+
+			RollingWindow: proto.Int32(7),
+			PercentStack:  proto.Bool(true),
+			GoalLines: []*dashboardsv1.GoalLine{
+				dashboardsv1.GoalLine_builder{Value: proto.Float64(0)}.Build(),
+				dashboardsv1.GoalLine_builder{Value: proto.Float64(0.25), Label: proto.String("Target")}.Build(),
+			},
 		}.Build(),
 		Position: dashboardsv1.GridPosition_builder{
 			X: proto.Int32(2), Y: proto.Int32(4),

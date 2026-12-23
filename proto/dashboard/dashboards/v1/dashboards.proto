@@ -185,6 +185,11 @@ message VisualizationOptions {
     message: "log_scale cannot be combined with zero_baseline"
     expression: "!(this.log_scale && this.zero_baseline)"
   };
+  option (buf.validate.message).cel = {
+    id: "visualization_options.rolling_window_excludes_running_total"
+    message: "rolling_window cannot be combined with running_total"
+    expression: "!(has(this.rolling_window) && this.running_total)"
+  };
 
   enum YAxisFormat {
     Y_AXIS_FORMAT_UNSPECIFIED = 0; // client default: plain, 27.4K where room is short and 27,412 in full
@@ -235,6 +240,30 @@ message VisualizationOptions {
   // Printed before and after every formatted value, such as "~" or " users".
   string prefix = 9 [(buf.validate.field).string.max_len = 12];
   string suffix = 10 [(buf.validate.field).string.max_len = 12];
+  // Trends charts and tables only: draw each bucket as the average of itself and
+  // the buckets before it, this many in all or as many as the range holds. Taken
+  // of the events, before formulas; a last bucket still filling has none.
+  int32 rolling_window = 12 [(buf.validate.field).int32 = {gte: 2, lte: 90}];
+  // Trends charts and tables only: draw each bucket as the sum of itself and every
+  // bucket before it in the range, before formulas. No effect unless every event
+  // is a total or a sum.
+  bool running_total = 13;
+  // Stacked bars only: draw each series as its share of its bucket, a fraction
+  // printed as PERCENT whatever y_axis_format, prefix and suffix say.
+  bool percent_stack = 14;
+  // Trends line, area and bar charts only.
+  repeated GoalLine goal_lines = 15 [(buf.validate.field).repeated.max_items = 5];
+}
+
+// GoalLine is a value drawn straight across a chart.
+message GoalLine {
+  // In the unit the chart draws, before its format: the 25% line is 0.25 under
+  // PERCENT or a percent_stack, and 25 under PERCENT_OF_HUNDRED.
+  double value = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).double.finite = true
+  ];
+  string label = 2 [(buf.validate.field).string.max_len = 40];
 }
 
 // GridPosition is the single source of truth for a tile's placement on the

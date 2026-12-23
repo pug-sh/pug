@@ -25,8 +25,10 @@ service DashboardsService {
   // Get returns one dashboard: its time window, its tiles and its update_time.
   // Each tile has its id, its name, its spec (insight tiles) or markdown, its
   // chart and its position on the 12-column grid. A trends tile also draws its
-  // spec's formulas and leaves off each event with hidden set. Pass update_time
-  // to upsert_dashboard when you edit the dashboard.
+  // spec's formulas and leaves off each event with hidden set. It may also draw a
+  // rolling average, a running total or shares of each bucket, set in the app and
+  // not returned here. Pass update_time to upsert_dashboard when you edit the
+  // dashboard.
   rpc Get(GetRequest) returns (GetResponse);
   // Upsert creates a dashboard or edits one. It returns the dashboard's link, if
   // the server has one, which you give to the person, and the ids of the tiles
