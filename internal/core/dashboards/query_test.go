@@ -812,6 +812,51 @@ func TestRenderDashboard_AnswersInTime(t *testing.T) {
 	})
 }
 
+// oneEndless is a ClickHouse that never answers the queries for kind.
+type oneEndless struct {
+	scalarConn
+	kind string
+}
+
+func (c oneEndless) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	if slices.Contains(args, any(c.kind)) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return c.scalarConn.Query(ctx, sql, args...)
+}
+
+// The request's own deadline ends the whole board. A tile's is only that tile's.
+func TestRenderDashboard_ATileOutOfTime(t *testing.T) {
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+	}
+	for _, kind := range []string{"endless", "small"} {
+		query, err := SpecMessageToMap(insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
+			Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: &kind}.Build()}.Build()},
+		}.Build())
+		if err != nil {
+			t.Fatal(err)
+		}
+		dashboard.Tiles = append(dashboard.Tiles, dbread.DashboardTile{ID: kind, Kind: int16(TileKindInsight), InsightQuery: query})
+	}
+	insights := insightsOver(oneEndless{scalarConn{value: 42}, "endless"}) // out here, since a Redis client keeps goroutines
+	synctest.Test(t, func(t *testing.T) {
+		rendered, err := RenderDashboard(t.Context(), insights, dashboard, DashboardQueryOverrides{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		endless, small := rendered.Tiles[0], rendered.Tiles[1]
+		if want := "This query ran past 45 seconds. Pick a shorter time range or fewer breakdowns."; endless.Result != nil || endless.ErrorMessage != want {
+			t.Errorf("endless = %v, %q; want %q", endless.Result, endless.ErrorMessage, want)
+		}
+		if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {
+			t.Errorf("small = %v, %q; want 42", small.Result, small.ErrorMessage)
+		}
+	})
+}
+
 func TestRenderDashboard_UserFlowTile(t *testing.T) {
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),

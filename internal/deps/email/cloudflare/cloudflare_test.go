@@ -92,6 +92,43 @@ func TestProviderSendBuildsRequest(t *testing.T) {
 	}
 }
 
+// A mail app shows its own unsubscribe button only for an email with both
+// headers. A sign-in email has no unsubscribe link, so it must get neither.
+func TestProviderSendUnsubscribeHeaders(t *testing.T) {
+	cases := []struct {
+		name string
+		url  string
+		want any
+	}{
+		{"link", "https://api.example.com/u?token=t", map[string]any{
+			"List-Unsubscribe":      "<https://api.example.com/u?token=t>",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+		}},
+		{"no link", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body []byte
+			provider := newTestProvider(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				var err error
+				if body, err = io.ReadAll(req.Body); err != nil {
+					return nil, err
+				}
+				return jsonResponse(http.StatusOK, okBody), nil
+			}))
+			msg := testMessage()
+			msg.UnsubscribeURL = tc.url
+			if err := provider.Send(context.Background(), msg); err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			got, present := decodeBody(t, body)["headers"]
+			if present != (tc.want != nil) || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("headers = %v (present: %v), want %v", got, present, tc.want)
+			}
+		})
+	}
+}
+
 // Secrets mounted from files often end in a newline, which would make every
 // request carry an invalid header.
 func TestProviderSendTrimsConfig(t *testing.T) {

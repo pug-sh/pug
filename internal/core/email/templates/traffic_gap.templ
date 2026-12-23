@@ -1,0 +1,13 @@
+package templates
+
+templ TrafficGap(b Brand, a TrafficGapAlert) {
+	@Layout(b, "Visitors to "+a.ProjectName+" fell far below usual", a.Summary(), "You get alerts for "+a.ProjectName+".", a.UnsubscribeURL) {
+		@Paragraph() {
+			{ a.Summary() }
+		}
+		@Paragraph() {
+			Tracking may have stopped, for example after a change to the site. If you expected this, such as a campaign ending, there's nothing to do.
+		}
+		@Button("Open the chart", a.ChartURL)
+	}
+}

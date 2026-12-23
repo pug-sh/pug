@@ -150,6 +150,9 @@ func (p *Provider) params(msg emailspec.Message) (email_sending.EmailSendingSend
 		}
 		params.ReplyTo.Value, params.ReplyTo.Present = replyToAddress(replyTo), true
 	}
+	if headers := msg.UnsubscribeHeaders(); headers != nil {
+		params.Headers.Value, params.Headers.Present = headers, true
+	}
 	return params, nil
 }
 

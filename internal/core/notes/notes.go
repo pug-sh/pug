@@ -29,10 +29,11 @@ import (
 
 // Config holds a switch for each source.
 type Config struct {
-	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
-	TrafficGaps    bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
-	Milestones     bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
-	PageLaunches   bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
+	TrafficSources   bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
+	TrafficGaps      bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
+	Milestones       bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
+	PageLaunches     bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
+	CookielessShifts bool `env:"PUG_COOKIELESS_SHIFT_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -51,8 +52,10 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 
 // source is one kind of note the pass writes.
 type source struct {
-	name string // "traffic_source", "traffic_gap", "milestone" or "page_launch": its log line's and Pass's key
-	on   bool   // its switch
+	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
+	// "milestone", "page_launch" or "cookieless_shift".
+	name string
+	on   bool // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
 
@@ -78,6 +81,7 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
+		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
 	}
 	return s
 }

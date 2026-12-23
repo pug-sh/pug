@@ -16,6 +16,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
 // endlessConn answers no query, and returns when the query's context ends.
@@ -58,6 +59,25 @@ func TestAQueryStopsAtItsTimeLimit(t *testing.T) {
 					}
 				})
 			})
+		}
+	}
+}
+
+// Each insight type passes its errors on by itself, and a funnel without step timing does it in a
+// place of its own.
+func TestEveryInsightSaysThatItHitALimit(t *testing.T) {
+	asks := map[string]*insightsv1.InsightQuerySpec{
+		"a funnel without step timing": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
+		}.Build(),
+	}
+	for typ, spec := range everyInsight() {
+		asks[typ.String()] = spec
+	}
+	for name, spec := range asks {
+		_, err := ExecuteQuery(t.Context(), NewExecutor(insightstest.OverMemory{}), "proj", askAt(storedNow, spec), storedNow)
+		if !errors.Is(err, errTooMuchMemory) {
+			t.Errorf("%s: err = %v, want %v", name, err, errTooMuchMemory)
 		}
 	}
 }

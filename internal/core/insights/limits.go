@@ -103,7 +103,8 @@ func memorySettings(maxMemory uint64) clickhouse.Settings {
 		"max_memory_usage":                          maxMemory,
 		"max_bytes_before_external_group_by":        spill,
 		"max_bytes_before_external_sort":            spill,
-		"max_bytes_ratio_before_external_sort":      0, // see chq.Query.WithSpillThreshold
+		"max_bytes_ratio_before_external_group_by":  0.75, // at its default, ClickHouse 26.8.66 and later spill from half of maxMemory
+		"max_bytes_ratio_before_external_sort":      0,    // see chq.Query.WithSpillThreshold
 		"max_temporary_data_on_disk_size_for_query": maxTemporaryFiles,
 	}
 }

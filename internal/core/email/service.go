@@ -124,6 +124,33 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, i
 	return s.send(ctx, msg)
 }
 
+// SendTrafficGap emails one person that a project's visitors fell far below
+// usual. Unlike account email, it can be unsubscribed from, so it doesn't go out
+// without a link for that.
+func (s *Service) SendTrafficGap(ctx context.Context, emailAddr string, a TrafficGapAlert, idempotencyKey string) error {
+	if u, err := url.Parse(a.UnsubscribeURL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" {
+		// Without the link, which holds a token.
+		err := errors.New("email: the alert's unsubscribe link is not an http or https URL")
+		slog.ErrorContext(ctx, "alert not sent", slogx.Error(err), slog.String("idempotency_key", idempotencyKey))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	a.ProjectName = sanitizeDisplay(a.ProjectName)
+	htmlBody, text, err := s.renderer.TrafficGap(ctx, a)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "traffic_gap"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, emailAddr)
+	msg.Subject = fmt.Sprintf("Visitors to %s fell far below usual", a.ProjectName)
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
+	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
+}
+
 // sanitizeDisplay strips control characters and caps length so an attacker-set
 // display name can't smuggle line breaks into text bodies or weird characters
 // into subjects.

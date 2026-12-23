@@ -452,6 +452,8 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 			b.Milestone = d
 		case *annotationsv1.PageLaunchDetails:
 			b.PageLaunch = d
+		case *annotationsv1.CookielessShiftDetails:
+			b.CookielessShift = d
 		}
 	}
 	if r.ChartQuery != nil {
@@ -478,6 +480,8 @@ func detailsMessage(origin annotationsv1.Origin) proto.Message {
 		return &annotationsv1.MilestoneDetails{}
 	case annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
 		return &annotationsv1.PageLaunchDetails{}
+	case annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
+		return &annotationsv1.CookielessShiftDetails{}
 	case annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
 		// A person's note has no details, and a burst's are in the burst column.
 	}
