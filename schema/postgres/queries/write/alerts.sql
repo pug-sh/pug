@@ -22,3 +22,20 @@ with email as (
   on conflict (customer_id, project_id) do update set subscribed = false
 )
 select project_id, display_name from email;
+
+-- name: CreateAlertEmail :execrows
+-- Writes nothing for someone who already has an email about the note, sent or not.
+insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
+values (@id, @annotation_id, @customer_id, @unsubscribe_token, 'pending', @create_time, @create_time)
+on conflict (annotation_id, customer_id) do nothing;
+
+-- name: StartAlertEmailTry :execrows
+-- Counts a try before it is made. Writes nothing if another pass has counted one since attempt_count was read.
+update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = @next_attempt_time
+where id = @id and state = 'pending' and attempt_count = @attempt_count;
+
+-- name: SetAlertEmailState :exec
+-- Stores what became of a pending email. An empty error is stored as none.
+update alert_emails
+set state = @state::text, error = nullif(@error::text, ''), sent_time = case when @state::text = 'sent' then now() end
+where id = @id and state = 'pending';

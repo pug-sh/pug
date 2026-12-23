@@ -108,6 +108,9 @@ insert into affiliate_payments (org_id) values (@org_id);
 
 -- name: SetAlertSubscription :execrows
 insert into alert_subscriptions (customer_id) values (@customer_id);
+
+-- name: CreateAlertEmail :execrows
+insert into alert_emails (id) values (@id);
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"

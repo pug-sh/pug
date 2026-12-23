@@ -98,9 +98,9 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) (projectID, nam
 	return row.ProjectID, row.DisplayName, nil
 }
 
-// recorded logs and records a failed read or write, and returns it.
+// recorded logs and records an error where it is found, and returns it.
 func recorded(ctx context.Context, err error) error {
-	slog.ErrorContext(ctx, "alert subscription failed", slogx.Error(err))
+	slog.ErrorContext(ctx, "alerts failed", slogx.Error(err))
 	telemetry.RecordError(ctx, err)
 	return err
 }

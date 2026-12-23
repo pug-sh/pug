@@ -7,7 +7,56 @@ package dbwrite
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const createAlertEmail = `-- name: CreateAlertEmail :execrows
+insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
+values ($1, $2, $3, $4, 'pending', $5, $5)
+on conflict (annotation_id, customer_id) do nothing
+`
+
+type CreateAlertEmailParams struct {
+	ID               string
+	AnnotationID     string
+	CustomerID       string
+	UnsubscribeToken string
+	CreateTime       pgtype.Timestamptz
+}
+
+// Writes nothing for someone who already has an email about the note, sent or not.
+func (q *Queries) CreateAlertEmail(ctx context.Context, arg CreateAlertEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createAlertEmail,
+		arg.ID,
+		arg.AnnotationID,
+		arg.CustomerID,
+		arg.UnsubscribeToken,
+		arg.CreateTime,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAlertEmailState = `-- name: SetAlertEmailState :exec
+update alert_emails
+set state = $1::text, error = nullif($2::text, ''), sent_time = case when $1::text = 'sent' then now() end
+where id = $3 and state = 'pending'
+`
+
+type SetAlertEmailStateParams struct {
+	State string
+	Error string
+	ID    string
+}
+
+// Stores what became of a pending email. An empty error is stored as none.
+func (q *Queries) SetAlertEmailState(ctx context.Context, arg SetAlertEmailStateParams) error {
+	_, err := q.db.Exec(ctx, setAlertEmailState, arg.State, arg.Error, arg.ID)
+	return err
+}
 
 const setAlertSubscription = `-- name: SetAlertSubscription :execrows
 insert into alert_subscriptions (customer_id, project_id, subscribed)
@@ -27,6 +76,26 @@ type SetAlertSubscriptionParams struct {
 // Writes nothing for someone outside the project's org, or for a project that isn't live.
 func (q *Queries) SetAlertSubscription(ctx context.Context, arg SetAlertSubscriptionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setAlertSubscription, arg.Subscribed, arg.ProjectID, arg.CustomerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const startAlertEmailTry = `-- name: StartAlertEmailTry :execrows
+update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = $1
+where id = $2 and state = 'pending' and attempt_count = $3
+`
+
+type StartAlertEmailTryParams struct {
+	NextAttemptTime pgtype.Timestamptz
+	ID              string
+	AttemptCount    int32
+}
+
+// Counts a try before it is made. Writes nothing if another pass has counted one since attempt_count was read.
+func (q *Queries) StartAlertEmailTry(ctx context.Context, arg StartAlertEmailTryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startAlertEmailTry, arg.NextAttemptTime, arg.ID, arg.AttemptCount)
 	if err != nil {
 		return 0, err
 	}
