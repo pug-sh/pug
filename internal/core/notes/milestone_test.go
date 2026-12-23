@@ -13,6 +13,7 @@ import (
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/bursts"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -241,11 +242,11 @@ func TestBestDay(t *testing.T) {
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
 		f.insert(t, visits(p, "growing", 40, at(14, 8, 0), 8*time.Hour, "")...)
-		// By noon, 20 of the 40 have come.
-		milestonePass(t, svc, at(14, 12, 0))
+		// By noon, which a pass at 13:05 counts to, 20 of the 40 have come.
+		milestonePass(t, svc, at(14, 13, 5))
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
 			"Best day yet: 20 visitors on Mar 14, past 10 on Mar 13.", 20, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
-		res := milestonePass(t, svc, at(14, 16, 30))
+		res := milestonePass(t, svc, at(14, 17, 5))
 		if res.Extended != 1 {
 			t.Errorf("result = %+v, want the note extended", res)
 		}
@@ -260,8 +261,8 @@ func TestBestDay(t *testing.T) {
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
 		f.insert(t, everyDay(p, "more", 85, 1, 1)...) // 95 on March 1
 		f.insert(t, visits(p, "growing", 120, at(14, 8, 0), 10*time.Hour, "")...)
-		milestonePass(t, svc, at(14, 17, 0)) // by which 108 have come
-		milestonePass(t, svc, at(14, 18, 30))
+		milestonePass(t, svc, at(14, 18, 5)) // counts to 17:00, by when 108 have come
+		milestonePass(t, svc, at(14, 19, 5))
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 18, 0),
 			"First 100-visitor day: 120 visitors on Mar 14, past 95 on Mar 1.", 120, at(14, 0, 0), 95, at(1, 0, 0), 100, 1)
 		f.insert(t, morning(p, 140, 15)...)
@@ -318,36 +319,36 @@ func TestBestDay(t *testing.T) {
 		}
 	})
 
-	// The day's last pass ends the note at the pass, within the half hour of the
-	// day's last visitor.
-	t.Run("the day ends after its last pass", func(t *testing.T) {
+	// The next pass is one that counts all of the day.
+	t.Run("visitors after the day's last pass", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
 		f.insert(t, visits(p, "evening", 25, at(14, 20, 0), time.Hour, "")...)
-		const text = "Best day yet: 25 visitors on Mar 14, past 10 on Mar 13."
 		milestonePass(t, svc, at(14, 23, 50))
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 21, 0), text, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 21, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 		f.insert(t, visits(p, "evening", 25, at(14, 23, 51), 5*time.Minute, "")...) // the same visitors
+		f.insert(t, visits(p, "night", 5, at(14, 23, 51), 5*time.Minute, "")...)
 		milestonePass(t, svc, at(15, 1, 15))
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 0), text, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 0),
+			"Best day yet: 30 visitors on Mar 14, past 10 on Mar 13.", 30, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
 	// A note holds 90 days at most, so a best day after them is none of its.
-	t.Run("days noted only in their first minutes", func(t *testing.T) {
+	t.Run("days noted only in their first half hours", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
 		f.insert(t, visits(p, "first", 25, at(14, 0, 0), 5*time.Minute, "")...)
-		milestonePass(t, svc, at(14, 0, 5)) // that day's only pass
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 0, 5),
+		milestonePass(t, svc, at(14, 1, 35)) // that day's only pass
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 0, 30),
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 		f.insert(t, visits(p, "second", 30, at(15, 0, 0), 30*time.Second, "")...)
-		early := at(15, 0, 0).Add(30 * time.Second)
-		milestonePass(t, svc, early) // and this day's
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), early,
+		milestonePass(t, svc, at(15, 1, 35)) // and this day's
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 30),
 			"Best days yet, Mar 14 to 15: 30 visitors on Mar 15, past 10 on Mar 13.", 30, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
 		f.insert(t, visits(p, "third", 40, at(16, 9, 0), time.Hour, "")...)
 		milestonePass(t, svc, at(16, 12, 0))
@@ -378,7 +379,7 @@ func TestBestDay(t *testing.T) {
 			t.Fatal(err)
 		}
 		milestonePass(t, svc, nov(13).Add(-2*time.Minute))
-		milestonePass(t, svc, nov(13).Add(45*time.Minute))
+		milestonePass(t, svc, nov(13).Add(70*time.Minute))
 		checkBestDay(t, f.oneMilestone(t, p), first, nov(13),
 			"Best days yet, Aug 15 to Nov 12: 45 visitors on Nov 12, past 10 on Aug 14.", 45, nov(12), 10, first.AddDate(0, 0, -1), 0, 90)
 	})
@@ -491,6 +492,27 @@ func TestBestDay(t *testing.T) {
 			t.Errorf("result = %+v, want nothing written", res)
 		}
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+	})
+
+	// Mar 15's 30 pass the note's 25, but not the 40 that Mar 13 has by then.
+	t.Run("late visitors put a day before the note's past the next day", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		past, within := f.project(t, ""), f.project(t, "")
+		for _, p := range []string{past, within} {
+			f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		for p, n := range map[string]int{past: 50, within: 30} {
+			f.insert(t, visits(p, "late", 30, at(13, 13, 0), time.Hour, "")...)
+			f.insert(t, morning(p, n, 15)...)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, past), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 50 visitors on Mar 15, past 10 on Mar 13.", 50, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+		checkBestDay(t, f.oneMilestone(t, within), at(14, 0, 0), at(14, 12, 0),
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
@@ -678,19 +700,17 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(13, 18, 30), 10, at(12, 18, 30), 0, 1)
 	})
 
-	// A note spans a minute at least (annotations_span_length), so a best day
-	// in the day's first minute waits for the next pass.
-	t.Run("in the day's first minute", func(t *testing.T) {
+	// A pass counts to the half hour 65 minutes before it, so a day's last half
+	// hour is counted after the day, and the day is still judged with it.
+	t.Run("in the day's last half hour", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
-		f.insert(t, visits(p, "rush", 25, at(14, 0, 0), 15*time.Second, "")...)
-		if res := milestonePass(t, svc, at(14, 0, 0).Add(20*time.Second)); res.Candidates != 1 || res.Written != 0 || res.Skipped != 1 {
-			t.Errorf("a pass 20 s into the day = %+v, want 1 candidate, skipped", res)
-		}
-		milestonePass(t, svc, at(14, 0, 5))
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 0, 5),
+		f.insert(t, visits(p, "late", 25, at(14, 23, 35), 10*time.Minute, "")...)
+		f.checkNoMilestone(t, milestonePass(t, svc, at(15, 1, 4)), p)
+		milestonePass(t, svc, at(15, 1, 5))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 0),
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
@@ -707,6 +727,612 @@ func TestBestDay(t *testing.T) {
 			t.Errorf("%d milestone notes with the switch off, want none", len(got))
 		}
 	})
+}
+
+// A best day leaves out the visitors of the bursts pug noted, on the days
+// before it as on its own, and says so when a chart shows more than its counts.
+func TestBestDayLeavesBurstsOut(t *testing.T) {
+	const (
+		text     = "Best day yet: 25 visitors on Mar 14, past 10 on Mar 13."
+		textLess = "Best day yet: 25 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."
+	)
+	// check fails unless n is a note of 25 visitors on Mar 14, past 10 the day
+	// before, ending at end, that says whether bursts were left out.
+	check := func(t *testing.T, n storedMilestone, end time.Time, leftOut bool) {
+		t.Helper()
+		want := text
+		if leftOut {
+			want = textLess
+		}
+		checkBestDay(t, n, at(14, 0, 0), end, want, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		if got := n.details.GetBestDay().GetBurstsLeftOut(); got != leftOut {
+			t.Errorf("bursts_left_out = %t, want %t", got, leftOut)
+		}
+	}
+	// seed gives a project 10 visitors a day up to Mar 13.
+	seed := func(t *testing.T, f *fixture) string {
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		return p
+	}
+
+	t.Run("on the day", func(t *testing.T) {
+		f := newFixture(t)
+		people, bots := seed(t, f), seed(t, f)
+		f.insert(t, morning(people, 25, 14)...)
+		for _, p := range []string{people, bots} {
+			f.burst(t, p, 100, at(14, 13, 0), 10*time.Minute)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, people), at(14, 13, 30), true)
+		if got := f.milestoneNotes(t, bots); len(got) != 0 {
+			t.Errorf("a day of 100 likely automated visitors: %d notes, want none: %s", len(got), got[0].text)
+		}
+	})
+
+	t.Run("two on the day", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		f.burst(t, p, 100, at(14, 13, 0), 10*time.Minute)
+		f.burst(t, p, 60, at(14, 15, 0), 10*time.Minute)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 15, 30), true)
+	})
+
+	// A pass at 18:00 counts to 16:30.
+	t.Run("on the day, after the half hours counted", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		f.burst(t, p, 100, at(14, 16, 40), 10*time.Minute)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+	})
+
+	t.Run("on the day in the project's zone", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "Asia/Kolkata")
+		for d := -18; d <= 13; d++ {
+			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
+		}
+		f.burst(t, p, 100, at(13, 19, 0), 10*time.Minute)                     // 00:30 on Mar 14 in Kolkata
+		f.insert(t, visits(p, "today", 25, at(14, 3, 0), 4*time.Hour, "")...) // 08:30 to 12:30 there
+		milestonePass(t, f.milestonesOn(), at(14, 12, 30))                    // 18:00 there
+		checkBestDay(t, f.oneMilestone(t, p), at(13, 18, 30), at(14, 7, 0), textLess, 25, at(13, 18, 30), 10, at(12, 18, 30), 0, 1)
+	})
+
+	// The note's day then starts before the note does: at 00:00 on Mar 14 in
+	// Kolkata, which is 18:30 the day before.
+	t.Run("on the day, once the project's zone changed", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		for d := -18; d <= 13; d++ {
+			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
+		}
+		f.insert(t, visits(p, "today", 25, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 13, 0), false)
+		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		f.burst(t, p, 100, at(14, 16, 40), 10*time.Minute)
+		milestonePass(t, f.milestonesOn(), at(15, 2, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 17, 0), textLess, 25, at(13, 18, 30), 10, at(13, 0, 0), 0, 1)
+	})
+
+	t.Run("as the burst pass notes them", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		f.insert(t, visits(p, "bots", 100, at(14, 13, 0), 10*time.Minute, "")...)
+		burstPass := bursts.NewService(f.ch.Conn, f.notes, bursts.Config{Enabled: true})
+		if res, err := burstPass.Pass(t.Context(), at(14, 13, 12)); err != nil || res.Noted != 1 {
+			t.Fatalf("burst pass = %+v, %v; want 1 burst noted", res, err)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 13, 30), true)
+	})
+
+	t.Run("on a day before", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+		f.insert(t, visits(p, "evening", 5, at(14, 18, 0), 20*time.Minute, "")...)
+		milestonePass(t, f.milestonesOn(), at(14, 19, 35))
+		if got, want := f.oneMilestone(t, p).text, "Best day yet: 30 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."; got != want {
+			t.Errorf("once the day grew, text = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("on a day only the longer history reaches", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.burst(t, p, 100, at(-36, 13, 0), 10*time.Minute) // Jan 23
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+	})
+
+	// A chart shows 18 visitors on Mar 10, between the two counts of the note.
+	t.Run("on a day that was the best before with them", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.burst(t, p, 8, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+	})
+
+	// 40 of the 100 came on Mar 9 and 60 on Mar 10, so either day had 20 people
+	// at most.
+	t.Run("across midnight between two days before", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.burst(t, p, 100, at(9, 23, 52), 20*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 25 visitors on Mar 14, past 20 on Mar 10, not counting likely automated ones.",
+			25, at(14, 0, 0), 20, at(10, 0, 0), 0, 1)
+	})
+
+	// Mar 10 shows 40 visitors with its burst's, fewer than the best day before.
+	t.Run("on a day below a better one before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, visits(p, "old", 60, beforeThe400, time.Minute, "")...)
+		f.burst(t, p, 30, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 80, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 80 visitors on Mar 14, past 60 on Feb 6, 2025.", 80, at(14, 0, 0), 60, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 0, 1)
+	})
+
+	t.Run("a day of nobody else isn't one of the 28", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -13, 13)...) // 27 days
+		f.burst(t, p, 100, at(-20, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		f.checkNoMilestone(t, milestonePass(t, f.milestonesOn(), bestNow), p)
+	})
+
+	// Mar 10 has fewer visitors than Mar 13 even with its burst's.
+	t.Run("on a day that wasn't the best with them", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 1, -18, 12)...)
+		f.insert(t, everyDay(p, "day", 10, 13, 13)...)
+		f.burst(t, p, 8, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+	})
+
+	// Someone who dismisses a burst note says that its visitors were people.
+	t.Run("a dismissed burst note", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		id := f.burst(t, p, 100, at(14, 13, 0), 10*time.Minute)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got, want := f.oneMilestone(t, p).text, "First 100-visitor day: 100 visitors on Mar 14, past 10 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+	})
+
+	// Its visitors count again. The note goes on saying that some are left out:
+	// it can't tell whether that was on this day or on the best one before it.
+	t.Run("a burst note dismissed later", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		id := f.burst(t, p, 100, at(14, 13, 0), 10*time.Minute)
+		milestonePass(t, svc, bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 13, 30), true)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		n := f.oneMilestone(t, p)
+		if want := "First 100-visitor day: 125 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."; n.text != want {
+			t.Errorf("text = %q, want %q", n.text, want)
+		}
+	})
+
+	// A chart shows 110 visitors on Mar 10, and the note keeps the 10 of Mar 13
+	// as the best day before it.
+	t.Run("a burst note of a day before dismissed later", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		id := f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, visits(p, "evening", 5, at(14, 18, 0), 20*time.Minute, "")...)
+		milestonePass(t, svc, at(14, 19, 35))
+		n := f.oneMilestone(t, p)
+		if want := "Best day yet: 30 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."; n.text != want {
+			t.Errorf("text = %q, want %q", n.text, want)
+		}
+		if !n.details.GetBestDay().GetBurstsLeftOut() {
+			t.Error("bursts_left_out = false after the day grew, want true")
+		}
+	})
+
+	// Mar 10 then had 110 people, more than Mar 15's 30.
+	t.Run("a burst note of a day before dismissed before the next day", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		id := f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, morning(p, 30, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+	})
+
+	// The note doesn't tell that 95 of the 100 came after midnight, so all 100
+	// are left out of both days.
+	t.Run("across midnight", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, visits(p, "before", 5, at(13, 23, 0), time.Hour, "")...)
+		f.insert(t, visits(p, "after", 95, at(14, 0, 0), 10*time.Minute, "")...)
+		f.burstNote(t, p, 100, at(13, 23, 0), at(14, 0, 9))
+		f.checkNoMilestone(t, milestonePass(t, f.milestonesOn(), bestNow), p)
+	})
+
+	// All 100 are left out of a day that had 40 of them, which would take its 25
+	// other visitors too. The note keeps those, on that day and the next, and a
+	// chart shows 65.
+	t.Run("across midnight after the note", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+		f.burst(t, p, 100, at(14, 23, 52), 20*time.Minute)
+		for _, now := range []time.Time{at(15, 1, 10), at(15, 1, 40)} {
+			milestonePass(t, svc, now)
+			check(t, f.oneMilestone(t, p), at(15, 0, 0), true)
+		}
+	})
+
+	// As when they reach pug late. Neither the note's count nor its end moves, and a
+	// chart shows 75.
+	t.Run("in half hours the note had counted", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+		f.burst(t, p, 50, at(14, 9, 0), 10*time.Minute)
+		if res := milestonePass(t, svc, bestNow.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want the note extended", res)
+		}
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+		if res := milestonePass(t, svc, bestNow.Add(10*time.Minute)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
+	})
+
+	// Neither note's count nor its end moves. On Mar 10 a chart then shows 18
+	// visitors in one project, more than the 10 its note says Mar 14 passed, and 9
+	// in the other.
+	t.Run("on a day before, after the note", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		more, fewer := seed(t, f), f.project(t, "")
+		f.insert(t, everyDay(fewer, "day", 1, -18, 12)...)
+		f.insert(t, everyDay(fewer, "day", 10, 13, 13)...)
+		for _, p := range []string{more, fewer} {
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		for _, p := range []string{more, fewer} {
+			check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+			f.burst(t, p, 8, at(10, 13, 0), 10*time.Minute)
+		}
+		if res := milestonePass(t, svc, bestNow.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want one note extended", res)
+		}
+		check(t, f.oneMilestone(t, more), at(14, 12, 0), true)
+		check(t, f.oneMilestone(t, fewer), at(14, 12, 0), false)
+	})
+
+	// A chart shows 100 visitors on Mar 10, more than the 95 that the note first
+	// says Mar 14 passed, but fewer than the 118 that it says once it has 125.
+	t.Run("on a day before, as the note passes a better one before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 12)...)
+		f.insert(t, morning(p, 95, 13)...)
+		f.insert(t, visits(p, "old", 118, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 105, 14)...)
+		milestonePass(t, svc, bestNow)
+		if got, want := f.oneMilestone(t, p).text, "Best day in over a year: 105 visitors on Mar 14, past 95 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+		f.burst(t, p, 90, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, visits(p, "afternoon", 20, at(14, 13, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 14, 0),
+			"Best day yet: 125 visitors on Mar 14, past 118 on Feb 6, 2025.", 125, at(14, 0, 0), 118, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 0, 1)
+	})
+
+	// The burst pass can take 63 minutes to count a visitor in a note, so no pass
+	// counts one before.
+	t.Run("before the burst pass noted them", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		people, bots := seed(t, f), seed(t, f)
+		for _, p := range []string{people, bots} {
+			f.insert(t, visits(p, "rush", 100, at(14, 17, 30), 10*time.Minute, "")...)
+		}
+		milestonePass(t, svc, at(14, 19, 4))
+		for _, p := range []string{people, bots} {
+			if got := f.milestoneNotes(t, p); len(got) != 0 {
+				t.Errorf("a pass 64 minutes after their half hour: %d notes, want none: %s", len(got), got[0].text)
+			}
+		}
+		f.burstNote(t, bots, 100, at(14, 17, 30), at(14, 17, 40))
+		milestonePass(t, svc, at(14, 19, 5))
+		if got, want := f.oneMilestone(t, people).text, "First 100-visitor day: 100 visitors on Mar 14, past 10 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+		if got := f.milestoneNotes(t, bots); len(got) != 0 {
+			t.Errorf("a day of 100 likely automated visitors: %d notes, want none: %s", len(got), got[0].text)
+		}
+	})
+
+	// A pass counts a running burst's visitors to 65 minutes before it, and leaves
+	// out all that the burst has by now. The note keeps its 25, and a chart shows
+	// more from the first of them on.
+	t.Run("while a burst runs", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+		f.burst(t, p, 100, at(14, 18, 20), 40*time.Minute) // 25 of them by 18:30
+		milestonePass(t, svc, at(14, 19, 35))
+		check(t, f.oneMilestone(t, p), at(14, 18, 30), true)
+		milestonePass(t, svc, at(14, 20, 5))
+		check(t, f.oneMilestone(t, p), at(14, 19, 0), true)
+	})
+
+	// As after an outage of the burst pass. The note keeps the 125 it counted, and
+	// Mar 15's 40 have to pass those, not the 25 people of Mar 14.
+	t.Run("noted only after the note counted them", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		f.insert(t, visits(p, "bots", 100, at(14, 13, 0), 10*time.Minute, "")...)
+		milestonePass(t, svc, bestNow)
+		f.burstNote(t, p, 100, at(14, 13, 0), at(14, 13, 9))
+		f.insert(t, morning(p, 40, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 13, 30),
+			"First 100-visitor day: 125 visitors on Mar 14, past 10 on Mar 13.", 125, at(14, 0, 0), 10, at(13, 0, 0), 100, 1)
+	})
+
+	t.Run("on the day after a best day", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		people, bots := seed(t, f), seed(t, f)
+		for _, p := range []string{people, bots} {
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(people, 28, 15)...)
+		f.insert(t, morning(bots, 12, 15)...)
+		for _, p := range []string{people, bots} {
+			f.burst(t, p, 100, at(15, 13, 0), 10*time.Minute)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, people), at(14, 0, 0), at(15, 13, 30),
+			"Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13, not counting likely automated ones.",
+			28, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+		check(t, f.oneMilestone(t, bots), at(14, 12, 0), false)
+	})
+
+	t.Run("on the first of two best days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		many, few := seed(t, f), seed(t, f)
+		for _, p := range []string{many, few} {
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		// No pass runs until the next day, which has no burst. On Mar 14 a chart
+		// then shows 125 visitors in one project, still more than the note's 28, and
+		// 27 in the other.
+		for p, n := range map[string]int{many: 100, few: 2} {
+			check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+			f.burst(t, p, n, at(14, 20, 0), 10*time.Minute)
+			f.insert(t, morning(p, 28, 15)...)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		for p, want := range map[string]string{
+			many: "Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13, not counting likely automated ones.",
+			few:  "Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13.",
+		} {
+			n := f.oneMilestone(t, p)
+			if n.text != want {
+				t.Errorf("text = %q, want %q", n.text, want)
+			}
+			if got := n.details.GetBestDay().GetBurstsLeftOut(); got != (p == many) {
+				t.Errorf("bursts_left_out = %t once the next day is the best, want %t", got, p == many)
+			}
+		}
+	})
+
+	// Late visitors make Mar 14 the note's best day, and a chart shows 130 on
+	// Mar 15.
+	t.Run("on the day after the best of two", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(p, 30, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		f.insert(t, visits(p, "late", 20, at(14, 13, 0), time.Hour, "")...)
+		f.burst(t, p, 100, at(15, 16, 0), 10*time.Minute)
+		milestonePass(t, svc, at(15, 19, 0))
+		n := f.oneMilestone(t, p)
+		checkBestDay(t, n, at(14, 0, 0), at(15, 16, 30),
+			"Best days yet, Mar 14 to 15: 45 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones.",
+			45, at(14, 0, 0), 10, at(13, 0, 0), 0, 2)
+		if !n.details.GetBestDay().GetBurstsLeftOut() {
+			t.Error("bursts_left_out = false, want true")
+		}
+	})
+
+	// The two bursts can have been the same 20 visitors in part, so Mar 14 had
+	// from 25 to 45 people.
+	t.Run("two on the first of two best days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		past, within := seed(t, f), seed(t, f)
+		for _, p := range []string{past, within} {
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		for _, p := range []string{past, within} {
+			f.insert(t, morning(p, 30, 15)...)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		for p, n := range map[string]int{past: 50, within: 40} {
+			f.burst(t, p, 40, at(14, 20, 0), 10*time.Minute)
+			f.burst(t, p, 20, at(14, 21, 0), 10*time.Minute)
+			f.insert(t, morning(p, n, 16)...)
+		}
+		milestonePass(t, svc, at(16, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, past), at(14, 0, 0), at(16, 12, 0),
+			"Best days yet, Mar 14 to 16: 50 visitors on Mar 16, past 10 on Mar 13, not counting likely automated ones.",
+			50, at(16, 0, 0), 10, at(13, 0, 0), 0, 3)
+		checkBestDay(t, f.oneMilestone(t, within), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 30 visitors on Mar 15, past 10 on Mar 13, not counting likely automated ones.",
+			30, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+	})
+}
+
+// A burst's note doesn't tell all that leaving its visitors out of a day takes.
+// A day before keeps every visitor who may be a person, so that a lesser day
+// after it is never the best yet.
+func TestBestDayAfterABurstOnABetterDay(t *testing.T) {
+	// seed gives a project 10 visitors a day up to Mar 13, and 40 more on Mar 10.
+	seed := func(t *testing.T, f *fixture) string {
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, morning(p, 40, 10)...)
+		return p
+	}
+	for _, c := range []struct {
+		name  string
+		burst func(t *testing.T, f *fixture, p string)
+	}{
+		{"within the day", func(t *testing.T, f *fixture, p string) {
+			f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		}},
+		{"half of it past the day's midnight", func(t *testing.T, f *fixture, p string) {
+			f.burst(t, p, 100, at(10, 23, 50), 20*time.Minute)
+		}},
+		{"most of it past the day's midnight", func(t *testing.T, f *fixture, p string) {
+			f.burst(t, p, 100, at(10, 23, 59), 20*time.Minute)
+		}},
+		{"its visitors in two setups' notes", func(t *testing.T, f *fixture, p string) {
+			f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+			f.burstNote(t, p, 100, at(10, 13, 1), at(10, 13, 9))
+		}},
+		// A cookieless id is the same all day, and each note counts it as new.
+		{"its cookieless visitors in two notes hours apart", func(t *testing.T, f *fixture, p string) {
+			f.insert(t, visits(p, "cookieless-fleet", 100, at(10, 9, 0), 10*time.Minute, "")...)
+			f.insert(t, visits(p, "cookieless-fleet", 100, at(10, 15, 0), 10*time.Minute, "")...)
+			f.burstNote(t, p, 100, at(10, 9, 0), at(10, 9, 10))
+			f.burstNote(t, p, 100, at(10, 15, 0), at(10, 15, 10))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := seed(t, f)
+			c.burst(t, f, p)
+			f.insert(t, morning(p, 25, 14)...)
+			f.checkNoMilestone(t, milestonePass(t, f.milestonesOn(), bestNow), p)
+		})
+	}
+
+	// 4 of the 80 came on Mar 13, which had 100 other visitors. Leaving all 80 out
+	// of both days leaves 24 on Mar 13 and 36 on Mar 14.
+	t.Run("over the midnight between a best day and the next", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 12)...)
+		f.insert(t, morning(p, 100, 13)...)
+		f.burst(t, p, 80, at(13, 23, 59), 20*time.Minute)
+		milestonePass(t, svc, at(14, 1, 5)) // counts to midnight
+		f.insert(t, morning(p, 40, 14)...)
+		milestonePass(t, svc, bestNow)
+		n := f.oneMilestone(t, p)
+		if want := "Best day yet: 24 visitors on Mar 13, past 10 on Mar 12, not counting likely automated ones."; n.text != want {
+			t.Errorf("text = %q, want %q", n.text, want)
+		}
+	})
+}
+
+// One setup's burst comes in two waves, with a quieter stretch between them
+// that the burst pass counts only once the second wave comes. Both passes run
+// every 5 minutes, the burst pass first.
+func TestBestDayWaitsForABurstsSecondWave(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, everyDay(p, "day", 10, -18, 14)...)
+	f.insert(t, visits(p, "first", 60, at(14, 9, 50), 30*time.Second, "")...)
+	f.insert(t, visits(p, "one", 1, at(14, 10, 19), time.Second, "")...)
+	f.insert(t, visits(p, "between", 45, at(14, 10, 21), 8*time.Minute, "")...)
+	f.insert(t, visits(p, "second", 60, at(14, 11, 11), 30*time.Second, "")...)
+	burstPass := bursts.NewService(f.ch.Conn, f.notes, bursts.Config{Enabled: true})
+	svc := f.milestonesOn()
+	for now := at(14, 9, 55); !now.After(at(14, 11, 40)); now = now.Add(5 * time.Minute) {
+		if _, err := burstPass.Pass(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
+		f.checkNoMilestone(t, milestonePass(t, svc, now), p)
+		if t.Failed() {
+			t.Fatalf("after the pass at %s", now.Format("15:04"))
+		}
+	}
+	got, err := f.notes.BurstVisitors(t.Context(), at(14, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// everyDay's visitors have the same setup, so the note counts those who came
+	// meanwhile too.
+	if len(got[p]) != 1 || got[p][0].Count < 166 {
+		t.Errorf("burst notes = %+v, want one that counts all 166 of the burst", got[p])
+	}
 }
 
 // aiVisits gives n visitors on March d from 10:00 UTC, 20 minutes apart, each

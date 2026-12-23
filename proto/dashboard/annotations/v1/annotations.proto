@@ -260,6 +260,14 @@ export message BestDay {
   // Whether a day before those 400 days had at least as many visitors as the
   // best of the note's days, so that they are only the best in over a year.
   bool history_cut = 7;
+  // Whether a chart shows more visitors than the best day's on one of the
+  // note's days, or than the previous best day's on a day before them, because
+  // it counts those of a burst pug noted as likely automated. The counts here
+  // leave them out. When pug can't tell how many of a day's visitors were a
+  // burst's, the best day's count is the fewest people it can have had, and the
+  // previous best day's the most. It stays true when the burst's note is
+  // dismissed later, though the best day's count may then take them in.
+  bool bursts_left_out = 8;
 }
 
 // The project's first visitors from AI assistants, as the channel taxonomy

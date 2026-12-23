@@ -99,3 +99,25 @@ func (f *fixture) countNotes(t *testing.T, project string) int {
 	}
 	return n
 }
+
+// burst gives project n visitors evenly over [from, from+over), each new to it,
+// and the note the burst pass writes for them, whose id it returns.
+func (f *fixture) burst(t *testing.T, project string, n int, from time.Time, over time.Duration) string {
+	t.Helper()
+	events := visits(project, "burst"+from.Format(time.RFC3339), n, from, over, "")
+	f.insert(t, events...)
+	return f.burstNote(t, project, n, from, events[n-1].OccurTime)
+}
+
+// burstNote writes a burst note of n visitors over [start, end] in project, and
+// returns its id.
+func (f *fixture) burstNote(t *testing.T, project string, n int, start, end time.Time) string {
+	t.Helper()
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(int64(n))}.Build()
+	id, _, err := f.notes.CreateBurstNote(t.Context(), project, "setup"+start.Format(time.RFC3339), "a burst",
+		coreannotations.Span{Start: start, End: end}, start, coreannotations.Live{EndedAfter: start}, d)
+	if err != nil {
+		t.Fatalf("CreateBurstNote: %v", err)
+	}
+	return id
+}
