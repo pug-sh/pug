@@ -1,0 +1,44 @@
+-- name: ListAlertRecipients :many
+-- The people in a live project's org, or only customer_id unless it is null, each with whether they get the project's
+-- alert emails: the choice they made or, without one, their role's default. The setting, the queue and every send read
+-- it here, so they can't disagree.
+select c.id as customer_id, c.email, (c.email_verified_at is not null)::boolean as email_verified,
+  coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as subscribed
+from projects p
+join org_members m on m.org_id = p.org_id
+join customers c on c.id = m.customer_id
+left join alert_subscriptions s on s.customer_id = c.id and s.project_id = p.id
+where p.id = @project_id and p.deletion_time is null
+  and (sqlc.narg('customer_id')::char(20) is null or m.customer_id = sqlc.narg('customer_id')::char(20))
+order by c.id;
+
+-- name: GetProjectNameByAlertToken :one
+select p.display_name
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+join projects p on p.id = a.project_id
+where e.unsubscribe_token = @unsubscribe_token;
+
+-- name: ListAlertNotes :many
+-- The notes that people are emailed about: traffic gaps of live projects, created after created_after and not dismissed.
+-- Extending a note leaves its create_time, so it isn't news again. A new gap note starts 48 to 48.5 hours before it is
+-- written, so one that starts 3 days before is about past data, and no news either.
+select a.id, a.project_id
+from annotations a
+join projects p on p.id = a.project_id
+where a.origin = 'ORIGIN_TRAFFIC_GAP' and a.create_time > @created_after and a.delete_time is null
+  and a.start_time > a.create_time - interval '3 days' and p.deletion_time is null
+order by a.create_time, a.id;
+
+-- name: ListDueAlertEmails :many
+select id from alert_emails
+where state = 'pending' and next_attempt_time <= @due_by
+order by create_time, id;
+
+-- name: GetPendingAlertEmail :one
+select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
+  a.project_id, a.details, (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+join projects p on p.id = a.project_id
+where e.id = @id and e.state = 'pending';

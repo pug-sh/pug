@@ -15,8 +15,12 @@ type config struct {
 	// the server exposes the credential-less AuthService.DemoSignIn viewer login.
 	// Off everywhere else so the demo login can't be minted on a real deployment.
 	DemoEnabled bool `env:"PUG_DEMO_ENABLED,default=false"`
-	// Where shared.dashboards.v1 links a dashboard; empty leaves it without a link.
+	// Where shared.dashboards.v1 links a dashboard, and the unsubscribe page the
+	// setting that turns alerts back on; empty leaves both without a link.
 	DashboardBaseURL string `env:"PUG_DASHBOARD_BASE_URL"`
+	// Whether `pug cron alerts` sends, so that the dashboard can hide the setting
+	// of a deployment that never does.
+	AlertEmailsEnabled bool `env:"PUG_ALERT_EMAILS_ENABLED,default=false"`
 	// Off for a server with no internet access: crawler requests then read
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`

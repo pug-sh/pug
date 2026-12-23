@@ -17,6 +17,8 @@ import (
 var tableOwners = map[string]string{
 	"affiliate_payments":          "internal/core/affiliates",
 	"affiliate_referrals":         "internal/core/affiliates",
+	"alert_emails":                "internal/core/alerts",
+	"alert_subscriptions":         "internal/core/alerts",
 	"billing_entitlements":        "internal/core/billing/entitlement",
 	"billing_entitlement_history": "internal/core/billing/entitlement",
 	"billing_subscriptions":       "internal/core/billing/subscription",

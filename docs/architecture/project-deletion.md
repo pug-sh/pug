@@ -50,6 +50,8 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `profiles` | identified users and their traits | job | batches of 5,000 |
 | `dashboards`, `dashboard_tiles` | dashboards | job, last step | cascade from `projects` |
 | `annotations` | chart notes | job, last step | cascade from `projects` |
+| `alert_emails` | alert emails about its notes, sent or waiting | job, last step | cascade from `annotations` |
+| `alert_subscriptions` | who chose to get its alert emails, or not to | job, last step | cascade from `projects` |
 | `compliance_requests` | erasure requests | job, last step | cascade from `projects` |
 | `projects` | name, timezone | job, last step | delete |
 

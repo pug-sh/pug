@@ -5,6 +5,7 @@ package fallback
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 
@@ -105,11 +106,12 @@ func AlertMailConfig(ctx context.Context) (coreemail.Config, error) {
 }
 
 // newProvider builds the named Provider. variable is the setting that named it,
-// for the error an operator reads.
+// for the error or the log line an operator reads.
 func newProvider(ctx context.Context, name ProviderName, variable string) (coreemail.Provider, error) {
 	if !name.Valid() {
 		return nil, fmt.Errorf("email: unsupported fallback provider %q (set %s to one of: resend, ses, cloudflare)", name, variable)
 	}
+	slog.InfoContext(ctx, "email provider", slog.String("provider", string(name)), slog.String("setting", variable))
 	switch name {
 	case ProviderResend:
 		var resendCfg resenddeps.Config
