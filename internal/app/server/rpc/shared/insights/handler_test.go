@@ -64,9 +64,13 @@ func TestAQueryAtItsLimitSaysSo(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			want := insightstest.TooMuchMemory
+			if strings.HasPrefix(name, "Get") { // a filter picker, which has nothing to change
+				want = insightstest.PickerTooMuchMemory
+			}
 			ae, ok := errors.AsType[*apperr.Error](ask())
-			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted || ae.Message() != insightstest.TooMuchMemory {
-				t.Errorf("err = %v, want RESOURCE_EXHAUSTED: %s", ae, insightstest.TooMuchMemory)
+			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted || ae.Message() != want {
+				t.Errorf("err = %v, want RESOURCE_EXHAUSTED: %s", ae, want)
 			}
 		})
 	}

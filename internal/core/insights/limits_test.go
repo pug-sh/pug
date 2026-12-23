@@ -16,6 +16,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -93,6 +94,20 @@ func TestTheCronsOwnTimeIsNoLimit(t *testing.T) {
 			t.Errorf("after %s: %v, want the cron's own deadline after 2m", took, err)
 		}
 	})
+}
+
+// A filter picker has no time range or breakdowns to change.
+func TestAPickerPastItsTimeSaysToTryAgain(t *testing.T) {
+	executor := NewExecutor(endlessConn{})
+	executor.ch.timeout = time.Millisecond
+	svc := NewService(executor, insightstest.NoRedis())
+	_, names := svc.GetFilterSchema(t.Context(), "proj", "", nil)
+	_, values := svc.GetPropertyValues(t.Context(), "proj", "$country", "", commonv1.PropertySource_PROPERTY_SOURCE_AUTO)
+	for picker, err := range map[string]error{"names": names, "values": values} {
+		if !errors.Is(err, errOutOfTime) {
+			t.Errorf("%s: %v, want %v", picker, err, errOutOfTime)
+		}
+	}
 }
 
 // An empty variable reads as 0, which must not lift the limit.

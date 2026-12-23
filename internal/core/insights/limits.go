@@ -44,6 +44,7 @@ func (e *LimitError) Error() string { return e.Message }
 var (
 	errTooSlow       = &LimitError{fmt.Sprintf("This query ran past %.0f seconds. Pick a shorter time range or fewer breakdowns.", queryTimeout.Seconds())}
 	errTooMuchMemory = &LimitError{"This query needs too much memory. Pick a shorter time range or fewer breakdowns."}
+	errPickerMemory  = &LimitError{"This query needs too much memory."}
 	errOutOfTime     = &LimitError{"This query didn't finish in time. Try again in a moment."}
 )
 
