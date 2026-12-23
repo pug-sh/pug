@@ -66,6 +66,7 @@ func wantLimits(t *testing.T, q loggedQuery, timeout time.Duration) {
 		"max_memory_usage":                          "4294967296",
 		"max_bytes_before_external_group_by":        spill,
 		"max_bytes_before_external_sort":            spill,
+		"max_bytes_ratio_before_external_group_by":  "0.75",
 		"max_bytes_ratio_before_external_sort":      "0",
 		"max_temporary_data_on_disk_size_for_query": "5368709120",
 	} {
@@ -184,6 +185,38 @@ func TestIntegration_AQueryStopsAtItsLimits(t *testing.T) {
 			}
 			t.Errorf("%d of the queries still run", running)
 		})
+	}
+}
+
+// ClickHouse goes to temporary files at the lowest of several thresholds, and a new release can
+// count one of them differently. The settings pug sends don't show that, only a query does.
+func TestIntegration_AQueryStaysInMemoryToThreeQuartersOfItsLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	conn := testutil.SetupClickHouse(t).Conn
+	const limit = 400 << 20
+	mark := uuid.NewString()
+	// The more threads, the more memory, so it says how many.
+	if _, err := marked(NewExecutor(conn, WithMaxMemoryUsage(limit)), mark).QueryStringColumn(t.Context(), "proj", `
+		SELECT toString(sum(c + s + m)) FROM (
+			SELECT count() AS c, sum(number) AS s, max(number) AS m FROM numbers_mt(8000000) GROUP BY number
+		) SETTINGS max_threads = 4, max_threads_min_free_memory_per_thread = 0`, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatal(err)
+	}
+	var peak, files uint64
+	if err := conn.QueryRow(t.Context(), `SELECT memory_usage, ProfileEvents['ExternalAggregationWritePart']
+		FROM system.query_log WHERE type = 'QueryFinish' AND log_comment = ?`, mark).Scan(&peak, &files); err != nil {
+		t.Fatal(err)
+	}
+	if files != 0 {
+		t.Errorf("it wrote %d temporary files at %d MiB of its %d, want none before %d", files, peak>>20, limit>>20, limit/4*3>>20)
+	}
+	if peak < limit/2 || peak > limit/4*3 {
+		t.Errorf("it used %d MiB, want between %d and %d, or this test shows nothing", peak>>20, limit/2>>20, limit/4*3>>20)
 	}
 }
 
