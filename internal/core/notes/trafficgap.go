@@ -15,6 +15,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // The traffic gap rule's values: docs/architecture/notes-pass.md's "Traffic
@@ -27,8 +28,12 @@ const (
 	// launch or campaign can fit in it five times over.
 	gapStartFactor = 10
 	// gapFactor is how many times over they must fit in it for a live note to go
-	// on, and in the same block a week before for a new one.
+	// on, and in the same block a week before for a new one. fellTogether counts
+	// projects by it too.
 	gapFactor = 5
+	// gapTogether is the fewest projects that must fall together to point at pug
+	// itself. On a small server, two may really have stopped.
+	gapTogether = 3
 	// gapMaxSpan is the longest a gap note grows.
 	gapMaxSpan = 90 * 24 * time.Hour
 	blockLen   = 24 * time.Hour
@@ -94,21 +99,48 @@ func (c gapCounts) quiet(usual, factor int64) bool {
 	return factor*c.blocks[0] <= usual && factor*c.blocks[1] <= usual
 }
 
+// fell reports whether block k, 0 or 1, holds at most a fifth of usual, and of the
+// same block a week before. The week before keeps a project with quiet weekends
+// from a note every Monday. A block with no visitors is compared with it as if it
+// had one, so that a weekend with none isn't a fall from one with four or fewer.
+func (c gapCounts) fell(k int, usual int64) bool {
+	return gapFactor*c.blocks[k] <= usual && gapFactor*max(c.blocks[k], 1) <= c.blocks[k+7]
+}
+
 // isGap applies the rule to a project with a usual day: it is at least 20, and
-// blocks 0 and 1 each hold at most a tenth of it, and at most a fifth of block 7
-// and block 8 respectively. The week before keeps a project with quiet weekends
-// from a note every Monday. A block with no visitors is compared as if it had
-// one, so that a weekend with none isn't a fall from one with four or fewer.
+// blocks 0 and 1 each hold at most a tenth of it, and fell.
 func isGap(c gapCounts, usual int64) bool {
-	if usual < gapMinUsual || !c.quiet(usual, gapStartFactor) {
-		return false
-	}
-	for k := range 2 {
-		if gapFactor*max(c.blocks[k], 1) > c.blocks[k+7] {
-			return false
+	return usual >= gapMinUsual && c.quiet(usual, gapStartFactor) && c.fell(0, usual) && c.fell(1, usual)
+}
+
+// judgedGap is the counts of a project with a usual day of at least gapMinUsual.
+type judgedGap struct {
+	counts gapCounts
+	usual  int64
+}
+
+// fellTogether returns how many of the judged projects fell in the same block, 0
+// or 1, and whether that is so many that pug itself most likely lost their events:
+// at least gapTogether, and half of the judged ones.
+//
+// Either block will do. Block 0 shows a loss a day before the first note over both
+// would be due. Block 1 still shows it while some projects are back and others
+// aren't yet. A fifth of the usual day and not a tenth, since a loss that starts or
+// ends within a block leaves some of its visitors.
+//
+// A project counts even when older events would show that it was mostly quiet
+// before: it had visitors all last week, and lost them when the others did.
+func fellTogether(judged map[string]judgedGap) (int, bool) {
+	var fell [2]int
+	for _, j := range judged {
+		for k := range fell {
+			if j.counts.fell(k, j.usual) {
+				fell[k]++
+			}
 		}
 	}
-	return true
+	most := max(fell[0], fell[1])
+	return most, most >= gapTogether && 2*most >= len(judged)
 }
 
 // upperMedian returns the upper middle value of vs, which must not be empty. It
@@ -123,8 +155,10 @@ func upperMedian(vs []int64) int64 {
 // the note while they stay there. Its blocks are 24 hours long and end on the
 // last whole half hour, in no zone; only the note's text is in the project's.
 // Candidates counts the projects with a usual day to judge by, of at least 20.
-// A note that fails doesn't stop the rest. The pass's deadline does, since every
-// read after it would fail too.
+// While too many of them fell together, it starts no note, and with its switch on
+// fails if one was due, so that someone looks for what pug lost. A note that fails
+// doesn't stop the rest. The pass's deadline does, since every read after it would
+// fail too.
 func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var res Result
 	if len(projects) == 0 {
@@ -146,52 +180,89 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	if err != nil {
 		return res, failed(ctx, "look up live traffic gap notes", err)
 	}
+	judged := make(map[string]judgedGap, len(projects))
+	for _, p := range projects {
+		c := counts[p.ID].since(p.Created)
+		if usual, ok := gapUsual(c, end); ok && usual >= gapMinUsual {
+			judged[p.ID] = judgedGap{counts: c, usual: usual}
+		}
+	}
+	res.Candidates = len(judged)
+	fell, together := fellTogether(judged)
+	held := 0
 	var errs []error
 	for _, p := range projects {
 		if ctx.Err() != nil {
 			break
 		}
-		c := counts[p.ID].since(p.Created)
-		usual, judged := gapUsual(c, end)
-		if judged && usual >= gapMinUsual {
-			res.Candidates++
-		}
 		var err error
-		switch n := live[p.ID]; {
+		switch n, j := live[p.ID], judged[p.ID]; {
 		case n != nil:
-			err = s.extendGap(ctx, r, p, n, c, end, &res)
-		case judged && isGap(c, usual):
-			err = s.noteGap(ctx, r, p, c, end, usual, &res)
+			err = s.extendGap(ctx, r, p, n, counts[p.ID], end, &res)
+		case isGap(j.counts, j.usual):
+			var due bool
+			if j, due, err = noteDue(ctx, r, p, j, end); due && together {
+				held++
+			} else if due {
+				err = s.noteGap(ctx, r, p, j, end, &res)
+			}
 		}
 		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if held > 0 {
+		res.Skipped += held
+		if err := s.heldBack(ctx, held, fell, len(judged)); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return res, errors.Join(cutShort(ctx, "the traffic gaps", errs)...)
 }
 
-// noteGap writes a new gap note over blocks 1 and 0. A project with events before
-// the 31 blocks read is older than c.first says, and is judged again with every
-// block counted: its blocks without visitors lower the usual day.
-func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
+// heldBack logs that held notes weren't started because fell of the judged
+// projects fell together. With the switch on that fails the source, though nothing
+// in the pass is broken: someone should look for what pug lost. Once a rebuild of
+// the rollup has begun they may not have fallen at all, so it only warns of that.
+func (s *Service) heldBack(ctx context.Context, held, fell, judged int) error {
+	if rebuilt, err := s.rebuilt(ctx, slog.Int("held_back", held)); err != nil || rebuilt {
+		return err
+	}
+	err := fmt.Errorf("held back %d: %d of %d projects fell far below usual on the same day, so pug itself may have lost their events; "+
+		"none is written until their visitors return, or for about four days", held, fell, judged)
+	if !s.cfg.TrafficGaps {
+		slog.InfoContext(ctx, "pug would start no traffic gap notes", slogx.Error(err))
+		return nil
+	}
+	return failed(ctx, "start traffic gap notes", err)
+}
+
+// noteDue judges a project's gap again if it has events before the 31 blocks read,
+// which make it older than its counts say. Every block counts then, and those
+// without visitors lower the usual day. It returns what the note is to say, and
+// whether one is still due.
+func noteDue(ctx context.Context, r reader, p Project, j judgedGap, end time.Time) (judgedGap, bool, error) {
 	// From the half hour the project was created in, which can hold its first events
 	// and starts before the project did: a block that starts with it doesn't count.
-	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
+	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), j.counts.first)
 	if err != nil {
-		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
+		return judgedGap{}, false, failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
 	}
 	if first, ok := older[p.ID]; ok {
-		c.first = first
-		c = c.since(p.Created)
-		if usual, _ = gapUsual(c, end); !isGap(c, usual) {
-			return nil
-		}
+		j.counts.first = first
+		j.counts = j.counts.since(p.Created)
+		j.usual, _ = gapUsual(j.counts, end)
 	}
+	return j, isGap(j.counts, j.usual), nil
+}
+
+// noteGap writes a new gap note over blocks 1 and 0.
+func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap, end time.Time, res *Result) error {
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
 	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
-		UsualDailyVisitorCount:   proto.Int64(usual),
-		FirstWindowVisitorCount:  proto.Int64(c.blocks[1]),
-		SecondWindowVisitorCount: proto.Int64(c.blocks[0]),
+		UsualDailyVisitorCount:   proto.Int64(j.usual),
+		FirstWindowVisitorCount:  proto.Int64(j.counts.blocks[1]),
+		SecondWindowVisitorCount: proto.Int64(j.counts.blocks[0]),
 	}.Build(), res)
 }
 

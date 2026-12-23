@@ -310,6 +310,26 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
 4. **Older projects:** before a new note, one more read looks for events before those 31 blocks, back
    to the project's creation. A project that has any is judged again with all 28 history blocks
    counted, so that a week of visitors after months of silence doesn't end in a gap note.
+5. **Many at once:** when several projects fall on the same day, the likelier cause is pug itself, as
+   when ingestion was down and their events were lost. So no new note starts while at least 3
+   projects, and at least half of those with a usual day of at least 20 at step 2, fell in block 0, or
+   did in block 1. Block 0 shows a loss a day before the first note would be due, and block 1 still
+   shows it while some projects are back and others aren't yet. A project fell in a block that holds
+   at most a fifth of its usual day, and of the same block a week before. That is looser than step 3's
+   tenth, because a loss that starts or ends within a block leaves some of its visitors. A project
+   that step 4 rules out still counts: it had visitors all last week, and lost them when the others
+   did. Live notes are still extended.
+
+**When notes are held back,** the source fails, and with it the job, on every pass that had one to
+write. The error starts with "held back" and says how many projects fell. Nothing in the pass is
+broken: it asks someone to look for what pug lost. The failures end once the projects' visitors
+return, and otherwise after about four days, when the quiet days have brought their usual days
+under 20. The last one or two to get there can still get a note, since fewer than three are left to
+compare. It is late but right if the projects did stop, as when a server's only three sites are
+taken down together, and false if pug has lost more than five days. A project that stops during a
+loss gets its note about a day after the others are back, and may get none if the loss lasted four
+days or more. With the switch off, the pass only logs that it would hold them back. If a rebuild of
+the rollup began during the pass, it only warns of that, as it does for a note.
 
 This source's candidates are the projects with a usual day of at least 20 at step 2.
 

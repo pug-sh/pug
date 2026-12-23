@@ -5,7 +5,9 @@ Status: built, off by default.
 `pug cron alerts` emails a project's people about something they would want to know without opening
 pug. There is one alert so far: the project's visitors fell far below usual for two days, which most
 often means its tracking stopped. It starts from the chart note about it
-([notes-pass.md](notes-pass.md), "Traffic gaps"), so the email and the chart agree.
+([notes-pass.md](notes-pass.md), "Traffic gaps"), so the email and the chart agree. While many
+projects fall at once, pug itself has most likely lost their events, so no new note is written and
+nobody is emailed.
 
 ## Who gets one
 

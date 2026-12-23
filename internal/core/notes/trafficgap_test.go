@@ -696,6 +696,124 @@ func TestGapSwitchOffWritesNothing(t *testing.T) {
 	}
 }
 
+// pug loses every project's events for two days. None of them stopped, so none
+// gets a note, not even while some are back and others aren't yet. One that did
+// stop gets its note once the others have been back for a day. A note from before
+// the loss goes on through it.
+func TestProjectsThatFallTogetherGetNoNote(t *testing.T) {
+	f := newFixture(t)
+	dead, gone := f.project(t, ""), f.project(t, "")
+	back := []string{f.project(t, ""), f.project(t, ""), f.project(t, "")}
+	start, hundred := at(2, 12, 0), func(int) int { return 100 }
+	events := slices.Concat(eachDay(dead, start, 8, hundred), eachDay(gone, start, 10, hundred))
+	for _, p := range back {
+		events = slices.Concat(events, eachDay(p, start, 10, hundred), visits(p, "back", 200, at(14, 13, 0), 48*time.Hour, ""))
+	}
+	f.insert(t, events...)
+	svc := f.gapsOn()
+
+	for _, c := range []struct {
+		name     string
+		now      time.Time
+		want     Result
+		heldBack string // in the pass's error, or empty for none
+	}{
+		{"the loss begins", at(12, 12, 10), Result{Candidates: 5, Written: 1}, ""},
+		{"two days in", at(14, 12, 10), Result{Candidates: 5, Extended: 1, Skipped: 4}, "held back 4: 5 of 5 projects"},
+		{"seven hours after it", at(14, 20, 10), Result{Candidates: 5, Extended: 1, Skipped: 1}, "held back 1: 5 of 5 projects"},
+		{"a day later", at(15, 20, 10), Result{Candidates: 5, Written: 1, Extended: 1}, ""},
+	} {
+		res, err := svc.Pass(t.Context(), c.now)
+		if got := res["traffic_gap"]; got != c.want {
+			t.Errorf("%s: result = %+v, want %+v", c.name, got, c.want)
+		}
+		if c.heldBack == "" && err != nil || c.heldBack != "" && (err == nil || !strings.Contains(err.Error(), c.heldBack)) {
+			t.Errorf("%s: error = %v, want %q", c.name, err, c.heldBack)
+		}
+	}
+	checkGapSpan(t, f.oneGap(t, dead), at(10, 12, 0), at(15, 20, 0))
+	checkGapSpan(t, f.oneGap(t, gone), at(13, 20, 0), at(15, 20, 0))
+	for _, p := range back {
+		if n := f.countNotes(t, p); n != 0 {
+			t.Errorf("%d notes on a project whose events were lost, want none", n)
+		}
+	}
+}
+
+// A project too small to judge says nothing about pug, quiet or not.
+func TestSmallProjectsDoNotCountAsFallen(t *testing.T) {
+	f := newFixture(t)
+	a, b, small := f.project(t, ""), f.project(t, ""), f.project(t, "")
+	f.insert(t, slices.Concat(blocks(a, "human", gapEnd, stopped(0)), blocks(b, "human", gapEnd, stopped(0)),
+		blocks(small, "human", gapEnd, func(k int) int { return min(stopped(0)(k), 19) }))...)
+
+	if res := gapPass(t, f.gapsOn(), gapNow); res != (Result{Candidates: 2, Written: 2}) {
+		t.Errorf("result = %+v, want 2 candidates, 2 written", res)
+	}
+}
+
+// Older events can show that a project was quiet for most of its history, so it is
+// due no note, and there is none to hold back. It still fell with the others.
+func TestOnlyNotesThatAreDueAreHeldBack(t *testing.T) {
+	f := newFixture(t)
+	for range gapTogether {
+		p := f.project(t, "")
+		f.insert(t, visits(p, "first", 5, blockStart(gapEnd, 40), 24*time.Hour, "")...)
+		f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+			if k >= 2 && k <= 8 {
+				return 100
+			}
+			return 0
+		})...)
+	}
+	svc := f.gapsOn()
+	if res := gapPass(t, svc, gapNow); res != (Result{Candidates: 3}) {
+		t.Errorf("result = %+v, want 3 candidates and nothing else", res)
+	}
+
+	f.insert(t, blocks(f.project(t, ""), "human", gapEnd, stopped(0))...)
+	res, err := svc.Pass(t.Context(), gapNow)
+	if got := res["traffic_gap"]; got != (Result{Candidates: 4, Skipped: 1}) {
+		t.Errorf("result = %+v, want 4 candidates, 1 skipped", got)
+	}
+	if want := "held back 1: 4 of 4 projects"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
+// With the switch off no one asked for the notes, so holding them back is logged
+// and fails nothing.
+func TestHoldingBackFailsOnlyWithTheSwitchOn(t *testing.T) {
+	f := newFixture(t)
+	for _, visitors := range []int{0, 0, 0, 100} {
+		f.insert(t, blocks(f.project(t, ""), "human", gapEnd, stopped(visitors))...)
+	}
+	for _, c := range []struct {
+		on         bool
+		err        string
+		errorLines int
+	}{
+		{false, "<nil>", 0},
+		{true, "notes: start traffic gap notes: held back 3: 3 of 4 projects fell far below usual on the same day, " +
+			"so pug itself may have lost their events; none is written until their visitors return, or for about four days", 1},
+	} {
+		var logs bytes.Buffer
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		res, err := f.service(Config{TrafficGaps: c.on}).Pass(t.Context(), gapNow)
+		slog.SetDefault(prev)
+		if got := fmt.Sprint(err); got != c.err {
+			t.Errorf("on %t: error = %q, want %q", c.on, got, c.err)
+		}
+		if got := res["traffic_gap"]; got != (Result{Candidates: 4, Skipped: 3}) {
+			t.Errorf("on %t: result = %+v, want 4 candidates, 3 skipped", c.on, got)
+		}
+		if n := strings.Count(logs.String(), "level=ERROR"); n != c.errorLines || !strings.Contains(logs.String(), "held back 3") {
+			t.Errorf("on %t: %d error lines, want %d, and a line that says so:\n%s", c.on, n, c.errorLines, logs.String())
+		}
+	}
+}
+
 func TestOneProjectsFailureDoesNotStopTheRest(t *testing.T) {
 	f := newFixture(t)
 	refused, ok := f.project(t, ""), f.project(t, "")
@@ -732,10 +850,14 @@ func TestGapsStopAtTheDeadline(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
 			var projects []Project
-			for range 4 {
+			for i := range 9 { // Under half of them stopped, or none would get a note.
 				p := f.project(t, "")
 				projects = append(projects, Project{ID: p, Loc: time.UTC})
-				f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+				visitors := 100
+				if i < 4 {
+					visitors = 3
+				}
+				f.insert(t, blocks(p, "human", gapEnd, stopped(visitors))...)
 			}
 
 			ctx, cancel := context.WithCancel(t.Context())
