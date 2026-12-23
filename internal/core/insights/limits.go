@@ -86,7 +86,7 @@ func until(ctx context.Context, d time.Duration) (context.Context, context.Cance
 
 // maxSilence is how long ClickHouse may say nothing of a query. While it works on one, whatever that
 // does, it reports progress ten times a second (over its native protocol; HTTP has none). So past this
-// it hangs, or the query still waits for a connection.
+// it hangs or is too busy to start the query, or the query still waits for a connection.
 const maxSilence = 5 * time.Second
 
 // silence measures how long ClickHouse says nothing of a query.
