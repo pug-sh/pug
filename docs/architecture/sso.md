@@ -237,8 +237,9 @@ connections live in Postgres and add to the file. They never replace it.
 
 ### Admin: the SSO & domains tab
 
-A new tab, **Settings → SSO & domains**, for admins only. It holds the two org
-settings, the list of domains and, in phase 3, the SSO connections.
+Shipped as its own tab, and part of **Settings > Organization** since December
+2026, where only admins see it. It holds the two org settings, the list of
+domains and, in phase 3, the SSO connections.
 
 ```
 SSO & domains
