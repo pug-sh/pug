@@ -49,9 +49,14 @@ func sanitizeHeader(v string) string {
 	return strings.NewReplacer("\r", "", "\n", "").Replace(v)
 }
 
+// utf8Content marks text as UTF-8. SES takes it for 7-bit ASCII otherwise, and
+// an org's or a project's name can have an accent.
+func utf8Content(text string) *types.Content {
+	return &types.Content{Data: &text, Charset: new("UTF-8")}
+}
+
 func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	from := sanitizeHeader(msg.From)
-	subject := sanitizeHeader(msg.Subject)
 	replyTo := sanitizeHeader(msg.ReplyTo)
 	input := &sesv2.SendEmailInput{
 		FromEmailAddress: &from,
@@ -60,16 +65,10 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 		},
 		Content: &types.EmailContent{
 			Simple: &types.Message{
-				Subject: &types.Content{
-					Data: &subject,
-				},
+				Subject: utf8Content(sanitizeHeader(msg.Subject)),
 				Body: &types.Body{
-					Html: &types.Content{
-						Data: &msg.HTMLBody,
-					},
-					Text: &types.Content{
-						Data: &msg.TextBody,
-					},
+					Html: utf8Content(msg.HTMLBody),
+					Text: utf8Content(msg.TextBody),
 				},
 			},
 		},

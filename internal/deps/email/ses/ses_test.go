@@ -91,6 +91,40 @@ func TestProviderSendUnsubscribeHeaders(t *testing.T) {
 	}
 }
 
+// An invite's subject holds the org's name, which can have an accent. SES reads
+// text as 7-bit ASCII unless told otherwise.
+func TestProviderSendMarksTextAsUTF8(t *testing.T) {
+	fake := &fakeSender{output: &sesv2.SendEmailOutput{MessageId: stringPtr("message-123")}}
+	provider := &Provider{client: fake}
+	err := provider.Send(context.Background(), emailspec.Message{
+		From:     "noreply@example.com",
+		To:       "user@example.com",
+		Subject:  "Join Caf\u00e9",
+		HTMLBody: "<p>Join Caf\u00e9</p>",
+		TextBody: "Join Caf\u00e9 on Pug",
+	})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	simple := fake.input.Content.Simple
+	for _, part := range []struct {
+		name string
+		got  *sesv2types.Content
+		want string
+	}{
+		{"subject", simple.Subject, "Join Caf\u00e9"},
+		{"HTML body", simple.Body.Html, "<p>Join Caf\u00e9</p>"},
+		{"text body", simple.Body.Text, "Join Caf\u00e9 on Pug"},
+	} {
+		if part.got.Charset == nil || *part.got.Charset != "UTF-8" {
+			t.Errorf("%s: no UTF-8 charset", part.name)
+		}
+		if *part.got.Data != part.want {
+			t.Errorf("%s = %q, want %q", part.name, *part.got.Data, part.want)
+		}
+	}
+}
+
 // TestProviderSendEmptyMessageIDIsPermanent pins the response-validation
 // branch at ses.go:75. SES returning a 200 with an absent or empty MessageId
 // is anomalous; treating it as transient would cause the worker to retry
