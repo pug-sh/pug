@@ -134,7 +134,7 @@ func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	if ch == nil {
 		panic("insights: ch is nil")
 	}
-	e := &Executor{ch: limitedConn{conn: ch, timeout: queryTimeout, settings: memorySettings(defaultMaxMemory)}}
+	e := &Executor{ch: limitedConn{conn: ch, timeout: queryTimeout, patience: maxSilence, settings: memorySettings(defaultMaxMemory)}}
 	for _, opt := range opts {
 		opt(e)
 	}

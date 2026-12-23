@@ -42,8 +42,12 @@ func OverMaxSize() *insightsv1.InsightQuerySpec {
 // ErrOverMemory is what ClickHouse says of a query that needs more memory than it may use.
 var ErrOverMemory error = &clickhouse.Exception{Code: 241, Message: "Query memory limit exceeded: would use 4.01 GiB, maximum: 4.00 GiB."}
 
-// TooMuchMemory is what whoever asked for it is told.
-const TooMuchMemory = "This query needs too much memory. Pick a shorter time range or fewer breakdowns."
+// TooMuchMemory is what whoever asked for it is told, and PickerTooMuchMemory when that was a filter
+// picker.
+const (
+	TooMuchMemory       = "This query needs too much memory. Pick a shorter time range or fewer breakdowns."
+	PickerTooMuchMemory = "This query needs too much memory."
+)
 
 // OverMemory is a ClickHouse whose every query needs more memory than it may use.
 type OverMemory struct{ driver.Conn }

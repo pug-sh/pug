@@ -189,7 +189,7 @@ func (a *asked) run(ctx context.Context, before tilecache.State, lock tilecache.
 // record stores the answer of a viewer's run, and puts its question on the cron's list if it
 // took long enough. It returns how the run ended for those waiting, which is empty when its
 // answer is there for them, or when one of them has to run it: the viewer left or ran out of time,
-// the query got no turn on this server, or the answer lacks names.
+// the query got no turn on this server or stalled, or the answer lacks names.
 func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left bool) (tilecache.End, error) {
 	fast := r.took < a.svc.pace.slow
 	switch {

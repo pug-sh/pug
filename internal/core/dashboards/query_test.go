@@ -578,7 +578,9 @@ func TestRenderDashboard_PropagatesDeadlineExceeded(t *testing.T) {
 	}
 	insights := insightsOver(errQueryConn{queryErr: context.DeadlineExceeded})
 
-	_, err = RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
+	outOfTime, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	_, err = RenderDashboard(outOfTime, insights, dashboard, DashboardQueryOverrides{})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("RenderDashboard error = %v, want context.DeadlineExceeded propagated", err)
 	}
@@ -848,7 +850,7 @@ func TestRenderDashboard_ATileOutOfTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		endless, small := rendered.Tiles[0], rendered.Tiles[1]
-		if want := "This query ran past 45 seconds. Pick a shorter time range or fewer breakdowns."; endless.Result != nil || endless.ErrorMessage != want {
+		if want := "This query didn't finish in time. Try again in a moment."; endless.Result != nil || endless.ErrorMessage != want {
 			t.Errorf("endless = %v, %q; want %q", endless.Result, endless.ErrorMessage, want)
 		}
 		if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {

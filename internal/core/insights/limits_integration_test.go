@@ -146,6 +146,12 @@ func TestIntegration_AQueryStopsAtItsLimits(t *testing.T) {
 			sql:     "SELECT toString(sleepEachRow(0.1)) FROM system.numbers SETTINGS max_block_size = 1",
 			want:    errTooSlow,
 		},
+		"time, while ClickHouse reports no progress": {
+			timeout:  time.Second,
+			settings: clickhouse.Settings{"interactive_delay": time.Hour.Microseconds()},
+			sql:      "SELECT toString(sleepEachRow(0.1)) FROM system.numbers SETTINGS max_block_size = 1",
+			want:     errOutOfTime,
+		},
 		"memory": {
 			timeout: queryTimeout,
 			// The rest is what ClickHouse lets a thread use without counting it.
@@ -165,7 +171,7 @@ func TestIntegration_AQueryStopsAtItsLimits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			mark := uuid.NewString()
 			executor := marked(NewExecutor(conn), mark).with(tc.settings)
-			executor.ch.timeout = tc.timeout
+			executor.ch.timeout, executor.ch.patience = tc.timeout, tc.timeout // any word from ClickHouse ends the silence
 			seen := 0
 			err := executor.ch.eachRow(t.Context(), "test", "proj", tc.sql, nil, func(driver.Rows) error { seen++; return nil })
 			if !errors.Is(err, tc.want) || seen == 0 {

@@ -336,7 +336,7 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 	})
 
 	if err := eg.Wait(); err != nil {
-		return nil, err
+		return nil, pickerErr(err)
 	}
 
 	autoPropKeys = mergePromotedAutoDimensions(autoPropKeys, promotedAutoKeys)
@@ -391,6 +391,18 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 	}
 
 	return resp, nil
+}
+
+// pickerErr is err for whoever opened a filter picker, which has no time range or breakdowns to
+// change.
+func pickerErr(err error) error {
+	switch {
+	case errors.Is(err, errTooSlow):
+		return errOutOfTime
+	case errors.Is(err, errTooMuchMemory):
+		return errPickerMemory
+	}
+	return err
 }
 
 func (s *Service) GetPropertyValues(ctx context.Context, projectID, propertyKey, eventKind string, source commonv1.PropertySource) ([]string, error) {
@@ -457,7 +469,7 @@ func (s *Service) GetPropertyValues(ctx context.Context, projectID, propertyKey,
 		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("query property values: %w", err)
+		return nil, fmt.Errorf("query property values: %w", pickerErr(err))
 	}
 
 	ttl := valuesCacheTTL

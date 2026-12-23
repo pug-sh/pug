@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"net"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -45,7 +49,9 @@ func isLimit(err error) bool {
 // The limit holds for every query, also when its caller would wait longer.
 func TestAQueryStopsAtItsTimeLimit(t *testing.T) {
 	for conn, waits := range map[driver.Conn]string{endlessConn{}: "the context", ioTimeoutConn{}: "the socket"} {
-		for name, query := range executorQueries(NewExecutor(conn)) {
+		executor := NewExecutor(conn)
+		executor.ch.patience = time.Hour // as if ClickHouse had reported progress
+		for name, query := range executorQueries(executor) {
 			t.Run(waits+" "+name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
@@ -60,6 +66,84 @@ func TestAQueryStopsAtItsTimeLimit(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// lateConn says nothing of a query for so long, and then fails it with err.
+type lateConn struct {
+	driver.Conn
+	after time.Duration
+	err   error
+}
+
+func (c lateConn) Query(context.Context, string, ...any) (driver.Rows, error) {
+	time.Sleep(c.after)
+	return nil, c.err
+}
+
+// While ClickHouse works on a query it reports progress. When it says nothing for long, a shorter
+// time range wouldn't help, so whoever asked hears to try again, and it is an error in the logs.
+func TestAStalledQueryIsNotTooSlow(t *testing.T) {
+	const second = time.Second
+	noHandshake := fmt.Errorf("handshake: failed to read packet: %w", os.ErrDeadlineExceeded)
+	refused := &clickhouse.Exception{Code: 202, Message: "Too many simultaneous queries. Maximum: 100."}
+	for name, tc := range map[string]struct {
+		conn       driver.Conn
+		want       error
+		after      time.Duration
+		level, log string
+	}{
+		"no answer":                        {endlessConn{}, errOutOfTime, 45 * second, "ERROR", "stalled"},
+		"no answer on the socket":          {ioTimeoutConn{}, errOutOfTime, 45 * second, "ERROR", "stalled"},
+		"no free connection":               {lateConn{after: 3 * second, err: clickhouse.ErrAcquireConnTimeout}, errOutOfTime, 3 * second, "ERROR", "stalled"},
+		"no new connection":                {lateConn{after: 3 * second, err: noHandshake}, errOutOfTime, 3 * second, "ERROR", "stalled"},
+		"no new connection over TLS":       {lateConn{after: 3 * second, err: context.DeadlineExceeded}, errOutOfTime, 3 * second, "ERROR", "stalled"},
+		"no new connection until too late": {lateConn{after: 70 * second, err: noHandshake}, errOutOfTime, 70 * second, "ERROR", "stalled"},
+		"nobody listens":                   {lateConn{err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}, syscall.ECONNREFUSED, 0, "ERROR", "failed"},
+		"a broken connection":              {lateConn{err: io.ErrUnexpectedEOF}, io.ErrUnexpectedEOF, 0, "ERROR", "failed"},
+		"a broken connection, late":        {lateConn{after: 10 * second, err: io.ErrUnexpectedEOF}, io.ErrUnexpectedEOF, 10 * second, "ERROR", "failed"},
+		"refused, late":                    {lateConn{after: 10 * second, err: refused}, refused, 10 * second, "ERROR", "failed"},
+		"past its memory limit, late":      {lateConn{after: 10 * second, err: insightstest.ErrOverMemory}, errTooMuchMemory, 10 * second, "WARN", "hit a limit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				wantEnd(ctx, t, tc.conn, tc.want, tc.after, tc.level, tc.log)
+			})
+		})
+	}
+	// Its queries stop a tenth of its time earlier. Under 5 seconds nobody can tell.
+	for request, log := range map[time.Duration][2]string{5 * second: {"WARN", "ran out of time"}, 10 * second: {"ERROR", "stalled"}} {
+		t.Run(fmt.Sprintf("a request of %s", request), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), request)
+				defer cancel()
+				wantEnd(ctx, t, endlessConn{}, errOutOfTime, request*9/10, log[0], log[1])
+			})
+		})
+	}
+	t.Run("its viewer leaves", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			time.AfterFunc(10*second, cancel)
+			wantEnd(ctx, t, endlessConn{}, context.Canceled, 10*second, "ERROR", "failed")
+		})
+	})
+}
+
+// wantEnd runs a query on conn, and checks how it ends and the one line it logs.
+func wantEnd(ctx context.Context, t *testing.T, conn driver.Conn, want error, after time.Duration, level, says string) {
+	t.Helper()
+	logs := captureLogs(t)
+	began := time.Now()
+	_, err := NewExecutor(conn).QueryStringColumn(ctx, "proj", "SELECT 1", nil)
+	if took := time.Since(began); !errors.Is(err, want) || took != after {
+		t.Errorf("after %s: %v, want %v after %s", took, err, want, after)
+	}
+	line := fmt.Sprintf("level=%s msg=\"clickhouse: query string column %s\"", level, says)
+	if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, line) || !strings.Contains(got, "project_id=proj") {
+		t.Errorf("logged %q, want one line with %s and the project", got, line)
 	}
 }
 
@@ -93,6 +177,33 @@ func TestTheCronsOwnTimeIsNoLimit(t *testing.T) {
 			t.Errorf("after %s: %v, want the cron's own deadline after 2m", took, err)
 		}
 	})
+}
+
+// A query may wait long for a connection and then be cut short while ClickHouse works on it.
+func TestTheLongestSilenceCounts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		quiet := &silence{since: time.Now()}
+		for _, tc := range []struct{ after, want time.Duration }{{6, 6}, {1, 6}, {7, 7}} {
+			time.Sleep(tc.after)
+			if got := quiet.end(); got != tc.want {
+				t.Errorf("after %d more: %d, want %d", tc.after, got, tc.want)
+			}
+		}
+	})
+}
+
+// A filter picker has no time range or breakdowns to change.
+func TestAPickerPastItsTimeSaysToTryAgain(t *testing.T) {
+	executor := NewExecutor(endlessConn{})
+	executor.ch.timeout = time.Millisecond
+	svc := NewService(executor, insightstest.NoRedis())
+	_, names := svc.GetFilterSchema(t.Context(), "proj", "", nil)
+	_, values := svc.GetPropertyValues(t.Context(), "proj", "$country", "", commonv1.PropertySource_PROPERTY_SOURCE_AUTO)
+	for picker, err := range map[string]error{"names": names, "values": values} {
+		if !errors.Is(err, errOutOfTime) {
+			t.Errorf("%s: %v, want %v", picker, err, errOutOfTime)
+		}
+	}
 }
 
 // An empty variable reads as 0, which must not lift the limit.
