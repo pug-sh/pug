@@ -34,8 +34,9 @@ const (
 	Exclusion_EXCLUSION_NO_DATA_YET Exclusion = 1
 	// Its count is under half or over double what the other windows' trend puts there.
 	Exclusion_EXCLUSION_UNUSUAL Exclusion = 2
-	// An incident note or a note pug wrote covers at least a tenth of it. A window from before the
-	// event had a whole day of data is EXCLUSION_NO_DATA_YET even where a note covers it.
+	// An incident note, or one pug wrote of a burst, a traffic source or a gap, covers at least a
+	// tenth of it. A window from before the event had a whole day of data is EXCLUSION_NO_DATA_YET
+	// even where a note covers it.
 	Exclusion_EXCLUSION_NOTE Exclusion = 3
 )
 
@@ -1228,7 +1229,8 @@ type NearbyNote_builder struct {
 	Emoji *string
 	// The note's first line, cut at 100 characters. A note pug wrote has a fixed title instead, as
 	// its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
-	// source" for a traffic source, and "Visitors far below usual" for a gap.
+	// source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
+	// milestone, and "A new page drew many visitors" for a page launch.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp

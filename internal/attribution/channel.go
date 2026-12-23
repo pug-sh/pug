@@ -210,6 +210,15 @@ func matchesHost(host string, domains []string) bool {
 	return false
 }
 
+// AIDomains returns the domains the channel taxonomy files as AI assistants'.
+// A referrer domain that is one of them, or a subdomain of one, is an
+// assistant's, and so is such a utm_source, compared without case.
+func AIDomains() []string { return slices.Clone(aiDomains) }
+
+// AISources returns the bare utm_source names the channel taxonomy files as AI
+// assistants', compared without case.
+func AISources() []string { return slices.Clone(aiSources) }
+
 // IsSearchReferrer reports whether a referrer domain is a search engine's, by
 // the channel taxonomy's lists. A webmail client's domain is not, though
 // mail.yahoo.com ends in a search engine's.

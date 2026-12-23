@@ -27,8 +27,9 @@ type PugNote struct {
 	// Span is [Start, End): such a note's end is exclusive, as a person's
 	// range's is.
 	Span Span
-	// Details is *annotationsv1.TrafficSourceDetails or
-	// *annotationsv1.TrafficGapDetails, by the note's origin.
+	// Details is *annotationsv1.TrafficSourceDetails,
+	// *annotationsv1.TrafficGapDetails, *annotationsv1.MilestoneDetails or
+	// *annotationsv1.PageLaunchDetails, by the note's origin.
 	Details proto.Message
 	// Version is the note's version as it was read. Every change to the note
 	// moves it, a dismissal too, so a write can tell the note changed since.
@@ -38,7 +39,8 @@ type PugNote struct {
 // PugNoteWrite is the note a pass would write for one episode of a source.
 type PugNoteWrite struct {
 	ProjectID string
-	// Origin is ORIGIN_TRAFFIC_SOURCE or ORIGIN_TRAFFIC_GAP.
+	// Origin is ORIGIN_TRAFFIC_SOURCE, ORIGIN_TRAFFIC_GAP, ORIGIN_MILESTONE or
+	// ORIGIN_PAGE_LAUNCH.
 	Origin annotationsv1.Origin
 	// GroupKey is what the source's notes have in common, such as
 	// referrer:<domain>.
