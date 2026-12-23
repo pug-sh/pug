@@ -1,11 +1,12 @@
 # The notes pass
 
-Status: built, with four sources, traffic sources, traffic gaps, milestones and page launches,
-each off by default.
+Status: built, with five sources, traffic sources, traffic gaps, milestones, page launches and
+cookieless shifts, each off by default.
 
 `pug cron notes` writes chart notes about a project's own traffic: a referrer that brought far more
 visitors than usual, visitors that fell far below usual for two days, a milestone such as the
-project's best day yet, or a new page that drew many visitors. Each kind of note is a source.
+project's best day yet, a new page that drew many visitors, or a share of cookieless visitors that
+moved far. Each kind of note is a source.
 Burst notes, about automated traffic, have a pass of their own, `pug cron bursts`
 ([annotations.md](annotations.md)).
 
@@ -47,7 +48,7 @@ again, makes good. So is a project deleted since the pass read it. A new note th
 than a minute, as in the first minute of its first half hour, is a skip too, and the next pass
 writes it: `annotations_span_length` holds every note but a burst note to a minute at least.
 
-A source looks only at its own notes, so one surge can get several, each saying something
+No source looks at another's notes, so one surge can get several, each saying something
 different: a traffic source note says who sent the visitors, a best day note that the day is a
 record, a first AI visit note that AI assistants have begun to send visitors, and a page launch
 note which page took off.
@@ -64,9 +65,8 @@ leaves cookieless ids out.
 
 For traffic sources, first AI visits and page launches, each pass judges yesterday, up to its end,
 and then today. So the visitors who come in a day's last 5 minutes, after that day's last pass,
-count the next day, and a day that meets a source's rule only then gets its note. A best day note
-takes its last day's count again the next day, but a day that beats the best before it only in
-those 5 minutes gets no note.
+count the next day, and a day that meets a source's rule only then gets its note. Best days run at
+least 65 minutes behind, so a day's last visitors are counted before the next day is judged.
 
 ## Traffic sources
 
@@ -378,58 +378,93 @@ are, and a day's visitors are of every kind of event.
 **The rule**, for each zone in use, over the zone's projects:
 
 1. **Read:** each project's visitors on today and on each of the 28 days before it, and the start
-   of each day's last half hour with any, in one read.
-2. **Candidates:** a project with no live note (below) whose today passes the best of those 28
-   days, by the rule in step 4. Only the candidates are read further back, in one read for the
-   zone: their visitors on each of the 400 days before today.
-3. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
-   every day would be its best yet. Only days since the project was created count toward the 28,
-   its creation day included: a wrong clock or an import dates events before the project existed.
-   Its best day before today is the one of all 400 with the most visitors, the latest on a tie, as
-   the chart shows the days before its creation too.
-4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
+   of each day's last half hour with any, in one read. It counts the half hours that ended at
+   least 65 minutes before the pass, and today is the day of the last one, so a day's last half
+   hour is counted after the day, and the day is judged with it. The 65 minutes give the burst pass
+   time to count a visitor in a note: one who came while a burst was too slow to extend its note
+   joins it up to 60 minutes later, if more come by then, and that pass takes 3 at most.
+2. **Bursts:** each day's count, here and in the reads below, leaves out the visitors of burst
+   notes ([annotations.md](annotations.md)). A note tells how many visitors a burst brought, but not
+   how many of them came on each side of a midnight, nor which of them another note counts too, as
+   one does that came with two setups. So a day has two counts of people:
+   - **the fewest:** its visitors less those of every burst that reaches it, each burst's whole;
+   - **the most:** its visitors less only those who must have been a burst's. The days a burst
+     reaches had, together, no more people than their visitors less the burst's, so none of them
+     had more than that. With several bursts, the one that leaves the fewest counts.
+
+   A day is judged by its fewest against the most of the days before it, so what the notes don't
+   tell never makes a day the best. It can hide a best day: one that a burst reaches over a
+   midnight, one after a day that had several bursts, or one that would join a note 28 days after a
+   burst over a midnight.
+3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
+   days, each by its fewest, by the rule in step 5. Only the candidates are read further back, in
+   one read for the zone: their visitors on each of the 400 days before today.
+4. **History:** a project needs at least 28 days with visitors among the 400, each by its most, or a
+   new project's every day would be its best yet. Only days since the project was created count
+   toward the 28, its creation day included: a wrong clock or an import dates events before the
+   project existed. Its best day before today is the one of all 400 with the most visitors, the
+   latest on a tie, as the chart shows the days before its creation too.
+5. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
    project's slow climb from a note every few days. A project that passes is read once more, for
-   its best day before the 400, which matters only when it had more visitors than the best of the
-   400. A round number it reached is then not today's to claim. If today drew more than it too, it
-   is the best day before today that the note names. If not, the note says "Best day in over a
-   year" and names the best of the 400. Older events that made no better day, such as a wrong
-   clock's, change nothing.
+   its best day before the 400, with any burst's visitors, which matters only when it had more
+   visitors than the best of the 400. A round number it reached is then not today's to claim. If
+   today drew more than it too, it is the best day before today that the note names. If not, the
+   note says "Best day in over a year" and names the best of the 400. Older events that made no
+   better day, such as a wrong clock's, change nothing.
 
-This source's candidates are the projects that step 2 reads further back, and those of first AI
+This source's candidates are the projects that step 3 reads further back, and those of first AI
 visits (below).
 
-**The note.** A best day note spans its days, from the first's start to 30 minutes after the
-last's last half hour with a visitor, or now if that is earlier. It names the best of them: the
-last, which joined it as a best day, unless an earlier one has passed it since.
+**What leaving bursts out misses.** It goes by the burst notes there are:
+
+- A burst's note counts the visitors who were new when it came. When they come back on a later day,
+  or open a page after a midnight that the burst ended before, that day counts them as people. So it
+  does those of automated traffic too slow or too small for a note.
+- A burst's note also counts the people who came meanwhile with the same browser setup, so they are
+  left out with it.
+- A dismissed burst note's visitors count, as whoever dismissed it says they were people.
+- With `PUG_BURST_NOTES_ENABLED` off no new burst gets a note, and those noted before stay left out.
+
+**The note.** A best day note spans its days, from the first's start to the end of the last's last
+half hour with a visitor. It names the best of them: the last, which joined it as a best day, unless
+an earlier one has passed it since.
 
 - It is live, dismissed or not, while it reaches into yesterday or today, however little: one whose
   last day was the day before yesterday ended by yesterday's start, and today can't join it.
-- Each pass counts a live note's days again, back to 28 days before today, since a day's last
-  visitors come after its last pass, and an app that was offline sends its events days late. A day
-  that now has more visitors than the note's best becomes its best, whichever of them it is. The
-  note takes its last day's end again too.
-- Today joins a live note when it is a best day past the note's best day, by step 4, and the note
-  then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
-  number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
-  reached 1,000."
+- Each pass counts a live note's days again, each by its fewest, back to 28 days before today, since
+  an app that was offline sends its events days late. A day that now has more visitors than the
+  note's best becomes its best, whichever of them it is. The note takes its last day's end again too.
+- Today joins a live note when it is a best day by step 5, past the note's best day and past the
+  most people that any of the 28 days before today can have had, the note's or not. The note then
+  reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round number one
+  of its days reached and no earlier day did gets a sentence of its own: "No earlier day reached
+  1,000."
 - A note keeps the best day before it as stored when it started. One that says "in over a year" is
   the exception: once its best day passes the better day before the 400, it is the best yet, and
   names that day.
 - It holds 90 days at most, so that a best day after them doesn't join it, and is written only when
-  its best day's visitors or its end move.
+  its best day's visitors or its end move, or when it must first say that a chart shows more (below).
+  It keeps its best day's visitors when a later pass counts fewer, as one does while a burst's note
+  has visitors too recent to count. So when a burst is noted only after a best day counted it, as
+  after an outage of the burst pass, that count stays too high, and the next best day has to pass it.
 - Its last day is told from its end, and its best is the day that holds the noon of the one it
   stores, since a project that changes its time zone has days that start at other times.
+- A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
+  day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
+  past 180 on Apr 2, not counting likely automated ones." Each pass looks at the 28 days before today
+  again, since a burst can be noted late. The note goes on saying so once the burst's note is
+  dismissed, as the best day before the note's stays as stored, without those visitors.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
-its start, the round number reached, the note's days, and whether a day before the 400 had at least
-as many visitors as the note's best.
+its start, the round number reached, the note's days, whether a day before the 400 had at least as
+many visitors as the note's best, and whether a chart shows more because of a burst.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
-- for each zone, one read of its projects' 29 days, 5,000 projects at a time, and one Postgres read
-  of their live notes;
+- for each zone, one read of its projects' 29 days, 5,000 projects at a time, and two of Postgres:
+  of the live notes, and of the burst notes of the 400 days;
 - for each zone with a candidate, one read of the candidates' 400 days, and, for those that pass,
   one of all their older rows;
 - for each live note that says "in over a year", one read of its project's older rows.
@@ -439,6 +474,11 @@ so it looks up a day once a half hour rather than once a row. The read of older 
 find each half hour's day in the project's zone instead, since an event can be dated decades back:
 the day of its last second, so that a day starts where it does in the other reads. A project whose
 today passes its 28 days but not its 400 is read again on every pass that day.
+
+The read of 400 days holds each half hour's visitors in memory, so a candidate with more than about
+8,000 of them in most half hours of those days takes it past the cap. The read then fails, and while
+that project is a candidate, none of those read with it gets a note. Live notes still grow, and the
+pass exits non-zero.
 
 ### First visitors from AI assistants
 
@@ -478,8 +518,8 @@ those rows, and only for a candidate with none, one of every such row before the
 
 Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
 notes they wrote stay. Both write new notes before they extend live ones, as traffic sources do:
-best days for a zone, first AI visits for each of its two days. A best day needs that most, since no
-later day's pass can note it.
+best days for a zone, first AI visits for each of its two days. A best day needs that most, since a
+day that has been judged to its end is never noted later.
 
 ## Page launches
 
@@ -545,6 +585,65 @@ after the project's creation still hides a launch or a first visit: nothing tell
 real one. One that dates a page's view within the 28 days of the screen hides its launch too, even
 in a project created since.
 
+## Cookieless shifts
+
+A cookieless shift note (`ORIGIN_COOKIELESS_SHIFT`, group key `project`) marks the day a project's
+share of cookieless visitors moved far, up or down: "From Mar 9, 60% of visitors are cookieless, up
+from 5%. Without them, visitors went from about 38 to 20 a day; with them, from 40 to 50. The
+consent banner or SDK setup may have changed." Charts leave cookieless visitors out unless someone
+includes them, so on such a day they jump or fall though the site's traffic may not have. The text
+gives both counts, so a reader can tell which it was. Its emoji is a cookie (U+1F36A), in the Data
+category.
+
+Its days are the project's, as a traffic source's are, and whole ones only. Each day's visitors are
+counted on their own and then summed: a cookieless visitor's id changes every day, so distinct ids
+over several days would count that visitor once a day and any other only once.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Read:** each project's cookieless visitors on each of the last 43 whole days, then all the
+   visitors of the projects that had any, since the others have no shift. In this order, visitors
+   who come in between the two reads can't make the cookieless ones outnumber them all.
+2. **Shift:** two days in a row with 20 or more visitors each, and a cookieless share that is on
+   both at least 30 percentage points above the share of the days before them, or on both at least
+   30 below. One odd day makes none.
+3. **Days before:** the 14 days before those two, with 50 or more visitors in all. Days before the
+   project's first visitors, or before it was created, don't count. Nor do the days up to the first
+   day of the shift before this one, so a change that lasts is one shift, and a change back is
+   another, judged against the days between the two.
+4. **Fresh:** a shift is noted when its second day is one of the last 7, so passes that failed for a
+   few days still note it, on the right day. The read lets a pass look for shifts over 28 days,
+   oldest first. One that is no longer fresh gets no note, but still ends the days before the next:
+   with the source switched on 10 days after a change, the pass writes nothing, where one that
+   looked back a week alone would name a later day.
+
+This source's candidates are the fresh shifts that have no note yet.
+
+**The note** spans the first of the two days. It is written once the second is over, one to three
+days after the change: a change late in a day moves that day's share too little, and the next day is
+then the first. A site with under 20 visitors a day on weekends that changes on a Friday can get a
+note dated Monday. A shift's note is never written again, even when more visitors of its days come
+in late, and a dismissed one counts as noted. When a note can't be written, the project's later shifts
+wait for the next pass too: a pass looks only after the project's last note, so a later shift's note
+would hide the one that failed.
+
+Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
+them, the cookieless ones among each, and how many days before were counted.
+
+**What it doesn't say.** Pug sees the share move, not why, so the text says what may have changed.
+The other sources count cookieless visitors, so a change in how visitors are counted can look like
+traffic to them: a site that sent nothing for visitors who hadn't consented, and starts to count
+them as cookieless, gains visitors it had all along, and can get a best day or a traffic source note
+for it. They aren't held back on such a day, since a shift is known only once its second day is
+over.
+
+**Cost.** For each zone, 5,000 projects at a time: two reads of `$__total__` rows over 43 days, each
+under a 2 GiB `max_memory_usage`, and one Postgres read of the last cookieless shift notes. The
+second read is of the projects with cookieless visitors alone. Where there are none, the source
+stops after the first.
+
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+
 ## Switches
 
 Each source has its own switch, off by default:
@@ -555,11 +654,15 @@ Each source has its own switch, off by default:
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
 | Milestones | `PUG_MILESTONE_NOTES_ENABLED` |
 | Page launches | `PUG_PAGE_LAUNCH_NOTES_ENABLED` |
+| Cookieless shifts | `PUG_COOKIELESS_SHIFT_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
 write a note logs it again: a traffic source's, a first AI visit's and a page launch's on the next
-day too.
+day too, a best day's until about an hour into it, and a cookieless shift's for a week.
+
+Best days leave out only the bursts that have a note, so milestones should go on once
+`PUG_BURST_NOTES_ENABLED` is.
 
 ## Cost
 

@@ -315,6 +315,50 @@ func (q *Queries) ListBurstAnnotationSpans(ctx context.Context, arg ListBurstAnn
 	return items, nil
 }
 
+const listBurstAnnotations = `-- name: ListBurstAnnotations :many
+select id, project_id, start_time, end_time, burst
+from annotations
+where origin = 'ORIGIN_BURST'
+  and delete_time is null
+  and end_time >= $1
+order by project_id, start_time, id
+`
+
+type ListBurstAnnotationsRow struct {
+	ID        string
+	ProjectID string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Burst     []byte
+}
+
+// Every project's burst notes that ended at or after ended_after, but the dismissed ones.
+func (q *Queries) ListBurstAnnotations(ctx context.Context, endedAfter pgtype.Timestamptz) ([]ListBurstAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, listBurstAnnotations, endedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBurstAnnotationsRow
+	for rows.Next() {
+		var i ListBurstAnnotationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.StartTime,
+			&i.EndTime,
+			&i.Burst,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLivePugAnnotations = `-- name: ListLivePugAnnotations :many
 select distinct on (project_id) project_id, id, start_time, end_time, details, version
 from annotations

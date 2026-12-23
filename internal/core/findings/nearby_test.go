@@ -325,16 +325,18 @@ func TestEveryPugOriginHasAFixedTitle(t *testing.T) {
 }
 
 // A burst, a traffic source and a gap are times when traffic wasn't as usual. A milestone and a page launch are not:
-// a project that grows would have one in most weeks, and lose them all.
+// a project that grows would have one in most weeks, and lose them all. Nor is a cookieless shift, which lasts: the
+// weeks either side of its note differ as much as the one the note is in.
 func TestPugNotesMarkUnusualWeeks(t *testing.T) {
 	t0 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
 	w := insights.TimeWindow{From: t0, To: t0.Add(10 * time.Hour)}
 	marks := map[annotationsv1.Origin]bool{
-		annotationsv1.Origin_ORIGIN_BURST:          true,
-		annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: true,
-		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    true,
-		annotationsv1.Origin_ORIGIN_MILESTONE:      false,
-		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:    false,
+		annotationsv1.Origin_ORIGIN_BURST:            true,
+		annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:   true,
+		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:      true,
+		annotationsv1.Origin_ORIGIN_MILESTONE:        false,
+		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      false,
+		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT: false,
 	}
 	for value, name := range annotationsv1.Origin_name {
 		origin := annotationsv1.Origin(value)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 
 	"github.com/pug-sh/pug/internal/testutil"
@@ -319,28 +320,7 @@ func TestMigration041(t *testing.T) {
 	if _, err := migrations.DownTo(ctx, 40); err != nil {
 		t.Fatalf("migrate down to 040: %v", err)
 	}
-	// constraints maps each constraint on annotations to its definition.
-	constraints := func() map[string]string {
-		t.Helper()
-		rows, err := pg.PgW.Query(ctx, `select conname, pg_get_constraintdef(oid) from pg_constraint
-			where conrelid = 'annotations'::regclass`)
-		if err != nil {
-			t.Fatalf("read constraints: %v", err)
-		}
-		found := map[string]string{}
-		for rows.Next() {
-			var name, def string
-			if err := rows.Scan(&name, &def); err != nil {
-				t.Fatalf("read constraints: %v", err)
-			}
-			found[name] = def
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("read constraints: %v", err)
-		}
-		return found
-	}
-	before := constraints()
+	before := constraints(t, pg.PgW)
 	// 036 left its delete_time check unnamed, and 041 drops it by the name Postgres gave it.
 	if def := before["annotations_check6"]; def != "CHECK ((((origin)::text = 'ORIGIN_BURST'::text) OR (delete_time IS NULL)))" {
 		t.Fatalf("annotations_check6 at 040 = %q; want 036's delete_time check", def)
@@ -456,7 +436,7 @@ func TestMigration041(t *testing.T) {
 		  and column_name in ('details', 'group_key')`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("columns left after 041's down = %d, %v; want none", left, err)
 	}
-	if after := constraints(); !maps.Equal(after, before) {
+	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
 		t.Errorf("constraints after 041's down = %v, want 040's %v", after, before)
 	}
 	if _, err := migrations.UpTo(ctx, 41); err != nil {
@@ -476,28 +456,7 @@ func TestMigration042(t *testing.T) {
 	if _, err := migrations.DownTo(ctx, 41); err != nil {
 		t.Fatalf("migrate down to 041: %v", err)
 	}
-	// checks maps each check constraint on annotations to its definition.
-	checks := func() map[string]string {
-		t.Helper()
-		rows, err := pg.PgW.Query(ctx, `select conname, pg_get_constraintdef(oid) from pg_constraint
-			where conrelid = 'annotations'::regclass`)
-		if err != nil {
-			t.Fatalf("read constraints: %v", err)
-		}
-		found := map[string]string{}
-		for rows.Next() {
-			var name, def string
-			if err := rows.Scan(&name, &def); err != nil {
-				t.Fatalf("read constraints: %v", err)
-			}
-			found[name] = def
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("read constraints: %v", err)
-		}
-		return found
-	}
-	before := checks()
+	before := constraints(t, pg.PgW)
 
 	org, project := xid.New().String(), xid.New().String()
 	at := time.Date(2026, 3, 9, 14, 0, 0, 0, time.UTC)
@@ -567,10 +526,118 @@ func TestMigration042(t *testing.T) {
 		from annotations`, source, milestone, launch).Scan(&kept, &gone); err != nil || kept != 1 || gone != 0 {
 		t.Errorf("after 042's down, the traffic source note = %d and the new origins' notes = %d, %v; want 1 and 0", kept, gone, err)
 	}
-	if after := checks(); !maps.Equal(after, before) {
+	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
 		t.Errorf("constraints after 042's down = %v, want 041's %v", after, before)
 	}
 	if _, err := migrations.UpTo(ctx, 42); err != nil {
 		t.Fatalf("migrate up to 042 again: %v", err)
 	}
+}
+
+// 043 lets pug write notes of a cookieless shift, each with details and a grouping key as 041's origins have. Its down
+// deletes those notes and restores 042's checks.
+func TestMigration043(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	migrations := testutil.PostgresMigrations(t, pg)
+	if _, err := migrations.DownTo(ctx, 42); err != nil {
+		t.Fatalf("migrate down to 042: %v", err)
+	}
+	before := constraints(t, pg.PgW)
+
+	org, project := xid.New().String(), xid.New().String()
+	at := time.Date(2026, 3, 9, 0, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+	// insert writes a day-long note of origin.
+	insert := func(origin string, details, groupKey *string) (string, error) {
+		id := xid.New().String()
+		_, err := pg.PgW.Exec(ctx, `insert into annotations
+			(id, project_id, start_time, end_time, text, origin, details, group_key)
+			values ($1, $2, $3, $4, 'note', $5, $6::text::jsonb, $7)`,
+			id, project, at, at.Add(24*time.Hour), origin, details, groupKey)
+		return id, err
+	}
+	empty, page, whole := "{}", "page:/blog/launch", "project"
+	launch, err := insert("ORIGIN_PAGE_LAUNCH", &empty, &page)
+	if err != nil {
+		t.Fatalf("a page launch note at 042: %v; want it stored", err)
+	}
+	// Postgres applies a table's checks in the order of their names, so 042's details check refuses it first.
+	var pgErr *pgconn.PgError
+	if _, err := insert("ORIGIN_COOKIELESS_SHIFT", &empty, &whole); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_details_kind" {
+		t.Fatalf("a cookieless shift note at 042: %v; want annotations_details_kind to refuse it", err)
+	}
+
+	if _, err := migrations.UpTo(ctx, 43); err != nil {
+		t.Fatalf("migrate up to 043: %v", err)
+	}
+	shift, err := insert("ORIGIN_COOKIELESS_SHIFT", &empty, &whole)
+	if err != nil {
+		t.Fatalf("a cookieless shift note: %v; want it stored", err)
+	}
+	for _, c := range []struct {
+		name, origin      string
+		details, groupKey *string
+		constraint        string
+	}{
+		{"a cookieless shift with no details", "ORIGIN_COOKIELESS_SHIFT", nil, &whole, "annotations_details_kind"},
+		{"a cookieless shift with no group key", "ORIGIN_COOKIELESS_SHIFT", &empty, nil, "annotations_group_key_kind"},
+		{"a page launch with no details", "ORIGIN_PAGE_LAUNCH", nil, &page, "annotations_details_kind"},
+		{"an origin the list lacks", "ORIGIN_FUTURE", nil, nil, "annotations_origin_check"},
+	} {
+		_, err := insert(c.origin, c.details, c.groupKey)
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != c.constraint {
+			t.Errorf("%s: %v; want %s to refuse it", c.name, err, c.constraint)
+		}
+	}
+
+	if _, err := migrations.DownTo(ctx, 42); err != nil {
+		t.Fatalf("migrate down to 042 again: %v", err)
+	}
+	var kept, gone int
+	if err := pg.PgW.QueryRow(ctx, "select count(*) filter (where id = $1), count(*) filter (where id = $2) from annotations",
+		launch, shift).Scan(&kept, &gone); err != nil || kept != 1 || gone != 0 {
+		t.Errorf("after 043's down, the page launch note = %d and the shift's note = %d, %v; want 1 and 0", kept, gone, err)
+	}
+	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
+		t.Errorf("constraints after 043's down = %v, want 042's %v", after, before)
+	}
+	if _, err := migrations.UpTo(ctx, 43); err != nil {
+		t.Fatalf("migrate up to 043 again: %v", err)
+	}
+}
+
+// constraints maps each constraint on annotations to its definition.
+func constraints(t *testing.T, pg *pgxpool.Pool) map[string]string {
+	t.Helper()
+	rows, err := pg.Query(t.Context(), `select conname, pg_get_constraintdef(oid) from pg_constraint
+		where conrelid = 'annotations'::regclass`)
+	if err != nil {
+		t.Fatalf("read constraints: %v", err)
+	}
+	found := map[string]string{}
+	for rows.Next() {
+		var name, def string
+		if err := rows.Scan(&name, &def); err != nil {
+			t.Fatalf("read constraints: %v", err)
+		}
+		found[name] = def
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read constraints: %v", err)
+	}
+	return found
 }

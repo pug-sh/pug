@@ -1230,7 +1230,8 @@ type NearbyNote_builder struct {
 	// The note's first line, cut at 100 characters. A note pug wrote has a fixed title instead, as
 	// its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
 	// source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
-	// milestone, and "A new page drew many visitors" for a page launch.
+	// milestone, "A new page drew many visitors" for a page launch, and "Cookieless share shifted"
+	// for a cookieless shift.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp

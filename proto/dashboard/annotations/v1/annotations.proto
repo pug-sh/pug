@@ -70,6 +70,9 @@ export enum Origin {
   ORIGIN_MILESTONE = 5;
   // Pug wrote it for a page that was new and drew many visitors soon after.
   ORIGIN_PAGE_LAUNCH = 6;
+  // Pug wrote it when the share of the project's visitors that are cookieless
+  // moved far, two days running.
+  ORIGIN_COOKIELESS_SHIFT = 7;
 }
 
 // A note pinned to a moment, or to a span, on the project's charts.
@@ -99,6 +102,8 @@ export message Annotation {
     MilestoneDetails milestone = 18;
     // What pug saw of the new page.
     PageLaunchDetails page_launch = 19;
+    // What pug saw when the cookieless share moved.
+    CookielessShiftDetails cookieless_shift = 20;
   }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
@@ -260,6 +265,14 @@ export message BestDay {
   // Whether a day before those 400 days had at least as many visitors as the
   // best of the note's days, so that they are only the best in over a year.
   bool history_cut = 7;
+  // Whether a chart shows more visitors than the best day's on one of the
+  // note's days, or than the previous best day's on a day before them, because
+  // it counts those of a burst pug noted as likely automated. The counts here
+  // leave them out. When pug can't tell how many of a day's visitors were a
+  // burst's, the best day's count is the fewest people it can have had, and the
+  // previous best day's the most. It stays true when the burst's note is
+  // dismissed later, though the best day's count may then take them in.
+  bool bursts_left_out = 8;
 }
 
 // The project's first visitors from AI assistants, as the channel taxonomy
@@ -285,6 +298,23 @@ export message PageLaunchDetails {
   int64 peak_day_visitor_count = 4;
   // When that day starts.
   google.protobuf.Timestamp peak_day_start_time = 5;
+}
+
+// What pug saw when the share of the project's visitors that are cookieless
+// moved: the visitors of the note's day and the day after it, against those of
+// the days before. Each day's visitors are counted on their own, then summed, as
+// they were when pug wrote the note: it never counts them again.
+export message CookielessShiftDetails {
+  // Visitors over the two days, cookieless ones included.
+  int64 visitor_count = 1;
+  // The cookieless ones among them.
+  int64 cookieless_visitor_count = 2;
+  // Visitors over the days before, cookieless ones included.
+  int64 previous_visitor_count = 3;
+  // The cookieless ones among them.
+  int64 previous_cookieless_visitor_count = 4;
+  // How many days before were counted, 14 at most.
+  int32 previous_day_count = 5;
 }
 
 export message ListRequest {
