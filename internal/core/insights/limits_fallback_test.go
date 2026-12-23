@@ -17,8 +17,12 @@ func TestTopUsersWhoseNamesHitALimitComeWithoutThem(t *testing.T) {
 		conn.ends <- heldResult{err: insightstest.ErrOverMemory}
 	}()
 	resp, err := ExecuteQuery(t.Context(), NewExecutor(conn), "proj", topK(storedNow, insightsv1.TopKQuery_DIMENSION_USER), storedNow)
-	if got := resp.GetTopK().GetRows(); err != nil || len(got) != 1 || got[0].GetDimensionValue() != "ada" {
-		t.Errorf("answer = %v, %v; want ada", resp, err)
+	got := resp.GetTopK().GetRows()
+	if err != nil || len(got) != 1 {
+		t.Fatalf("answer = %v, %v; want one row", resp, err)
+	}
+	if got[0].GetDimensionValue() != "ada" || got[0].GetValue() != 1 || got[0].GetProfile() != nil {
+		t.Errorf("row = %v, want ada at 1 with no profile", got[0])
 	}
 }
 
