@@ -135,6 +135,21 @@ func (s *Service) rollupBuild(ctx context.Context) (string, error) {
 	return id, nil
 }
 
+// rebuilt reports whether a rebuild of the 30-minute rollup has begun since the
+// pass did, finished or not, and then warns with attrs: what the pass read may be
+// counts of an emptied table, or of one filled only in part.
+func (s *Service) rebuilt(ctx context.Context, attrs ...any) (bool, error) {
+	build, err := s.rollupBuild(ctx)
+	if err != nil {
+		return false, failed(ctx, "look up the 30-minute rollup", err, attrs...)
+	}
+	if build == s.build {
+		return false, nil
+	}
+	slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it judges this again", attrs...)
+	return true, nil
+}
+
 // projects reads the live projects, each in its reporting zone and with when it
 // was created. A zone this server can't load is UTC, with a warning.
 func (s *Service) projects(ctx context.Context) ([]Project, error) {
@@ -167,8 +182,7 @@ const minSpan = time.Minute
 // the pass read it is a skip, and so is a note of w's key that another write made
 // or changed since the pass read the key: the next pass reads the note again. So
 // is a new note under minSpan, whose first half hour has only begun: the next
-// pass writes it. And so is every note once a rebuild of the 30-minute rollup has
-// begun, finished or not, since w may rest on counts of an emptied table.
+// pass writes it. And so is every note once a rebuild of the rollup has begun.
 func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
 	extending := w.Live != nil
 	attrs := []any{
@@ -184,13 +198,12 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 		slog.InfoContext(ctx, "the note would span under a minute, so the next pass writes it", attrs...)
 		return nil
 	}
-	build, err := s.rollupBuild(ctx)
+	rebuilt, err := s.rebuilt(ctx, attrs...)
 	if err != nil {
-		return failed(ctx, "look up the 30-minute rollup", err, attrs...)
+		return err
 	}
-	if build != s.build {
+	if rebuilt {
 		res.Skipped++
-		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it judges this again", attrs...)
 		return nil
 	}
 	if on {

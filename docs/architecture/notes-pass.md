@@ -328,7 +328,8 @@ under 20. The last one or two to get there can still get a note, since fewer tha
 compare. It is late but right if the projects did stop, as when a server's only three sites are
 taken down together, and false if pug has lost more than five days. A project that stops during a
 loss gets its note about a day after the others are back, and may get none if the loss lasted four
-days or more. With the switch off, the pass only logs that it would hold them back.
+days or more. With the switch off, the pass only logs that it would hold them back. If a rebuild of
+the rollup began during the pass, it only warns of that, as it does for a note.
 
 This source's candidates are the projects with a usual day of at least 20 at step 2.
 

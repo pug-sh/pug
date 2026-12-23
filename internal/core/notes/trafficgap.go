@@ -222,8 +222,12 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 
 // heldBack logs that held notes weren't started because fell of the judged
 // projects fell together. With the switch on that fails the source, though nothing
-// in the pass is broken: someone should look for what pug lost.
+// in the pass is broken: someone should look for what pug lost. Once a rebuild of
+// the rollup has begun they may not have fallen at all, so it only warns of that.
 func (s *Service) heldBack(ctx context.Context, held, fell, judged int) error {
+	if rebuilt, err := s.rebuilt(ctx, slog.Int("held_back", held)); err != nil || rebuilt {
+		return err
+	}
 	err := fmt.Errorf("held back %d: %d of %d projects fell far below usual on the same day, so pug itself may have lost their events; "+
 		"none is written until their visitors return, or for about four days", held, fell, judged)
 	if !s.cfg.TrafficGaps {

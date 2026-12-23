@@ -67,30 +67,57 @@ func TestRebuildDuringAPassWritesNothing(t *testing.T) {
 			svc := f.gapsOn()
 			gapPass(t, svc, gapNow)
 
-			var view string
-			if err := f.ch.Conn.QueryRow(t.Context(),
-				"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30m.View).Scan(&view); err != nil {
-				t.Fatal(err)
-			}
-			steps := []string{"DROP VIEW " + rollup30m.View + " SYNC", "TRUNCATE TABLE " + rollup30m.Table + " SYNC"}
-			if finished {
-				steps = append(steps, view)
-			}
-			rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
-				for _, q := range steps {
-					if err := f.ch.Conn.Exec(ctx, q); err != nil {
-						return Result{}, err
-					}
-				}
-				return Result{}, nil
-			}}
-			svc.sources = append([]source{rebuild}, svc.sources...)
+			f.rebuildFirst(t, svc, "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
 			if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Extended != 0 || res.Skipped != 1 {
 				t.Errorf("result = %+v, want the note skipped", res)
 			}
 			checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
 		})
 	}
+}
+
+// A rebuild fills the rollup a month at a time, so a pass that it began in can
+// find every project's last days missing. pug lost nothing then.
+func TestRebuildDuringAPassHoldsNothingBack(t *testing.T) {
+	for _, finished := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finished=%t", finished), func(t *testing.T) {
+			f := newFixture(t)
+			for range gapTogether {
+				f.insert(t, blocks(f.project(t, ""), "human", gapEnd, stopped(100))...)
+			}
+			svc := f.gapsOn()
+			f.rebuildFirst(t, svc, fmt.Sprintf("ALTER TABLE %s DELETE WHERE bucket >= toDateTime(%d) SETTINGS mutations_sync = 1",
+				rollup30m.Table, blockStart(gapEnd, 1).Unix()), finished)
+			if res := gapPass(t, svc, gapNow); res != (Result{Candidates: 3, Skipped: 3}) {
+				t.Errorf("result = %+v, want 3 candidates, 3 skipped", res)
+			}
+		})
+	}
+}
+
+// rebuildFirst makes a rebuild of the 30-minute rollup begin in svc's passes,
+// before their sources run: it drops the view that marks the build finished and
+// runs empty, which takes rows out of the table. finished puts a view back.
+func (f *fixture) rebuildFirst(t *testing.T, svc *Service, empty string, finished bool) {
+	t.Helper()
+	var view string
+	if err := f.ch.Conn.QueryRow(t.Context(),
+		"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30m.View).Scan(&view); err != nil {
+		t.Fatal(err)
+	}
+	steps := []string{"DROP VIEW " + rollup30m.View + " SYNC", empty}
+	if finished {
+		steps = append(steps, view)
+	}
+	rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
+		for _, q := range steps {
+			if err := f.ch.Conn.Exec(ctx, q); err != nil {
+				return Result{}, err
+			}
+		}
+		return Result{}, nil
+	}}
+	svc.sources = append([]source{rebuild}, svc.sources...)
 }
 
 func TestFailingSourceDoesNotStopTheNext(t *testing.T) {
