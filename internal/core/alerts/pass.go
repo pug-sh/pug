@@ -20,6 +20,8 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 const (
@@ -180,7 +182,7 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 		res.Canceled++
 		return s.store(ctx, id, stateCanceled, unwanted)
 	}
-	alert, err := gapAlert(e, cfg)
+	alert, err := gapAlert(ctx, e, cfg)
 	if err != nil {
 		return recorded(ctx, err)
 	}
@@ -251,11 +253,22 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 
 // gapAlert is what an email says. Every try must say the same, since Resend
 // refuses a repeated key with other content for good. So it leaves out the one
-// count that extending the note changes, and dates the chart by the email.
-func gapAlert(e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
+// count that extending the note changes, and dates the linked chart by the email.
+func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
 	d := &annotationsv1.TrafficGapDetails{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(e.Details, d); err != nil {
 		return coreemail.TrafficGapAlert{}, fmt.Errorf("decode the details of note %s: %w", e.AnnotationID, err)
+	}
+	loc, err := tzx.Load(e.ReportingTimezone)
+	if err != nil {
+		slog.WarnContext(ctx, "a project's reporting zone doesn't load here, so its alert is in UTC",
+			slog.String("project_id", e.ProjectID), slogx.Error(err))
+		loc = time.UTC
+	}
+	days := d.GetDailyVisitorCounts()
+	var last time.Time
+	if d.HasLastVisitorTime() {
+		last = d.GetLastVisitorTime().AsTime().In(loc)
 	}
 	to := e.CreateTime.Time
 	return coreemail.TrafficGapAlert{
@@ -263,6 +276,10 @@ func gapAlert(e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.Traff
 		UsualDailyVisitorCount:   d.GetUsualDailyVisitorCount(),
 		FirstWindowVisitorCount:  d.GetFirstWindowVisitorCount(),
 		SecondWindowVisitorCount: d.GetSecondWindowVisitorCount(),
+		DailyVisitorCounts:       days,
+		// The note starts with the second to last of the days.
+		FirstDay:        e.StartTime.Time.Add(time.Duration(2-len(days)) * 24 * time.Hour).In(loc),
+		LastVisitorTime: last,
 		// The app's own link to a note: its chart's window, its buckets, its id.
 		ChartURL: fmt.Sprintf("%s/p/%s/overview?tf=%d&tt=%d&gr=%d&note=%s", cfg.DashboardBaseURL, e.ProjectID,
 			to.AddDate(0, 0, -chartDays).UnixMilli(), to.UnixMilli(), insightsv1.Granularity_GRANULARITY_DAY, e.AnnotationID),

@@ -1,13 +1,31 @@
 package templates
 
 templ TrafficGap(b Brand, a TrafficGapAlert) {
-	@Layout(b, "Visitors to "+a.ProjectName+" fell far below usual", a.Summary(), "You get alerts for "+a.ProjectName+".", a.UnsubscribeURL) {
+	@Layout(b, a.Headline(), a.Summary(), "You get alerts for "+a.ProjectName+".", a.UnsubscribeURL) {
+		@Heading() {
+			{ a.Headline() }
+		}
 		@Paragraph() {
 			{ a.Summary() }
 		}
+		if len(a.DailyVisitorCounts) > 0 {
+			@GapChart(a)
+		}
+		if a.LastVisitor() != "" {
+			@Paragraph() {
+				Last visitor: { a.LastVisitor() }
+			}
+		}
 		@Paragraph() {
-			Tracking may have stopped, for example after a change to the site. If you expected this, such as a campaign ending, there's nothing to do.
+			If you didn't expect this, look at what changed around then:
+		}
+		@List(GapChecks)
+		@Paragraph() {
+			If a campaign or launch just ended, this is normal and there's nothing to do.
 		}
 		@Button("Open the chart", a.ChartURL)
+		@Muted() {
+			<a class="muted" href={ InstallGuideURL } target="_blank" rel="noopener noreferrer">Check your setup with the install guide</a>
+		}
 	}
 }

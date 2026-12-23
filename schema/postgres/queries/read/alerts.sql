@@ -37,7 +37,8 @@ order by create_time, id;
 
 -- name: GetPendingAlertEmail :one
 select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
-  a.project_id, a.details, (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name
+  a.project_id, a.details, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
+  p.display_name as project_name, p.reporting_timezone
 from alert_emails e
 join annotations a on a.id = e.annotation_id
 join projects p on p.id = a.project_id

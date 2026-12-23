@@ -13,7 +13,8 @@ import (
 
 const getPendingAlertEmail = `-- name: GetPendingAlertEmail :one
 select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
-  a.project_id, a.details, (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name
+  a.project_id, a.details, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
+  p.display_name as project_name, p.reporting_timezone
 from alert_emails e
 join annotations a on a.id = e.annotation_id
 join projects p on p.id = a.project_id
@@ -21,15 +22,17 @@ where e.id = $1 and e.state = 'pending'
 `
 
 type GetPendingAlertEmailRow struct {
-	AnnotationID     string
-	CustomerID       string
-	UnsubscribeToken string
-	AttemptCount     int32
-	CreateTime       pgtype.Timestamptz
-	ProjectID        string
-	Details          []byte
-	NoteDismissed    bool
-	ProjectName      string
+	AnnotationID      string
+	CustomerID        string
+	UnsubscribeToken  string
+	AttemptCount      int32
+	CreateTime        pgtype.Timestamptz
+	ProjectID         string
+	Details           []byte
+	StartTime         pgtype.Timestamptz
+	NoteDismissed     bool
+	ProjectName       string
+	ReportingTimezone string
 }
 
 func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendingAlertEmailRow, error) {
@@ -43,8 +46,10 @@ func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendi
 		&i.CreateTime,
 		&i.ProjectID,
 		&i.Details,
+		&i.StartTime,
 		&i.NoteDismissed,
 		&i.ProjectName,
+		&i.ReportingTimezone,
 	)
 	return i, err
 }

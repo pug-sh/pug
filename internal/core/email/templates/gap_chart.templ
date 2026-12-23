@@ -1,0 +1,50 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// GapChart draws a's days, each a column on two rows of cells that meet at the
+// usual day's line.
+templ GapChart(a TrafficGapAlert) {
+	{{ c := newGapChart(a) }}
+	{{ n := len(c.columns) }}
+	<table role="presentation" class="chart" cellpadding="0" cellspacing="0" border="0" width="100%">
+		<tr>
+			<td class="chart-title" colspan={ strconv.Itoa(n + 1) }>Visitors a day, last { strconv.Itoa(n) } days</td>
+		</tr>
+		<tr>
+			for i, col := range c.columns {
+				<td class={ "day", templ.KV("gap", col.fell), templ.KV("gap-first", i == n-2), templ.KV("gap-last", i == n-1) } width={ fmt.Sprintf("%.2f%%", 100/float64(n)) } height={ strconv.Itoa(c.above) } valign="bottom">
+					@gapColumn(col.above, col.fell, true)
+				</td>
+			}
+			<td class="chart-label usual" width="1%" valign="bottom">usual</td>
+		</tr>
+		<tr>
+			for _, col := range c.columns {
+				<td class={ "day", "day-usual", templ.KV("gap", col.fell) } height={ strconv.Itoa(c.below) } valign="bottom">
+					@gapColumn(col.below, col.fell, col.above == 0)
+				</td>
+			}
+			<td class="chart-label usual" valign="top">{ count(a.UsualDailyVisitorCount) }</td>
+		</tr>
+		<tr>
+			<td class="chart-label chart-dates" colspan={ strconv.Itoa(n - 6) }>{ a.FirstDay.Format("Jan 2") }</td>
+			<td class="chart-label chart-dates" colspan="6" align="right">last two days</td>
+			<td></td>
+		</tr>
+	</table>
+}
+
+// gapColumn is a column's part on one of the rows, rounded where the column ends.
+templ gapColumn(height int, fell, ends bool) {
+	if height > 0 {
+		<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="66%" align="center">
+			<tr>
+				<td class={ "column", templ.KV("column-fall", fell), templ.KV("column-end", ends) } height={ strconv.Itoa(height) }>&nbsp;</td>
+			</tr>
+		</table>
+	}
+}

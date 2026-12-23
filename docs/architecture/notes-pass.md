@@ -281,9 +281,9 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
 
 **The rule**, over every live project at once:
 
-1. **Read:** each project's visitors in each block, of every kind of event, and its first half hour
-   with events in the 31 blocks before `end`. A project with no rows there has no visitors in any
-   block.
+1. **Read:** each project's visitors in each block, of every kind of event, and its first and last
+   half hours with events in the 31 blocks before `end`. A project with no rows there has no visitors
+   in any block.
 2. **History:** a block counts when it starts at or after both the project's first events and its
    creation, since a device with a wrong clock can date an event before the project existed. One
    before them is left out, not counted as zero. A project is judged once block 8 counts, nine days
@@ -367,8 +367,10 @@ usually about 170. Tracking may have stopped." Someone who comes back each day c
 the usual day. Below 1 it says "under 1 a day", and "no visitors" when the span had none.
 
 Its details (`TrafficGapDetails`) hold the usual day, the visitors in each of the note's first two 24
-hours, as counted when pug first wrote it, and the visitors over its span, each counted once.
-Extending the note changes only the last.
+hours, the visitors in each of blocks 13 to 0 that counts, when the last half hour with a visitor
+starts, and the visitors over the note's span, each counted once. Extending the note changes only
+that last count: the rest stays as counted when pug first wrote it, which the email about the gap
+relies on. A note from before pug kept the days has neither them nor the last visitor.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,

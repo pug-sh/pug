@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
@@ -36,7 +37,10 @@ const (
 	gapTogether = 3
 	// gapMaxSpan is the longest a gap note grows.
 	gapMaxSpan = 90 * 24 * time.Hour
-	blockLen   = 24 * time.Hour
+	// gapDays is how many days' visitors a gap note keeps at most, for the chart in
+	// the email about it.
+	gapDays  = 14
+	blockLen = 24 * time.Hour
 	// gapReadProjects is the most projects a read names, for the reason
 	// maxZoneProjects is.
 	gapReadProjects = maxZoneProjects
@@ -49,11 +53,11 @@ const gapKey = "project"
 var gapEmoji = string(rune(0x26A0))
 
 // gapCounts are a project's visitors in each 24-hour block before end, block k
-// covering [end-(k+1)*24h, end-k*24h), and its first half hour with events in
-// the 31 blocks before end.
+// covering [end-(k+1)*24h, end-k*24h), and its first and last half hours with
+// events in the 31 blocks before end.
 type gapCounts struct {
-	blocks [30]int64
-	first  time.Time // zero when the project has no events in those 31 blocks
+	blocks      [30]int64
+	first, last time.Time // zero when the project has no events in those 31 blocks
 }
 
 // blockStart returns when block k before end starts.
@@ -75,6 +79,18 @@ func (c gapCounts) since(created time.Time) gapCounts {
 // start earlier as k grows, so the counted ones are always 0 to some k.
 func (c gapCounts) counted(end time.Time, k int) bool {
 	return !blockStart(end, k).Before(c.first)
+}
+
+// daily returns the visitors in each of the last gapDays blocks before end that
+// count, the earliest first.
+func (c gapCounts) daily(end time.Time) []int64 {
+	var out []int64
+	for k := gapDays - 1; k >= 0; k-- {
+		if c.counted(end, k) {
+			out = append(out, c.blocks[k])
+		}
+	}
+	return out
 }
 
 // gapUsual returns the usual day for blocks 0 and 1, and false until block 8
@@ -263,6 +279,8 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap,
 		UsualDailyVisitorCount:   proto.Int64(j.usual),
 		FirstWindowVisitorCount:  proto.Int64(j.counts.blocks[1]),
 		SecondWindowVisitorCount: proto.Int64(j.counts.blocks[0]),
+		DailyVisitorCounts:       j.counts.daily(end),
+		LastVisitorTime:          timestamppb.New(j.counts.last),
 	}.Build(), res)
 }
 
@@ -271,8 +289,8 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap,
 // at most a fifth of the usual day stored on the note, never a new one, which the
 // gap itself drags down. So a note that ended at a recovery stays ended when
 // visitors fall again, whether or not a pass saw the recovery. A note grows to 90
-// days at most, and is written only when its end moves; its usual day and both
-// windows stay as stored.
+// days at most, and is written only when its end moves; all its counts but the
+// span's visitors stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
 	usual := stored.GetUsualDailyVisitorCount()
@@ -297,6 +315,8 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(stored.GetFirstWindowVisitorCount()),
 		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
+		DailyVisitorCounts:       stored.GetDailyVisitorCounts(),
+		LastVisitorTime:          stored.GetLastVisitorTime(),
 	}.Build(), res)
 }
 
@@ -346,7 +366,7 @@ func (r reader) addGapCounts(ctx context.Context, projectIDs []string, end time.
 		// A half hour's block, by its start: block k holds the starts in
 		// [end-(k+1)*24h, end-k*24h).
 		SelectExpr("toInt64(intDiv(? - toUnixTimestamp(bucket) - 1, ?)) AS block", end.Unix(), int64(blockLen/time.Second)).
-		Select("uniqMerge(uniq_state) AS visitors", "min(bucket) AS first").
+		Select("uniqMerge(uniq_state) AS visitors", "min(bucket) AS first", "max(bucket) AS last").
 		From(rollup30m.Table).
 		Where(totals(blockStart(end, n), end, chq.In("project_id", projectIDs))...).
 		GroupBy("project_id", "block").
@@ -362,12 +382,12 @@ func (r reader) addGapCounts(ctx context.Context, projectIDs []string, end time.
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			projectID string
-			block     int64
-			visitors  uint64
-			first     time.Time
+			projectID   string
+			block       int64
+			visitors    uint64
+			first, last time.Time
 		)
-		if err := rows.Scan(&projectID, &block, &visitors, &first); err != nil {
+		if err := rows.Scan(&projectID, &block, &visitors, &first, &last); err != nil {
 			return fmt.Errorf("scan a 24-hour block: %w", err)
 		}
 		c := out[projectID]
@@ -377,6 +397,9 @@ func (r reader) addGapCounts(ctx context.Context, projectIDs []string, end time.
 		}
 		if c.first.IsZero() || first.Before(c.first) {
 			c.first = first
+		}
+		if last.After(c.last) {
+			c.last = last
 		}
 		out[projectID] = c
 	}

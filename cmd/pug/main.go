@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
 	alertscron "github.com/pug-sh/pug/internal/app/cron/alerts"
@@ -352,6 +353,9 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			ProjectName:             "Acme Web",
 			UsualDailyVisitorCount:  60,
 			FirstWindowVisitorCount: 3,
+			DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
+			FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+			LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
 			ChartURL:                sampleLink,
 			UnsubscribeURL:          sampleLink,
 		})

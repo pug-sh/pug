@@ -2,8 +2,11 @@ package email_test
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -109,4 +112,117 @@ func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	if !strings.Contains(invText, "expires in 7 days") {
 		t.Fatalf("invite plaintext missing expiry: %q", invText)
 	}
+}
+
+func TestRenderTrafficGapChart(t *testing.T) {
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for _, want := range []string{"Visitors a day, last 14 days", ">usual<", ">60<", ">Mar 2<", ">last two days<"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML body lacks %q: %s", want, html)
+		}
+	}
+	// Seven of the twelve days before the gap were above the usual 60.
+	for color, want := range map[string]int{templates.ColorChart: 12 + 7, templates.ColorFall: 2} {
+		if got := strings.Count(html, "background-color:"+color); got != want {
+			t.Errorf("%d columns in %s, want %d: %s", got, color, want, html)
+		}
+	}
+	if want := "\n\nVisitors a day, last 14 days: 58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0\n\n"; !strings.Contains(text, want) {
+		t.Errorf("text body lacks %q: %s", want, text)
+	}
+}
+
+// A note from before pug kept its days has none to draw.
+func TestRenderTrafficGapWithoutDays(t *testing.T) {
+	a := gapAlert
+	a.DailyVisitorCounts = nil
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), a)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": html, "text": text} {
+		if strings.Contains(body, "Visitors a day") {
+			t.Errorf("%s body has a chart: %s", part, body)
+		}
+	}
+}
+
+func TestRenderTrafficGapChecks(t *testing.T) {
+	html, _, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	var items []string
+	for _, m := range regexp.MustCompile(`(?s)<li[^>]*>\s*(.*?)\s*</li>`).FindAllStringSubmatch(html, -1) {
+		items = append(items, m[1])
+	}
+	if !slices.Equal(items, templates.GapChecks) {
+		t.Errorf("the list holds %q, want %q", items, templates.GapChecks)
+	}
+}
+
+// A color written by hand in a template would miss the palette's next change.
+func TestEmailsUseOnlyThePalette(t *testing.T) {
+	palette := []string{
+		templates.ColorPrimary, templates.ColorPrimaryForeground, templates.ColorHeading,
+		templates.ColorForeground, templates.ColorMutedForeground, templates.ColorBackground,
+		templates.ColorCard, templates.ColorBorder, templates.ColorMutedBackground,
+		templates.ColorChart, templates.ColorFall, templates.ColorFallBackground,
+	}
+	hex := regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
+	for name, html := range renderAll(t) {
+		found := hex.FindAllString(html, -1)
+		if len(found) == 0 {
+			t.Errorf("%s has no colors", name)
+		}
+		slices.Sort(found)
+		for _, c := range slices.Compact(found) {
+			if !slices.Contains(palette, c) {
+				t.Errorf("%s uses %s, which isn't in the palette", name, c)
+			}
+		}
+	}
+}
+
+// premailer can't inline a media query, so it has to leave the rule in place.
+func TestEmailsKeepThePhoneRule(t *testing.T) {
+	for name, html := range renderAll(t) {
+		if !regexp.MustCompile(`(?s)<style.*@media \(max-width:.*\.card \{.*!important.*</style>`).MatchString(html) {
+			t.Errorf("%s has no rule for phones: %s", name, html)
+		}
+	}
+}
+
+// renderAll renders each email's HTML, by its name in `pug email preview`.
+func renderAll(t *testing.T) map[string]string {
+	t.Helper()
+	r := newTestRenderer()
+	magicLink, _, err := r.MagicLink(t.Context(), "https://app.example/x")
+	if err != nil {
+		t.Fatalf("MagicLink: %v", err)
+	}
+	invite, _, err := r.Invite(t.Context(), "Acme", "Alice", "https://app.example/x")
+	if err != nil {
+		t.Fatalf("Invite: %v", err)
+	}
+	trafficGap, _, err := r.TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	return map[string]string{"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap}
+}
+
+// gapAlert is an alert with every part an email can show.
+var gapAlert = coreemail.TrafficGapAlert{
+	ProjectName:             "Acme Web",
+	UsualDailyVisitorCount:  60,
+	FirstWindowVisitorCount: 3,
+	DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
+	FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+	LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
+	ChartURL:                "https://app.example/p/p1/overview",
+	UnsubscribeURL:          "https://api.example/alerts/unsubscribe?token=tok",
 }

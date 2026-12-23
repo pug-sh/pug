@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/autoprop"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -381,6 +382,89 @@ func TestOlderProjectsUsualDayIsTheRejudgedOne(t *testing.T) {
 	gapPass(t, f.gapsOn(), gapNow)
 	if got := f.oneGap(t, p).details.GetUsualDailyVisitorCount(); got != 30 {
 		t.Errorf("usual day = %d, want 30", got)
+	}
+}
+
+// The email about a gap draws these days, so each has to be in its place.
+func TestGapNoteKeepsItsLastDays(t *testing.T) {
+	f := newFixture(t)
+	older, young := f.project(t, ""), f.project(t, "")
+	// 42 visitors two days ago, one more on each day before, and one day with none.
+	n := func(k int) int {
+		switch {
+		case k <= 1:
+			return 1 + k
+		case k == 6:
+			return 0
+		}
+		return 40 + k
+	}
+	f.insert(t, blocks(older, "human", gapEnd, n)...)
+	f.insert(t, blocks(young, "human", gapEnd, func(k int) int {
+		if k > 9 {
+			return 0
+		}
+		return n(k)
+	})...)
+
+	gapPass(t, f.gapsOn(), gapNow)
+	for _, c := range []struct {
+		name, project string
+		want          []int64
+	}{
+		{"an older project", older, []int64{53, 52, 51, 50, 49, 48, 47, 0, 45, 44, 43, 42, 2, 1}},
+		{"a project ten days old", young, []int64{49, 48, 47, 0, 45, 44, 43, 42, 2, 1}},
+	} {
+		if got := f.oneGap(t, c.project).details.GetDailyVisitorCounts(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: daily counts = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestGapNoteKeepsWhenItsLastVisitorCame(t *testing.T) {
+	f := newFixture(t)
+	empty, one := f.project(t, ""), f.project(t, "")
+	for _, p := range []string{empty, one} {
+		f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+	}
+	f.insert(t, visits(one, "last", 1, at(13, 9, 40), time.Minute, "")...)
+
+	gapPass(t, f.gapsOn(), gapNow)
+	for _, c := range []struct {
+		name, project string
+		want          time.Time
+	}{
+		// The last of the 100 visitors on the day before the gap came at 11:45.
+		{"no visitors on either day", empty, at(12, 11, 30)},
+		{"one on the first day", one, at(13, 9, 30)},
+	} {
+		if got := f.oneGap(t, c.project).details.GetLastVisitorTime(); got == nil || !got.AsTime().Equal(c.want) {
+			t.Errorf("%s: last visitor = %v, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// A second try of an email can come after its note has grown, and has to say what
+// the first one said.
+func TestExtendingAGapNoteKeepsItsFirstCounts(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	svc := f.gapsOn()
+	gapPass(t, svc, gapNow)
+	first := f.oneGap(t, p).details
+	if len(first.GetDailyVisitorCounts()) != 12 || !first.HasLastVisitorTime() {
+		t.Fatalf("details = %v, want 12 daily counts and a last visitor", first)
+	}
+
+	f.insert(t, visits(p, "later", 2, gapEnd.Add(time.Hour), time.Hour, "")...)
+	if res := gapPass(t, svc, gapNow.Add(3*time.Hour)); res.Extended != 1 {
+		t.Fatalf("a pass three hours on = %+v, want 1 extended", res)
+	}
+	want := proto.CloneOf(first)
+	want.SetVisitorCount(first.GetVisitorCount() + 2)
+	if got := f.oneGap(t, p).details; !proto.Equal(got, want) {
+		t.Errorf("details = %v, want %v", got, want)
 	}
 }
 

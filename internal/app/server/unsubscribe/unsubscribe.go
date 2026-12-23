@@ -120,6 +120,7 @@ main { max-width: 440px; margin: 0 auto; overflow-wrap: anywhere; }
 .name { margin: 0 0 16px; font-weight: 600; }
 .card { padding: 28px; background: ` + templates.ColorCard + `; border: 1px solid ` + templates.ColorBorder + `; border-radius: 12px; }
 h1 { margin: 0 0 12px; font-size: 20px; line-height: 1.3; }
+.name, h1 { color: ` + templates.ColorHeading + `; }
 p { margin: 0; }
 form, .link { margin: 24px 0 0; }
 button { padding: 10px 18px; border: 0; border-radius: 8px; background: ` + templates.ColorPrimary + `; color: ` + templates.ColorPrimaryForeground + `; font: inherit; font-weight: 600; cursor: pointer; }

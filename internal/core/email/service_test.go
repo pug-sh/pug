@@ -3,9 +3,11 @@ package email_test
 import (
 	"context"
 	"errors"
+	"html"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 )
@@ -154,15 +156,26 @@ func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 }
 
 func TestSendTrafficGap(t *testing.T) {
+	kolkata, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name          string
 		first, second int64
-		want          string
+		last          time.Time
+		subject, lead string
+		lastVisitor   string
 	}{
-		{"a few left", 3, 1, "Acme Web had 3 and 1 visitors over the last two days. It usually has about 60 a day."},
-		{"none on the later day", 3, 0, "Acme Web had 3 and 0 visitors over the last two days. It usually has about 60 a day."},
-		{"none on the earlier day", 0, 4, "Acme Web had 0 and 4 visitors over the last two days. It usually has about 60 a day."},
-		{"none at all", 0, 0, "Acme Web had no visitors over the last two days. It usually has about 60 a day."},
+		{"some left", 3, 1, time.Date(2026, 12, 23, 9, 30, 0, 0, kolkata),
+			"Visitors to Acme Web are down 96%", "3 visitors one day, 1 the next. Usually about 60 a day.",
+			"Wed, Dec 23, around 9:30 AM IST"},
+		{"none left", 0, 0, time.Date(2026, 12, 21, 18, 0, 0, 0, kolkata),
+			"No visitors to Acme Web for two days", "Usually about 60 a day.",
+			"Mon, Dec 21, around 6:00 PM IST"},
+		{"a note from before pug kept the last visitor", 3, 0, time.Time{},
+			"Visitors to Acme Web are down 97%", "3 visitors one day, none the next. Usually about 60 a day.",
+			""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,6 +193,7 @@ func TestSendTrafficGap(t *testing.T) {
 				UsualDailyVisitorCount:   60,
 				FirstWindowVisitorCount:  tc.first,
 				SecondWindowVisitorCount: tc.second,
+				LastVisitorTime:          tc.last,
 				ChartURL:                 "https://dashboard.example/p/p1/overview?gr=3&note=n1",
 				UnsubscribeURL:           "https://api.example/alerts/unsubscribe?token=tok",
 			}, "key-1")
@@ -191,17 +205,19 @@ func TestSendTrafficGap(t *testing.T) {
 			if got.To != "to@example.com" || got.From != "alerts@operator.com" || got.ReplyTo != "reply@operator.com" || got.IdempotencyKey != "key-1" {
 				t.Errorf("sent to %q from %q, reply to %q, with key %q", got.To, got.From, got.ReplyTo, got.IdempotencyKey)
 			}
-			if want := "Visitors to Acme Web fell far below usual"; got.Subject != want {
-				t.Errorf("Subject = %q, want %q", got.Subject, want)
+			if got.Subject != tc.subject {
+				t.Errorf("Subject = %q, want %q", got.Subject, tc.subject)
 			}
 			if want := "https://api.example/alerts/unsubscribe?token=tok"; got.UnsubscribeURL != want {
 				t.Errorf("UnsubscribeURL = %q, want %q", got.UnsubscribeURL, want)
 			}
 			for _, want := range []string{
-				`<span [^>]*>` + regexp.QuoteMeta(tc.want) + `</span>`, // the preview an inbox shows
-				`<p [^>]*>` + regexp.QuoteMeta(tc.want) + `</p>`,
-				`Tracking may have stopped, for example after a change to the site\.`,
+				`<title>` + regexp.QuoteMeta(tc.subject) + `</title>`,
+				`<span [^>]*>` + regexp.QuoteMeta(tc.lead) + `</span>`, // the preview an inbox shows
+				`<h1 [^>]*>` + regexp.QuoteMeta(tc.subject) + `</h1>`,
+				`<p [^>]*>` + regexp.QuoteMeta(tc.lead) + `</p>`,
 				`<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=3&amp;note=n1"[^>]*>Open the chart</a>`,
+				`<a [^>]*href="https://docs\.pug\.sh/sdks/"[^>]*>Check your setup with the install guide</a>`,
 				`You get alerts for Acme Web\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
 			} {
 				if !regexp.MustCompile(want).MatchString(got.HTMLBody) {
@@ -210,13 +226,31 @@ func TestSendTrafficGap(t *testing.T) {
 			}
 			// A mail app makes a link of a URL alone on its line.
 			for _, want := range []string{
-				tc.want,
-				"Tracking may have stopped, for example after a change to the site.",
+				tc.subject + "\n\n" + tc.lead + "\n\n",
 				"Open the chart:\n\nhttps://dashboard.example/p/p1/overview?gr=3&note=n1\n",
+				"Check your setup with the install guide:\n\nhttps://docs.pug.sh/sdks/\n",
 				"You get alerts for Acme Web. Unsubscribe:\n\nhttps://api.example/alerts/unsubscribe?token=tok\n",
 			} {
 				if !strings.Contains(got.TextBody, want) {
 					t.Errorf("text body lacks %q: %s", want, got.TextBody)
+				}
+			}
+			for part, body := range map[string]string{"HTML": html.UnescapeString(got.HTMLBody), "text": got.TextBody} {
+				for _, want := range []string{
+					"A new version of your site or app may have left Pug out.",
+					"The API key it uses may have been deleted.",
+					"The site or app itself may be down.",
+					"If a campaign or launch just ended, this is normal and there's nothing to do.",
+				} {
+					if !strings.Contains(body, want) {
+						t.Errorf("%s body lacks %q: %s", part, want, body)
+					}
+				}
+				if tc.lastVisitor == "" && strings.Contains(body, "Last visitor") {
+					t.Errorf("%s body has a last visitor the note doesn't know: %s", part, body)
+				}
+				if !strings.Contains(body, tc.lastVisitor) {
+					t.Errorf("%s body lacks %q: %s", part, tc.lastVisitor, body)
 				}
 			}
 		})
@@ -249,7 +283,7 @@ func TestSendTrafficGapHostileName(t *testing.T) {
 	if len(subject) > 160 {
 		t.Errorf("Subject is %d bytes, want at most 160", len(subject))
 	}
-	if !strings.HasPrefix(subject, "Visitors to ABcc: x <b>yyy") || !strings.HasSuffix(subject, "yyy fell far below usual") {
+	if !strings.HasPrefix(subject, "No visitors to ABcc: x <b>yyy") || !strings.HasSuffix(subject, "yyy for two days") {
 		t.Errorf("Subject = %q, want the name shortened and the rest kept", subject)
 	}
 	if strings.Contains(cap.got.HTMLBody, "<b>") {
