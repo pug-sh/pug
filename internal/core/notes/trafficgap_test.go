@@ -752,6 +752,35 @@ func TestSmallProjectsDoNotCountAsFallen(t *testing.T) {
 	}
 }
 
+// Older events can show that a project was quiet for most of its history, so it is
+// due no note, and there is none to hold back. It still fell with the others.
+func TestOnlyNotesThatAreDueAreHeldBack(t *testing.T) {
+	f := newFixture(t)
+	for range gapTogether {
+		p := f.project(t, "")
+		f.insert(t, visits(p, "first", 5, blockStart(gapEnd, 40), 24*time.Hour, "")...)
+		f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+			if k >= 2 && k <= 8 {
+				return 100
+			}
+			return 0
+		})...)
+	}
+	svc := f.gapsOn()
+	if res := gapPass(t, svc, gapNow); res != (Result{Candidates: 3}) {
+		t.Errorf("result = %+v, want 3 candidates and nothing else", res)
+	}
+
+	f.insert(t, blocks(f.project(t, ""), "human", gapEnd, stopped(0))...)
+	res, err := svc.Pass(t.Context(), gapNow)
+	if got := res["traffic_gap"]; got != (Result{Candidates: 4, Skipped: 1}) {
+		t.Errorf("result = %+v, want 4 candidates, 1 skipped", got)
+	}
+	if want := "held back 1: 4 of 4 projects"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
 // With the switch off no one asked for the notes, so holding them back is logged
 // and fails nothing.
 func TestHoldingBackFailsOnlyWithTheSwitchOn(t *testing.T) {

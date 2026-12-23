@@ -127,6 +127,9 @@ type judgedGap struct {
 // would be due. Block 1 still shows it while some projects are back and others
 // aren't yet. A fifth of the usual day and not a tenth, since a loss that starts or
 // ends within a block leaves some of its visitors.
+//
+// A project counts even when older events would show that it was mostly quiet
+// before: it had visitors all last week, and lost them when the others did.
 func fellTogether(judged map[string]judgedGap) (int, bool) {
 	var fell [2]int
 	for _, j := range judged {
@@ -196,10 +199,13 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 		switch n, j := live[p.ID], judged[p.ID]; {
 		case n != nil:
 			err = s.extendGap(ctx, r, p, n, counts[p.ID], end, &res)
-		case isGap(j.counts, j.usual) && together:
-			held++
 		case isGap(j.counts, j.usual):
-			err = s.noteGap(ctx, r, p, j.counts, end, j.usual, &res)
+			var due bool
+			if j, due, err = noteDue(ctx, r, p, j, end); due && together {
+				held++
+			} else if due {
+				err = s.noteGap(ctx, r, p, j, end, &res)
+			}
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -227,28 +233,32 @@ func (s *Service) heldBack(ctx context.Context, held, fell, judged int) error {
 	return failed(ctx, "start traffic gap notes", err)
 }
 
-// noteGap writes a new gap note over blocks 1 and 0. A project with events before
-// the 31 blocks read is older than c.first says, and is judged again with every
-// block counted: its blocks without visitors lower the usual day.
-func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
+// noteDue judges a project's gap again if it has events before the 31 blocks read,
+// which make it older than its counts say. Every block counts then, and those
+// without visitors lower the usual day. It returns what the note is to say, and
+// whether one is still due.
+func noteDue(ctx context.Context, r reader, p Project, j judgedGap, end time.Time) (judgedGap, bool, error) {
 	// From the half hour the project was created in, which can hold its first events
 	// and starts before the project did: a block that starts with it doesn't count.
-	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
+	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), j.counts.first)
 	if err != nil {
-		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
+		return judgedGap{}, false, failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
 	}
 	if first, ok := older[p.ID]; ok {
-		c.first = first
-		c = c.since(p.Created)
-		if usual, _ = gapUsual(c, end); !isGap(c, usual) {
-			return nil
-		}
+		j.counts.first = first
+		j.counts = j.counts.since(p.Created)
+		j.usual, _ = gapUsual(j.counts, end)
 	}
+	return j, isGap(j.counts, j.usual), nil
+}
+
+// noteGap writes a new gap note over blocks 1 and 0.
+func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap, end time.Time, res *Result) error {
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
 	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
-		UsualDailyVisitorCount:   proto.Int64(usual),
-		FirstWindowVisitorCount:  proto.Int64(c.blocks[1]),
-		SecondWindowVisitorCount: proto.Int64(c.blocks[0]),
+		UsualDailyVisitorCount:   proto.Int64(j.usual),
+		FirstWindowVisitorCount:  proto.Int64(j.counts.blocks[1]),
+		SecondWindowVisitorCount: proto.Int64(j.counts.blocks[0]),
 	}.Build(), res)
 }
 
