@@ -306,6 +306,9 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 		telemetry.RecordError(ctx, err)
 		return nil, err
 	}
+	if opts.Protocol == ch.HTTP {
+		slog.WarnContext(ctx, "ClickHouse reports no progress over HTTP, so an insight query that is too slow will look stalled; use a clickhouse:// address")
+	}
 
 	conn, err := ch.Open(opts)
 	if err != nil {

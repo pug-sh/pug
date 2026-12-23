@@ -1,10 +1,12 @@
 package clickhouse
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -743,6 +745,23 @@ func TestPrepareBatchEagerErrorEndsSpanAndReturnsNilBatch(t *testing.T) {
 	span := onlySpan(t, exporter)
 	if span.Status.Code != codes.Error {
 		t.Errorf("span status = %v, want Error", span.Status.Code)
+	}
+}
+
+// Nobody listens at these addresses, so neither connects.
+func TestAnHTTPAddressIsWarnedAbout(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	for url, want := range map[string]int{"http://127.0.0.1:1/default": 1, "clickhouse://127.0.0.1:1/default": 0} {
+		logs.Reset()
+		if _, err := createConnection(t.Context(), &Config{URL: url}); err == nil {
+			t.Errorf("%s: connected", url)
+		}
+		if got := strings.Count(logs.String(), "level=WARN"); got != want {
+			t.Errorf("%s: %d warnings, want %d:\n%s", url, got, want, logs.String())
+		}
 	}
 }
 
