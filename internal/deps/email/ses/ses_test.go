@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
@@ -122,6 +125,50 @@ func TestProviderSendMarksTextAsUTF8(t *testing.T) {
 		if *part.got.Data != part.want {
 			t.Errorf("%s = %q, want %q", part.name, *part.got.Data, part.want)
 		}
+	}
+}
+
+// Each attempt whose answer is lost is one more copy, since SES can't tell a
+// repeat. So the client must leave trying again to whoever sends the email.
+func TestProviderSendTriesOnce(t *testing.T) {
+	cases := []struct {
+		name   string
+		answer http.HandlerFunc
+	}{
+		{"the answer is lost", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }},
+		{"SES fails", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }},
+		{"SES is busy", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				tc.answer(w, r)
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("AWS_ENDPOINT_URL", server.URL)
+			t.Setenv("AWS_ACCESS_KEY_ID", "test")
+			t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
+
+			provider, err := New(t.Context(), Config{Region: "us-east-1"})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			err = provider.Send(t.Context(), emailspec.Message{
+				From:     "noreply@example.com",
+				To:       "user@example.com",
+				Subject:  "Subject",
+				HTMLBody: "<p>Hello</p>",
+				TextBody: "Hello",
+			})
+			if err == nil || emailspec.IsPermanentError(err) {
+				t.Errorf("Send error = %v, want one that can be tried again", err)
+			}
+			if got := requests.Load(); got != 1 {
+				t.Errorf("SES got %d requests, want 1", got)
+			}
+		})
 	}
 }
 

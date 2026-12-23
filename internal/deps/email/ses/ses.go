@@ -37,7 +37,10 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("ses: load AWS config: %w", err)
 	}
 
-	return &Provider{client: sesv2.NewFromConfig(awsCfg)}, nil
+	// One attempt, not the SDK's three. Whoever sends an email tries it again, and
+	// SES can't tell a repeat: every attempt whose answer is lost is one more copy.
+	// Set on this client alone, so that fetching AWS credentials keeps its retries.
+	return &Provider{client: sesv2.NewFromConfig(awsCfg, func(o *sesv2.Options) { o.RetryMaxAttempts = 1 })}, nil
 }
 
 // sanitizeHeader strips line breaks from a header's value, where one could start

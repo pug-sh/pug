@@ -39,6 +39,7 @@ type deps struct {
 	demoEnabled     bool
 	billing         corebilling.Config
 	dashboardURL    string
+	alertEmails     bool
 	crawlerRanges   bool
 	insights        coreinsights.Config
 }
@@ -201,6 +202,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		demoEnabled:     serverCfg.DemoEnabled,
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
+		alertEmails:     serverCfg.AlertEmailsEnabled,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
 		insights:        serverCfg.Insights,
 	}, nil

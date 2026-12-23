@@ -678,6 +678,8 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/dashboard.mcpgrants.v1.MCPGrantsService/ApproveAuthorization":  true,
 		"/dashboard.mcpgrants.v1.MCPGrantsService/ListGrants":            false,
 		"/dashboard.mcpgrants.v1.MCPGrantsService/RevokeGrant":           true,
+		"/dashboard.alerts.v1.AlertsService/GetSubscription":             false,
+		"/dashboard.alerts.v1.AlertsService/UpdateSubscription":          true,
 		"/shared.projects.v1.ProjectsService/List":                       false,
 		"/sdk.profiles.v1.ProfilesSDKService/Identify":                   false,
 		"/sdk.profiles.v1.ProfilesSDKService/BatchIdentify":              false,

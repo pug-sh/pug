@@ -272,7 +272,8 @@ else new as it is.
 A traffic gap note (`ORIGIN_TRAFFIC_GAP`, group key `project`) says that a project's visitors fell
 far below usual for two days, which most often means its tracking stopped: "Visitors fell to 6 and 1
 in two days from Mar 4, usually about 170 a day. Tracking may have stopped." Its emoji is a warning
-sign (U+26A0), in the Data category.
+sign (U+26A0), in the Data category. `pug cron alerts` emails the project's people about each new one
+([alerts.md](alerts.md)).
 
 **Blocks.** No zone: the blocks are 24 hours long and end on the last whole half hour, `end`, which
 is now floored to the half hour. Block 0 is the latest 24 hours, block 1 the 24 hours before it, and
@@ -293,13 +294,19 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    middle value when the count is even: of blocks 2 to 8, the week before, and of every block from 2
    on that counts. A single surge day can't move a median, and the smaller one keeps the end of a
    surge of several days from looking like a stop.
-3. **Gap:** the usual day is at least 20, and blocks 0 and 1 each hold at most a fifth of it. Each
-   must also hold at most a fifth of the same block a week before, block 7 or 8: a project whose
-   weekends are a tenth of its weekdays would get a note every Monday otherwise. A block with no
-   visitors is compared as if it had one, so a weekend with none isn't a fall from one with four or
-   fewer. A real stop passes, since the week before was normal. On a site with no weekend visitors
-   that stops late on a Friday, it passes early on Tuesday: only then did both blocks, a week before,
-   hold five visitors or more.
+3. **Gap:** the usual day is at least 20, and blocks 0 and 1 each hold at most a tenth of it. When
+   tracking stops, almost no visitors are left. At a fifth, a project whose visitors only went back
+   to normal after a launch or a campaign would get a note too, once its days fill most of the week
+   before and half of the history, and so set the usual day. At a tenth, it still gets one if the
+   surge brought ten times its normal visitors or more. The price is that a project whose visitors
+   stay between a tenth and a fifth of usual, as when tracking breaks on most of its pages, gets no
+   note.
+   Each block must also hold at most a fifth of the same block a week before, block 7 or 8: a
+   project whose weekends are a tenth of its weekdays would get a note every Monday otherwise. A
+   block with no visitors is compared as if it had one, so a weekend with none isn't a fall from one
+   with four or fewer. A real stop passes, since the week before was normal. On a site with no
+   weekend visitors that stops late on a Friday, it passes early on Tuesday: only then did both
+   blocks, a week before, hold five visitors or more.
 4. **Older projects:** before a new note, one more read looks for events before those 31 blocks, back
    to the project's creation. A project that has any is judged again with all 28 history blocks
    counted, so that a week of visitors after months of silence doesn't end in a gap note.
@@ -312,8 +319,8 @@ blocks still has its note extended.
 
 - A new note spans blocks 1 and 0.
 - A live note is extended to `end` while blocks 0 and 1 each hold at most a fifth of the usual day
-  stored on it, never a new usual day, which the gap itself drags down. It is written only when its
-  end moves.
+  stored on it, never a new usual day, which the gap itself drags down. A new note starts at a
+  tenth, so a few more visitors a day don't end it. It is written only when its end moves.
 - Once block 0 holds more, the note ends where it stands, a few hours into the recovery, and stays
   ended: it isn't extended once any 24 hours that ended after it did, on a half hour, held more than
   a fifth. Otherwise a note on a site with quiet Saturdays, whose tracking is fixed late on a
@@ -328,8 +335,9 @@ blocks still has its note extended.
 - A project that stays dead gets no second note while the pass runs: its note runs on, and by the
   time it stops, the project's medians are far under 20. If no pass writes for two days, with the
   job stopped or the switch off, the note is no longer live. A gap under five days old then gets a
-  second note, over its latest two days, and both are right about the days they cover. One of six
-  days or more gets none, since its own days are most of the week before.
+  second note over its latest two days, if each holds at most a tenth of the usual day, and both
+  notes are right about the days they cover. One of six days or more gets none, since its own days
+  are most of the week before.
 - With the switch off there is no stored note to extend, so each pass logs the gap as a new note, and
   only while the rule holds, for about the gap's first six days.
 

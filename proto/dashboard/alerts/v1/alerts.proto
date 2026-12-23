@@ -1,0 +1,42 @@
+edition = "2024";
+package dashboard.alerts.v1;
+
+import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1;alertsv1";
+
+// AlertsService holds the caller's own choice about a project's alert emails,
+// which say that its visitors fell far below usual. The project comes from the
+// x-project-id header.
+service AlertsService {
+  // Returns whether the caller gets the project's alert emails. Until they
+  // choose, an admin or a member does and a viewer doesn't.
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse) {}
+
+  // Stores the caller's choice, which holds whatever role they have later. Any
+  // role may choose.
+  rpc UpdateSubscription(UpdateSubscriptionRequest) returns (UpdateSubscriptionResponse) {}
+}
+
+export message GetSubscriptionRequest {}
+
+export message GetSubscriptionResponse {
+  bool subscribed = 1;
+  // Whether this deployment sends alert emails. A client should hide the
+  // setting when it doesn't.
+  bool delivery_enabled = 2;
+}
+
+export message UpdateSubscriptionRequest {
+  bool subscribed = 1 [(buf.validate.field).required = true];
+}
+
+export message UpdateSubscriptionResponse {
+  bool subscribed = 1;
+}

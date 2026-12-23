@@ -22,8 +22,12 @@ import (
 const (
 	// gapMinUsual is the smallest usual day a project is judged by.
 	gapMinUsual = 20
-	// gapFactor is how many times over blocks 0 and 1 must each fit in the
-	// usual day, and in the same block a week before.
+	// gapStartFactor is how many times over blocks 0 and 1 must each fit in the
+	// usual day for a new note. Visitors who only go back to normal after a long
+	// launch or campaign can fit in it five times over.
+	gapStartFactor = 10
+	// gapFactor is how many times over they must fit in it for a live note to go
+	// on, and in the same block a week before for a new one.
 	gapFactor = 5
 	// gapMaxSpan is the longest a gap note grows.
 	gapMaxSpan = 90 * 24 * time.Hour
@@ -85,18 +89,18 @@ func gapUsual(c gapCounts, end time.Time) (int64, bool) {
 	return min(upperMedian(c.blocks[2:9]), upperMedian(c.blocks[2:n])), true
 }
 
-// quiet reports whether blocks 0 and 1 each hold at most a fifth of usual.
-func (c gapCounts) quiet(usual int64) bool {
-	return gapFactor*c.blocks[0] <= usual && gapFactor*c.blocks[1] <= usual
+// quiet reports whether blocks 0 and 1 each fit in usual factor times over.
+func (c gapCounts) quiet(usual, factor int64) bool {
+	return factor*c.blocks[0] <= usual && factor*c.blocks[1] <= usual
 }
 
 // isGap applies the rule to a project with a usual day: it is at least 20, and
-// blocks 0 and 1 are quiet and hold at most a fifth of block 7 and block 8
-// respectively. The week before keeps a project with quiet weekends from a note
-// every Monday. A block with no visitors is compared as if it had one, so that a
-// weekend with none isn't a fall from one with four or fewer.
+// blocks 0 and 1 each hold at most a tenth of it, and at most a fifth of block 7
+// and block 8 respectively. The week before keeps a project with quiet weekends
+// from a note every Monday. A block with no visitors is compared as if it had
+// one, so that a weekend with none isn't a fall from one with four or fewer.
 func isGap(c gapCounts, usual int64) bool {
-	if usual < gapMinUsual || !c.quiet(usual) {
+	if usual < gapMinUsual || !c.quiet(usual, gapStartFactor) {
 		return false
 	}
 	for k := range 2 {
@@ -193,14 +197,15 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 
 // extendGap moves a live gap note's end to end while the project is quiet in
 // blocks 0 and 1, and was in every 24 hours that ended after the note did. Quiet is
-// by the usual day stored on the note, never a new one, which the gap itself drags
-// down. So a note that ended at a recovery stays ended when visitors fall again,
-// whether or not a pass saw the recovery. A note grows to 90 days at most, and is
-// written only when its end moves; its usual day and both windows stay as stored.
+// at most a fifth of the usual day stored on the note, never a new one, which the
+// gap itself drags down. So a note that ended at a recovery stays ended when
+// visitors fall again, whether or not a pass saw the recovery. A note grows to 90
+// days at most, and is written only when its end moves; its usual day and both
+// windows stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
 	usual := stored.GetUsualDailyVisitorCount()
-	if !c.quiet(usual) {
+	if !c.quiet(usual, gapFactor) {
 		return nil
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: end}

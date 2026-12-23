@@ -84,6 +84,10 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
 	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
 
+	// --- dashboard.alerts.v1.AlertsService ---
+	"/dashboard.alerts.v1.AlertsService/GetSubscription":    authzspec.SelfRead("the caller's own choice, on a project they can read"),
+	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": authzspec.SelfWrite("changes only whether the caller is emailed, so viewers may too"),
+
 	// --- dashboard.trackinghealth.v1.TrackingHealthService ---
 	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
 

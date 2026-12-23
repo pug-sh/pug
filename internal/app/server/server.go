@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/grpcreflect"
 	"github.com/pug-sh/pug/internal/app/server/mcp"
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
+	alertsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/alerts"
 	annotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/annotations"
 	appverificationrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/appverification"
 	audiencesrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/audiences"
@@ -37,8 +38,10 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
 	sharedprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/profiles"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
+	"github.com/pug-sh/pug/internal/app/server/unsubscribe"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/appverification"
 	coreaudiences "github.com/pug-sh/pug/internal/core/audiences"
@@ -56,6 +59,7 @@ import (
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1/alertsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1/appverificationv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1/audiencesv1connect"
@@ -199,6 +203,9 @@ func start(ctx context.Context, d *deps) error {
 	annotationsSvc := coreannotations.NewService(d.pgW)
 	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
 		annotationsrpc.NewServer(annotationsSvc), handlerOpts)
+	alertsSvc := corealerts.NewService(d.pgW)
+	alertsPath, alertsHandler := alertsv1connect.NewAlertsServiceHandler(
+		alertsrpc.NewServer(alertsSvc, d.alertEmails), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
@@ -259,6 +266,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(appVerificationPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(appVerificationHandler)))
 	handle(dashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(dashboardsHandler)))
 	handle(annotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(annotationsHandler)))
+	handle(alertsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(alertsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
 	handle(trackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(trackingHealthHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))
@@ -318,6 +326,10 @@ func start(ctx context.Context, d *deps) error {
 	if webhook.MountBilling(mux, subscriptionSvc) {
 		slog.InfoContext(ctx, "mounted the payments webhook", slog.String("path", webhook.BillingPath(provider)))
 	}
+
+	// Always on, since the emails already sent keep their links when alerts are
+	// switched off. The token in the link is its only authentication.
+	unsubscribe.Mount(mux, alertsSvc, d.dashboardURL)
 
 	// WithCorrelationID wraps the whole mux so auth rejections (which happen outside
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it

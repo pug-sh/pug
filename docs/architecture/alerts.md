@@ -1,0 +1,128 @@
+# Alert emails
+
+Status: built, off by default.
+
+`pug cron alerts` emails a project's people about something they would want to know without opening
+pug. There is one alert so far: the project's visitors fell far below usual for two days, which most
+often means its tracking stopped. It starts from the chart note about it
+([notes-pass.md](notes-pass.md), "Traffic gaps"), so the email and the chart agree.
+
+## Who gets one
+
+Everyone in the project's org who is subscribed to the project's alerts. Until someone chooses, an
+admin or a member is subscribed and a viewer isn't. A choice is a row in `alert_subscriptions`. It
+holds whatever role the person has later, and still does if they leave the org and come back. An
+address that was never verified gets none, and neither do the two demo accounts.
+
+Everyone chooses for themselves, whatever their role, through `dashboard.alerts.v1.AlertsService`;
+only the demo accounts can't. `GetSubscription` also says whether the deployment sends alerts at all
+(`delivery_enabled`), so that a client can hide the setting where it doesn't.
+
+One query, `ListAlertRecipients`, answers for the setting, for the queue and again before every send.
+
+## The pass
+
+A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
+advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone. Each pass:
+
+1. Reads the traffic gap notes created in the last 24 hours that nobody dismissed, in live projects.
+   Extending a note doesn't make it new. A note written 3 days or more after its gap began, as one
+   about past data is, gets no email.
+2. Adds a row to `alert_emails` for each person to email about one, unless they have it already.
+3. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each.
+
+| State | An email in it |
+|---|---|
+| `pending` | hasn't been sent, and is tried at `next_attempt_time` |
+| `sent` | was taken by the provider |
+| `failed` | was refused for good, or had its five tries |
+| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was a day old |
+
+`error` says why for the last two, and why the last try failed for a pending one. The provider's
+words go in with the recipient's address taken out: both tables hold ids, and the address is read when
+the email is sent. When the job dies during a fifth try, or can't store how it went, the next pass
+stores `failed` and an `error` that says so, though the email may have arrived.
+
+The pass exits 0 when another holds the lock, and non-zero when a read or a write failed or a send
+failed that could have worked. A send refused for good is logged and stored, and the pass succeeds.
+
+## Retries
+
+A failed send is tried again after 5 minutes, 30 minutes, 2 hours and 6 hours, so five times in 8
+hours and 35 minutes. An outage longer than that loses the alert.
+
+**A try is counted before it is made.** Otherwise a job that died after the provider took an email,
+but before that was stored, would send it again on every pass. Resend knows a repeat by its
+idempotency key, the row's id. SES and Cloudflare don't, so five copies is the most that one person
+can get.
+
+**Every try sends the same email.** Resend refuses a key it has seen with other content, for good. So
+the email leaves out the one count that extending the note changes, and dates its chart link by the
+row's `create_time` instead of the clock. Some changes between two tries still show in it: a renamed
+project, another sender or base URL, or a release that rewords it. Resend may then refuse the rest.
+Another provider doesn't know the key at all, so its try can be a second copy.
+
+## The provider
+
+Alerts go through `PUG_ALERT_EMAIL_PROVIDER`, from `PUG_ALERT_EMAIL_FROM`. Unset, each falls back to
+sign-in email's, `PUG_EMAIL_PROVIDER` and `PUG_EMAIL_FROM`.
+
+Sharing a provider has a cost. When someone marks an alert as spam, the provider can stop sending them
+anything, sign-in links included. Resend blocks the address for the whole team, and SES for the
+account's whole region unless its suppression list is set otherwise. Any of these keeps the two apart:
+
+- another provider for alerts;
+- Cloudflare for both, with alerts from another sending domain;
+- the key of a second Resend team, given to this job alone.
+
+## Unsubscribing
+
+Each email has a token of its own, in a link in its footer and in the two headers behind a mail app's
+unsubscribe button ([email.md](email.md)). The headers need https, so in development, with
+`PUG_API_BASE_URL` at http on localhost, the email has only the footer's link. The job refuses plain
+http on any other host.
+
+`internal/app/server/unsubscribe` serves the link at `/alerts/unsubscribe`, outside the Connect chain
+and with no session:
+
+- Opening it shows the project's name and a button, and changes nothing, since mail scanners open
+  every link.
+- A POST, from the button or from the mail app, turns off that person's alerts for that project. A
+  firewall in front of the server must let it through unchallenged, since a mail app can't answer one.
+  An alert that is being sent at that moment still arrives.
+
+The page is served whether alerts are on or off, because emails already sent keep their links. The
+token is stored whole, not hashed: every try must send the same link, and turning off one person's
+alerts for one project is all it can do.
+
+## Stored
+
+`alert_subscriptions` and `alert_emails` go with their person, project or note. Nothing else prunes
+them: a project has few such notes, and one row for each person and note.
+
+## Switching it on
+
+1. Turn on `PUG_TRAFFIC_GAP_NOTES_ENABLED` for `pug cron notes`, since an alert starts from its note.
+2. Choose the provider and the sender, and verify the sender's domain with the provider.
+3. Send yourself one from a local database, with the settings the deployment will have (below). A
+   provider can refuse a wrong token or an unverified domain for good, and the alerts due then are
+   lost. In the email's source, the `h=` list of its `DKIM-Signature` must name `List-Unsubscribe` and
+   `List-Unsubscribe-Post`, or mail apps show no button (RFC 8058, section 4).
+4. Deploy the CronJob with `PUG_ALERT_EMAILS_ENABLED` off. Each pass then logs "alert would be
+   emailed" for each note of the last 24 hours, with its project and how many people it would email.
+5. Turn it on for the job, which then needs `PUG_API_BASE_URL` for the unsubscribe link and
+   `PUG_DASHBOARD_BASE_URL` for the chart's. Turn it on for the server too, which tells the dashboard
+   to show the setting. A server given `PUG_API_BASE_URL` also takes sign-in for `/mcp`. The first
+   pass emails about the notes of the last 24 hours, and no older ones. Each pass logs its provider,
+   the setting that chose it and its sender, which is where a misspelled setting shows.
+
+For step 3, sign in to a local pug with an address you read, then give your project a note:
+
+```sql
+insert into annotations (id, project_id, start_time, end_time, text, origin, category, group_key, details)
+values ('testgap0000000000001', '<project id>', now() - interval '2 days', now(), 'Visitors fell',
+  'ORIGIN_TRAFFIC_GAP', 'CATEGORY_DATA', 'project',
+  '{"usualDailyVisitorCount": "60", "firstWindowVisitorCount": "3", "secondWindowVisitorCount": "0"}');
+```
+
+and run `PUG_ALERT_EMAILS_ENABLED=true ./bin/pug cron alerts`.
