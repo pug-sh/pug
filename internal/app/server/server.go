@@ -123,7 +123,9 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)))
+	insightsExecutor := coreinsights.NewExecutor(d.ch,
+		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
+		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)

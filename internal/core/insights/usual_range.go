@@ -52,7 +52,7 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 			return nil, buildQueryError(ctx, projectID, "usual range", false, err)
 		}
 		eg.Go(func() error {
-			return e.eachRow(egCtx, "count past days", projectID, sql, args, func(rows driver.Rows) error {
+			return e.ch.eachRow(egCtx, "count past days", projectID, sql, args, func(rows driver.Rows) error {
 				var day, isTotal uint8
 				var hour time.Time
 				var count, visitors, size float64

@@ -460,7 +460,7 @@ func (s *server) GetFilterSchema(
 
 	schema, err := s.insightsService.GetFilterSchema(ctx, projectID, req.Msg.GetEventKind(), req.Msg.GetAllowedTypes())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(schema), nil
@@ -483,7 +483,7 @@ func (s *server) GetPropertyValues(
 
 	values, err := s.insightsService.GetPropertyValues(ctx, projectID, req.Msg.GetPropertyKey(), req.Msg.GetEventKind(), req.Msg.GetSource())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(activityv1.GetPropertyValuesResponse_builder{Values: values}.Build()), nil
