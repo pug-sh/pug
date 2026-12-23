@@ -20,7 +20,7 @@ import (
 const (
 	// nearbyBefore is how long before the window a note may start and still be near it.
 	nearbyBefore = 24 * time.Hour
-	// maxNearby is how many notes a finding names.
+	// maxNearby is how many notes a finding lists.
 	maxNearby = 20
 	// titleLength is how many characters of a note's first line its title keeps.
 	titleLength = 100
@@ -75,9 +75,10 @@ func isNearby(n *annotationsv1.Annotation, w insights.TimeWindow) bool {
 	return !from.Before(w.From.Add(-nearbyBefore)) || open || to.After(w.From)
 }
 
-// nearby returns every note near w, the nearest to its start first. A finding shows maxNearby of
-// them, and its hypotheses read them all.
-func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*findingsv1.NearbyNote {
+// nearby returns every note near w, for a finding's hypotheses, and the at most maxNearby of them
+// that the finding lists, both the nearest to w's start first. Pug can write 20 notes a day from
+// traffic sources alone, so its notes are listed only in the places that people's leave.
+func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, listed []*findingsv1.NearbyNote) {
 	distance := func(n *annotationsv1.Annotation) time.Duration {
 		d := n.GetStartTime().AsTime().Sub(w.From)
 		return max(d, -d)
@@ -91,7 +92,13 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 	slices.SortFunc(near, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Or(cmp.Compare(distance(a), distance(b)), cmp.Compare(a.GetId(), b.GetId()))
 	})
-	out := make([]*findingsv1.NearbyNote, 0, len(near))
+	people := 0
+	for _, n := range near {
+		if n.GetOrigin() == annotationsv1.Origin_ORIGIN_PERSON {
+			people++
+		}
+	}
+	places := map[bool]int{true: maxNearby, false: maxNearby - people} // by whether a person wrote the note
 	for _, n := range near {
 		b := findingsv1.NearbyNote_builder{
 			AnnotationId: proto.String(n.GetId()),
@@ -107,20 +114,30 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 		if start := n.GetStartTime().AsTime(); start.Before(w.From) {
 			b.BeforeWindow = durationpb.New(w.From.Sub(start))
 		}
-		out = append(out, b.Build())
+		note := b.Build()
+		all = append(all, note)
+		if person := n.GetOrigin() == annotationsv1.Origin_ORIGIN_PERSON; places[person] > 0 {
+			places[person]--
+			listed = append(listed, note)
+		}
 	}
-	return out
+	return all, listed
 }
 
-// burstTitle is a burst note's title. Its text says what the burst pass saw, and findings show
-// none of that.
-const burstTitle = "Likely automated traffic"
+// pugTitles are the titles of the notes pug writes, by origin. Their text says what a pass saw,
+// such as a referrer's domain, and findings show none of that.
+var pugTitles = map[annotationsv1.Origin]string{
+	annotationsv1.Origin_ORIGIN_BURST:          "Likely automated traffic",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: "Traffic from one source",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    "Visitors far below usual",
+}
 
-// title returns a note's first line, cut at titleLength characters, or burstTitle for a burst.
+// title returns a person's note's first line, cut at titleLength characters, or the fixed title
+// of a note pug wrote.
 func title(n *annotationsv1.Annotation) string {
-	if n.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST {
-		// Its text is what the burst pass saw, which API keys and assistants don't read.
-		return burstTitle
+	if n.GetOrigin() != annotationsv1.Origin_ORIGIN_PERSON {
+		// Its text is what a pass saw, which API keys and assistants don't read.
+		return pugTitles[n.GetOrigin()]
 	}
 	line, _, _ := strings.Cut(n.GetText(), "\n")
 	line = strings.TrimSuffix(line, "\r")
@@ -130,12 +147,12 @@ func title(n *annotationsv1.Annotation) string {
 	return line
 }
 
-// markingNote returns the id of the incident or burst note that covers at least a tenth of w, the
-// one that covers most if several do, and "" if none does.
+// markingNote returns the id of the incident note or note pug wrote that covers at least a tenth of
+// w, the one that covers most if several do, and "" if none does.
 func markingNote(notes []*annotationsv1.Annotation, w insights.TimeWindow) string {
 	best, most := "", time.Duration(0)
 	for _, n := range notes {
-		if n.GetCategory() != commonannotationsv1.Category_CATEGORY_INCIDENT && n.GetOrigin() != annotationsv1.Origin_ORIGIN_BURST {
+		if _, pug := pugTitles[n.GetOrigin()]; !pug && n.GetCategory() != commonannotationsv1.Category_CATEGORY_INCIDENT {
 			continue
 		}
 		c := covered(n, w)

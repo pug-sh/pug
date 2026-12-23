@@ -24,6 +24,9 @@ sql:
           - column: "annotations.chart_query"
             go_type:
               type: "[]byte"
+          - column: "annotations.details"
+            go_type:
+              type: "[]byte"
           - column: "dashboard_tiles.thresholds"
             go_type:
               type: "[]byte"
@@ -54,6 +57,9 @@ sql:
             go_type:
               type: "[]byte"
           - column: "annotations.chart_query"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.details"
             go_type:
               type: "[]byte"
           - column: "dashboard_tiles.thresholds"

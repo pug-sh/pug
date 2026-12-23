@@ -4,7 +4,9 @@ Status: built.
 
 A note pinned to a moment on a project's charts, saying why the line moved. People write notes,
 and pug writes one by itself when it finds an automated burst: many fresh browsers with one
-identical setup arriving at once.
+identical setup arriving at once. The notes pug writes about a project's own traffic, such as a
+referrer that brought far more visitors than usual, come from another pass: see
+[notes-pass.md](notes-pass.md).
 
 ## Why
 
@@ -104,14 +106,14 @@ A Postgres migration (036) creates `annotations`:
 | `id` | `char(20)` primary key | an xid, like the other tables |
 | `project_id` | `char(20)` not null, references `projects(id)` on delete cascade | |
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
-| `end_time` | `timestamptz` | a burst's last event, or the end of a person's range; null on a point and on an ongoing note |
+| `end_time` | `timestamptz` | a burst's last event, or the end of any other range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
-| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON` or `ORIGIN_BURST` |
+| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE` or `ORIGIN_TRAFFIC_GAP` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
 | `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
 | `setup_key` | `text` | a burst note's setup digest, which later passes match on |
 | `new_since_time` | `timestamptz` | the start of the window that found a burst: a visitor first seen before it isn't one of the burst's new visitors |
-| `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
+| `delete_time` | `timestamptz` | when someone dismissed a note pug wrote (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
 | `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
 | `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `common.annotations.v1.Category`; every burst note is `CATEGORY_TRAFFIC` |
@@ -120,14 +122,16 @@ A Postgres migration (036) creates `annotations`:
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
+| `details` | `jsonb` | a traffic source or gap note's details: protojson of `TrafficSourceDetails` or `TrafficGapDetails` |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap |
 
-Migration 037 adds the last three, and files burst notes written
+Migration 037 adds `emoji`, `category` and `uri`, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
 
 Migration 038 adds `ongoing` and `span`, and lets a person's note be a
 range. A note's `span` is:
 - `[start, start]` on a point, since `[start, start)` is empty and overlaps nothing;
-- `[start, end)` on a person's range, end exclusive;
+- `[start, end)` on a person's range and on a traffic source or gap note, end exclusive;
 - `[start, end]` on a burst note, both ends being visitors' arrivals;
 - `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
 
@@ -143,22 +147,48 @@ counter, not `update_time`: `moddatetime` stamps the transaction's start time, s
 one transaction would leave one `update_time`, and an etag read from it wouldn't change on
 every write.
 
+Migration 041 adds two origins pug writes, `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`, with
+`details` and `group_key`. `details` is read as `burst` is, dropping the fields a newer pass
+writes. From 041's release on, a server rolled back past one that knows more origins leaves that
+one's notes out of `List`, with a warning, and finds none of them by id, so the rest of the
+project's notes still show. A server from before 041 leaves nothing out: its `List` fails on a
+page that holds a note of an origin it doesn't know, and so does `Explain` when its window holds
+one. So a pass that writes the new origins is switched on only once no server will be rolled back
+past 041's release. Rolling back past it goes in this order:
+
+1. Switch off the passes that write the new origins and wait for a running one to end, then take
+   every server and job running 041's code, or a later one, out of service. 041's down drops
+   `details` and `group_key`, which their annotation queries read, so their `List` and `Explain`
+   would fail for every project, whatever origins its notes have. An older server can serve
+   meanwhile only while no note of the new origins is left, since its `List` fails on a page
+   that holds one.
+2. Run 041's down, which deletes the new origins' notes:
+   `pug postgres migrate --direction down --num N`, with N counting 041 and every migration after
+   it. Without `--num` it rolls back every migration.
+3. Check that `annotations` has no `details` or `group_key` column before sending traffic to the
+   older servers.
+
 Check constraints:
-- `origin` is one of the two names.
-- A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
-  has no `burst`, `setup_key` or `new_since_time`.
+- `origin` is one of the four names.
+- A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and no other note
+  has `burst`, `setup_key` or `new_since_time`.
+- `annotations_details_kind` and `annotations_group_key_kind`: a traffic source or gap note has
+  `details` and a `group_key`, and no other note has either. It has an `end_time` too, which the
+  pass moves on while the episode lasts.
 - `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
-  which the pass's recount depends on, and a person's is at least 1 minute after it.
+  which the pass's recount depends on, and any other note's is at least 1 minute after it.
 - A person's range someone types, both ends at once or either end moved, runs at most 400 days,
   so a typo can't paint a whole chart. Ending an ongoing note is exempt, however long it ran, and
   so is a write that leaves both ends as they were, such as an edit of the text. A check can't
   see the stored row, so the trigger `annotations_cap_typed_range` holds this rule, and its
-  violation names `annotations_span_length`, which the service maps as it does the check's. The
+  violation names `annotations_span_length`, which the service maps as it does the check's. It
+  applies to every origin but bursts, so it caps a traffic source or gap note too. The
   400 days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in
   the session's time zone, and across a DST change would miss the API's bound by an hour.
 - `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
 - A `new_since_time` is no later than its `start_time`.
-- Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
+- `annotations_delete_time_kind`: a person's note has no `delete_time`, since deleting one deletes
+  its row; only a note pug wrote is soft-deleted. Only a person's note has an `author_id`.
 - An `emoji` is at most 64 bytes, a `category` is one of `Category`'s names, and a `uri` is
   empty or an https link of at most 2048 characters.
 
@@ -167,6 +197,8 @@ Indexes:
   window. It needs `btree_gist`, for `project_id`.
 - `(project_id, start_time, id)`, to page through them in order.
 - `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
+- `annotations_group_idx`: `(project_id, origin, group_key, end_time)` where `group_key` is set,
+  for a traffic source or gap note's lookups.
 
 Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
 
@@ -177,7 +209,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 
 - **`List`** returns the notes that overlap `[start_time, end_time)`, ordered by `start_time`,
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
-  `next_page_token` (AIP-158).
+  `next_page_token` (AIP-158). It leaves out a note of an origin the server doesn't know, and
+  its token still moves past it, so a page may hold fewer notes than `page_size` and still not
+  be the last.
 - **`Create`** takes `text` and `start_time`, and may take an `end_time` for a range, `ongoing`
   for a range that hasn't ended, an `emoji`, a `category`, a `uri`, and the `chart_query` of the
   chart it is written on. Its origin is always person, and its author is the caller.
@@ -196,32 +230,35 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     from one that ends an ongoing note or keeps both ends. The database's checks and its trigger
     refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
     `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
-  - A burst note can't be edited (`FailedPrecondition`). New reasons go in
-    `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
-    for editing a burst note.
+  - A note pug wrote, of any origin but a person's, can't be edited: `FailedPrecondition` with
+    `ANNOTATION_NOT_EDITABLE`. The reasons are in `common/errors/v1/errors.proto`.
   - The partial update is one statement, `UpdatePersonAnnotation`, with a `set_` flag per field.
   - With an `etag` (AIP-154), it writes only if the note is still at that etag. Otherwise it
     answers `Aborted` with `ANNOTATION_CHANGED`, and nothing changes. An empty mask holds to
     the etag too. Without one the last write wins.
-- **`Delete`** deletes a person's note. A burst note is soft-deleted, as in AIP-164: `Delete`
-  sets `delete_time` and keeps the row, so later passes extend that row instead of writing the
-  note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
+- **`Delete`** deletes a person's note. A note pug wrote is soft-deleted, as in AIP-164:
+  `Delete` sets `delete_time` and keeps the row (`DismissPugAnnotation`, any origin the server
+  knows but a person's), so later passes extend that row instead of writing the note again. A
+  note of an origin the server doesn't know answers `NotFound` and stays as it is. `List` leaves
+  soft-deleted notes out, and there is no `Undelete` yet. The RPC's
   leading comment says all of this. With an `etag` it holds to it as `Update` does.
 - The etag is a condition in each write's `WHERE` clause, so the check and the write are one
   statement. When a write changes no row, the service reads the note: missing or deleted is
-  `NotFound`, a burst note on `Update` is `FailedPrecondition`, and anything else is
+  `NotFound`, a note pug wrote on `Update` is `FailedPrecondition`, and anything else is
   `ANNOTATION_CHANGED`.
 
 `Annotation` carries:
-- `id`, `start_time`, and `end_time`: exclusive on a person's range, inclusive on a burst note,
-  where it is the last new visitor's arrival, and unset on a point and on an ongoing note;
+- `id`, `start_time`, and `end_time`: inclusive on a burst note, where it is the last new
+  visitor's arrival, exclusive on every other range, and unset on a point and on an ongoing note;
 - `ongoing`, set on a person's range that hasn't ended, which the dashboard draws to now;
 - `text`;
-- `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`);
+- `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`,
+  `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
   leaves it, goes by the part of their email before the @, as the dashboard's member list names
-  them. It is empty on a burst note and once the author is deleted;
-- `burst` (set on a burst note);
+  them. It is empty on a note pug wrote and once the author is deleted;
+- the oneof `details`: `burst` on a burst note, `traffic_source` on a traffic source note and
+  `traffic_gap` on a gap note;
 - `create_time` and `update_time`;
 - `etag` (output only), which changes on every write to the note's row. The author's display
   name, read from their account, can change without it;
@@ -245,6 +282,23 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 - the baselines it was judged against: the setup's busiest half hour and the project's median;
 - the setup they share: `hostname`, `browser`, `browser_version`, `os`, `os_version`,
   `screen_size` and `time_zone`.
+
+`TrafficSourceDetails` carries the referrer's domain, its distinct visitors over the note's span
+and on its busiest day, how many days it brought far more visitors than usual, and its usual
+day: the average over the 28 days before the first of them. Once 15 or more of its visitors
+opened one page, or arrived with one campaign's links, on a day of the note, it also carries
+that page's path and that campaign's UTM values, each with its busiest day's visitors. The bar
+is a frequency rule, not anonymity: it keeps out a value only a few visitors share, such as a
+link sent to one person, but a page about a person can draw 15 visitors, and its path can name
+them. A note keeps these values until its project is deleted, since no erasure reaches a note
+and dismissing one keeps its row. So a pass stores only a value that the site or a campaign set
+and that many visitors share, as a path and UTM values are, never one that describes a single
+visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
+step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
+project's visitors usually do (`notes-pass.md`, "Outcome").
+
+`TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
+each of the note's first two 24 hours, as counted when pug first wrote it, and those over its span.
 
 Validation stays in protovalidate:
 - the text's length;
@@ -291,6 +345,29 @@ beside the next pass. A new note is written in a transaction that first takes an
 the project and `setup_key`, in the two-int form, whose keys never meet the jobs' bigint ones, and
 looks for a live note again (step 4). When another pass wrote one since, the pass extends it
 instead, so two passes never write two notes for one burst.
+
+The other notes pug writes, of `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`, share one writer,
+`WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
+and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
+burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
+`EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
+write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNotes` or `LivePugNotesByKey`), at the
+`version` read, or none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+as a pass that lost its job lock's connection can beside the next pass, and the write changes
+nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
+now, or another episode. The pass skips it, and its next pass reads the note again. When the note
+is the one read, the writer extends it: the pass's span, text and details replace the note's, and
+`delete_time` stays, so a dismissed note stays dismissed. The text and details describe the whole
+note, so the writer refuses a span that doesn't cover the note's. A write that would change nothing
+writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
+note. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note without the lock:
+for one project and key, for one key of every project, or for every key of some projects.
+
+The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
+and the extension. The extension's `UPDATE` therefore names the version too. When it changes no
+row, the writer looks the note up again: the same version means the write had nothing to change,
+another one is `ErrChanged`, and no note at all is `ErrUnknownProject`, because a note pug wrote
+goes only with its project.
 
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
@@ -453,16 +530,20 @@ the server's zone.
   `src/components/charts/`. Snap each note to the bucket that contains it, in the project's
   reporting time zone. Notes are an optional prop, so the usage page and public dashboard links
   draw none.
-- **Hover:** hovering a marker shows the text, who wrote it ("pug" for a burst note) and when.
+- **Hover:** hovering a marker shows the text, who wrote it ("pug" for a note pug wrote) and when.
 - **Click:** clicking a bucket lists its notes, with "Add note" for members and admins. Viewers
-  see no write controls. A burst note offers "Dismiss", which calls `Delete`, instead of edit.
+  see no write controls. A note pug wrote offers "Dismiss", which calls `Delete`, instead of edit.
 
 ### Project deletion, erasure, retention
 
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
 the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
 
-A burst note holds no visitor data. A person's note can, in its chart query: a chart filtered on
+A burst or gap note holds no visitor data. A traffic source note can: its landing page's path may
+name a person, even though 15 or more visitors opened that page. The path and the campaign's UTM
+values stay until the project is deleted, since no erasure reaches a note.
+
+A person's note can hold visitor data too, in its chart query: a chart filtered on
 a person's distinct id or external id names them. Data-subject erasure's freeze clears
 `chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
 notes whose chart query holds one of the request's identifiers as a whole string value at any
@@ -474,6 +555,7 @@ that is new data, as an event after the request's cut is (`erasure.md`, "Late wr
 by id finds a person that only a chart query still names, such as once retention deleted their
 events, so a repeat call clears it (`profiles.md`).
 Erasure doesn't reach:
+- a traffic source note's landing page path and UTM values, in its details or its text;
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
 - a value that identifies the person but isn't one of the request's identifiers, such as an email
@@ -510,7 +592,7 @@ Integration tests on the shared containers:
 
 - **Service and RPCs:**
   - create, list a window (with overlap at both edges), update, delete;
-  - a burst note can't be edited, and deleting it leaves a tombstone;
+  - a note pug wrote can't be edited, and deleting it leaves a tombstone;
   - role gating through the interceptor: viewers read, members write.
 - **The pass, over seeded events:**
   - a burst of fresh visitors on one setup is noted once across overlapping passes;

@@ -16,12 +16,15 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1";
 
 // Annotations are notes pinned to a time on a project's charts: notes that
-// people write, and burst notes that pug writes when it finds an automated
-// burst in the project's web traffic. The project comes from the x-project-id
+// people write, and notes that pug writes about the project's web traffic: an
+// automated burst, a traffic source that brought far more visitors than usual,
+// or visitors falling far below usual. The project comes from the x-project-id
 // header.
 service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
-  // id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
+  // id. Soft-deleted notes pug wrote are left out, and so is a note of an
+  // origin this server doesn't know. A page_size of 0 means 100; a page may
+  // hold fewer notes and still have a next_page_token.
   rpc List(ListRequest) returns (ListResponse);
   // Adds a note at a moment, over a range, or ongoing from a moment, written
   // by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
@@ -33,15 +36,16 @@ service AnnotationsService {
   // named field the request leaves unset; an empty mask changes nothing.
   // Without an etag the last write wins. When etag is set and the note
   // changed since, it gets ABORTED with ANNOTATION_CHANGED and nothing
-  // changes. A burst note can't be edited: it gets
+  // changes. A note pug wrote can't be edited: it gets
   // FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
   // Create checks it. A change that leaves the note's range invalid together
   // with the fields it keeps, such as ongoing on a note that keeps its end,
   // gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
   rpc Update(UpdateRequest) returns (UpdateResponse);
-  // Deletes a note. A person's note is deleted. A burst note is soft-deleted,
-  // as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
-  // so that later passes extend it instead of noting the burst again. There is
+  // Deletes a note. A person's note is deleted. A note pug wrote is
+  // soft-deleted, as in AIP-164: it gets a delete time, List leaves it out,
+  // and its row stays, so that later passes extend it instead of writing it
+  // again. There is
   // no Undelete. A note already deleted is NOT_FOUND. When etag is set and
   // the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
   // nothing changes.
@@ -55,6 +59,11 @@ export enum Origin {
   ORIGIN_PERSON = 1;
   // Pug wrote it for an automated burst it found.
   ORIGIN_BURST = 2;
+  // Pug wrote it for a traffic source that brought far more visitors than
+  // usual.
+  ORIGIN_TRAFFIC_SOURCE = 3;
+  // Pug wrote it when the project's visitors fell far below usual.
+  ORIGIN_TRAFFIC_GAP = 4;
 }
 
 // A note pinned to a moment, or to a span, on the project's charts.
@@ -62,20 +71,24 @@ export message Annotation {
   string id = 1;
   // When the note starts: the moment of a point, or the start of a range.
   google.protobuf.Timestamp start_time = 2;
-  // When the note ends: exclusive on a person's range, inclusive on a burst
-  // note, where it is the last new visitor's arrival. Unset on a point and on
-  // an ongoing note.
+  // When the note ends: inclusive on a burst note, where it is the last new
+  // visitor's arrival, and exclusive on every other range. Unset on a point
+  // and on an ongoing note.
   google.protobuf.Timestamp end_time = 3;
   string text = 4;
   Origin origin = 5;
   // The author's display name, or the part of their email before the @ when
-  // they never set one. Empty on a burst note, and once the author's account
-  // is deleted.
+  // they never set one. Empty on a note pug wrote, and once the author's
+  // account is deleted.
   string author_display_name = 6;
-  // What pug saw, by the kind of note. Only a burst note has details.
+  // What pug saw, by the kind of note. Only a note pug wrote has details.
   oneof details {
     // What pug saw in the burst.
     BurstDetails burst = 7;
+    // What pug saw from the traffic source.
+    TrafficSourceDetails traffic_source = 16;
+    // What pug saw when the visitors fell.
+    TrafficGapDetails traffic_gap = 17;
   }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
@@ -118,6 +131,93 @@ export message BurstDetails {
   string os_version = 10;
   string screen_size = 11;
   string time_zone = 12;
+}
+
+// What pug saw from a traffic source that brought far more visitors than
+// usual.
+export message TrafficSourceDetails {
+  // The referrer's domain, without a leading www.
+  string referrer_domain = 1;
+  // Distinct visitors from it over the note's span.
+  int64 visitor_count = 2;
+  // Its busiest day's distinct visitors.
+  int64 peak_day_visitor_count = 3;
+  // The days it brought far more visitors than usual, in the project's time
+  // zone.
+  int32 day_count = 4;
+  // Its average day over the 28 days before the first of them.
+  double usual_daily_visitors = 5;
+  // The path that the most of its visitors landed on, on one day of the note,
+  // when 15 or more did. Unset until 15 did.
+  TrafficSourcePage landing_page = 6;
+  // The campaign that the most of its visitors arrived with on one day of the
+  // note, when 15 or more did. Unset until 15 did.
+  TrafficSourceCampaign campaign = 7;
+  // How many of its visitors took a next step after arriving, against how many
+  // of the project's visitors usually do. Unset on a note written before pug
+  // counted them. When the count failed as pug last wrote the note, it has only
+  // the usual counts, or is unset if pug had none.
+  TrafficSourceOutcome outcome = 8;
+}
+
+// What a traffic source's visitors did after arriving. A next step is an event,
+// not tagged as a bot's, that pug counts by fixed rules: a signup, a purchase
+// or another conversion of pug's event catalog; an event of the site's own
+// whose name reads as one that went through; a click on a short text that reads
+// as a call to action, or on a link that contacts somebody or books a time; or a
+// form that isn't for signing in or out or for searching. A visitor took one when
+// it came within a day of their first page view of the period counted, under any
+// id that identify() gave them.
+export message TrafficSourceOutcome {
+  // The referrer's distinct visitors over the note's span, by their page views.
+  int64 visitor_count = 1;
+  // How many of them took a next step.
+  int64 next_step_visitor_count = 2;
+  // The project's distinct visitors over the 28 days before the note started,
+  // or since the project was created when that is later, counted when the note
+  // started.
+  int64 usual_visitor_count = 3;
+  // How many of them took a next step, counted when the note started.
+  int64 usual_next_step_visitor_count = 4;
+  // How many of the note's visitors had taken none when pug last wrote it but
+  // still had time to, so next_step_visitor_count may still grow by as many.
+  int64 pending_visitor_count = 5;
+}
+
+// A page that a traffic source's visitors landed on.
+export message TrafficSourcePage {
+  // The path, cut to 100 characters.
+  string path = 1;
+  // Distinct visitors from the referrer that landed on it on its busiest day
+  // of the note.
+  int64 peak_day_visitor_count = 2;
+}
+
+// The campaign that a traffic source's visitors arrived with: the UTM values
+// of their links, counted together.
+export message TrafficSourceCampaign {
+  // The links' utm_campaign, cut to 100 characters.
+  string utm_campaign = 1;
+  // Their utm_source, cut to 100 characters; empty when they had none.
+  string utm_source = 2;
+  // Their utm_medium, cut to 100 characters; empty when they had none.
+  string utm_medium = 3;
+  // Distinct visitors from the referrer that arrived with it on its busiest
+  // day of the note.
+  int64 peak_day_visitor_count = 4;
+}
+
+// What pug saw when the project's visitors fell far below usual.
+export message TrafficGapDetails {
+  // The usual day's distinct visitors that the fall was judged against.
+  int64 usual_daily_visitor_count = 1;
+  // Distinct visitors in the note's first 24 hours, as counted when pug first
+  // wrote it. Extending the note doesn't change it.
+  int64 first_window_visitor_count = 2;
+  // The same for the 24 hours after those.
+  int64 second_window_visitor_count = 3;
+  // Distinct visitors over the note's span.
+  int64 visitor_count = 4;
 }
 
 export message ListRequest {

@@ -111,6 +111,7 @@ type patchTile struct {
 	label   string // names the tile in errors
 	placed  bool   // the call set its position
 	queried bool   // the call set its spec
+	w, h    int32  // the size the call gave a new tile it didn't place; zero for its default
 }
 
 // PatchDashboard creates a dashboard or edits one in a single transaction. An
@@ -451,8 +452,10 @@ func defaultSize(p TilePayload) (w, h int32) {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
-		// Never reaches a patch: the shared Upsert's tile.spec_drawable refuses it.
-		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
+		// These two never reach here: tile.spec_drawable, insight_tile.no_session_stats
+		// and insight_tile.no_usual_range refuse them.
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
 	}
 	switch p.ViewMode {
 	case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI:
@@ -519,7 +522,8 @@ func (a rect) overlaps(b rect) bool {
 }
 
 // placeNewTiles puts each new tile the call didn't place below the lowest tile,
-// filling rows left to right. Every tile in a row takes the row's height.
+// filling rows left to right. Every tile in a row takes the row's height, but for
+// one the call sized.
 func placeNewTiles(tiles []patchTile) {
 	var bottom int32
 	var pending []int
@@ -536,12 +540,17 @@ func placeNewTiles(tiles []patchTile) {
 	var row []int
 	endRow := func() {
 		for _, i := range row {
-			tiles[i].payload.Position.SetH(rowH)
+			if tiles[i].h == 0 {
+				tiles[i].payload.Position.SetH(rowH)
+			}
 		}
 		x, y, rowH, row = 0, y+rowH, 0, row[:0]
 	}
 	for _, i := range pending {
-		w, h := defaultSize(tiles[i].payload)
+		w, h := tiles[i].w, tiles[i].h
+		if w == 0 {
+			w, h = defaultSize(tiles[i].payload)
+		}
 		if x+w > gridUnits {
 			endRow()
 		}
