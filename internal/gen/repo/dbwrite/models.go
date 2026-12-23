@@ -36,6 +36,27 @@ type AffiliateReferral struct {
 	UpdateTime     pgtype.Timestamptz
 }
 
+type AlertEmail struct {
+	ID               string
+	AnnotationID     string
+	CustomerID       string
+	UnsubscribeToken string
+	State            string
+	AttemptCount     int32
+	NextAttemptTime  pgtype.Timestamptz
+	Error            pgtype.Text
+	CreateTime       pgtype.Timestamptz
+	SentTime         pgtype.Timestamptz
+}
+
+type AlertSubscription struct {
+	CustomerID string
+	ProjectID  string
+	Subscribed bool
+	CreateTime pgtype.Timestamptz
+	UpdateTime pgtype.Timestamptz
+}
+
 type Annotation struct {
 	ID           string
 	ProjectID    string
