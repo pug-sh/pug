@@ -578,7 +578,9 @@ func TestRenderDashboard_PropagatesDeadlineExceeded(t *testing.T) {
 	}
 	insights := insightsOver(errQueryConn{queryErr: context.DeadlineExceeded})
 
-	_, err = RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
+	outOfTime, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	_, err = RenderDashboard(outOfTime, insights, dashboard, DashboardQueryOverrides{})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("RenderDashboard error = %v, want context.DeadlineExceeded propagated", err)
 	}

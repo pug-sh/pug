@@ -131,10 +131,14 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 // Closing the rows repeats the failure, which is logged once.
 func TestExecutorLogsAFailedStream(t *testing.T) {
 	logs := captureLogs(t)
-	for _, cause := range []error{errors.New("boom"), context.DeadlineExceeded, context.Canceled} {
+	outOfBudget, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	for cause, ctx := range map[error]context.Context{
+		errors.New("boom"): t.Context(), context.DeadlineExceeded: outOfBudget, context.Canceled: t.Context(),
+	} {
 		for name, query := range executorQueries(NewExecutor(streamConn{err: cause, midStream: true})) {
 			logs.Reset()
-			if err := query(context.Background()); !errors.Is(err, cause) {
+			if err := query(ctx); !errors.Is(err, cause) {
 				t.Errorf("%s (%v): err = %v", name, cause, err)
 			}
 			if !strings.Contains(logs.String(), "iteration failed") || strings.Count(logs.String(), "\n") != 1 {

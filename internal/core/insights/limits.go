@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -179,10 +180,8 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 	}
 	fail := func(step string, err error) error {
 		limit := limitHit(queryCtx, err)
-		_, answered := errors.AsType[*clickhouse.Exception](err) // ClickHouse itself says what is wrong
 		switch {
-		// Its time ran out, or the driver gave up on a connection, for which it has a time of its own.
-		case !answered && (limit != nil || ctx.Err() == nil) && quiet.end() >= c.patience:
+		case c.stalled(ctx, limit, err, quiet.end()):
 			recordQueryError(ctx, "clickhouse: "+what+" stalled", projectID, sql, len(args), err)
 			return errOutOfTime
 		case errors.Is(limit, errOutOfTime):
@@ -218,6 +217,19 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 		return fail(" iteration", err)
 	}
 	return nil
+}
+
+// stalled reports whether a query stopped with err because ClickHouse didn't answer, after it had
+// said nothing for as long as silent. ctx is the request's, and limit what limitHit made of err.
+func (c limitedConn) stalled(ctx context.Context, limit, err error, silent time.Duration) bool {
+	if limit != nil {
+		_, answered := errors.AsType[*clickhouse.Exception](err) // ClickHouse says which limit
+		return !answered && silent >= c.patience
+	}
+	// The driver gives up on a connection after a time of its own, however short. Once the request
+	// has ended, a timeout says nothing.
+	timeout, ok := errors.AsType[net.Error](err)
+	return ctx.Err() == nil && (ok && timeout.Timeout() || errors.Is(err, clickhouse.ErrAcquireConnTimeout))
 }
 
 // limitHit returns what to answer for a query that stopped with err at one of its limits or at its

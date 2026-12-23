@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -93,10 +95,13 @@ func TestAStalledQueryIsNotTooSlow(t *testing.T) {
 	}{
 		"no answer":                        {endlessConn{}, errOutOfTime, 45 * second, "ERROR", "stalled"},
 		"no answer on the socket":          {ioTimeoutConn{}, errOutOfTime, 45 * second, "ERROR", "stalled"},
-		"no free connection":               {lateConn{after: 30 * second, err: clickhouse.ErrAcquireConnTimeout}, errOutOfTime, 30 * second, "ERROR", "stalled"},
-		"no new connection":                {lateConn{after: 30 * second, err: noHandshake}, errOutOfTime, 30 * second, "ERROR", "stalled"},
+		"no free connection":               {lateConn{after: 3 * second, err: clickhouse.ErrAcquireConnTimeout}, errOutOfTime, 3 * second, "ERROR", "stalled"},
+		"no new connection":                {lateConn{after: 3 * second, err: noHandshake}, errOutOfTime, 3 * second, "ERROR", "stalled"},
+		"no new connection over TLS":       {lateConn{after: 3 * second, err: context.DeadlineExceeded}, errOutOfTime, 3 * second, "ERROR", "stalled"},
 		"no new connection until too late": {lateConn{after: 70 * second, err: noHandshake}, errOutOfTime, 70 * second, "ERROR", "stalled"},
+		"nobody listens":                   {lateConn{err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}, syscall.ECONNREFUSED, 0, "ERROR", "failed"},
 		"a broken connection":              {lateConn{err: io.ErrUnexpectedEOF}, io.ErrUnexpectedEOF, 0, "ERROR", "failed"},
+		"a broken connection, late":        {lateConn{after: 10 * second, err: io.ErrUnexpectedEOF}, io.ErrUnexpectedEOF, 10 * second, "ERROR", "failed"},
 		"refused, late":                    {lateConn{after: 10 * second, err: refused}, refused, 10 * second, "ERROR", "failed"},
 		"past its memory limit, late":      {lateConn{after: 10 * second, err: insightstest.ErrOverMemory}, errTooMuchMemory, 10 * second, "WARN", "hit a limit"},
 	} {
@@ -108,13 +113,16 @@ func TestAStalledQueryIsNotTooSlow(t *testing.T) {
 			})
 		})
 	}
-	t.Run("too short to tell", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 5*second)
-			defer cancel()
-			wantEnd(ctx, t, endlessConn{}, errOutOfTime, 4500*time.Millisecond, "WARN", "ran out of time")
+	// Its queries stop a tenth of its time earlier. Under 5 seconds nobody can tell.
+	for request, log := range map[time.Duration][2]string{5 * second: {"WARN", "ran out of time"}, 10 * second: {"ERROR", "stalled"}} {
+		t.Run(fmt.Sprintf("a request of %s", request), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), request)
+				defer cancel()
+				wantEnd(ctx, t, endlessConn{}, errOutOfTime, request*9/10, log[0], log[1])
+			})
 		})
-	})
+	}
 	t.Run("its viewer leaves", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
