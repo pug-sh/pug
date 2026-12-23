@@ -130,6 +130,8 @@ var pugTitles = map[annotationsv1.Origin]string{
 	annotationsv1.Origin_ORIGIN_BURST:          "Likely automated traffic",
 	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: "Traffic from one source",
 	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    "Visitors far below usual",
+	annotationsv1.Origin_ORIGIN_MILESTONE:      "A milestone",
+	annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:    "A new page drew many visitors",
 }
 
 // title returns a person's note's first line, cut at titleLength characters, or the fixed title
@@ -147,12 +149,28 @@ func title(n *annotationsv1.Annotation) string {
 	return line
 }
 
-// markingNote returns the id of the incident note or note pug wrote that covers at least a tenth of
-// w, the one that covers most if several do, and "" if none does.
+// marksWeek reports whether a note says its time was unusual, which leaves a week it covers out of
+// the baseline: a person's incident note does, and a note pug wrote of a burst, a traffic source or
+// a gap. A milestone or a page launch doesn't: a project that grows has them in most of its weeks.
+func marksWeek(n *annotationsv1.Annotation) bool {
+	switch n.GetOrigin() {
+	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
+		return true
+	case annotationsv1.Origin_ORIGIN_MILESTONE, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
+		return false
+	case annotationsv1.Origin_ORIGIN_PERSON:
+		return n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT
+	}
+	return false
+}
+
+// markingNote returns the id of the note that marks a week (marksWeek) and covers at least a tenth
+// of w, the one that covers most if several do, and "" if none does.
 func markingNote(notes []*annotationsv1.Annotation, w insights.TimeWindow) string {
 	best, most := "", time.Duration(0)
 	for _, n := range notes {
-		if _, pug := pugTitles[n.GetOrigin()]; !pug && n.GetCategory() != commonannotationsv1.Category_CATEGORY_INCIDENT {
+		if !marksWeek(n) {
 			continue
 		}
 		c := covered(n, w)
