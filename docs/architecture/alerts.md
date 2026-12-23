@@ -35,12 +35,13 @@ advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone
 |---|---|
 | `pending` | hasn't been sent, and is tried at `next_attempt_time` |
 | `sent` | was taken by the provider |
-| `failed` | was refused for good, or failed five times |
+| `failed` | was refused for good, or had its five tries |
 | `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was a day old |
 
 `error` says why for the last two, and why the last try failed for a pending one. The provider's
 words go in with the recipient's address taken out: both tables hold ids, and the address is read when
-the email is sent.
+the email is sent. When the job dies during a fifth try, or can't store how it went, the next pass
+stores `failed` and an `error` that says so, though the email may have arrived.
 
 The pass exits 0 when another holds the lock, and non-zero when a read or a write failed or a send
 failed that could have worked. A send refused for good is logged and stored, and the pass succeeds.

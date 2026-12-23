@@ -166,7 +166,7 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 	}
 	tries := int(e.AttemptCount)
 	if tries >= maxTries {
-		// Only a job that died during the last try leaves it so.
+		// Only a last try whose result was never stored leaves it so.
 		err := fmt.Errorf("no result from the last of %d tries", maxTries)
 		res.Failed++
 		return errors.Join(recorded(ctx, err), s.store(ctx, id, stateFailed, err.Error()))
