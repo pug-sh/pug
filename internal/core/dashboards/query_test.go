@@ -763,6 +763,55 @@ func TestRenderDashboard_ATileAtItsLimit(t *testing.T) {
 	}
 }
 
+// slowConn answers each query after 25 seconds.
+type slowConn struct{ scalarConn }
+
+func (c slowConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	select {
+	case <-time.After(25 * time.Second):
+		return c.scalarConn.Query(ctx, sql, args...)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// A board with more slow tiles than its request has time for still goes out, with those that are done.
+func TestRenderDashboard_AnswersInTime(t *testing.T) {
+	query, err := SpecMessageToMap(insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
+		Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view")}.Build()}.Build()},
+	}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     slices.Repeat([]dbread.DashboardTile{{Kind: int16(TileKindInsight), InsightQuery: query}}, 20),
+	}
+	insights := coreinsights.NewService(coreinsights.NewExecutor(slowConn{scalarConn{value: 42}}, coreinsights.WithProjectShare(5)), redis.NewClient(&redis.Options{}))
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		began := time.Now()
+		rendered, err := RenderDashboard(ctx, insights, dashboard, DashboardQueryOverrides{})
+		if took := time.Since(began); err != nil || took != 57*time.Second {
+			t.Fatalf("after %s: %v; want the board after 57s", took, err)
+		}
+		done, late := 0, 0
+		for _, tile := range rendered.Tiles {
+			switch {
+			case tile.Result.GetSegmentation().GetTotal() == 42:
+				done++
+			case strings.HasSuffix(tile.ErrorMessage, "Try again in a moment."): // it got no turn, or was cut short
+				late++
+			}
+		}
+		if done != 10 || late != 10 {
+			t.Errorf("%d tiles done and %d late, want 10 and 10", done, late)
+		}
+	})
+}
+
 // oneEndless is a ClickHouse that never answers the queries for kind.
 type oneEndless struct {
 	scalarConn

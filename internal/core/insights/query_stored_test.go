@@ -82,8 +82,9 @@ func (r *heldRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *heldRows) Err() error   { return nil }
-func (r *heldRows) Close() error { return nil }
+func (r *heldRows) Columns() []string { return nil }
+func (r *heldRows) Err() error        { return nil }
+func (r *heldRows) Close() error      { return nil }
 
 // stored is a service over a real Redis and a ClickHouse whose queries the test ends.
 type stored struct {
@@ -245,6 +246,18 @@ func (s *stored) state() tilecache.State {
 		s.t.Fatal(err)
 	}
 	return st
+}
+
+// takeTheOnlyTurn has the project's queries wait until giveBack is called, but no longer than wait.
+func (s *stored) takeTheOnlyTurn(wait time.Duration) (giveBack func()) {
+	s.t.Helper()
+	s.executor.ch.share = newShare(1)
+	s.executor.ch.share.wait = wait
+	_, giveBack, err := s.executor.ch.share.turn(s.t.Context(), "proj")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return giveBack
 }
 
 func (s *stored) wantListed(want bool) {
@@ -497,6 +510,44 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 			s.wantNoQuery()
 		})
 	}
+	// Whoever waited may be on a server with a turn free, or have more time.
+	t.Run("no turn", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.answer(slowRuns, 1, storedNow)
+		other := &stored{Service: NewService(NewExecutor(s.conn), s.redis), t: t, conn: s.conn}
+		other.pace = slowRuns
+		s.takeTheOnlyTurn(time.Second)
+		first := s.ask(t.Context(), later, time.Hour)
+		s.theLock()
+		second := other.ask(t.Context(), later, 0)
+		second.joins()
+		first.wait()
+		if !errors.Is(first.err, errTooManyQueries) {
+			t.Errorf("error = %v, want %v", first.err, errTooManyQueries)
+		}
+		s.runs()
+		s.conn.ends <- heldResult{value: 2}
+		second.want(2, later)
+		s.wantNoQuery()
+	})
+	t.Run("no time left", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.answer(slowRuns, 1, storedNow)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		first := s.ask(ctx, later, time.Hour)
+		s.runs()
+		second := s.ask(t.Context(), later, 0)
+		second.joins()
+		first.wait()
+		if !errors.Is(first.err, errOutOfTime) {
+			t.Errorf("error = %v, want %v", first.err, errOutOfTime)
+		}
+		s.runs()
+		s.conn.ends <- heldResult{value: 2}
+		second.want(2, later)
+		s.wantNoQuery()
+	})
 	t.Run("canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		s, first, second := twoAsk(t, ctx)
@@ -509,7 +560,7 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 		s.conn.ends <- heldResult{value: 3}
 		second.want(3, later)
 	})
-	t.Run("too fast to store", func(t *testing.T) {
+	t.Run("a fast answer", func(t *testing.T) {
 		client := testutil.SetupRedis(t).Client
 		s := newStored(t, client)
 		s.answer(longRuns, 1, storedNow)
@@ -519,13 +570,64 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 		s.runs()
 		second := s.ask(t.Context(), later, time.Hour)
 		second.joins()
-		s.wantNoQuery()
 		s.conn.ends <- heldResult{value: 2}
 		first.want(2, later)
-		s.runs()
-		s.conn.ends <- heldResult{value: 4}
-		second.want(4, later)
+		second.want(2, later)
+		s.wantNoQuery()
+		s.wantLiveSoon()
 	})
+}
+
+// wantLiveSoon checks that the stored answer is there only for those who waited for its run.
+func (s *stored) wantLiveSoon() {
+	s.t.Helper()
+	keys := s.redis.Keys(s.t.Context(), "tile:answer:*").Val()
+	if len(keys) != 1 {
+		s.t.Fatalf("stored %q, want one answer", keys)
+	}
+	if ttl := s.redis.PTTL(s.t.Context(), keys[0]).Val(); ttl <= 0 || ttl > 10*time.Second {
+		s.t.Errorf("the answer lives %s, want no more than 10s", ttl)
+	}
+}
+
+// A tile whose query is fast stays live, however long the query waited for its turn.
+func TestAFastQueryThatWaitedForItsTurn(t *testing.T) {
+	skipWithoutRedis(t)
+	s := newStored(t, testutil.SetupRedis(t).Client)
+	s.pace = pace{slow: time.Second, listed: time.Second, follow: follow, renew: tilecache.RenewEvery}
+	giveBack := s.takeTheOnlyTurn(time.Minute)
+	first := s.ask(t.Context(), storedNow, time.Hour)
+	s.theLock()
+	second := s.ask(t.Context(), storedNow, time.Hour)
+	second.joins()
+	giveBack()
+	s.runs()
+	s.conn.ends <- heldResult{value: 1}
+	first.want(1, storedNow)
+	second.want(1, storedNow)
+	s.wantNoQuery()
+	s.wantListed(false)
+	s.wantLiveSoon()
+}
+
+// A request that waits for another's run hears in time that it takes too long.
+func TestWaitingForARunEndsInTime(t *testing.T) {
+	skipWithoutRedis(t)
+	s := newStored(t, testutil.SetupRedis(t).Client)
+	s.answer(slowRuns, 1, storedNow)
+	later := storedNow.Add(2 * time.Hour)
+	first := s.ask(t.Context(), later, 0)
+	s.runs()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	second := s.ask(ctx, later, 0)
+	second.wait()
+	if !errors.Is(second.err, errOutOfTime) {
+		t.Errorf("error = %v, want %v", second.err, errOutOfTime)
+	}
+	s.wantNoQuery()
+	s.conn.ends <- heldResult{value: 2}
+	first.want(2, later)
 }
 
 // When a question's first run is cut off, one of those waiting runs it and the others wait on.
@@ -552,10 +654,9 @@ func TestOneOfThoseWaitingTakesOver(t *testing.T) {
 	time.Sleep(40 * follow)
 	s.wantNoQuery()
 	s.conn.ends <- heldResult{value: 3}
-	s.runs() // the answer came too fast to store, so the last one runs the question too
-	s.conn.ends <- heldResult{value: 3}
 	second.want(3, storedNow)
 	third.want(3, storedNow)
+	s.wantNoQuery()
 }
 
 func TestASlowRunIsSharedOnceItProvesSlow(t *testing.T) {
@@ -675,6 +776,41 @@ func TestWhatPutsATileOnTheCronsList(t *testing.T) {
 			t.Fatalf("error = %v, want %v", a.err, errTooSlow)
 		}
 		s.wantListed(true)
+	})
+	// The cron waits for no one and gives it more time, so there these may finish.
+	t.Run("a run that got no turn", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.pace = slowRuns
+		s.takeTheOnlyTurn(50 * time.Millisecond)
+		a := s.ask(t.Context(), storedNow, time.Hour)
+		a.wait()
+		if !errors.Is(a.err, errTooManyQueries) {
+			t.Fatalf("error = %v, want %v", a.err, errTooManyQueries)
+		}
+		s.wantListed(true)
+	})
+	t.Run("a run its request had no time for", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.pace = slowRuns
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		a := s.ask(ctx, storedNow, time.Hour)
+		a.wait()
+		if !errors.Is(a.err, errOutOfTime) {
+			t.Fatalf("error = %v, want %v", a.err, errOutOfTime)
+		}
+		s.wantListed(true)
+	})
+	t.Run("not a wait its viewer left", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.pace = pace{listed: 100 * time.Millisecond, follow: follow, renew: tilecache.RenewEvery}
+		s.takeTheOnlyTurn(time.Minute)
+		ctx, cancel := context.WithCancel(t.Context())
+		a := s.ask(ctx, storedNow, time.Hour)
+		time.Sleep(200 * time.Millisecond)
+		cancel()
+		a.wait()
+		s.wantListed(false)
 	})
 	t.Run("a run past its memory limit", func(t *testing.T) {
 		s := newStored(t, testutil.SetupRedis(t).Client)
