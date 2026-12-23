@@ -19,11 +19,7 @@ templ TrafficGap(b Brand, a TrafficGapAlert) {
 		@Paragraph() {
 			If you didn't expect this, look at what changed around then:
 		}
-		for _, check := range GapChecks {
-			@Paragraph() {
-				{ check }
-			}
-		}
+		@List(GapChecks)
 		@Paragraph() {
 			If a campaign or launch just ended, this is normal and there's nothing to do.
 		}

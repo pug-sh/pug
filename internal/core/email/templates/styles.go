@@ -14,6 +14,8 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .card { background-color:` + ColorCard + `; border:1px solid ` + ColorBorder + `; border-radius:10px; padding:28px 24px; }
 .h1 { font-family:` + FontSans + `; font-size:22px; font-weight:500; letter-spacing:-0.013em; color:` + ColorHeading + `; margin:0 0 12px; }
 .p { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 16px; }
+.list { margin:0 0 16px 20px; padding:0; }
+.item { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 4px; }
 .muted { font-family:` + FontSans + `; font-size:13px; line-height:1.5; color:` + ColorMutedForeground + `; }
 .btn-cell { border-radius:12px; }
 .btn { display:block; font-family:` + FontSans + `; font-size:14px; line-height:20px; font-weight:500; color:` + ColorPrimaryForeground + `; background-color:` + ColorPrimary + `; text-decoration:none; text-align:center; padding:8px 22px; border-radius:12px; }

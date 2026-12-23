@@ -150,6 +150,20 @@ func TestRenderTrafficGapWithoutDays(t *testing.T) {
 	}
 }
 
+func TestRenderTrafficGapChecks(t *testing.T) {
+	html, _, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	var items []string
+	for _, m := range regexp.MustCompile(`(?s)<li[^>]*>\s*(.*?)\s*</li>`).FindAllStringSubmatch(html, -1) {
+		items = append(items, m[1])
+	}
+	if !slices.Equal(items, templates.GapChecks) {
+		t.Errorf("the list holds %q, want %q", items, templates.GapChecks)
+	}
+}
+
 // A color written by hand in a template would miss the palette's next change.
 func TestEmailsUseOnlyThePalette(t *testing.T) {
 	palette := []string{

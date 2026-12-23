@@ -8,6 +8,14 @@ templ Paragraph() {
 	<p class="p">{ children... }</p>
 }
 
+templ List(items []string) {
+	<ul class="list">
+		for _, item := range items {
+			<li class="item">{ item }</li>
+		}
+	</ul>
+}
+
 templ Muted() {
 	<p class="muted">{ children... }</p>
 }
