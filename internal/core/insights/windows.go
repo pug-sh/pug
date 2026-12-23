@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strconv"
 	"time"
 
-	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -18,7 +16,6 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
-	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // TimeWindow is the instants [From, To).
@@ -61,9 +58,6 @@ var maxRawRows = MaxRawRows
 
 // ErrTooManyRows means a count would have read more than MaxRawRows events, so it read no more.
 var ErrTooManyRows = errors.New("insights: too many events to read")
-
-// tooManyRows is ClickHouse's code for a query past its max_rows_to_read.
-const tooManyRows = 158
 
 // windowRead is how a chart's request reads one window: from an event rollup, with the window's
 // partial buckets from events, or, with no table, from events alone.
@@ -116,7 +110,7 @@ func (e *Executor) CountWindows(ctx context.Context, projectID string, req *insi
 		return nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
 	counts := make([]int64, len(windows))
-	if err := e.eachRow(ctx, "count windows", projectID, sql, args, func(rows driver.Rows) error {
+	if err := e.ch.eachRow(ctx, "count windows", projectID, sql, args, func(rows driver.Rows) error {
 		var w uint8
 		var n int64
 		if err := rows.Scan(&w, &n); err != nil {
@@ -217,7 +211,7 @@ func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *i
 	if err != nil {
 		return ValueCount{}, nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
-	if err := e.eachRow(ctx, "count dimensions", projectID, sql, args, func(rows driver.Rows) error {
+	if err := e.ch.eachRow(ctx, "count dimensions", projectID, sql, args, func(rows driver.Rows) error {
 		var name string
 		var all ValueCount
 		var movedValues, largestValues, standoutValues []string
@@ -407,7 +401,7 @@ func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span
 		return nil, fmt.Errorf("DailyCounts: %w", err)
 	}
 	var days []DayCount
-	if err := e.eachRow(ctx, "count days", projectID, sql, args, func(rows driver.Rows) error {
+	if err := e.ch.eachRow(ctx, "count days", projectID, sql, args, func(rows driver.Rows) error {
 		var d DayCount
 		if err := rows.Scan(&d.Day.From, &d.Day.To, &d.Count); err != nil {
 			return err
@@ -441,42 +435,11 @@ func (e *Executor) NewestEvent(ctx context.Context, projectID string, now time.T
 	}
 	var newest time.Time
 	found := false
-	if err := e.eachRow(ctx, "find the newest event", projectID, sql, args, func(rows driver.Rows) error {
+	if err := e.ch.eachRow(ctx, "find the newest event", projectID, sql, args, func(rows driver.Rows) error {
 		found = true
 		return rows.Scan(&newest)
 	}); err != nil {
 		return time.Time{}, false, fmt.Errorf("NewestEvent: %w", err)
 	}
 	return newest, found, nil
-}
-
-// eachRow runs sql and hands scan each row of its answer. A query past its max_rows_to_read is
-// ErrTooManyRows, which is the question's fault and not the server's.
-func (e *Executor) eachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
-	fail := func(step string, err error) error {
-		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == tooManyRows {
-			slog.WarnContext(ctx, "a count would read too many events", slogx.Error(err), slog.String("project_id", projectID))
-			return ErrTooManyRows
-		}
-		recordQueryError(ctx, "clickhouse: "+what+step+" failed", projectID, sql, len(args), err)
-		return err
-	}
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		return fail("", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			slog.WarnContext(ctx, "error closing clickhouse rows", slogx.Error(err), slog.String("project_id", projectID))
-		}
-	}()
-	for rows.Next() {
-		if err := scan(rows); err != nil {
-			return fail(" scan", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fail(" iteration", err)
-	}
-	return nil
 }

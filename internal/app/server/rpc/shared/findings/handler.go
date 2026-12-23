@@ -59,10 +59,7 @@ func explainError(req *findingsv1.ExplainRequest, err error) error {
 	if errors.Is(err, coreinsights.ErrTooManyRows) {
 		return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonFindingTooLarge, "Too many events to compare here. Pick a shorter span"+otherWayOut(req))
 	}
-	if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
-		return apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+invalid.Message)
-	}
-	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+	return rpc.InsightErr(err)
 }
 
 // otherWayOut ends the advice on a count that would read too much with what else makes it read

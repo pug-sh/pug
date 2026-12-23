@@ -31,6 +31,8 @@ import (
 type Config struct {
 	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
 	TrafficGaps    bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
+	Milestones     bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
+	PageLaunches   bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -49,7 +51,7 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 
 // source is one kind of note the pass writes.
 type source struct {
-	name string // its log line's and Pass's key, such as "traffic_source"
+	name string // "traffic_source", "traffic_gap", "milestone" or "page_launch": its log line's and Pass's key
 	on   bool   // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
@@ -74,6 +76,8 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 	s.sources = []source{
 		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
+		{name: "milestone", on: cfg.Milestones, run: s.milestones},
+		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
 	}
 	return s
 }
@@ -147,6 +151,10 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
+// minSpan is the shortest span annotations_span_length lets a note other than
+// a burst note have.
+const minSpan = time.Minute
+
 // note writes w when on, and logs it either way by project, origin, span and
 // the digest of its group key, never the key: a key can hold what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
@@ -154,8 +162,9 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 // when the caller found a live note of w's key, w.Live. A project deleted since
 // the pass read it is a skip, and so is a note of w's key that another write made
 // or changed since the pass read the key: the next pass reads the note again. So
-// is every note once a rebuild of the 30-minute rollup has begun, finished or
-// not, since w may rest on counts of an emptied table.
+// is a new note under minSpan, whose first half hour has only begun: the next
+// pass writes it. And so is every note once a rebuild of the 30-minute rollup has
+// begun, finished or not, since w may rest on counts of an emptied table.
 func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
 	extending := w.Live != nil
 	attrs := []any{
@@ -165,6 +174,11 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 		slog.Time("start_time", w.Span.Start),
 		slog.Time("end_time", w.Span.End),
 		slog.Bool("enabled", on),
+	}
+	if !extending && w.Span.End.Sub(w.Span.Start) < minSpan {
+		res.Skipped++
+		slog.InfoContext(ctx, "the note would span under a minute, so the next pass writes it", attrs...)
+		return nil
 	}
 	build, err := s.rollupBuild(ctx)
 	if err != nil {

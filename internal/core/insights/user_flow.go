@@ -111,10 +111,11 @@ func buildUserFlowQuery(req *insightsv1.QueryRequest, projectID string, resolved
 	// No "source != target" filter: a session that fires the same event twice in a
 	// row is a legitimate depth d to d+1 step, never a self-loop (the endpoints sit
 	// at different depths).
+	// count() counts sessions: pairs has one row for each session and step.
 	return chq.NewQuery().
 		With("session_nodes", sessionNodesCTE).
 		With("pairs", pairsCTE).
-		Select("step", "source", "target", "count(DISTINCT group_key) AS value").
+		Select("step", "source", "target", "count() AS value").
 		From("pairs").
 		Where(
 			chq.Neq("source", ""),

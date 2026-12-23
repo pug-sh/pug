@@ -106,6 +106,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 
 // A deadline means the query outran the request's budget, and a cancel on a live
 // request came from something other than the caller, so both log like any failure.
+// Closing the rows repeats the failure, which is logged once.
 func TestExecutorLogsAFailedStream(t *testing.T) {
 	logs := captureLogs(t)
 	for _, cause := range []error{errors.New("boom"), context.DeadlineExceeded, context.Canceled} {
@@ -114,8 +115,8 @@ func TestExecutorLogsAFailedStream(t *testing.T) {
 			if err := query(context.Background()); !errors.Is(err, cause) {
 				t.Errorf("%s (%v): err = %v", name, cause, err)
 			}
-			if !strings.Contains(logs.String(), "iteration failed") {
-				t.Errorf("%s (%v) did not log the failed stream:\n%s", name, cause, logs)
+			if !strings.Contains(logs.String(), "iteration failed") || strings.Count(logs.String(), "\n") != 1 {
+				t.Errorf("%s (%v) did not log the failed stream once:\n%s", name, cause, logs)
 			}
 		}
 	}

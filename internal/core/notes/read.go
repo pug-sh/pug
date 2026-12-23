@@ -14,12 +14,31 @@ import (
 // reads.
 const readMaxMemory = 2 << 30
 
+// readSpillThreshold is how many bytes of groups a read of pages holds before it
+// moves them to disk. Merging them back takes memory too, so it is half of
+// readMaxMemory.
+const readSpillThreshold = readMaxMemory / 2
+
 // reader runs the pass's ClickHouse reads, all of them over the 30-minute
 // rollup but domainTops's and nextSteps's, which read events. It returns errors
 // without logging them; the pass logs each one once.
 type reader struct {
 	ch  *chdb.Conn
 	now time.Time // the pass's time
+}
+
+// views are the visitors of some page views, each counted once, and the starts
+// of the first and last half hours with any.
+type views struct {
+	visitors    int64
+	first, last time.Time
+}
+
+// happened reports whether v holds views that came when they say. One visitor's,
+// all dated before the project was created, didn't: a wrong clock dated them.
+// More visitors' may be an import's.
+func (v views) happened(created time.Time) bool {
+	return v.visitors > 1 || (v.visitors == 1 && v.last.Add(halfHour).After(created))
 }
 
 // totals holds every read of visitors across every kind, but for events ingest

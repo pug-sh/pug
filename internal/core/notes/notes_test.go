@@ -15,11 +15,15 @@ import (
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"github.com/sethvargo/go-envconfig"
 
+	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // runs is a source that counts the projects it was handed and returns err.
@@ -131,6 +135,246 @@ func TestPassSeesLiveProjectsWithZones(t *testing.T) {
 	}
 }
 
+// TestOneSurgeGetsANoteFromEachSource: an AI assistant sends a crowd to a new
+// page, and makes the day the project's best. Each source notes what it saw,
+// whatever the others noted.
+func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
+	f := newFixture(t)
+	p := f.launchProject(t, "UTC")
+	f.insert(t, tagged(landings(p, "surge", 40, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+	svc := f.service(Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
+	if _, err := svc.Pass(t.Context(), at(14, 20, 5)); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := f.pg.Query(t.Context(), "select origin || ' ' || group_key from annotations where project_id = $1", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	want := []string{
+		"ORIGIN_MILESTONE " + bestDayKey,
+		"ORIGIN_MILESTONE " + firstAIKey,
+		"ORIGIN_PAGE_LAUNCH " + pageKey(launchPath),
+		"ORIGIN_TRAFFIC_SOURCE " + sourceKey("chatgpt.com"),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("notes = %q, want %q", got, want)
+	}
+}
+
+// Every read after the deadline fails too, so a source stops there and says so once. The one note it got to is of the
+// first project it was handed, here the one with the higher id: passes that start at different projects then leave out
+// different ones.
+func TestSourcesStopAtTheDeadline(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int    // from an AI assistant to each project's new page; under 20 make no best day
+		until        string // the log line the deadline passes at, or "" for before the pass
+		grown        bool   // whether an earlier pass wrote the notes
+		want         Result // its notes alone
+	}{
+		{"before the milestones", "milestone", 40, "", false, Result{}},
+		{"after a best day", "milestone", 40, "pug note", false, Result{Written: 1}},
+		{"after a best day that grew", "milestone", 40, "pug note", true, Result{Extended: 1}},
+		{"after a first AI visit", "milestone", 15, "pug note", false, Result{Written: 1}},
+		{"after a first AI visit that grew", "milestone", 15, "pug note", true, Result{Extended: 1}},
+		{"before the page launches", "page_launch", 40, "", false, Result{}},
+		{"before the pages' notes are read", "page_launch", 40, "not judged as a page launch", false, Result{}},
+		{"after a page launch", "page_launch", 40, "pug note", false, Result{Written: 1}},
+		{"after a page launch that grew", "page_launch", 40, "pug note", true, Result{Extended: 1}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			var projects []Project
+			// Two are left in a note's own zone, so that a source that went on would log an error for each.
+			for _, zone := range []string{"UTC", "UTC", "UTC", "Asia/Kolkata"} {
+				p := f.launchProject(t, zone)
+				f.insert(t, tagged(landings(p, "surge", c.visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+				f.insert(t, pageViews(p, "surge", 15, at(14, 10, 0), 5*time.Hour, "/https://example.com/")...)
+				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
+			}
+			slices.Reverse(projects[:3])
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
+			if c.grown {
+				if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if c.until == "" {
+				cancel()
+			}
+			logs := logsUntil(t, c.until, cancel)
+			got, err := run(ctx, projects, at(14, 20, 5))
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+			}
+			if got.Written != c.want.Written || got.Extended != c.want.Extended {
+				t.Errorf("result = %+v, want %d written and %d extended", got, c.want.Written, c.want.Extended)
+			}
+			if c.want != (Result{}) && !strings.Contains(logs.String(), `msg="pug note" project_id=`+projects[0].ID) {
+				t.Errorf("the note isn't of %s, the first project handed over:\n%s", projects[0].ID, logs.String())
+			}
+		})
+	}
+}
+
+// sourceNamed returns what runs svc's source of that name.
+func sourceNamed(svc *Service, name string) func(context.Context, []Project, time.Time) (Result, error) {
+	return svc.sources[slices.IndexFunc(svc.sources, func(src source) bool { return src.name == name })].run
+}
+
+// logsUntil collects what the test logs from here on, and calls do once a line has the message msg.
+func logsUntil(t *testing.T, msg string, do func()) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}), msg: msg, do: do}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+// growingAndNew seeds two projects whose new page an AI assistant sends visitors to on March 14, and returns them. The
+// first got its notes from a pass at 16:00, which grow by 20:05, and the second has none yet.
+func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Project {
+	t.Helper()
+	projects := []Project{{ID: f.launchProject(t, ""), Loc: time.UTC}, {ID: f.launchProject(t, ""), Loc: time.UTC}}
+	run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), source)
+	for i, p := range projects {
+		f.insert(t, tagged(landings(p.ID, "surge", visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+		if i == 0 {
+			if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return projects
+}
+
+// A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
+// never get to a new note that waited for them all.
+func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"best days", "milestone", 40},
+		{"first AI visits", "milestone", 15},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			logs := logsUntil(t, "pug note", cancel)
+			got, err := run(ctx, projects, at(14, 20, 5))
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if got.Written != 1 || got.Extended != 0 {
+				t.Errorf("result = %+v, want the new note alone:\n%s", got, logs)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs)
+			}
+		})
+	}
+}
+
+// cutConn calls cut as its read numbered at, from 0, begins, so that the read fails as one does that the deadline cuts
+// off.
+type cutConn struct {
+	chdriver.Conn
+	at, reads int
+	cut       func()
+}
+
+func (c *cutConn) begin() {
+	if c.reads == c.at {
+		c.cut()
+	}
+	c.reads++
+}
+
+func (c *cutConn) Query(ctx context.Context, query string, args ...any) (chdriver.Rows, error) {
+	c.begin()
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c *cutConn) QueryRow(ctx context.Context, query string, args ...any) chdriver.Row {
+	c.begin()
+	return c.Conn.QueryRow(ctx, query, args...)
+}
+
+// Whichever read the deadline cuts off, the source logs one error for both. The switches are off, so that every run finds
+// the same notes stored.
+func TestAReadCutOffIsLoggedOnce(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"milestones", "milestone", 40},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			conn := &cutConn{Conn: f.ch.Conn}
+			svc := f.service(Config{})
+			svc.ch = &chdb.Conn{Conn: conn}
+			run := sourceNamed(svc, c.source)
+
+			for {
+				ctx, cancel := context.WithCancel(t.Context())
+				conn.reads, conn.cut = 0, cancel
+				logs := logsUntil(t, "", nil)
+				_, err := run(ctx, projects, at(14, 20, 5))
+				cancel()
+				if conn.reads <= conn.at {
+					break // the source has no more reads
+				}
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("read %d: error = %v, want the deadline's", conn.at, err)
+				}
+				if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+					t.Errorf("read %d: %d error lines, want 1:\n%s", conn.at, n, logs)
+				}
+				conn.at++
+			}
+			if conn.at < 8 {
+				t.Errorf("the source made %d reads, want 8 at least, for a new note and one that grows", conn.at)
+			}
+		})
+	}
+}
+
+// A read names every project of its group, and ClickHouse takes 256 KiB of query text by default.
+func TestSourcesReadAFullGroup(t *testing.T) {
+	f := newFixture(t)
+	projects := make([]Project, maxZoneProjects)
+	for i := range projects {
+		projects[i] = Project{ID: xid.New().String(), Loc: time.UTC}
+	}
+	for _, src := range f.service(Config{}).sources {
+		if _, err := src.run(t.Context(), projects, passNow); err != nil {
+			t.Errorf("%s over %d projects: %v", src.name, len(projects), err)
+		}
+	}
+}
+
 // A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so it isn't always the
 // same ones.
 func TestEachPassStartsAtAnotherProject(t *testing.T) {
@@ -183,6 +427,8 @@ func TestEachSwitchReadsItsVariable(t *testing.T) {
 		"":                                 {},
 		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
 		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+		"PUG_MILESTONE_NOTES_ENABLED":      {Milestones: true},
+		"PUG_PAGE_LAUNCH_NOTES_ENABLED":    {PageLaunches: true},
 	} {
 		var got Config
 		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{

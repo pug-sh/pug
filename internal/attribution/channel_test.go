@@ -1,6 +1,9 @@
 package attribution
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestClassifyChannelRules pins the normative rule table row by row, plus the
 // precedence between rows. The full Input to Derive path is exercised so the
@@ -273,5 +276,18 @@ func TestIsSearchReferrer(t *testing.T) {
 		if got := IsSearchReferrer(tc.domain); got != tc.search {
 			t.Errorf("IsSearchReferrer(%q) = %v, want %v", tc.domain, got, tc.search)
 		}
+	}
+}
+
+// The AI lists a caller reads are copies, so that no caller can change what the
+// taxonomy files as an AI assistant's.
+func TestAIListsAreCopies(t *testing.T) {
+	domains, sources := AIDomains(), AISources()
+	domains[0], sources[0] = "example.com", "example"
+	if slices.Contains(AIDomains(), "example.com") || slices.Contains(AISources(), "example") {
+		t.Error("changing a returned list changed the taxonomy's")
+	}
+	if got := Derive(Input{URL: "https://shop.example.org/", Referrer: "https://example.com/"}).Channel; got == ChannelAIAssistants {
+		t.Errorf("a referrer from example.com after the change = %q, want it no AI assistant's", got)
 	}
 }

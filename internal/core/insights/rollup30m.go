@@ -29,6 +29,10 @@ type Config struct {
 	// daily one, once migration 019 has built it; until then the process warns and
 	// keeps to the daily one.
 	Rollup30mEnabled bool `env:"PUG_ROLLUP_30M_ENABLED,default=false"`
+	// MaxMemoryUsage is the most memory one insight query may use, in bytes. 0 means
+	// defaultMaxMemory: envconfig decodes a set but empty variable to 0, and that must not lift
+	// the limit.
+	MaxMemoryUsage uint64 `env:"PUG_INSIGHTS_MAX_MEMORY_USAGE"`
 }
 
 // Rollup30mUsable reports whether insights may read the 30-minute rollup: the

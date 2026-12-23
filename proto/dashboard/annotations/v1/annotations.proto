@@ -18,7 +18,8 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotati
 // Annotations are notes pinned to a time on a project's charts: notes that
 // people write, and notes that pug writes about the project's web traffic: an
 // automated burst, a traffic source that brought far more visitors than usual,
-// or visitors falling far below usual. The project comes from the x-project-id
+// visitors falling far below usual, a milestone such as a best day, or a new
+// page that drew many visitors. The project comes from the x-project-id
 // header.
 service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
@@ -64,6 +65,11 @@ export enum Origin {
   ORIGIN_TRAFFIC_SOURCE = 3;
   // Pug wrote it when the project's visitors fell far below usual.
   ORIGIN_TRAFFIC_GAP = 4;
+  // Pug wrote it for a milestone of the project's own: its best day yet, or
+  // its first visitors from AI assistants.
+  ORIGIN_MILESTONE = 5;
+  // Pug wrote it for a page that was new and drew many visitors soon after.
+  ORIGIN_PAGE_LAUNCH = 6;
 }
 
 // A note pinned to a moment, or to a span, on the project's charts.
@@ -89,6 +95,10 @@ export message Annotation {
     TrafficSourceDetails traffic_source = 16;
     // What pug saw when the visitors fell.
     TrafficGapDetails traffic_gap = 17;
+    // What pug saw at the milestone.
+    MilestoneDetails milestone = 18;
+    // What pug saw of the new page.
+    PageLaunchDetails page_launch = 19;
   }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
@@ -218,6 +228,71 @@ export message TrafficGapDetails {
   int64 second_window_visitor_count = 3;
   // Distinct visitors over the note's span.
   int64 visitor_count = 4;
+}
+
+// What pug saw at a milestone of the project's own.
+export message MilestoneDetails {
+  oneof milestone {
+    // A day, or days running, each the project's best yet.
+    BestDay best_day = 1;
+    // The project's first visitors from AI assistants.
+    FirstAiVisit first_ai_visit = 2;
+  }
+}
+
+// A day, or days running, each the project's best yet, in its time zone.
+export message BestDay {
+  // Distinct visitors on the best of the note's days.
+  int64 peak_day_visitor_count = 1;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 2;
+  // Distinct visitors on the best day before the note's first, or on the best
+  // of the 400 days before it when history_cut is set.
+  int64 previous_best_day_visitor_count = 3;
+  // When that day starts.
+  google.protobuf.Timestamp previous_best_day_start_time = 4;
+  // The highest round number of visitors (100, 500, 1,000, 5,000, 10,000,
+  // 50,000 or 100,000) that one of the note's days reached and no day before
+  // them did, or 0 for none.
+  int64 mark_visitor_count = 5;
+  // The days from the note's first to its last.
+  int32 day_count = 6;
+  // Whether a day before those 400 days had at least as many visitors as the
+  // best of the note's days, so that they are only the best in over a year.
+  bool history_cut = 7;
+  // Whether a chart shows more visitors than the best day's on one of the
+  // note's days, or than the previous best day's on a day before them, because
+  // it counts those of a burst pug noted as likely automated. The counts here
+  // leave them out. When pug can't tell how many of a day's visitors were a
+  // burst's, the best day's count is the fewest people it can have had, and the
+  // previous best day's the most. It stays true when the burst's note is
+  // dismissed later, though the best day's count may then take them in.
+  bool bursts_left_out = 8;
+}
+
+// The project's first visitors from AI assistants, as the channel taxonomy
+// tells them by their referrer and utm_source.
+export message FirstAiVisit {
+  // Distinct visitors from AI assistants over the note's span.
+  int64 visitor_count = 1;
+}
+
+// What pug saw of a page that was new and drew many visitors soon after.
+export message PageLaunchDetails {
+  // The page's path, cut to 100 characters. A path with a trailing slash and
+  // the same one without are one page, shown without if any view had it so.
+  string path = 1;
+  // The start of the half hour of the page's first view.
+  google.protobuf.Timestamp first_view_time = 2;
+  // Distinct visitors that viewed it from its first view to the note's end, as
+  // counted when pug last wrote it. Views that come in after the day following a
+  // busy one count only once another busy day grows the note.
+  int64 visitor_count = 3;
+  // Its busiest day's distinct visitors, of the days a pass saw it draw at
+  // least 15.
+  int64 peak_day_visitor_count = 4;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 5;
 }
 
 export message ListRequest {

@@ -30,6 +30,48 @@ func noClickHouse() *coreinsights.Service {
 	return coreinsights.NewService(&coreinsights.Executor{}, redis.NewClient(&redis.Options{}))
 }
 
+// Whoever asked for too much hears what to change, and not that the server failed.
+func TestAQueryAtItsLimitSaysSo(t *testing.T) {
+	executor := coreinsights.NewExecutor(insightstest.OverMemory{})
+	s := NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor)
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "proj"}})
+	now := time.Now()
+	lastDay := commonv1.TimeRange_builder{From: timestamppb.New(now.AddDate(0, 0, -1)), To: timestamppb.New(now)}.Build()
+	for name, ask := range map[string]func() error{
+		"Query": func() error {
+			_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
+					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+					Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view")}.Build()}.Build()},
+				}.Build(),
+				TimeRange: lastDay, Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+			}.Build()))
+			return err
+		},
+		"SegmentUsers": func() error {
+			_, err := s.SegmentUsers(ctx, connect.NewRequest(insightsv1.SegmentUsersRequest_builder{TimeRange: lastDay}.Build()))
+			return err
+		},
+		"GetFilterSchema": func() error {
+			_, err := s.GetFilterSchema(ctx, connect.NewRequest(&commonv1.GetFilterSchemaRequest{}))
+			return err
+		},
+		"GetPropertyValues": func() error {
+			_, err := s.GetPropertyValues(ctx, connect.NewRequest(insightsv1.GetPropertyValuesRequest_builder{
+				PropertyKey: proto.String("plan"), Source: commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
+			}.Build()))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ae, ok := errors.AsType[*apperr.Error](ask())
+			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted || ae.Message() != insightstest.TooMuchMemory {
+				t.Errorf("err = %v, want RESOURCE_EXHAUSTED: %s", ae, insightstest.TooMuchMemory)
+			}
+		})
+	}
+}
+
 func TestQuery_Unauthenticated(t *testing.T) {
 	s := &server{}
 	_, err := s.Query(context.Background(), connect.NewRequest(&insightsv1.QueryRequest{}))
