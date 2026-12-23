@@ -1,8 +1,9 @@
 package templates
 
 // Layout is the shared email shell: head + inline-able <style>, hidden preview
-// text, branded header, white card holding the children, and a footer.
-templ Layout(b Brand, title, preview, footerNote string) {
+// text, branded header, white card holding the children, and a footer. An empty
+// unsubscribeURL shows no unsubscribe link, which is what account email wants.
+templ Layout(b Brand, title, preview, footerNote, unsubscribeURL string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -28,8 +29,12 @@ templ Layout(b Brand, title, preview, footerNote string) {
 								{ children... }
 							</div>
 							<div class="footer">
-								<p class="muted">{ footerNote }</p>
-								<p class="muted">{ b.ProductName } — product analytics</p>
+								if unsubscribeURL == "" {
+									<p class="muted">{ footerNote }</p>
+								} else {
+									<p class="muted">{ footerNote } <a class="muted" href={ templ.URL(unsubscribeURL) } target="_blank" rel="noopener noreferrer">Unsubscribe</a></p>
+								}
+								<p class="muted">{ b.ProductName }: product analytics</p>
 							</div>
 						</div>
 					</td>

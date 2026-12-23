@@ -295,8 +295,8 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite>",
-	Short: "Render a transactional email to HTML (or --text) for preview",
+	Use:   "preview <magic_link|invite|traffic_gap>",
+	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dotenv.LoadOrExit(cmd.Context())
@@ -339,8 +339,16 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 		return r.MagicLink(ctx, sampleLink)
 	case "invite":
 		return r.Invite(ctx, "Acme Inc", "Alice", sampleLink)
+	case "traffic_gap":
+		return r.TrafficGap(ctx, coreemail.TrafficGapAlert{
+			ProjectName:             "Acme Web",
+			UsualDailyVisitorCount:  60,
+			FirstWindowVisitorCount: 3,
+			ChartURL:                sampleLink,
+			UnsubscribeURL:          sampleLink,
+		})
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap)", kind)
 	}
 }
 
