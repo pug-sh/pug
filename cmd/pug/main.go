@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
+	alertscron "github.com/pug-sh/pug/internal/app/cron/alerts"
 	burstscron "github.com/pug-sh/pug/internal/app/cron/bursts"
 	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
@@ -270,6 +271,13 @@ var cronNotesCmd = &cobra.Command{
 	Run:   run(notescron.Run),
 }
 
+var cronAlertsCmd = &cobra.Command{
+	Use:   "alerts",
+	Short: "Run a pass of alert emails; with PUG_ALERT_EMAILS_ENABLED off it only logs what it would email",
+	Args:  cobra.NoArgs,
+	Run:   run(alertscron.Run),
+}
+
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
 	Short: "Run a retention pass; with PUG_RETENTION_ENABLED off it only logs what it would delete",
@@ -419,6 +427,7 @@ var devCmd = &cobra.Command{
 		fmt.Println("  "+yellow+"Dashboard tiles:"+reset, "not scheduled; run", cyan+"pug cron tiles"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Burst notes:"+reset, "not scheduled; run", cyan+"pug cron bursts"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Traffic notes:"+reset, "not scheduled; run", cyan+"pug cron notes"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Alert emails:"+reset, "not scheduled; run", cyan+"pug cron alerts"+reset, "for one pass")
 		fmt.Println()
 
 		fmt.Println(green + "  Press Ctrl+C to stop" + reset)
@@ -515,6 +524,7 @@ func init() {
 	cronCmd.AddCommand(cronTilesCmd)
 	cronCmd.AddCommand(cronBurstsCmd)
 	cronCmd.AddCommand(cronNotesCmd)
+	cronCmd.AddCommand(cronAlertsCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)
