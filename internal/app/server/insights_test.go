@@ -2,13 +2,17 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
@@ -45,5 +49,32 @@ func TestAProjectMayUseHalfTheConnections(t *testing.T) {
 			cancel()
 			asked.Wait()
 		})
+	}
+}
+
+// notingPool is a busyPool that notes what its last query came with.
+type notingPool struct {
+	busyPool
+	with string
+}
+
+func (p *notingPool) Query(ctx context.Context, sql string, args ...any) (chdriver.Rows, error) {
+	clickhouse.Context(ctx, func(options *clickhouse.QueryOptions) error {
+		p.with = fmt.Sprintf("%+v", options) // its fields are private
+		return nil
+	})
+	return p.busyPool.Query(ctx, sql, args...)
+}
+
+func TestTheServersMemoryLimitReachesItsQueries(t *testing.T) {
+	pool := &notingPool{conns: 10}
+	executor := newInsightsExecutor(t.Context(), &deps{
+		ch: &chdb.Conn{Conn: pool}, insights: coreinsights.Config{MaxMemoryUsage: 5_000_000_000},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // no answer is coming
+	_, _ = executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
+	if !strings.Contains(pool.with, " max_memory_usage:5000000000 ") {
+		t.Errorf("a query came with %q, want a max_memory_usage of 5000000000", pool.with)
 	}
 }
