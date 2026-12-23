@@ -173,11 +173,12 @@ make clickstack
 # One notes pass, then exits (docs/architecture/notes-pass.md). Deployed as a k8s
 # CronJob every 5 minutes (image `cron-notes`, cmd/cron/notes), under its own
 # advisory lock and a 3m timeout. It writes chart notes about each project's own
-# traffic from four sources, each behind its own switch: a referrer that brings far
+# traffic from five sources, each behind its own switch: a referrer that brings far
 # more visitors than usual (PUG_TRAFFIC_SOURCE_NOTES_ENABLED), visitors that fall
 # far below usual for two days (PUG_TRAFFIC_GAP_NOTES_ENABLED), a milestone such as
-# the project's best day yet (PUG_MILESTONE_NOTES_ENABLED), and a new page that drew
-# 15 or more visitors on a day of its first week (PUG_PAGE_LAUNCH_NOTES_ENABLED). A
+# the project's best day yet (PUG_MILESTONE_NOTES_ENABLED), a new page that drew 15
+# or more visitors on a day of its first week (PUG_PAGE_LAUNCH_NOTES_ENABLED), and a
+# share of cookieless visitors that moved far (PUG_COOKIELESS_SHIFT_NOTES_ENABLED). A
 # source switched off only logs what it would note. Nothing else schedules it.
 ./bin/pug cron notes
 

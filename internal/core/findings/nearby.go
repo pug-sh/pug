@@ -127,11 +127,12 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, list
 // pugTitles are the titles of the notes pug writes, by origin. Their text says what a pass saw,
 // such as a referrer's domain, and findings show none of that.
 var pugTitles = map[annotationsv1.Origin]string{
-	annotationsv1.Origin_ORIGIN_BURST:          "Likely automated traffic",
-	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: "Traffic from one source",
-	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    "Visitors far below usual",
-	annotationsv1.Origin_ORIGIN_MILESTONE:      "A milestone",
-	annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:    "A new page drew many visitors",
+	annotationsv1.Origin_ORIGIN_BURST:            "Likely automated traffic",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:   "Traffic from one source",
+	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:      "Visitors far below usual",
+	annotationsv1.Origin_ORIGIN_MILESTONE:        "A milestone",
+	annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      "A new page drew many visitors",
+	annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT: "Cookieless share shifted",
 }
 
 // title returns a person's note's first line, cut at titleLength characters, or the fixed title
@@ -152,12 +153,15 @@ func title(n *annotationsv1.Annotation) string {
 // marksWeek reports whether a note says its time was unusual, which leaves a week it covers out of
 // the baseline: a person's incident note does, and a note pug wrote of a burst, a traffic source or
 // a gap. A milestone or a page launch doesn't: a project that grows has them in most of its weeks.
+// Nor does a cookieless shift: it lasts, so the weeks either side of its note differ as much as the
+// note's own.
 func marksWeek(n *annotationsv1.Annotation) bool {
 	switch n.GetOrigin() {
 	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
 		return true
-	case annotationsv1.Origin_ORIGIN_MILESTONE, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
+	case annotationsv1.Origin_ORIGIN_MILESTONE, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH,
+		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
 		return false
 	case annotationsv1.Origin_ORIGIN_PERSON:
 		return n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT

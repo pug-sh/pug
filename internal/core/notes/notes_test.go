@@ -142,7 +142,7 @@ func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
 	f := newFixture(t)
 	p := f.launchProject(t, "UTC")
 	f.insert(t, tagged(landings(p, "surge", 40, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
-	svc := f.service(Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
+	svc := f.service(Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true, CookielessShifts: true})
 	if _, err := svc.Pass(t.Context(), at(14, 20, 5)); err != nil {
 		t.Fatal(err)
 	}
@@ -424,11 +424,12 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 
 func TestEachSwitchReadsItsVariable(t *testing.T) {
 	for on, want := range map[string]Config{
-		"":                                 {},
-		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
-		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
-		"PUG_MILESTONE_NOTES_ENABLED":      {Milestones: true},
-		"PUG_PAGE_LAUNCH_NOTES_ENABLED":    {PageLaunches: true},
+		"":                                   {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED":   {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":      {TrafficGaps: true},
+		"PUG_MILESTONE_NOTES_ENABLED":        {Milestones: true},
+		"PUG_PAGE_LAUNCH_NOTES_ENABLED":      {PageLaunches: true},
+		"PUG_COOKIELESS_SHIFT_NOTES_ENABLED": {CookielessShifts: true},
 	} {
 		var got Config
 		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{

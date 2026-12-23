@@ -44,6 +44,9 @@ const (
 	Origin_ORIGIN_MILESTONE Origin = 5
 	// Pug wrote it for a page that was new and drew many visitors soon after.
 	Origin_ORIGIN_PAGE_LAUNCH Origin = 6
+	// Pug wrote it when the share of the project's visitors that are cookieless
+	// moved far, two days running.
+	Origin_ORIGIN_COOKIELESS_SHIFT Origin = 7
 )
 
 // Enum value maps for Origin.
@@ -56,15 +59,17 @@ var (
 		4: "ORIGIN_TRAFFIC_GAP",
 		5: "ORIGIN_MILESTONE",
 		6: "ORIGIN_PAGE_LAUNCH",
+		7: "ORIGIN_COOKIELESS_SHIFT",
 	}
 	Origin_value = map[string]int32{
-		"ORIGIN_UNSPECIFIED":    0,
-		"ORIGIN_PERSON":         1,
-		"ORIGIN_BURST":          2,
-		"ORIGIN_TRAFFIC_SOURCE": 3,
-		"ORIGIN_TRAFFIC_GAP":    4,
-		"ORIGIN_MILESTONE":      5,
-		"ORIGIN_PAGE_LAUNCH":    6,
+		"ORIGIN_UNSPECIFIED":      0,
+		"ORIGIN_PERSON":           1,
+		"ORIGIN_BURST":            2,
+		"ORIGIN_TRAFFIC_SOURCE":   3,
+		"ORIGIN_TRAFFIC_GAP":      4,
+		"ORIGIN_MILESTONE":        5,
+		"ORIGIN_PAGE_LAUNCH":      6,
+		"ORIGIN_COOKIELESS_SHIFT": 7,
 	}
 )
 
@@ -237,6 +242,15 @@ func (x *Annotation) GetPageLaunch() *PageLaunchDetails {
 	return nil
 }
 
+func (x *Annotation) GetCookielessShift() *CookielessShiftDetails {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*annotation_CookielessShift); ok {
+			return x.CookielessShift
+		}
+	}
+	return nil
+}
+
 func (x *Annotation) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_CreateTime
@@ -372,6 +386,14 @@ func (x *Annotation) SetPageLaunch(v *PageLaunchDetails) {
 	x.xxx_hidden_Details = &annotation_PageLaunch{v}
 }
 
+func (x *Annotation) SetCookielessShift(v *CookielessShiftDetails) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_CookielessShift{v}
+}
+
 func (x *Annotation) SetCreateTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_CreateTime = v
 }
@@ -498,6 +520,14 @@ func (x *Annotation) HasPageLaunch() bool {
 	return ok
 }
 
+func (x *Annotation) HasCookielessShift() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*annotation_CookielessShift)
+	return ok
+}
+
 func (x *Annotation) HasCreateTime() bool {
 	if x == nil {
 		return false
@@ -616,6 +646,12 @@ func (x *Annotation) ClearPageLaunch() {
 	}
 }
 
+func (x *Annotation) ClearCookielessShift() {
+	if _, ok := x.xxx_hidden_Details.(*annotation_CookielessShift); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 func (x *Annotation) ClearCreateTime() {
 	x.xxx_hidden_CreateTime = nil
 }
@@ -659,6 +695,7 @@ const Annotation_TrafficSource_case case_Annotation_Details = 16
 const Annotation_TrafficGap_case case_Annotation_Details = 17
 const Annotation_Milestone_case case_Annotation_Details = 18
 const Annotation_PageLaunch_case case_Annotation_Details = 19
+const Annotation_CookielessShift_case case_Annotation_Details = 20
 
 func (x *Annotation) WhichDetails() case_Annotation_Details {
 	if x == nil {
@@ -675,6 +712,8 @@ func (x *Annotation) WhichDetails() case_Annotation_Details {
 		return Annotation_Milestone_case
 	case *annotation_PageLaunch:
 		return Annotation_PageLaunch_case
+	case *annotation_CookielessShift:
+		return Annotation_CookielessShift_case
 	default:
 		return Annotation_Details_not_set_case
 	}
@@ -709,6 +748,8 @@ type Annotation_builder struct {
 	Milestone *MilestoneDetails
 	// What pug saw of the new page.
 	PageLaunch *PageLaunchDetails
+	// What pug saw when the cookieless share moved.
+	CookielessShift *CookielessShiftDetails
 	// -- end of xxx_hidden_Details
 	CreateTime *timestamppb.Timestamp
 	UpdateTime *timestamppb.Timestamp
@@ -765,6 +806,9 @@ func (b0 Annotation_builder) Build() *Annotation {
 	}
 	if b.PageLaunch != nil {
 		x.xxx_hidden_Details = &annotation_PageLaunch{b.PageLaunch}
+	}
+	if b.CookielessShift != nil {
+		x.xxx_hidden_Details = &annotation_CookielessShift{b.CookielessShift}
 	}
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
@@ -831,6 +875,11 @@ type annotation_PageLaunch struct {
 	PageLaunch *PageLaunchDetails `protobuf:"bytes,19,opt,name=page_launch,json=pageLaunch,oneof"`
 }
 
+type annotation_CookielessShift struct {
+	// What pug saw when the cookieless share moved.
+	CookielessShift *CookielessShiftDetails `protobuf:"bytes,20,opt,name=cookieless_shift,json=cookielessShift,oneof"`
+}
+
 func (*annotation_Burst) isAnnotation_Details() {}
 
 func (*annotation_TrafficSource) isAnnotation_Details() {}
@@ -840,6 +889,8 @@ func (*annotation_TrafficGap) isAnnotation_Details() {}
 func (*annotation_Milestone) isAnnotation_Details() {}
 
 func (*annotation_PageLaunch) isAnnotation_Details() {}
+
+func (*annotation_CookielessShift) isAnnotation_Details() {}
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
 // baselines the burst was judged against.
@@ -2986,6 +3037,210 @@ func (b0 PageLaunchDetails_builder) Build() *PageLaunchDetails {
 	return m0
 }
 
+// What pug saw when the share of the project's visitors that are cookieless
+// moved: the visitors of the note's day and the day after it, against those of
+// the days before. Each day's visitors are counted on their own, then summed, as
+// they were when pug wrote the note: it never counts them again.
+type CookielessShiftDetails struct {
+	state                                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VisitorCount                   int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_CookielessVisitorCount         int64                  `protobuf:"varint,2,opt,name=cookieless_visitor_count,json=cookielessVisitorCount"`
+	xxx_hidden_PreviousVisitorCount           int64                  `protobuf:"varint,3,opt,name=previous_visitor_count,json=previousVisitorCount"`
+	xxx_hidden_PreviousCookielessVisitorCount int64                  `protobuf:"varint,4,opt,name=previous_cookieless_visitor_count,json=previousCookielessVisitorCount"`
+	xxx_hidden_PreviousDayCount               int32                  `protobuf:"varint,5,opt,name=previous_day_count,json=previousDayCount"`
+	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
+	XXX_presence                              [1]uint32
+	unknownFields                             protoimpl.UnknownFields
+	sizeCache                                 protoimpl.SizeCache
+}
+
+func (x *CookielessShiftDetails) Reset() {
+	*x = CookielessShiftDetails{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CookielessShiftDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CookielessShiftDetails) ProtoMessage() {}
+
+func (x *CookielessShiftDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CookielessShiftDetails) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *CookielessShiftDetails) GetCookielessVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_CookielessVisitorCount
+	}
+	return 0
+}
+
+func (x *CookielessShiftDetails) GetPreviousVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PreviousVisitorCount
+	}
+	return 0
+}
+
+func (x *CookielessShiftDetails) GetPreviousCookielessVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PreviousCookielessVisitorCount
+	}
+	return 0
+}
+
+func (x *CookielessShiftDetails) GetPreviousDayCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_PreviousDayCount
+	}
+	return 0
+}
+
+func (x *CookielessShiftDetails) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *CookielessShiftDetails) SetCookielessVisitorCount(v int64) {
+	x.xxx_hidden_CookielessVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *CookielessShiftDetails) SetPreviousVisitorCount(v int64) {
+	x.xxx_hidden_PreviousVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *CookielessShiftDetails) SetPreviousCookielessVisitorCount(v int64) {
+	x.xxx_hidden_PreviousCookielessVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *CookielessShiftDetails) SetPreviousDayCount(v int32) {
+	x.xxx_hidden_PreviousDayCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *CookielessShiftDetails) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CookielessShiftDetails) HasCookielessVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CookielessShiftDetails) HasPreviousVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CookielessShiftDetails) HasPreviousCookielessVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CookielessShiftDetails) HasPreviousDayCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *CookielessShiftDetails) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *CookielessShiftDetails) ClearCookielessVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CookielessVisitorCount = 0
+}
+
+func (x *CookielessShiftDetails) ClearPreviousVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PreviousVisitorCount = 0
+}
+
+func (x *CookielessShiftDetails) ClearPreviousCookielessVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PreviousCookielessVisitorCount = 0
+}
+
+func (x *CookielessShiftDetails) ClearPreviousDayCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PreviousDayCount = 0
+}
+
+type CookielessShiftDetails_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Visitors over the two days, cookieless ones included.
+	VisitorCount *int64
+	// The cookieless ones among them.
+	CookielessVisitorCount *int64
+	// Visitors over the days before, cookieless ones included.
+	PreviousVisitorCount *int64
+	// The cookieless ones among them.
+	PreviousCookielessVisitorCount *int64
+	// How many days before were counted, 14 at most.
+	PreviousDayCount *int32
+}
+
+func (b0 CookielessShiftDetails_builder) Build() *CookielessShiftDetails {
+	m0 := &CookielessShiftDetails{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.CookielessVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_CookielessVisitorCount = *b.CookielessVisitorCount
+	}
+	if b.PreviousVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_PreviousVisitorCount = *b.PreviousVisitorCount
+	}
+	if b.PreviousCookielessVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_PreviousCookielessVisitorCount = *b.PreviousCookielessVisitorCount
+	}
+	if b.PreviousDayCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_PreviousDayCount = *b.PreviousDayCount
+	}
+	return m0
+}
+
 type ListRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime"`
@@ -3000,7 +3255,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[11]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3012,7 +3267,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[11]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3161,7 +3416,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[12]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3173,7 +3428,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[12]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3262,7 +3517,7 @@ type CreateRequest struct {
 
 func (x *CreateRequest) Reset() {
 	*x = CreateRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3529,7 @@ func (x *CreateRequest) String() string {
 func (*CreateRequest) ProtoMessage() {}
 
 func (x *CreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3545,7 +3800,7 @@ type CreateResponse struct {
 
 func (x *CreateResponse) Reset() {
 	*x = CreateResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3557,7 +3812,7 @@ func (x *CreateResponse) String() string {
 func (*CreateResponse) ProtoMessage() {}
 
 func (x *CreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3625,7 +3880,7 @@ type UpdateRequest struct {
 
 func (x *UpdateRequest) Reset() {
 	*x = UpdateRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3637,7 +3892,7 @@ func (x *UpdateRequest) String() string {
 func (*UpdateRequest) ProtoMessage() {}
 
 func (x *UpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4006,7 +4261,7 @@ type UpdateResponse struct {
 
 func (x *UpdateResponse) Reset() {
 	*x = UpdateResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4018,7 +4273,7 @@ func (x *UpdateResponse) String() string {
 func (*UpdateResponse) ProtoMessage() {}
 
 func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4077,7 +4332,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4089,7 +4344,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4185,7 +4440,7 @@ type DeleteResponse struct {
 
 func (x *DeleteResponse) Reset() {
 	*x = DeleteResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4197,7 +4452,7 @@ func (x *DeleteResponse) String() string {
 func (*DeleteResponse) ProtoMessage() {}
 
 func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4224,7 +4479,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xf2\a\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xd1\b\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -4240,7 +4495,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"trafficGap\x12J\n" +
 	"\tmilestone\x18\x12 \x01(\v2*.dashboard.annotations.v1.MilestoneDetailsH\x00R\tmilestone\x12N\n" +
 	"\vpage_launch\x18\x13 \x01(\v2+.dashboard.annotations.v1.PageLaunchDetailsH\x00R\n" +
-	"pageLaunch\x12;\n" +
+	"pageLaunch\x12]\n" +
+	"\x10cookieless_shift\x18\x14 \x01(\v20.dashboard.annotations.v1.CookielessShiftDetailsH\x00R\x0fcookielessShift\x12;\n" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -4321,7 +4577,13 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x123\n" +
 	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
-	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xe5\x02\n" +
+	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xa8\x02\n" +
+	"\x16CookielessShiftDetails\x12#\n" +
+	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x128\n" +
+	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
+	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
+	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"\xe5\x02\n" +
 	"\vListRequest\x12A\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
@@ -4382,7 +4644,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12(\n" +
 	"\x04etag\x18\x02 \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02*\xa8\x01\n" +
+	"\x0eDeleteResponseX\x02*\xc5\x01\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rORIGIN_PERSON\x10\x01\x12\x10\n" +
@@ -4390,7 +4652,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x15ORIGIN_TRAFFIC_SOURCE\x10\x03\x12\x16\n" +
 	"\x12ORIGIN_TRAFFIC_GAP\x10\x04\x12\x14\n" +
 	"\x10ORIGIN_MILESTONE\x10\x05\x12\x16\n" +
-	"\x12ORIGIN_PAGE_LAUNCH\x10\x060\x022\x82\x03\n" +
+	"\x12ORIGIN_PAGE_LAUNCH\x10\x06\x12\x1b\n" +
+	"\x17ORIGIN_COOKIELESS_SHIFT\x10\a0\x022\x82\x03\n" +
 	"\x12AnnotationsService\x12U\n" +
 	"\x04List\x12%.dashboard.annotations.v1.ListRequest\x1a&.dashboard.annotations.v1.ListResponse\x12[\n" +
 	"\x06Create\x12'.dashboard.annotations.v1.CreateRequest\x1a(.dashboard.annotations.v1.CreateResponse\x12[\n" +
@@ -4398,82 +4661,84 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x06Delete\x12'.dashboard.annotations.v1.DeleteRequest\x1a(.dashboard.annotations.v1.DeleteResponseB[ZOgithub.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_annotations_v1_annotations_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
-	(Origin)(0),                   // 0: dashboard.annotations.v1.Origin
-	(*Annotation)(nil),            // 1: dashboard.annotations.v1.Annotation
-	(*BurstDetails)(nil),          // 2: dashboard.annotations.v1.BurstDetails
-	(*TrafficSourceDetails)(nil),  // 3: dashboard.annotations.v1.TrafficSourceDetails
-	(*TrafficSourceOutcome)(nil),  // 4: dashboard.annotations.v1.TrafficSourceOutcome
-	(*TrafficSourcePage)(nil),     // 5: dashboard.annotations.v1.TrafficSourcePage
-	(*TrafficSourceCampaign)(nil), // 6: dashboard.annotations.v1.TrafficSourceCampaign
-	(*TrafficGapDetails)(nil),     // 7: dashboard.annotations.v1.TrafficGapDetails
-	(*MilestoneDetails)(nil),      // 8: dashboard.annotations.v1.MilestoneDetails
-	(*BestDay)(nil),               // 9: dashboard.annotations.v1.BestDay
-	(*FirstAiVisit)(nil),          // 10: dashboard.annotations.v1.FirstAiVisit
-	(*PageLaunchDetails)(nil),     // 11: dashboard.annotations.v1.PageLaunchDetails
-	(*ListRequest)(nil),           // 12: dashboard.annotations.v1.ListRequest
-	(*ListResponse)(nil),          // 13: dashboard.annotations.v1.ListResponse
-	(*CreateRequest)(nil),         // 14: dashboard.annotations.v1.CreateRequest
-	(*CreateResponse)(nil),        // 15: dashboard.annotations.v1.CreateResponse
-	(*UpdateRequest)(nil),         // 16: dashboard.annotations.v1.UpdateRequest
-	(*UpdateResponse)(nil),        // 17: dashboard.annotations.v1.UpdateResponse
-	(*DeleteRequest)(nil),         // 18: dashboard.annotations.v1.DeleteRequest
-	(*DeleteResponse)(nil),        // 19: dashboard.annotations.v1.DeleteResponse
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(v1.Category)(0),              // 21: common.annotations.v1.Category
-	(*v11.InsightQuerySpec)(nil),  // 22: shared.insights.v1.InsightQuerySpec
-	(*fieldmaskpb.FieldMask)(nil), // 23: google.protobuf.FieldMask
+	(Origin)(0),                    // 0: dashboard.annotations.v1.Origin
+	(*Annotation)(nil),             // 1: dashboard.annotations.v1.Annotation
+	(*BurstDetails)(nil),           // 2: dashboard.annotations.v1.BurstDetails
+	(*TrafficSourceDetails)(nil),   // 3: dashboard.annotations.v1.TrafficSourceDetails
+	(*TrafficSourceOutcome)(nil),   // 4: dashboard.annotations.v1.TrafficSourceOutcome
+	(*TrafficSourcePage)(nil),      // 5: dashboard.annotations.v1.TrafficSourcePage
+	(*TrafficSourceCampaign)(nil),  // 6: dashboard.annotations.v1.TrafficSourceCampaign
+	(*TrafficGapDetails)(nil),      // 7: dashboard.annotations.v1.TrafficGapDetails
+	(*MilestoneDetails)(nil),       // 8: dashboard.annotations.v1.MilestoneDetails
+	(*BestDay)(nil),                // 9: dashboard.annotations.v1.BestDay
+	(*FirstAiVisit)(nil),           // 10: dashboard.annotations.v1.FirstAiVisit
+	(*PageLaunchDetails)(nil),      // 11: dashboard.annotations.v1.PageLaunchDetails
+	(*CookielessShiftDetails)(nil), // 12: dashboard.annotations.v1.CookielessShiftDetails
+	(*ListRequest)(nil),            // 13: dashboard.annotations.v1.ListRequest
+	(*ListResponse)(nil),           // 14: dashboard.annotations.v1.ListResponse
+	(*CreateRequest)(nil),          // 15: dashboard.annotations.v1.CreateRequest
+	(*CreateResponse)(nil),         // 16: dashboard.annotations.v1.CreateResponse
+	(*UpdateRequest)(nil),          // 17: dashboard.annotations.v1.UpdateRequest
+	(*UpdateResponse)(nil),         // 18: dashboard.annotations.v1.UpdateResponse
+	(*DeleteRequest)(nil),          // 19: dashboard.annotations.v1.DeleteRequest
+	(*DeleteResponse)(nil),         // 20: dashboard.annotations.v1.DeleteResponse
+	(*timestamppb.Timestamp)(nil),  // 21: google.protobuf.Timestamp
+	(v1.Category)(0),               // 22: common.annotations.v1.Category
+	(*v11.InsightQuerySpec)(nil),   // 23: shared.insights.v1.InsightQuerySpec
+	(*fieldmaskpb.FieldMask)(nil),  // 24: google.protobuf.FieldMask
 }
 var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
-	20, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	20, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	21, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	21, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: dashboard.annotations.v1.Annotation.origin:type_name -> dashboard.annotations.v1.Origin
 	2,  // 3: dashboard.annotations.v1.Annotation.burst:type_name -> dashboard.annotations.v1.BurstDetails
 	3,  // 4: dashboard.annotations.v1.Annotation.traffic_source:type_name -> dashboard.annotations.v1.TrafficSourceDetails
 	7,  // 5: dashboard.annotations.v1.Annotation.traffic_gap:type_name -> dashboard.annotations.v1.TrafficGapDetails
 	8,  // 6: dashboard.annotations.v1.Annotation.milestone:type_name -> dashboard.annotations.v1.MilestoneDetails
 	11, // 7: dashboard.annotations.v1.Annotation.page_launch:type_name -> dashboard.annotations.v1.PageLaunchDetails
-	20, // 8: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
-	20, // 9: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
-	21, // 10: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
-	22, // 11: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	5,  // 12: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
-	6,  // 13: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
-	4,  // 14: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
-	9,  // 15: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
-	10, // 16: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	20, // 17: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	20, // 18: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	20, // 19: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	20, // 20: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	20, // 21: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	20, // 22: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	1,  // 23: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	20, // 24: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 25: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	20, // 26: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	22, // 27: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 28: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	20, // 29: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 30: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	23, // 31: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	20, // 32: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	22, // 33: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 34: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	12, // 35: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	14, // 36: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	16, // 37: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	18, // 38: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	13, // 39: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	15, // 40: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	17, // 41: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	19, // 42: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	39, // [39:43] is the sub-list for method output_type
-	35, // [35:39] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	12, // 8: dashboard.annotations.v1.Annotation.cookieless_shift:type_name -> dashboard.annotations.v1.CookielessShiftDetails
+	21, // 9: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
+	21, // 10: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
+	22, // 11: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	23, // 12: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	5,  // 13: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
+	6,  // 14: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
+	4,  // 15: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
+	9,  // 16: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
+	10, // 17: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
+	21, // 18: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 19: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 20: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	21, // 21: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 22: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 23: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	1,  // 24: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	21, // 25: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 26: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	21, // 27: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 28: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 29: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	21, // 30: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 31: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	24, // 32: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	21, // 33: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 34: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 35: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	13, // 36: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	15, // 37: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	17, // 38: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	19, // 39: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	14, // 40: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	16, // 41: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	18, // 42: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	20, // 43: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	40, // [40:44] is the sub-list for method output_type
+	36, // [36:40] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }
@@ -4487,6 +4752,7 @@ func file_dashboard_annotations_v1_annotations_proto_init() {
 		(*annotation_TrafficGap)(nil),
 		(*annotation_Milestone)(nil),
 		(*annotation_PageLaunch)(nil),
+		(*annotation_CookielessShift)(nil),
 	}
 	file_dashboard_annotations_v1_annotations_proto_msgTypes[7].OneofWrappers = []any{
 		(*milestoneDetails_BestDay)(nil),
@@ -4498,7 +4764,7 @@ func file_dashboard_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_annotations_v1_annotations_proto_rawDesc), len(file_dashboard_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

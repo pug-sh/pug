@@ -134,8 +134,10 @@ only weeks that start after it count.
 **`EXCLUSION_NOTE`.** An incident note, or one pug wrote of a burst, a traffic
 source or a gap, that covers at least a tenth of a week's window leaves it out, with
 the note's `annotation_id`. A milestone or a page launch note never does: a project
-that grows has one in most weeks, and would lose its baseline to them. A point
-covers nothing, and an ongoing note covers everything after its start. The rule
+that grows has one in most weeks, and would lose its baseline to them. Nor does a
+cookieless shift's: a shift lasts, so the weeks either side of its note differ as
+much as the note's own. A point covers nothing, and an ongoing note covers
+everything after its start. The rule
 runs after the one above, so a week from before the first day stays
 `EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
 It runs before the next one, so a week a note left out doesn't count towards its
@@ -204,9 +206,10 @@ inside. A note pug wrote shows only
 that, never what the pass saw, since API keys and assistants read findings too. Its
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
-far below usual" for a gap, "A milestone" for a milestone, and "A new page drew many
-visitors" for a page launch. Explain reads the notes from the oldest baseline window
-on, for the rule above, in one paged read beside the counts.
+far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
+visitors" for a page launch, and "Cookieless share shifted" for a cookieless shift.
+Explain reads the notes from the oldest baseline window on, for the rule above, in
+one paged read beside the counts.
 
 A note can't say when a change began inside the window, so nothing says "began 40
 minutes after": only how far each note is from the window's start.
