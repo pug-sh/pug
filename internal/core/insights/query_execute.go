@@ -129,7 +129,10 @@ func ExecuteQuery(
 				if egCtx.Err() != nil {
 					return egCtx.Err() // one at a time, the counts can have failed already
 				}
-				users, err := executor.QueryFunnelUserEvents(egCtx, projectID, timingQ)
+				// The counts can still be waiting for their turn while this computes.
+				timed, end := executor.asOneQuery()
+				defer end()
+				users, err := timed.QueryFunnelUserEvents(egCtx, projectID, timingQ)
 				if err != nil {
 					return err
 				}
@@ -211,11 +214,14 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, insight, usedRollup, err)
 		}
-		rows, err := executor.QueryTopK(ctx, projectID, q)
+		// A ranking of users that is ready doesn't go back in line for their names.
+		ranking, end := executor.inOneTurn()
+		defer end()
+		rows, err := ranking.QueryTopK(ctx, projectID, q)
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		result, err := buildTopKResult(ctx, executor, projectID, q, rows)
+		result, err := buildTopKResult(ctx, ranking, projectID, q, rows)
 		if err != nil {
 			return nil, queryFailed(err)
 		}

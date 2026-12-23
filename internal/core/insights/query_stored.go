@@ -51,6 +51,7 @@ func (a *asked) time() time.Time {
 // comes back at once, and the answer of a slow query is stored for whoever asks next.
 // Without it, the query runs and Redis isn't touched.
 func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.QueryResponse, error) {
+	ctx = StopInTime(ctx)
 	if !req.HasMaxAge() {
 		return ExecuteQuery(ctx, s.executor, projectID, req, now)
 	}
@@ -89,6 +90,10 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 
 		p, err := a.follow(ctx, st.Run)
 		switch {
+		case errors.Is(err, errOutOfTime):
+			slog.WarnContext(ctx, "the run this request waited for took too long",
+				slog.String("project_id", projectID), slog.String("question", question.ID()))
+			return nil, err
 		case err != nil:
 			return a.withoutRedis(ctx, err)
 		case p.Answer != nil:
@@ -105,8 +110,8 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 		case p.End == tilecache.EndNotStored:
 			return a.runAlone(ctx)
 		}
-		// The run was cut off, its answer lacks names, or it was the cron's and failed. One of those
-		// who waited for it runs the question now, and the others wait again.
+		// The run was cut off or got no turn, its answer lacks names, or it was the cron's and failed.
+		// One of those who waited for it runs the question now, and the others wait again.
 		viewed, waited = time.Time{}, true
 	}
 }
@@ -137,14 +142,20 @@ func (a *asked) runAlone(ctx context.Context) (*insightsv1.QueryResponse, error)
 }
 
 // follow waits for run, or a later one, to end. It returns an empty Progress when one of those
-// waiting has to run the question.
+// waiting has to run the question, and errOutOfTime when this request can't wait any longer.
 func (a *asked) follow(ctx context.Context, run tilecache.Run) (tilecache.Progress, error) {
 	tick := time.NewTicker(a.svc.pace.follow)
 	defer tick.Stop()
+	var stop <-chan time.Time
+	if at, ok := stopTime(ctx); ok {
+		stop = time.After(time.Until(at))
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return tilecache.Progress{}, ctx.Err()
+		case <-stop:
+			return tilecache.Progress{}, errOutOfTime
 		case <-tick.C:
 		}
 		p, err := a.svc.tiles.Follow(ctx, a.question, run)
@@ -177,16 +188,18 @@ func (a *asked) run(ctx context.Context, before tilecache.State, lock tilecache.
 
 // record stores the answer of a viewer's run, and puts its question on the cron's list if it
 // took long enough. It returns how the run ended for those waiting, which is empty when its
-// answer is there for them, or when one of them has to run it: the viewer left, or the answer
-// lacks names.
+// answer is there for them, or when one of them has to run it: the viewer left or ran out of time,
+// the query got no turn on this server, or the answer lacks names.
 func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left bool) (tilecache.End, error) {
 	fast := r.took < a.svc.pace.slow
 	switch {
 	case r.err != nil && left:
 		return "", a.list(ctx, r.took)
+	// The cron asks one question at a time and gives it longer, so there these two may finish.
 	case errors.Is(r.err, errTooSlow):
-		// The cron asks one question at a time and gives it longer, so there it may finish.
 		return tilecache.EndTooSlow, a.list(ctx, r.took)
+	case errors.Is(r.err, errTooManyQueries), errors.Is(r.err, errOutOfTime):
+		return "", a.svc.tiles.Add(ctx, a.question, a.now)
 	case errors.Is(r.err, errTooMuchMemory):
 		return tilecache.EndTooMuchMemory, nil
 	case r.err != nil:
@@ -195,8 +208,8 @@ func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left 
 		return "", a.list(ctx, r.took)
 	case tilecache.TooBig(r.resp):
 		return tilecache.EndNotStored, a.svc.tiles.Drop(ctx, a.question)
-	case fast && before.Answer == nil:
-		return tilecache.EndNotStored, nil // a fast tile stays live
+	case fast && before.Answer == nil && r.lock.IsZero():
+		return tilecache.EndNotStored, nil // a fast tile stays live, and nobody waits for this one
 	}
 	stored, err := a.svc.tiles.Put(ctx, a.question, before.Gen, r.resp, fast, a.time())
 	if err == nil {
@@ -220,8 +233,8 @@ func (a *asked) list(ctx context.Context, took time.Duration) error {
 type ran struct {
 	resp    *insightsv1.QueryResponse
 	err     error
-	partial bool // resp lacks names, so the next viewer should run the question again
-	took    time.Duration
+	partial bool          // resp lacks names, so the next viewer should run the question again
+	took    time.Duration // without the wait for a turn
 	lock    tilecache.Run // zero when the run holds none
 }
 
@@ -232,9 +245,10 @@ func (a *asked) timed(ctx context.Context, lock tilecache.Run) ran {
 
 	executor := *a.executor
 	executor.partial = new(atomic.Bool)
+	executor.ch.spent = new(spent)
 	began := time.Now()
 	resp, err := ExecuteQuery(ctx, &executor, a.projectID, a.req, a.now)
-	r := ran{resp: resp, err: err, partial: executor.partial.Load(), took: time.Since(began), lock: release()}
+	r := ran{resp: resp, err: err, partial: executor.partial.Load(), took: executor.ch.spent.cost(time.Since(began)), lock: release()}
 	if err == nil {
 		resp.SetComputedAt(timestamppb.New(a.now))
 	}
