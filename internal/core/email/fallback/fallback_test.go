@@ -120,6 +120,7 @@ func TestAlertMailConfig(t *testing.T) {
 		{"its own", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com", "PUG_ALERT_EMAIL_FROM": "alerts@example.com"}, "alerts@example.com"},
 		{"its own only", map[string]string{"PUG_ALERT_EMAIL_FROM": "alerts@example.com"}, "alerts@example.com"},
 		{"padded", map[string]string{"PUG_ALERT_EMAIL_FROM": " alerts@example.com\n"}, "alerts@example.com"},
+		{"with a name", map[string]string{"PUG_ALERT_EMAIL_FROM": "Pug Alerts <alerts@example.com>"}, "Pug Alerts <alerts@example.com>"},
 		{"unset", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com"}, "noreply@example.com"},
 		{"blank", map[string]string{"PUG_EMAIL_FROM": "noreply@example.com", "PUG_ALERT_EMAIL_FROM": " \n"}, "noreply@example.com"},
 	}
@@ -151,5 +152,32 @@ func TestAlertMailConfigNeedsASender(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "PUG_EMAIL_FROM") {
 		t.Fatalf("error %q does not name PUG_EMAIL_FROM", err)
+	}
+}
+
+// A provider refuses such a sender for good, so every alert would be lost.
+func TestAlertMailConfigRefusesAMalformedSender(t *testing.T) {
+	cases := []struct {
+		name          string
+		signIn, alert string
+		want          string // the setting to fix
+	}{
+		{"no domain", "noreply@example.com", "alerts@", "PUG_ALERT_EMAIL_FROM"},
+		{"only a name", "noreply@example.com", "Pug Alerts", "PUG_ALERT_EMAIL_FROM"},
+		{"quotes around all of it", "noreply@example.com", `"Pug Alerts <alerts@example.com>"`, "PUG_ALERT_EMAIL_FROM"},
+		{"two addresses", "noreply@example.com", "a@example.com, b@example.com", "PUG_ALERT_EMAIL_FROM"},
+		{"the sign-in sender it falls back to", "noreply@", "", "PUG_EMAIL_FROM"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setEnv(t, map[string]string{"PUG_EMAIL_FROM": tc.signIn, "PUG_ALERT_EMAIL_FROM": tc.alert})
+			_, err := AlertMailConfig(t.Context())
+			if err == nil {
+				t.Fatal("AlertMailConfig succeeded, want an error")
+			}
+			if !strings.Contains(err.Error(), tc.want+" ") {
+				t.Fatalf("error %q does not name %s", err, tc.want)
+			}
+		})
 	}
 }

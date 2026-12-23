@@ -5,6 +5,7 @@ package fallback
 import (
 	"context"
 	"fmt"
+	"net/mail"
 	"strings"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
@@ -80,19 +81,24 @@ func NewAlertProvider(ctx context.Context) (coreemail.Provider, error) {
 }
 
 // AlertMailConfig reads the email config with PUG_ALERT_EMAIL_FROM as the sender
-// when that is set. PUG_EMAIL_FROM is then not needed.
+// when that is set. PUG_EMAIL_FROM is then not needed. It refuses a sender that
+// isn't an address, since a provider would refuse every alert from it for good.
 func AlertMailConfig(ctx context.Context) (coreemail.Config, error) {
 	var alert alertConfig
 	if err := envconfig.Process(ctx, &alert); err != nil {
 		return coreemail.Config{}, err
 	}
-	env := envconfig.OsLookuper()
+	env, variable := envconfig.OsLookuper(), "PUG_EMAIL_FROM"
 	if from := strings.TrimSpace(alert.From); from != "" {
 		env = envconfig.MultiLookuper(envconfig.MapLookuper(map[string]string{"PUG_EMAIL_FROM": from}), env)
+		variable = "PUG_ALERT_EMAIL_FROM"
 	}
 	var cfg coreemail.Config
 	if err := envconfig.ProcessWith(ctx, &envconfig.Config{Target: &cfg, Lookuper: env}); err != nil {
 		return coreemail.Config{}, err
+	}
+	if _, err := mail.ParseAddress(cfg.From); err != nil {
+		return coreemail.Config{}, fmt.Errorf("email: %s must be an address such as alerts@example.com or Pug <alerts@example.com> (got %q): %w", variable, cfg.From, err)
 	}
 	return cfg, nil
 }
