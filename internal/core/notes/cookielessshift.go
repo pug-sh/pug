@@ -171,13 +171,13 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 		}
 		c := dailyMix{visitors: counts.visitors, cookieless: cookieless[id].visitors}
 		// What is dated before the project was created is a wrong clock's or an import's.
-		for day := range dayHolding(days, z.created[id]) {
+		for day := range dayIndex(days, z.created[id]) {
 			c.visitors[day], c.cookieless[day] = 0, 0
 		}
 		noted := -1
 		if n := notes[id]; n != nil {
 			// The note's day may be another zone's, if the project's changed since.
-			noted = dayHolding(days, n.Span.Start)
+			noted = dayIndex(days, n.Span.Start)
 		}
 		for _, sh := range findShifts(c, noted) {
 			if sh.day+1 < shiftReadDays-shiftFreshDays {
@@ -194,16 +194,6 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// dayHolding returns the index of the last of the days that start at starts to
-// have started by t, or -1 when none has.
-func dayHolding(starts []time.Time, t time.Time) int {
-	day := -1
-	for day+1 < len(starts) && !starts[day+1].After(t) {
-		day++
-	}
-	return day
 }
 
 // writeShift writes the note of a shift whose first day is span. It is always a
