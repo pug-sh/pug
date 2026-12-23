@@ -77,8 +77,12 @@ func TestPut(t *testing.T) {
 		return ttl.Round(time.Minute)
 	}
 
-	put(t, s, q, "", answer(now.Add(-time.Hour), 1), true, false)
-	wantAnswer(t, s, q, nil)
+	fast := answer(now.Add(-time.Hour), 1)
+	put(t, s, q, "", fast, true, true)
+	wantAnswer(t, s, q, fast)
+	if ttl := client.PTTL(t.Context(), q.key("answer")).Val(); ttl <= 0 || ttl > endTTL {
+		t.Errorf("a fast answer lives %s, want the %s those waiting for it need", ttl, endTTL)
+	}
 
 	slow := answer(now.Add(-time.Hour), 2)
 	put(t, s, q, "", slow, false, true)
@@ -95,7 +99,7 @@ func TestPut(t *testing.T) {
 	put(t, s, q, "", answer(now.Add(-2*time.Hour), 3), false, true)
 	wantAnswer(t, s, q, slow)
 
-	fast := answer(now, 4)
+	fast = answer(now, 4)
 	put(t, s, q, "", fast, true, true)
 	wantAnswer(t, s, q, fast)
 	if got := lives(); got != 23*time.Hour {
@@ -132,6 +136,56 @@ func TestAProjectKeepsItsLatest200Answers(t *testing.T) {
 	}
 }
 
+// Answers kept only for those waiting for a run push out neither the good ones nor each other, and
+// a good one pushes none of them out.
+func TestShortAnswersPushNoOtherOut(t *testing.T) {
+	s, _ := newStore(t)
+	store := func(kind string, made time.Time, fast bool) Question {
+		t.Helper()
+		q := question(t, trends(kind))
+		put(t, s, q, "", answer(made, 1), fast, true)
+		return q
+	}
+	left := func(questions []Question) (n int) {
+		t.Helper()
+		for _, q := range questions {
+			if look(t, s, q).Answer != nil {
+				n++
+			}
+		}
+		return n
+	}
+	var good, short []Question
+	for i := range maxAnswers { // the first has a minute left, the next two
+		good = append(good, store(fmt.Sprintf("good-%d", i), now.Add(time.Duration(i+1)*time.Minute-answerTTL), false))
+	}
+	for i := range 20 {
+		short = append(short, store(fmt.Sprintf("short-%d", i), now, true))
+	}
+	if g, n := left(good), left(short); g != maxAnswers || n != 20 {
+		t.Errorf("%d of %d good answers are left and %d of 20 short ones, want all", g, maxAnswers, n)
+	}
+
+	// Newer numbers change nothing about how long each has left, so the next to go is the one with a
+	// minute left. The server that stores one more has a clock half a minute behind.
+	for i := range good {
+		store(fmt.Sprintf("good-%d", i), now, true)
+	}
+	_, err := s.Put(t.Context(), question(t, trends("new")), "", answer(now, 1), false, now.Add(-30*time.Second))
+	must(t, err)
+	if first, g, n := left(good[:1]), left(good[1:]), left(short); first != 0 || g != maxAnswers-1 || n != 20 {
+		t.Errorf("after one more, %d of the oldest is left, %d of the other %d and %d of 20 short ones; want 0 and all", first, g, maxAnswers-1, n)
+	}
+
+	// Short ones have as many places as good ones.
+	for i := len(short); i <= maxAnswers; i++ {
+		short = append(short, store(fmt.Sprintf("short-%d", i), now, true))
+	}
+	if g, n := left(good[1:]), left(short); g != maxAnswers-1 || n != maxAnswers {
+		t.Errorf("%d of %d good answers are left and %d of %d short ones, want all and %d", g, maxAnswers-1, n, len(short), maxAnswers)
+	}
+}
+
 func TestErase(t *testing.T) {
 	s, client := newStore(t)
 	byEmail := func(kind string) Question {
@@ -141,7 +195,7 @@ func TestErase(t *testing.T) {
 	}
 	personal, another, totals := byEmail("view"), byEmail("buy"), question(t, trends("view"))
 	put(t, s, personal, "", answer(now, 1), false, true)
-	put(t, s, another, "", answer(now, 1), false, true)
+	put(t, s, another, "", answer(now, 1), true, true)
 	put(t, s, totals, "", answer(now, 2), false, true)
 
 	started := look(t, s, personal).Gen
@@ -154,7 +208,9 @@ func TestErase(t *testing.T) {
 	wantAnswer(t, s, totals, answer(now, 2))
 
 	put(t, s, personal, started, answer(now, 3), false, false)
+	put(t, s, another, started, answer(now, 3), true, false)
 	wantAnswer(t, s, personal, nil)
+	wantAnswer(t, s, another, nil)
 
 	gen := look(t, s, personal).Gen
 	put(t, s, personal, gen, answer(now, 4), false, true)

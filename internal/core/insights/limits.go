@@ -18,8 +18,8 @@ import (
 // The most one query may take of the ClickHouse all projects share. A question past it fails, and
 // the others go on.
 const (
-	// queryTimeout is how long it may run. The app gives up on a request after 60 seconds, and has
-	// to hear why its query stopped before then.
+	// queryTimeout is how long it may run. The app gives up on a request after 60 seconds, so most
+	// have time left to say why a query stopped. StopInTime sees to the others.
 	queryTimeout = 45 * time.Second
 	// defaultMaxMemory is its max_memory_usage, unless PUG_INSIGHTS_MAX_MEMORY_USAGE sets another.
 	defaultMaxMemory uint64 = 4 << 30
@@ -35,8 +35,8 @@ const (
 	tooManyTemporaryFiles = 396 // max_temporary_data_on_disk_size_for_query
 )
 
-// LimitError means a query hit one of its limits and has no answer. The question is too big, and
-// the server is fine, so Message tells whoever asked what to change.
+// LimitError means a query has no answer because it hit one of its limits, got no turn, or ran out
+// of its request's time. The server is fine, so Message tells whoever asked what to do.
 type LimitError struct{ Message string }
 
 func (e *LimitError) Error() string { return e.Message }
@@ -44,11 +44,42 @@ func (e *LimitError) Error() string { return e.Message }
 var (
 	errTooSlow       = &LimitError{fmt.Sprintf("This query ran past %.0f seconds. Pick a shorter time range or fewer breakdowns.", queryTimeout.Seconds())}
 	errTooMuchMemory = &LimitError{"This query needs too much memory. Pick a shorter time range or fewer breakdowns."}
+	errOutOfTime     = &LimitError{"This query didn't finish in time. Try again in a moment."}
 )
 
-// errTimeUp ends a query's context at its time limit. A caller's deadline, or another query of the
-// request that failed, ends it with another cause.
-var errTimeUp = errors.New("insights: the query's time is up")
+// These end a query's context when its own time is up, or its request's. When the caller leaves or
+// another query of the request fails, the context ends with another cause.
+var (
+	errTimeUp        = errors.New("insights: the query's time is up")
+	errRequestTimeUp = errors.New("insights: the request's time is up")
+)
+
+type stopKey struct{}
+
+// StopInTime has a request's queries end up to 3 seconds before its deadline. Whoever asked then
+// still hears why, and gets what else is ready. It is one time for all of them, or a board would go
+// on to the tiles still in line and miss its deadline. Calling it again changes nothing.
+func StopInTime(ctx context.Context) context.Context {
+	deadline, ok := ctx.Deadline()
+	if _, set := stopTime(ctx); set || !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, stopKey{}, deadline.Add(-min(3*time.Second, time.Until(deadline)/10)))
+}
+
+// stopTime is when the request's queries have to end, if StopInTime set it.
+func stopTime(ctx context.Context) (time.Time, bool) {
+	stop, ok := ctx.Value(stopKey{}).(time.Time)
+	return stop, ok
+}
+
+// until ends ctx after d, or at its request's stop time if that comes first.
+func until(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	if stop, ok := stopTime(ctx); ok && time.Until(stop) < d {
+		return context.WithDeadlineCause(ctx, stop, errRequestTimeUp)
+	}
+	return context.WithTimeoutCause(ctx, d, errTimeUp)
+}
 
 // limitedConn runs queries on ClickHouse, each within its limits. It is all an Executor has of the
 // connection, so no query goes out without them.
@@ -58,6 +89,9 @@ type limitedConn struct {
 	}
 	timeout  time.Duration // 0 leaves it to the caller
 	settings clickhouse.Settings
+	share    *share    // nil lets any number run at once
+	held     *heldTurn // nil gives each query a turn of its own
+	spent    *spent    // nil unless someone asks what a run costs
 }
 
 // memorySettings holds a query to maxMemory. Past three quarters of it, grouping and sorting go on
@@ -69,7 +103,8 @@ func memorySettings(maxMemory uint64) clickhouse.Settings {
 		"max_memory_usage":                          maxMemory,
 		"max_bytes_before_external_group_by":        spill,
 		"max_bytes_before_external_sort":            spill,
-		"max_bytes_ratio_before_external_sort":      0, // see chq.Query.WithSpillThreshold
+		"max_bytes_ratio_before_external_group_by":  0.75, // at its default, ClickHouse 26.8.66 and later spill from half of maxMemory
+		"max_bytes_ratio_before_external_sort":      0,    // see chq.Query.WithSpillThreshold
 		"max_temporary_data_on_disk_size_for_query": maxTemporaryFiles,
 	}
 }
@@ -82,22 +117,51 @@ func (c limitedConn) with(settings clickhouse.Settings) limitedConn {
 }
 
 // eachRow runs sql and hands scan each row of its answer; what names the query in the logs. One
-// that hit a limit returns a *LimitError, or ErrTooManyRows past its max_rows_to_read: that is the
-// question's fault and not the server's. The rows scan had by then are no answer.
+// that stopped at a limit, got no turn or ran out of its request's time returns a *LimitError, or
+// ErrTooManyRows past its max_rows_to_read. The rows scan had by then are no answer.
 func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) (err error) {
+	if c.timeout > 0 {
+		ctx = StopInTime(ctx)
+	}
+	var waited time.Duration
+	defer func(asked time.Time) { c.spent.add(waited, time.Since(asked)-waited) }(time.Now())
+	warn := func(says string, err error) {
+		slog.WarnContext(ctx, "clickhouse: "+what+says, slogx.Error(err), slog.Duration("waited", waited),
+			slog.String("project_id", projectID), slog.String("sql", truncateSQL(sql)), slog.Int("arg_count", len(args)))
+	}
+
+	// It holds its turn until its rows are closed, as it does its connection.
+	waited, end, err := c.turn(ctx, projectID)
+	switch {
+	case errors.Is(err, errTooManyQueries):
+		warn(" got no turn", err)
+		return err
+	case err != nil:
+		recordQueryError(ctx, "clickhouse: "+what+" failed", projectID, sql, len(args), err)
+		return err
+	}
+	defer end()
+
 	// The settings go with the query. On the connection, the driver would replace a time limit by
 	// the caller's deadline.
 	queryCtx := clickhouse.Context(ctx, clickhouse.WithSettings(c.settings))
 	if c.timeout > 0 {
 		var cancel context.CancelFunc
-		queryCtx, cancel = context.WithTimeoutCause(queryCtx, c.timeout, errTimeUp)
+		queryCtx, cancel = until(queryCtx, c.timeout)
 		defer cancel()
 	}
 	fail := func(step string, err error) error {
 		if limit := limitHit(queryCtx, err); limit != nil {
-			slog.WarnContext(ctx, "clickhouse: "+what+" hit a limit", slogx.Error(err),
-				slog.String("project_id", projectID), slog.String("sql", truncateSQL(sql)), slog.Int("arg_count", len(args)))
+			says := " hit a limit"
+			if errors.Is(limit, errOutOfTime) {
+				says = " ran out of time"
+			}
+			warn(says, err)
 			return limit
+		}
+		// The driver can return why ctx ended, which may be what another query of the request ran into.
+		if cause := context.Cause(ctx); cause != nil && errors.Is(err, cause) {
+			err = ctx.Err()
 		}
 		recordQueryError(ctx, "clickhouse: "+what+step+" failed", projectID, sql, len(args), err)
 		return err
@@ -123,8 +187,8 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 	return nil
 }
 
-// limitHit returns what to answer for a query that stopped with err at one of its limits, and nil
-// when something else stopped it. ctx is the query's own.
+// limitHit returns what to answer for a query that stopped with err at one of its limits or at its
+// request's stop time, and nil when something else stopped it. ctx is the query's own.
 func limitHit(ctx context.Context, err error) error {
 	if ex, ok := errors.AsType[*clickhouse.Exception](err); ok {
 		switch {
@@ -140,8 +204,11 @@ func limitHit(ctx context.Context, err error) error {
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= 0 {
 		<-ctx.Done()
 	}
-	if errors.Is(context.Cause(ctx), errTimeUp) {
+	switch cause := context.Cause(ctx); {
+	case errors.Is(cause, errTimeUp):
 		return errTooSlow
+	case errors.Is(cause, errRequestTimeUp):
+		return errOutOfTime
 	}
 	return nil
 }

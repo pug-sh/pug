@@ -16,6 +16,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
 // endlessConn answers no query, and returns when the query's context ends.
@@ -62,24 +63,36 @@ func TestAQueryStopsAtItsTimeLimit(t *testing.T) {
 	}
 }
 
-// A request that ran out of its own time isn't told that its question is too big. The cron gives
-// a query longer than a viewer's.
-func TestACallersOwnTimeoutIsNoLimit(t *testing.T) {
-	viewers := NewExecutor(endlessConn{})
-	for timeout, executor := range map[time.Duration]*Executor{10 * time.Second: viewers, 2 * time.Minute: viewers.forCron(1)} {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), timeout)
-			defer cancel()
-			began := time.Now()
-			_, err := executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
-			if !errors.Is(err, context.DeadlineExceeded) || isLimit(err) {
-				t.Errorf("err = %v, want the caller's deadline", err)
-			}
-			if took := time.Since(began); took != timeout {
-				t.Errorf("it ran for %s, want %s", took, timeout)
-			}
-		})
+// Each insight type passes its errors on by itself, and a funnel without step timing does it in a
+// place of its own.
+func TestEveryInsightSaysThatItHitALimit(t *testing.T) {
+	asks := map[string]*insightsv1.InsightQuerySpec{
+		"a funnel without step timing": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
+		}.Build(),
 	}
+	for typ, spec := range everyInsight() {
+		asks[typ.String()] = spec
+	}
+	for name, spec := range asks {
+		_, err := ExecuteQuery(t.Context(), NewExecutor(insightstest.OverMemory{}), "proj", askAt(storedNow, spec), storedNow)
+		if !errors.Is(err, errTooMuchMemory) {
+			t.Errorf("%s: err = %v, want %v", name, err, errTooMuchMemory)
+		}
+	}
+}
+
+// Nobody waits for the cron, so its queries run until its own time is up.
+func TestTheCronsOwnTimeIsNoLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+		began := time.Now()
+		_, err := NewExecutor(endlessConn{}).forCron(1).QueryStringColumn(ctx, "p", "SELECT 1", nil)
+		if took := time.Since(began); !errors.Is(err, context.DeadlineExceeded) || isLimit(err) || took != 2*time.Minute {
+			t.Errorf("after %s: %v, want the cron's own deadline after 2m", took, err)
+		}
+	})
 }
 
 // An empty variable reads as 0, which must not lift the limit.
@@ -114,34 +127,48 @@ func TestAnExecutorsCopyLeavesItAsItWas(t *testing.T) {
 	}
 }
 
-// tooBigConn fails the query "too big" for its memory, and answers no other.
-type tooBigConn struct{ endlessConn }
+// tooBigConn fails the query "too big" for its memory, and answers no other. causes has it return
+// why a query's context ended, as the driver does for one still waiting for a connection.
+type tooBigConn struct {
+	endlessConn
+	causes bool
+}
 
 func (c tooBigConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
 	if sql == "too big" {
 		return nil, insightstest.ErrOverMemory
 	}
-	return c.endlessConn.Query(ctx, sql, args...)
+	rows, err := c.endlessConn.Query(ctx, sql, args...)
+	if c.causes {
+		err = context.Cause(ctx)
+	}
+	return rows, err
 }
 
 // The first of a request's queries to fail cancels the others, and only the first hit a limit.
 func TestAQueryCanceledByAnothersLimitHitNone(t *testing.T) {
-	executor := NewExecutor(tooBigConn{})
-	group, ctx := executor.group(t.Context())
-	var canceled error
-	group.Go(func() error {
-		_, canceled = executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
-		return canceled
-	})
-	group.Go(func() error {
-		_, err := executor.QueryStringColumn(ctx, "p", "too big", nil)
-		return err
-	})
-	if err := group.Wait(); !errors.Is(err, errTooMuchMemory) {
-		t.Errorf("the request's error = %v, want %v", err, errTooMuchMemory)
-	}
-	if !errors.Is(canceled, context.Canceled) || isLimit(canceled) {
-		t.Errorf("the canceled query's error = %v, want that it was canceled", canceled)
+	for _, causes := range []bool{false, true} {
+		logs := captureLogs(t)
+		executor := NewExecutor(tooBigConn{causes: causes})
+		group, ctx := executor.group(t.Context())
+		var canceled error
+		group.Go(func() error {
+			_, canceled = executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
+			return canceled
+		})
+		group.Go(func() error {
+			_, err := executor.QueryStringColumn(ctx, "p", "too big", nil)
+			return err
+		})
+		if err := group.Wait(); !errors.Is(err, errTooMuchMemory) {
+			t.Errorf("the request's error = %v, want %v", err, errTooMuchMemory)
+		}
+		if !errors.Is(canceled, context.Canceled) || isLimit(canceled) {
+			t.Errorf("the canceled query's error = %v, want that it was canceled", canceled)
+		}
+		if got := logs.String(); strings.Count(got, "hit a limit") != 1 || strings.Count(got, "canceled") != 1 {
+			t.Errorf("logged %q, want one query at its limit and one canceled", got)
+		}
 	}
 }
 

@@ -95,6 +95,15 @@ func Run(ctx context.Context) error {
 	return start(ctx, d)
 }
 
+// newInsightsExecutor is what runs this server's queries for insights, findings and filter pickers.
+func newInsightsExecutor(ctx context.Context, d *deps) *coreinsights.Executor {
+	return coreinsights.NewExecutor(d.ch,
+		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
+		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage),
+		// Half of this server's connections, so that no single project can take them all.
+		coreinsights.WithProjectShare(d.ch.Stats().MaxOpenConns/2))
+}
+
 func start(ctx context.Context, d *deps) error {
 	queriesRo := dbread.New(d.pgRo)
 
@@ -123,9 +132,7 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	insightsExecutor := coreinsights.NewExecutor(d.ch,
-		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
-		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage))
+	insightsExecutor := newInsightsExecutor(ctx, d)
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)

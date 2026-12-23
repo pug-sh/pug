@@ -77,6 +77,7 @@ func RenderDashboard(
 	dashboard DashboardWithTiles,
 	overrides DashboardQueryOverrides,
 ) (RenderedDashboard, error) {
+	ctx = coreinsights.StopInTime(ctx) // the tiles that are done still go out
 	now := time.Now()
 	if overrides.TimeRange == nil {
 		// The default window ends at the start of the minute: ClickHouse's query cache
