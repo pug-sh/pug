@@ -89,6 +89,7 @@ and with no session:
   every link.
 - A POST, from the button or from the mail app, turns off that person's alerts for that project. A
   firewall in front of the server must let it through unchallenged, since a mail app can't answer one.
+  An alert that is being sent at that moment still arrives.
 
 The page is served whether alerts are on or off, because emails already sent keep their links. The
 token is stored whole, not hashed: every try must send the same link, and turning off one person's
