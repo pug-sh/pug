@@ -192,7 +192,7 @@ func TestUsualUnderTwentyIsNotJudged(t *testing.T) {
 	p := f.project(t, "")
 	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
 		if k <= 1 {
-			return 3
+			return 1
 		}
 		return 19
 	})...)
@@ -298,6 +298,40 @@ func TestEndOfShortSurgeIsNotAGap(t *testing.T) {
 	}
 }
 
+// A campaign of two weeks is half of the history and all of the week before, so
+// its visitors are the usual day. Back to 18 a day, as before it, the project has
+// under a fifth of that, and nothing stopped.
+func TestEndOfALongSurge(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct {
+		name  string
+		since int // visitors in each of the two days since it ended
+		want  int
+	}{
+		{"back to normal", 18, 0},
+		{"stopped", 3, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+				switch {
+				case k <= 1:
+					return c.since
+				case k <= 15:
+					return 100
+				default:
+					return 18
+				}
+			})...)
+
+			gapPass(t, f.gapsOn(), gapNow)
+			if n := f.countNotes(t, p); n != c.want {
+				t.Errorf("%d notes, want %d", n, c.want)
+			}
+		})
+	}
+}
+
 // The project's first events are older than the blocks a pass reads, so every
 // block counts, the ones without visitors too.
 func TestSilenceSinceFirstEventsCounts(t *testing.T) {
@@ -393,6 +427,21 @@ func TestRecoveryStopsTheExtension(t *testing.T) {
 	checkGapSpan(t, notes[1], at(14, 19, 0), at(16, 19, 0))
 }
 
+// A note starts at a tenth of the usual day and goes on up to a fifth of it, so a
+// few more visitors a day don't end it.
+func TestLiveNoteGoesOnUpToAFifth(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(10))...)
+	f.insert(t, eachDay(p, gapEnd, 3, func(int) int { return 20 })...)
+	svc := f.gapsOn()
+
+	for d := range 4 {
+		gapPass(t, svc, gapNow.AddDate(0, 0, d))
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(17, 12, 0))
+}
+
 // Two bursts of visitors an hour apart are one day's visitors for 23 hours, and
 // then each block has one burst. A note that ended while the day had too many
 // doesn't run on once neither block does, whether or not a pass saw that day.
@@ -433,10 +482,10 @@ func TestLongerNoteGivesTheAverageOfItsDays(t *testing.T) {
 	p := f.project(t, "")
 	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
 	for d := range 6 {
-		f.insert(t, visits(p, "regular", 15, at(12+d, 12, 0), 24*time.Hour, "")...)
+		f.insert(t, visits(p, "regular", 10, at(12+d, 12, 0), 24*time.Hour, "")...)
 	}
 	// The seventh day isn't over at the last pass, so the average leaves it out.
-	f.insert(t, visits(p, "new", 4, at(18, 12, 0), 12*time.Hour, "")...)
+	f.insert(t, visits(p, "new", 1, at(18, 12, 0), 12*time.Hour, "")...)
 	svc := f.gapsOn()
 
 	for h := 0; h <= 108; h += 12 {
@@ -444,15 +493,15 @@ func TestLongerNoteGivesTheAverageOfItsDays(t *testing.T) {
 		var visitors int64
 		switch h {
 		case 96:
-			visitors = 15
+			visitors = 10
 		case 108:
-			visitors = 19
+			visitors = 11
 		default:
 			continue
 		}
 		n := f.oneGap(t, p)
 		checkGapSpan(t, n, at(12, 12, 0), gapEnd.Add(time.Duration(h)*time.Hour))
-		if want := "Visitors far below usual from Mar 12 to 18, about 15 a day, usually about 100. Tracking may have stopped."; n.text != want {
+		if want := "Visitors far below usual from Mar 12 to 18, about 10 a day, usually about 100. Tracking may have stopped."; n.text != want {
 			t.Errorf("%d hours on, text = %q, want %q", h, n.text, want)
 		}
 		if got := n.details.GetVisitorCount(); got != visitors {

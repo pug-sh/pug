@@ -108,11 +108,11 @@ func TestIsGap(t *testing.T) {
 		want  bool
 	}{
 		{"two quiet days", func(*gapCounts) {}, 100, true},
-		{"a usual day under 20", func(*gapCounts) {}, 19, false},
-		{"a usual day of 20", func(*gapCounts) {}, 20, true},
-		{"exactly a fifth", func(c *gapCounts) { c.blocks[0], c.blocks[1] = 20, 20 }, 100, true},
-		{"over a fifth today", func(c *gapCounts) { c.blocks[0], c.blocks[7] = 21, 1000 }, 100, false},
-		{"over a fifth yesterday", func(c *gapCounts) { c.blocks[1], c.blocks[8] = 21, 1000 }, 100, false},
+		{"a usual day under 20", func(c *gapCounts) { c.blocks[0], c.blocks[1] = 1, 1 }, 19, false},
+		{"a usual day of 20", func(c *gapCounts) { c.blocks[0], c.blocks[1] = 1, 1 }, 20, true},
+		{"exactly a tenth", func(c *gapCounts) { c.blocks[0], c.blocks[1] = 10, 10 }, 100, true},
+		{"over a tenth today", func(c *gapCounts) { c.blocks[0] = 11 }, 100, false},
+		{"over a tenth yesterday", func(c *gapCounts) { c.blocks[1] = 11 }, 100, false},
 		{"over a fifth of a week ago", func(c *gapCounts) { c.blocks[7] = 14 }, 100, false},
 		{"over a fifth of a week and a day ago", func(c *gapCounts) { c.blocks[8] = 14 }, 100, false},
 		{"a fifth of the week before", func(c *gapCounts) { c.blocks[7], c.blocks[8] = 15, 15 }, 100, true},
