@@ -5,6 +5,7 @@ package spec
 import (
 	"context"
 	"errors"
+	"net/url"
 )
 
 type Message struct {
@@ -15,6 +16,23 @@ type Message struct {
 	To             string
 	HTMLBody       string
 	TextBody       string
+	// UnsubscribeURL stays empty on account email, such as a sign-in link or an
+	// invite, which nobody can unsubscribe from.
+	UnsubscribeURL string
+}
+
+// UnsubscribeHeaders returns the two headers behind a mail app's own unsubscribe
+// button (RFC 8058), or nil without an https UnsubscribeURL: the RFC needs an
+// https link, and Cloudflare refuses an email with a plain http one.
+func (m Message) UnsubscribeHeaders() map[string]string {
+	u, err := url.Parse(m.UnsubscribeURL)
+	if err != nil || u.Scheme != "https" {
+		return nil
+	}
+	return map[string]string{
+		"List-Unsubscribe":      "<" + u.String() + ">",
+		"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+	}
 }
 
 type Provider interface {

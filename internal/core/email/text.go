@@ -32,3 +32,18 @@ func inviteText(b Brand, orgName, inviterName, link string) string {
 	sb.WriteString("This invitation expires in 7 days.\n")
 	return sb.String()
 }
+
+// trafficGapText is the plaintext twin of the traffic gap alert.
+func trafficGapText(a TrafficGapAlert) string {
+	var sb strings.Builder
+	sb.WriteString(a.Summary())
+	sb.WriteString("\n\n")
+	sb.WriteString("Tracking may have stopped, for example after a change to the site. If you expected this, such as a campaign ending, there's nothing to do.\n\n")
+	sb.WriteString("Open the chart:\n\n")
+	sb.WriteString(a.ChartURL)
+	sb.WriteString("\n\n")
+	fmt.Fprintf(&sb, "You get alerts for %s. Unsubscribe:\n\n", a.ProjectName)
+	sb.WriteString(a.UnsubscribeURL)
+	sb.WriteString("\n")
+	return sb.String()
+}

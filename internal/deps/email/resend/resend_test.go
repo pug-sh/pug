@@ -2,10 +2,12 @@ package resend
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -18,7 +20,7 @@ func TestNewRequiresAPIKey(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "API key is required") {
+	if !strings.Contains(err.Error(), "PUG_RESEND_API_KEY") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -42,9 +44,8 @@ func TestProviderSendWrapsClientErrorsAsPermanent(t *testing.T) {
 	}
 }
 
-// TestProviderSendEmptyResponseIsPermanent pins resend.go:53. A 200 with an
-// empty id is anomalous — likely an API surface drift or a proxy stripping
-// the body. Retrying won't help, so the worker must DLQ.
+// A 200 with an empty id is anomalous, likely an API surface drift or a proxy
+// stripping the body. Retrying won't help, so the worker must DLQ.
 func TestProviderSendEmptyResponseIsPermanent(t *testing.T) {
 	cases := []struct {
 		name string
@@ -79,7 +80,7 @@ func TestProviderSendEmptyResponseIsPermanent(t *testing.T) {
 // means "already sent": a concurrent send clears on retry, a payload mismatch
 // never will, and an unrecognized code falls back to 4xx-is-permanent.
 //
-// wantMessage also pins that errorNameFromBody restores the body — consuming it
+// wantMessage also pins that errorNameFromBody restores the body: consuming it
 // would leave the SDK decoding nothing and reporting a bare "Conflict".
 func TestProviderSendSplitsIdempotencyConflicts(t *testing.T) {
 	cases := []struct {
@@ -136,7 +137,7 @@ func TestProviderSendSplitsIdempotencyConflicts(t *testing.T) {
 // TestProviderSendConflictBodyFallbacks pins the classifier's failure modes.
 // errorNameFromBody can't tell "not a conflict I know" from "couldn't read the
 // body", and both must land on the 4xx-is-permanent default rather than the
-// retry branch — an unbounded retry on an unreadable body would just spin.
+// retry branch: an unbounded retry on an unreadable body would just spin.
 func TestProviderSendConflictBodyFallbacks(t *testing.T) {
 	cases := []struct {
 		name string
@@ -167,8 +168,8 @@ func TestProviderSendConflictBodyFallbacks(t *testing.T) {
 	}
 }
 
-// TestProviderSendSurvivesTransportError pins that a transport failure — where
-// RoundTrip returns a nil response — classifies off a zero status instead of
+// TestProviderSendSurvivesTransportError pins that a transport failure, where
+// RoundTrip returns a nil response, classifies off a zero status instead of
 // dereferencing nil. A panic here would take down the worker.
 func TestProviderSendSurvivesTransportError(t *testing.T) {
 	provider := newTestProvider(t, roundTripFunc(func(_ *http.Request) (*http.Response, error) {
@@ -210,6 +211,47 @@ func TestProviderSendKeepsRateLimitsRetryable(t *testing.T) {
 	}
 	if !errors.Is(err, resendsdk.ErrRateLimit) {
 		t.Fatalf("expected rate limit error, got %v", err)
+	}
+}
+
+// A mail app shows its own unsubscribe button only for an email with both
+// headers. A sign-in email has no unsubscribe link, so it must get neither.
+func TestProviderSendUnsubscribeHeaders(t *testing.T) {
+	cases := []struct {
+		name string
+		url  string
+		want any
+	}{
+		{"link", "https://api.example.com/u?token=t", map[string]any{
+			"List-Unsubscribe":      "<https://api.example.com/u?token=t>",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+		}},
+		{"no link", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]any
+			provider := newTestProvider(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					return nil, err
+				}
+				return jsonResponse(http.StatusOK, `{"id":"email-1"}`), nil
+			}))
+			err := provider.Send(context.Background(), emailspec.Message{
+				From:           "noreply@example.com",
+				To:             "test@example.com",
+				Subject:        "Subject",
+				TextBody:       "body",
+				UnsubscribeURL: tc.url,
+			})
+			if err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			got, present := body["headers"]
+			if present != (tc.want != nil) || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("headers = %v (present: %v), want %v", got, present, tc.want)
+			}
+		})
 	}
 }
 
