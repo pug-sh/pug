@@ -89,8 +89,9 @@ type limitedConn struct {
 	}
 	timeout  time.Duration // 0 leaves it to the caller
 	settings clickhouse.Settings
-	share    *share // nil lets any number run at once
-	spent    *spent // nil unless someone asks what a run costs
+	share    *share    // nil lets any number run at once
+	held     *heldTurn // nil gives each query a turn of its own
+	spent    *spent    // nil unless someone asks what a run costs
 }
 
 // memorySettings holds a query to maxMemory. Past three quarters of it, grouping and sorting go on
@@ -129,7 +130,7 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 	}
 
 	// It holds its turn until its rows are closed, as it does its connection.
-	waited, end, err := c.share.turn(ctx, projectID)
+	waited, end, err := c.turn(ctx, projectID)
 	switch {
 	case errors.Is(err, errTooManyQueries):
 		warn(" got no turn", err)

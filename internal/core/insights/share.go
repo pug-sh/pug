@@ -68,6 +68,33 @@ func (s *share) turn(ctx context.Context, projectID string) (waited time.Duratio
 	return waited, nil, err
 }
 
+// heldTurn is a turn that more than one query runs in.
+type heldTurn struct{ end func() } // nil until the first of them has it
+
+// inOneTurn returns a copy of e whose queries, one after the other, run in a single turn, which the
+// caller ends.
+func (e *Executor) inOneTurn() (_ *Executor, end func()) {
+	held := &heldTurn{}
+	one := *e
+	one.ch.held = held
+	return &one, func() {
+		if held.end != nil {
+			held.end()
+		}
+	}
+}
+
+// turn waits for the project's next turn, unless c holds one already.
+func (c limitedConn) turn(ctx context.Context, projectID string) (waited time.Duration, end func(), err error) {
+	if c.held == nil {
+		return c.share.turn(ctx, projectID)
+	}
+	if c.held.end == nil {
+		waited, c.held.end, err = c.share.turn(ctx, projectID)
+	}
+	return waited, func() {}, err
+}
+
 // spent is the longest that any query of a run waited for its turn, and the longest that any ran.
 type spent struct {
 	mu          sync.Mutex

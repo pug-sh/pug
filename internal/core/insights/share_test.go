@@ -23,31 +23,37 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// slowConn answers each query with one row, after as long as takes says. It notes how long after
-// start each query began.
+// slowConn answers each query as answer says: with one row or an error, after some time. It notes
+// how long after start each query began, and the most that were open at once.
 type slowConn struct {
 	driver.Conn
-	takes func(sql string) time.Duration
-	start time.Time
-	mu    sync.Mutex
-	began map[string]time.Duration
+	answer     func(sql string) (time.Duration, error)
+	start      time.Time
+	mu         sync.Mutex
+	began      map[string]time.Duration
+	open, most int
 }
 
-func newSlowConn(takes func(sql string) time.Duration) *slowConn {
-	return &slowConn{takes: takes, start: time.Now(), began: map[string]time.Duration{}}
+func newSlowConn(answer func(sql string) (time.Duration, error)) *slowConn {
+	return &slowConn{answer: answer, start: time.Now(), began: map[string]time.Duration{}}
 }
 
 func (c *slowConn) Query(ctx context.Context, sql string, _ ...any) (driver.Rows, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.began[sql] = time.Since(c.start)
-	return &slowRows{ctx: ctx, takes: c.takes(sql)}, nil
+	c.open++
+	c.most = max(c.most, c.open)
+	takes, err := c.answer(sql)
+	return &slowRows{conn: c, ctx: ctx, takes: takes, fails: err}, nil
 }
 
 type slowRows struct {
 	heldRows
+	conn  *slowConn
 	ctx   context.Context
 	takes time.Duration
+	fails error // how it ends, if not with its row
 	err   error
 }
 
@@ -57,7 +63,8 @@ func (r *slowRows) Next() bool {
 	}
 	select {
 	case <-time.After(r.takes):
-		return r.heldRows.Next()
+		r.err = r.fails
+		return r.err == nil && r.heldRows.Next()
 	case <-r.ctx.Done():
 		r.err = r.ctx.Err()
 		return false
@@ -66,7 +73,14 @@ func (r *slowRows) Next() bool {
 
 func (r *slowRows) Err() error { return r.err }
 
-func tenSeconds(string) time.Duration { return 10 * time.Second }
+func (r *slowRows) Close() error {
+	r.conn.mu.Lock()
+	defer r.conn.mu.Unlock()
+	r.conn.open--
+	return nil
+}
+
+func tenSeconds(string) (time.Duration, error) { return 10 * time.Second, nil }
 
 // A project's queries past its share wait, in the order they came. Another project's don't.
 func TestAProjectsQueriesTakeTurns(t *testing.T) {
@@ -267,71 +281,84 @@ func TestAProjectHasAtLeastOneTurn(t *testing.T) {
 
 // A query that waited in another project's line would let that project hold this one up.
 func TestEveryQueryWaitsInItsProjectsLine(t *testing.T) {
-	check := func(name string, ask func(*Executor) error, want ...string) {
+	check := func(name string, ask func(*Executor) error) {
 		executor := NewExecutor(rowConn{}, WithProjectShare(1))
 		if err := ask(executor); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if got := slices.Sorted(maps.Keys(executor.ch.share.projects)); !slices.Equal(got, want) {
-			t.Errorf("%s took turns of %q, want %q", name, got, want)
+		share := executor.ch.share
+		if got := slices.Collect(maps.Keys(share.projects)); !slices.Equal(got, []string{"p"}) {
+			t.Errorf("%s took turns of %q, want p's", name, got)
+			return
+		}
+		if !share.projects["p"].TryAcquire(1) {
+			t.Errorf("%s never gave its turn back", name)
+		}
+		share.wait = 0
+		if err := ask(executor); !errors.Is(err, errTooManyQueries) {
+			t.Errorf("%s without a turn: %v, want %v", name, err, errTooManyQueries)
 		}
 	}
 	for typ, spec := range everyInsight() {
 		check(typ.String(), func(e *Executor) error {
 			_, err := ExecuteQuery(t.Context(), e, "p", askAt(storedNow, spec), storedNow)
 			return err
-		}, "p")
+		})
 	}
 	for name := range executorQueries(NewExecutor(rowConn{})) {
-		ask := func(e *Executor) error { return executorQueries(e)[name](t.Context()) }
-		if name == "QueryTopKProfiles" {
-			check(name, ask) // see TestARankingsNamesNeedNoTurn
-			continue
-		}
-		check(name, ask, "p")
+		check(name, func(e *Executor) error { return executorQueries(e)[name](t.Context()) })
 	}
 }
 
-// A ranking of users that is ready doesn't go back in line for their names, and goes out without
-// them when they take too long.
-func TestARankingsNamesNeedNoTurn(t *testing.T) {
-	const ranking = 20 * time.Second
+// A ranking of users that is ready doesn't go back in line for their names, nor do they run beside
+// its project's share. It goes out without them when they fail or take too long.
+func TestARankingKeepsItsTurnForItsNames(t *testing.T) {
 	for name, tc := range map[string]struct {
-		names time.Duration
-		after time.Duration
-		named bool
+		names  time.Duration // how long they take, once the ranking is ready after 20 seconds
+		fail   error
+		leaves time.Duration // when its viewer leaves
+		want   error
+		named  bool
+		after  time.Duration
 	}{
-		"quick names": {names: time.Second, after: 21 * time.Second, named: true},
-		"slow names":  {names: time.Hour, after: 57 * time.Second},
+		"quick names":       {names: time.Second, leaves: time.Hour, named: true, after: 21 * time.Second},
+		"slow names":        {names: time.Hour, leaves: time.Hour, after: 57 * time.Second},
+		"names that fail":   {names: time.Second, fail: io.ErrUnexpectedEOF, leaves: time.Hour, after: 21 * time.Second},
+		"its viewer leaves": {names: time.Hour, leaves: 30 * time.Second, want: context.Canceled, after: 30 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				conn := newSlowConn(func(sql string) time.Duration {
+				conn := newSlowConn(func(sql string) (time.Duration, error) {
 					if strings.Contains(sql, "toJSONString(argMax(properties") {
-						return tc.names
+						return tc.names, tc.fail
 					}
-					return ranking
+					return 20 * time.Second, nil
 				})
 				executor := NewExecutor(conn, WithProjectShare(1))
+				executor.ch.share.wait = time.Hour // for the next query
 				executor.partial = new(atomic.Bool)
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
+				time.AfterFunc(tc.leaves, cancel)
 				var asked sync.WaitGroup
 				asked.Go(func() {
 					resp, err := ExecuteQuery(ctx, executor, "p", topK(storedNow, insightsv1.TopKQuery_DIMENSION_USER), storedNow)
-					rows := resp.GetTopK().GetRows()
-					if took := time.Since(conn.start); err != nil || len(rows) != 1 || rows[0].HasProfile() != tc.named || took != tc.after {
-						t.Errorf("after %s: %v, %v; want one user, named %t, after %s", took, rows, err, tc.named, tc.after)
+					if took := time.Since(conn.start); !errors.Is(err, tc.want) || took != tc.after {
+						t.Errorf("after %s: %v, want %v after %s", took, err, tc.want, tc.after)
 					}
-					if executor.partial.Load() == tc.named {
-						t.Errorf("partial = %t, want %t", executor.partial.Load(), !tc.named)
+					if err != nil {
+						return
+					}
+					if rows := resp.GetTopK().GetRows(); len(rows) != 1 || rows[0].HasProfile() != tc.named || executor.partial.Load() == tc.named {
+						t.Errorf("it answered %v, partial %t; want one user, named %t", rows, executor.partial.Load(), tc.named)
 					}
 				})
 				synctest.Wait()
-				for range 3 {
-					asked.Go(func() { _, _ = executor.QueryStringColumn(ctx, "p", "SELECT 1", nil) })
-				}
+				asked.Go(func() { _, _ = executor.QueryStringColumn(t.Context(), "p", "next", nil) })
 				asked.Wait()
+				if conn.most != 1 || conn.began["next"] != tc.after {
+					t.Errorf("the next query began after %s, with up to %d at once; want %s and 1", conn.began["next"], conn.most, tc.after)
+				}
 			})
 		})
 	}
@@ -356,10 +383,10 @@ func TestWhatARunCosts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				left := tc.takes
-				executor := NewExecutor(newSlowConn(func(string) time.Duration {
+				executor := NewExecutor(newSlowConn(func(string) (time.Duration, error) {
 					took := left[0]
 					left = left[1:]
-					return took
+					return took, nil
 				}), WithProjectShare(1))
 				_, giveBack, err := executor.ch.share.turn(t.Context(), "p")
 				if err != nil {
