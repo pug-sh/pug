@@ -623,7 +623,9 @@ This source's candidates are the fresh shifts that have no note yet.
 days after the change: a change late in a day moves that day's share too little, and the next day is
 then the first. A site with under 20 visitors a day on weekends that changes on a Friday can get a
 note dated Monday. A shift's note is never written again, even when more visitors of its days come
-in late, and a dismissed one counts as noted.
+in late, and a dismissed one counts as noted. When a note can't be written, the project's later shifts
+wait for the next pass too: a pass looks only after the project's last note, so a later shift's note
+would hide the one that failed.
 
 Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
 them, the cookieless ones among each, and how many days before were counted.

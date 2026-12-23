@@ -118,9 +118,10 @@ func (s shift) moved(c dailyMix, day int) int {
 
 // cookielessShifts runs the cookieless shift source: it notes the first of two
 // days on which a project's share of cookieless visitors was far from what it
-// had been. Each zone's projects are judged on that zone's days, and a zone or a
-// note that fails doesn't stop the rest. The pass's deadline does, since every
-// read after it would fail too.
+// had been. Each zone's projects are judged on that zone's days. A zone that
+// fails doesn't stop the others, and a note that fails stops only its project's
+// later ones. The pass's deadline stops them all, since every read after it would
+// fail too.
 func (s *Service) cookielessShifts(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -190,6 +191,9 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 			span := coreannotations.Span{Start: days[sh.day], End: days[sh.day+1]}
 			if err := s.writeShift(ctx, Project{ID: id, Loc: z.loc}, sh, span, res); err != nil {
 				errs = append(errs, err)
+				// The next pass looks for shifts after the project's last note only,
+				// so a later shift's note would hide this one from it.
+				break
 			}
 		}
 	}

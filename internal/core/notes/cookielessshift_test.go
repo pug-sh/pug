@@ -194,6 +194,36 @@ func TestTwoShiftsInAWeekNoPassSaw(t *testing.T) {
 	f.checkShiftDays(t, p, 18, 21)
 }
 
+// A pass looks for shifts after a project's last note only. So when a note fails, the project's later shifts wait for the
+// next pass too, and other projects' shifts don't.
+func TestShiftWhoseNoteFailsIsNotedNextTime(t *testing.T) {
+	f := newFixture(t)
+	p, other := f.project(t, ""), f.project(t, "")
+	f.insert(t, append(mixedDays(p, 25, 0, 4, 17), append(mixedDays(p, 25, 15, 18, 20), mixedDays(p, 25, 0, 21, 22)...)...)...)
+	f.insert(t, append(mixedDays(other, 25, 0, 4, 17), mixedDays(other, 25, 15, 18, 22)...)...)
+	svc := f.shiftsOn()
+
+	refuse := fmt.Sprintf(`alter table annotations add constraint refused
+		check (project_id <> '%s' or start_time <> '2026-03-18T00:00:00Z')`, p)
+	if _, err := f.pg.Exec(t.Context(), refuse); err != nil {
+		t.Fatal(err)
+	}
+	projects := []Project{{ID: p, Loc: time.UTC}, {ID: other, Loc: time.UTC}}
+	if res, err := svc.cookielessShifts(t.Context(), projects, at(23, 10, 0)); err == nil || res.Written != 1 {
+		t.Errorf("a note refused: result = %+v, error = %v; want the other project's note alone, and an error", res, err)
+	}
+	f.checkShiftDays(t, p)
+	f.checkShiftDays(t, other, 18)
+
+	if _, err := f.pg.Exec(t.Context(), "alter table annotations drop constraint refused"); err != nil {
+		t.Fatal(err)
+	}
+	if res, want := shiftPass(t, svc, at(23, 10, 5)), (Result{Candidates: 2, Written: 2}); res != want {
+		t.Errorf("the next pass: result = %+v, want %+v", res, want)
+	}
+	f.checkShiftDays(t, p, 18, 21)
+}
+
 func TestShiftIsNotedUpToAWeekLate(t *testing.T) {
 	for _, c := range []struct {
 		name string
