@@ -38,6 +38,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
 	sharedprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/profiles"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
+	"github.com/pug-sh/pug/internal/app/server/unsubscribe"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
 	corealerts "github.com/pug-sh/pug/internal/core/alerts"
@@ -318,6 +319,10 @@ func start(ctx context.Context, d *deps) error {
 	if webhook.MountBilling(mux, subscriptionSvc) {
 		slog.InfoContext(ctx, "mounted the payments webhook", slog.String("path", webhook.BillingPath(provider)))
 	}
+
+	// Always on, since the emails already sent keep their links when alerts are
+	// switched off. The token in the link is its only authentication.
+	unsubscribe.Mount(mux, alertsSvc, d.dashboardURL)
 
 	// WithCorrelationID wraps the whole mux so auth rejections (which happen outside
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it

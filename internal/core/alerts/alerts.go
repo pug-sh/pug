@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,6 +77,9 @@ func (s *Service) SetSubscribed(ctx context.Context, customerID, projectID strin
 // ProjectByToken returns the name of the project an email's unsubscribe token is
 // for. It changes nothing.
 func (s *Service) ProjectByToken(ctx context.Context, token string) (name string, err error) {
+	if !storable(token) {
+		return "", ErrUnknownToken
+	}
 	name, err = s.read.GetProjectNameByAlertToken(ctx, token)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrUnknownToken
@@ -88,6 +93,9 @@ func (s *Service) ProjectByToken(ctx context.Context, token string) (name string
 // Unsubscribe turns off alert emails for the person and project an email's token
 // names, and returns the project. Doing it again changes nothing.
 func (s *Service) Unsubscribe(ctx context.Context, token string) (projectID, name string, err error) {
+	if !storable(token) {
+		return "", "", ErrUnknownToken
+	}
 	row, err := s.write.UnsubscribeByAlertToken(ctx, token)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrUnknownToken
@@ -96,6 +104,12 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) (projectID, nam
 		return "", "", recorded(ctx, fmt.Errorf("unsubscribe by alert token: %w", err))
 	}
 	return row.ProjectID, row.DisplayName, nil
+}
+
+// storable reports whether Postgres can hold s. It refuses text that isn't UTF-8
+// or has a NUL, which anyone can put in a link, as an error rather than a miss.
+func storable(s string) bool {
+	return utf8.ValidString(s) && !strings.Contains(s, "\x00")
 }
 
 // recorded logs and records an error where it is found, and returns it.
