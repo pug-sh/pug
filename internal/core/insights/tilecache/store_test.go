@@ -136,8 +136,9 @@ func TestAProjectKeepsItsLatest200Answers(t *testing.T) {
 	}
 }
 
-// An answer that lasts 10 seconds takes no place from one that is good for longer.
-func TestAShortAnswerPushesNoOtherOut(t *testing.T) {
+// Answers kept only for those waiting for a run push out neither the good ones nor each other, and
+// a good one pushes none of them out.
+func TestShortAnswersPushNoOtherOut(t *testing.T) {
 	s, _ := newStore(t)
 	store := func(kind string, made time.Time, fast bool) Question {
 		t.Helper()
@@ -145,7 +146,7 @@ func TestAShortAnswerPushesNoOtherOut(t *testing.T) {
 		put(t, s, q, "", answer(made, 1), fast, true)
 		return q
 	}
-	left := func(questions ...Question) (n int) {
+	left := func(questions []Question) (n int) {
 		t.Helper()
 		for _, q := range questions {
 			if look(t, s, q).Answer != nil {
@@ -154,25 +155,34 @@ func TestAShortAnswerPushesNoOtherOut(t *testing.T) {
 		}
 		return n
 	}
-	var good []Question // the first has a minute left, the next two
-	for i := range maxAnswers {
+	var good, short []Question
+	for i := range maxAnswers { // the first has a minute left, the next two
 		good = append(good, store(fmt.Sprintf("good-%d", i), now.Add(time.Duration(i+1)*time.Minute-answerTTL), false))
 	}
-
-	short := []Question{store("short", now, true), store("another", now, true)}
-	if all, one := left(good...), left(short...); all != maxAnswers || one != 1 {
-		t.Errorf("%d of %d good answers are left, and %d of 2 short ones; want all, and 1", all, maxAnswers, one)
+	for i := range 20 {
+		short = append(short, store(fmt.Sprintf("short-%d", i), now, true))
+	}
+	if g, n := left(good), left(short); g != maxAnswers || n != 20 {
+		t.Errorf("%d of %d good answers are left and %d of 20 short ones, want all", g, maxAnswers, n)
 	}
 
-	// Newer numbers change nothing about how long each has left. So the next to go are the short one
-	// and the one with a minute left.
+	// Newer numbers change nothing about how long each has left, so the next to go is the one with a
+	// minute left. The server that stores one more has a clock half a minute behind.
 	for i := range good {
 		store(fmt.Sprintf("good-%d", i), now, true)
 	}
-	store("new", now, false)
-	if left(short...) != 0 || left(good[0]) != 0 || left(good[1:]...) != maxAnswers-1 {
-		t.Errorf("after one more, %d short ones are left, %d of the oldest, and %d of the other %d; want 0, 0 and all",
-			left(short...), left(good[0]), left(good[1:]...), maxAnswers-1)
+	_, err := s.Put(t.Context(), question(t, trends("new")), "", answer(now, 1), false, now.Add(-30*time.Second))
+	must(t, err)
+	if first, g, n := left(good[:1]), left(good[1:]), left(short); first != 0 || g != maxAnswers-1 || n != 20 {
+		t.Errorf("after one more, %d of the oldest is left, %d of the other %d and %d of 20 short ones; want 0 and all", first, g, maxAnswers-1, n)
+	}
+
+	// Short ones have as many places as good ones.
+	for i := len(short); i <= maxAnswers; i++ {
+		short = append(short, store(fmt.Sprintf("short-%d", i), now, true))
+	}
+	if g, n := left(good[1:]), left(short); g != maxAnswers-1 || n != maxAnswers {
+		t.Errorf("%d of %d good answers are left and %d of %d short ones, want all and %d", g, maxAnswers-1, n, len(short), maxAnswers)
 	}
 }
 

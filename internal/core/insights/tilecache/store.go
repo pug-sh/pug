@@ -275,8 +275,9 @@ func (s *Store) Follow(ctx context.Context, q Question, run Run) (Progress, erro
 // KEYS: the answer, the project's index of answers, its last erasure. ARGV: that erasure as
 // read before the run, when the run started, the answer, its lifetime, whether one it replaces
 // passes on its own and its place, its index member and place, the lowest place the index keeps,
-// the index's lifetime, the most answers it holds. Times are in ms. It returns whether the
-// answer, or a later one, is stored, then the index members over the limit, lowest first.
+// the index's lifetime, the lowest place that counts towards the limit, the limit. Times are in
+// ms. It returns whether the answer, or a later one, is stored, then the index members over the
+// limit, lowest first.
 var putScript = redis.NewScript(`
 if (redis.call('GET', KEYS[3]) or '') ~= ARGV[1] then return {0} end
 local stored = redis.call('HGET', KEYS[1], 'at')
@@ -287,9 +288,9 @@ redis.call('PEXPIRE', KEYS[1], ARGV[4])
 redis.call('ZADD', KEYS[2], ARGV[7], ARGV[6])
 redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[8])
 redis.call('PEXPIRE', KEYS[2], ARGV[9])
-local over = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[10])
+local over = redis.call('ZCOUNT', KEYS[2], ARGV[10], '+inf') - tonumber(ARGV[11])
 if over <= 0 then return {1} end
-return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
+return {1, unpack(redis.call('ZRANGEBYSCORE', KEYS[2], ARGV[10], '+inf', 'LIMIT', 0, over))}
 `)
 
 // Put stores answer, whose computed_at is when its run started, until a day after that. It
@@ -298,7 +299,7 @@ return {1, unpack(redis.call('ZRANGE', KEYS[2], 0, over - 1))}
 //
 // A fast answer lasts as long as the stored one it replaces would have. So a tile that became fast
 // is live again within a day, and shows no older numbers until then. Without one to replace, it
-// lasts only until those who wait for its run have it, and pushes no other answer out.
+// lasts only until those who wait for its run have it, and pushes no good answer out.
 func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insightsv1.QueryResponse, fast bool, now time.Time) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
@@ -309,8 +310,12 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 	}
 	made := answer.GetComputedAt().AsTime()
 	lifetime, most := max(time.Millisecond, answerTTL-now.Sub(made)), maxAnswers
+	// counted is the lowest place that counts towards the limit. Answers kept for 10 seconds are
+	// below it, or in a full index the next one good for a day would push them out before they are
+	// read. The rest of the minute is for servers whose clocks differ.
+	counted := now.Add(time.Minute - answerTTL).UnixMilli()
 	if fast {
-		lifetime, most = endTTL, maxAnswers+1 // or a full index would lose it at once
+		lifetime, counted, most = endTTL, 0, 2*maxAnswers // all count, which leaves short ones 200 places
 	}
 	// The index holds an answer at a day before it expires. For one good for a day, that is when
 	// its run started.
@@ -318,7 +323,7 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 	res, err := putScript.Run(ctx, s.redis,
 		[]string{q.key("answer"), projectKey("answers", q.projectID), projectKey("gen", q.projectID)},
 		gen, made.UnixMilli(), body, lifetime.Milliseconds(), fast, q.indexMember(), place.UnixMilli(),
-		now.Add(-answerTTL-indexSlack).UnixMilli(), (answerTTL + indexSlack).Milliseconds(), most).Slice()
+		now.Add(-answerTTL-indexSlack).UnixMilli(), (answerTTL + indexSlack).Milliseconds(), counted, most).Slice()
 	if err != nil {
 		return false, fmt.Errorf("store an answer: %w", err)
 	}
