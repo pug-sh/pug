@@ -291,6 +291,7 @@ func TestSendTrafficGapNeedsAnUnsubscribeLink(t *testing.T) {
 		{"only a path", "/alerts/unsubscribe?token=tok", false},
 		{"no scheme", "api.example/alerts/unsubscribe?token=tok", false},
 		{"no host", "https:///alerts/unsubscribe?token=tok", false},
+		{"only a port", "https://:443/alerts/unsubscribe?token=tok", false},
 		{"an email address", "mailto:alerts@operator.com", false},
 	}
 	for _, tc := range cases {

@@ -128,7 +128,7 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, i
 // usual. Unlike account email, it can be unsubscribed from, so it doesn't go out
 // without a link for that.
 func (s *Service) SendTrafficGap(ctx context.Context, emailAddr string, a TrafficGapAlert, idempotencyKey string) error {
-	if u, err := url.Parse(a.UnsubscribeURL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+	if u, err := url.Parse(a.UnsubscribeURL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" {
 		// Without the link, which holds a token.
 		err := errors.New("email: the alert's unsubscribe link is not an http or https URL")
 		slog.ErrorContext(ctx, "alert not sent", slogx.Error(err), slog.String("idempotency_key", idempotencyKey))
