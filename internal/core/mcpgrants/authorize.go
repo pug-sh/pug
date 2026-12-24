@@ -69,6 +69,8 @@ type Project struct {
 	DisplayName    string
 	OrgID          string
 	OrgDisplayName string
+	// ReportingTimezone is as stored, so "" is UTC.
+	ReportingTimezone string
 }
 
 // An S256 code_challenge is always 43 base64url characters.
@@ -87,7 +89,9 @@ func (s *Service) Describe(ctx context.Context, customerID string, req Authoriza
 	}
 	projects := make([]Project, len(rows))
 	for i, r := range rows {
-		projects[i] = Project{ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName}
+		projects[i] = Project{
+			ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName, ReportingTimezone: r.ReportingTimezone,
+		}
 	}
 	return Consent{
 		ClientHost:   host(req.ClientID),

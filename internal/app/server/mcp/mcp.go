@@ -55,7 +55,7 @@ const (
 const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, and create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts.
 
 Every tool but list_projects works in one project, named by its project_id argument:
-- list_projects lists the projects you can read, each with its org. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
+- list_projects lists the projects you can read, each with its org and time zone. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
 
 Start by discovering what data exists:
 - get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types available to filter and break down by.

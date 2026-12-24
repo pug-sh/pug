@@ -57,7 +57,9 @@ func (s *Service) ListProjects(ctx context.Context, grantID string) ([]Project, 
 	}
 	projects := make([]Project, len(rows))
 	for i, r := range rows {
-		projects[i] = Project{ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName}
+		projects[i] = Project{
+			ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName, ReportingTimezone: r.ReportingTimezone,
+		}
 	}
 	return projects, nil
 }

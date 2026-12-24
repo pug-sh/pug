@@ -164,7 +164,8 @@ select
   o.display_name as org_display_name,
   p.display_name,
   p.id,
-  p.org_id
+  p.org_id,
+  p.reporting_timezone
 from projects p
 join orgs o on o.id = p.org_id
 join org_members om on om.org_id = p.org_id
@@ -174,10 +175,11 @@ order by o.create_time asc, o.id asc, p.create_time asc, p.id asc
 `
 
 type GetProjectsWithOrgByCustomerIDRow struct {
-	OrgDisplayName string
-	DisplayName    string
-	ID             string
-	OrgID          string
+	OrgDisplayName    string
+	DisplayName       string
+	ID                string
+	OrgID             string
+	ReportingTimezone string
 }
 
 // Every live project in every org the customer belongs to, with any role.
@@ -195,6 +197,7 @@ func (q *Queries) GetProjectsWithOrgByCustomerID(ctx context.Context, customerID
 			&i.DisplayName,
 			&i.ID,
 			&i.OrgID,
+			&i.ReportingTimezone,
 		); err != nil {
 			return nil, err
 		}

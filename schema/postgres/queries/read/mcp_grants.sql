@@ -28,7 +28,8 @@ select
   o.display_name as org_display_name,
   p.display_name,
   p.id,
-  p.org_id
+  p.org_id,
+  p.reporting_timezone
 from mcp_grants g
 join org_members om on om.customer_id = g.customer_id and om.create_time <= g.create_time
 join orgs o on o.id = om.org_id
