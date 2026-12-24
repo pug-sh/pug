@@ -260,17 +260,20 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   soft-deleted notes out, and there is no `Undelete` yet. The RPC's
   leading comment says all of this. With an `etag` it holds to it as `Update` does.
 - **`Compare`** takes a note and a chart, and returns the chart's figure after the note and over
-  the same span of the four weeks before it. The windows, and the weeks that don't count, are
-  `Explain`'s ([findings.md](findings.md), "After a note"), so a person in the dashboard and
-  their assistant read the same numbers.
-  - The chart is any that draws one figure: a count, a sum, an average, or a session figure such
-    as a bounce rate. Each window's is what a segmentation of the chart answers over it, all its
+  four earlier windows as long. No two overlap, so those of a 10-day range are two weeks apart.
+  The windows, and the ones that don't count, are `Explain`'s ([findings.md](findings.md), "After
+  a note"), so a person in the dashboard and their assistant read the same numbers.
+  - The chart is a trends or segmentation chart of one event or one session metric (not entry or
+    exit pages), without a formula: a count, a sum, an average, or a session figure such as a
+    bounce rate. Each window's figure is what a segmentation of the chart answers over it, all its
     breakdown's series together. An average or a rate of nothing has no `value`: the segmentation
-    says 0, which would read as the result.
+    says 0, which would read as the result. An average is also of nothing where no event has a
+    number in its property, such as in the weeks before the property was first sent.
   - Only a count is called `usual` or not, and only a week of counts is ever left out as an odd
     one. Both rules allow for the noise of a count, which is no measure of a rate's or a sum's.
   - With nothing to compare, `comparison` is unset and nothing fails: that is most notes pug
-    writes, a range that goes on, and a note not yet a day old.
+    writes, a range that goes on or lasted over 35 days, and the first day after a moment or a
+    surge. A range that is over doesn't wait that day.
   - `annotations` are the other notes near the window, since any of them may be why the figure
     changed.
 - The etag is a condition in each write's `WHERE` clause, so the check and the write are one

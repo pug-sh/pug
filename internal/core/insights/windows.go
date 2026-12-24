@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -469,8 +470,11 @@ func (e *Executor) Total(ctx context.Context, projectID string, req *insightsv1.
 		return 0, false, err
 	}
 	value = resp.GetSegmentation().GetTotal()
-	if value != 0 || !countInstead(req.GetSpec()) {
+	if value != 0 || AddsUp(req.GetSpec()) {
 		return value, true, nil
+	}
+	if !countSamples(req.GetSpec()) {
+		return 0, false, nil
 	}
 	if resp, err = ExecuteQuery(ctx, e, projectID, req, now); err != nil {
 		return 0, false, err
@@ -478,26 +482,38 @@ func (e *Executor) Total(ctx context.Context, projectID string, req *insightsv1.
 	return 0, resp.GetSegmentation().GetTotal() > 0, nil
 }
 
-// countInstead makes the chart of an average or a percentage count the events or sessions that is
-// of. It leaves a count and a sum as they are, whose 0 is a real one, and returns false.
-func countInstead(spec *insightsv1.InsightQuerySpec) bool {
+// AddsUp reports whether a chart's figure is a count or a sum, whose 0 over nothing is a real one. An
+// average or a percentage of nothing is no figure.
+func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
-		const sessions = insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
-		if spec.GetSession().GetMetric() == sessions {
-			return false
-		}
-		spec.GetSession().SetMetric(sessions)
-		return true
+		return spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
 	}
-	event := spec.GetEvents()[0]
-	if slices.Contains([]insightsv1.AggregationType{
+	return slices.Contains([]insightsv1.AggregationType{
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED,
 		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
 		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
-	}, event.GetAggregation()) {
+	}, spec.GetEvents()[0].GetAggregation())
+}
+
+// countSamples makes the chart of an average or a percentage count what that is of: the sessions, or
+// the events whose property holds a number. It returns false for the times a person did an event,
+// which are 0 only when nobody did.
+func countSamples(spec *insightsv1.InsightQuerySpec) bool {
+	if spec.HasSession() {
+		spec.GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
+		return true
+	}
+	event := spec.GetEvents()[0]
+	if event.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG {
 		return false
 	}
+	aNumber := commonv1.PropertyFilter_builder{
+		Property: proto.String(event.GetAggregationProperty()),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
+		Value:    proto.String(strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64)),
+	}.Build()
+	event.GetEvent().SetFilters(append(event.GetEvent().GetFilters(), aNumber))
 	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
 	event.ClearAggregationProperty()
 	return true

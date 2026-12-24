@@ -74,10 +74,12 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 		}
 	}
 	leaveOut(weeks, counts, since, notes)
-	var kept []int64
+	var kept []int64 // of the weeks that count and have a figure
 	for i, w := range weeks {
 		if w.exclusion == findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
-			kept = append(kept, int64(earlier[i].GetValue()))
+			if earlier[i].HasValue() {
+				kept = append(kept, int64(earlier[i].GetValue()))
+			}
 			continue
 		}
 		earlier[i].SetExclusion(w.exclusion)
@@ -85,7 +87,9 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 			earlier[i].SetAnnotationId(w.annotationID)
 		}
 	}
-	if len(kept) == 0 && after.GetValue() == 0 {
+	// With no week to set it against, a count or a sum of 0 says nothing. An average or a rate of 0 is
+	// still the result.
+	if len(kept) == 0 && (!after.HasValue() || after.GetValue() == 0 && insights.AddsUp(spec)) {
 		return &annotationsv1.CompareResponse{}, nil
 	}
 	near := slices.DeleteFunc(notesNear(notes, window), func(n *annotationsv1.Annotation) bool { return n.GetId() == note.GetId() })

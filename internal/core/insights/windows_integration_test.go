@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/insights"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -923,7 +924,8 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 
 // A figure's window starts and ends where it is told to, off the rollups' grid too, and an event at
 // its very end is outside it. Over a window with nothing in it, a count and a sum are 0, and an
-// average and a rate are none.
+// average and a rate are none. So is an average of people when none it counts were there, and one of
+// a property that no event has a number in.
 func TestIntegration_Total(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -947,6 +949,8 @@ func TestIntegration_Total(t *testing.T) {
 		event("cat", "purchase", to, "1000"), // after
 		event("ann", "page_view", utc(12, 2, 9, 1), ""),
 		event("dan", "purchase", utc(11, 20, 9, 0), "0"),
+		event(cookieless.IDPrefix+"eve", "purchase", utc(11, 21, 9, 0), ""),
+		event("dan", "purchase", utc(11, 22, 9, 0), "free"),
 	}
 	events[3].Auto["$country"] = "US"
 	events[6].SessionID = events[3].SessionID // so one of four sessions didn't bounce
@@ -967,6 +971,8 @@ func TestIntegration_Total(t *testing.T) {
 	const (
 		count = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 		mean  = insightsv1.AggregationType_AGGREGATION_TYPE_AVG
+		least = insightsv1.AggregationType_AGGREGATION_TYPE_MIN
+		most  = insightsv1.AggregationType_AGGREGATION_TYPE_MAX
 		rate  = insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
 	)
 	window := insights.TimeWindow{From: from, To: to}
@@ -986,11 +992,20 @@ func TestIntegration_Total(t *testing.T) {
 		"people":                    {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), window: window, want: 2},
 		"times a person":            {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: window, want: 2},
 		"times a person, of nobody": {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: quiet, none: true},
-		"a sum":                     {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: window, want: 100},
-		"a sum of nothing":          {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: quiet},
-		"an average":                {chart: purchases(mean, "amount"), window: window, want: 25},
-		"an average of 0":           {chart: purchases(mean, "amount"), window: hour(utc(11, 20, 9, 0))},
-		"an average of nothing":     {chart: purchases(mean, "amount"), window: quiet, none: true},
+		"times a person, of cookieless visitors": {
+			chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: hour(utc(11, 21, 9, 0)), none: true,
+		},
+		"a sum":                 {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: window, want: 100},
+		"a sum of nothing":      {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: quiet},
+		"an average":            {chart: purchases(mean, "amount"), window: window, want: 25},
+		"an average of 0":       {chart: purchases(mean, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"an average of nothing": {chart: purchases(mean, "amount"), window: quiet, none: true},
+		"an average of events without the property": {chart: purchases(mean, "amount"), window: hour(utc(11, 21, 9, 0)), none: true},
+		"an average of no numbers":                  {chart: purchases(mean, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"the least, 0":                              {chart: purchases(least, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"the least of no numbers":                   {chart: purchases(least, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"the most, 0":                               {chart: purchases(most, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"the most of no numbers":                    {chart: purchases(most, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
 		"an average the filter leaves nothing to": {
 			chart: purchases(mean, "amount", equals("$country", "FR")), window: window, none: true,
 		},

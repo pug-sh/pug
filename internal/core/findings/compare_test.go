@@ -100,6 +100,7 @@ func TestCompare(t *testing.T) {
 		total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 		people = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 		sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		mean   = insightsv1.AggregationType_AGGREGATION_TYPE_AVG
 	)
 	// Two days of the second week back.
 	gap := pugNote("gap", annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, december(-12, 0, 0), december(-10, 0, 0))
@@ -122,6 +123,10 @@ func TestCompare(t *testing.T) {
 		{name: "and one of nothing is none, not 0", chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, ""), says: figures(none, 40, none, 0, 40), want: "none after, 40, none, 0, 40: no verdict"},
 		{name: "a chart that began with the note", chart: signUps(total), isNew: true, says: figures(40, 0, 0, 0, 0), want: "40 after, 0 (NO_DATA_YET), 0 (NO_DATA_YET), 0 (NO_DATA_YET), 0 (NO_DATA_YET): no verdict"},
 		{name: "nothing before and nothing after", chart: signUps(total), isNew: true, says: figures(0, 0, 0, 0, 0), want: "nothing"},
+		{name: "nor of a sum", chart: signUps(sum), isNew: true, says: figures(0, 0, 0, 0, 0), want: "nothing"},
+		{name: "a rate of 0 is something", chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, ""), isNew: true, says: figures(0, none, none, none, none), want: "0 after, none (NO_DATA_YET), none (NO_DATA_YET), none (NO_DATA_YET), none (NO_DATA_YET): no verdict"},
+		{name: "an average of a property that began with the note", chart: signUps(mean), says: figures(4.5, none, none, none, none), want: "4.5 after, none, none, none, none: no verdict"},
+		{name: "an average of no numbers, before or after", chart: signUps(mean), says: figures(none, none, none, none, none), want: "nothing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

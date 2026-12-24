@@ -86,8 +86,8 @@ type AnnotationsServiceClient interface {
 	// days; or the days after a traffic source's surge ended, counted like a
 	// moment's. The comparison is unset when there is nothing to compare: at any
 	// other time, on the other notes pug writes, and when the chart has nothing
-	// after the note and no week before it that counts. A note that doesn't exist
-	// is NOT_FOUND.
+	// after the note and no figure before it to set that against. A note that
+	// doesn't exist is NOT_FOUND.
 	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
@@ -208,8 +208,8 @@ type AnnotationsServiceHandler interface {
 	// days; or the days after a traffic source's surge ended, counted like a
 	// moment's. The comparison is unset when there is nothing to compare: at any
 	// other time, on the other notes pug writes, and when the chart has nothing
-	// after the note and no week before it that counts. A note that doesn't exist
-	// is NOT_FOUND.
+	// after the note and no figure before it to set that against. A note that
+	// doesn't exist is NOT_FOUND.
 	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
