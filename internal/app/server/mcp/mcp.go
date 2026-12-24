@@ -58,8 +58,7 @@ const (
 // compile-time link to the tool table.
 const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts, and create_goal, update_goal and delete_goal, which set what the project wants visitors to do.
 
-Every tool but list_projects works in one project, named by its project_id argument:
-- list_projects lists the projects you can read, each with its org and time zone. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
+Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one project could fit the question, ask which.
 
 Start by discovering what data exists:
 - get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types available to filter and break down by.
@@ -90,9 +89,7 @@ Goals:
 - When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them for the whole project, so call them only when the person asks or agrees.
 
 Compliance:
-- get_deletion_request reports the status of a previously submitted data-erasure request.
-
-Time windows and granularity are arguments on the query tools; call the schema tools first so you use valid event kinds and property keys.`
+- get_deletion_request reports the status of a previously submitted data-erasure request.`
 
 // newHandler builds the /mcp streamable-HTTP handler. loopback is the server mux
 // that each tool call is replayed through in-process. It is unexported so Mount
