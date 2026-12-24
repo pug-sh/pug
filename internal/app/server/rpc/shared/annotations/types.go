@@ -98,9 +98,10 @@ func trafficSourceToRPC(d *annotationsv1.TrafficSourceDetails) *sharedannotation
 	}
 	if o := d.GetOutcome(); o != nil {
 		b.Outcome = sharedannotationsv1.TrafficSourceOutcome_builder{
-			VisitorCount:         ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
-			NextStepVisitorCount: ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
-			PendingVisitorCount:  ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
+			VisitorCount:                ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
+			NextStepVisitorCount:        ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
+			PendingVisitorCount:         ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
+			UsualNextStepVisitorsInSpan: ifSet(o.HasUsualNextStepVisitorsInSpan(), o.GetUsualNextStepVisitorsInSpan()),
 		}.Build()
 	}
 	return b.Build()

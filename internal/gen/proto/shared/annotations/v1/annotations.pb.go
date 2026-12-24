@@ -2808,14 +2808,15 @@ func (b0 TrafficSource_builder) Build() *TrafficSource {
 // What a traffic source's visitors did after arriving. A next step is a signup, a purchase or another conversion, a call
 // to action followed, or a form sent, within a day of their first page view. A count is unset when Pug couldn't make it.
 type TrafficSourceOutcome struct {
-	state                           protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_VisitorCount         int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_NextStepVisitorCount int64                  `protobuf:"varint,2,opt,name=next_step_visitor_count,json=nextStepVisitorCount"`
-	xxx_hidden_PendingVisitorCount  int64                  `protobuf:"varint,3,opt,name=pending_visitor_count,json=pendingVisitorCount"`
-	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
-	XXX_presence                    [1]uint32
-	unknownFields                   protoimpl.UnknownFields
-	sizeCache                       protoimpl.SizeCache
+	state                                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VisitorCount                int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_NextStepVisitorCount        int64                  `protobuf:"varint,2,opt,name=next_step_visitor_count,json=nextStepVisitorCount"`
+	xxx_hidden_PendingVisitorCount         int64                  `protobuf:"varint,3,opt,name=pending_visitor_count,json=pendingVisitorCount"`
+	xxx_hidden_UsualNextStepVisitorsInSpan float64                `protobuf:"fixed64,4,opt,name=usual_next_step_visitors_in_span,json=usualNextStepVisitorsInSpan"`
+	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
+	XXX_presence                           [1]uint32
+	unknownFields                          protoimpl.UnknownFields
+	sizeCache                              protoimpl.SizeCache
 }
 
 func (x *TrafficSourceOutcome) Reset() {
@@ -2864,19 +2865,31 @@ func (x *TrafficSourceOutcome) GetPendingVisitorCount() int64 {
 	return 0
 }
 
+func (x *TrafficSourceOutcome) GetUsualNextStepVisitorsInSpan() float64 {
+	if x != nil {
+		return x.xxx_hidden_UsualNextStepVisitorsInSpan
+	}
+	return 0
+}
+
 func (x *TrafficSourceOutcome) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *TrafficSourceOutcome) SetNextStepVisitorCount(v int64) {
 	x.xxx_hidden_NextStepVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *TrafficSourceOutcome) SetPendingVisitorCount(v int64) {
 	x.xxx_hidden_PendingVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *TrafficSourceOutcome) SetUsualNextStepVisitorsInSpan(v float64) {
+	x.xxx_hidden_UsualNextStepVisitorsInSpan = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *TrafficSourceOutcome) HasVisitorCount() bool {
@@ -2900,6 +2913,13 @@ func (x *TrafficSourceOutcome) HasPendingVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *TrafficSourceOutcome) HasUsualNextStepVisitorsInSpan() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *TrafficSourceOutcome) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -2915,6 +2935,11 @@ func (x *TrafficSourceOutcome) ClearPendingVisitorCount() {
 	x.xxx_hidden_PendingVisitorCount = 0
 }
 
+func (x *TrafficSourceOutcome) ClearUsualNextStepVisitorsInSpan() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_UsualNextStepVisitorsInSpan = 0
+}
+
 type TrafficSourceOutcome_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2925,6 +2950,9 @@ type TrafficSourceOutcome_builder struct {
 	// How many of the note's visitors had taken none when Pug last looked but still had time to, so
 	// next_step_visitor_count may still grow by as many.
 	PendingVisitorCount *int64
+	// How many of the project's visitors, from any source, usually take one in as much time as the note covers: the average
+	// over the same hours of the days before it, up to 28 days back. next_step_visitor_count came on top of these.
+	UsualNextStepVisitorsInSpan *float64
 }
 
 func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
@@ -2932,16 +2960,20 @@ func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.NextStepVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_NextStepVisitorCount = *b.NextStepVisitorCount
 	}
 	if b.PendingVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_PendingVisitorCount = *b.PendingVisitorCount
+	}
+	if b.UsualNextStepVisitorsInSpan != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_UsualNextStepVisitorsInSpan = *b.UsualNextStepVisitorsInSpan
 	}
 	return m0
 }
@@ -4060,11 +4092,12 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"utm_medium\x18\n" +
 	" \x01(\tR\tutmMedium\x12K\n" +
 	"#utm_campaign_peak_day_visitor_count\x18\v \x01(\x03R\x1eutmCampaignPeakDayVisitorCount\x12E\n" +
-	"\aoutcome\x18\f \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xa8\x01\n" +
+	"\aoutcome\x18\f \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xef\x01\n" +
 	"\x14TrafficSourceOutcome\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x125\n" +
 	"\x17next_step_visitor_count\x18\x02 \x01(\x03R\x14nextStepVisitorCount\x122\n" +
-	"\x15pending_visitor_count\x18\x03 \x01(\x03R\x13pendingVisitorCountX\x02\"\x8e\x03\n" +
+	"\x15pending_visitor_count\x18\x03 \x01(\x03R\x13pendingVisitorCount\x12E\n" +
+	" usual_next_step_visitors_in_span\x18\x04 \x01(\x01R\x1busualNextStepVisitorsInSpanX\x02\"\x8e\x03\n" +
 	"\n" +
 	"TrafficGap\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x125\n" +
