@@ -60,28 +60,30 @@ type AlertSubscription struct {
 }
 
 type Annotation struct {
-	ID           string
-	ProjectID    string
-	StartTime    pgtype.Timestamptz
-	EndTime      pgtype.Timestamptz
-	Text         string
-	Origin       string
-	AuthorID     pgtype.Text
-	Burst        []byte
-	SetupKey     pgtype.Text
-	NewSinceTime pgtype.Timestamptz
-	DeleteTime   pgtype.Timestamptz
-	CreateTime   pgtype.Timestamptz
-	UpdateTime   pgtype.Timestamptz
-	Emoji        string
-	Category     string
-	Uri          string
-	Ongoing      bool
-	Span         pgtype.Range[pgtype.Timestamptz]
-	ChartQuery   []byte
-	Version      int64
-	Details      []byte
-	GroupKey     pgtype.Text
+	ID             string
+	ProjectID      string
+	StartTime      pgtype.Timestamptz
+	EndTime        pgtype.Timestamptz
+	Text           string
+	Origin         string
+	AuthorID       pgtype.Text
+	Burst          []byte
+	SetupKey       pgtype.Text
+	NewSinceTime   pgtype.Timestamptz
+	DeleteTime     pgtype.Timestamptz
+	CreateTime     pgtype.Timestamptz
+	UpdateTime     pgtype.Timestamptz
+	Emoji          string
+	Category       string
+	Uri            string
+	Ongoing        bool
+	Span           pgtype.Range[pgtype.Timestamptz]
+	ChartQuery     []byte
+	Version        int64
+	Details        []byte
+	GroupKey       pgtype.Text
+	ClientHost     string
+	UriSetByClient bool
 }
 
 type ApiKey struct {
@@ -365,6 +367,7 @@ type McpGrant struct {
 	ProvenDomain  pgtype.Text
 	RedirectUri   string
 	RevokeTime    pgtype.Timestamptz
+	FullAccess    bool
 }
 
 type Org struct {

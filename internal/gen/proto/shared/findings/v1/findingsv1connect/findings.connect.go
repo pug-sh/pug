@@ -44,9 +44,11 @@ type FindingsServiceClient interface {
 	// page, referrer, channel, campaign, locale and screen size accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
-	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
-	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
-	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
+	// The numbers show where a change is, not why: start from them to find the cause. nearby lists
+	// the notes near the window, and hypotheses are guesses built from the notes near it, past the
+	// ones nearby shows too. Check each against the numbers, and follow the values that moved with
+	// query_insights and explore_events. Then say what most likely caused the change, what points to
+	// it, what doesn't fit, and how sure you are.
 	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
 	// values of the same property, show whether those moved too: when they held steady, say the lead
 	// may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -97,9 +99,11 @@ type FindingsServiceHandler interface {
 	// page, referrer, channel, campaign, locale and screen size accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
-	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
-	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
-	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
+	// The numbers show where a change is, not why: start from them to find the cause. nearby lists
+	// the notes near the window, and hypotheses are guesses built from the notes near it, past the
+	// ones nearby shows too. Check each against the numbers, and follow the values that moved with
+	// query_insights and explore_events. Then say what most likely caused the change, what points to
+	// it, what doesn't fit, and how sure you are.
 	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
 	// values of the same property, show whether those moved too: when they held steady, say the lead
 	// may have moved alone, not that it did, since smaller values can have moved with it. An empty

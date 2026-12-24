@@ -12,7 +12,7 @@ import (
 )
 
 const getAnnotation = `-- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.client_host, a.uri_set_by_client, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -37,6 +37,8 @@ type GetAnnotationRow struct {
 	Category          string
 	Uri               string
 	ChartQuery        []byte
+	ClientHost        string
+	UriSetByClient    bool
 	Version           int64
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
@@ -59,6 +61,8 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 		&i.Category,
 		&i.Uri,
 		&i.ChartQuery,
+		&i.ClientHost,
+		&i.UriSetByClient,
 		&i.Version,
 		&i.CreateTime,
 		&i.UpdateTime,
@@ -181,7 +185,7 @@ func (q *Queries) HasAnnotationChartQueryNaming(ctx context.Context, arg HasAnno
 }
 
 const listAnnotations = `-- name: ListAnnotations :many
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.client_host, a.uri_set_by_client, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -215,6 +219,8 @@ type ListAnnotationsRow struct {
 	Category          string
 	Uri               string
 	ChartQuery        []byte
+	ClientHost        string
+	UriSetByClient    bool
 	Version           int64
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
@@ -251,6 +257,8 @@ func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams
 			&i.Category,
 			&i.Uri,
 			&i.ChartQuery,
+			&i.ClientHost,
+			&i.UriSetByClient,
 			&i.Version,
 			&i.CreateTime,
 			&i.UpdateTime,
