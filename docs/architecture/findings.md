@@ -131,6 +131,22 @@ is counted against 4 weeks.
 | a week, one series | rollup, then `events` | 23 to 27 ms | 866 to 945 ms | 261 MB |
 | a week, every event | `events` | 71 to 90 ms | 2.3 to 2.6 s | 473 MB |
 
+**People take about ten times as long as events,** because each value's people in
+each half hour are a state to merge, not a number to add. The time follows the
+rows of the rollup: how many values have visitors in each half hour, and not how
+many events they send. These are medians of `CountDimensions` from the rollup,
+both kinds timed in one run on 4 cores of a busy machine, so its events took up to
+three times as long as in the table above.
+
+| Project | Window | Events | People | Memory for people |
+|---|---|---|---|---|
+| the first one above | an hour | 57 ms | 0.8 s | 558 MB |
+| | a day | 311 ms | 2.7 s | 620 MB |
+| | a week | 916 ms | 9.3 s | 929 MB |
+| one with a ninth of its rows | an hour | 30 ms | 0.3 s | 144 MB |
+| | a day | 37 ms | 0.4 s | 191 MB |
+| | a week | 70 ms | 1 s | 286 MB |
+
 ## Which weeks count
 
 The answer lists every earlier window with its count, and says why one is left
