@@ -2,6 +2,7 @@ package goals
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -77,7 +78,7 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 			return err
 		}
 		name, event := suggested(kind, what)
-		if slices.ContainsFunc(set, func(g Goal) bool { return proto.Equal(g.Event, event) }) {
+		if slices.ContainsFunc(set, func(g Goal) bool { return sameEvents(g.Event, event, projectID) }) {
 			return nil
 		}
 		found = append(found, Suggestion{
@@ -92,6 +93,14 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 		return nil, err
 	}
 	return found[:min(len(found), maxSuggestions)], nil
+}
+
+// sameEvents reports whether the same events reach a and b. It compares what they match, not how they were written: an
+// assistant may leave out a filter's source, which a suggestion names.
+func sameEvents(a, b *commonv1.EventFilter, projectID string) bool {
+	x, errA := Condition(a, projectID)
+	y, errB := Condition(b, projectID)
+	return errA == nil && errB == nil && reflect.DeepEqual(x, y)
 }
 
 // suggested names what visitors did, and is the event that matches it: a page by its path, with a slash at its end or

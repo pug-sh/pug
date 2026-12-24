@@ -87,6 +87,17 @@ func TestSuggest(t *testing.T) {
 		t.Errorf("counts of the suggested events = %+v, %v, want the suggestions' own", counts, err)
 	}
 
-	s.create(t, "Blog", blog.Event)
-	check("with a goal on the blog", want[:3])
+	// An assistant may set the goal without the source that the suggestion names, and the app may send an empty value.
+	empty := page("/blog", "/blog/")
+	empty.GetFilters()[0].SetValue("")
+	for _, set := range []struct {
+		how   string
+		event *commonv1.EventFilter
+	}{{"as suggested", blog.Event}, {"without a source", visited("/blog", "/blog/")}, {"with an empty value", empty}} {
+		g := s.create(t, "Blog", set.event)
+		check("with a goal on the blog, set "+set.how, want[:3])
+		if err := s.Delete(t.Context(), s.project, g.ID, g.Version); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
