@@ -37,9 +37,11 @@ import (
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/dotenv"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 var (
@@ -304,7 +306,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|traffic_gap|traffic_source>",
+	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer>",
 	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -374,8 +376,18 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			ChartURL:            sampleLink,
 			UnsubscribeURL:      sampleLink,
 		})
+	case "week_summary", "week_summary_fewer":
+		sample := sampleWeek
+		if kind == "week_summary_fewer" {
+			sample = sampleFewerWeek
+		}
+		var week findingsv1.WeekSummary
+		if err := protojson.Unmarshal([]byte(sample), &week); err != nil {
+			return "", "", fmt.Errorf("read the sample week: %w", err)
+		}
+		return r.WeekSummary(ctx, coreemail.NewWeekSummary("Acme Web", &week, time.UTC, sampleLink, sampleLink))
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer)", kind)
 	}
 }
 

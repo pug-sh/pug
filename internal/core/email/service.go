@@ -177,6 +177,26 @@ func (s *Service) SendTrafficSource(ctx context.Context, emailAddr string, a Tra
 	return s.send(ctx, msg)
 }
 
+// SendWeekSummary emails one person how a project's week went.
+func (s *Service) SendWeekSummary(ctx context.Context, emailAddr string, a WeekSummary, idempotencyKey string) error {
+	if err := checkUnsubscribeURL(ctx, a.UnsubscribeURL, idempotencyKey); err != nil {
+		return err
+	}
+	htmlBody, text, err := s.renderer.WeekSummary(ctx, a)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "week_summary"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, emailAddr)
+	msg.Subject = a.Subject
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
+	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
+}
+
 // sanitizeDisplay strips control characters and caps length so an attacker-set
 // display name can't smuggle line breaks into text bodies or weird characters
 // into subjects.

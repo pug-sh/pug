@@ -222,7 +222,7 @@ func TestEmailDevStatusAgreesWithWorker(t *testing.T) {
 
 func TestRenderEmailPreviewKinds(t *testing.T) {
 	r := coreemail.NewRenderer(coreemail.Brand{ProductName: "Pug", DashboardURL: "https://app.example"})
-	for _, kind := range []string{"magic_link", "invite", "traffic_gap", "traffic_source"} {
+	for _, kind := range []string{"magic_link", "invite", "traffic_gap", "traffic_source", "week_summary", "week_summary_fewer"} {
 		html, text, err := renderEmailPreview(context.Background(), r, kind, "https://app.example/x")
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
