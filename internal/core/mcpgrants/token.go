@@ -48,6 +48,8 @@ type Access struct {
 	// ClientHost is the host of the app they approved, with its port if it has
 	// one, as the consent page named it.
 	ClientHost string
+	// FullAccess is the Approval's.
+	FullAccess bool
 }
 
 // RFC 7636's code_verifier: 43 to 128 unreserved characters.
@@ -148,7 +150,7 @@ func (s *Service) ResolveAccessToken(ctx context.Context, token string) (Access,
 	if err != nil {
 		return Access{}, resolveError(ctx, err)
 	}
-	return Access{GrantID: ids.GrantID, Customer: customer, ClientHost: host(ids.ClientID)}, nil
+	return Access{GrantID: ids.GrantID, Customer: customer, ClientHost: host(ids.ClientID), FullAccess: ids.FullAccess}, nil
 }
 
 // ResolveProject returns ErrProjectNotFound unless the grant reads the project: a

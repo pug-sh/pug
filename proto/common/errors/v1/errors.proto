@@ -68,7 +68,7 @@ export enum ErrorReason {
   ERROR_REASON_TURNSTILE_UNAVAILABLE = 26;
   // The change would be recorded under a person's name, and the caller is a
   // private key, which is no one's. Connect code is PERMISSION_DENIED.
-  ERROR_REASON_PERSON_REQUIRED = 119;
+  ERROR_REASON_PERSON_REQUIRED = 124;
 
   // Organizations, domains and SSO connections.
   // The requested organization could not be found. Connect code is NOT_FOUND.
@@ -317,6 +317,10 @@ export enum ErrorReason {
   // The account has no organization to connect to the MCP client. Connect code
   // is FAILED_PRECONDITION.
   ERROR_REASON_MCP_NO_ORG = 104;
+  // The person approved this MCP client on a consent page that didn't ask for the
+  // change it wants to make. Connecting it again asks. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_MCP_APPROVAL_OUTDATED = 125;
 
   // Audiences.
   // The audience's name or rules are invalid. A request that fails field

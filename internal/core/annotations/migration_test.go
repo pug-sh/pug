@@ -636,6 +636,7 @@ func TestMigration045(t *testing.T) {
 
 	org, project := xid.New().String(), xid.New().String()
 	person, burst := xid.New().String(), xid.New().String()
+	customer, grant := xid.New().String(), xid.New().String()
 	at := time.Date(2026, 3, 9, 14, 0, 0, 0, time.UTC)
 	for _, s := range []struct {
 		sql  string
@@ -643,6 +644,10 @@ func TestMigration045(t *testing.T) {
 	}{
 		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
 		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+		{"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Ada', 'ada@example.com', '', '')", []any{customer}},
+		{`insert into mcp_grants (id, customer_id, client_id, client_name, code_challenge, code_expires_at, code_hash, redirect_uri)
+			values ($1, $2, 'https://assistant.example.com/client.json', 'Assistant', 'challenge', $3, 'hash', 'https://assistant.example.com/callback')`,
+			[]any{grant, customer, at}},
 		{`insert into annotations (id, project_id, start_time, text, origin, uri)
 			values ($1, $2, $3, 'Shipped 2.0', 'ORIGIN_PERSON', 'https://example.com/releases/2.0')`, []any{person, project, at}},
 		{`insert into annotations (id, project_id, start_time, end_time, text, origin, burst, setup_key, new_since_time)
@@ -668,6 +673,10 @@ func TestMigration045(t *testing.T) {
 			t.Errorf("%s: client_host = %q, uri_set_by_client = %t; want none and false", name, host, byClient)
 		}
 	}
+	fullAccess := true
+	if err := pg.PgW.QueryRow(ctx, "select full_access from mcp_grants where id = $1", grant).Scan(&fullAccess); err != nil || fullAccess {
+		t.Errorf("a connection approved before 045: full_access = %t, %v; want false, since its page didn't ask", fullAccess, err)
+	}
 	setHost := "update annotations set client_host = 'assistant.example.com' where id = $1"
 	if _, err := pg.PgW.Exec(ctx, setHost, person); err != nil {
 		t.Errorf("an app behind the person's note: %v; want it stored", err)
@@ -686,6 +695,12 @@ func TestMigration045(t *testing.T) {
 	}
 	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
 		t.Errorf("constraints after 045's down = %v, want 044's %v", after, before)
+	}
+	var left int
+	if err := pg.PgW.QueryRow(ctx, `select count(*) from information_schema.columns
+		where table_schema = current_schema() and column_name in ('client_host', 'uri_set_by_client', 'full_access')`).
+		Scan(&left); err != nil || left != 0 {
+		t.Errorf("columns left after 045's down = %d, %v; want none", left, err)
 	}
 	if _, err := migrations.UpTo(ctx, 45); err != nil {
 		t.Fatalf("migrate up to 045 again: %v", err)

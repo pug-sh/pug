@@ -40,8 +40,9 @@ service MCPGrantsService {
 }
 
 // AuthorizationRequest is the query of /oauth/authorize, as the client sent it. Its
-// scope is ignored: every grant is read. Validation only caps lengths, because most
-// broken requests must still go back to the client as an OAuth error.
+// scope is ignored: what a grant allows is what the consent page asked for.
+// Validation only caps lengths, because most broken requests must still go back to
+// the client as an OAuth error.
 export message AuthorizationRequest {
   string client_id = 1 [(buf.validate.field).string.max_len = 2048];
   string redirect_uri = 2 [(buf.validate.field).string.max_len = 2048];
@@ -97,6 +98,11 @@ export message ApproveAuthorizationRequest {
   AuthorizationRequest request = 1;
   reserved 2;
   reserved project_id;
+  // True when the page that asked said the app works in pug as the person,
+  // features added later included. The first page said an app could read, and
+  // create and edit dashboards, and nothing else. It never sets this, so its
+  // connections stay at that.
+  bool full_access = 3;
 }
 
 export message ApproveAuthorizationResponse {

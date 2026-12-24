@@ -365,6 +365,7 @@ type McpGrant struct {
 	ProvenDomain  pgtype.Text
 	RedirectUri   string
 	RevokeTime    pgtype.Timestamptz
+	FullAccess    bool
 }
 
 type Org struct {

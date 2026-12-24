@@ -79,7 +79,7 @@ const (
 	ErrorReason_ERROR_REASON_TURNSTILE_UNAVAILABLE ErrorReason = 26
 	// The change would be recorded under a person's name, and the caller is a
 	// private key, which is no one's. Connect code is PERMISSION_DENIED.
-	ErrorReason_ERROR_REASON_PERSON_REQUIRED ErrorReason = 119
+	ErrorReason_ERROR_REASON_PERSON_REQUIRED ErrorReason = 124
 	// Organizations, domains and SSO connections.
 	// The requested organization could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_ORG_NOT_FOUND ErrorReason = 27
@@ -329,6 +329,10 @@ const (
 	// The account has no organization to connect to the MCP client. Connect code
 	// is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_MCP_NO_ORG ErrorReason = 104
+	// The person approved this MCP client on a consent page that didn't ask for the
+	// change it wants to make. Connecting it again asks. Connect code is
+	// PERMISSION_DENIED.
+	ErrorReason_ERROR_REASON_MCP_APPROVAL_OUTDATED ErrorReason = 125
 	// Audiences.
 	// The audience's name or rules are invalid. A request that fails field
 	// validation, such as a page size over 100, carries the generic
@@ -406,7 +410,7 @@ var (
 		24:  "ERROR_REASON_SSO_CONNECTION_DOMAIN_MISMATCH",
 		25:  "ERROR_REASON_TURNSTILE_FAILED",
 		26:  "ERROR_REASON_TURNSTILE_UNAVAILABLE",
-		119: "ERROR_REASON_PERSON_REQUIRED",
+		124: "ERROR_REASON_PERSON_REQUIRED",
 		27:  "ERROR_REASON_ORG_NOT_FOUND",
 		28:  "ERROR_REASON_ORG_NOT_A_MEMBER",
 		29:  "ERROR_REASON_ORG_ADMIN_REQUIRED",
@@ -485,6 +489,7 @@ var (
 		102: "ERROR_REASON_MCP_AUTHORIZATION_INVALID",
 		103: "ERROR_REASON_MCP_GRANT_NOT_FOUND",
 		104: "ERROR_REASON_MCP_NO_ORG",
+		125: "ERROR_REASON_MCP_APPROVAL_OUTDATED",
 		105: "ERROR_REASON_INVALID_AUDIENCE",
 		106: "ERROR_REASON_AUDIENCE_NOT_FOUND",
 		107: "ERROR_REASON_AUDIENCE_CHANGED",
@@ -528,7 +533,7 @@ var (
 		"ERROR_REASON_SSO_CONNECTION_DOMAIN_MISMATCH":        24,
 		"ERROR_REASON_TURNSTILE_FAILED":                      25,
 		"ERROR_REASON_TURNSTILE_UNAVAILABLE":                 26,
-		"ERROR_REASON_PERSON_REQUIRED":                       119,
+		"ERROR_REASON_PERSON_REQUIRED":                       124,
 		"ERROR_REASON_ORG_NOT_FOUND":                         27,
 		"ERROR_REASON_ORG_NOT_A_MEMBER":                      28,
 		"ERROR_REASON_ORG_ADMIN_REQUIRED":                    29,
@@ -607,6 +612,7 @@ var (
 		"ERROR_REASON_MCP_AUTHORIZATION_INVALID":             102,
 		"ERROR_REASON_MCP_GRANT_NOT_FOUND":                   103,
 		"ERROR_REASON_MCP_NO_ORG":                            104,
+		"ERROR_REASON_MCP_APPROVAL_OUTDATED":                 125,
 		"ERROR_REASON_INVALID_AUDIENCE":                      105,
 		"ERROR_REASON_AUDIENCE_NOT_FOUND":                    106,
 		"ERROR_REASON_AUDIENCE_CHANGED":                      107,
@@ -650,7 +656,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xb2%\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xda%\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -680,7 +686,7 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"+ERROR_REASON_SSO_CONNECTION_DOMAIN_MISMATCH\x10\x18\x12!\n" +
 	"\x1dERROR_REASON_TURNSTILE_FAILED\x10\x19\x12&\n" +
 	"\"ERROR_REASON_TURNSTILE_UNAVAILABLE\x10\x1a\x12 \n" +
-	"\x1cERROR_REASON_PERSON_REQUIRED\x10w\x12\x1e\n" +
+	"\x1cERROR_REASON_PERSON_REQUIRED\x10|\x12\x1e\n" +
 	"\x1aERROR_REASON_ORG_NOT_FOUND\x10\x1b\x12!\n" +
 	"\x1dERROR_REASON_ORG_NOT_A_MEMBER\x10\x1c\x12#\n" +
 	"\x1fERROR_REASON_ORG_ADMIN_REQUIRED\x10\x1d\x12#\n" +
@@ -758,7 +764,8 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"$ERROR_REASON_MCP_REDIRECT_NOT_LISTED\x10e\x12*\n" +
 	"&ERROR_REASON_MCP_AUTHORIZATION_INVALID\x10f\x12$\n" +
 	" ERROR_REASON_MCP_GRANT_NOT_FOUND\x10g\x12\x1b\n" +
-	"\x17ERROR_REASON_MCP_NO_ORG\x10h\x12!\n" +
+	"\x17ERROR_REASON_MCP_NO_ORG\x10h\x12&\n" +
+	"\"ERROR_REASON_MCP_APPROVAL_OUTDATED\x10}\x12!\n" +
 	"\x1dERROR_REASON_INVALID_AUDIENCE\x10i\x12#\n" +
 	"\x1fERROR_REASON_AUDIENCE_NOT_FOUND\x10j\x12!\n" +
 	"\x1dERROR_REASON_AUDIENCE_CHANGED\x10k\x12(\n" +

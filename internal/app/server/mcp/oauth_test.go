@@ -325,6 +325,8 @@ type oauthBackend struct {
 	project  string
 	jwt      string
 	profiles *stubProfiles
+	// oldPage has the person approve on the first consent page, which didn't say the app gets later features too.
+	oldPage bool
 }
 
 func newOAuthBackend(t *testing.T) *oauthBackend {
@@ -428,6 +430,7 @@ func (b *oauthBackend) approve(ctx context.Context, args *auth.AuthorizationArgs
 			ResponseType:        proto.String(q.Get("response_type")),
 			State:               proto.String(q.Get("state")),
 		}.Build(),
+		FullAccess: proto.Bool(!b.oldPage),
 	}.Build())
 	req.Header().Set("Authorization", "Bearer "+b.jwt)
 	resp, err := mcpgrantsv1connect.NewMCPGrantsServiceClient(http.DefaultClient, b.url).ApproveAuthorization(ctx, req)
@@ -761,7 +764,8 @@ type note struct {
 }
 
 // A connection works with chart notes as its person: a member's app adds, changes and deletes one, a viewer's only
-// reads, and so does a private key, which is nobody.
+// reads, and so does a private key, which is nobody. One approved on the first consent page only reads too, until its
+// person connects it again.
 func TestE2E_OAuthAnnotations(t *testing.T) {
 	b := newOAuthBackend(t)
 	viewed := b.joinOrg("Globex")
@@ -775,6 +779,9 @@ func TestE2E_OAuthAnnotations(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
 	session, _, _ := b.connect()
 	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
 	call := func(session *gomcp.ClientSession, project, name string, args map[string]any) *gomcp.CallToolResult {
@@ -848,6 +855,9 @@ func TestE2E_OAuthAnnotations(t *testing.T) {
 	}{
 		{"a viewer", session, viewed, []string{"ORG_ROLE_FORBIDDEN"}},
 		{"a private key", keyed, b.project, []string{"PERSON_REQUIRED", "Connect by signing in to Pug instead."}},
+		{"an app approved on the first page", early, b.project, []string{
+			"MCP_APPROVAL_OUTDATED", "Ask the person to disconnect Pug in this app and connect it again.",
+		}},
 	} {
 		list(c.session, c.project)
 		for name, args := range map[string]map[string]any{

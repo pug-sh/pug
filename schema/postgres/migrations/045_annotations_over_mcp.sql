@@ -6,8 +6,16 @@ alter table annotations
   add column uri_set_by_client boolean not null default false,
   add constraint annotations_client_host_person check (client_host = '' or origin = 'ORIGIN_PERSON');
 
+-- full_access says that the page the person approved asked for what pug adds later too. The first page said an app could
+-- read, and create and edit dashboards, and couldn't change anything else, so the grants it made keep to that.
+alter table mcp_grants
+  add column full_access boolean not null default false;
+
 -- +goose Down
--- Lossy: notes no longer say which app added them, or chose their link.
+-- Lossy: notes no longer say which app added them, or chose their link, and every connection is back to what the first
+-- page allowed.
+alter table mcp_grants
+  drop column full_access;
 alter table annotations
   drop constraint annotations_client_host_person,
   drop column uri_set_by_client,

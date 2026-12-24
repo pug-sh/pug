@@ -65,6 +65,25 @@ func apiKeyCtx() context.Context {
 	})
 }
 
+// connectionCtx is an app connected over MCP: approved on a page that asked for everything, or on the first one.
+func connectionCtx(fullAccess bool) context.Context {
+	return authn.SetInfo(context.Background(), &Principal{
+		AuthType:   AuthTypeMCPToken,
+		Customer:   &dbread.Customer{ID: "cust-1"},
+		Project:    &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+		GrantID:    "grant-1",
+		FullAccess: fullAccess,
+	})
+}
+
+// procReq is a request to procedure, which connect sets only on a request it received.
+type procReq struct {
+	connect.AnyRequest
+	procedure string
+}
+
+func (r procReq) Spec() connect.Spec { return connect.Spec{Procedure: r.procedure} }
+
 // msgReq builds an org-control request whose message carries org_id, for the
 // orgFromMessage path (any such message works; the interceptor only reads
 // GetOrgId()).
@@ -128,6 +147,22 @@ func TestAuthorizeRoleGated(t *testing.T) {
 		{
 			name:     "viewer is denied a change recorded under their name",
 			ctx:      jwtProjectCtx(),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
+		},
+		{
+			name:   "member's app may write what its approval covers",
+			ctx:    connectionCtx(true),
+			lookup: fakeRoleLookup{role: coreorgs.RoleMember},
+			req:    emptyReq(),
+			spec:   authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+		},
+		{
+			// Connecting again wouldn't help a viewer.
+			name:     "viewer's app on the first approval is told of their role, not of the approval",
+			ctx:      connectionCtx(false),
 			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
 			req:      emptyReq(),
 			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
@@ -683,6 +718,42 @@ func TestAuthzInterceptorFailsClosedOnUnknownProcedure(t *testing.T) {
 	}
 	if called {
 		t.Fatal("next was called for an unregistered procedure; the interceptor must fail closed")
+	}
+}
+
+// The first consent page said an app could read, and create and edit dashboards, and couldn't change anything else. An
+// app approved there stays at that, whatever pug adds, until its person approves a page that asks for more.
+func TestFirstApprovalCovers(t *testing.T) {
+	const dashboards = "/shared.dashboards.v1.DashboardsService/Upsert"
+	next := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+		return connect.NewResponse(&emptypb.Empty{}), nil
+	})
+	call := AuthzInterceptor(mustAuthorizer(t), fakeRoleLookup{role: coreorgs.RoleAdmin})(next)
+	refused := 0
+	for proc, spec := range permissionRegistry {
+		if spec.IsJWTOnly() {
+			continue
+		}
+		req := procReq{reqFor(spec), proc}
+		if _, err := call(connectionCtx(true), req); err != nil {
+			t.Errorf("%s with full access: %v, want it allowed", proc, err)
+		}
+		_, err := call(connectionCtx(false), req)
+		if read := !spec.IsSelfWrite() && (!spec.IsRoleGated() || spec.Action() == authz.ActionRead); read || proc == dashboards {
+			if err != nil {
+				t.Errorf("%s on the first approval: %v, want it allowed", proc, err)
+			}
+			continue
+		}
+		refused++
+		ae, ok := errors.AsType[*apperr.Error](err)
+		if !ok || ae.Code() != connect.CodePermissionDenied || ae.Reason() != apperr.ReasonMCPApprovalOutdated ||
+			ae.Message() != "This connection was approved before Pug let apps do this. Ask the person to disconnect Pug in this app and connect it again." {
+			t.Errorf("%s on the first approval: %v, want %s and how to approve it", proc, err, apperr.ReasonMCPApprovalOutdated)
+		}
+	}
+	if refused == 0 {
+		t.Fatal("the registry has no write the first approval left out")
 	}
 }
 

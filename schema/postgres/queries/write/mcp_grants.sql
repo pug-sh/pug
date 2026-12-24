@@ -6,6 +6,7 @@ insert into mcp_grants (
   code_expires_at,
   code_hash,
   customer_id,
+  full_access,
   id,
   proven_domain,
   redirect_uri
@@ -17,6 +18,7 @@ values (
   @code_expires_at,
   @code_hash,
   @customer_id,
+  @full_access,
   @id,
   @proven_domain,
   @redirect_uri
