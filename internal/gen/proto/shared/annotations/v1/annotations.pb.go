@@ -280,6 +280,890 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	return m0
 }
 
+type CreateRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Text        *string                `protobuf:"bytes,1,opt,name=text"`
+	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=end_time,json=endTime"`
+	xxx_hidden_Ongoing     bool                   `protobuf:"varint,4,opt,name=ongoing"`
+	xxx_hidden_Category    v1.Category            `protobuf:"varint,5,opt,name=category,enum=common.annotations.v1.Category"`
+	xxx_hidden_Emoji       *string                `protobuf:"bytes,6,opt,name=emoji"`
+	xxx_hidden_Uri         *string                `protobuf:"bytes,7,opt,name=uri"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CreateRequest) Reset() {
+	*x = CreateRequest{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRequest) ProtoMessage() {}
+
+func (x *CreateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateRequest) GetText() string {
+	if x != nil {
+		if x.xxx_hidden_Text != nil {
+			return *x.xxx_hidden_Text
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateRequest) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_StartTime
+	}
+	return nil
+}
+
+func (x *CreateRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_EndTime
+	}
+	return nil
+}
+
+func (x *CreateRequest) GetOngoing() bool {
+	if x != nil {
+		return x.xxx_hidden_Ongoing
+	}
+	return false
+}
+
+func (x *CreateRequest) GetCategory() v1.Category {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_Category
+		}
+	}
+	return v1.Category(0)
+}
+
+func (x *CreateRequest) GetEmoji() string {
+	if x != nil {
+		if x.xxx_hidden_Emoji != nil {
+			return *x.xxx_hidden_Emoji
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateRequest) GetUri() string {
+	if x != nil {
+		if x.xxx_hidden_Uri != nil {
+			return *x.xxx_hidden_Uri
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateRequest) SetText(v string) {
+	x.xxx_hidden_Text = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *CreateRequest) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *CreateRequest) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *CreateRequest) SetOngoing(v bool) {
+	x.xxx_hidden_Ongoing = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *CreateRequest) SetCategory(v v1.Category) {
+	x.xxx_hidden_Category = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *CreateRequest) SetEmoji(v string) {
+	x.xxx_hidden_Emoji = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *CreateRequest) SetUri(v string) {
+	x.xxx_hidden_Uri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *CreateRequest) HasText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *CreateRequest) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *CreateRequest) HasOngoing() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CreateRequest) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *CreateRequest) HasEmoji() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *CreateRequest) HasUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *CreateRequest) ClearText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Text = nil
+}
+
+func (x *CreateRequest) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *CreateRequest) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *CreateRequest) ClearOngoing() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Ongoing = false
+}
+
+func (x *CreateRequest) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Category = v1.Category_CATEGORY_UNSPECIFIED
+}
+
+func (x *CreateRequest) ClearEmoji() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Emoji = nil
+}
+
+func (x *CreateRequest) ClearUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Uri = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// 1 to 500 characters, with no NUL. The first line is the note's title.
+	Text *string
+	// When it happened, or when it started: after 2000-01-01.
+	StartTime *timestamppb.Timestamp
+	// When it ended, exclusive: 1 minute to 400 days after start_time. Unset for something at one moment, and for
+	// something that isn't over.
+	EndTime *timestamppb.Timestamp
+	// It isn't over yet, so it has no end_time.
+	Ongoing  *bool
+	Category *v1.Category
+	// One emoji. Empty for the category's own.
+	Emoji *string
+	// A link the note is about. https only. Empty for none.
+	Uri *string
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Text != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_Text = b.Text
+	}
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
+	if b.Ongoing != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_Ongoing = *b.Ongoing
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_Category = *b.Category
+	}
+	if b.Emoji != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_Emoji = b.Emoji
+	}
+	if b.Uri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_Uri = b.Uri
+	}
+	return m0
+}
+
+type CreateResponse struct {
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Annotation *Annotation            `protobuf:"bytes,1,opt,name=annotation"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *CreateResponse) Reset() {
+	*x = CreateResponse{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateResponse) ProtoMessage() {}
+
+func (x *CreateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateResponse) GetAnnotation() *Annotation {
+	if x != nil {
+		return x.xxx_hidden_Annotation
+	}
+	return nil
+}
+
+func (x *CreateResponse) SetAnnotation(v *Annotation) {
+	x.xxx_hidden_Annotation = v
+}
+
+func (x *CreateResponse) HasAnnotation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Annotation != nil
+}
+
+func (x *CreateResponse) ClearAnnotation() {
+	x.xxx_hidden_Annotation = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Annotation *Annotation
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Annotation = b.Annotation
+	return m0
+}
+
+// UpdateRequest replaces the fields it sets and keeps the rest.
+type UpdateRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Etag        *string                `protobuf:"bytes,2,opt,name=etag"`
+	xxx_hidden_Text        *string                `protobuf:"bytes,3,opt,name=text"`
+	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime"`
+	xxx_hidden_Ongoing     bool                   `protobuf:"varint,6,opt,name=ongoing"`
+	xxx_hidden_Category    v1.Category            `protobuf:"varint,7,opt,name=category,enum=common.annotations.v1.Category"`
+	xxx_hidden_Emoji       *string                `protobuf:"bytes,8,opt,name=emoji"`
+	xxx_hidden_Uri         *string                `protobuf:"bytes,9,opt,name=uri"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *UpdateRequest) Reset() {
+	*x = UpdateRequest{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateRequest) ProtoMessage() {}
+
+func (x *UpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *UpdateRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *UpdateRequest) GetEtag() string {
+	if x != nil {
+		if x.xxx_hidden_Etag != nil {
+			return *x.xxx_hidden_Etag
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *UpdateRequest) GetText() string {
+	if x != nil {
+		if x.xxx_hidden_Text != nil {
+			return *x.xxx_hidden_Text
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *UpdateRequest) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_StartTime
+	}
+	return nil
+}
+
+func (x *UpdateRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_EndTime
+	}
+	return nil
+}
+
+func (x *UpdateRequest) GetOngoing() bool {
+	if x != nil {
+		return x.xxx_hidden_Ongoing
+	}
+	return false
+}
+
+func (x *UpdateRequest) GetCategory() v1.Category {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 6) {
+			return x.xxx_hidden_Category
+		}
+	}
+	return v1.Category(0)
+}
+
+func (x *UpdateRequest) GetEmoji() string {
+	if x != nil {
+		if x.xxx_hidden_Emoji != nil {
+			return *x.xxx_hidden_Emoji
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *UpdateRequest) GetUri() string {
+	if x != nil {
+		if x.xxx_hidden_Uri != nil {
+			return *x.xxx_hidden_Uri
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *UpdateRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+}
+
+func (x *UpdateRequest) SetEtag(v string) {
+	x.xxx_hidden_Etag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 9)
+}
+
+func (x *UpdateRequest) SetText(v string) {
+	x.xxx_hidden_Text = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
+}
+
+func (x *UpdateRequest) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *UpdateRequest) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *UpdateRequest) SetOngoing(v bool) {
+	x.xxx_hidden_Ongoing = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+}
+
+func (x *UpdateRequest) SetCategory(v v1.Category) {
+	x.xxx_hidden_Category = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+}
+
+func (x *UpdateRequest) SetEmoji(v string) {
+	x.xxx_hidden_Emoji = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+}
+
+func (x *UpdateRequest) SetUri(v string) {
+	x.xxx_hidden_Uri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+}
+
+func (x *UpdateRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateRequest) HasEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateRequest) HasText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateRequest) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *UpdateRequest) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *UpdateRequest) HasOngoing() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *UpdateRequest) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *UpdateRequest) HasEmoji() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *UpdateRequest) HasUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *UpdateRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UpdateRequest) ClearEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Etag = nil
+}
+
+func (x *UpdateRequest) ClearText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Text = nil
+}
+
+func (x *UpdateRequest) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *UpdateRequest) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *UpdateRequest) ClearOngoing() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Ongoing = false
+}
+
+func (x *UpdateRequest) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Category = v1.Category_CATEGORY_UNSPECIFIED
+}
+
+func (x *UpdateRequest) ClearEmoji() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Emoji = nil
+}
+
+func (x *UpdateRequest) ClearUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Uri = nil
+}
+
+type UpdateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The note's etag as last read.
+	Etag *string
+	// Under CreateRequest.text's rules.
+	Text *string
+	// Under CreateRequest.start_time's rules.
+	StartTime *timestamppb.Timestamp
+	// When it ended, which also ends an ongoing note.
+	EndTime *timestamppb.Timestamp
+	// True for a note that isn't over yet, which drops its end_time.
+	Ongoing  *bool
+	Category *v1.Category
+	// One emoji. Empty for the category's own.
+	Emoji *string
+	// Under CreateRequest.uri's rules. Empty removes the link.
+	Uri *string
+}
+
+func (b0 UpdateRequest_builder) Build() *UpdateRequest {
+	m0 := &UpdateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Etag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 9)
+		x.xxx_hidden_Etag = b.Etag
+	}
+	if b.Text != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
+		x.xxx_hidden_Text = b.Text
+	}
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
+	if b.Ongoing != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		x.xxx_hidden_Ongoing = *b.Ongoing
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		x.xxx_hidden_Category = *b.Category
+	}
+	if b.Emoji != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		x.xxx_hidden_Emoji = b.Emoji
+	}
+	if b.Uri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		x.xxx_hidden_Uri = b.Uri
+	}
+	return m0
+}
+
+type UpdateResponse struct {
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Annotation *Annotation            `protobuf:"bytes,1,opt,name=annotation"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *UpdateResponse) Reset() {
+	*x = UpdateResponse{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateResponse) ProtoMessage() {}
+
+func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *UpdateResponse) GetAnnotation() *Annotation {
+	if x != nil {
+		return x.xxx_hidden_Annotation
+	}
+	return nil
+}
+
+func (x *UpdateResponse) SetAnnotation(v *Annotation) {
+	x.xxx_hidden_Annotation = v
+}
+
+func (x *UpdateResponse) HasAnnotation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Annotation != nil
+}
+
+func (x *UpdateResponse) ClearAnnotation() {
+	x.xxx_hidden_Annotation = nil
+}
+
+type UpdateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Annotation *Annotation
+}
+
+func (b0 UpdateResponse_builder) Build() *UpdateResponse {
+	m0 := &UpdateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Annotation = b.Annotation
+	return m0
+}
+
+type DeleteRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Etag        *string                `protobuf:"bytes,2,opt,name=etag"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DeleteRequest) Reset() {
+	*x = DeleteRequest{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRequest) ProtoMessage() {}
+
+func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DeleteRequest) GetEtag() string {
+	if x != nil {
+		if x.xxx_hidden_Etag != nil {
+			return *x.xxx_hidden_Etag
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DeleteRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DeleteRequest) SetEtag(v string) {
+	x.xxx_hidden_Etag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DeleteRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteRequest) HasEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeleteRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *DeleteRequest) ClearEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Etag = nil
+}
+
+type DeleteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The note's etag as last read.
+	Etag *string
+}
+
+func (b0 DeleteRequest_builder) Build() *DeleteRequest {
+	m0 := &DeleteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Etag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Etag = b.Etag
+	}
+	return m0
+}
+
+type DeleteResponse struct {
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteResponse) Reset() {
+	*x = DeleteResponse{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteResponse) ProtoMessage() {}
+
+func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+type DeleteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteResponse_builder) Build() *DeleteResponse {
+	m0 := &DeleteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
+}
+
 // A note on the project's charts.
 type Annotation struct {
 	state                        protoimpl.MessageState `protogen:"opaque.v1"`
@@ -304,7 +1188,7 @@ type Annotation struct {
 
 func (x *Annotation) Reset() {
 	*x = Annotation{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[2]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +1200,7 @@ func (x *Annotation) String() string {
 func (*Annotation) ProtoMessage() {}
 
 func (x *Annotation) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[2]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1007,7 +1891,7 @@ func (b0 Annotation_builder) Build() *Annotation {
 type case_Annotation_Details protoreflect.FieldNumber
 
 func (x case_Annotation_Details) String() string {
-	md := file_shared_annotations_v1_annotations_proto_msgTypes[2].Descriptor()
+	md := file_shared_annotations_v1_annotations_proto_msgTypes[8].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -1077,7 +1961,7 @@ type Burst struct {
 
 func (x *Burst) Reset() {
 	*x = Burst{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[3]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1089,7 +1973,7 @@ func (x *Burst) String() string {
 func (*Burst) ProtoMessage() {}
 
 func (x *Burst) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[3]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +2203,7 @@ type TrafficSource struct {
 
 func (x *TrafficSource) Reset() {
 	*x = TrafficSource{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[4]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1331,7 +2215,7 @@ func (x *TrafficSource) String() string {
 func (*TrafficSource) ProtoMessage() {}
 
 func (x *TrafficSource) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[4]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +2440,7 @@ type TrafficSourceOutcome struct {
 
 func (x *TrafficSourceOutcome) Reset() {
 	*x = TrafficSourceOutcome{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[5]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1568,7 +2452,7 @@ func (x *TrafficSourceOutcome) String() string {
 func (*TrafficSourceOutcome) ProtoMessage() {}
 
 func (x *TrafficSourceOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[5]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1757,7 +2641,7 @@ type TrafficGap struct {
 
 func (x *TrafficGap) Reset() {
 	*x = TrafficGap{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[6]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1769,7 +2653,7 @@ func (x *TrafficGap) String() string {
 func (*TrafficGap) ProtoMessage() {}
 
 func (x *TrafficGap) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[6]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1898,7 +2782,7 @@ type BestDay struct {
 
 func (x *BestDay) Reset() {
 	*x = BestDay{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[7]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1910,7 +2794,7 @@ func (x *BestDay) String() string {
 func (*BestDay) ProtoMessage() {}
 
 func (x *BestDay) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[7]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2086,7 +2970,7 @@ type FirstAiVisit struct {
 
 func (x *FirstAiVisit) Reset() {
 	*x = FirstAiVisit{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[8]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2098,7 +2982,7 @@ func (x *FirstAiVisit) String() string {
 func (*FirstAiVisit) ProtoMessage() {}
 
 func (x *FirstAiVisit) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[8]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2166,7 +3050,7 @@ type PageLaunch struct {
 
 func (x *PageLaunch) Reset() {
 	*x = PageLaunch{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[9]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2178,7 +3062,7 @@ func (x *PageLaunch) String() string {
 func (*PageLaunch) ProtoMessage() {}
 
 func (x *PageLaunch) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[9]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2334,7 +3218,7 @@ type CookielessShift struct {
 
 func (x *CookielessShift) Reset() {
 	*x = CookielessShift{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[10]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2346,7 +3230,7 @@ func (x *CookielessShift) String() string {
 func (*CookielessShift) ProtoMessage() {}
 
 func (x *CookielessShift) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[10]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +3388,46 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x19end_time_after_start_time\x12!end_time must be after start_time\x1a\x1fthis.end_time > this.start_timeX\x02\"}\n" +
 	"\fListResponse\x12C\n" +
 	"\vannotations\x18\x01 \x03(\v2!.shared.annotations.v1.AnnotationR\vannotations\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xa1\a\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\x91\x06\n" +
+	"\rCreateRequest\x12%\n" +
+	"\x04text\x18\x01 \x01(\tB\x11\xbaH\x0e\xc8\x01\x01r\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12L\n" +
+	"\n" +
+	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x11\xbaH\x0e\xc8\x01\x01\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\tstartTime\x12E\n" +
+	"\bend_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
+	"\aongoing\x18\x04 \x01(\bR\aongoing\x12E\n" +
+	"\bcategory\x18\x05 \x01(\x0e2\x1f.common.annotations.v1.CategoryB\b\xbaH\x05\x82\x01\x02\x10\x01R\bcategory\x12\x1d\n" +
+	"\x05emoji\x18\x06 \x01(\tB\a\xbaH\x04r\x02(@R\x05emoji\x12\x88\x01\n" +
+	"\x03uri\x18\a \x01(\tBv\xbaHs\xba\x01k\n" +
+	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri:\xb6\x02\xbaH\xb2\x02\x1a\xd0\x01\n" +
+	"\frange_length\x126end_time must be 1 minute to 400 days after start_time\x1a\x87\x01!has(this.end_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))\x1a]\n" +
+	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a%!(this.ongoing && has(this.end_time))X\x02\"U\n" +
+	"\x0eCreateResponse\x12A\n" +
+	"\n" +
+	"annotation\x18\x01 \x01(\v2!.shared.annotations.v1.AnnotationR\n" +
+	"annotationX\x02\"\xe5\a\n" +
+	"\rUpdateRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
+	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,20}$R\x04etag\x12\"\n" +
+	"\x04text\x18\x03 \x01(\tB\x0e\xbaH\vr\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12I\n" +
+	"\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\tstartTime\x12E\n" +
+	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
+	"\aongoing\x18\x06 \x01(\bR\aongoing\x12E\n" +
+	"\bcategory\x18\a \x01(\x0e2\x1f.common.annotations.v1.CategoryB\b\xbaH\x05\x82\x01\x02\x10\x01R\bcategory\x12\x1d\n" +
+	"\x05emoji\x18\b \x01(\tB\a\xbaH\x04r\x02(@R\x05emoji\x12\x88\x01\n" +
+	"\x03uri\x18\t \x01(\tBv\xbaHs\xba\x01k\n" +
+	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri:\xb9\x03\xbaH\xb5\x03\x1a\xa7\x01\n" +
+	"\frange_length\x123end_time must be at least 1 minute after start_time\x1ab!has(this.end_time) || !has(this.start_time) || this.end_time - this.start_time >= duration('60s')\x1a]\n" +
+	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a%!(this.ongoing && has(this.end_time))\x1a\xa9\x01\n" +
+	"\x1aongoing_ends_with_end_time\x12Qto end an ongoing note, send end_time, when it ended; otherwise leave ongoing out\x1a8!has(this.ongoing) || this.ongoing || has(this.end_time)X\x02\"U\n" +
+	"\x0eUpdateResponse\x12A\n" +
+	"\n" +
+	"annotation\x18\x01 \x01(\v2!.shared.annotations.v1.AnnotationR\n" +
+	"annotationX\x02\"h\n" +
+	"\rDeleteRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
+	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
+	"\x0eDeleteResponseX\x02\"\xa1\a\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2577,51 +3500,74 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x128\n" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
-	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCountX\x022e\n" +
+	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCountX\x022\xea\x02\n" +
 	"\x12AnnotationsService\x12O\n" +
-	"\x04List\x12\".shared.annotations.v1.ListRequest\x1a#.shared.annotations.v1.ListResponseB^ZRgithub.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1;sharedannotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x04List\x12\".shared.annotations.v1.ListRequest\x1a#.shared.annotations.v1.ListResponse\x12U\n" +
+	"\x06Create\x12$.shared.annotations.v1.CreateRequest\x1a%.shared.annotations.v1.CreateResponse\x12U\n" +
+	"\x06Update\x12$.shared.annotations.v1.UpdateRequest\x1a%.shared.annotations.v1.UpdateResponse\x12U\n" +
+	"\x06Delete\x12$.shared.annotations.v1.DeleteRequest\x1a%.shared.annotations.v1.DeleteResponseB^ZRgithub.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1;sharedannotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*ListRequest)(nil),           // 0: shared.annotations.v1.ListRequest
 	(*ListResponse)(nil),          // 1: shared.annotations.v1.ListResponse
-	(*Annotation)(nil),            // 2: shared.annotations.v1.Annotation
-	(*Burst)(nil),                 // 3: shared.annotations.v1.Burst
-	(*TrafficSource)(nil),         // 4: shared.annotations.v1.TrafficSource
-	(*TrafficSourceOutcome)(nil),  // 5: shared.annotations.v1.TrafficSourceOutcome
-	(*TrafficGap)(nil),            // 6: shared.annotations.v1.TrafficGap
-	(*BestDay)(nil),               // 7: shared.annotations.v1.BestDay
-	(*FirstAiVisit)(nil),          // 8: shared.annotations.v1.FirstAiVisit
-	(*PageLaunch)(nil),            // 9: shared.annotations.v1.PageLaunch
-	(*CookielessShift)(nil),       // 10: shared.annotations.v1.CookielessShift
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
-	(v1.Category)(0),              // 12: common.annotations.v1.Category
+	(*CreateRequest)(nil),         // 2: shared.annotations.v1.CreateRequest
+	(*CreateResponse)(nil),        // 3: shared.annotations.v1.CreateResponse
+	(*UpdateRequest)(nil),         // 4: shared.annotations.v1.UpdateRequest
+	(*UpdateResponse)(nil),        // 5: shared.annotations.v1.UpdateResponse
+	(*DeleteRequest)(nil),         // 6: shared.annotations.v1.DeleteRequest
+	(*DeleteResponse)(nil),        // 7: shared.annotations.v1.DeleteResponse
+	(*Annotation)(nil),            // 8: shared.annotations.v1.Annotation
+	(*Burst)(nil),                 // 9: shared.annotations.v1.Burst
+	(*TrafficSource)(nil),         // 10: shared.annotations.v1.TrafficSource
+	(*TrafficSourceOutcome)(nil),  // 11: shared.annotations.v1.TrafficSourceOutcome
+	(*TrafficGap)(nil),            // 12: shared.annotations.v1.TrafficGap
+	(*BestDay)(nil),               // 13: shared.annotations.v1.BestDay
+	(*FirstAiVisit)(nil),          // 14: shared.annotations.v1.FirstAiVisit
+	(*PageLaunch)(nil),            // 15: shared.annotations.v1.PageLaunch
+	(*CookielessShift)(nil),       // 16: shared.annotations.v1.CookielessShift
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
+	(v1.Category)(0),              // 18: common.annotations.v1.Category
 }
 var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
-	11, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	11, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	2,  // 2: shared.annotations.v1.ListResponse.annotations:type_name -> shared.annotations.v1.Annotation
-	11, // 3: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	11, // 4: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
-	12, // 5: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
-	3,  // 6: shared.annotations.v1.Annotation.burst:type_name -> shared.annotations.v1.Burst
-	4,  // 7: shared.annotations.v1.Annotation.traffic_source:type_name -> shared.annotations.v1.TrafficSource
-	6,  // 8: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
-	7,  // 9: shared.annotations.v1.Annotation.best_day:type_name -> shared.annotations.v1.BestDay
-	8,  // 10: shared.annotations.v1.Annotation.first_ai_visit:type_name -> shared.annotations.v1.FirstAiVisit
-	9,  // 11: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
-	10, // 12: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
-	5,  // 13: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
-	11, // 14: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	11, // 15: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	11, // 16: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	0,  // 17: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	1,  // 18: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	18, // [18:19] is the sub-list for method output_type
-	17, // [17:18] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	17, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	17, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	8,  // 2: shared.annotations.v1.ListResponse.annotations:type_name -> shared.annotations.v1.Annotation
+	17, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	17, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	18, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	8,  // 6: shared.annotations.v1.CreateResponse.annotation:type_name -> shared.annotations.v1.Annotation
+	17, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	17, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	18, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	8,  // 10: shared.annotations.v1.UpdateResponse.annotation:type_name -> shared.annotations.v1.Annotation
+	17, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	17, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	18, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	9,  // 14: shared.annotations.v1.Annotation.burst:type_name -> shared.annotations.v1.Burst
+	10, // 15: shared.annotations.v1.Annotation.traffic_source:type_name -> shared.annotations.v1.TrafficSource
+	12, // 16: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
+	13, // 17: shared.annotations.v1.Annotation.best_day:type_name -> shared.annotations.v1.BestDay
+	14, // 18: shared.annotations.v1.Annotation.first_ai_visit:type_name -> shared.annotations.v1.FirstAiVisit
+	15, // 19: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
+	16, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
+	11, // 21: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
+	17, // 22: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	17, // 23: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	17, // 24: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	0,  // 25: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 26: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 27: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 28: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 29: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 30: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 31: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 32: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	29, // [29:33] is the sub-list for method output_type
+	25, // [25:29] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }
@@ -2629,7 +3575,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 	if File_shared_annotations_v1_annotations_proto != nil {
 		return
 	}
-	file_shared_annotations_v1_annotations_proto_msgTypes[2].OneofWrappers = []any{
+	file_shared_annotations_v1_annotations_proto_msgTypes[8].OneofWrappers = []any{
 		(*annotation_Burst)(nil),
 		(*annotation_TrafficSource)(nil),
 		(*annotation_TrafficGap)(nil),
@@ -2644,7 +3590,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_annotations_v1_annotations_proto_rawDesc), len(file_shared_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
