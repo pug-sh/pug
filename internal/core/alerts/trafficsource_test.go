@@ -18,7 +18,7 @@ import (
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
-func TestSourcesToEmail(t *testing.T) {
+func TestEmailSources(t *testing.T) {
 	const minute = time.Minute
 	ago := func(d time.Duration) time.Time { return start.Add(-d) }
 	// surge is a note written 5 minutes ago, about a source that still sends
@@ -72,13 +72,13 @@ func TestSourcesToEmail(t *testing.T) {
 		{"some have heard, and of a bigger one", []sourceNote{surge("a", 30)}, []heardSource{heard("a", 30, 60*minute), heard("b", 80, 60*minute)}, "a", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			send, held := sourcesToEmail(tc.notes, tc.heard, start)
 			var ids []string
-			for _, n := range send {
+			held := emailSources(tc.notes, tc.heard, start, func(n sourceNote) bool {
 				ids = append(ids, n.id)
-			}
+				return true
+			})
 			if got := strings.Join(ids, " "); got != tc.want || held != tc.held {
-				t.Errorf("sourcesToEmail = %q, %d held back, want %q, %d", got, held, tc.want, tc.held)
+				t.Errorf("emailed about %q, %d held back, want %q, %d", got, held, tc.want, tc.held)
 			}
 		})
 	}
@@ -215,9 +215,10 @@ func TestPassSurgeLimit(t *testing.T) {
 		name  string
 		grown int64 // what the first source has sent by the second one's note
 		want  string
+		held  int
 	}{
-		{"a bigger one is the second of two", 30, hackerNews + " " + reddit},
-		{"the first has outgrown it by then", 150, hackerNews + " " + lobsters},
+		{"a bigger one is the second of two", 30, hackerNews + " " + reddit, 3},
+		{"the first has outgrown it by then", 150, hackerNews + " " + lobsters, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -234,6 +235,7 @@ func TestPassSurgeLimit(t *testing.T) {
 			}
 			began := start.Add(-time.Hour)
 			f.surge(t, hackerNews, 30, began, start)
+			f.surge(t, "example.org", 20, began, start) // Held back twice, then over.
 			pass(0)
 			f.surge(t, hackerNews, tc.grown, began, start.Add(time.Hour))
 			f.surge(t, reddit, 80, start, start.Add(time.Hour))
@@ -246,24 +248,27 @@ func TestPassSurgeLimit(t *testing.T) {
 			for _, sent := range m.mails {
 				domains = append(domains, sent.surge.Domain)
 			}
-			if got := strings.Join(domains, " "); got != tc.want || held == 0 {
-				t.Errorf("emailed about %q, %d held back, want %q and the third held", got, held, tc.want)
+			if got := strings.Join(domains, " "); got != tc.want || held != tc.held {
+				t.Errorf("emailed about %q, %d held back, want %q, %d", got, held, tc.want, tc.held)
 			}
 		})
 	}
 }
 
-// An email that nobody got doesn't hold back the next surge. One that people got
-// does, though its note was dismissed, and still does a day later: the next one's
-// email would come a day late.
+// An email that nobody got doesn't hold back the next surge, though its own surge
+// is bigger and still going on. One that people got does, though its note was
+// dismissed, and still does a day later: the next one's email would come a day late.
 func TestPassCountsWhatPeopleHeard(t *testing.T) {
+	refused := always(coreemail.NewPermanentError(errors.New("blocked")))
 	for _, tc := range []struct {
-		name string
-		fail func(string) error // for the first surge's email
-		want int                // emails about the next one, which is smaller
+		name      string
+		fail      func(string) error // for the first surge's email
+		dismissed bool               // the first surge's note
+		want      int                // emails about the next one, which is smaller
 	}{
-		{"refused for good", always(coreemail.NewPermanentError(errors.New("blocked"))), 1},
-		{"sent, and its note dismissed", nil, 0},
+		{"refused for good", refused, false, 1},
+		{"refused for good, and its note dismissed", refused, true, 1},
+		{"sent, and its note dismissed", nil, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -273,19 +278,18 @@ func TestPassCountsWhatPeopleHeard(t *testing.T) {
 			if _, err := f.pass(t, &m, 0); err != nil || len(m.mails) != 1 {
 				t.Fatalf("the first surge: %v, %d sends, want one", err, len(m.mails))
 			}
-			if err := coreannotations.NewService(f.pg).Delete(t.Context(), f.project, first, ""); err != nil {
-				t.Fatal(err)
+			if tc.dismissed {
+				if err := coreannotations.NewService(f.pg).Delete(t.Context(), f.project, first, ""); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			m = fakeMailer{}
 			for _, after := range []time.Duration{30 * time.Minute, 24*time.Hour + 10*time.Minute} {
 				f.surge(t, reddit, 30, start, start.Add(after))
-				if _, err := f.pass(t, &m, after); err != nil {
-					t.Fatal(err)
+				if _, err := f.pass(t, &m, after); err != nil || len(m.mails) != tc.want {
+					t.Fatalf("after %s: %v, %d emails about the next surge, want %d", after, err, len(m.mails), tc.want)
 				}
-			}
-			if len(m.mails) != tc.want {
-				t.Errorf("%d emails about the next surge, want %d", len(m.mails), tc.want)
 			}
 		})
 	}

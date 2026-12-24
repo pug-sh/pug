@@ -477,16 +477,20 @@ func TestPassDisabledOnlyLogs(t *testing.T) {
 	f.person(t, "vic", viewer)
 	gap := f.gapNote(t, f.project, start.Add(-time.Minute))
 	surge := f.surge(t, hackerNews, 27, start.Add(-time.Hour), start)
+	smaller := f.surge(t, reddit, 20, start.Add(-time.Hour), start)
 
 	var logs bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(old)
 	res, err := f.svc.Pass(t.Context(), nil, PassConfig{DashboardBaseURL: enabled.DashboardBaseURL}, start)
-	if err != nil || res != (Result{Notes: 2}) {
+	if err != nil || res != (Result{Notes: 3, Held: 1}) {
 		t.Fatalf("Pass = %+v, %v", res, err)
 	}
 	f.wantEmails(t)
+	if got := logs.String(); strings.Contains(got, smaller) {
+		t.Errorf("the log says that people would be emailed about a surge that is held back:\n%s", got)
+	}
 	for _, note := range []string{gap, surge} {
 		if got := logs.String(); !strings.Contains(got, "annotation_id="+note+" project_id="+f.project+" people=2") {
 			t.Errorf("the log doesn't say who would be emailed about note %s:\n%s", note, got)

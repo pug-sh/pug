@@ -39,6 +39,7 @@ const (
 
 // sourceNote is a traffic source note that people may be emailed about.
 type sourceNote struct {
+	row           dbread.ListAlertNotesRow
 	id, projectID string
 	visitors      int64
 	// The project's visitors in the usualDays before the surge, and false for
@@ -56,10 +57,11 @@ type heardSource struct {
 	queued        time.Time
 }
 
-// sourcesToEmail picks the notes worth an email: of a surge that is still going
-// on, is big for its project, and isn't one of too many. held counts the ones
-// that only the last rule leaves out.
-func sourcesToEmail(notes []sourceNote, heard []heardSource, now time.Time) (send []sourceNote, held int) {
+// emailSources calls queue for each note worth an email: of a surge that is still
+// going on, is big for its project, and isn't one of too many. A surge counts for
+// that last rule once queue reports that someone will hear of it. held is how many
+// notes only that rule leaves out.
+func emailSources(notes []sourceNote, heard []heardSource, now time.Time, queue func(sourceNote) bool) (held int) {
 	// The biggest first, since a second one has to be bigger than the first.
 	notes = slices.SortedStableFunc(slices.Values(notes), func(a, b sourceNote) int { return cmp.Compare(b.visitors, a.visitors) })
 	heard = slices.Clone(heard)
@@ -71,7 +73,7 @@ func sourcesToEmail(notes []sourceNote, heard []heardSource, now time.Time) (sen
 		// Who already has an email about it gets no other, but someone who began to
 		// get alerts since does.
 		if slices.ContainsFunc(heard, func(h heardSource) bool { return h.id == n.id }) {
-			send = append(send, n)
+			queue(n)
 			continue
 		}
 		// The window ends when the note was written. If it ended now, a surge that
@@ -86,16 +88,17 @@ func sourcesToEmail(notes []sourceNote, heard []heardSource, now time.Time) (sen
 			held++
 			continue
 		}
-		send = append(send, n)
-		heard = append(heard, heardSource{id: n.id, projectID: n.projectID, visitors: n.visitors, queued: now})
+		if queue(n) {
+			heard = append(heard, heardSource{id: n.id, projectID: n.projectID, visitors: n.visitors, queued: now})
+		}
 	}
-	return send, held
+	return held
 }
 
-// surgesToEmail returns the ids of the traffic source notes among notes that
-// people should be emailed about, and counts those held back. A note it can't read
-// stops no other.
-func (s *Service) surgesToEmail(ctx context.Context, notes []dbread.ListAlertNotesRow, now time.Time, res *Result) (map[string]bool, error) {
+// queueSurges queues the emails about the traffic source notes among notes that
+// are worth one, and counts those held back. A note it can't read stops no other.
+// Unless the kind is sent, it only logs.
+func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotesRow, sent bool, now time.Time, res *Result) error {
 	var sources []sourceNote
 	var errs []error
 	for _, n := range notes {
@@ -109,6 +112,7 @@ func (s *Service) surgesToEmail(ctx context.Context, notes []dbread.ListAlertNot
 		}
 		existed := n.StartTime.Time.Sub(n.ProjectCreateTime.Time)
 		sources = append(sources, sourceNote{
+			row:           n,
 			id:            n.ID,
 			projectID:     n.ProjectID,
 			visitors:      d.GetVisitorCount(),
@@ -120,11 +124,11 @@ func (s *Service) surgesToEmail(ctx context.Context, notes []dbread.ListAlertNot
 		})
 	}
 	if len(sources) == 0 {
-		return nil, errors.Join(errs...)
+		return errors.Join(errs...)
 	}
 	rows, err := s.read.ListAlertedTrafficSources(ctx, postgres.NewTimestamptz(now.Add(-maxAge-sourceWindow)))
 	if err != nil {
-		return nil, errors.Join(append(errs, recorded(ctx, fmt.Errorf("list the surges emailed about: %w", err)))...)
+		return errors.Join(append(errs, recorded(ctx, fmt.Errorf("list the surges emailed about: %w", err)))...)
 	}
 	var heard []heardSource
 	for _, r := range rows {
@@ -136,20 +140,25 @@ func (s *Service) surgesToEmail(ctx context.Context, notes []dbread.ListAlertNot
 			id: r.ID, projectID: r.ProjectID, visitors: d.GetVisitorCount(), queued: r.QueuedTime.Time,
 		})
 	}
-	send, held := sourcesToEmail(sources, heard, now)
-	res.Held = held
-	ids := make(map[string]bool, len(send))
-	for _, n := range send {
-		ids[n.id] = true
-	}
+	picked := map[string]bool{}
+	res.Held = emailSources(sources, heard, now, func(n sourceNote) bool {
+		picked[n.id] = true
+		added, err := s.queue(ctx, n.row, sent, now, res)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		// Nothing is added for a surge whose emails all failed or were canceled.
+		// Nobody heard of it, so it doesn't hold back a smaller one.
+		return added > 0 || !sent
+	})
 	for _, n := range sources {
-		if !ids[n.id] {
+		if !picked[n.id] {
 			slog.DebugContext(ctx, "no email about a surge", slog.String("annotation_id", n.id), slog.String("project_id", n.projectID),
 				slog.Int64("visitors", n.visitors), slog.Int64("usual_visitors", n.usualVisitors), slog.Float64("usual_days", n.usualDays),
 				slog.Bool("usual_counted", n.counted), slog.Time("end_time", n.end), slog.Time("create_time", n.created))
 		}
 	}
-	return ids, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 // sourceAlert is what an email about a surge says.

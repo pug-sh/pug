@@ -87,17 +87,16 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 	}
 	res.Notes = len(notes)
 	var errs []error
-	surges, err := s.surgesToEmail(ctx, notes, now, &res)
-	if err != nil {
-		errs = append(errs, err)
-	}
 	for _, n := range notes {
-		if Kind(n.Origin) == TrafficSource && !surges[n.ID] {
+		if Kind(n.Origin) != TrafficGap {
 			continue
 		}
-		if err := s.queue(ctx, n, cfg.Sends.Has(Kind(n.Origin)), now, &res); err != nil {
+		if _, err := s.queue(ctx, n, cfg.Sends.Has(TrafficGap), now, &res); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if err := s.queueSurges(ctx, notes, cfg.Sends.Has(TrafficSource), now, &res); err != nil {
+		errs = append(errs, err)
 	}
 	var sends []string
 	for _, kind := range []Kind{TrafficGap, TrafficSource} {
@@ -131,13 +130,14 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 }
 
 // queue stores an email about a note for each person who gets its kind of its
-// project's alerts, unless they have one. Unless the kind is sent, it only logs.
-func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bool, now time.Time, res *Result) error {
+// project's alerts, unless they have one, and returns how many it stored. Unless
+// the kind is sent, it only logs.
+func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bool, now time.Time, res *Result) (queued int, err error) {
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{ProjectID: n.ProjectID})
 	if err != nil {
-		return recorded(ctx, fmt.Errorf("list the recipients of note %s: %w", n.ID, err))
+		return 0, recorded(ctx, fmt.Errorf("list the recipients of note %s: %w", n.ID, err))
 	}
-	people, queued := 0, 0
+	people := 0
 	for _, r := range rows {
 		if !getsAlerts(r, Kind(n.Origin)) {
 			continue
@@ -155,7 +155,7 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bo
 			Details:          n.Details,
 		})
 		if err != nil {
-			return recorded(ctx, fmt.Errorf("queue an email about note %s: %w", n.ID, err))
+			return queued, recorded(ctx, fmt.Errorf("queue an email about note %s: %w", n.ID, err))
 		}
 		queued += int(added)
 		res.Queued += int(added) // Here, since a later one may fail.
@@ -167,7 +167,7 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bo
 	case queued > 0:
 		slog.InfoContext(ctx, "alert queued", append(attrs, slog.Int("queued", queued))...)
 	}
-	return nil
+	return queued, nil
 }
 
 // getsAlerts reports whether r's person is sent a kind of alert. It leaves out an

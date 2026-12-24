@@ -76,7 +76,8 @@ One gets an email when all of this holds:
   before the surge, or those since the project was created and at least one. While the notes pass
   hasn't counted it, the email waits.
 - **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
-  second does only if it has brought more visitors than the first has by now, and a third doesn't.
+  second does only if it has brought more visitors than the first has by now, and a third doesn't. One
+  whose emails all failed or were canceled doesn't count, since nobody heard of it.
 
 The 24 hours count back from when the note was written. Counted from now, a surge that was held back
 would go out a day late. When one pass finds two, the bigger goes first. Every surge stays on the
