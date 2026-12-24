@@ -19,6 +19,7 @@ insert into mcp_grants (
   code_expires_at,
   code_hash,
   customer_id,
+  full_access,
   id,
   proven_domain,
   redirect_uri
@@ -32,7 +33,8 @@ values (
   $6,
   $7,
   $8,
-  $9
+  $9,
+  $10
 )
 `
 
@@ -43,6 +45,7 @@ type CreateMCPGrantParams struct {
 	CodeExpiresAt pgtype.Timestamptz
 	CodeHash      string
 	CustomerID    string
+	FullAccess    bool
 	ID            string
 	ProvenDomain  pgtype.Text
 	RedirectUri   string
@@ -56,6 +59,7 @@ func (q *Queries) CreateMCPGrant(ctx context.Context, arg CreateMCPGrantParams) 
 		arg.CodeExpiresAt,
 		arg.CodeHash,
 		arg.CustomerID,
+		arg.FullAccess,
 		arg.ID,
 		arg.ProvenDomain,
 		arg.RedirectUri,

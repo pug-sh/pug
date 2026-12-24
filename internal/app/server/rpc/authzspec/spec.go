@@ -85,12 +85,13 @@ func (o OrgSource) String() string {
 // ENFORCED source of truth: a drifted pair changes real behavior and is caught by
 // the interceptor tests.
 type Spec struct {
-	kind      kind
-	resource  authz.Resource
-	action    authz.Action
-	orgSource OrgSource
-	jwtOnly   bool
-	note      string
+	kind       kind
+	resource   authz.Resource
+	action     authz.Action
+	orgSource  OrgSource
+	jwtOnly    bool
+	personOnly bool
+	note       string
 }
 
 func firstNote(notes []string) string {
@@ -137,6 +138,15 @@ func JWTProjGated(resource authz.Resource, action authz.Action, notes ...string)
 	return spec
 }
 
+// PersonProjGated builds a project-scoped role gate for a change recorded under
+// the name of the person making it. A dashboard session and an MCP connection
+// each act as a person; a private key doesn't, so it is refused.
+func PersonProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
+	spec := ProjGated(resource, action, notes...)
+	spec.personOnly = true
+	return spec
+}
+
 // Defined reports whether the Spec was built by a constructor (i.e. is not a bare
 // zero Spec{}). The registry-completeness test asserts every entry is Defined.
 func (s Spec) Defined() bool { return s.kind != kindUnset }
@@ -157,6 +167,9 @@ func (s Spec) IsProjectScoped() bool {
 
 // IsJWTOnly reports whether the project role gate requires a dashboard JWT.
 func (s Spec) IsJWTOnly() bool { return s.jwtOnly }
+
+// IsPersonOnly reports whether the project role gate refuses a private key.
+func (s Spec) IsPersonOnly() bool { return s.personOnly }
 
 // Resource is the enforced resource for a role-gated Spec (empty otherwise).
 func (s Spec) Resource() authz.Resource { return s.resource }

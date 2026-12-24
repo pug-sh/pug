@@ -51,8 +51,10 @@ func AuthzInterceptor(authorizer *authz.Authorizer, lookup memberRoleLookup) con
 				return nil, err
 			}
 			if !spec.IsRoleGated() {
-				if spec.IsSelfWrite() && isDemoAccount(ctx) {
-					return nil, apperr.PermissionDenied(apperr.ReasonOrgRoleForbidden, "the demo account is read-only")
+				if spec.IsSelfWrite() {
+					if err := authorizeSelfWrite(ctx, req); err != nil {
+						return nil, err
+					}
 				}
 				return next(ctx, req)
 			}
@@ -64,17 +66,43 @@ func AuthzInterceptor(authorizer *authz.Authorizer, lookup memberRoleLookup) con
 	}
 }
 
-// isDemoAccount keys on the account rather than the session, so every session for
-// a demo account is caught, however it was minted.
-func isDemoAccount(ctx context.Context) bool {
+// firstApprovalWrite is the one change the first consent page asked for: it said an
+// app could read, and create and edit dashboards, and couldn't change anything else.
+// Its connections keep to what it said, so nothing is ever added here: a change pug
+// lets apps make later needs an approval with full access.
+const firstApprovalWrite = "/shared.dashboards.v1.DashboardsService/Upsert"
+
+// checkApproval refuses an app connected over MCP a change that its person's approval
+// didn't cover. Any other caller has no approval to check.
+func checkApproval(p *Principal, req connect.AnyRequest) error {
+	if p.AuthType != AuthTypeMCPToken || p.FullAccess || req.Spec().Procedure == firstApprovalWrite {
+		return nil
+	}
+	// An assistant reads this and passes it on.
+	return apperr.PermissionDenied(apperr.ReasonMCPApprovalOutdated,
+		"This connection was approved before Pug let apps do this. Ask the person to disconnect Pug in this app and connect it again.")
+}
+
+// authorizeSelfWrite decides a self-service write, which needs no role. A demo account
+// gets none, keyed on the account rather than the session, so every session for one is
+// caught, however it was minted. A caller who isn't signed in is the handler's to refuse.
+func authorizeSelfWrite(ctx context.Context, req connect.AnyRequest) error {
 	p, err := MustGetPrincipalWithCustomer(ctx)
-	return err == nil && coreauth.IsDemoAccount(p.Customer.Email)
+	if err != nil {
+		return nil
+	}
+	if coreauth.IsDemoAccount(p.Customer.Email) {
+		return apperr.PermissionDenied(apperr.ReasonOrgRoleForbidden, "the demo account is read-only")
+	}
+	return checkApproval(p, req)
 }
 
 // authorizeRoleGated enforces one role-gated entry. JWT-only entries require a
-// customer principal authenticated with a dashboard JWT. For other project
-// entries, a project key already establishes the caller's scope. Customer
-// principals are checked for org membership and the specified permission.
+// customer principal authenticated with a dashboard JWT, and person-only ones
+// any customer principal. For other project entries, a project key already
+// establishes the caller's scope. Customer principals are checked for org
+// membership and the specified permission, and then, on a change, for the approval
+// of the app they connected.
 func authorizeRoleGated(
 	ctx context.Context,
 	authorizer *authz.Authorizer,
@@ -92,6 +120,12 @@ func authorizeRoleGated(
 	// Project API keys establish scope when a project already resolved. Every
 	// org-control RPC requires a customer for its role check.
 	if principal.Customer == nil {
+		if spec.IsPersonOnly() {
+			// An assistant on a private key reads this and passes it on.
+			return apperr.PermissionDenied(apperr.ReasonPersonRequired,
+				"This connection uses a private key, which can read this but not change it, because the change would be "+
+					"recorded under a person's name. Connect by signing in to Pug instead.")
+		}
 		if spec.OrgSource() == authzspec.OrgFromProject && principal.Project != nil {
 			return nil
 		}
@@ -105,6 +139,12 @@ func authorizeRoleGated(
 
 	if _, err := requirePermission(ctx, authorizer, lookup, orgID, spec.Resource(), spec.Action()); err != nil {
 		return err
+	}
+	// After the role, since connecting the app again wouldn't help a viewer.
+	if spec.Action() != authz.ActionRead {
+		if err := checkApproval(principal, req); err != nil {
+			return err
+		}
 	}
 	// Only once authorized, so a log never names an org the caller was refused.
 	if spec.OrgSource() == authzspec.OrgFromMessage {

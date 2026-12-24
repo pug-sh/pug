@@ -36,22 +36,24 @@ func (q *Queries) ClearAnnotationChartQueriesNaming(ctx context.Context, arg Cle
 }
 
 const createAnnotation = `-- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
-values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10, $11)
+insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query, client_host, uri_set_by_client)
+values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10, $11, $12, $13)
 `
 
 type CreateAnnotationParams struct {
-	ID         string
-	ProjectID  string
-	StartTime  pgtype.Timestamptz
-	EndTime    pgtype.Timestamptz
-	Ongoing    bool
-	Text       string
-	AuthorID   string
-	Emoji      string
-	Category   string
-	Uri        string
-	ChartQuery []byte
+	ID             string
+	ProjectID      string
+	StartTime      pgtype.Timestamptz
+	EndTime        pgtype.Timestamptz
+	Ongoing        bool
+	Text           string
+	AuthorID       string
+	Emoji          string
+	Category       string
+	Uri            string
+	ChartQuery     []byte
+	ClientHost     string
+	UriSetByClient bool
 }
 
 func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationParams) error {
@@ -67,6 +69,8 @@ func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationPara
 		arg.Category,
 		arg.Uri,
 		arg.ChartQuery,
+		arg.ClientHost,
+		arg.UriSetByClient,
 	)
 	return err
 }
@@ -321,38 +325,41 @@ set text = case when $1::boolean then $2::text else text end,
   emoji = case when $5::boolean then $6::text else emoji end,
   category = case when $7::boolean then $8::text else category end,
   uri = case when $9::boolean then $10::text else uri end,
-  end_time = case when $11::boolean then $12::timestamptz else end_time end,
-  ongoing = case when $13::boolean then $14::boolean else ongoing end,
-  chart_query = case when $15::boolean then $16 else chart_query end
-where project_id = $17 and id = $18 and origin = 'ORIGIN_PERSON'
-  and (not $19::boolean or version = $20)
+  uri_set_by_client = case when $9::boolean and $10::text <> uri then $11::boolean else uri_set_by_client end,
+  end_time = case when $12::boolean then $13::timestamptz else end_time end,
+  ongoing = case when $14::boolean then $15::boolean else ongoing end,
+  chart_query = case when $16::boolean then $17 else chart_query end
+where project_id = $18 and id = $19 and origin = 'ORIGIN_PERSON'
+  and (not $20::boolean or version = $21)
 `
 
 type UpdatePersonAnnotationParams struct {
-	SetText       bool
-	Text          string
-	SetStartTime  bool
-	StartTime     pgtype.Timestamptz
-	SetEmoji      bool
-	Emoji         string
-	SetCategory   bool
-	Category      string
-	SetUri        bool
-	Uri           string
-	SetEndTime    bool
-	EndTime       pgtype.Timestamptz
-	SetOngoing    bool
-	Ongoing       bool
-	SetChartQuery bool
-	ChartQuery    []byte
-	ProjectID     string
-	ID            string
-	CheckEtag     bool
-	Version       int64
+	SetText        bool
+	Text           string
+	SetStartTime   bool
+	StartTime      pgtype.Timestamptz
+	SetEmoji       bool
+	Emoji          string
+	SetCategory    bool
+	Category       string
+	SetUri         bool
+	Uri            string
+	UriSetByClient bool
+	SetEndTime     bool
+	EndTime        pgtype.Timestamptz
+	SetOngoing     bool
+	Ongoing        bool
+	SetChartQuery  bool
+	ChartQuery     []byte
+	ProjectID      string
+	ID             string
+	CheckEtag      bool
+	Version        int64
 }
 
 // Replaces the fields whose set_ flag is true and keeps the rest (AIP-134), when check_etag is false or the note is
 // still at version.
+// uri_set_by_client follows the link: saving the same one again keeps the mark.
 // The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
 // column's own override passes the protojson bytes.
 func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAnnotationParams) (int64, error) {
@@ -367,6 +374,7 @@ func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAn
 		arg.Category,
 		arg.SetUri,
 		arg.Uri,
+		arg.UriSetByClient,
 		arg.SetEndTime,
 		arg.EndTime,
 		arg.SetOngoing,

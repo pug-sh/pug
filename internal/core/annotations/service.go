@@ -82,7 +82,14 @@ type PersonNote struct {
 	// ChartQuery is the query of the chart the note was written on, nil for
 	// none.
 	ChartQuery *insightsv1.InsightQuerySpec
+	// ClientHost is the host of the MCP client making the call, "" for the
+	// dashboard. Create keeps it on the note. Update leaves the note's own and
+	// reads this one only for whether a client chose URI.
+	ClientHost string
 }
+
+// uriSetByClient reports whether an MCP client is setting the note's link.
+func (n PersonNote) uriSetByClient() bool { return n.ClientHost != "" && n.URI != "" }
 
 // Fields names the fields an Update replaces. A field left out keeps its
 // stored value.
@@ -231,17 +238,19 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 	}
 	id := xid.New().String()
 	if err := s.write.CreateAnnotation(ctx, dbwrite.CreateAnnotationParams{
-		ID:         id,
-		ProjectID:  projectID,
-		StartTime:  postgres.NewTimestamptz(n.Start),
-		EndTime:    endTime(n),
-		Ongoing:    n.Ongoing,
-		Text:       n.Text,
-		AuthorID:   authorID,
-		Emoji:      n.Emoji,
-		Category:   n.Category.String(),
-		Uri:        n.URI,
-		ChartQuery: query,
+		ID:             id,
+		ProjectID:      projectID,
+		StartTime:      postgres.NewTimestamptz(n.Start),
+		EndTime:        endTime(n),
+		Ongoing:        n.Ongoing,
+		Text:           n.Text,
+		AuthorID:       authorID,
+		Emoji:          n.Emoji,
+		Category:       n.Category.String(),
+		Uri:            n.URI,
+		ChartQuery:     query,
+		ClientHost:     n.ClientHost,
+		UriSetByClient: n.uriSetByClient(),
 	}); err != nil {
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
@@ -280,26 +289,27 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 			}
 		}
 		updated, err = s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
-			SetText:       replace.Text,
-			Text:          n.Text,
-			SetStartTime:  replace.Start,
-			StartTime:     postgres.NewTimestamptz(n.Start),
-			SetEndTime:    replace.End,
-			EndTime:       endTime(n),
-			SetOngoing:    replace.Ongoing,
-			Ongoing:       n.Ongoing,
-			SetEmoji:      replace.Emoji,
-			Emoji:         n.Emoji,
-			SetCategory:   replace.Category,
-			Category:      n.Category.String(),
-			SetUri:        replace.URI,
-			Uri:           n.URI,
-			SetChartQuery: replace.ChartQuery,
-			ChartQuery:    query,
-			CheckEtag:     etag != "",
-			Version:       etagVersion(etag),
-			ProjectID:     projectID,
-			ID:            id,
+			SetText:        replace.Text,
+			Text:           n.Text,
+			SetStartTime:   replace.Start,
+			StartTime:      postgres.NewTimestamptz(n.Start),
+			SetEndTime:     replace.End,
+			EndTime:        endTime(n),
+			SetOngoing:     replace.Ongoing,
+			Ongoing:        n.Ongoing,
+			SetEmoji:       replace.Emoji,
+			Emoji:          n.Emoji,
+			SetCategory:    replace.Category,
+			Category:       n.Category.String(),
+			SetUri:         replace.URI,
+			Uri:            n.URI,
+			UriSetByClient: n.uriSetByClient(),
+			SetChartQuery:  replace.ChartQuery,
+			ChartQuery:     query,
+			CheckEtag:      etag != "",
+			Version:        etagVersion(etag),
+			ProjectID:      projectID,
+			ID:             id,
 		})
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
@@ -423,6 +433,12 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 	}
 	if r.Uri != "" {
 		b.Uri = proto.String(r.Uri)
+	}
+	if r.UriSetByClient {
+		b.UriSetByClient = proto.Bool(true)
+	}
+	if r.ClientHost != "" {
+		b.ClientHost = proto.String(r.ClientHost)
 	}
 	if r.EndTime.Valid {
 		b.EndTime = timestamppb.New(r.EndTime.Time)
