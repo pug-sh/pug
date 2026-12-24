@@ -45,8 +45,8 @@ func TestNotes(t *testing.T) {
 	}
 }
 
-// Whatever the script does to the traffic has a note, and a note stands for something in the script. Only the crashes
-// after an update that came out on a push day outlast the note, which is the push's.
+// Every hour of a sale or a push has a note, and every hour with a note is in a sale, a push or the days after an app
+// update. An update that comes out on a push day crashes on after the note, which is the push's.
 func TestNotesFollowTheScript(t *testing.T) {
 	for _, c := range promoCampaigns {
 		if saleNames[c] == "" {
