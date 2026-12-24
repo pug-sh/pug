@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -104,6 +106,8 @@ func TestVisitedSince(t *testing.T) {
 		{"under half", tenADay, []int64{5, 5, 4}, on(17, 0), time.UTC, false},
 		{"nobody", tenADay, nil, on(17, 0), time.UTC, false},
 		{"an hour into a day", tenADay, []int64{6, 6}, on(16, 1), time.UTC, true},
+		{"only on a day that starts now", tenADay, []int64{0, 0, 11}, on(16, 0), time.UTC, false},
+		{"the same, a minute into that day", tenADay, []int64{0, 0, 11}, on(16, 0).Add(time.Minute), time.UTC, true},
 		{"a day that began earlier in the project's zone", tenADay, []int64{6}, on(15, 0), kolkata, false},
 		{"the same day in UTC", tenADay, []int64{6}, on(15, 0), time.UTC, true},
 		{"weekdays only, on Sunday evening", weekdays, []int64{0, 0}, on(15, 18), time.UTC, false},
@@ -320,6 +324,83 @@ func TestStoppedEventsCountsDaysInTheProjectZone(t *testing.T) {
 		if got := c.GetStoppedEvents().GetJudgedEventKindCount(); got != want {
 			t.Errorf("in %s: judged = %d, want %d", zone, got, want)
 		}
+	}
+}
+
+func TestStoppedIn(t *testing.T) {
+	f := setup(t)
+	monday, nextMonday := on(9, 0), on(16, 0)
+	ago := func(y int, m time.Month, d int) int {
+		return int(nextMonday.Sub(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) / day24)
+	}
+	january, thursday, friday := ago(2026, 1, 1), ago(2026, 3, 12), ago(2026, 3, 20)
+	web := map[string]string{"$platform": "web"}
+	every := func(kind string, last int) daily {
+		return daily{kind: kind, n: 20, pool: 20, first: january, last: last, auto: web}
+	}
+	// renew is sent by 5 others each time, so it can be silent for 28 days.
+	renew := func(who string, day int) daily {
+		return daily{kind: "renew", n: 5, pool: 5, first: day, last: day, who: who}
+	}
+	insert := func(project string, sent ...daily) {
+		var events []testutil.Event
+		for _, d := range sent {
+			events = append(events, d.events(project, nextMonday.Add(13*time.Hour))...) // each day's at noon
+		}
+		f.insert(events...)
+	}
+	insert(projectID,
+		daily{kind: "page_view", n: 40, pool: 40, first: january, last: friday, auto: web},
+		every("signup", thursday),
+		every("form_submit", ago(2026, 3, 8)), // silent for half a day on the 9th
+		every("export", ago(2026, 3, 4)),      // had stopped by the 9th
+		every("invite", ago(2026, 3, 15)),     // the next week's
+		every("share", thursday),
+		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // which the 16th can't know
+		// The check reads 118 days, and only the last three of these are in them.
+		renew("november", ago(2025, 11, 1)), renew("january", ago(2026, 1, 23)),
+		renew("february", ago(2026, 2, 2)), renew("mid-february", ago(2026, 2, 12)),
+	)
+	insert("p_left", every("signup", thursday), daily{kind: "page_view", n: 40, pool: 40, first: january, last: thursday})
+	// Nobody came in the week before, so on the 9th nothing could tell that its sign-ups had stopped.
+	march1 := ago(2026, 3, 1)
+	insert("p_back", every("signup", march1), daily{kind: "page_view", n: 40, pool: 40, first: january, last: march1},
+		daily{kind: "page_view", n: 60, pool: 60, first: ago(2026, 3, 9), last: ago(2026, 3, 15)})
+
+	project := Project{ID: projectID, CreateTime: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC), Timezone: "UTC"}
+	got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	if err != nil {
+		t.Fatalf("StoppedIn: %v", err)
+	}
+	want := []Stopped{
+		{Kind: "form_submit", Visitors: 20, LastSeen: on(8, 12), AutoCaptured: true},
+		{Kind: "share", Visitors: 20, LastSeen: on(12, 12)},
+		{Kind: "signup", Visitors: 20, LastSeen: on(12, 12)},
+		{Kind: "renew", Visitors: 15, LastSeen: time.Date(2026, 2, 12, 12, 0, 0, 0, time.UTC)},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("StoppedIn (-want +got):\n%s", diff)
+	}
+
+	project.ID = "p_left"
+	if got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday); err != nil || len(got) > 0 {
+		t.Errorf("StoppedIn of a project whose visitors left = %v, %v, want none", got, err)
+	}
+	project.ID = "p_back"
+	got, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	want = []Stopped{{Kind: "signup", Visitors: 20, LastSeen: on(1, 12)}}
+	if diff := cmp.Diff(want, got); err != nil || diff != "" {
+		t.Errorf("StoppedIn of a project whose visitors came back: %v (-want +got):\n%s", err, diff)
+	}
+}
+
+func TestStoppedInFails(t *testing.T) {
+	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}})
+	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
+		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
+	}
+	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "Mars/Olympus"}, on(9, 0), on(16, 0)); err == nil {
+		t.Errorf("StoppedIn in an unknown zone = %v, want an error", got)
 	}
 }
 

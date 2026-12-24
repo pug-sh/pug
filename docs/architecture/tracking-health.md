@@ -129,6 +129,9 @@ It can't see everything. An event that breaks on one page or in one app version 
 And a cookieless visitor has a new id each day, so where people decline cookies one person can count
 as several.
 
+`StoppedIn` answers the same for a past week, or any span of the project's days: the events this
+check would have listed when the span ended and not yet when it began.
+
 Two more were considered and left out, because events rarely carry them: property names a filter
 can't name (the filter's name pattern is stricter than what ingest stores), and a property that
 holds numbers in some events and text in others.
