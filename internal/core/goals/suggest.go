@@ -1,0 +1,138 @@
+package goals
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"google.golang.org/protobuf/proto"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+)
+
+const (
+	// maxSuggestions is the most that Suggest returns.
+	maxSuggestions = 10
+	// minSuggested is the fewest visitors who did something after arriving for Suggest to return it.
+	minSuggested = 5
+	// maxNameRunes is the most characters of a goal's name.
+	maxNameRunes = 40
+)
+
+// notSuggested are the kinds that say nothing of what a visitor wanted. A form's events mostly name no form, and sending
+// one isn't having it accepted.
+var notSuggested = []string{"scroll", "rage_click", "dead_click", "crawler_request", "form_start", "form_submit"}
+
+// Suggestion is something visitors did that could be a goal.
+type Suggestion struct {
+	DisplayName string
+	Event       *commonv1.EventFilter
+	Counts      Counts
+	// LooksLikeGoal is pug's guess at whether the project wants it.
+	LooksLikeGoal bool
+}
+
+// Suggest returns up to maxSuggestions things that minSuggested visitors or more did after arriving, over the last
+// countDays days: first what looks like a goal, then what the most of them did. It leaves out the project's goals, the page
+// that is only the site's root, and long clicked texts, which are no button's.
+func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) ([]Suggestion, error) {
+	set, err := s.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	text := chq.PropertyExprAliased("text", "e")
+	guess, page := NextStep(), goalPage("what")
+	done := doneBy(projectID, now).
+		Select("e.kind AS kind",
+			"multiIf(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind = 'click', "+text+", e.kind) AS what").
+		SelectExpr(guess.SQL()+" AS guess", guess.Args()...).
+		Where(
+			chq.RawCond("NOT has(?, e.kind)", notSuggested),
+			chq.RawCond("trimBoth(what) != ''"),
+			chq.RawCond("isValidUTF8(what)"), // a URL can hold any bytes, and an answer with others couldn't be sent
+			chq.RawCond("(e.kind != 'click' OR lengthUTF8(what) <= ?)", maxActionRunes),
+		)
+	query, args, err := afterArriving(projectID, now, done, "kind", "what").
+		SelectExpr("max(guess) OR (kind = 'page_view' AND "+page.SQL()+") AS looks_like_goal", page.Args()...).
+		HavingExpr("after_arriving >= ?", minSuggested).
+		OrderBy("looks_like_goal DESC", "after_arriving DESC", "kind", "what").
+		Limit(maxSuggestions + MaxPerProject). // the project's goals may be among them
+		Build()
+	if err != nil {
+		return nil, queryError(ctx, "suggest", err)
+	}
+	var found []Suggestion
+	err = s.ch.EachRow(ctx, "goal suggestions", projectID, query, args, func(rows driver.Rows) error {
+		var (
+			kind, what              string
+			visitors, afterArriving uint64
+			looksLikeGoal           uint8
+		)
+		if err := rows.Scan(&kind, &what, &visitors, &afterArriving, &looksLikeGoal); err != nil {
+			return err
+		}
+		name, event := suggested(kind, what)
+		if slices.ContainsFunc(set, func(g Goal) bool { return proto.Equal(g.Event, event) }) {
+			return nil
+		}
+		found = append(found, Suggestion{
+			DisplayName:   name,
+			Event:         event,
+			Counts:        Counts{Visitors: int64(visitors), AfterArriving: int64(afterArriving)},
+			LooksLikeGoal: looksLikeGoal != 0,
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return found[:min(len(found), maxSuggestions)], nil
+}
+
+// suggested names what visitors did, and is the event that matches it: a page by its path, with a slash at its end or
+// without, a click by its text, and any other event by its kind.
+func suggested(kind, what string) (name string, event *commonv1.EventFilter) {
+	event = commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()
+	switch kind {
+	case "page_view":
+		event.SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(),
+			Values:   []string{what, what + "/"},
+			Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+		}.Build()})
+	case "click":
+		event.SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("text"),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+			Value:    proto.String(what),
+			Source:   commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
+		}.Build()})
+	default:
+		words := strings.FieldsFunc(what, func(r rune) bool { return r == '_' || r == '-' || r == '.' })
+		what = strings.Join(words, " ")
+		first, size := utf8.DecodeRuneInString(what)
+		what = string(unicode.ToUpper(first)) + what[size:]
+	}
+	return cleanName(what), event
+}
+
+// cleanName is s as a goal's name: on one line, with no control characters, and of at most maxNameRunes characters.
+func cleanName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if runes := []rune(s); len(runes) > maxNameRunes {
+		s = strings.TrimSpace(string(runes[:maxNameRunes]))
+	}
+	return s
+}
