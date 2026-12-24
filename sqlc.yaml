@@ -18,6 +18,9 @@ sql:
           - column: "audiences.rule_set"
             go_type:
               type: "[]byte"
+          - column: "alert_emails.details"
+            go_type:
+              type: "[]byte"
           - column: "annotations.burst"
             go_type:
               type: "[]byte"
@@ -51,6 +54,9 @@ sql:
             go_type:
               type: "map[string]any"
           - column: "audiences.rule_set"
+            go_type:
+              type: "[]byte"
+          - column: "alert_emails.details"
             go_type:
               type: "[]byte"
           - column: "annotations.burst"

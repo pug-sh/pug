@@ -187,10 +187,9 @@ export message TrafficSourceDetails {
   // The campaign that the most of its visitors arrived with on one day of the
   // note, when 15 or more did. Unset until 15 did.
   TrafficSourceCampaign campaign = 7;
-  // How many of its visitors took a next step after arriving, against how many
-  // of the project's visitors usually do. Unset on a note written before pug
-  // counted them. When the count failed as pug last wrote the note, it has only
-  // the usual counts, or is unset if pug had none.
+  // How many of its visitors took a next step after arriving, and how many of
+  // the project's visitors usually do. Unset on a note written before pug
+  // counted them, and when the count failed as pug last wrote the note.
   TrafficSourceOutcome outcome = 8;
 }
 
@@ -207,36 +206,34 @@ export message TrafficSourceOutcome {
   int64 visitor_count = 1;
   // How many of them took a next step.
   int64 next_step_visitor_count = 2;
-  // The project's distinct visitors over the 28 days before the note started,
-  // or since the project was created when that is later, counted when the note
-  // started.
+  // The project's distinct visitors, from any source, over the 28 days before
+  // the note started, or since the project was created when that is later.
   int64 usual_visitor_count = 3;
-  // How many of them took a next step, counted when the note started.
+  // How many of them took a next step. That is over far more time than the note
+  // covers: compare the note with usual_next_step_visitors_in_span.
   int64 usual_next_step_visitor_count = 4;
   // How many of the note's visitors had taken none when pug last wrote it but
   // still had time to, so next_step_visitor_count may still grow by as many.
   int64 pending_visitor_count = 5;
-  // How the share of the note's visitors that took a next step compares with the
-  // usual share. Unspecified without a visitor_count, and on a note written before
-  // pug kept it. Look at the counts first. When neither the note's visitors nor
-  // the usual ones took a next step, there is nothing to say, whatever this is.
-  // When only the usual ones took none, the text is "usually none do", unless this
-  // is TOO_FEW_VISITORS.
-  UsualComparison usual_comparison = 6;
+  // How many of the project's visitors, from any source, usually take a next
+  // step in as much time as the note covers: the average over the same hours of
+  // the days before it, up to 28 days back. The note's next_step_visitor_count
+  // came on top of these. Unset with no such hours to count since the site's
+  // first page view, and on a note written before pug counted it.
+  double usual_next_step_visitors_in_span = 7;
+
+  // How the two shares compared, before pug counted the above.
+  reserved 6;
+  reserved usual_comparison;
 }
 
-// How a share of visitors compares with the usual one. "Well" under or over means
-// that there are enough visitors to tell the two apart, that one share is at least
-// 1.5 times the other, and that they differ as whole percents.
+// Not used any more: usual_next_step_visitors_in_span took its place.
 export enum UsualComparison {
   USUAL_COMPARISON_UNSPECIFIED = 0;
-  // Fewer than 30 usual visitors, too few to compare with.
   USUAL_COMPARISON_TOO_FEW_VISITORS = 1;
-  // The pending visitors can still change which of the three below it is.
   USUAL_COMPARISON_PENDING = 2;
   USUAL_COMPARISON_WELL_UNDER = 3;
   USUAL_COMPARISON_WELL_OVER = 4;
-  // Neither well under nor well over.
   USUAL_COMPARISON_NO_CLEAR_DIFFERENCE = 5;
 }
 

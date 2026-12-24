@@ -557,6 +557,65 @@ func TestIntegration_SomeoneOnBothSidesOfAHalfHourCountsOnce(t *testing.T) {
 	}
 }
 
+// Two weeks New York's clocks go back in are an hour longer than a query by the hour takes. Events
+// in its two parts add up to the window's. Someone who came in both parts is in both numbers of
+// people, and a segmentation by the day, which takes the whole window, has them once.
+func TestIntegration_AWindowLongerThanAQueryTakes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	const tz = "America/New_York"
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := time.Date(2026, 10, 25, 0, 0, 0, 0, loc), time.Date(2026, 11, 8, 0, 0, 0, 0, loc)
+	if d := to.Sub(from); d != (14*24+1)*time.Hour {
+		t.Fatalf("the window is %s long, so the case tests nothing", d)
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		by("ann", windowEvent("proj", "page_view", utc(10, 26, 9, 0), nil)),
+		by("ann", windowEvent("proj", "page_view", utc(11, 5, 9, 0), nil)),
+		by("bob", windowEvent("proj", "page_view", utc(11, 5, 10, 0), nil)),
+	)
+	meet, now := utc(11, 1, 12, 30), utc(11, 20, 0, 0)
+	for _, on := range []bool{true, false} {
+		executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+		for name, tc := range map[string]struct {
+			req                *insightsv1.QueryRequest
+			whole, first, last int64
+		}{
+			"events": {countsReq(tz, false, ""), 3, 1, 2},
+			"people": {ofPeople(countsReq(tz, false, ""), false), 2, 1, 2},
+		} {
+			t.Run(fmt.Sprintf("%s/rollup=%v", name, on), func(t *testing.T) {
+				total := func(gran insightsv1.Granularity, start, end time.Time) int64 {
+					t.Helper()
+					req := over(tc.req, start, end)
+					req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+					req.SetGranularity(gran)
+					resp, err := insights.ExecuteQuery(ctx, executor, "proj", req, now)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return int64(resp.GetSegmentation().GetTotal())
+				}
+				hour, day := insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY
+				counts, err := executor.CountWindows(ctx, "proj", tc.req, nil, []insights.TimeWindow{{From: from, To: to}}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := []int64{counts[0], total(day, from, to), total(hour, from, meet), total(hour, meet, to)}
+				if want := []int64{tc.whole, tc.whole, tc.first, tc.last}; !slices.Equal(got, want) {
+					t.Errorf("the window, by the day and in two parts by the hour: %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
 // Someone who comes every week is one person in each of the weeks before, so a steady site's
 // baseline is all of its weekly people. Someone who sees two pages is in both.
 func TestIntegration_SomeoneWhoComesEveryWeek(t *testing.T) {

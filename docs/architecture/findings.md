@@ -37,9 +37,11 @@ of 35 days.
   A week the clocks changed in can still come out an hour short, since it ends
   where the newer window starts: no two overlap.
 - A week the clocks went back in is an hour longer. By the minute or the hour,
-  that can take it past the 6 hours or 14 days that Insights reads, so its
-  evidence takes two queries that meet on a half hour. Meeting there keeps the
-  rollup's reads the same as one query's.
+  that can take it past the 6 hours or 14 days that Insights reads. Its evidence
+  then takes two queries for events, added up, that meet on a half hour: meeting
+  there keeps the rollup's reads the same as one query's. People can't be added,
+  since someone can be in both parts. Theirs is one segmentation by the day,
+  which takes the whole window and has no buckets to count anyone in twice.
 - A window that isn't over is cut at now, and the earlier ones at the same local
   time. Half an hour against whole hours would always show a drop. The window
   still counts as its bar does, which on the 30-minute rollup reads to the end

@@ -17,7 +17,7 @@ import (
 
 // builderVersion is part of every answer's key. Raise it in a change that makes a query
 // return something else, or the answers stored before it stay up for a day.
-const builderVersion = 3
+const builderVersion = 4
 
 // OldAfter is how long an answer on a chart by g stays recent. It is 0 for a chart whose
 // answers are never stored.

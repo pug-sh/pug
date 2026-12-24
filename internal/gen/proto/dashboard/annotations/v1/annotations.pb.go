@@ -97,20 +97,15 @@ func (x Origin) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// How a share of visitors compares with the usual one. "Well" under or over means
-// that there are enough visitors to tell the two apart, that one share is at least
-// 1.5 times the other, and that they differ as whole percents.
+// Not used any more: usual_next_step_visitors_in_span took its place.
 type UsualComparison int32
 
 const (
-	UsualComparison_USUAL_COMPARISON_UNSPECIFIED UsualComparison = 0
-	// Fewer than 30 usual visitors, too few to compare with.
-	UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS UsualComparison = 1
-	// The pending visitors can still change which of the three below it is.
-	UsualComparison_USUAL_COMPARISON_PENDING    UsualComparison = 2
-	UsualComparison_USUAL_COMPARISON_WELL_UNDER UsualComparison = 3
-	UsualComparison_USUAL_COMPARISON_WELL_OVER  UsualComparison = 4
-	// Neither well under nor well over.
+	UsualComparison_USUAL_COMPARISON_UNSPECIFIED         UsualComparison = 0
+	UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS    UsualComparison = 1
+	UsualComparison_USUAL_COMPARISON_PENDING             UsualComparison = 2
+	UsualComparison_USUAL_COMPARISON_WELL_UNDER          UsualComparison = 3
+	UsualComparison_USUAL_COMPARISON_WELL_OVER           UsualComparison = 4
 	UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE UsualComparison = 5
 )
 
@@ -1709,10 +1704,9 @@ type TrafficSourceDetails_builder struct {
 	// The campaign that the most of its visitors arrived with on one day of the
 	// note, when 15 or more did. Unset until 15 did.
 	Campaign *TrafficSourceCampaign
-	// How many of its visitors took a next step after arriving, against how many
-	// of the project's visitors usually do. Unset on a note written before pug
-	// counted them. When the count failed as pug last wrote the note, it has only
-	// the usual counts, or is unset if pug had none.
+	// How many of its visitors took a next step after arriving, and how many of
+	// the project's visitors usually do. Unset on a note written before pug
+	// counted them, and when the count failed as pug last wrote the note.
 	Outcome *TrafficSourceOutcome
 }
 
@@ -1755,17 +1749,17 @@ func (b0 TrafficSourceDetails_builder) Build() *TrafficSourceDetails {
 // it came within a day of their first page view of the period counted, under any
 // id that identify() gave them.
 type TrafficSourceOutcome struct {
-	state                                protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_VisitorCount              int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_NextStepVisitorCount      int64                  `protobuf:"varint,2,opt,name=next_step_visitor_count,json=nextStepVisitorCount"`
-	xxx_hidden_UsualVisitorCount         int64                  `protobuf:"varint,3,opt,name=usual_visitor_count,json=usualVisitorCount"`
-	xxx_hidden_UsualNextStepVisitorCount int64                  `protobuf:"varint,4,opt,name=usual_next_step_visitor_count,json=usualNextStepVisitorCount"`
-	xxx_hidden_PendingVisitorCount       int64                  `protobuf:"varint,5,opt,name=pending_visitor_count,json=pendingVisitorCount"`
-	xxx_hidden_UsualComparison           UsualComparison        `protobuf:"varint,6,opt,name=usual_comparison,json=usualComparison,enum=dashboard.annotations.v1.UsualComparison"`
-	XXX_raceDetectHookData               protoimpl.RaceDetectHookData
-	XXX_presence                         [1]uint32
-	unknownFields                        protoimpl.UnknownFields
-	sizeCache                            protoimpl.SizeCache
+	state                                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VisitorCount                int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_NextStepVisitorCount        int64                  `protobuf:"varint,2,opt,name=next_step_visitor_count,json=nextStepVisitorCount"`
+	xxx_hidden_UsualVisitorCount           int64                  `protobuf:"varint,3,opt,name=usual_visitor_count,json=usualVisitorCount"`
+	xxx_hidden_UsualNextStepVisitorCount   int64                  `protobuf:"varint,4,opt,name=usual_next_step_visitor_count,json=usualNextStepVisitorCount"`
+	xxx_hidden_PendingVisitorCount         int64                  `protobuf:"varint,5,opt,name=pending_visitor_count,json=pendingVisitorCount"`
+	xxx_hidden_UsualNextStepVisitorsInSpan float64                `protobuf:"fixed64,7,opt,name=usual_next_step_visitors_in_span,json=usualNextStepVisitorsInSpan"`
+	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
+	XXX_presence                           [1]uint32
+	unknownFields                          protoimpl.UnknownFields
+	sizeCache                              protoimpl.SizeCache
 }
 
 func (x *TrafficSourceOutcome) Reset() {
@@ -1828,13 +1822,11 @@ func (x *TrafficSourceOutcome) GetPendingVisitorCount() int64 {
 	return 0
 }
 
-func (x *TrafficSourceOutcome) GetUsualComparison() UsualComparison {
+func (x *TrafficSourceOutcome) GetUsualNextStepVisitorsInSpan() float64 {
 	if x != nil {
-		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
-			return x.xxx_hidden_UsualComparison
-		}
+		return x.xxx_hidden_UsualNextStepVisitorsInSpan
 	}
-	return UsualComparison_USUAL_COMPARISON_UNSPECIFIED
+	return 0
 }
 
 func (x *TrafficSourceOutcome) SetVisitorCount(v int64) {
@@ -1862,8 +1854,8 @@ func (x *TrafficSourceOutcome) SetPendingVisitorCount(v int64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
 }
 
-func (x *TrafficSourceOutcome) SetUsualComparison(v UsualComparison) {
-	x.xxx_hidden_UsualComparison = v
+func (x *TrafficSourceOutcome) SetUsualNextStepVisitorsInSpan(v float64) {
+	x.xxx_hidden_UsualNextStepVisitorsInSpan = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
@@ -1902,7 +1894,7 @@ func (x *TrafficSourceOutcome) HasPendingVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
-func (x *TrafficSourceOutcome) HasUsualComparison() bool {
+func (x *TrafficSourceOutcome) HasUsualNextStepVisitorsInSpan() bool {
 	if x == nil {
 		return false
 	}
@@ -1934,9 +1926,9 @@ func (x *TrafficSourceOutcome) ClearPendingVisitorCount() {
 	x.xxx_hidden_PendingVisitorCount = 0
 }
 
-func (x *TrafficSourceOutcome) ClearUsualComparison() {
+func (x *TrafficSourceOutcome) ClearUsualNextStepVisitorsInSpan() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
-	x.xxx_hidden_UsualComparison = UsualComparison_USUAL_COMPARISON_UNSPECIFIED
+	x.xxx_hidden_UsualNextStepVisitorsInSpan = 0
 }
 
 type TrafficSourceOutcome_builder struct {
@@ -1946,22 +1938,21 @@ type TrafficSourceOutcome_builder struct {
 	VisitorCount *int64
 	// How many of them took a next step.
 	NextStepVisitorCount *int64
-	// The project's distinct visitors over the 28 days before the note started,
-	// or since the project was created when that is later, counted when the note
-	// started.
+	// The project's distinct visitors, from any source, over the 28 days before
+	// the note started, or since the project was created when that is later.
 	UsualVisitorCount *int64
-	// How many of them took a next step, counted when the note started.
+	// How many of them took a next step. That is over far more time than the note
+	// covers: compare the note with usual_next_step_visitors_in_span.
 	UsualNextStepVisitorCount *int64
 	// How many of the note's visitors had taken none when pug last wrote it but
 	// still had time to, so next_step_visitor_count may still grow by as many.
 	PendingVisitorCount *int64
-	// How the share of the note's visitors that took a next step compares with the
-	// usual share. Unspecified without a visitor_count, and on a note written before
-	// pug kept it. Look at the counts first. When neither the note's visitors nor
-	// the usual ones took a next step, there is nothing to say, whatever this is.
-	// When only the usual ones took none, the text is "usually none do", unless this
-	// is TOO_FEW_VISITORS.
-	UsualComparison *UsualComparison
+	// How many of the project's visitors, from any source, usually take a next
+	// step in as much time as the note covers: the average over the same hours of
+	// the days before it, up to 28 days back. The note's next_step_visitor_count
+	// came on top of these. Unset with no such hours to count since the site's
+	// first page view, and on a note written before pug counted it.
+	UsualNextStepVisitorsInSpan *float64
 }
 
 func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
@@ -1988,9 +1979,9 @@ func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_PendingVisitorCount = *b.PendingVisitorCount
 	}
-	if b.UsualComparison != nil {
+	if b.UsualNextStepVisitorsInSpan != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
-		x.xxx_hidden_UsualComparison = *b.UsualComparison
+		x.xxx_hidden_UsualNextStepVisitorsInSpan = *b.UsualNextStepVisitorsInSpan
 	}
 	return m0
 }
@@ -5270,14 +5261,14 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x14usual_daily_visitors\x18\x05 \x01(\x01R\x12usualDailyVisitors\x12N\n" +
 	"\flanding_page\x18\x06 \x01(\v2+.dashboard.annotations.v1.TrafficSourcePageR\vlandingPage\x12K\n" +
 	"\bcampaign\x18\a \x01(\v2/.dashboard.annotations.v1.TrafficSourceCampaignR\bcampaign\x12H\n" +
-	"\aoutcome\x18\b \x01(\v2..dashboard.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xf0\x02\n" +
+	"\aoutcome\x18\b \x01(\v2..dashboard.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xf9\x02\n" +
 	"\x14TrafficSourceOutcome\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x125\n" +
 	"\x17next_step_visitor_count\x18\x02 \x01(\x03R\x14nextStepVisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x03 \x01(\x03R\x11usualVisitorCount\x12@\n" +
 	"\x1dusual_next_step_visitor_count\x18\x04 \x01(\x03R\x19usualNextStepVisitorCount\x122\n" +
-	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCount\x12T\n" +
-	"\x10usual_comparison\x18\x06 \x01(\x0e2).dashboard.annotations.v1.UsualComparisonR\x0fusualComparisonX\x02\"^\n" +
+	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCount\x12E\n" +
+	" usual_next_step_visitors_in_span\x18\a \x01(\x01R\x1busualNextStepVisitorsInSpanJ\x04\b\x06\x10\aR\x10usual_comparisonX\x02\"^\n" +
 	"\x11TrafficSourcePage\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x123\n" +
 	"\x16peak_day_visitor_count\x18\x02 \x01(\x03R\x13peakDayVisitorCountX\x02\"\xaf\x01\n" +
@@ -5482,50 +5473,49 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	6,  // 13: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
 	7,  // 14: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
 	5,  // 15: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
-	1,  // 16: dashboard.annotations.v1.TrafficSourceOutcome.usual_comparison:type_name -> dashboard.annotations.v1.UsualComparison
-	26, // 17: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
-	10, // 18: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
-	11, // 19: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	26, // 20: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	26, // 21: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	26, // 22: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	26, // 23: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	26, // 24: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	26, // 25: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	2,  // 26: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	26, // 27: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	27, // 28: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	26, // 29: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	28, // 30: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 31: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	26, // 32: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	27, // 33: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	29, // 34: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	26, // 35: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	28, // 36: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 37: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	28, // 38: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	24, // 39: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
-	25, // 40: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
-	25, // 41: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
-	2,  // 42: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
-	30, // 43: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
-	31, // 44: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	14, // 45: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	16, // 46: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	18, // 47: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	20, // 48: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	22, // 49: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
-	15, // 50: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	17, // 51: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	19, // 52: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	21, // 53: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	23, // 54: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
-	50, // [50:55] is the sub-list for method output_type
-	45, // [45:50] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	26, // 16: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
+	10, // 17: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
+	11, // 18: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
+	26, // 19: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 20: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 21: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	26, // 22: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 23: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	26, // 24: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 25: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	26, // 26: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	27, // 27: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	26, // 28: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	28, // 29: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 30: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	26, // 31: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	27, // 32: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	29, // 33: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	26, // 34: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	28, // 35: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 36: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	28, // 37: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	24, // 38: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
+	25, // 39: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
+	25, // 40: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
+	2,  // 41: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
+	30, // 42: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
+	31, // 43: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	14, // 44: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	16, // 45: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	18, // 46: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	20, // 47: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	22, // 48: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
+	15, // 49: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	17, // 50: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	19, // 51: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	21, // 52: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	23, // 53: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
+	49, // [49:54] is the sub-list for method output_type
+	44, // [44:49] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }

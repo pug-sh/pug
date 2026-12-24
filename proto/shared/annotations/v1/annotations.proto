@@ -302,6 +302,9 @@ export message TrafficSourceOutcome {
   // How many of the note's visitors had taken none when Pug last looked but still had time to, so
   // next_step_visitor_count may still grow by as many.
   int64 pending_visitor_count = 3;
+  // How many of the project's visitors, from any source, usually take one in as much time as the note covers: the average
+  // over the same hours of the days before it, up to 28 days back. next_step_visitor_count came on top of these.
+  double usual_next_step_visitors_in_span = 4;
 }
 
 // Visitors that fell far below usual for two days.

@@ -2,8 +2,10 @@ package alerts
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 
@@ -53,7 +55,7 @@ func (f *fixture) newOrg(t *testing.T) string {
 func (f *fixture) newProject(t *testing.T, name string) string {
 	t.Helper()
 	id := xid.New().String()
-	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.org, name)
+	f.exec(t, "insert into projects (id, org_id, display_name, create_time) values ($1, $2, $3, $4)", id, f.org, name, start.AddDate(-1, 0, 0))
 	return id
 }
 
@@ -84,23 +86,60 @@ func (f *fixture) leave(t *testing.T, customer string) {
 	f.exec(t, "delete from org_members where org_id = $1 and customer_id = $2", f.org, customer)
 }
 
-func (f *fixture) wantSubscribed(t *testing.T, customer, project string, want bool) {
+// email stores a pending email to customer about a new note of a kind, in the
+// fixture's project, with token for its unsubscribe link.
+func (f *fixture) email(t *testing.T, customer string, kind Kind, token string) {
+	t.Helper()
+	note := xid.New().String()
+	f.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
+		values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, note, f.project, string(kind))
+	f.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
+		values ($1, $2, $3, $4, 'pending', now(), now())`, xid.New().String(), note, customer, token)
+}
+
+func (f *fixture) choose(t *testing.T, customer string, kind Kind, subscribed bool) {
+	t.Helper()
+	if err := f.svc.SetSubscribed(t.Context(), customer, f.project, kind, subscribed); err != nil {
+		t.Fatalf("SetSubscribed(%s, %t): %v", kind, subscribed, err)
+	}
+}
+
+func (f *fixture) wantSubscribed(t *testing.T, customer, project string, want Kinds) {
 	t.Helper()
 	got, err := f.svc.Subscribed(t.Context(), customer, project)
 	if err != nil {
 		t.Fatalf("Subscribed: %v", err)
 	}
 	if got != want {
-		t.Fatalf("Subscribed = %v, want %v", got, want)
+		t.Fatalf("Subscribed = %+v, want %+v", got, want)
 	}
 }
+
+// wantRows checks the one text column of each row that sql returns.
+func (f *fixture) wantRows(t *testing.T, sql string, want ...string) {
+	t.Helper()
+	rows, err := f.pg.Query(t.Context(), sql)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows %q, want %q", got, want)
+	}
+}
+
+// both is what an admin or a member gets until they choose.
+var both = Kinds{TrafficGap: true, TrafficSource: true}
 
 func TestSubscribedDefaults(t *testing.T) {
 	f := newFixture(t)
 	for _, tc := range []struct {
 		role string
-		want bool
-	}{{admin, true}, {member, true}, {viewer, false}} {
+		want Kinds
+	}{{admin, both}, {member, both}, {viewer, Kinds{}}} {
 		t.Run(tc.role, func(t *testing.T) {
 			f.wantSubscribed(t, f.person(t, tc.role, tc.role), f.project, tc.want)
 		})
@@ -123,7 +162,7 @@ func TestSubscriptionNeedsMembership(t *testing.T) {
 			if _, err := f.svc.Subscribed(t.Context(), tc.customer, tc.project); !errors.Is(err, ErrNotMember) {
 				t.Errorf("Subscribed: %v, want ErrNotMember", err)
 			}
-			if err := f.svc.SetSubscribed(t.Context(), tc.customer, tc.project, true); !errors.Is(err, ErrNotMember) {
+			if err := f.svc.SetSubscribed(t.Context(), tc.customer, tc.project, TrafficSource, true); !errors.Is(err, ErrNotMember) {
 				t.Errorf("SetSubscribed: %v, want ErrNotMember", err)
 			}
 		})
@@ -137,28 +176,54 @@ func TestSubscriptionNeedsMembership(t *testing.T) {
 	}
 }
 
+func TestEachKindHasItsOwnChoice(t *testing.T) {
+	f := newFixture(t)
+	mel := f.person(t, "mel", member)
+	f.choose(t, mel, TrafficSource, false)
+	f.wantSubscribed(t, mel, f.project, Kinds{TrafficGap: true})
+	// A release before this one reads subscribed alone, and null as no choice.
+	var gap *bool
+	if err := f.pg.QueryRow(t.Context(), "select subscribed from alert_subscriptions").Scan(&gap); err != nil {
+		t.Fatal(err)
+	}
+	if gap != nil {
+		t.Fatalf("a choice about the other kind stored subscribed = %t", *gap)
+	}
+	f.choose(t, mel, TrafficGap, false)
+	f.wantSubscribed(t, mel, f.project, Kinds{})
+	f.choose(t, mel, TrafficSource, true)
+	f.wantSubscribed(t, mel, f.project, Kinds{TrafficSource: true})
+}
+
 func TestSetSubscribedOutlivesRole(t *testing.T) {
 	f := newFixture(t)
 	for _, tc := range []struct {
 		name, role string
+		kind       Kind
 		choice     bool
 		roles      []string // held after the choice, in turn
 	}{
-		{"off", member, false, []string{admin}},
-		{"on", viewer, true, []string{member, viewer}},
+		{"gap off", member, TrafficGap, false, []string{admin}},
+		{"gap on", viewer, TrafficGap, true, []string{member, viewer}},
+		{"source off", member, TrafficSource, false, []string{admin}},
+		{"source on", viewer, TrafficSource, true, []string{member, viewer}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := f.person(t, tc.name, tc.role)
+			want := func(choice bool) {
+				t.Helper()
+				if got, err := f.svc.Subscribed(t.Context(), id, f.project); err != nil || got.Has(tc.kind) != choice {
+					t.Fatalf("Subscribed = %+v, %v, want %t for this kind", got, err, choice)
+				}
+			}
 			// The other way first, so the choice has a row to replace.
 			for _, choice := range []bool{!tc.choice, tc.choice} {
-				if err := f.svc.SetSubscribed(t.Context(), id, f.project, choice); err != nil {
-					t.Fatalf("SetSubscribed: %v", err)
-				}
-				f.wantSubscribed(t, id, f.project, choice)
+				f.choose(t, id, tc.kind, choice)
+				want(choice)
 			}
 			for _, role := range tc.roles {
 				f.exec(t, "update org_members set role = $1 where customer_id = $2", role, id)
-				f.wantSubscribed(t, id, f.project, tc.choice)
+				want(tc.choice)
 			}
 		})
 	}
@@ -168,45 +233,68 @@ func TestUnsubscribe(t *testing.T) {
 	f := newFixture(t)
 	ann, bob := f.person(t, "ann", member), f.person(t, "bob", member)
 	other := f.newProject(t, "Acme App")
-	note := xid.New().String()
-	f.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
-		values ($1, $2, now() - interval '2 days', now(), 'Visitors fell', 'ORIGIN_TRAFFIC_GAP', '{}', 'project')`, note, f.project)
-	f.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
-		values ($1, $2, $3, 'anns-token', 'pending', now(), now())`, xid.New().String(), note, ann)
+	f.email(t, ann, TrafficGap, "anns-token")
 
-	name, err := f.svc.ProjectByToken(t.Context(), "anns-token")
-	if err != nil || name != "Acme Web" {
-		t.Fatalf("ProjectByToken = %q, %v", name, err)
+	want := Alert{Kind: TrafficGap, ProjectID: f.project, ProjectName: "Acme Web"}
+	if got, err := f.svc.AlertByToken(t.Context(), "anns-token"); err != nil || got != want {
+		t.Fatalf("AlertByToken = %+v, %v, want %+v", got, err, want)
 	}
-	f.wantSubscribed(t, ann, f.project, true)
+	f.wantSubscribed(t, ann, f.project, both)
 
 	unsubscribe := func() {
 		t.Helper()
-		project, name, err := f.svc.Unsubscribe(t.Context(), "anns-token")
-		if err != nil || project != f.project || name != "Acme Web" {
-			t.Fatalf("Unsubscribe = %q, %q, %v", project, name, err)
+		if got, err := f.svc.Unsubscribe(t.Context(), "anns-token", false); err != nil || got != want {
+			t.Fatalf("Unsubscribe = %+v, %v, want %+v", got, err, want)
 		}
 	}
 	for range 2 {
 		unsubscribe()
-		f.wantSubscribed(t, ann, f.project, false)
+		f.wantSubscribed(t, ann, f.project, Kinds{TrafficSource: true})
 	}
-	f.wantSubscribed(t, ann, other, true)
-	f.wantSubscribed(t, bob, f.project, true)
+	f.wantSubscribed(t, ann, other, both)
+	f.wantSubscribed(t, bob, f.project, both)
 
 	// Back on, then the link used after leaving: it still counts when they return.
-	if err := f.svc.SetSubscribed(t.Context(), ann, f.project, true); err != nil {
-		t.Fatal(err)
-	}
+	f.choose(t, ann, TrafficGap, true)
 	f.leave(t, ann)
 	unsubscribe()
 	f.join(t, ann, admin)
-	f.wantSubscribed(t, ann, f.project, false)
+	f.wantSubscribed(t, ann, f.project, Kinds{TrafficSource: true})
 
-	if _, err := f.svc.ProjectByToken(t.Context(), "unknown"); !errors.Is(err, ErrUnknownToken) {
-		t.Errorf("ProjectByToken(unknown): %v, want ErrUnknownToken", err)
+	if _, err := f.svc.AlertByToken(t.Context(), "unknown"); !errors.Is(err, ErrUnknownToken) {
+		t.Errorf("AlertByToken(unknown): %v, want ErrUnknownToken", err)
 	}
-	if _, _, err := f.svc.Unsubscribe(t.Context(), "unknown"); !errors.Is(err, ErrUnknownToken) {
+	if _, err := f.svc.Unsubscribe(t.Context(), "unknown", true); !errors.Is(err, ErrUnknownToken) {
 		t.Errorf("Unsubscribe(unknown): %v, want ErrUnknownToken", err)
+	}
+}
+
+func TestUnsubscribeStopsItsKind(t *testing.T) {
+	f := newFixture(t)
+	for _, tc := range []struct {
+		name   string
+		kind   Kind
+		every  bool
+		chosen bool // whether they had turned both kinds on themselves
+		want   Kinds
+	}{
+		{"gap", TrafficGap, false, false, Kinds{TrafficSource: true}},
+		{"source", TrafficSource, false, false, Kinds{TrafficGap: true}},
+		{"source, both chosen", TrafficSource, false, true, Kinds{TrafficGap: true}},
+		{"every kind from a gap email", TrafficGap, true, false, Kinds{}},
+		{"every kind from a source email", TrafficSource, true, true, Kinds{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := f.person(t, tc.name, member)
+			if tc.chosen {
+				f.choose(t, id, TrafficGap, true)
+				f.choose(t, id, TrafficSource, true)
+			}
+			f.email(t, id, tc.kind, tc.name)
+			if got, err := f.svc.Unsubscribe(t.Context(), tc.name, tc.every); err != nil || got.Kind != tc.kind {
+				t.Fatalf("Unsubscribe = %+v, %v, want kind %s", got, err, tc.kind)
+			}
+			f.wantSubscribed(t, id, f.project, tc.want)
+		})
 	}
 }

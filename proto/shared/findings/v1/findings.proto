@@ -282,9 +282,11 @@ export message Observed {
   // value too, or the query counts every series. People over several buckets can be fewer than
   // those buckets added up, so check them with a segmentation filtered on the value. By the minute
   // or the hour, a baseline window the clocks went back in can run an hour longer than
-  // query_insights takes: query it in two parts that meet on a half hour, and add them. A
-  // time_range that ends under 2 minutes before compute_time can count, as its bar does, up to the
-  // end of its last half hour, so the same query run later can count a few fewer.
+  // query_insights takes. For events, query it in two parts that meet on a half hour, and add them.
+  // People can't be added, since someone can be in both parts: query them over the whole window, as
+  // a segmentation by the day. A time_range that ends under 2 minutes before compute_time can
+  // count, as its bar does, up to the end of its last half hour, so the same query run later can
+  // count a few fewer.
   repeated DimensionChange dimensions = 5;
   // The value that stands out most, beside the other large values of its property. Never a browser
   // version, an OS version or a screen size: an update changes those, so one of them often stands
