@@ -26,7 +26,7 @@ export message WeekSummary {
   // note that week about a source, a new page, a milestone or a fall. A note that a person wrote
   // doesn't change it.
   bool quiet = 4;
-  // Unset when the project sent neither page views nor screen views, in this week or the 4 before.
+  // Unset when nobody came in this week or the 4 before.
   WeekVisitors visitors = 5;
   // What worked: sources that sent far more visitors than usual, new pages that drew many, best
   // days, and the first visitors from AI assistants. Sources come first, by how many of their
@@ -43,7 +43,7 @@ export message WeekSummary {
   repeated WeekGoal goals = 9;
   // The source, the page and the country whose visitors moved furthest, the largest move first.
   // Each is here only when it is outside its usual range, at least 15 visitors shared it in the
-  // week or usually do, and worked doesn't name it.
+  // week or usually do, and worked doesn't name it. Empty without a usual number of visitors.
   repeated WeekChange changes = 10;
   google.protobuf.Timestamp compute_time = 11;
 }

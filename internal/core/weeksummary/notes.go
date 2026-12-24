@@ -15,9 +15,9 @@ const fallSeenAfter = 48 * time.Hour
 // sortNotes returns the notes that belong to w, in the summary's order, and whether pug wrote one that makes the week
 // stand out. firstGoal is the id of the project's first goal, "" for none.
 //
-// A source, a fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week of
-// its busiest day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one in
-// which pug could first write it.
+// A source, a fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week
+// of its busiest day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one
+// in which pug could first write it.
 func sortNotes(w week, notes []*annotationsv1.Annotation, firstGoal string) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
 	var sources, pages, bestDays, firstAI, falls, incidents []*annotationsv1.Annotation
 	for _, n := range notes {
