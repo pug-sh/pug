@@ -1946,17 +1946,23 @@ func (*annotation_CookielessShift) isAnnotation_Details() {}
 
 // A burst of new visitors that are likely automated.
 type Burst struct {
-	state                      protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_NewVisitorCount int64                  `protobuf:"varint,1,opt,name=new_visitor_count,json=newVisitorCount"`
-	xxx_hidden_PageViewCount   int64                  `protobuf:"varint,2,opt,name=page_view_count,json=pageViewCount"`
-	xxx_hidden_Hostname        *string                `protobuf:"bytes,3,opt,name=hostname"`
-	xxx_hidden_Browser         *string                `protobuf:"bytes,4,opt,name=browser"`
-	xxx_hidden_Os              *string                `protobuf:"bytes,5,opt,name=os"`
-	xxx_hidden_ScreenSize      *string                `protobuf:"bytes,6,opt,name=screen_size,json=screenSize"`
-	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
-	XXX_presence               [1]uint32
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	state                                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_NewVisitorCount                   int64                  `protobuf:"varint,1,opt,name=new_visitor_count,json=newVisitorCount"`
+	xxx_hidden_PageViewCount                     int64                  `protobuf:"varint,2,opt,name=page_view_count,json=pageViewCount"`
+	xxx_hidden_ReferredVisitorCount              int64                  `protobuf:"varint,3,opt,name=referred_visitor_count,json=referredVisitorCount"`
+	xxx_hidden_SetupBusiestHalfHourVisitorCount  int64                  `protobuf:"varint,4,opt,name=setup_busiest_half_hour_visitor_count,json=setupBusiestHalfHourVisitorCount"`
+	xxx_hidden_ProjectMedianHalfHourVisitorCount int64                  `protobuf:"varint,5,opt,name=project_median_half_hour_visitor_count,json=projectMedianHalfHourVisitorCount"`
+	xxx_hidden_Hostname                          *string                `protobuf:"bytes,6,opt,name=hostname"`
+	xxx_hidden_Browser                           *string                `protobuf:"bytes,7,opt,name=browser"`
+	xxx_hidden_BrowserVersion                    *string                `protobuf:"bytes,8,opt,name=browser_version,json=browserVersion"`
+	xxx_hidden_Os                                *string                `protobuf:"bytes,9,opt,name=os"`
+	xxx_hidden_OsVersion                         *string                `protobuf:"bytes,10,opt,name=os_version,json=osVersion"`
+	xxx_hidden_ScreenSize                        *string                `protobuf:"bytes,11,opt,name=screen_size,json=screenSize"`
+	xxx_hidden_TimeZone                          *string                `protobuf:"bytes,12,opt,name=time_zone,json=timeZone"`
+	XXX_raceDetectHookData                       protoimpl.RaceDetectHookData
+	XXX_presence                                 [1]uint32
+	unknownFields                                protoimpl.UnknownFields
+	sizeCache                                    protoimpl.SizeCache
 }
 
 func (x *Burst) Reset() {
@@ -1998,6 +2004,27 @@ func (x *Burst) GetPageViewCount() int64 {
 	return 0
 }
 
+func (x *Burst) GetReferredVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ReferredVisitorCount
+	}
+	return 0
+}
+
+func (x *Burst) GetSetupBusiestHalfHourVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_SetupBusiestHalfHourVisitorCount
+	}
+	return 0
+}
+
+func (x *Burst) GetProjectMedianHalfHourVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ProjectMedianHalfHourVisitorCount
+	}
+	return 0
+}
+
 func (x *Burst) GetHostname() string {
 	if x != nil {
 		if x.xxx_hidden_Hostname != nil {
@@ -2018,10 +2045,30 @@ func (x *Burst) GetBrowser() string {
 	return ""
 }
 
+func (x *Burst) GetBrowserVersion() string {
+	if x != nil {
+		if x.xxx_hidden_BrowserVersion != nil {
+			return *x.xxx_hidden_BrowserVersion
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *Burst) GetOs() string {
 	if x != nil {
 		if x.xxx_hidden_Os != nil {
 			return *x.xxx_hidden_Os
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Burst) GetOsVersion() string {
+	if x != nil {
+		if x.xxx_hidden_OsVersion != nil {
+			return *x.xxx_hidden_OsVersion
 		}
 		return ""
 	}
@@ -2038,34 +2085,74 @@ func (x *Burst) GetScreenSize() string {
 	return ""
 }
 
+func (x *Burst) GetTimeZone() string {
+	if x != nil {
+		if x.xxx_hidden_TimeZone != nil {
+			return *x.xxx_hidden_TimeZone
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *Burst) SetNewVisitorCount(v int64) {
 	x.xxx_hidden_NewVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
 }
 
 func (x *Burst) SetPageViewCount(v int64) {
 	x.xxx_hidden_PageViewCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 12)
+}
+
+func (x *Burst) SetReferredVisitorCount(v int64) {
+	x.xxx_hidden_ReferredVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
+}
+
+func (x *Burst) SetSetupBusiestHalfHourVisitorCount(v int64) {
+	x.xxx_hidden_SetupBusiestHalfHourVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
+}
+
+func (x *Burst) SetProjectMedianHalfHourVisitorCount(v int64) {
+	x.xxx_hidden_ProjectMedianHalfHourVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 12)
 }
 
 func (x *Burst) SetHostname(v string) {
 	x.xxx_hidden_Hostname = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
 }
 
 func (x *Burst) SetBrowser(v string) {
 	x.xxx_hidden_Browser = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 12)
+}
+
+func (x *Burst) SetBrowserVersion(v string) {
+	x.xxx_hidden_BrowserVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 12)
 }
 
 func (x *Burst) SetOs(v string) {
 	x.xxx_hidden_Os = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 12)
+}
+
+func (x *Burst) SetOsVersion(v string) {
+	x.xxx_hidden_OsVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 12)
 }
 
 func (x *Burst) SetScreenSize(v string) {
 	x.xxx_hidden_ScreenSize = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
+}
+
+func (x *Burst) SetTimeZone(v string) {
+	x.xxx_hidden_TimeZone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 12)
 }
 
 func (x *Burst) HasNewVisitorCount() bool {
@@ -2082,32 +2169,74 @@ func (x *Burst) HasPageViewCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *Burst) HasHostname() bool {
+func (x *Burst) HasReferredVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *Burst) HasBrowser() bool {
+func (x *Burst) HasSetupBusiestHalfHourVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *Burst) HasOs() bool {
+func (x *Burst) HasProjectMedianHalfHourVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
-func (x *Burst) HasScreenSize() bool {
+func (x *Burst) HasHostname() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *Burst) HasBrowser() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *Burst) HasBrowserVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *Burst) HasOs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Burst) HasOsVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *Burst) HasScreenSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
+func (x *Burst) HasTimeZone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
 }
 
 func (x *Burst) ClearNewVisitorCount() {
@@ -2120,24 +2249,54 @@ func (x *Burst) ClearPageViewCount() {
 	x.xxx_hidden_PageViewCount = 0
 }
 
-func (x *Burst) ClearHostname() {
+func (x *Burst) ClearReferredVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReferredVisitorCount = 0
+}
+
+func (x *Burst) ClearSetupBusiestHalfHourVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_SetupBusiestHalfHourVisitorCount = 0
+}
+
+func (x *Burst) ClearProjectMedianHalfHourVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ProjectMedianHalfHourVisitorCount = 0
+}
+
+func (x *Burst) ClearHostname() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
 	x.xxx_hidden_Hostname = nil
 }
 
 func (x *Burst) ClearBrowser() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
 	x.xxx_hidden_Browser = nil
 }
 
+func (x *Burst) ClearBrowserVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_BrowserVersion = nil
+}
+
 func (x *Burst) ClearOs() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
 	x.xxx_hidden_Os = nil
 }
 
+func (x *Burst) ClearOsVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_OsVersion = nil
+}
+
 func (x *Burst) ClearScreenSize() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
 	x.xxx_hidden_ScreenSize = nil
+}
+
+func (x *Burst) ClearTimeZone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_TimeZone = nil
 }
 
 type Burst_builder struct {
@@ -2147,12 +2306,21 @@ type Burst_builder struct {
 	NewVisitorCount *int64
 	// Those visitors' page views in the burst.
 	PageViewCount *int64
+	// How many of those visitors came with a referrer.
+	ReferredVisitorCount *int64
+	// Visitors with the same setup in its busiest half hour of the 7 days before.
+	SetupBusiestHalfHourVisitorCount *int64
+	// The project's visitors in its median half hour of the same 7 days.
+	ProjectMedianHalfHourVisitorCount *int64
 	// The page's hostname. This field and the ones after it are the setup the visitors shared; one is unset when their
 	// events carried no value.
-	Hostname   *string
-	Browser    *string
-	Os         *string
-	ScreenSize *string
+	Hostname       *string
+	Browser        *string
+	BrowserVersion *string
+	Os             *string
+	OsVersion      *string
+	ScreenSize     *string
+	TimeZone       *string
 }
 
 func (b0 Burst_builder) Build() *Burst {
@@ -2160,45 +2328,75 @@ func (b0 Burst_builder) Build() *Burst {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.NewVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
 		x.xxx_hidden_NewVisitorCount = *b.NewVisitorCount
 	}
 	if b.PageViewCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 12)
 		x.xxx_hidden_PageViewCount = *b.PageViewCount
 	}
+	if b.ReferredVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
+		x.xxx_hidden_ReferredVisitorCount = *b.ReferredVisitorCount
+	}
+	if b.SetupBusiestHalfHourVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
+		x.xxx_hidden_SetupBusiestHalfHourVisitorCount = *b.SetupBusiestHalfHourVisitorCount
+	}
+	if b.ProjectMedianHalfHourVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 12)
+		x.xxx_hidden_ProjectMedianHalfHourVisitorCount = *b.ProjectMedianHalfHourVisitorCount
+	}
 	if b.Hostname != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_Hostname = b.Hostname
 	}
 	if b.Browser != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 12)
 		x.xxx_hidden_Browser = b.Browser
 	}
+	if b.BrowserVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 12)
+		x.xxx_hidden_BrowserVersion = b.BrowserVersion
+	}
 	if b.Os != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 12)
 		x.xxx_hidden_Os = b.Os
 	}
+	if b.OsVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 12)
+		x.xxx_hidden_OsVersion = b.OsVersion
+	}
 	if b.ScreenSize != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
 		x.xxx_hidden_ScreenSize = b.ScreenSize
+	}
+	if b.TimeZone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 12)
+		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	return m0
 }
 
 // A referrer that brought far more visitors than usual.
 type TrafficSource struct {
-	state                         protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_ReferrerDomain     *string                `protobuf:"bytes,1,opt,name=referrer_domain,json=referrerDomain"`
-	xxx_hidden_VisitorCount       int64                  `protobuf:"varint,2,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_UsualDailyVisitors float64                `protobuf:"fixed64,3,opt,name=usual_daily_visitors,json=usualDailyVisitors"`
-	xxx_hidden_LandingPath        *string                `protobuf:"bytes,4,opt,name=landing_path,json=landingPath"`
-	xxx_hidden_UtmCampaign        *string                `protobuf:"bytes,5,opt,name=utm_campaign,json=utmCampaign"`
-	xxx_hidden_Outcome            *TrafficSourceOutcome  `protobuf:"bytes,6,opt,name=outcome"`
-	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
-	XXX_presence                  [1]uint32
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	state                                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ReferrerDomain                 *string                `protobuf:"bytes,1,opt,name=referrer_domain,json=referrerDomain"`
+	xxx_hidden_VisitorCount                   int64                  `protobuf:"varint,2,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PeakDayVisitorCount            int64                  `protobuf:"varint,3,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
+	xxx_hidden_DayCount                       int32                  `protobuf:"varint,4,opt,name=day_count,json=dayCount"`
+	xxx_hidden_UsualDailyVisitors             float64                `protobuf:"fixed64,5,opt,name=usual_daily_visitors,json=usualDailyVisitors"`
+	xxx_hidden_LandingPath                    *string                `protobuf:"bytes,6,opt,name=landing_path,json=landingPath"`
+	xxx_hidden_LandingPathPeakDayVisitorCount int64                  `protobuf:"varint,7,opt,name=landing_path_peak_day_visitor_count,json=landingPathPeakDayVisitorCount"`
+	xxx_hidden_UtmCampaign                    *string                `protobuf:"bytes,8,opt,name=utm_campaign,json=utmCampaign"`
+	xxx_hidden_UtmSource                      *string                `protobuf:"bytes,9,opt,name=utm_source,json=utmSource"`
+	xxx_hidden_UtmMedium                      *string                `protobuf:"bytes,10,opt,name=utm_medium,json=utmMedium"`
+	xxx_hidden_UtmCampaignPeakDayVisitorCount int64                  `protobuf:"varint,11,opt,name=utm_campaign_peak_day_visitor_count,json=utmCampaignPeakDayVisitorCount"`
+	xxx_hidden_Outcome                        *TrafficSourceOutcome  `protobuf:"bytes,12,opt,name=outcome"`
+	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
+	XXX_presence                              [1]uint32
+	unknownFields                             protoimpl.UnknownFields
+	sizeCache                                 protoimpl.SizeCache
 }
 
 func (x *TrafficSource) Reset() {
@@ -2243,6 +2441,20 @@ func (x *TrafficSource) GetVisitorCount() int64 {
 	return 0
 }
 
+func (x *TrafficSource) GetPeakDayVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PeakDayVisitorCount
+	}
+	return 0
+}
+
+func (x *TrafficSource) GetDayCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_DayCount
+	}
+	return 0
+}
+
 func (x *TrafficSource) GetUsualDailyVisitors() float64 {
 	if x != nil {
 		return x.xxx_hidden_UsualDailyVisitors
@@ -2260,6 +2472,13 @@ func (x *TrafficSource) GetLandingPath() string {
 	return ""
 }
 
+func (x *TrafficSource) GetLandingPathPeakDayVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_LandingPathPeakDayVisitorCount
+	}
+	return 0
+}
+
 func (x *TrafficSource) GetUtmCampaign() string {
 	if x != nil {
 		if x.xxx_hidden_UtmCampaign != nil {
@@ -2268,6 +2487,33 @@ func (x *TrafficSource) GetUtmCampaign() string {
 		return ""
 	}
 	return ""
+}
+
+func (x *TrafficSource) GetUtmSource() string {
+	if x != nil {
+		if x.xxx_hidden_UtmSource != nil {
+			return *x.xxx_hidden_UtmSource
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *TrafficSource) GetUtmMedium() string {
+	if x != nil {
+		if x.xxx_hidden_UtmMedium != nil {
+			return *x.xxx_hidden_UtmMedium
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *TrafficSource) GetUtmCampaignPeakDayVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_UtmCampaignPeakDayVisitorCount
+	}
+	return 0
 }
 
 func (x *TrafficSource) GetOutcome() *TrafficSourceOutcome {
@@ -2279,27 +2525,57 @@ func (x *TrafficSource) GetOutcome() *TrafficSourceOutcome {
 
 func (x *TrafficSource) SetReferrerDomain(v string) {
 	x.xxx_hidden_ReferrerDomain = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
 }
 
 func (x *TrafficSource) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 12)
+}
+
+func (x *TrafficSource) SetPeakDayVisitorCount(v int64) {
+	x.xxx_hidden_PeakDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
+}
+
+func (x *TrafficSource) SetDayCount(v int32) {
+	x.xxx_hidden_DayCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
 }
 
 func (x *TrafficSource) SetUsualDailyVisitors(v float64) {
 	x.xxx_hidden_UsualDailyVisitors = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 12)
 }
 
 func (x *TrafficSource) SetLandingPath(v string) {
 	x.xxx_hidden_LandingPath = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
+}
+
+func (x *TrafficSource) SetLandingPathPeakDayVisitorCount(v int64) {
+	x.xxx_hidden_LandingPathPeakDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 12)
 }
 
 func (x *TrafficSource) SetUtmCampaign(v string) {
 	x.xxx_hidden_UtmCampaign = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 12)
+}
+
+func (x *TrafficSource) SetUtmSource(v string) {
+	x.xxx_hidden_UtmSource = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 12)
+}
+
+func (x *TrafficSource) SetUtmMedium(v string) {
+	x.xxx_hidden_UtmMedium = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 12)
+}
+
+func (x *TrafficSource) SetUtmCampaignPeakDayVisitorCount(v int64) {
+	x.xxx_hidden_UtmCampaignPeakDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
 }
 
 func (x *TrafficSource) SetOutcome(v *TrafficSourceOutcome) {
@@ -2320,25 +2596,67 @@ func (x *TrafficSource) HasVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *TrafficSource) HasUsualDailyVisitors() bool {
+func (x *TrafficSource) HasPeakDayVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *TrafficSource) HasLandingPath() bool {
+func (x *TrafficSource) HasDayCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *TrafficSource) HasUtmCampaign() bool {
+func (x *TrafficSource) HasUsualDailyVisitors() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *TrafficSource) HasLandingPath() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *TrafficSource) HasLandingPathPeakDayVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *TrafficSource) HasUtmCampaign() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *TrafficSource) HasUtmSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *TrafficSource) HasUtmMedium() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *TrafficSource) HasUtmCampaignPeakDayVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
 }
 
 func (x *TrafficSource) HasOutcome() bool {
@@ -2358,19 +2676,49 @@ func (x *TrafficSource) ClearVisitorCount() {
 	x.xxx_hidden_VisitorCount = 0
 }
 
-func (x *TrafficSource) ClearUsualDailyVisitors() {
+func (x *TrafficSource) ClearPeakDayVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PeakDayVisitorCount = 0
+}
+
+func (x *TrafficSource) ClearDayCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DayCount = 0
+}
+
+func (x *TrafficSource) ClearUsualDailyVisitors() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
 	x.xxx_hidden_UsualDailyVisitors = 0
 }
 
 func (x *TrafficSource) ClearLandingPath() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
 	x.xxx_hidden_LandingPath = nil
 }
 
+func (x *TrafficSource) ClearLandingPathPeakDayVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_LandingPathPeakDayVisitorCount = 0
+}
+
 func (x *TrafficSource) ClearUtmCampaign() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
 	x.xxx_hidden_UtmCampaign = nil
+}
+
+func (x *TrafficSource) ClearUtmSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_UtmSource = nil
+}
+
+func (x *TrafficSource) ClearUtmMedium() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_UtmMedium = nil
+}
+
+func (x *TrafficSource) ClearUtmCampaignPeakDayVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_UtmCampaignPeakDayVisitorCount = 0
 }
 
 func (x *TrafficSource) ClearOutcome() {
@@ -2384,12 +2732,23 @@ type TrafficSource_builder struct {
 	ReferrerDomain *string
 	// Distinct visitors from it over the note's span.
 	VisitorCount *int64
-	// Its average day over the 28 days before.
+	// Its busiest day's distinct visitors.
+	PeakDayVisitorCount *int64
+	// The days it brought far more visitors than usual, in the project's time zone.
+	DayCount *int32
+	// Its average day over the 28 days before the first of them.
 	UsualDailyVisitors *float64
-	// The path that the most of its visitors landed on, cut to 100 characters. Unset until 15 did.
+	// The path that the most of its visitors landed on in one day, cut to 100 characters. Unset until 15 did.
 	LandingPath *string
-	// The campaign that the most of its visitors arrived with, cut to 100 characters. Unset until 15 did.
+	// How many landed on it that day.
+	LandingPathPeakDayVisitorCount *int64
+	// The campaign that the most of its visitors arrived with in one day, cut to 100 characters. Unset until 15 did.
 	UtmCampaign *string
+	// The utm_source and utm_medium of that campaign's links, each cut to 100 characters. Unset when they had none.
+	UtmSource *string
+	UtmMedium *string
+	// How many arrived with the campaign that day.
+	UtmCampaignPeakDayVisitorCount *int64
 	// How many of its visitors took a next step after arriving, against how many of the project's visitors usually do.
 	// Unset when Pug never counted them.
 	Outcome *TrafficSourceOutcome
@@ -2400,24 +2759,48 @@ func (b0 TrafficSource_builder) Build() *TrafficSource {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.ReferrerDomain != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
 		x.xxx_hidden_ReferrerDomain = b.ReferrerDomain
 	}
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 12)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
+	if b.PeakDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
+		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
+	}
+	if b.DayCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
+		x.xxx_hidden_DayCount = *b.DayCount
+	}
 	if b.UsualDailyVisitors != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 12)
 		x.xxx_hidden_UsualDailyVisitors = *b.UsualDailyVisitors
 	}
 	if b.LandingPath != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_LandingPath = b.LandingPath
 	}
+	if b.LandingPathPeakDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 12)
+		x.xxx_hidden_LandingPathPeakDayVisitorCount = *b.LandingPathPeakDayVisitorCount
+	}
 	if b.UtmCampaign != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 12)
 		x.xxx_hidden_UtmCampaign = b.UtmCampaign
+	}
+	if b.UtmSource != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 12)
+		x.xxx_hidden_UtmSource = b.UtmSource
+	}
+	if b.UtmMedium != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 12)
+		x.xxx_hidden_UtmMedium = b.UtmMedium
+	}
+	if b.UtmCampaignPeakDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
+		x.xxx_hidden_UtmCampaignPeakDayVisitorCount = *b.UtmCampaignPeakDayVisitorCount
 	}
 	x.xxx_hidden_Outcome = b.Outcome
 	return m0
@@ -2629,14 +3012,17 @@ func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
 
 // Visitors that fell far below usual for two days.
 type TrafficGap struct {
-	state                               protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_UsualDailyVisitorCount   int64                  `protobuf:"varint,1,opt,name=usual_daily_visitor_count,json=usualDailyVisitorCount"`
-	xxx_hidden_FirstWindowVisitorCount  int64                  `protobuf:"varint,2,opt,name=first_window_visitor_count,json=firstWindowVisitorCount"`
-	xxx_hidden_SecondWindowVisitorCount int64                  `protobuf:"varint,3,opt,name=second_window_visitor_count,json=secondWindowVisitorCount"`
-	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
-	XXX_presence                        [1]uint32
-	unknownFields                       protoimpl.UnknownFields
-	sizeCache                           protoimpl.SizeCache
+	state                             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UsualDailyVisitorCount int64                  `protobuf:"varint,1,opt,name=usual_daily_visitor_count,json=usualDailyVisitorCount"`
+	xxx_hidden_FirstDayVisitorCount   int64                  `protobuf:"varint,2,opt,name=first_day_visitor_count,json=firstDayVisitorCount"`
+	xxx_hidden_SecondDayVisitorCount  int64                  `protobuf:"varint,3,opt,name=second_day_visitor_count,json=secondDayVisitorCount"`
+	xxx_hidden_VisitorCount           int64                  `protobuf:"varint,4,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_DailyVisitorCounts     []int64                `protobuf:"varint,5,rep,packed,name=daily_visitor_counts,json=dailyVisitorCounts"`
+	xxx_hidden_LastVisitorTime        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_visitor_time,json=lastVisitorTime"`
+	XXX_raceDetectHookData            protoimpl.RaceDetectHookData
+	XXX_presence                      [1]uint32
+	unknownFields                     protoimpl.UnknownFields
+	sizeCache                         protoimpl.SizeCache
 }
 
 func (x *TrafficGap) Reset() {
@@ -2671,33 +3057,67 @@ func (x *TrafficGap) GetUsualDailyVisitorCount() int64 {
 	return 0
 }
 
-func (x *TrafficGap) GetFirstWindowVisitorCount() int64 {
+func (x *TrafficGap) GetFirstDayVisitorCount() int64 {
 	if x != nil {
-		return x.xxx_hidden_FirstWindowVisitorCount
+		return x.xxx_hidden_FirstDayVisitorCount
 	}
 	return 0
 }
 
-func (x *TrafficGap) GetSecondWindowVisitorCount() int64 {
+func (x *TrafficGap) GetSecondDayVisitorCount() int64 {
 	if x != nil {
-		return x.xxx_hidden_SecondWindowVisitorCount
+		return x.xxx_hidden_SecondDayVisitorCount
 	}
 	return 0
+}
+
+func (x *TrafficGap) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *TrafficGap) GetDailyVisitorCounts() []int64 {
+	if x != nil {
+		return x.xxx_hidden_DailyVisitorCounts
+	}
+	return nil
+}
+
+func (x *TrafficGap) GetLastVisitorTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_LastVisitorTime
+	}
+	return nil
 }
 
 func (x *TrafficGap) SetUsualDailyVisitorCount(v int64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
-func (x *TrafficGap) SetFirstWindowVisitorCount(v int64) {
-	x.xxx_hidden_FirstWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+func (x *TrafficGap) SetFirstDayVisitorCount(v int64) {
+	x.xxx_hidden_FirstDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
-func (x *TrafficGap) SetSecondWindowVisitorCount(v int64) {
-	x.xxx_hidden_SecondWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+func (x *TrafficGap) SetSecondDayVisitorCount(v int64) {
+	x.xxx_hidden_SecondDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *TrafficGap) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *TrafficGap) SetDailyVisitorCounts(v []int64) {
+	x.xxx_hidden_DailyVisitorCounts = v
+}
+
+func (x *TrafficGap) SetLastVisitorTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastVisitorTime = v
 }
 
 func (x *TrafficGap) HasUsualDailyVisitorCount() bool {
@@ -2707,18 +3127,32 @@ func (x *TrafficGap) HasUsualDailyVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *TrafficGap) HasFirstWindowVisitorCount() bool {
+func (x *TrafficGap) HasFirstDayVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *TrafficGap) HasSecondWindowVisitorCount() bool {
+func (x *TrafficGap) HasSecondDayVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *TrafficGap) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *TrafficGap) HasLastVisitorTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastVisitorTime != nil
 }
 
 func (x *TrafficGap) ClearUsualDailyVisitorCount() {
@@ -2726,14 +3160,23 @@ func (x *TrafficGap) ClearUsualDailyVisitorCount() {
 	x.xxx_hidden_UsualDailyVisitorCount = 0
 }
 
-func (x *TrafficGap) ClearFirstWindowVisitorCount() {
+func (x *TrafficGap) ClearFirstDayVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_FirstWindowVisitorCount = 0
+	x.xxx_hidden_FirstDayVisitorCount = 0
 }
 
-func (x *TrafficGap) ClearSecondWindowVisitorCount() {
+func (x *TrafficGap) ClearSecondDayVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_SecondWindowVisitorCount = 0
+	x.xxx_hidden_SecondDayVisitorCount = 0
+}
+
+func (x *TrafficGap) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *TrafficGap) ClearLastVisitorTime() {
+	x.xxx_hidden_LastVisitorTime = nil
 }
 
 type TrafficGap_builder struct {
@@ -2742,9 +3185,16 @@ type TrafficGap_builder struct {
 	// The usual day's distinct visitors that the fall was judged against.
 	UsualDailyVisitorCount *int64
 	// Distinct visitors in the note's first 24 hours.
-	FirstWindowVisitorCount *int64
+	FirstDayVisitorCount *int64
 	// The same for the 24 hours after those.
-	SecondWindowVisitorCount *int64
+	SecondDayVisitorCount *int64
+	// Distinct visitors over the note's span.
+	VisitorCount *int64
+	// Distinct visitors in each 24 hours up to the end of the second day, the earliest first: 14 counts, or fewer for a
+	// newer project. Empty when Pug never kept them.
+	DailyVisitorCounts []int64
+	// When the last half hour with a visitor before the end of the second day starts. Unset when Pug never kept it.
+	LastVisitorTime *timestamppb.Timestamp
 }
 
 func (b0 TrafficGap_builder) Build() *TrafficGap {
@@ -2752,17 +3202,23 @@ func (b0 TrafficGap_builder) Build() *TrafficGap {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
-	if b.FirstWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
-		x.xxx_hidden_FirstWindowVisitorCount = *b.FirstWindowVisitorCount
+	if b.FirstDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_FirstDayVisitorCount = *b.FirstDayVisitorCount
 	}
-	if b.SecondWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
-		x.xxx_hidden_SecondWindowVisitorCount = *b.SecondWindowVisitorCount
+	if b.SecondDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_SecondDayVisitorCount = *b.SecondDayVisitorCount
 	}
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
+	x.xxx_hidden_LastVisitorTime = b.LastVisitorTime
 	return m0
 }
 
@@ -2773,7 +3229,10 @@ type BestDay struct {
 	xxx_hidden_PeakDayStartTime            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=peak_day_start_time,json=peakDayStartTime"`
 	xxx_hidden_PreviousBestDayVisitorCount int64                  `protobuf:"varint,3,opt,name=previous_best_day_visitor_count,json=previousBestDayVisitorCount"`
 	xxx_hidden_PreviousBestDayStartTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=previous_best_day_start_time,json=previousBestDayStartTime"`
-	xxx_hidden_HistoryCut                  bool                   `protobuf:"varint,5,opt,name=history_cut,json=historyCut"`
+	xxx_hidden_MarkVisitorCount            int64                  `protobuf:"varint,5,opt,name=mark_visitor_count,json=markVisitorCount"`
+	xxx_hidden_DayCount                    int32                  `protobuf:"varint,6,opt,name=day_count,json=dayCount"`
+	xxx_hidden_HistoryCut                  bool                   `protobuf:"varint,7,opt,name=history_cut,json=historyCut"`
+	xxx_hidden_BurstsLeftOut               bool                   `protobuf:"varint,8,opt,name=bursts_left_out,json=burstsLeftOut"`
 	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
 	XXX_presence                           [1]uint32
 	unknownFields                          protoimpl.UnknownFields
@@ -2833,6 +3292,20 @@ func (x *BestDay) GetPreviousBestDayStartTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BestDay) GetMarkVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_MarkVisitorCount
+	}
+	return 0
+}
+
+func (x *BestDay) GetDayCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_DayCount
+	}
+	return 0
+}
+
 func (x *BestDay) GetHistoryCut() bool {
 	if x != nil {
 		return x.xxx_hidden_HistoryCut
@@ -2840,9 +3313,16 @@ func (x *BestDay) GetHistoryCut() bool {
 	return false
 }
 
+func (x *BestDay) GetBurstsLeftOut() bool {
+	if x != nil {
+		return x.xxx_hidden_BurstsLeftOut
+	}
+	return false
+}
+
 func (x *BestDay) SetPeakDayVisitorCount(v int64) {
 	x.xxx_hidden_PeakDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *BestDay) SetPeakDayStartTime(v *timestamppb.Timestamp) {
@@ -2851,16 +3331,31 @@ func (x *BestDay) SetPeakDayStartTime(v *timestamppb.Timestamp) {
 
 func (x *BestDay) SetPreviousBestDayVisitorCount(v int64) {
 	x.xxx_hidden_PreviousBestDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *BestDay) SetPreviousBestDayStartTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_PreviousBestDayStartTime = v
 }
 
+func (x *BestDay) SetMarkVisitorCount(v int64) {
+	x.xxx_hidden_MarkVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *BestDay) SetDayCount(v int32) {
+	x.xxx_hidden_DayCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
 func (x *BestDay) SetHistoryCut(v bool) {
 	x.xxx_hidden_HistoryCut = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *BestDay) SetBurstsLeftOut(v bool) {
+	x.xxx_hidden_BurstsLeftOut = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *BestDay) HasPeakDayVisitorCount() bool {
@@ -2891,11 +3386,32 @@ func (x *BestDay) HasPreviousBestDayStartTime() bool {
 	return x.xxx_hidden_PreviousBestDayStartTime != nil
 }
 
-func (x *BestDay) HasHistoryCut() bool {
+func (x *BestDay) HasMarkVisitorCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *BestDay) HasDayCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *BestDay) HasHistoryCut() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *BestDay) HasBurstsLeftOut() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
 func (x *BestDay) ClearPeakDayVisitorCount() {
@@ -2916,9 +3432,24 @@ func (x *BestDay) ClearPreviousBestDayStartTime() {
 	x.xxx_hidden_PreviousBestDayStartTime = nil
 }
 
-func (x *BestDay) ClearHistoryCut() {
+func (x *BestDay) ClearMarkVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MarkVisitorCount = 0
+}
+
+func (x *BestDay) ClearDayCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_DayCount = 0
+}
+
+func (x *BestDay) ClearHistoryCut() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
 	x.xxx_hidden_HistoryCut = false
+}
+
+func (x *BestDay) ClearBurstsLeftOut() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_BurstsLeftOut = false
 }
 
 type BestDay_builder struct {
@@ -2933,8 +3464,15 @@ type BestDay_builder struct {
 	PreviousBestDayVisitorCount *int64
 	// When that day starts.
 	PreviousBestDayStartTime *timestamppb.Timestamp
+	// The highest round number of visitors, such as 100 or 1,000, that one of the note's days reached and no day before
+	// them did. Unset for none.
+	MarkVisitorCount *int64
+	// The days from the note's first to its last.
+	DayCount *int32
 	// The best day is only the best in over a year: an earlier one had at least as many visitors.
 	HistoryCut *bool
+	// The counts here leave out visitors Pug noted as likely automated, so a chart shows more.
+	BurstsLeftOut *bool
 }
 
 func (b0 BestDay_builder) Build() *BestDay {
@@ -2942,18 +3480,30 @@ func (b0 BestDay_builder) Build() *BestDay {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PeakDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
 	}
 	x.xxx_hidden_PeakDayStartTime = b.PeakDayStartTime
 	if b.PreviousBestDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_PreviousBestDayVisitorCount = *b.PreviousBestDayVisitorCount
 	}
 	x.xxx_hidden_PreviousBestDayStartTime = b.PreviousBestDayStartTime
+	if b.MarkVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_MarkVisitorCount = *b.MarkVisitorCount
+	}
+	if b.DayCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_DayCount = *b.DayCount
+	}
 	if b.HistoryCut != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_HistoryCut = *b.HistoryCut
+	}
+	if b.BurstsLeftOut != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_BurstsLeftOut = *b.BurstsLeftOut
 	}
 	return m0
 }
@@ -3039,9 +3589,10 @@ func (b0 FirstAiVisit_builder) Build() *FirstAiVisit {
 type PageLaunch struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Path                *string                `protobuf:"bytes,1,opt,name=path"`
-	xxx_hidden_VisitorCount        int64                  `protobuf:"varint,2,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_PeakDayVisitorCount int64                  `protobuf:"varint,3,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
-	xxx_hidden_PeakDayStartTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=peak_day_start_time,json=peakDayStartTime"`
+	xxx_hidden_FirstViewTime       *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=first_view_time,json=firstViewTime"`
+	xxx_hidden_VisitorCount        int64                  `protobuf:"varint,3,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PeakDayVisitorCount int64                  `protobuf:"varint,4,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
+	xxx_hidden_PeakDayStartTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=peak_day_start_time,json=peakDayStartTime"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -3083,6 +3634,13 @@ func (x *PageLaunch) GetPath() string {
 	return ""
 }
 
+func (x *PageLaunch) GetFirstViewTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_FirstViewTime
+	}
+	return nil
+}
+
 func (x *PageLaunch) GetVisitorCount() int64 {
 	if x != nil {
 		return x.xxx_hidden_VisitorCount
@@ -3106,17 +3664,21 @@ func (x *PageLaunch) GetPeakDayStartTime() *timestamppb.Timestamp {
 
 func (x *PageLaunch) SetPath(v string) {
 	x.xxx_hidden_Path = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *PageLaunch) SetFirstViewTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstViewTime = v
 }
 
 func (x *PageLaunch) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *PageLaunch) SetPeakDayVisitorCount(v int64) {
 	x.xxx_hidden_PeakDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
 }
 
 func (x *PageLaunch) SetPeakDayStartTime(v *timestamppb.Timestamp) {
@@ -3130,18 +3692,25 @@ func (x *PageLaunch) HasPath() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *PageLaunch) HasFirstViewTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FirstViewTime != nil
+}
+
 func (x *PageLaunch) HasVisitorCount() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
 func (x *PageLaunch) HasPeakDayVisitorCount() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
 func (x *PageLaunch) HasPeakDayStartTime() bool {
@@ -3156,13 +3725,17 @@ func (x *PageLaunch) ClearPath() {
 	x.xxx_hidden_Path = nil
 }
 
+func (x *PageLaunch) ClearFirstViewTime() {
+	x.xxx_hidden_FirstViewTime = nil
+}
+
 func (x *PageLaunch) ClearVisitorCount() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
 	x.xxx_hidden_VisitorCount = 0
 }
 
 func (x *PageLaunch) ClearPeakDayVisitorCount() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
 	x.xxx_hidden_PeakDayVisitorCount = 0
 }
 
@@ -3175,6 +3748,8 @@ type PageLaunch_builder struct {
 
 	// The page's path, cut to 100 characters.
 	Path *string
+	// The start of the half hour of its first view.
+	FirstViewTime *timestamppb.Timestamp
 	// Distinct visitors that viewed it from its first view to the note's end.
 	VisitorCount *int64
 	// Its busiest day's distinct visitors.
@@ -3188,15 +3763,16 @@ func (b0 PageLaunch_builder) Build() *PageLaunch {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Path != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_Path = b.Path
 	}
+	x.xxx_hidden_FirstViewTime = b.FirstViewTime
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.PeakDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
 	}
 	x.xxx_hidden_PeakDayStartTime = b.PeakDayStartTime
@@ -3210,6 +3786,7 @@ type CookielessShift struct {
 	xxx_hidden_CookielessVisitorCount         int64                  `protobuf:"varint,2,opt,name=cookieless_visitor_count,json=cookielessVisitorCount"`
 	xxx_hidden_PreviousVisitorCount           int64                  `protobuf:"varint,3,opt,name=previous_visitor_count,json=previousVisitorCount"`
 	xxx_hidden_PreviousCookielessVisitorCount int64                  `protobuf:"varint,4,opt,name=previous_cookieless_visitor_count,json=previousCookielessVisitorCount"`
+	xxx_hidden_PreviousDayCount               int32                  `protobuf:"varint,5,opt,name=previous_day_count,json=previousDayCount"`
 	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
 	XXX_presence                              [1]uint32
 	unknownFields                             protoimpl.UnknownFields
@@ -3269,24 +3846,36 @@ func (x *CookielessShift) GetPreviousCookielessVisitorCount() int64 {
 	return 0
 }
 
+func (x *CookielessShift) GetPreviousDayCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_PreviousDayCount
+	}
+	return 0
+}
+
 func (x *CookielessShift) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *CookielessShift) SetCookielessVisitorCount(v int64) {
 	x.xxx_hidden_CookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *CookielessShift) SetPreviousVisitorCount(v int64) {
 	x.xxx_hidden_PreviousVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *CookielessShift) SetPreviousCookielessVisitorCount(v int64) {
 	x.xxx_hidden_PreviousCookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *CookielessShift) SetPreviousDayCount(v int32) {
+	x.xxx_hidden_PreviousDayCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *CookielessShift) HasVisitorCount() bool {
@@ -3317,6 +3906,13 @@ func (x *CookielessShift) HasPreviousCookielessVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *CookielessShift) HasPreviousDayCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *CookielessShift) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -3337,6 +3933,11 @@ func (x *CookielessShift) ClearPreviousCookielessVisitorCount() {
 	x.xxx_hidden_PreviousCookielessVisitorCount = 0
 }
 
+func (x *CookielessShift) ClearPreviousDayCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PreviousDayCount = 0
+}
+
 type CookielessShift_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3348,6 +3949,8 @@ type CookielessShift_builder struct {
 	PreviousVisitorCount *int64
 	// The cookieless ones among them.
 	PreviousCookielessVisitorCount *int64
+	// How many days before were counted, 14 at most.
+	PreviousDayCount *int32
 }
 
 func (b0 CookielessShift_builder) Build() *CookielessShift {
@@ -3355,20 +3958,24 @@ func (b0 CookielessShift_builder) Build() *CookielessShift {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.CookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_CookielessVisitorCount = *b.CookielessVisitorCount
 	}
 	if b.PreviousVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_PreviousVisitorCount = *b.PreviousVisitorCount
 	}
 	if b.PreviousCookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_PreviousCookielessVisitorCount = *b.PreviousCookielessVisitorCount
+	}
+	if b.PreviousDayCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_PreviousDayCount = *b.PreviousDayCount
 	}
 	return m0
 }
@@ -3454,53 +4061,78 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\vpage_launch\x18\x12 \x01(\v2!.shared.annotations.v1.PageLaunchH\x00R\n" +
 	"pageLaunch\x12S\n" +
 	"\x10cookieless_shift\x18\x13 \x01(\v2&.shared.annotations.v1.CookielessShiftH\x00R\x0fcookielessShiftB\t\n" +
-	"\adetailsX\x02\"\xc4\x01\n" +
+	"\adetailsX\x02\"\x83\x04\n" +
 	"\x05Burst\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
-	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x12\x1a\n" +
-	"\bhostname\x18\x03 \x01(\tR\bhostname\x12\x18\n" +
-	"\abrowser\x18\x04 \x01(\tR\abrowser\x12\x0e\n" +
-	"\x02os\x18\x05 \x01(\tR\x02os\x12\x1f\n" +
-	"\vscreen_size\x18\x06 \x01(\tR\n" +
-	"screenSizeX\x02\"\x9e\x02\n" +
+	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x124\n" +
+	"\x16referred_visitor_count\x18\x03 \x01(\x03R\x14referredVisitorCount\x12O\n" +
+	"%setup_busiest_half_hour_visitor_count\x18\x04 \x01(\x03R setupBusiestHalfHourVisitorCount\x12Q\n" +
+	"&project_median_half_hour_visitor_count\x18\x05 \x01(\x03R!projectMedianHalfHourVisitorCount\x12\x1a\n" +
+	"\bhostname\x18\x06 \x01(\tR\bhostname\x12\x18\n" +
+	"\abrowser\x18\a \x01(\tR\abrowser\x12'\n" +
+	"\x0fbrowser_version\x18\b \x01(\tR\x0ebrowserVersion\x12\x0e\n" +
+	"\x02os\x18\t \x01(\tR\x02os\x12\x1d\n" +
+	"\n" +
+	"os_version\x18\n" +
+	" \x01(\tR\tosVersion\x12\x1f\n" +
+	"\vscreen_size\x18\v \x01(\tR\n" +
+	"screenSize\x12\x1b\n" +
+	"\ttime_zone\x18\f \x01(\tR\btimeZoneX\x02\"\xc8\x04\n" +
 	"\rTrafficSource\x12'\n" +
 	"\x0freferrer_domain\x18\x01 \x01(\tR\x0ereferrerDomain\x12#\n" +
-	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x120\n" +
-	"\x14usual_daily_visitors\x18\x03 \x01(\x01R\x12usualDailyVisitors\x12!\n" +
-	"\flanding_path\x18\x04 \x01(\tR\vlandingPath\x12!\n" +
-	"\futm_campaign\x18\x05 \x01(\tR\vutmCampaign\x12E\n" +
-	"\aoutcome\x18\x06 \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\x9a\x02\n" +
+	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x123\n" +
+	"\x16peak_day_visitor_count\x18\x03 \x01(\x03R\x13peakDayVisitorCount\x12\x1b\n" +
+	"\tday_count\x18\x04 \x01(\x05R\bdayCount\x120\n" +
+	"\x14usual_daily_visitors\x18\x05 \x01(\x01R\x12usualDailyVisitors\x12!\n" +
+	"\flanding_path\x18\x06 \x01(\tR\vlandingPath\x12K\n" +
+	"#landing_path_peak_day_visitor_count\x18\a \x01(\x03R\x1elandingPathPeakDayVisitorCount\x12!\n" +
+	"\futm_campaign\x18\b \x01(\tR\vutmCampaign\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\t \x01(\tR\tutmSource\x12\x1d\n" +
+	"\n" +
+	"utm_medium\x18\n" +
+	" \x01(\tR\tutmMedium\x12K\n" +
+	"#utm_campaign_peak_day_visitor_count\x18\v \x01(\x03R\x1eutmCampaignPeakDayVisitorCount\x12E\n" +
+	"\aoutcome\x18\f \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\x9a\x02\n" +
 	"\x14TrafficSourceOutcome\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x125\n" +
 	"\x17next_step_visitor_count\x18\x02 \x01(\x03R\x14nextStepVisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x03 \x01(\x03R\x11usualVisitorCount\x12@\n" +
 	"\x1dusual_next_step_visitor_count\x18\x04 \x01(\x03R\x19usualNextStepVisitorCount\x122\n" +
-	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCountX\x02\"\xc5\x01\n" +
+	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCountX\x02\"\xd8\x02\n" +
 	"\n" +
 	"TrafficGap\x129\n" +
-	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x12;\n" +
-	"\x1afirst_window_visitor_count\x18\x02 \x01(\x03R\x17firstWindowVisitorCount\x12=\n" +
-	"\x1bsecond_window_visitor_count\x18\x03 \x01(\x03R\x18secondWindowVisitorCountX\x02\"\xce\x02\n" +
+	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x125\n" +
+	"\x17first_day_visitor_count\x18\x02 \x01(\x03R\x14firstDayVisitorCount\x127\n" +
+	"\x18second_day_visitor_count\x18\x03 \x01(\x03R\x15secondDayVisitorCount\x12#\n" +
+	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x120\n" +
+	"\x14daily_visitor_counts\x18\x05 \x03(\x03R\x12dailyVisitorCounts\x12F\n" +
+	"\x11last_visitor_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastVisitorTimeX\x02\"\xc1\x03\n" +
 	"\aBestDay\x123\n" +
 	"\x16peak_day_visitor_count\x18\x01 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
 	"\x13peak_day_start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTime\x12D\n" +
 	"\x1fprevious_best_day_visitor_count\x18\x03 \x01(\x03R\x1bpreviousBestDayVisitorCount\x12Z\n" +
-	"\x1cprevious_best_day_start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x18previousBestDayStartTime\x12\x1f\n" +
-	"\vhistory_cut\x18\x05 \x01(\bR\n" +
-	"historyCutX\x02\"5\n" +
+	"\x1cprevious_best_day_start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x18previousBestDayStartTime\x12,\n" +
+	"\x12mark_visitor_count\x18\x05 \x01(\x03R\x10markVisitorCount\x12\x1b\n" +
+	"\tday_count\x18\x06 \x01(\x05R\bdayCount\x12\x1f\n" +
+	"\vhistory_cut\x18\a \x01(\bR\n" +
+	"historyCut\x12&\n" +
+	"\x0fbursts_left_out\x18\b \x01(\bR\rburstsLeftOutX\x02\"5\n" +
 	"\fFirstAiVisit\x12#\n" +
-	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\xc7\x01\n" +
+	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\x8b\x02\n" +
 	"\n" +
 	"PageLaunch\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\x12#\n" +
-	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x123\n" +
-	"\x16peak_day_visitor_count\x18\x03 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
-	"\x13peak_day_start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xf3\x01\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12B\n" +
+	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +
+	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x123\n" +
+	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
+	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xa1\x02\n" +
 	"\x0fCookielessShift\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x128\n" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
-	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCountX\x022\xea\x02\n" +
+	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x022\xea\x02\n" +
 	"\x12AnnotationsService\x12O\n" +
 	"\x04List\x12\".shared.annotations.v1.ListRequest\x1a#.shared.annotations.v1.ListResponse\x12U\n" +
 	"\x06Create\x12$.shared.annotations.v1.CreateRequest\x1a%.shared.annotations.v1.CreateResponse\x12U\n" +
@@ -3552,22 +4184,24 @@ var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
 	15, // 19: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
 	16, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
 	11, // 21: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
-	17, // 22: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	17, // 23: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	17, // 24: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	0,  // 25: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	2,  // 26: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
-	4,  // 27: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
-	6,  // 28: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
-	1,  // 29: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	3,  // 30: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
-	5,  // 31: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
-	7,  // 32: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
-	29, // [29:33] is the sub-list for method output_type
-	25, // [25:29] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	17, // 22: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
+	17, // 23: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	17, // 24: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	17, // 25: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
+	17, // 26: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	0,  // 27: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 28: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 29: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 30: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 31: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 32: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 33: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 34: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	31, // [31:35] is the sub-list for method output_type
+	27, // [27:31] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }

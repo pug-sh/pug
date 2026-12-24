@@ -63,12 +63,18 @@ func burstToRPC(d *annotationsv1.BurstDetails) *sharedannotationsv1.Burst {
 		return nil
 	}
 	return sharedannotationsv1.Burst_builder{
-		NewVisitorCount: ifSet(d.HasNewVisitorCount(), d.GetNewVisitorCount()),
-		PageViewCount:   ifSet(d.HasPageViewCount(), d.GetPageViewCount()),
-		Hostname:        nonEmpty(d.GetHostname()),
-		Browser:         nonEmpty(d.GetBrowser()),
-		Os:              nonEmpty(d.GetOs()),
-		ScreenSize:      nonEmpty(d.GetScreenSize()),
+		NewVisitorCount:                   ifSet(d.HasNewVisitorCount(), d.GetNewVisitorCount()),
+		PageViewCount:                     ifSet(d.HasPageViewCount(), d.GetPageViewCount()),
+		ReferredVisitorCount:              ifSet(d.HasReferredVisitorCount(), d.GetReferredVisitorCount()),
+		SetupBusiestHalfHourVisitorCount:  ifSet(d.HasSetupPeakVisitorCount(), d.GetSetupPeakVisitorCount()),
+		ProjectMedianHalfHourVisitorCount: ifSet(d.HasProjectMedianVisitorCount(), d.GetProjectMedianVisitorCount()),
+		Hostname:                          nonEmpty(d.GetHostname()),
+		Browser:                           nonEmpty(d.GetBrowser()),
+		BrowserVersion:                    nonEmpty(d.GetBrowserVersion()),
+		Os:                                nonEmpty(d.GetOs()),
+		OsVersion:                         nonEmpty(d.GetOsVersion()),
+		ScreenSize:                        nonEmpty(d.GetScreenSize()),
+		TimeZone:                          nonEmpty(d.GetTimeZone()),
 	}.Build()
 }
 
@@ -76,12 +82,19 @@ func trafficSourceToRPC(d *annotationsv1.TrafficSourceDetails) *sharedannotation
 	if d == nil {
 		return nil
 	}
+	page, campaign := d.GetLandingPage(), d.GetCampaign()
 	b := sharedannotationsv1.TrafficSource_builder{
-		ReferrerDomain:     nonEmpty(d.GetReferrerDomain()),
-		VisitorCount:       ifSet(d.HasVisitorCount(), d.GetVisitorCount()),
-		UsualDailyVisitors: ifSet(d.HasUsualDailyVisitors(), d.GetUsualDailyVisitors()),
-		LandingPath:        nonEmpty(d.GetLandingPage().GetPath()),
-		UtmCampaign:        nonEmpty(d.GetCampaign().GetUtmCampaign()),
+		ReferrerDomain:                 nonEmpty(d.GetReferrerDomain()),
+		VisitorCount:                   ifSet(d.HasVisitorCount(), d.GetVisitorCount()),
+		PeakDayVisitorCount:            ifSet(d.HasPeakDayVisitorCount(), d.GetPeakDayVisitorCount()),
+		DayCount:                       ifSet(d.HasDayCount(), d.GetDayCount()),
+		UsualDailyVisitors:             ifSet(d.HasUsualDailyVisitors(), d.GetUsualDailyVisitors()),
+		LandingPath:                    nonEmpty(page.GetPath()),
+		LandingPathPeakDayVisitorCount: ifSet(page.HasPeakDayVisitorCount(), page.GetPeakDayVisitorCount()),
+		UtmCampaign:                    nonEmpty(campaign.GetUtmCampaign()),
+		UtmSource:                      nonEmpty(campaign.GetUtmSource()),
+		UtmMedium:                      nonEmpty(campaign.GetUtmMedium()),
+		UtmCampaignPeakDayVisitorCount: ifSet(campaign.HasPeakDayVisitorCount(), campaign.GetPeakDayVisitorCount()),
 	}
 	if o := d.GetOutcome(); o != nil {
 		b.Outcome = sharedannotationsv1.TrafficSourceOutcome_builder{
@@ -100,9 +113,12 @@ func trafficGapToRPC(d *annotationsv1.TrafficGapDetails) *sharedannotationsv1.Tr
 		return nil
 	}
 	return sharedannotationsv1.TrafficGap_builder{
-		UsualDailyVisitorCount:   ifSet(d.HasUsualDailyVisitorCount(), d.GetUsualDailyVisitorCount()),
-		FirstWindowVisitorCount:  ifSet(d.HasFirstWindowVisitorCount(), d.GetFirstWindowVisitorCount()),
-		SecondWindowVisitorCount: ifSet(d.HasSecondWindowVisitorCount(), d.GetSecondWindowVisitorCount()),
+		UsualDailyVisitorCount: ifSet(d.HasUsualDailyVisitorCount(), d.GetUsualDailyVisitorCount()),
+		FirstDayVisitorCount:   ifSet(d.HasFirstWindowVisitorCount(), d.GetFirstWindowVisitorCount()),
+		SecondDayVisitorCount:  ifSet(d.HasSecondWindowVisitorCount(), d.GetSecondWindowVisitorCount()),
+		VisitorCount:           ifSet(d.HasVisitorCount(), d.GetVisitorCount()),
+		DailyVisitorCounts:     d.GetDailyVisitorCounts(),
+		LastVisitorTime:        d.GetLastVisitorTime(),
 	}.Build()
 }
 
@@ -115,7 +131,10 @@ func bestDayToRPC(d *annotationsv1.BestDay) *sharedannotationsv1.BestDay {
 		PeakDayStartTime:            d.GetPeakDayStartTime(),
 		PreviousBestDayVisitorCount: ifSet(d.HasPreviousBestDayVisitorCount(), d.GetPreviousBestDayVisitorCount()),
 		PreviousBestDayStartTime:    d.GetPreviousBestDayStartTime(),
+		MarkVisitorCount:            ifSet(d.GetMarkVisitorCount() > 0, d.GetMarkVisitorCount()),
+		DayCount:                    ifSet(d.HasDayCount(), d.GetDayCount()),
 		HistoryCut:                  ifSet(d.GetHistoryCut(), true),
+		BurstsLeftOut:               ifSet(d.GetBurstsLeftOut(), true),
 	}.Build()
 }
 
@@ -132,6 +151,7 @@ func pageLaunchToRPC(d *annotationsv1.PageLaunchDetails) *sharedannotationsv1.Pa
 	}
 	return sharedannotationsv1.PageLaunch_builder{
 		Path:                nonEmpty(d.GetPath()),
+		FirstViewTime:       d.GetFirstViewTime(),
 		VisitorCount:        ifSet(d.HasVisitorCount(), d.GetVisitorCount()),
 		PeakDayVisitorCount: ifSet(d.HasPeakDayVisitorCount(), d.GetPeakDayVisitorCount()),
 		PeakDayStartTime:    d.GetPeakDayStartTime(),
@@ -147,5 +167,6 @@ func cookielessShiftToRPC(d *annotationsv1.CookielessShiftDetails) *sharedannota
 		CookielessVisitorCount:         ifSet(d.HasCookielessVisitorCount(), d.GetCookielessVisitorCount()),
 		PreviousVisitorCount:           ifSet(d.HasPreviousVisitorCount(), d.GetPreviousVisitorCount()),
 		PreviousCookielessVisitorCount: ifSet(d.HasPreviousCookielessVisitorCount(), d.GetPreviousCookielessVisitorCount()),
+		PreviousDayCount:               ifSet(d.HasPreviousDayCount(), d.GetPreviousDayCount()),
 	}.Build()
 }
