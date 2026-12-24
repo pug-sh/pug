@@ -88,3 +88,14 @@ where origin = 'ORIGIN_BURST'
   and delete_time is null
   and end_time >= @ended_after
 order by project_id, start_time, id;
+
+-- name: ListSourceAnnotationsWithoutUsual :many
+-- Every project's traffic source notes, the latest first, that count who took a next step but not how many usually do in
+-- as much time, but the dismissed ones.
+select id, project_id, start_time, end_time, details, version
+from annotations
+where origin = 'ORIGIN_TRAFFIC_SOURCE'
+  and delete_time is null
+  and details->'outcome'->'nextStepVisitorCount' is not null
+  and details->'outcome'->'usualNextStepVisitorsInSpan' is null
+order by end_time desc, id desc;

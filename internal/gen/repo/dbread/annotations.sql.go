@@ -474,3 +474,51 @@ func (q *Queries) ListLivePugAnnotationsByKey(ctx context.Context, arg ListLiveP
 	}
 	return items, nil
 }
+
+const listSourceAnnotationsWithoutUsual = `-- name: ListSourceAnnotationsWithoutUsual :many
+select id, project_id, start_time, end_time, details, version
+from annotations
+where origin = 'ORIGIN_TRAFFIC_SOURCE'
+  and delete_time is null
+  and details->'outcome'->'nextStepVisitorCount' is not null
+  and details->'outcome'->'usualNextStepVisitorsInSpan' is null
+order by end_time desc, id desc
+`
+
+type ListSourceAnnotationsWithoutUsualRow struct {
+	ID        string
+	ProjectID string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Details   []byte
+	Version   int64
+}
+
+// Every project's traffic source notes, the latest first, that count who took a next step but not how many usually do in
+// as much time, but the dismissed ones.
+func (q *Queries) ListSourceAnnotationsWithoutUsual(ctx context.Context) ([]ListSourceAnnotationsWithoutUsualRow, error) {
+	rows, err := q.db.Query(ctx, listSourceAnnotationsWithoutUsual)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSourceAnnotationsWithoutUsualRow
+	for rows.Next() {
+		var i ListSourceAnnotationsWithoutUsualRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.StartTime,
+			&i.EndTime,
+			&i.Details,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

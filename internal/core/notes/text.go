@@ -3,6 +3,7 @@ package notes
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -37,9 +38,11 @@ func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span
 	}
 	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
-	for _, sentence := range []string{
-		outcomeSentence(d.GetOutcome(), d.GetDayCount()), pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign()),
-	} {
+	for _, sentence := range slices.Concat(
+		[]string{outcomeSentence(d.GetOutcome(), d.GetDayCount())},
+		goalSentences(d.GetOutcome(), d.GetDayCount()),
+		[]string{pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign())},
+	) {
 		if sentence != "" && utf8.RuneCountInString(text)+1+utf8.RuneCountInString(sentence) <= maxTextRunes {
 			text += " " + sentence
 		}
@@ -94,18 +97,63 @@ func outcomeSentence(o *annotationsv1.TrafficSourceOutcome, days int32) string {
 		return "None of them " + took + "."
 	}
 	did := fmt.Sprintf("%d of them (%s) %s", k, percent(k, n), took)
-	usual := math.Round(o.GetUsualNextStepVisitorsInSpan())
-	switch {
-	case !o.HasUsualNextStepVisitorsInSpan():
+	if !o.HasUsualNextStepVisitorsInSpan() {
 		return did + "."
-	case usual == 0:
-		// An average under a half: on most of the days it was counted on, nobody did.
-		return did + "; usually none do in that time."
-	case days > 1:
-		return fmt.Sprintf("%s, on top of the usual %d over those days.", did, int64(usual))
-	default:
-		return fmt.Sprintf("%s, on top of the usual %d in that time.", did, int64(usual))
 	}
+	return did + onTopOf(o.GetUsualNextStepVisitorsInSpan(), days, false)
+}
+
+// onTopOf ends a sentence on how many visitors of a note of so many days did
+// something: how many usually do in as much time, naming that time unless short.
+func onTopOf(usual float64, days int32, short bool) string {
+	n, over := int64(math.Round(usual)), " in that time"
+	switch {
+	case short:
+		over = ""
+	case days > 1 && n > 0:
+		over = " over those days"
+	}
+	if n == 0 {
+		// An average under a half: on most of the days it was counted on, nobody did.
+		return "; usually none do" + over + "."
+	}
+	return fmt.Sprintf(", on top of the usual %d%s.", n, over)
+}
+
+// goalSentences words what the visitors of a traffic source note of so many days
+// did about each of the project's goals, as outcomeSentence does about a next
+// step. Only the first says "within a day", and only the first with a usual number
+// in how much time that is. A goal that pug couldn't have seen them reach has none.
+func goalSentences(o *annotationsv1.TrafficSourceOutcome, days int32) []string {
+	n := o.GetVisitorCount()
+	if n == 0 {
+		return nil
+	}
+	var sentences []string
+	timed := false
+	for _, g := range o.GetGoals() {
+		if !g.HasVisitorCount() {
+			continue
+		}
+		k, did := g.GetVisitorCount(), "none of them"
+		if k > 0 {
+			did = fmt.Sprintf("%d of them (%s)", k, percent(k, n))
+		}
+		switch {
+		case g.GetPendingVisitorCount() > 0:
+			did += " so far"
+		case len(sentences) == 0:
+			did += " within a day"
+		}
+		if k > 0 && g.HasUsualVisitorsInSpan() {
+			did += onTopOf(g.GetUsualVisitorsInSpan(), days, timed)
+			timed = true
+		} else {
+			did += "."
+		}
+		sentences = append(sentences, g.GetDisplayName()+": "+did)
+	}
+	return sentences
 }
 
 // percent phrases k of n, n > 0, as a whole percent rounded half up, or as
