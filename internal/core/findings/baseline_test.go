@@ -213,14 +213,17 @@ func TestUsual(t *testing.T) {
 		{[]int64{1000}, []int64{850, 1190}, []int64{800, 1210}},
 		{[]int64{3, 5, 2, 4}, []int64{0, 9}, []int64{10}}, // chance alone moves 5 by about 2
 		{[]int64{0, 0, 0, 0}, []int64{0, 2}, []int64{3}},
+		{[]int64{24}, []int64{32}, []int64{61}},
+		{[]int64{5}, []int64{4}, []int64{0}},
+		{[]int64{4}, []int64{0}, []int64{9}},
 	} {
 		for _, n := range tc.usual {
-			if !usual(n, tc.kept) {
+			if !Usual(n, tc.kept) {
 				t.Errorf("%d against %v isn't usual", n, tc.kept)
 			}
 		}
 		for _, n := range tc.notAnyMore {
-			if usual(n, tc.kept) {
+			if Usual(n, tc.kept) {
 				t.Errorf("%d against %v is usual", n, tc.kept)
 			}
 		}

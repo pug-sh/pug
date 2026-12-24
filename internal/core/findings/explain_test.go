@@ -163,6 +163,27 @@ func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz st
 	return finding
 }
 
+// Count says what Explain does about the weeks, and doesn't read what moved.
+func TestCountIsExplainWithoutTheValues(t *testing.T) {
+	f := &fakeCounter{counts: []int64{90, 240, 250, 230, 20}, total: insights.ValueCount{Count: 90, Baseline: 720}, dims: []insights.DimensionCounts{
+		dim("$os", value("iOS", 30, 140), value("Android", 60, 100)),
+	}, newest: noon}
+	want := explain(t, f, anHoursPeople().Build(), "", longAgo)
+	want.GetObserved().SetDimensions(nil)
+	want.GetObserved().ClearLead()
+	if want.GetObserved().GetUserCount() != 90 || want.GetObserved().GetBaseline() != 240 {
+		t.Fatalf("explained %v, want 90 people beside 240", want.GetObserved())
+	}
+	f.dimErr = errors.New("read what moved")
+	got, err := (&Service{counts: f, notes: &fakeNotes{}}).Count(t.Context(), "proj", "", anHoursPeople().Build(), longAgo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(got, want) {
+		t.Errorf("Count = %v\nwant    %v", got, want)
+	}
+}
+
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 // checkAddsUp checks that every property's values and other make the whole.

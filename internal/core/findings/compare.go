@@ -95,7 +95,7 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 	near := slices.DeleteFunc(notesNear(notes, window), func(n *annotationsv1.Annotation) bool { return n.GetId() == note.GetId() })
 	comparison := annotationsv1.Comparison_builder{After: after, Earlier: earlier, Annotations: listable(near)}
 	if len(kept) > 0 && isCount(spec) {
-		comparison.Usual = proto.Bool(usual(int64(after.GetValue()), kept))
+		comparison.Usual = proto.Bool(Usual(int64(after.GetValue()), kept))
 	}
 	return annotationsv1.CompareResponse_builder{Comparison: comparison.Build()}.Build(), nil
 }

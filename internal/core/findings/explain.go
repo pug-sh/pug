@@ -82,6 +82,16 @@ func NewService(x *insights.Executor, notes *annotations.Service) *Service {
 // too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
 // compare.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
+	return s.explain(ctx, projectID, timezone, req, now, true)
+}
+
+// Count is Explain without the read of which values moved, the one that takes longest: its finding
+// has no dimensions and no lead.
+func (s *Service) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
+	return s.explain(ctx, projectID, timezone, req, now, false)
+}
+
+func (s *Service) explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values bool) (*findingsv1.Finding, error) {
 	loc, err := location(ctx, projectID, timezone)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
@@ -162,9 +172,12 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	}
 	// How the chart moved, so that the read can pick the values that moved least like it.
 	charted := insights.ValueCount{Count: counts[0], Baseline: keptTotal}
-	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, apart, shownValues, maxControls+1, charted, now)
-	if err != nil {
-		return nil, fmt.Errorf("explain: %w", err)
+	total, dims := charted, []insights.DimensionCounts(nil)
+	if values {
+		total, dims, err = s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, apart, shownValues, maxControls+1, charted, now)
+		if err != nil {
+			return nil, fmt.Errorf("explain: %w", err)
+		}
 	}
 	if series != nil {
 		// Its bar can hold events stored twice, which the rows below count once, and while the
@@ -283,7 +296,7 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 		out.ChangeRatio = proto.Float64(w.change(w.total) / w.baseline(w.total.Baseline))
 	}
 	if len(kept) > 0 {
-		out.Usual = proto.Bool(usual(w.total.Count, kept))
+		out.Usual = proto.Bool(Usual(w.total.Count, kept))
 	}
 
 	// A property no event has says nothing.

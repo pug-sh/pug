@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -69,7 +70,7 @@ func (s *Service) history(ctx context.Context, projectID, kind string, window in
 		return err
 	})
 	eg.Go(func() (err error) {
-		notes, err = listNotes(egCtx, s.notes, projectID, insights.TimeWindow{From: oldest, To: window.To})
+		notes, err = annotations.ListAll(egCtx, s.notes, projectID, oldest, window.To)
 		return err
 	})
 	if err := eg.Wait(); err != nil {
@@ -169,11 +170,11 @@ const roundingSlack = 1e-12
 // be called odd: below it, chance alone halves and doubles a count.
 const minOddWeekCount = 100
 
-// usual reports whether count is within the range of kept, the counts of the weeks that count,
-// widened at each end by a factor of 1.2 or twice the square root, whichever is more. The range
-// alone would call two ordinary windows in five unusual, and chance moves a small count by about
-// its square root.
-func usual(count int64, kept []int64) bool {
+// Usual reports whether count is within the range of kept, the counts of the one or more weeks that
+// count, widened at each end by a factor of 1.2 or twice the square root, whichever is more. The
+// range alone would call two ordinary windows in five unusual, and chance moves a small count by
+// about its square root.
+func Usual(count int64, kept []int64) bool {
 	lo, hi := float64(slices.Min(kept)), float64(slices.Max(kept))
 	n := float64(count)
 	return n >= lo-max(lo/6, 2*math.Sqrt(lo+1)) && n <= hi+max(hi/5, 2*math.Sqrt(hi+1))
