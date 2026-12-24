@@ -32,12 +32,15 @@ One query, `ListAlertRecipients`, answers for the setting, for the queue and aga
 
 ## What it says
 
+Dates and times are in the project's reporting zone, and an email names it once.
+
+### A traffic gap
+
 The subject says how far visitors fell over the two days, as a share of the usual day that is rounded
 down, or that nobody came. The body gives the visitors on each day, the usual day, a chart of the
 last 14 days or as many as count, when the last visitor came, three things that can stop visitors
 from being counted, and links to the project's own chart and to the install guides. A project can be
-a site or an app, so none of it speaks of a site alone. Dates and times are in the project's
-reporting zone, and the last visitor's time names it.
+a site or an app, so none of it speaks of a site alone.
 
 The chart is made of table cells, since a mail app may block an image and drop an SVG. All its days
 share one scale. That ends at the busiest day, but no lower than one and a half usual days, and no
@@ -45,6 +48,17 @@ higher than three: a launch day is cut off there, or it would flatten the rest.
 
 All of it comes from the note and the project's row. A note written before pug kept its days gets an
 email with no chart and no last visitor.
+
+### A traffic source
+
+The subject says which source is sending visitors. The body gives how many came and since when, how
+many the source usually sends, the page they landed on once 15 of them did in a day, three things to
+do while it lasts, and a link to the project's chart by the hour. That chart ends a day after the
+email, so that it also shows who comes later.
+
+Anyone can send a project events with any referrer and path, so a stranger can choose both names. Each
+is escaped and cut to 120 bytes, and links to pug's chart: a mail app makes its own link of a bare
+domain, which would lead to the stranger's site. Nothing prevents that in the plain-text part.
 
 ## The pass
 
