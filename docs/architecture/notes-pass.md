@@ -357,7 +357,7 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    did. Live notes are still extended.
 
 **When notes are held back,** the source fails, and with it the job, on every pass that had one to
-write. The error starts with "held back" and says how many projects fell. Nothing in the pass is
+write. The error says "held back" and how many projects fell. Nothing in the pass is
 broken: it asks someone to look for what pug lost. The failures end once the projects' visitors
 return, and otherwise after about four days, when the quiet days have brought their usual days
 under 20. The last one or two to get there can still get a note, since fewer than three are left to
