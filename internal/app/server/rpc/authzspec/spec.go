@@ -126,7 +126,9 @@ func OrgGated(resource authz.Resource, action authz.Action, notes ...string) Spe
 }
 
 // ProjGated builds a role-gated Spec whose org is the x-project-id project's org
-// (project data plane / project-lifecycle writes).
+// (project data plane / project-lifecycle writes). It lets a private key through,
+// which has no role. A key may write what shows no author, such as a goal; what
+// shows one, such as a chart note, takes PersonProjGated.
 func ProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
 	return Spec{kind: kindRoleGated, resource: resource, action: action, orgSource: OrgFromProject, note: firstNote(notes)}
 }

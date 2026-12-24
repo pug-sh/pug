@@ -391,6 +391,21 @@ const (
 	// The note's chart query holds a NUL, which can't be stored. Connect code is
 	// INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID ErrorReason = 118
+	// Goals.
+	// The project has no goal with that id. Connect code is NOT_FOUND.
+	ErrorReason_ERROR_REASON_GOAL_NOT_FOUND ErrorReason = 126
+	// The goal changed since the caller read it: the etag sent is stale, and
+	// nothing changed. Connect code is ABORTED.
+	ErrorReason_ERROR_REASON_GOAL_CHANGED ErrorReason = 127
+	// The project has as many goals as it can have. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_GOAL_LIMIT_REACHED ErrorReason = 128
+	// Another of the project's goals has the name. Connect code is
+	// ALREADY_EXISTS.
+	ErrorReason_ERROR_REASON_GOAL_NAME_TAKEN ErrorReason = 129
+	// The goal's event can't be stored. The message says what to change. Connect
+	// code is INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_GOAL_EVENT_INVALID ErrorReason = 130
 	// Findings.
 	// The windows to compare hold too many events to count. The message says what
 	// to change. Connect code is RESOURCE_EXHAUSTED.
@@ -525,6 +540,11 @@ var (
 		115: "ERROR_REASON_ANNOTATION_RANGE_INVALID",
 		116: "ERROR_REASON_ANNOTATION_CHANGED",
 		118: "ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID",
+		126: "ERROR_REASON_GOAL_NOT_FOUND",
+		127: "ERROR_REASON_GOAL_CHANGED",
+		128: "ERROR_REASON_GOAL_LIMIT_REACHED",
+		129: "ERROR_REASON_GOAL_NAME_TAKEN",
+		130: "ERROR_REASON_GOAL_EVENT_INVALID",
 		117: "ERROR_REASON_FINDING_TOO_LARGE",
 	}
 	ErrorReason_value = map[string]int32{
@@ -653,6 +673,11 @@ var (
 		"ERROR_REASON_ANNOTATION_RANGE_INVALID":              115,
 		"ERROR_REASON_ANNOTATION_CHANGED":                    116,
 		"ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID":        118,
+		"ERROR_REASON_GOAL_NOT_FOUND":                        126,
+		"ERROR_REASON_GOAL_CHANGED":                          127,
+		"ERROR_REASON_GOAL_LIMIT_REACHED":                    128,
+		"ERROR_REASON_GOAL_NAME_TAKEN":                       129,
+		"ERROR_REASON_GOAL_EVENT_INVALID":                    130,
 		"ERROR_REASON_FINDING_TOO_LARGE":                     117,
 	}
 )
@@ -683,7 +708,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x99'\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xc8(\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -810,7 +835,12 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	")ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED\x10r\x12)\n" +
 	"%ERROR_REASON_ANNOTATION_RANGE_INVALID\x10s\x12#\n" +
 	"\x1fERROR_REASON_ANNOTATION_CHANGED\x10t\x12/\n" +
-	"+ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID\x10v\x12\"\n" +
+	"+ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID\x10v\x12\x1f\n" +
+	"\x1bERROR_REASON_GOAL_NOT_FOUND\x10~\x12\x1d\n" +
+	"\x19ERROR_REASON_GOAL_CHANGED\x10\x7f\x12$\n" +
+	"\x1fERROR_REASON_GOAL_LIMIT_REACHED\x10\x80\x01\x12!\n" +
+	"\x1cERROR_REASON_GOAL_NAME_TAKEN\x10\x81\x01\x12$\n" +
+	"\x1fERROR_REASON_GOAL_EVENT_INVALID\x10\x82\x01\x12\"\n" +
 	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
