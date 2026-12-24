@@ -87,7 +87,9 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 // edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
 	"create_annotation",
+	"create_goal",
 	"delete_annotation",
+	"delete_goal",
 	"explain_change",
 	"explore_events",
 	"get_activity_feed",
@@ -104,15 +106,21 @@ var curatedToolNames = []string{
 	"get_profile_stats",
 	"list_annotations",
 	"list_dashboards",
+	"list_goals",
 	"list_projects",
+	"preview_goal",
 	"query_insights",
+	"suggest_goals",
 	"update_annotation",
+	"update_goal",
 	"upsert_dashboard",
 }
 
 // writingTools are the tools that change data, pinned as a literal for the same
 // reason. Every other tool must be read-only.
-var writingTools = []string{"create_annotation", "delete_annotation", "update_annotation", "upsert_dashboard"}
+var writingTools = []string{
+	"create_annotation", "create_goal", "delete_annotation", "delete_goal", "update_annotation", "update_goal", "upsert_dashboard",
+}
 
 // maxGuidance is where clients cut a tool's description, and the server's instructions, without saying so.
 const maxGuidance = 4096
