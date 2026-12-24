@@ -247,6 +247,7 @@ func TestStoppedEventsJudges(t *testing.T) {
 	}{
 		{"one that stopped", []daily{visits, stopped}, 2, true},
 		{"one that came back", []daily{visits, stopped, {kind: "a", n: 1, pool: 1}}, 2, false},
+		{"silent for 3 days, when 15 visitors take almost 4", []daily{visits, {kind: "a", n: 4, pool: 20, first: 60, last: 3}}, 2, false},
 		{"one that stopped with the visits", []daily{stopped, {kind: "page_view", n: 8, pool: 20, first: 117, last: 10}}, 2, false},
 		{"last seen 89 days ago", []daily{visits, {kind: "a", n: 4, pool: 20, first: 117, last: 89}}, 2, true},
 		{"last seen 90 days ago", []daily{visits, {kind: "a", n: 4, pool: 20, first: 117, last: 90}}, 1, false},
@@ -254,8 +255,8 @@ func TestStoppedEventsJudges(t *testing.T) {
 		{"a day less", []daily{visits, {kind: "a", n: 4, pool: 20, first: 36, last: 10}}, 1, false},
 		{"15 visitors", []daily{visits, {kind: "a", n: 1, pool: 15, first: 60, last: 20}}, 2, true},
 		{"14 visitors", []daily{visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}}, 1, false},
-		{"14 visitors, and one before the four weeks", []daily{
-			visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}, {kind: "a", n: 1, pool: 1, first: 60, last: 60, who: "early"},
+		{"14 visitors, and one the day before the four weeks", []daily{
+			visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}, {kind: "a", n: 1, pool: 1, first: 48, last: 48, who: "early"},
 		}, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

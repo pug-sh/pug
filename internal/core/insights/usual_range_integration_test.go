@@ -86,8 +86,24 @@ func middle(values []float64) float64 {
 	return (values[(len(values)-1)/2] + values[len(values)/2]) / 2
 }
 
+// notOdd returns the counts an hour's band goes by: all but those over 1.5 times the middle one or under two
+// thirds of it, or all of them when that would leave fewer than 5 or the middle one is 0.
+func notOdd(counts []float64) []float64 {
+	m := middle(slices.Clone(counts))
+	var kept []float64
+	for _, n := range counts {
+		if 2*n <= 3*m && 3*n >= 2*m {
+			kept = append(kept, n)
+		}
+	}
+	if m == 0 || len(kept) < 5 {
+		return counts
+	}
+	return kept
+}
+
 // A usual range says what the chart said on the past days: its median, and each hour's lowest and
-// highest. The days are written out for each case.
+// highest but for the odd ones. The days are written out for each case.
 func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -283,6 +299,7 @@ func TestIntegration_UsualRangeMatchesChart(t *testing.T) {
 						if len(points) == 0 {
 							t.Fatalf("%s has no band", hour)
 						}
+						counts = notOdd(counts)
 						p := points[0]
 						points = points[1:]
 						if at := p.GetTime().AsTime(); !at.Equal(hour) || p.GetLow() != slices.Min(counts) || p.GetHigh() != slices.Max(counts) {
@@ -360,8 +377,9 @@ func TestIntegration_UsualRangeFloor(t *testing.T) {
 
 // Whether an hour is busy, and whether nobody came in it, goes by its visitors, whatever the range counts. Every day one
 // person views 12 pages at 9:05, and 600 people view one each at 10:10. On the 17th that person stayed away, which says
-// nothing about tracking. On the 16th the 600 came at 10:25, after the part of the hour that the range compares. Before
-// that came only a cookieless visitor, whom the range doesn't count as one.
+// nothing about tracking, so the 700 people of 10:10 count. On the 16th the 600 came at 10:25, after the part of the hour
+// that the range compares. Before that came only a cookieless visitor, whom the range doesn't count as one, so the 14
+// pages of 9:05 don't count.
 func TestIntegration_UsualRangeBrokenDaysGoByVisitors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -375,17 +393,20 @@ func TestIntegration_UsualRangeBrokenDaysGoByVisitors(t *testing.T) {
 		events = append(events, e)
 	}
 	for day := 2; day <= 17; day++ {
-		if day != 17 {
-			for range 12 {
-				view("regular", utc(3, day, 9, 5))
-			}
-		}
+		pages, people := 12, 600
 		others := utc(3, day, 10, 10)
-		if day == 16 {
+		switch day {
+		case 16:
+			pages = 14
 			view("cookieless-1", others)
 			others = utc(3, day, 10, 25)
+		case 17:
+			pages, people = 0, 700
 		}
-		for i := range 600 {
+		for range pages {
+			view("regular", utc(3, day, 9, 5))
+		}
+		for i := range people {
 			view(fmt.Sprint("u", i), others)
 		}
 	}
@@ -396,8 +417,8 @@ func TestIntegration_UsualRangeBrokenDaysGoByVisitors(t *testing.T) {
 		agg       insightsv1.AggregationType
 		at9, at10 band
 	}{
-		"pageviews": {insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, band{0, 12}, band{600, 600}},
-		"visitors":  {insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, band{0, 1}, band{600, 600}},
+		"pageviews": {insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, band{12, 12}, band{600, 700}},
+		"visitors":  {insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, band{1, 1}, band{600, 700}},
 	} {
 		for _, rollup := range []bool{false, true} {
 			e := insights.NewExecutor(ch.Conn, insights.WithRollup30m(rollup))
