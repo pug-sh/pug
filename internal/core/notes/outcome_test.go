@@ -1033,7 +1033,7 @@ func TestEarlierSpans(t *testing.T) {
 	span := func(start time.Time, hours int) coreannotations.Span {
 		return coreannotations.Span{Start: start, End: start.Add(time.Duration(hours) * time.Hour)}
 	}
-	always, newYork := at(-60, 0, 0), mustLoad(t, "America/New_York")
+	always, newYork, berlin := at(-60, 0, 0), mustLoad(t, "America/New_York"), mustLoad(t, "Europe/Berlin")
 	for _, c := range []struct {
 		name             string
 		span             coreannotations.Span
@@ -1055,6 +1055,15 @@ func TestEarlierSpans(t *testing.T) {
 		{"clocks went forward", span(at(9, 12, 0), 12), at(7, 0, 0), newYork, 2, span(at(8, 12, 0), 12), span(at(7, 13, 0), 12)},
 		// Midnight to midnight on the day of 23 hours.
 		{"a short day", span(at(8, 5, 0), 23), at(6, 0, 0), newYork, 2, span(at(7, 5, 0), 24), span(at(6, 5, 0), 24)},
+		// From 1:30 on March 8 in New York to 2:00 on the 9th. A day back, it ends at the 2:00 that clocks skipped.
+		{"over a day, one ending in the hour that clocks skip", coreannotations.Span{Start: at(8, 6, 30), End: at(9, 6, 0)}, always, newYork, 14,
+			coreannotations.Span{Start: at(7, 6, 30), End: at(8, 6, 0)}, coreannotations.Span{Start: at(-19, 6, 30), End: at(-18, 7, 0)}},
+		// From 1:30 to 2:30 on March 10 in New York. On the 8th that is no time at all.
+		{"one of no time", span(at(10, 5, 30), 1), at(7, 0, 0), newYork, 2, span(at(9, 5, 30), 1), span(at(7, 6, 30), 1)},
+		// From 3:00 on March 30 in Berlin to 2:30 on the 31st. Two days back, it ends at 3:30 on the 29th, where clocks
+		// skipped 2:30, and so after the next one starts.
+		{"one ending too late", coreannotations.Span{Start: at(30, 1, 0), End: at(31, 0, 30)}, at(26, 0, 0), berlin, 3,
+			coreannotations.Span{Start: at(29, 1, 0), End: at(30, 0, 30)}, coreannotations.Span{Start: at(26, 2, 0), End: at(27, 1, 30)}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := earlierSpans(c.span, c.tracked, c.loc)
