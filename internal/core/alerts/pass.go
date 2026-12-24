@@ -252,8 +252,8 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 }
 
 // gapAlert is what an email says. Every try must say the same, since Resend
-// refuses a repeated key with other content for good. So it leaves out the one
-// count that extending the note changes, and dates the linked chart by the email.
+// refuses a repeated key with other content for good. So it leaves out the two
+// numbers that extending the note changes, and dates the linked chart by the email.
 func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
 	d := &annotationsv1.TrafficGapDetails{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(e.Details, d); err != nil {

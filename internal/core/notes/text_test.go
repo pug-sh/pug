@@ -89,12 +89,13 @@ func TestSourceTextCutsALongDomain(t *testing.T) {
 	}
 }
 
-func gapDetails(usual, first, second, visitors int64) *annotationsv1.TrafficGapDetails {
+func gapDetails(usual, first, second, visitors int64, daily float64) *annotationsv1.TrafficGapDetails {
 	return annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(first),
 		SecondWindowVisitorCount: proto.Int64(second),
 		VisitorCount:             proto.Int64(visitors),
+		AverageDailyVisitors:     proto.Float64(daily),
 	}.Build()
 }
 
@@ -104,54 +105,53 @@ func TestGapText(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		details *annotationsv1.TrafficGapDetails
-		daily   float64
 		span    coreannotations.Span
 		loc     *time.Location
 		want    string
 	}{
 		{
-			"two days", gapDetails(170, 6, 1, 7), 3.5, coreannotations.Span{Start: at(4, 12, 0), End: at(6, 12, 0)}, time.UTC,
+			"two days", gapDetails(170, 6, 1, 7, 3.5), coreannotations.Span{Start: at(4, 12, 0), End: at(6, 12, 0)}, time.UTC,
 			"Visitors fell to 6 and 1 in two days from Mar 4, usually about 170 a day. Tracking may have stopped.",
 		},
 		{
-			"the zone's day", gapDetails(170, 6, 1, 7), 3.5, coreannotations.Span{Start: at(4, 20, 0), End: at(6, 20, 0)}, kolkata,
+			"the zone's day", gapDetails(170, 6, 1, 7, 3.5), coreannotations.Span{Start: at(4, 20, 0), End: at(6, 20, 0)}, kolkata,
 			"Visitors fell to 6 and 1 in two days from Mar 5, usually about 170 a day. Tracking may have stopped.",
 		},
 		{
-			"an hour past two days", gapDetails(100, 3, 3, 6), 3, coreannotations.Span{Start: at(12, 12, 0), End: at(14, 13, 0)}, time.UTC,
+			"an hour past two days", gapDetails(100, 3, 3, 6, 3), coreannotations.Span{Start: at(12, 12, 0), End: at(14, 13, 0)}, time.UTC,
 			"Visitors far below usual from Mar 12 to 14, about 3 a day, usually about 100. Tracking may have stopped.",
 		},
 		{
-			"extended", gapDetails(170, 6, 1, 12), 2, sixDays, time.UTC,
+			"extended", gapDetails(170, 6, 1, 12, 2), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, about 2 a day, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"extended, in the zone's days", gapDetails(170, 6, 1, 12), 2, coreannotations.Span{Start: at(4, 20, 0), End: at(10, 20, 0)}, kolkata,
+			"extended, in the zone's days", gapDetails(170, 6, 1, 12, 2), coreannotations.Span{Start: at(4, 20, 0), End: at(10, 20, 0)}, kolkata,
 			"Visitors far below usual from Mar 5 to 11, about 2 a day, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"rounded half up", gapDetails(170, 6, 1, 15), 2.5, sixDays, time.UTC,
+			"rounded half up", gapDetails(170, 6, 1, 15, 2.5), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, about 3 a day, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"no visitors", gapDetails(170, 0, 0, 0), 0, sixDays, time.UTC,
+			"no visitors", gapDetails(170, 0, 0, 0, 0), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, no visitors, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"under one a day", gapDetails(170, 1, 1, 3), 0.5, sixDays, time.UTC,
+			"under one a day", gapDetails(170, 1, 1, 3, 0.5), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, under 1 a day, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"the only visitors on an unfinished day", gapDetails(170, 0, 0, 3), 0, sixDays, time.UTC,
+			"the only visitors on an unfinished day", gapDetails(170, 0, 0, 3, 0), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, under 1 a day, usually about 170. Tracking may have stopped.",
 		},
 		{
-			"visitors who come back each day", gapDetails(170, 15, 15, 15), 15, sixDays, time.UTC,
+			"visitors who come back each day", gapDetails(170, 15, 15, 15, 15), sixDays, time.UTC,
 			"Visitors far below usual from Mar 4 to 10, about 15 a day, usually about 170. Tracking may have stopped.",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := gapText(c.details, c.daily, c.span, c.loc); got != c.want {
+			if got := gapText(c.details, c.span, c.loc); got != c.want {
 				t.Errorf("gapText = %q, want %q", got, c.want)
 			}
 		})
@@ -215,51 +215,62 @@ func openOutcome(visitors, stepped, pending, usualVisitors, usualStepped int64) 
 }
 
 func TestOutcomeSentence(t *testing.T) {
+	const (
+		tooFew  = annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS
+		pending = annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
+		under   = annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER
+		over    = annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER
+		unclear = annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
+	)
 	for _, c := range []struct {
-		name string
-		o    *annotationsv1.TrafficSourceOutcome
-		want string
+		name       string
+		o          *annotationsv1.TrafficSourceOutcome
+		comparison annotationsv1.UsualComparison
+		want       string
 	}{
 		// By their 95% intervals, 11 of 220 is at most 8.7%, 12 of 220 at most 9.3%, and 12 of 80 at least 8.8%.
-		{"just clearly fewer", outcomeOf(220, 11, 80, 12), "11 of them (5%) took a next step within a day, well under the usual 15%."},
-		{"one more and not clearly", outcomeOf(220, 12, 80, 12), "12 of them (5%) took a next step within a day, against a usual 15%."},
-		{"clearly more", outcomeOf(100, 40, 200, 10), "40 of them (40%) took a next step within a day, well over the usual 5%."},
-		{"no clear difference", outcomeOf(90, 15, 700, 98), "15 of them (17%) took a next step within a day, against a usual 14%."},
-		{"none of them", outcomeOf(75, 0, 200, 26), "None of them took a next step within a day, well under the usual 13%."},
-		{"under one percent", outcomeOf(450, 2, 320, 16), "2 of them (under 1%) took a next step within a day, well under the usual 5%."},
-		{"too few usual visitors to compare", outcomeOf(50, 5, 29, 3), "5 of them (10%) took a next step within a day."},
-		{"just enough usual visitors", outcomeOf(50, 5, 30, 3), "5 of them (10%) took a next step within a day, against a usual 10%."},
-		{"usually none", outcomeOf(140, 7, 90, 0), "7 of them (5%) took a next step within a day; usually none do."},
-		{"no next step before or during", outcomeOf(100, 0, 150, 0), ""},
-		{"no visitors counted", outcomeOf(0, 0, 150, 4), ""},
-		{"not counted", nil, ""},
+		{"just clearly fewer", outcomeOf(220, 11, 80, 12), under, "11 of them (5%) took a next step within a day, well under the usual 15%."},
+		{"one more and not clearly", outcomeOf(220, 12, 80, 12), unclear, "12 of them (5%) took a next step within a day, against a usual 15%."},
+		{"clearly more", outcomeOf(100, 40, 200, 10), over, "40 of them (40%) took a next step within a day, well over the usual 5%."},
+		{"no clear difference", outcomeOf(90, 15, 700, 98), unclear, "15 of them (17%) took a next step within a day, against a usual 14%."},
+		{"none of them", outcomeOf(75, 0, 200, 26), under, "None of them took a next step within a day, well under the usual 13%."},
+		{"under one percent", outcomeOf(450, 2, 320, 16), under, "2 of them (under 1%) took a next step within a day, well under the usual 5%."},
+		{"too few usual visitors to compare", outcomeOf(50, 5, 29, 3), tooFew, "5 of them (10%) took a next step within a day."},
+		{"just enough usual visitors", outcomeOf(50, 5, 30, 3), unclear, "5 of them (10%) took a next step within a day, against a usual 10%."},
+		{"usually none", outcomeOf(140, 7, 90, 0), unclear, "7 of them (5%) took a next step within a day; usually none do."},
+		{"no next step before or during", outcomeOf(100, 0, 150, 0), unclear, ""},
+		{"no visitors counted", outcomeOf(0, 0, 150, 4), 0, ""},
+		{"not counted", nil, 0, ""},
 
 		// The more visitors, the smaller the difference their intervals show, and a small one isn't "well" anything.
-		{"half again as many", outcomeOf(20000, 3000, 100000, 10000), "3000 of them (15%) took a next step within a day, well over the usual 10%."},
-		{"just short of half again", outcomeOf(20000, 2999, 100000, 10000), "2999 of them (15%) took a next step within a day, against a usual 10%."},
-		{"a third fewer", outcomeOf(20000, 2000, 100000, 15000), "2000 of them (10%) took a next step within a day, well under the usual 15%."},
-		{"just short of a third fewer", outcomeOf(20000, 2001, 100000, 15000), "2001 of them (10%) took a next step within a day, against a usual 15%."},
+		{"half again as many", outcomeOf(20000, 3000, 100000, 10000), over, "3000 of them (15%) took a next step within a day, well over the usual 10%."},
+		{"just short of half again", outcomeOf(20000, 2999, 100000, 10000), unclear, "2999 of them (15%) took a next step within a day, against a usual 10%."},
+		{"a third fewer", outcomeOf(20000, 2000, 100000, 15000), under, "2000 of them (10%) took a next step within a day, well under the usual 15%."},
+		{"just short of a third fewer", outcomeOf(20000, 2001, 100000, 15000), unclear, "2001 of them (10%) took a next step within a day, against a usual 15%."},
 		// 2.4% against 1.6%.
-		{"the same percent once rounded", outcomeOf(5000, 120, 50000, 800), "120 of them (2%) took a next step within a day, against a usual 2%."},
+		{"the same percent once rounded", outcomeOf(5000, 120, 50000, 800), unclear, "120 of them (2%) took a next step within a day, against a usual 2%."},
 
-		{"usually under one percent, clearly more", outcomeOf(50, 5, 1000, 3), "5 of them (10%) took a next step within a day, well over the usual share of under 1%."},
-		{"usually under one percent, not clearly", outcomeOf(50, 1, 1000, 3), "1 of them (2%) took a next step within a day, against a usual share of under 1%."},
+		{"usually under one percent, clearly more", outcomeOf(50, 5, 1000, 3), over, "5 of them (10%) took a next step within a day, well over the usual share of under 1%."},
+		{"usually under one percent, not clearly", outcomeOf(50, 1, 1000, 3), unclear, "1 of them (2%) took a next step within a day, against a usual share of under 1%."},
 
 		// Some visitors still have time to take a step, so the sentence compares only what they can't change.
-		{"none yet", openOutcome(40, 0, 40, 1000, 150), "None of them has taken a next step so far; usually 15% do within a day."},
-		{"one so far", openOutcome(40, 1, 39, 1000, 150), "1 of them (3%) has taken a next step so far; usually 15% do within a day."},
-		{"clearly more already", openOutcome(20, 8, 12, 128, 10), "8 of them (40%) have taken a next step so far, well over the usual 8%."},
-		{"clearly fewer even if the rest do", openOutcome(220, 5, 6, 80, 12), "5 of them (2%) have taken a next step so far, well under the usual 15%."},
-		{"not clearly fewer if the rest do", openOutcome(220, 5, 7, 80, 12), "5 of them (2%) have taken a next step so far; usually 15% do within a day."},
-		{"no clear difference either way", openOutcome(90, 15, 2, 700, 98), "15 of them (17%) have taken a next step so far, against a usual 14%."},
-		{"usually under one percent, still open", openOutcome(50, 1, 49, 1000, 3), "1 of them (2%) has taken a next step so far; usually under 1% do within a day."},
-		{"too few usual visitors, still open", openOutcome(50, 5, 45, 29, 3), "5 of them (10%) have taken a next step so far."},
-		{"usually none, still open", openOutcome(140, 7, 100, 90, 0), "7 of them (5%) have taken a next step so far; usually none do."},
-		{"no next step before or yet", openOutcome(100, 0, 100, 150, 0), ""},
+		{"none yet", openOutcome(40, 0, 40, 1000, 150), pending, "None of them has taken a next step so far; usually 15% do within a day."},
+		{"one so far", openOutcome(40, 1, 39, 1000, 150), pending, "1 of them (3%) has taken a next step so far; usually 15% do within a day."},
+		{"clearly more already", openOutcome(20, 8, 12, 128, 10), over, "8 of them (40%) have taken a next step so far, well over the usual 8%."},
+		{"clearly fewer even if the rest do", openOutcome(220, 5, 6, 80, 12), under, "5 of them (2%) have taken a next step so far, well under the usual 15%."},
+		{"not clearly fewer if the rest do", openOutcome(220, 5, 7, 80, 12), pending, "5 of them (2%) have taken a next step so far; usually 15% do within a day."},
+		{"no clear difference either way", openOutcome(90, 15, 2, 700, 98), unclear, "15 of them (17%) have taken a next step so far, against a usual 14%."},
+		{"usually under one percent, still open", openOutcome(50, 1, 49, 1000, 3), pending, "1 of them (2%) has taken a next step so far; usually under 1% do within a day."},
+		{"too few usual visitors, still open", openOutcome(50, 5, 45, 29, 3), tooFew, "5 of them (10%) have taken a next step so far."},
+		{"usually none, still open", openOutcome(140, 7, 100, 90, 0), pending, "7 of them (5%) have taken a next step so far; usually none do."},
+		{"no next step before or yet", openOutcome(100, 0, 100, 150, 0), pending, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := outcomeSentence(c.o); got != c.want {
 				t.Errorf("outcomeSentence = %q, want %q", got, c.want)
+			}
+			if got := usualComparison(c.o); got != c.comparison {
+				t.Errorf("usualComparison = %v, want %v", got, c.comparison)
 			}
 		})
 	}

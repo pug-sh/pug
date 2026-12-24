@@ -19,6 +19,7 @@ import (
 	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -44,6 +45,21 @@ func (ioTimeoutConn) Query(ctx context.Context, _ string, _ ...any) (driver.Rows
 func isLimit(err error) bool {
 	_, ok := errors.AsType[*LimitError](err)
 	return ok
+}
+
+// The app words a limit by its reason, so a wrong one would give the wrong advice.
+func TestLimitReasons(t *testing.T) {
+	for limit, want := range map[*LimitError]commonerrorsv1.ErrorReason{
+		errTooSlow:        commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW,
+		errTooMuchMemory:  commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY,
+		errPickerMemory:   commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY,
+		errOutOfTime:      commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_OUT_OF_TIME,
+		errTooManyQueries: commonerrorsv1.ErrorReason_ERROR_REASON_TOO_MANY_QUERIES,
+	} {
+		if limit.Reason != want {
+			t.Errorf("%q has the reason %v, want %v", limit.Message, limit.Reason, want)
+		}
+	}
 }
 
 // The limit holds for every query, also when its caller would wait longer.

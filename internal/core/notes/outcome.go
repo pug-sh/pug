@@ -162,13 +162,15 @@ func (r reader) outcome(ctx context.Context, projectID, domain string, created t
 			return nil, err
 		}
 	}
-	return annotationsv1.TrafficSourceOutcome_builder{
+	o := annotationsv1.TrafficSourceOutcome_builder{
 		VisitorCount:              proto.Int64(counts.visitors),
 		NextStepVisitorCount:      proto.Int64(counts.stepped),
 		UsualVisitorCount:         proto.Int64(usual.visitors),
 		UsualNextStepVisitorCount: proto.Int64(usual.stepped),
 		PendingVisitorCount:       proto.Int64(counts.pending),
-	}.Build(), nil
+	}.Build()
+	o.SetUsualComparison(usualComparison(o))
+	return o, nil
 }
 
 // stepCounts counts visitors, those who took a next step, and those who took

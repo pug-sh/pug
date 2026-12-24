@@ -33,6 +33,10 @@ func reasonFromCatalog(value commonerrorsv1.ErrorReason) Reason {
 	return Reason(name)
 }
 
+// ReasonOf returns the Reason of a catalog value. Core packages carry the value
+// rather than import this one, which brings in Connect.
+func ReasonOf(value commonerrorsv1.ErrorReason) Reason { return reasonFromCatalog(value) }
+
 // Error is an application error tagged with a stable, public reason code. It is
 // immutable once built by Err: the fields are unexported and read through
 // accessors, so neither a consumer holding the recovered *Error nor an Option

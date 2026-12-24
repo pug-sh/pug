@@ -2,6 +2,7 @@ edition = "2024";
 package dashboard.dashboards.v1;
 
 import "buf/validate/validate.proto";
+import "common/errors/v1/errors.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/insights/v1/insights.proto";
@@ -449,6 +450,9 @@ message RenderedTile {
     shared.insights.v1.QueryResponse result = 2;
     string error_message = 3 [(buf.validate.field).string.min_len = 1];
   }
+  // Why the tile has no result, for a client that words errors itself:
+  // error_message is in English. Set whenever error_message is.
+  common.errors.v1.ErrorReason error_reason = 4;
 }
 
 message RenderedDashboard {

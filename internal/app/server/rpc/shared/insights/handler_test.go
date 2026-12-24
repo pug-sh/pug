@@ -69,8 +69,8 @@ func TestAQueryAtItsLimitSaysSo(t *testing.T) {
 				want = insightstest.PickerTooMuchMemory
 			}
 			ae, ok := errors.AsType[*apperr.Error](ask())
-			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted || ae.Message() != want {
-				t.Errorf("err = %v, want RESOURCE_EXHAUSTED: %s", ae, want)
+			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != "QUERY_TOO_MUCH_MEMORY" || ae.Message() != want {
+				t.Errorf("err = %v, want QUERY_TOO_MUCH_MEMORY: %s", ae, want)
 			}
 		})
 	}

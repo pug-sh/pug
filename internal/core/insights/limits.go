@@ -14,6 +14,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -38,16 +39,23 @@ const (
 )
 
 // LimitError means a query has no answer because it hit one of its limits, got no turn, or wasn't
-// done in time. Message tells whoever asked what to do.
-type LimitError struct{ Message string }
+// done in time. Message tells whoever asked what to do, and Reason is its code.
+type LimitError struct {
+	Reason  commonerrorsv1.ErrorReason
+	Message string
+}
 
 func (e *LimitError) Error() string { return e.Message }
 
 var (
-	errTooSlow       = &LimitError{fmt.Sprintf("This query ran past %.0f seconds. Pick a shorter time range or fewer breakdowns.", queryTimeout.Seconds())}
-	errTooMuchMemory = &LimitError{"This query needs too much memory. Pick a shorter time range or fewer breakdowns."}
-	errPickerMemory  = &LimitError{"This query needs too much memory."}
-	errOutOfTime     = &LimitError{"This query didn't finish in time. Try again in a moment."}
+	errTooSlow = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW,
+		fmt.Sprintf("This query ran past %.0f seconds. Pick a shorter time range or fewer breakdowns.", queryTimeout.Seconds())}
+	errTooMuchMemory = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY,
+		"This query needs too much memory. Pick a shorter time range or fewer breakdowns."}
+	errPickerMemory = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY,
+		"This query needs too much memory."}
+	errOutOfTime = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_OUT_OF_TIME,
+		"This query didn't finish in time. Try again in a moment."}
 )
 
 // These end a query's context when its own time is up, or its request's. When the caller leaves or
