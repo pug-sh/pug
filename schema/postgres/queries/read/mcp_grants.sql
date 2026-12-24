@@ -1,7 +1,7 @@
 -- name: GetMCPAccessByTokenHash :one
 -- The token is unexpired, its grant unrevoked, and its person still in an org they
 -- joined before the grant, so being added back doesn't revive it.
-select g.customer_id, g.id as grant_id
+select g.client_id, g.customer_id, g.id as grant_id
 from refresh_tokens rt
 join mcp_grants g on g.id = rt.mcp_grant_id
 where rt.access_token_hash = @access_token_hash

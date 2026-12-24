@@ -620,6 +620,78 @@ func TestMigration043(t *testing.T) {
 	}
 }
 
+// 045 keeps the app that added a person's note, and whether an app chose its link. No app is behind a note written
+// before it, and none can be behind one pug wrote.
+func TestMigration045(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	migrations := testutil.PostgresMigrations(t, pg)
+	if _, err := migrations.DownTo(ctx, 44); err != nil {
+		t.Fatalf("migrate down to 044: %v", err)
+	}
+	before := constraints(t, pg.PgW)
+
+	org, project := xid.New().String(), xid.New().String()
+	person, burst := xid.New().String(), xid.New().String()
+	at := time.Date(2026, 3, 9, 14, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+		{`insert into annotations (id, project_id, start_time, text, origin, uri)
+			values ($1, $2, $3, 'Shipped 2.0', 'ORIGIN_PERSON', 'https://example.com/releases/2.0')`, []any{person, project, at}},
+		{`insert into annotations (id, project_id, start_time, end_time, text, origin, burst, setup_key, new_since_time)
+			values ($1, $2, $3, $4, 'New visitors', 'ORIGIN_BURST', '{}', 'setup', $3)`,
+			[]any{burst, project, at, at.Add(time.Hour)}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+
+	if _, err := migrations.UpTo(ctx, 45); err != nil {
+		t.Fatalf("migrate up to 045: %v", err)
+	}
+	for name, id := range map[string]string{"the person's note": person, "the burst note": burst} {
+		var host string
+		var byClient bool
+		if err := pg.PgW.QueryRow(ctx, "select client_host, uri_set_by_client from annotations where id = $1", id).
+			Scan(&host, &byClient); err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if host != "" || byClient {
+			t.Errorf("%s: client_host = %q, uri_set_by_client = %t; want none and false", name, host, byClient)
+		}
+	}
+	setHost := "update annotations set client_host = 'assistant.example.com' where id = $1"
+	if _, err := pg.PgW.Exec(ctx, setHost, person); err != nil {
+		t.Errorf("an app behind the person's note: %v; want it stored", err)
+	}
+	var pgErr *pgconn.PgError
+	if _, err := pg.PgW.Exec(ctx, setHost, burst); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_client_host_person" {
+		t.Errorf("an app behind the burst note: %v; want annotations_client_host_person to refuse it", err)
+	}
+
+	if _, err := migrations.DownTo(ctx, 44); err != nil {
+		t.Fatalf("migrate down to 044 again: %v", err)
+	}
+	var kept int
+	if err := pg.PgW.QueryRow(ctx, "select count(*) from annotations").Scan(&kept); err != nil || kept != 2 {
+		t.Errorf("notes after 045's down = %d, %v; want both", kept, err)
+	}
+	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
+		t.Errorf("constraints after 045's down = %v, want 044's %v", after, before)
+	}
+	if _, err := migrations.UpTo(ctx, 45); err != nil {
+		t.Fatalf("migrate up to 045 again: %v", err)
+	}
+}
+
 // constraints maps each constraint on annotations to its definition.
 func constraints(t *testing.T, pg *pgxpool.Pool) map[string]string {
 	t.Helper()

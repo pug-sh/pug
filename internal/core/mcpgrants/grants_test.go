@@ -193,6 +193,9 @@ func TestConnectAndRefresh(t *testing.T) {
 	if err != nil || access.Customer.ID != f.customer || access.GrantID == "" {
 		t.Fatalf("ResolveAccessToken = %+v, %v; want the person who approved", access, err)
 	}
+	if want := host(claudeID); access.ClientHost != want {
+		t.Errorf("client host = %q, want %q, the host of the app they approved", access.ClientHost, want)
+	}
 	if project, err := f.svc.ResolveProject(ctx, access.GrantID, f.project); err != nil || project.ID != f.project {
 		t.Fatalf("ResolveProject = %+v, %v; want the person's project", project, err)
 	}

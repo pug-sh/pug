@@ -12,7 +12,7 @@ import (
 )
 
 const getMCPAccessByTokenHash = `-- name: GetMCPAccessByTokenHash :one
-select g.customer_id, g.id as grant_id
+select g.client_id, g.customer_id, g.id as grant_id
 from refresh_tokens rt
 join mcp_grants g on g.id = rt.mcp_grant_id
 where rt.access_token_hash = $1
@@ -25,6 +25,7 @@ where rt.access_token_hash = $1
 `
 
 type GetMCPAccessByTokenHashRow struct {
+	ClientID   string
 	CustomerID string
 	GrantID    string
 }
@@ -34,7 +35,7 @@ type GetMCPAccessByTokenHashRow struct {
 func (q *Queries) GetMCPAccessByTokenHash(ctx context.Context, accessTokenHash pgtype.Text) (GetMCPAccessByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, getMCPAccessByTokenHash, accessTokenHash)
 	var i GetMCPAccessByTokenHashRow
-	err := row.Scan(&i.CustomerID, &i.GrantID)
+	err := row.Scan(&i.ClientID, &i.CustomerID, &i.GrantID)
 	return i, err
 }
 
