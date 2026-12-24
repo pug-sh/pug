@@ -158,7 +158,7 @@ func TestPassEmailsASurge(t *testing.T) {
 		LandingVisitorCount: 23,
 		ChartURL: fmt.Sprintf("https://app.example.com/p/%s/overview?tf=%d&tt=%d&gr=2&note=%s",
 			f.project, began.AddDate(0, 0, -1).UnixMilli(), start.AddDate(0, 0, 1).UnixMilli(), note),
-		UnsubscribeURL: "https://api.example.com/alerts/unsubscribe?token=" + token,
+		UnsubscribeURL: "https://api.example.com/alerts/unsubscribe/traffic-source?token=" + token,
 	}
 	got := m.mails[0]
 	if diff := cmp.Diff(want, got.surge); diff != "" || got.to != "mel@example.com" {

@@ -41,6 +41,18 @@ const (
 	TrafficSource Kind = "ORIGIN_TRAFFIC_SOURCE"
 )
 
+// UnsubscribePath is where the server answers the unsubscribe links of a kind. A
+// release from before there were kinds stops the traffic gap emails for any token
+// it is given, so another kind's links lead where it has no page.
+func (k Kind) UnsubscribePath() string {
+	switch k {
+	case TrafficSource:
+		return "/alerts/unsubscribe/traffic-source"
+	case TrafficGap:
+	}
+	return "/alerts/unsubscribe"
+}
+
 // Kinds are the kinds of alert email that a person gets, or that a deployment
 // sends, which the settings in its tags say.
 type Kinds struct {

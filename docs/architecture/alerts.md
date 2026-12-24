@@ -152,15 +152,16 @@ unsubscribe button ([email.md](email.md)). The headers need https, so in develop
 `PUG_API_BASE_URL` at http on localhost, the email has only the footer's link. The job refuses plain
 http on any other host.
 
-`internal/app/server/unsubscribe` serves the link at `/alerts/unsubscribe`, outside the Connect chain
-and with no session:
+`internal/app/server/unsubscribe` serves the link, outside the Connect chain and with no session: a
+traffic gap email's at `/alerts/unsubscribe`, and a traffic source email's at
+`/alerts/unsubscribe/traffic-source`. Emails already sent link there, so neither can move.
 
 - Opening it says which kind of alert it stops and for which project, and changes nothing, since mail
   scanners open every link.
 - A POST, from the page's first button or from the mail app, turns off that kind for that person and
   project. The second button posts `all=1` too, which turns off every kind. A firewall in front of the
-  server must let a POST through unchallenged, since a mail app can't answer one. An alert that is
-  being sent at that moment still arrives.
+  server must let a POST to either address through unchallenged, since a mail app can't answer one. An
+  alert that is being sent at that moment still arrives.
 
 The page is served whether alerts are on or off, because emails already sent keep their links. The
 token is stored whole, not hashed: every try must send the same link, and turning off one person's
@@ -171,15 +172,24 @@ alerts for one project is all it can do.
 `alert_subscriptions` and `alert_emails` go with their person, project or note. Nothing else prunes
 them: a project has few such notes, and one row for each person and note.
 
-A release from before the traffic source alert sends every waiting email as a traffic gap's, "No
-visitors to ...". So before running one again, cancel what waits of the other kind, as going back past
-migration 046 does:
+## Going back
+
+To run a release from before the traffic source alert again, keep the database as it is: that release
+works with it, and people's choices about the other kind are still there when the newer one returns.
+Migration 046's Down is for a development database, since it drops those choices.
+
+First cancel what waits of the other kind, as that Down does. The older release would send it as a
+traffic gap's, "No visitors to ...":
 
 ```sql
 update alert_emails e set state = 'canceled', error = 'rolled back to a release without this kind'
 from annotations a
 where a.id = e.annotation_id and a.origin <> 'ORIGIN_TRAFFIC_GAP' and e.state = 'pending';
 ```
+
+The older release answers the unsubscribe link of a traffic source email with 404, since it has no page
+there. Each kind has its own address for this: at the traffic gap alert's, that release would turn off
+the wrong alert and say that it worked.
 
 ## Switching it on
 

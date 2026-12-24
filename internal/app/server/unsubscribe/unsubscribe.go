@@ -20,14 +20,15 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-const path = "/alerts/unsubscribe"
-
-// Mount serves the page on mux. dashboardURL is where the page links to the
-// setting that turns alerts back on; empty leaves the link out.
+// Mount serves the page on mux, at each kind's own address. dashboardURL is where
+// the page links to the setting that turns alerts back on; empty leaves the link
+// out.
 func Mount(mux *http.ServeMux, svc *corealerts.Service, dashboardURL string) {
 	h := &handler{alerts: svc, dashboardURL: strings.TrimRight(dashboardURL, "/")}
-	mux.HandleFunc("GET "+path, h.show) // HEAD too.
-	mux.HandleFunc("POST "+path, h.unsubscribe)
+	for _, kind := range []corealerts.Kind{corealerts.TrafficGap, corealerts.TrafficSource} {
+		mux.HandleFunc("GET "+kind.UnsubscribePath(), h.show) // HEAD too.
+		mux.HandleFunc("POST "+kind.UnsubscribePath(), h.unsubscribe)
+	}
 }
 
 type handler struct {

@@ -315,7 +315,7 @@ func (cfg PassConfig) chartURL(e dbread.GetPendingAlertEmailRow, from, to time.T
 }
 
 func (cfg PassConfig) unsubscribeURL(e dbread.GetPendingAlertEmailRow) string {
-	return cfg.APIBaseURL + "/alerts/unsubscribe?token=" + e.UnsubscribeToken
+	return cfg.APIBaseURL + Kind(e.Origin).UnsubscribePath() + "?token=" + e.UnsubscribeToken
 }
 
 // gapAlert is what an email about a traffic gap says. It leaves out the two

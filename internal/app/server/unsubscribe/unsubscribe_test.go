@@ -201,7 +201,7 @@ func TestButtonUnsubscribes(t *testing.T) {
 }
 
 // emailTo stores an email of a kind to a member, which is all its link needs, and
-// returns the link.
+// returns the link's token.
 func (h *harness) emailTo(t *testing.T, name string, kind corealerts.Kind) string {
 	t.Helper()
 	note, token := xid.New().String(), xid.New().String()
@@ -209,7 +209,7 @@ func (h *harness) emailTo(t *testing.T, name string, kind corealerts.Kind) strin
 		values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, note, h.project, string(kind))
 	h.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, sent_time)
 		values ($1, $2, $3, $4, 'sent', now(), now(), now())`, xid.New().String(), note, h.members[name], token)
-	return "https://api.example.com/alerts/unsubscribe?token=" + token
+	return token
 }
 
 func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
@@ -221,11 +221,14 @@ func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
 	}
 	for _, kind := range []struct {
 		kind  corealerts.Kind
+		path  string           // which emails already sent link to
 		when  string           // what the page says the kind is about
 		other corealerts.Kinds // what is left once it is off
 	}{
-		{corealerts.TrafficGap, "when visitors to Acme Web fall far below usual.", corealerts.Kinds{TrafficSource: true}},
-		{corealerts.TrafficSource, "when a source sends Acme Web far more visitors than usual.", corealerts.Kinds{TrafficGap: true}},
+		{corealerts.TrafficGap, "/alerts/unsubscribe", "when visitors to Acme Web fall far below usual.",
+			corealerts.Kinds{TrafficSource: true}},
+		{corealerts.TrafficSource, "/alerts/unsubscribe/traffic-source", "when a source sends Acme Web far more visitors than usual.",
+			corealerts.Kinds{TrafficGap: true}},
 	} {
 		for _, tc := range []struct {
 			name, contentType, body string
@@ -239,7 +242,7 @@ func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
 		} {
 			t.Run(string(kind.kind)+", "+tc.name, func(t *testing.T) {
 				h.exec(t, "delete from alert_subscriptions")
-				url := h.emailTo(t, "ann", kind.kind)
+				url := "https://api.example.com" + kind.path + "?token=" + h.emailTo(t, "ann", kind.kind)
 				if _, page := h.do(http.MethodGet, url, ""); !strings.Contains(page, kind.when) || !strings.Contains(page, `<button name="all" value="1"`) {
 					t.Fatalf("the page doesn't say what it stops, or can't stop every alert:\n%s", page)
 				}
