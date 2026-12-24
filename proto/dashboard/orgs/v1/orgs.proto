@@ -153,6 +153,9 @@ export message InviteMemberRequest {
   string org_id = 2 [(buf.validate.field).required = true];
   // Optional; when omitted/UNSPECIFIED the invite is issued for ORG_ROLE_MEMBER.
   OrgRole role = 3 [(buf.validate.field).enum.defined_only = true];
+  // Optional. The language of the inviter's page as browsers write it, such as pt-BR.
+  // The email is in it, or in English when the server doesn't have that language.
+  string language = 4 [(buf.validate.field).string.max_len = 64];
 }
 
 export message InviteMemberResponse {
@@ -162,6 +165,8 @@ export message InviteMemberResponse {
 export message ResendInviteRequest {
   string invitation_id = 1 [(buf.validate.field).required = true];
   string org_id = 2 [(buf.validate.field).required = true];
+  // Optional, as on InviteMemberRequest.
+  string language = 3 [(buf.validate.field).string.max_len = 64];
 }
 
 export message ResendInviteResponse {

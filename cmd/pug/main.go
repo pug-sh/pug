@@ -345,9 +345,11 @@ var emailPreviewCmd = &cobra.Command{
 func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sampleLink string) (html, text string, err error) {
 	switch kind {
 	case "magic_link":
-		return r.MagicLink(ctx, sampleLink)
+		_, html, text, err = r.MagicLink(ctx, "", sampleLink)
+		return html, text, err
 	case "invite":
-		return r.Invite(ctx, "Acme Inc", "Alice", sampleLink)
+		_, html, text, err = r.Invite(ctx, "", "Acme Inc", "Alice", sampleLink)
+		return html, text, err
 	case "traffic_gap":
 		return r.TrafficGap(ctx, coreemail.TrafficGapAlert{
 			ProjectName:             "Acme Web",

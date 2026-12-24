@@ -324,6 +324,7 @@ type RequestMagicLinkRequest struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Email          *string                `protobuf:"bytes,1,opt,name=email"`
 	xxx_hidden_TurnstileToken *string                `protobuf:"bytes,2,opt,name=turnstile_token,json=turnstileToken"`
+	xxx_hidden_Language       *string                `protobuf:"bytes,3,opt,name=language"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -375,14 +376,29 @@ func (x *RequestMagicLinkRequest) GetTurnstileToken() string {
 	return ""
 }
 
+func (x *RequestMagicLinkRequest) GetLanguage() string {
+	if x != nil {
+		if x.xxx_hidden_Language != nil {
+			return *x.xxx_hidden_Language
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *RequestMagicLinkRequest) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *RequestMagicLinkRequest) SetTurnstileToken(v string) {
 	x.xxx_hidden_TurnstileToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *RequestMagicLinkRequest) SetLanguage(v string) {
+	x.xxx_hidden_Language = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *RequestMagicLinkRequest) HasEmail() bool {
@@ -399,6 +415,13 @@ func (x *RequestMagicLinkRequest) HasTurnstileToken() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *RequestMagicLinkRequest) HasLanguage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *RequestMagicLinkRequest) ClearEmail() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Email = nil
@@ -409,12 +432,20 @@ func (x *RequestMagicLinkRequest) ClearTurnstileToken() {
 	x.xxx_hidden_TurnstileToken = nil
 }
 
+func (x *RequestMagicLinkRequest) ClearLanguage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Language = nil
+}
+
 type RequestMagicLinkRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Email *string
 	// Required when GetAuthConfig returns a turnstile_site_key.
 	TurnstileToken *string
+	// Optional. The page's language as browsers write it, such as pt-BR. The email is in
+	// it, or in English when the server doesn't have that language.
+	Language *string
 }
 
 func (b0 RequestMagicLinkRequest_builder) Build() *RequestMagicLinkRequest {
@@ -422,12 +453,16 @@ func (b0 RequestMagicLinkRequest_builder) Build() *RequestMagicLinkRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.TurnstileToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_TurnstileToken = b.TurnstileToken
+	}
+	if b.Language != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Language = b.Language
 	}
 	return m0
 }
@@ -2472,11 +2507,12 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\x0fturnstile_token\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileTokenX\x02\"V\n" +
 	"\x17SignInWithEmailResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
-	"\rrefresh_token\x18\x02 \x01(\tR\frefreshTokenX\x02\"p\n" +
+	"\rrefresh_token\x18\x02 \x01(\tR\frefreshTokenX\x02\"\x95\x01\n" +
 	"\x17RequestMagicLinkRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x121\n" +
-	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileTokenX\x02\"\x1c\n" +
+	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileToken\x12#\n" +
+	"\blanguage\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\blanguageX\x02\"\x1c\n" +
 	"\x18RequestMagicLinkResponseX\x02\"\xab\x01\n" +
 	"\x18CompleteMagicLinkRequest\x12\x1c\n" +
 	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x127\n" +

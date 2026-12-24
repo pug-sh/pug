@@ -188,7 +188,7 @@ func TestNewAccountGetsNoOrgWhereCreationIsRestricted(t *testing.T) {
 	// The restriction is a limit, so it holds for an email link too.
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, f.db, pub)
-	if err := svc.RequestMagicLink(f.ctx, "carol@acme.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "carol@acme.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), "", ""); err != nil {
@@ -205,7 +205,7 @@ func TestMagicLinkNeverAutoJoins(t *testing.T) {
 
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, f.db, pub)
-	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	session, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), "", "")
@@ -326,7 +326,7 @@ func TestInviteMagicLinkReportsTheJoinedOrg(t *testing.T) {
 	if err != nil || len(admins) != 1 {
 		t.Fatalf("admins = %v, %v", admins, err)
 	}
-	dispatch, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "dana@acme.com", coreorgs.RoleMember)
+	dispatch, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "dana@acme.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestInviteMagicLinkForAnExistingMemberKeepsTheirRole(t *testing.T) {
 	if err != nil || len(admins) != 1 {
 		t.Fatalf("admins = %v, %v", admins, err)
 	}
-	dispatch, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "bob@acme.com", coreorgs.RoleAdmin)
+	dispatch, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "bob@acme.com", coreorgs.RoleAdmin, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestInviteMagicLinkForAnExistingMemberKeepsTheirRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.signIn(f.ssoService("bob@acme.com", "sub-bob", "acme.com"))
-	resent, err := f.orgs.ResendInvite(f.ctx, orgID, dispatch.Invitation.ID)
+	resent, err := f.orgs.ResendInvite(f.ctx, orgID, dispatch.Invitation.ID, "")
 	if err != nil {
 		t.Fatalf("ResendInvite: %v", err)
 	}
@@ -410,7 +410,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, f.db, pub)
 	passwordSession := seedSignedInCustomer(t, svc, dbwrite.New(f.db.PgW), xid.New().String(), "bob@acme.com")
-	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	link := lastMagicToken(t, pub)
@@ -423,7 +423,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	link = lastMagicToken(t, pub)
@@ -436,7 +436,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 	// Checked before the account lookup, so it can't tell whether an account exists.
 	_, err = svc.SignInWithEmail(f.ctx, "nobody@acme.com", "wrong")
 	wantSSORequired(t, err, "acme.com", false)
-	wantSSORequired(t, svc.RequestMagicLink(f.ctx, "nobody@acme.com"), "acme.com", false)
+	wantSSORequired(t, svc.RequestMagicLink(f.ctx, "nobody@acme.com", ""), "acme.com", false)
 	if len(pub.jobs) != sent {
 		t.Fatal("a refused magic-link request sent an email")
 	}
@@ -450,7 +450,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 	if _, err := svc.RefreshSession(f.ctx, linkSession.RefreshToken); !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("replayed token err = %v, want ErrInvalidToken", err)
 	}
-	if err := svc.RequestMagicLink(f.ctx, "carol@globex.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "carol@globex.com", ""); err != nil {
 		t.Fatalf("another domain: %v", err)
 	}
 
@@ -574,7 +574,7 @@ func TestInviteAcceptedThroughSSO(t *testing.T) {
 	orgID := f.org("acme.com", coreorgs.DomainSettings{MembersCanCreateOrgs: true})
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, f.db, pub)
-	if err := svc.RequestMagicLink(f.ctx, "carol@acme.com"); err != nil {
+	if err := svc.RequestMagicLink(f.ctx, "carol@acme.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	loginLink := lastMagicToken(t, pub)
@@ -582,7 +582,7 @@ func TestInviteAcceptedThroughSSO(t *testing.T) {
 	if err != nil || len(admins) != 1 {
 		t.Fatalf("admins = %v, %v", admins, err)
 	}
-	invite, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "carol@acme.com", coreorgs.RoleMember)
+	invite, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "carol@acme.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -640,7 +640,7 @@ func TestExpiredInviteIsRefused(t *testing.T) {
 	if err != nil || len(admins) != 1 {
 		t.Fatalf("admins = %v, %v", admins, err)
 	}
-	invite, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "carol@acme.com", coreorgs.RoleMember)
+	invite, err := f.orgs.InviteMemberWithRole(f.ctx, orgID, strings.TrimSpace(admins[0].CustomerID), "carol@acme.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}

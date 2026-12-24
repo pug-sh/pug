@@ -35,7 +35,7 @@ func TestSignUpStoresTheReferralOnlyOnTheDefaultOrgItCreates(t *testing.T) {
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, db, pub)
 
-	if err := svc.RequestMagicLink(ctx, "referred@example.com"); err != nil {
+	if err := svc.RequestMagicLink(ctx, "referred@example.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), "", "ref-new"); err != nil {
@@ -59,7 +59,7 @@ func TestSignUpStoresTheReferralOnlyOnTheDefaultOrgItCreates(t *testing.T) {
 
 	// An account whose org has no referral, so on conflict cannot hide a store.
 	for _, referral := range []string{"", "ref-later"} {
-		if err := svc.RequestMagicLink(ctx, "plain@example.com"); err != nil {
+		if err := svc.RequestMagicLink(ctx, "plain@example.com", ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), "", referral); err != nil {
@@ -78,7 +78,7 @@ func TestSignUpStoresTheReferralOnlyOnTheDefaultOrgItCreates(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: cust.ID, Role: coreorgs.RoleAdmin.String()}); err != nil {
 		t.Fatal(err)
 	}
-	dispatch, err := coreorgs.NewService(db.PgRO, db.PgW, &stubPublisher{}).InviteMemberWithRole(ctx, org.ID, cust.ID, "invitee@example.com", coreorgs.RoleMember)
+	dispatch, err := coreorgs.NewService(db.PgRO, db.PgW, &stubPublisher{}).InviteMemberWithRole(ctx, org.ID, cust.ID, "invitee@example.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ func TestApplyInviteAcceptanceInTx(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: inviter.ID, Role: orgs.RoleAdmin.String()}); err != nil {
 		t.Fatalf("CreateOrgMember: %v", err)
 	}
-	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "apply-invitee@example.com", orgs.RoleMember)
+	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "apply-invitee@example.com", orgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestApplyInviteAcceptanceInTx_AlreadyMember(t *testing.T) {
 		t.Fatalf("CreateOrgMember inviter: %v", err)
 	}
 	// Create a PENDING invitation while the invitee is NOT yet a member.
-	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "am-invitee@example.com", orgs.RoleMember)
+	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "am-invitee@example.com", orgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestApplyInviteAcceptanceInTx_AlreadyMember(t *testing.T) {
 	}
 
 	// Even though no new member row was created, the invitation must be
-	// reconciled to ACCEPTED rather than left dangling as PENDING — the invitee
+	// reconciled to ACCEPTED rather than left dangling as PENDING: the invitee
 	// IS a member of the org, however they got there. A PENDING invitation with
 	// a consumed token would otherwise linger forever (only recoverable via
 	// admin Resend).
@@ -151,7 +151,7 @@ func TestApplyInviteAcceptanceInTx_Expired(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: inviter.ID, Role: orgs.RoleAdmin.String()}); err != nil {
 		t.Fatalf("CreateOrgMember: %v", err)
 	}
-	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "exp-invitee@example.com", orgs.RoleMember)
+	dispatch, err := svc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "exp-invitee@example.com", orgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}

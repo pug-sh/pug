@@ -3,6 +3,7 @@ package orgs_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"connectrpc.com/authn"
@@ -17,6 +18,7 @@ import (
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/correlation"
 	orgsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1"
+	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -506,6 +508,57 @@ func TestInviteMemberHandlerDefaultsOmittedRoleToMember(t *testing.T) {
 	}
 	if got := resp.Msg.GetInvitation().GetRole(); got != orgsv1.OrgRole_ORG_ROLE_MEMBER {
 		t.Fatalf("invitation role = %v, want MEMBER (omitted-role default)", got)
+	}
+}
+
+// languagePublisher keeps the language of each invite email job.
+type languagePublisher struct{ got []string }
+
+func (p *languagePublisher) Publish(_ context.Context, _ string, data []byte) error {
+	job := &emailworkerv1.EmailJob{}
+	if err := proto.Unmarshal(data, job); err != nil {
+		return err
+	}
+	p.got = append(p.got, job.GetOrgMemberInvite().GetLanguage())
+	return nil
+}
+
+func TestInviteEmailJobsCarryTheLanguage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pub := &languagePublisher{}
+	h := setupOrgsBackend(t, pub)
+	srv := orgshandler.NewServer(h.svc)
+
+	adminID := seedRawCustomer(t, h.ctx, h.write, "language-inviter")
+	org, err := h.svc.CreateOrgWithDefaults(h.ctx, adminID, "language-invite", "")
+	if err != nil {
+		t.Fatalf("seed org: %v", err)
+	}
+	admin, err := h.read.GetCustomerByID(h.ctx, adminID)
+	if err != nil {
+		t.Fatalf("read admin: %v", err)
+	}
+	ctx := ctxWithCustomer(h.ctx, admin)
+
+	invited, err := srv.InviteMember(ctx, connect.NewRequest(orgsv1.InviteMemberRequest_builder{
+		Email:    proto.String("language-invitee@example.com"),
+		OrgId:    proto.String(org.ID),
+		Language: proto.String("ru"),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("InviteMember: %v", err)
+	}
+	if _, err := srv.ResendInvite(ctx, connect.NewRequest(orgsv1.ResendInviteRequest_builder{
+		InvitationId: proto.String(invited.Msg.GetInvitation().GetId()),
+		OrgId:        proto.String(org.ID),
+		Language:     proto.String("pt-BR"),
+	}.Build())); err != nil {
+		t.Fatalf("ResendInvite: %v", err)
+	}
+	if want := []string{"ru", "pt-BR"}; !slices.Equal(pub.got, want) {
+		t.Errorf("the jobs' languages = %q, want %q", pub.got, want)
 	}
 }
 
