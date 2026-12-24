@@ -44,11 +44,12 @@ having min(e.create_time) > @queued_after::timestamptz
 order by a.id;
 
 -- name: ListDueAlertEmails :many
+-- The ones about traffic gaps come first. They are few, and many about surges could take up the whole pass.
 select e.id
 from alert_emails e
 join annotations a on a.id = e.annotation_id
 where e.state = 'pending' and e.next_attempt_time <= @due_by and a.origin = any(@origins::text[])
-order by e.create_time, e.id;
+order by a.origin = 'ORIGIN_TRAFFIC_GAP' desc, e.create_time, e.id;
 
 -- name: GetPendingAlertEmail :one
 -- Its details are the note's as the email was queued. One from before they were kept has the note's own.

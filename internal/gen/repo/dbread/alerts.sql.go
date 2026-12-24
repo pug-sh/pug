@@ -236,7 +236,7 @@ select e.id
 from alert_emails e
 join annotations a on a.id = e.annotation_id
 where e.state = 'pending' and e.next_attempt_time <= $1 and a.origin = any($2::text[])
-order by e.create_time, e.id
+order by a.origin = 'ORIGIN_TRAFFIC_GAP' desc, e.create_time, e.id
 `
 
 type ListDueAlertEmailsParams struct {
@@ -244,6 +244,7 @@ type ListDueAlertEmailsParams struct {
 	Origins []string
 }
 
+// The ones about traffic gaps come first. They are few, and many about surges could take up the whole pass.
 func (q *Queries) ListDueAlertEmails(ctx context.Context, arg ListDueAlertEmailsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, listDueAlertEmails, arg.DueBy, arg.Origins)
 	if err != nil {

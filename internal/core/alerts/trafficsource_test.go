@@ -337,6 +337,26 @@ func TestPassKindsAreApart(t *testing.T) {
 	}
 }
 
+// Emails about surges can take up a whole pass, so one about a gap goes first,
+// though it was queued later.
+func TestPassSendsGapsFirst(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	f.surge(t, hackerNews, 27, start.Add(-time.Hour), start)
+	m := fakeMailer{fail: always(errors.New("provider is down"))}
+	if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 1 {
+		t.Fatalf("the first pass: %+v, %v, want one to try again", res, err)
+	}
+	f.gapNote(t, f.project, start.Add(4*time.Minute))
+	m = fakeMailer{}
+	if res, err := f.pass(t, &m, 5*time.Minute); err != nil || res.Sent != 2 {
+		t.Fatalf("Pass = %+v, %v, want two sent", res, err)
+	}
+	if first := m.mails[0]; first.surge.Domain != "" {
+		t.Errorf("the email about %s went before the one about the gap", first.surge.Domain)
+	}
+}
+
 // The notes pass may write a surge's note before it could count the project's
 // usual visitors.
 func TestPassWaitsForTheUsualDay(t *testing.T) {

@@ -91,10 +91,11 @@ advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone
 1. Reads the notes of both kinds created in the last 24 hours that nobody dismissed, in live projects.
    Extending a note doesn't make it new. A note written 3 days or more after its start, as one about
    past data is, gets no email.
-2. Picks the source notes that are worth one ("Which surges").
-3. Adds a row to `alert_emails` for each person to email about a note, unless they have it already.
-   The row keeps the note's `details` as they are then, since later notes passes change them.
-4. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each.
+2. Adds a row to `alert_emails` for each person to email about a note, unless they have it already.
+   The row keeps the note's `details` as they are then, since later notes passes change them. Of the
+   source notes, only those worth an email get rows ("Which surges"), the biggest surge's first.
+3. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each. Those
+   about a traffic gap go before the rest, since many about surges could take up the whole pass.
 
 Of a kind that is off, a pass only logs what it would email, and leaves its waiting rows alone.
 
