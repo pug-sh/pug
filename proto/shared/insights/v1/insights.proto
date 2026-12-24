@@ -64,9 +64,10 @@ service InsightsService {
   // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
   // hours, and no breakdowns. The answer is usual_range: total is the count over
   // time_range, usual_total the median of the same count on similar past days, and
-  // points the lowest and highest count of each hour on them. With too little
-  // history or under about 500 visitors a day, usual_total and points are absent:
-  // nothing can then be said about what is usual.
+  // points the lowest and highest count of each hour on them, leaving out a day that
+  // was far from usual in that hour. With too little history or under about 500
+  // visitors a day, usual_total and points are absent: nothing can then be said about
+  // what is usual.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
@@ -1185,7 +1186,10 @@ message UsualRangeResult {
 }
 
 // UsualRangePoint holds the lowest and the highest count of one clock hour on the
-// past days. The hour time_range ends in is compared with the same part of it.
+// past days, but for the days that were odd in that hour: those with over 1.5 times
+// its median count, or under two thirds of it. They stay in when fewer than 5 days
+// would be left, or when the median is 0. The hour time_range ends in is compared
+// with the same part of it.
 message UsualRangePoint {
   // The start of the hour, as in TrendsResult.
   google.protobuf.Timestamp time = 1;

@@ -2,6 +2,7 @@ package goals
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -40,7 +41,8 @@ type Suggestion struct {
 
 // Suggest returns up to maxSuggestions things that minSuggested visitors or more did after arriving, over the last
 // countDays days: first what looks like a goal, then what the most of them did. It leaves out the project's goals, the page
-// that is only the site's root, and long clicked texts, which are no button's.
+// that is only the site's root, and long clicked texts, which are no button's. Each has a name of its own, which none of
+// the project's goals has, so any of them can be set.
 func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) ([]Suggestion, error) {
 	set, err := s.List(ctx, projectID)
 	if err != nil {
@@ -67,6 +69,10 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 	if err != nil {
 		return nil, queryError(ctx, "suggest", err)
 	}
+	taken := make(map[string]bool)
+	for _, g := range set {
+		taken[strings.ToLower(g.DisplayName)] = true
+	}
 	var found []Suggestion
 	err = s.ch.EachRow(ctx, "goal suggestions", projectID, query, args, func(rows driver.Rows) error {
 		var (
@@ -82,7 +88,7 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 			return nil
 		}
 		found = append(found, Suggestion{
-			DisplayName:   name,
+			DisplayName:   freeName(name, kind, taken),
 			Event:         event,
 			Counts:        Counts{Visitors: int64(visitors), AfterArriving: int64(afterArriving)},
 			LooksLikeGoal: looksLikeGoal != 0,
@@ -131,6 +137,25 @@ func suggested(kind, what string) (name string, event *commonv1.EventFilter) {
 	return cleanName(what), event
 }
 
+// freeName is name, or if taken has it, name with what it is: "Sign up (button)", then "Sign up (button 2)". It adds the
+// result to taken. Names that differ only in case count as one, since they read alike in a note.
+func freeName(name, kind string, taken map[string]bool) string {
+	what := "event"
+	switch kind {
+	case "page_view":
+		what = "page"
+	case "click":
+		what = "button"
+	}
+	free, suffix := name, " ("+what+")"
+	for n := 2; taken[strings.ToLower(free)]; n++ {
+		free = cut(name, maxNameRunes-len(suffix)) + suffix
+		suffix = fmt.Sprintf(" (%s %d)", what, n)
+	}
+	taken[strings.ToLower(free)] = true
+	return free
+}
+
 // cleanName is s as a goal's name: on one line, with no control characters, and of at most maxNameRunes characters.
 func cleanName(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -139,9 +164,13 @@ func cleanName(s string) string {
 		}
 		return r
 	}, s)
-	s = strings.Join(strings.Fields(s), " ")
-	if runes := []rune(s); len(runes) > maxNameRunes {
-		s = strings.TrimSpace(string(runes[:maxNameRunes]))
+	return cut(strings.Join(strings.Fields(s), " "), maxNameRunes)
+}
+
+// cut is s, or its first n characters without a space at their end when it has more.
+func cut(s string, n int) string {
+	if runes := []rune(s); len(runes) > n {
+		return strings.TrimSpace(string(runes[:n]))
 	}
 	return s
 }
