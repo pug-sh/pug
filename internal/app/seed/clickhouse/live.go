@@ -43,9 +43,10 @@ func NewLiveGenerator() *LiveGenerator {
 }
 
 // Recall reads back from projectID's stored events who has signed up, who has
-// subscribed and which trials are still open. A new generator remembers no one,
-// so without this a restart would lose every open trial, since they take at
-// least 3 days to settle, and sign up again whoever joined just before it.
+// subscribed and which trial each of the others started last. A new generator
+// remembers no one, so without this a restart would lose every open trial,
+// since they take at least 3 days to settle, and sign up again whoever joined
+// just before it. A trial that had lapsed comes back too, and lapses again.
 // Carts and orders aren't read, since a session without one makes up its own.
 func (g *LiveGenerator) Recall(ctx context.Context, ch driver.Conn, projectID string) error {
 	g.mu.Lock()
@@ -53,15 +54,13 @@ func (g *LiveGenerator) Recall(ctx context.Context, ch driver.Conn, projectID st
 	rows, err := ch.Query(ctx, `
 		SELECT distinct_id,
 			countIf(kind = 'signup'),
-			countIf(kind = 'subscription_started'),
+			countIf(kind IN ('trial_converted', 'subscription_started')),
 			maxIf(occur_time, kind = 'trial_started'),
 			argMaxIf(`+chq.PropertyExpr("trialId")+`, occur_time, kind = 'trial_started'),
-			argMaxIf(`+chq.PropertyExpr("planId")+`, occur_time, kind = 'trial_started'),
-			maxIf(occur_time, platform = 'web')
+			argMaxIf(`+chq.PropertyExpr("planId")+`, occur_time, kind = 'trial_started')
 		FROM events
-		WHERE project_id = ?
-		GROUP BY distinct_id
-		HAVING countIf(kind IN ('signup', 'subscription_started', 'trial_started')) > 0`,
+		WHERE project_id = ? AND kind IN ('signup', 'trial_started', 'trial_converted', 'subscription_started')
+		GROUP BY distinct_id`,
 		projectID,
 	)
 	if err != nil {
@@ -72,14 +71,16 @@ func (g *LiveGenerator) Recall(ctx context.Context, ch driver.Conn, projectID st
 		var (
 			user, trialID, planID  string
 			signups, subscriptions uint64
-			trialAt, lastWebVisit  time.Time
+			trialAt                time.Time
 		)
-		if err := rows.Scan(&user, &signups, &subscriptions, &trialAt, &trialID, &planID, &lastWebVisit); err != nil {
+		if err := rows.Scan(&user, &signups, &subscriptions, &trialAt, &trialID, &planID); err != nil {
 			return err
 		}
+		if _, ok := HumanUserIndex(user); !ok {
+			continue // someone else's: the project's public key lets anyone send events
+		}
 		m := &userMemory{signedUp: signups > 0, subscribed: subscriptions > 0}
-		// A web visit since then has settled the trial already: decideTrial rolls each once.
-		if settled := lastWebVisit.Sub(trialAt) >= trialSettlesAfter; trialID != "" && !settled && !m.subscribed {
+		if trialID != "" && !m.subscribed {
 			// A plan no longer sold gives 0, which draws one.
 			m.rememberTrial(trialID, trialAt, 1+slices.IndexFunc(clubPlans, func(p clubPlan) bool { return p.id == planID }))
 		}

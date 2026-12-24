@@ -3,6 +3,7 @@ package seed
 import (
 	"context"
 	"fmt"
+	"hash/crc32"
 	"log/slog"
 	"math"
 	"math/rand/v2"
@@ -203,24 +204,22 @@ func (m *userMemory) takeAbandonedCartBefore(t time.Time) ([]cartLine, bool) {
 	return cart, true
 }
 
-// trialConversion is the chance a trial converts once a session settles it.
-const trialConversion = 0.45
-
-// trialSettlesAfter is how old a trial must be for a web session to settle it.
-const trialSettlesAfter = 3 * oneDay
+// trialConversion is the percentage of trials that convert once a session settles them.
+const trialConversion = 45
 
 // decideTrial settles an open trial when a session lands 3 to 14 days after it
 // started. True means the session runs the conversion journey, which consumes
-// the trial; a trial that doesn't convert lapses, so each is rolled once.
+// the trial; any other trial lapses. The trial's id picks which, so one that
+// Recall brings back ends the way it already has, or would have.
 func (m *userMemory) decideTrial(t time.Time) bool {
 	if m.trialID == "" {
 		return false
 	}
 	age := t.Sub(m.trialStartedAt)
-	if age < trialSettlesAfter || age > 14*oneDay {
+	if age < 3*24*time.Hour || age > 14*24*time.Hour {
 		return false
 	}
-	if rand.Float64() < trialConversion {
+	if crc32.ChecksumIEEE([]byte(m.trialID))%100 < trialConversion {
 		m.subscribed = true
 		return true
 	}
