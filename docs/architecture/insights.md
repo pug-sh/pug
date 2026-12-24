@@ -279,7 +279,7 @@ A dashboard tile can't hold this type. No tile view draws it, and a server witho
 
 ## Usual Range
 
-`INSIGHT_TYPE_USUAL_RANGE` answers "is this normal for the time of day?". It takes one event, counted by TOTAL or UNIQUE_USERS, or a session query for SESSIONS (CEL `usual_range_one_count`), by the hour over at most 25 hours (`usual_range_hourly`), and no breakdown (`usual_range_no_breakdowns`). `UsualRangeResult` holds the count over the window (`total`), the median of the same count on past days (`usual_total`), and the lowest and highest count of each hour on them (`points`). It gives no verdict.
+`INSIGHT_TYPE_USUAL_RANGE` answers "is this normal for the time of day?". It takes one event, counted by TOTAL or UNIQUE_USERS, or a session query for SESSIONS (CEL `usual_range_one_count`), by the hour over at most 25 hours (`usual_range_hourly`), and no breakdown (`usual_range_no_breakdowns`). `UsualRangeResult` holds the count over the window (`total`), the median of the same count on past days (`usual_total`), and the lowest and highest count of each hour on them but for the odd ones (`points`). It gives no verdict.
 
 **The past days.** `pastDays` moves the window back by 1 to 28 whole days of the project's clock: today until 15:20 is compared with each earlier day from midnight until 15:20. A window that ends after now is compared up to now. A start or an end that the clocks skipped on a past day becomes the moment they went forward, and a day left with no time in its window doesn't count. `usualOf` then picks the days to go by:
 
@@ -289,6 +289,8 @@ A dashboard tile can't hold this type. No tile view draws it, and a server witho
 - An hour that a day doesn't have can't break it, and the day isn't in that hour's band. The clocks skipped it, or moved by half an hour earlier that day, as they do on Lord Howe Island: the chart counts a day's hours from its midnight, so after such a change they start at half past. No other day has hours that start then, so when the window is that day, they have no band.
 - `usual_total` needs at least 3 days that are alike on every day the window touches. A window from Sunday to Monday therefore goes by the same two days of earlier weeks. An hour goes by its own day, and needs at least 5.
 - The middle one of the days needs 500 visitors in the 24 hours from the window's start. A smaller site's hours vary too much for a band to say anything.
+- An hour's band leaves out the days that are *odd* in that hour: over 1.5 times the middle count of its days, or under two thirds of it. Otherwise one campaign, burst or launch day stretches the band until 10 newer days have replaced it. The day's other hours still count, and `usual_total` keeps the day, since one day hardly moves a median. An hour that would keep fewer than 5 days keeps them all, and so does one whose middle count is 0, where any count is over 1.5 times it. When a site grows or shrinks for good, the band moves to the new level once about half of its days have it.
+- Why 1.5: at 2, a day with not quite twice the usual visitors would stay in, and at 1.4 the band gets so narrow that many ordinary counts fall outside it.
 
 All of this counts visitors with the request's filters and its `include_bots` and `include_cookieless` settings, whatever the event is counted by, and sessions for a session query.
 

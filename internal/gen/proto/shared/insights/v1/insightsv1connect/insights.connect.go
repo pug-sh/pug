@@ -94,9 +94,10 @@ type InsightsServiceClient interface {
 	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
 	// hours, and no breakdowns. The answer is usual_range: total is the count over
 	// time_range, usual_total the median of the same count on similar past days, and
-	// points the lowest and highest count of each hour on them. With too little
-	// history or under about 500 visitors a day, usual_total and points are absent:
-	// nothing can then be said about what is usual.
+	// points the lowest and highest count of each hour on them, leaving out a day that
+	// was far from usual in that hour. With too little history or under about 500
+	// visitors a day, usual_total and points are absent: nothing can then be said about
+	// what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
@@ -241,9 +242,10 @@ type InsightsServiceHandler interface {
 	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
 	// hours, and no breakdowns. The answer is usual_range: total is the count over
 	// time_range, usual_total the median of the same count on similar past days, and
-	// points the lowest and highest count of each hour on them. With too little
-	// history or under about 500 visitors a day, usual_total and points are absent:
-	// nothing can then be said about what is usual.
+	// points the lowest and highest count of each hour on them, leaving out a day that
+	// was far from usual in that hour. With too little history or under about 500
+	// visitors a day, usual_total and points are absent: nothing can then be said about
+	// what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
