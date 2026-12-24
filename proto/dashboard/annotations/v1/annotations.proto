@@ -221,10 +221,40 @@ export message TrafficSourceOutcome {
   // came on top of these. Unset with no such hours to count since the site's
   // first page view, and on a note written before pug counted it.
   double usual_next_step_visitors_in_span = 7;
+  // How they did on each of the project's goals, in the order the goals were
+  // added. A goal takes the place of pug's guess at a next step, so with any
+  // here next_step_visitor_count, usual_next_step_visitor_count,
+  // pending_visitor_count and usual_next_step_visitors_in_span are unset.
+  repeated GoalOutcome goals = 8;
 
   // How the two shares compared, before pug counted the above.
   reserved 6;
   reserved usual_comparison;
+}
+
+// How a traffic source's visitors did on one of the project's goals, as the goal
+// was when pug last counted it.
+export message GoalOutcome {
+  // The goal's id and etag, as shared.goals.v1 has them. The goal has another
+  // etag once it changes.
+  string goal_id = 1;
+  string goal_etag = 2;
+  string display_name = 3;
+  // How many of the note's visitors reached it within a day of their first page
+  // view of the note, and after it: landing on a goal's page isn't reaching it.
+  // Unset when pug can't tell, and the note's text then says nothing of the goal:
+  // none of them did, and neither did any visitor of the project's of their kind,
+  // cookieless or not, in the 28 days before the note. People who sign in on
+  // another site get another id there, for one.
+  int64 visitor_count = 4;
+  // How many of the note's visitors hadn't when pug last wrote it but still had
+  // time to. Unset with visitor_count.
+  int64 pending_visitor_count = 5;
+  // How many of the project's visitors, from any source, usually reach it in as
+  // much time as the note covers: the average over the same hours of the days
+  // before it, up to 28 days back. The note's visitor_count came on top of these.
+  // Unset with no such hours to count since the site's first page view.
+  double usual_visitors_in_span = 6;
 }
 
 // Not used any more: usual_next_step_visitors_in_span took its place.

@@ -61,6 +61,19 @@ export enum TrackingCheckKind {
   // every other kind it counts all of the project's events, not only the
   // window's. INFO when it found any, never WARN: an import is deliberate.
   TRACKING_CHECK_KIND_BEFORE_PROJECT = 4;
+  // Events that visitors sent regularly and that stopped while the project's
+  // visitors kept coming: their tracking may have broken, or someone removed
+  // it. It judges an event by the four weeks up to the day it was last seen, if
+  // it was first seen on their first day or before and 15 different visitors or
+  // more sent it in them. The event stopped once it has been silent for 2 days,
+  // for twice its longest silence in the four weeks, and for as long as 15
+  // visitors usually take to send it, if the project has had half its usual
+  // visitors or more since. It is reported until it comes back, or until 90 days
+  // after it was last seen, so this kind looks further back than the window.
+  // Bots don't count, and rage_click and dead_click aren't judged, since fewer
+  // of those is no problem. INFO when it found any, never WARN: only the
+  // project's owner can tell a break from a removal.
+  TRACKING_CHECK_KIND_STOPPED_EVENTS = 5;
 }
 
 // What a check found.
@@ -68,7 +81,8 @@ export enum TrackingCheckState {
   TRACKING_CHECK_STATE_UNSPECIFIED = 0;
   // Nothing to report.
   TRACKING_CHECK_STATE_OK = 1;
-  // Something worth knowing, with nothing to fix.
+  // Something worth knowing. It needs no fix, or only the project's owner can
+  // tell whether it does.
   TRACKING_CHECK_STATE_INFO = 2;
   // Something to fix.
   TRACKING_CHECK_STATE_WARN = 3;
@@ -82,10 +96,11 @@ export message TrackingCheck {
   TrackingCheckState state = 2;
   // How many events the check found, over what its kind counts: the window, or
   // all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on
-  // UNKNOWN.
+  // UNKNOWN. Always unset on TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about
+  // events that no longer come.
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK
-  // and UNKNOWN.
+  // and UNKNOWN, and wherever event_count always is.
   google.protobuf.Timestamp oldest_event_time = 4;
   google.protobuf.Timestamp newest_event_time = 5;
   // What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
@@ -94,6 +109,7 @@ export message TrackingCheck {
     EmailAddressDetails email_addresses = 7;
     ClocksAheadDetails clocks_ahead = 8;
     BeforeProjectDetails before_project = 9;
+    StoppedEventDetails stopped_events = 10;
   }
 }
 
@@ -167,4 +183,32 @@ export message BeforeProjectDetails {
   // When the project was created. The check counts the events dated before
   // it, over all time, not only the window.
   google.protobuf.Timestamp project_create_time = 1;
+}
+
+export message StoppedEventDetails {
+  // The events that stopped, at most 20: those that the most visitors sent
+  // first.
+  repeated StoppedEvent events = 1;
+  // How many events stopped, those past the first 20 included.
+  int64 stopped_event_kind_count = 2;
+  // How many events the check could judge, the stopped ones included. Zero
+  // means that it could judge none, and OK then says nothing about the
+  // project's events.
+  int64 judged_event_kind_count = 3;
+}
+
+// An event that stopped.
+export message StoppedEvent {
+  // The event's name.
+  string event_kind = 1;
+  // How many different visitors sent it in the four weeks up to the day it was
+  // last seen. Past some 50,000 it is an estimate, within about 1%. A cookieless
+  // visitor counts anew each day.
+  int64 visitor_count = 2;
+  // When it was last seen.
+  google.protobuf.Timestamp last_event_time = 3;
+  // Whether it came from the web under a name that pug-web sends by itself,
+  // unless its autoCapture option leaves it out: a page view, a click, a scroll
+  // or a form event.
+  bool auto_captured = 4;
 }

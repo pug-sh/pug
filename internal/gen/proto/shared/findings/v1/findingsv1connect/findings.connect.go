@@ -65,8 +65,8 @@ type FindingsServiceClient interface {
 	// To say what changed after a note, send its id as annotation_id in place of time_range. Without
 	// spec, that explains the chart the note was written on. When it can't count that chart, such as
 	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
-	// query_insights for it over time_range and each of baseline_windows, as
-	// INSIGHT_TYPE_SEGMENTATION for one figure each.
+	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
@@ -128,8 +128,8 @@ type FindingsServiceHandler interface {
 	// To say what changed after a note, send its id as annotation_id in place of time_range. Without
 	// spec, that explains the chart the note was written on. When it can't count that chart, such as
 	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
-	// query_insights for it over time_range and each of baseline_windows, as
-	// INSIGHT_TYPE_SEGMENTATION for one figure each.
+	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 

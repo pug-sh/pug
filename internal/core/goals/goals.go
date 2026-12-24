@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -53,6 +54,9 @@ type Goal struct {
 	Version         int64 // counts the writes to it, from 1
 }
 
+// Etag is the goal's version as clients see it.
+func (g Goal) Etag() string { return strconv.FormatInt(g.Version, 10) }
+
 // reader runs a project's ClickHouse query within the limits that every insight query has, as *insights.Executor does.
 type reader interface {
 	EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error
@@ -77,7 +81,7 @@ func (s *Service) List(ctx context.Context, projectID string) (_ []Goal, err err
 	defer func() { recordFailure(ctx, "list", err) }()
 	rows, err := s.read.ListGoals(ctx, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("list goals: %w", err)
+		return nil, fmt.Errorf("list the goals of project %s: %w", projectID, err)
 	}
 	goals := make([]Goal, len(rows))
 	for i, row := range rows {

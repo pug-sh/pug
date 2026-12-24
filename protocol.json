@@ -2,7 +2,7 @@
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
 "shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:fe90b961cea92ba29c9230d60a6f5daf25b5b042a4aaf3b17a8a0a8bf8cd3371"},
-"shared.annotations.v1": {"minor": 2, "status": "served", "digest": "sha256:b17cf9b593c75174ecc48cc802ce971751ddfc4b1ad0dff4f8bf57b488e91389"},
+"shared.annotations.v1": {"minor": 3, "status": "served", "digest": "sha256:5388ad8a0fdf6bbbd092723131e80204893889a7e3609f4d87bd6f3b86e4356b"},
 "shared.dashboards.v1": {"minor": 7, "status": "served", "digest": "sha256:525e82479c5dd2988add4d49570304c78ff42f1fe7ec5690ef1b9957d942f47f"},
 "shared.findings.v1": {"minor": 8, "status": "served", "digest": "sha256:baeb3cbe5b09249d3fc7e454e5b4c99a07b6b73a5a7b31bde8a82b9b0752b6b4"},
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},

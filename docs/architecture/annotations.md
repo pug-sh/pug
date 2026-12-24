@@ -331,7 +331,8 @@ and dismissing one keeps its row. So a pass stores only a value that the site or
 and that many visitors share, as a path and UTM values are, never one that describes a single
 visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
 step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
-project's visitors usually do in as much time (`notes-pass.md`, "Outcome").
+project's visitors usually do in as much time (`notes-pass.md`, "Outcome"). For a project with goals
+it counts those for each goal instead.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, and the distinct visitors
 over the note's span and on its average day. As counted when pug first wrote the note, it also
