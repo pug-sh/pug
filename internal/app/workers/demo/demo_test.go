@@ -4,13 +4,18 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	seed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
 // TestDecideSeedAction pins the backfill gate's boundary: a completed backfill
@@ -99,8 +104,32 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// The notes are written at the start and again within the hour when something in the script begins, which a sale does
+// here at midnight. A write that fails is tried again an hour later.
+func TestNoteLoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 12, 29, 21, 30, 0, 0, time.UTC)))
+		var writes []string
+		w := &worker{writeNotes: func(_ context.Context, _ dbread.Project, now time.Time) error {
+			writes = append(writes, now.UTC().Format(time.TimeOnly))
+			if len(writes) == 1 {
+				return errors.New("boom")
+			}
+			return nil
+		}}
+		ctx, cancel := context.WithCancel(t.Context())
+		go w.noteLoop(ctx, dbread.Project{CreateTime: postgres.NewTimestamptz(time.Now())})
+		time.Sleep(5 * time.Hour)
+		cancel()
+		synctest.Wait()
+		if want := []string{"21:30:00", "22:30:00", "00:30:00"}; !slices.Equal(writes, want) {
+			t.Errorf("notes written at %v, want %v", writes, want)
+		}
+	})
+}
+
 // newTestWorker builds a worker with the ensured-set initialized and a
-// substitute profile inserter — the minimum ensureProfile needs without a
+// substitute profile inserter, the minimum ensureProfile needs without a
 // ClickHouse connection.
 func newTestWorker(insert func(context.Context, driver.Conn, string, seed.LiveProfile) error) *worker {
 	return &worker{
@@ -133,7 +162,7 @@ func TestEnsureProfileDedupAndSkipsBots(t *testing.T) {
 
 // TestEnsureProfilePayload pins the LiveProfile the worker hands to the insert:
 // the id is the session's distinct id, create_time is the user's join, and the
-// properties + external id are exactly DemoProfileProperties(idx) — the
+// properties + external id are exactly DemoProfileProperties(idx), the
 // determinism the ReplacingMergeTree re-create relies on. A swapped or wrong-index
 // field here would silently desync the live-created profile from its backfilled
 // twin (flipping properties or create_time on the merge instead of being a no-op).
@@ -180,9 +209,9 @@ func TestEnsureProfileRetriesOnFailure(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	w.ensureProfile(ctx, "user-00002") // fails → unmark
-	w.ensureProfile(ctx, "user-00002") // retries → succeeds, marks
-	w.ensureProfile(ctx, "user-00002") // already marked → no further call
+	w.ensureProfile(ctx, "user-00002") // fails, so unmarked
+	w.ensureProfile(ctx, "user-00002") // retried, succeeds and is marked
+	w.ensureProfile(ctx, "user-00002") // already marked, so no further call
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("insert called %d times, want 2 (one failure + one success)", got)
 	}
