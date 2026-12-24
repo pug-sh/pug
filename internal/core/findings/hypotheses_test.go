@@ -45,6 +45,19 @@ func observed(count int64, baseline float64, lead *findingsv1.ValueChange, contr
 	return b.Build()
 }
 
+// people is o on a chart of people: the same numbers, counting who did the event.
+func people(o *findingsv1.Observed) *findingsv1.Observed {
+	o = proto.CloneOf(o)
+	o.SetUserCount(o.GetEventCount())
+	o.ClearEventCount()
+	for _, v := range append([]*findingsv1.ValueChange{o.GetLead().GetValue()}, o.GetLead().GetControls()...) {
+		v.SetUserCount(v.GetEventCount())
+		v.ClearEventCount()
+		v.ClearChangeShare()
+	}
+	return o
+}
+
 func nearNote(id string, category commonannotationsv1.Category, emoji, title string, before time.Duration) *findingsv1.NearbyNote {
 	b := findingsv1.NearbyNote_builder{
 		AnnotationId: proto.String(id),
@@ -77,6 +90,16 @@ func TestHypotheses(t *testing.T) {
 			o:     observed(760, 1000, ios, android),
 			notes: []*findingsv1.NearbyNote{release},
 			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed events, and Android stayed near its baseline."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
+			// A value splits people into those who have it and the rest, so what it accounts for
+			// is a fact, though several values' parts overlap.
+			name:  "people, a value and a control",
+			o:     people(observed(760, 1000, ios, android)),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed users, and Android stayed near its baseline."},
 			value: "iOS",
 			prop:  "$os",
 		},

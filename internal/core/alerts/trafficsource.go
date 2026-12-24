@@ -1,0 +1,184 @@
+package alerts
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+)
+
+const (
+	// sourceQuiet is how long ago a surge's note can have ended for people still
+	// to be emailed about it.
+	sourceQuiet = time.Hour
+	// A project gets at most sourceMaxEmails about its surges in sourceWindow.
+	sourceWindow    = 24 * time.Hour
+	sourceMaxEmails = 2
+	// usualDayPart is how much of the project's usual day a surge must have
+	// brought: at least one part in usualDayPart.
+	usualDayPart = 5
+	// A note's usual visitors came in the usualHistory before its surge, or since
+	// the project was created, but never count as less than a day's.
+	usualHistory = 28 * 24 * time.Hour
+	// sourceMaxWait is how long an email about a surge may wait to be sent, since
+	// the surge may be over by then.
+	sourceMaxWait = 3 * time.Hour
+	// chartMargin is how much the linked chart shows before the surge, and after
+	// the email.
+	chartMargin = 24 * time.Hour
+)
+
+// sourceNote is a traffic source note that people may be emailed about.
+type sourceNote struct {
+	row           dbread.ListAlertNotesRow
+	id, projectID string
+	visitors      int64
+	// The project's visitors in the usualDays before the surge, and false for
+	// counted while the notes pass hasn't counted them.
+	usualVisitors int64
+	usualDays     float64
+	counted       bool
+	end, created  time.Time
+}
+
+// heardSource is a surge that people were emailed about.
+type heardSource struct {
+	id, projectID string
+	visitors      int64 // by now
+	queued        time.Time
+}
+
+// emailSources calls queue for each note worth an email: of a surge that is still
+// going on, is big for its project, and isn't one of too many. A surge counts for
+// that last rule once queue reports that someone will hear of it. held is how many
+// notes only that rule leaves out.
+func emailSources(notes []sourceNote, heard []heardSource, now time.Time, queue func(sourceNote) bool) (held int) {
+	// The biggest first, since a second one has to be bigger than the first.
+	notes = slices.SortedStableFunc(slices.Values(notes), func(a, b sourceNote) int { return cmp.Compare(b.visitors, a.visitors) })
+	heard = slices.Clone(heard)
+	for _, n := range notes {
+		big := n.counted && float64(n.visitors)*usualDayPart*n.usualDays >= float64(n.usualVisitors)
+		if !big || now.Sub(n.end) > sourceQuiet {
+			continue
+		}
+		// Who already has an email about it gets no other, but someone who began to
+		// get alerts since does.
+		if slices.ContainsFunc(heard, func(h heardSource) bool { return h.id == n.id }) {
+			queue(n)
+			continue
+		}
+		// The window ends when the note was written. If it ended now, a surge that
+		// was held back would get its email a day late.
+		var others []heardSource
+		for _, h := range heard {
+			if h.projectID == n.projectID && h.queued.After(n.created.Add(-sourceWindow)) {
+				others = append(others, h)
+			}
+		}
+		if len(others) >= sourceMaxEmails || len(others) > 0 && n.visitors <= others[0].visitors {
+			held++
+			continue
+		}
+		if queue(n) {
+			heard = append(heard, heardSource{id: n.id, projectID: n.projectID, visitors: n.visitors, queued: now})
+		}
+	}
+	return held
+}
+
+// queueSurges queues the emails about the traffic source notes among notes that
+// are worth one, and counts those held back. A note it can't read stops no other.
+// Unless the kind is sent, it only logs.
+func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotesRow, sent bool, now time.Time, res *Result) error {
+	var sources []sourceNote
+	var errs []error
+	for _, n := range notes {
+		if Kind(n.Origin) != TrafficSource {
+			continue
+		}
+		d := &annotationsv1.TrafficSourceDetails{}
+		if err := decode(n.ID, n.Details, d); err != nil {
+			errs = append(errs, recorded(ctx, err))
+			continue
+		}
+		existed := n.StartTime.Time.Sub(n.ProjectCreateTime.Time)
+		sources = append(sources, sourceNote{
+			row:           n,
+			id:            n.ID,
+			projectID:     n.ProjectID,
+			visitors:      d.GetVisitorCount(),
+			usualVisitors: d.GetOutcome().GetUsualVisitorCount(),
+			usualDays:     min(max(existed, 24*time.Hour), usualHistory).Hours() / 24,
+			counted:       d.GetOutcome().HasUsualVisitorCount(),
+			end:           n.EndTime.Time,
+			created:       n.CreateTime.Time,
+		})
+	}
+	if len(sources) == 0 {
+		return errors.Join(errs...)
+	}
+	rows, err := s.read.ListAlertedTrafficSources(ctx, postgres.NewTimestamptz(now.Add(-maxAge-sourceWindow)))
+	if err != nil {
+		return errors.Join(append(errs, recorded(ctx, fmt.Errorf("list the surges emailed about: %w", err)))...)
+	}
+	var heard []heardSource
+	for _, r := range rows {
+		d := &annotationsv1.TrafficSourceDetails{}
+		if err := decode(r.ID, r.Details, d); err != nil {
+			errs = append(errs, recorded(ctx, err)) // It still counts as one of the project's emails.
+		}
+		heard = append(heard, heardSource{
+			id: r.ID, projectID: r.ProjectID, visitors: d.GetVisitorCount(), queued: r.QueuedTime.Time,
+		})
+	}
+	picked := map[string]bool{}
+	res.Held = emailSources(sources, heard, now, func(n sourceNote) bool {
+		picked[n.id] = true
+		added, err := s.queue(ctx, n.row, sent, now, res)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		// Nothing is added for a surge whose emails all failed or were canceled.
+		// Nobody heard of it, so it doesn't hold back a smaller one.
+		return added > 0 || !sent
+	})
+	for _, n := range sources {
+		if !picked[n.id] {
+			slog.DebugContext(ctx, "no email about a surge", slog.String("annotation_id", n.id), slog.String("project_id", n.projectID),
+				slog.Int64("visitors", n.visitors), slog.Int64("usual_visitors", n.usualVisitors), slog.Float64("usual_days", n.usualDays),
+				slog.Bool("usual_counted", n.counted), slog.Time("end_time", n.end), slog.Time("create_time", n.created))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// sourceAlert is what an email about a surge says.
+func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficSourceAlert, error) {
+	d := &annotationsv1.TrafficSourceDetails{}
+	if err := decode(e.AnnotationID, e.Details, d); err != nil {
+		return coreemail.TrafficSourceAlert{}, err
+	}
+	loc := zone(ctx, e)
+	since, asOf := e.StartTime.Time, e.CreateTime.Time
+	return coreemail.TrafficSourceAlert{
+		ProjectName:         e.ProjectName,
+		Domain:              d.GetReferrerDomain(),
+		VisitorCount:        d.GetVisitorCount(),
+		Since:               since.In(loc),
+		AsOf:                asOf.In(loc),
+		UsualDailyVisitors:  d.GetUsualDailyVisitors(),
+		LandingPath:         d.GetLandingPage().GetPath(),
+		LandingVisitorCount: d.GetLandingPage().GetPeakDayVisitorCount(),
+		ChartURL:            cfg.chartURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
+		UnsubscribeURL:      cfg.unsubscribeURL(e),
+	}, nil
+}

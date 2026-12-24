@@ -10,9 +10,11 @@ import (
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -32,7 +34,8 @@ type harness struct {
 }
 
 // newHarness serves the API over HTTP to whoever a request's caller header
-// names, signed in to the harness's one project.
+// names, signed in to the harness's one project, for a deployment that sends
+// only the traffic gap emails.
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	if testing.Short() {
@@ -42,7 +45,7 @@ func newHarness(t *testing.T) *harness {
 	h.exec(t, "insert into orgs (id, display_name) values ($1, 'org')", h.org)
 	h.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, 'project')", h.project, h.org)
 	path, handler := alertsv1connect.NewAlertsServiceHandler(
-		NewServer(corealerts.NewService(h.pg), true),
+		NewServer(corealerts.NewService(h.pg), corealerts.Kinds{TrafficGap: true}),
 		connect.WithInterceptors(rpc.ErrorInterceptor(), validate.NewInterceptor(validate.WithoutErrorDetails())),
 	)
 	auth := authn.NewMiddleware(func(_ context.Context, r *http.Request) (any, error) {
@@ -129,13 +132,90 @@ func TestSubscriptionRoundTrip(t *testing.T) {
 	h.want(t, member, false)
 }
 
-func TestUpdateSubscriptionNeedsValue(t *testing.T) {
+const (
+	gap    = alertsv1.AlertKind_ALERT_KIND_TRAFFIC_GAP
+	source = alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE
+)
+
+func chooseKind(kind alertsv1.AlertKind, subscribed bool) *alertsv1.UpdateSubscriptionRequest {
+	return alertsv1.UpdateSubscriptionRequest_builder{
+		Choice: alertsv1.AlertChoice_builder{Kind: kind.Enum(), Subscribed: proto.Bool(subscribed)}.Build(),
+	}.Build()
+}
+
+// wantEach checks what GetSubscription says of each kind. Only the traffic gap
+// emails are sent.
+func (h *harness) wantEach(t *testing.T, caller string, gapOn, sourceOn bool) {
+	t.Helper()
+	res, err := h.get(t, caller)
+	if err != nil {
+		t.Fatalf("GetSubscription: %v", err)
+	}
+	want := []*alertsv1.AlertSubscription{
+		alertsv1.AlertSubscription_builder{Kind: gap.Enum(), Subscribed: proto.Bool(gapOn), DeliveryEnabled: proto.Bool(true)}.Build(),
+		alertsv1.AlertSubscription_builder{Kind: source.Enum(), Subscribed: proto.Bool(sourceOn), DeliveryEnabled: proto.Bool(false)}.Build(),
+	}
+	if diff := cmp.Diff(want, res.GetSubscriptions(), protocmp.Transform()); diff != "" {
+		t.Fatalf("subscriptions (-want +got):\n%s", diff)
+	}
+}
+
+func TestSubscriptionsOfEachKind(t *testing.T) {
+	h := newHarness(t)
+	h.wantEach(t, h.person(t, "mel", "ORG_ROLE_MEMBER"), true, true)
+	h.wantEach(t, h.person(t, "vic", "ORG_ROLE_VIEWER"), false, false)
+}
+
+func TestUpdateChoosesOneKind(t *testing.T) {
 	h := newHarness(t)
 	member := h.person(t, "mel", "ORG_ROLE_MEMBER")
-	if _, err := h.update(t, member, &alertsv1.UpdateSubscriptionRequest{}); connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("UpdateSubscription with no choice: %v, want InvalidArgument", err)
+	for _, step := range []struct {
+		kind            alertsv1.AlertKind
+		choice          bool
+		gapOn, sourceOn bool // afterwards
+	}{
+		{source, false, true, false},
+		{gap, false, false, false},
+		{source, true, false, true},
+	} {
+		res, err := h.update(t, member, chooseKind(step.kind, step.choice))
+		if err != nil || !res.HasSubscribed() || res.GetSubscribed() != step.choice {
+			t.Fatalf("UpdateSubscription(%s, %t) = %v, %v", step.kind, step.choice, res, err)
+		}
+		h.wantEach(t, member, step.gapOn, step.sourceOn)
 	}
-	h.want(t, member, true)
+}
+
+// An app from before there were kinds sends subscribed alone.
+func TestAnOlderClientChoosesTheGapEmails(t *testing.T) {
+	h := newHarness(t)
+	member := h.person(t, "mel", "ORG_ROLE_MEMBER")
+	if _, err := h.update(t, member, choose(false)); err != nil {
+		t.Fatalf("UpdateSubscription: %v", err)
+	}
+	h.wantEach(t, member, false, true)
+}
+
+func TestUpdateSubscriptionTakesOneChoice(t *testing.T) {
+	h := newHarness(t)
+	member := h.person(t, "mel", "ORG_ROLE_MEMBER")
+	both := chooseKind(source, false)
+	both.SetSubscribed(false)
+	noValue := alertsv1.UpdateSubscriptionRequest_builder{
+		Choice: alertsv1.AlertChoice_builder{Kind: source.Enum()}.Build(),
+	}.Build()
+	for name, msg := range map[string]*alertsv1.UpdateSubscriptionRequest{
+		"neither":  {},
+		"both":     both,
+		"kind 0":   chooseKind(alertsv1.AlertKind_ALERT_KIND_UNSPECIFIED, false),
+		"kind 99":  chooseKind(99, false),
+		"no value": noValue,
+	} {
+		if _, err := h.update(t, member, msg); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v, want InvalidArgument", name, err)
+		}
+	}
+	h.wantEach(t, member, true, true)
 }
 
 func TestSubscriptionOfAnOutsider(t *testing.T) {
@@ -159,7 +239,7 @@ func hasReason(err error, reason apperr.Reason) bool {
 }
 
 func TestSubscriptionNeedsProject(t *testing.T) {
-	server := NewServer(nil, true)
+	server := NewServer(nil, corealerts.Kinds{})
 	for name, principal := range map[string]*rpc.Principal{
 		"signed in, with no project": {Customer: &dbread.Customer{ID: "c"}},
 		"an API key":                 {Project: &dbread.Project{ID: "p"}},

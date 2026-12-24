@@ -44,8 +44,9 @@ func span(from time.Time, d time.Duration) *commonv1.TimeRange {
 	return commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.Add(d))}.Build()
 }
 
-// A finding explains one event's count on a chart that counts it, over a span that leaves room
-// for the weeks before. Everything else is refused before it costs a query.
+// A finding explains how often one event happened, or how many people did it, on a chart that
+// counts either, over a span that leaves room for the weeks before. Everything else is refused
+// before it costs a query.
 func TestExplainRequestRules(t *testing.T) {
 	day := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
@@ -118,9 +119,20 @@ func TestExplainRequestRules(t *testing.T) {
 			req:  withSpec(func(s *insightsv1.InsightQuerySpec_builder) { s.Events = nil }),
 			want: []string{"explain_request.one_event"},
 		},
-		"visitors": {
+		"visitors": {req: withSpec(func(s *insightsv1.InsightQuerySpec_builder) {
+			s.Events = []*insightsv1.EventQuery{event("sign_up", insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)}
+		})},
+		"an average per user": {
 			req: withSpec(func(s *insightsv1.InsightQuerySpec_builder) {
-				s.Events = []*insightsv1.EventQuery{event("sign_up", insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)}
+				s.Events = []*insightsv1.EventQuery{event("sign_up", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG)}
+			}),
+			want: []string{"explain_request.counts_only"},
+		},
+		"a sum of a property": {
+			req: withSpec(func(s *insightsv1.InsightQuerySpec_builder) {
+				sum := event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
+				sum.SetAggregationProperty("amount")
+				s.Events = []*insightsv1.EventQuery{sum}
 			}),
 			want: []string{"explain_request.counts_only"},
 		},

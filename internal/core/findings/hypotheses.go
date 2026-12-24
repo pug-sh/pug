@@ -81,9 +81,9 @@ func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, event st
 	return out
 }
 
-// valueClaim returns "iOS accounts for 190 of the 240 fewer sign_up events", with ", and Android
-// stayed near its baseline" when one of the lead's controls did, the largest such, and whether
-// the lead's value accounts for o's change at all.
+// valueClaim returns "iOS accounts for 190 of the 240 fewer sign_up events", or users on a chart of
+// people, with ", and Android stayed near its baseline" when one of the lead's controls did, the
+// largest such, and whether the lead's value accounts for o's change at all.
 func valueClaim(o *findingsv1.Observed, event, more string) (claim, property, value string, ok bool) {
 	if !o.HasLead() || o.GetBaseline() <= 0 {
 		return "", "", "", false
@@ -93,7 +93,11 @@ func valueClaim(o *findingsv1.Observed, event, more string) (claim, property, va
 	if share < minValueShare-shareSlack || share > 1+shareSlack || share < v.GetBaseline()/o.GetBaseline()+minShareOverEvents-shareSlack {
 		return "", "", "", false
 	}
-	claim = fmt.Sprintf("%s accounts for %d of the %d %s %s events", shown(v.GetValue()), events(v.GetChange()), events(whole), more, event)
+	noun := "events"
+	if o.HasUserCount() {
+		noun = "users"
+	}
+	claim = fmt.Sprintf("%s accounts for %d of the %d %s %s %s", shown(v.GetValue()), wholeNumber(v.GetChange()), wholeNumber(whole), more, event, noun)
 	i := slices.IndexFunc(o.GetLead().GetControls(), func(c *findingsv1.ValueChange) bool {
 		return c.GetBaseline() > 0 && math.Abs(c.GetChange())/c.GetBaseline() <= nearBaseline+shareSlack
 	})
@@ -111,8 +115,8 @@ func shown(value string) string {
 	return value
 }
 
-// events is a change in whole events.
-func events(change float64) int64 { return int64(math.Round(math.Abs(change))) }
+// wholeNumber is a change in whole events, or whole people.
+func wholeNumber(change float64) int64 { return int64(math.Round(math.Abs(change))) }
 
 // beforeText says how long d is: "less than a minute" under one, then in minutes under an hour,
 // in hours under two days, and in days past that, each rounded down.
