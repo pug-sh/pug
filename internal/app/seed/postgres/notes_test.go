@@ -79,7 +79,7 @@ func TestSeedDemoNotes(t *testing.T) {
 	}
 }
 
-// A demo user seeded under an older name gets the one its notes are signed with.
+// A demo user seeded under an older name gets the one its notes are signed with. Nobody else is renamed.
 func TestSeedAccountRenamesDemoUser(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -91,7 +91,9 @@ func TestSeedAccountRenamesDemoUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustSeedAccount(t, ctx, db, "")
-	if got := mustCustomer(t, ctx, dbread.New(db.PgW), coreauth.DemoUserEmail).DisplayName; got != "Biscuit" {
-		t.Errorf("the demo user is called %q, want Biscuit", got)
+	for email, want := range map[string]string{coreauth.DemoUserEmail: "Biscuit", coreauth.DemoViewerEmail: "Snoop Pugg"} {
+		if got := mustCustomer(t, ctx, dbread.New(db.PgW), email).DisplayName; got != want {
+			t.Errorf("%s is called %q, want %q", email, got, want)
+		}
 	}
 }
