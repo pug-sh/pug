@@ -61,6 +61,8 @@ What looks like a goal comes first, then what the most visitors did.
 - Something looks like a goal when it meets the rule behind the guess for notes (`goals.NextStep`),
   or when it is a page whose last path segment has at most three words and reads as a conversion, a
   thank-you or the pricing page. A blog post about pricing has more words than that.
+- Each has a name of its own, which no goal has either, so any of them can be set. A "Sign up" button
+  beside a `sign_up` event is "Sign up (button)".
 
 Forms aren't suggested because most have no name, and one that was sent wasn't always accepted. The
 page that follows an accepted form works.

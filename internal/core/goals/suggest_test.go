@@ -13,6 +13,23 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
+// doing gives a project so many visitors who land on its home page and do one thing a minute later: an event of the kind, on
+// the page path, with the text unless it is "".
+func doing(project string, visitors int, kind, path, text string) []testutil.Event {
+	var events []testutil.Event
+	for i := range visitors {
+		visitor := fmt.Sprintf("%s%s%s-%d", kind, path, text, i)
+		arrived := at(10, 9, i)
+		var custom map[string]string
+		if text != "" {
+			custom = map[string]string{"text": text}
+		}
+		events = append(events, act(project, visitor, "page_view", arrived, "/", nil),
+			act(project, visitor, kind, arrived.Add(time.Minute), path, custom))
+	}
+	return events
+}
+
 func TestSuggest(t *testing.T) {
 	s := newStore(t)
 	ch := newClickHouse(t)
@@ -33,16 +50,7 @@ func TestSuggest(t *testing.T) {
 		{visitors: 7, kind: "scroll"},
 		{visitors: 8, kind: "trial_started"},
 	} {
-		for i := range d.visitors {
-			visitor := fmt.Sprintf("%s%s%s-%d", d.kind, d.path, d.text, i)
-			arrived := at(10, 9, i)
-			var custom map[string]string
-			if d.text != "" {
-				custom = map[string]string{"text": d.text}
-			}
-			events = append(events, act(s.project, visitor, "page_view", arrived, "/", nil),
-				act(s.project, visitor, d.kind, arrived.Add(time.Minute), d.path, custom))
-		}
+		events = append(events, doing(s.project, d.visitors, d.kind, d.path, d.text)...)
 	}
 	testutil.InsertEvents(t.Context(), t, ch, events...)
 
@@ -99,5 +107,47 @@ func TestSuggest(t *testing.T) {
 		if err := s.Delete(t.Context(), s.project, g.ID, g.Version); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A project has no two goals of one name, so each suggestion needs its own, or setting the second would be refused.
+func TestSuggestedNamesDiffer(t *testing.T) {
+	s := newStore(t)
+	ch := newClickHouse(t)
+	s.ch = insights.NewExecutor(ch)
+	const post = "/blog/how-to-choose-the-right-plan-for-your-team-part-" // longer than a name
+	testutil.InsertEvents(t.Context(), t, ch, slices.Concat(
+		doing(s.project, 10, "sign_up", "", ""),
+		doing(s.project, 9, "click", "", "Sign Up"),
+		doing(s.project, 8, "sign-up", "", ""),
+		doing(s.project, 7, "sign.up", "", ""),
+		doing(s.project, 6, "page_view", post+"one", ""),
+		doing(s.project, 5, "page_view", post+"two", ""),
+	)...)
+
+	suggest := func() []Suggestion {
+		t.Helper()
+		got, err := s.Suggest(t.Context(), s.project, at(20, 12, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	want := []string{
+		"Sign up", "Sign Up (button)", "Sign up (event)", "Sign up (event 2)",
+		"/blog/how-to-choose-the-right-plan-for-y", "/blog/how-to-choose-the-right-pla (page)",
+	}
+	var names []string
+	for _, each := range suggest() {
+		names = append(names, each.DisplayName)
+	}
+	if !slices.Equal(names, want) {
+		t.Errorf("names = %q, want %q", names, want)
+	}
+
+	// One after another, with the names of the goals set before taken too.
+	for range MaxPerProject {
+		next := suggest()[0]
+		s.create(t, next.DisplayName, next.Event)
 	}
 }
