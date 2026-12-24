@@ -44,6 +44,9 @@ const (
 	// AnnotationsServiceDeleteProcedure is the fully-qualified name of the AnnotationsService's Delete
 	// RPC.
 	AnnotationsServiceDeleteProcedure = "/dashboard.annotations.v1.AnnotationsService/Delete"
+	// AnnotationsServiceCompareProcedure is the fully-qualified name of the AnnotationsService's
+	// Compare RPC.
+	AnnotationsServiceCompareProcedure = "/dashboard.annotations.v1.AnnotationsService/Compare"
 )
 
 // AnnotationsServiceClient is a client for the dashboard.annotations.v1.AnnotationsService service.
@@ -77,6 +80,15 @@ type AnnotationsServiceClient interface {
 	// the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
 	// nothing changes.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
+	// Compares a chart's figure after a note with the same span of the weeks
+	// before it. The span is the 7 days after a moment, or the whole hours since
+	// it when fewer have passed, at least 24; a range that is over, of at most 35
+	// days; or the days after a traffic source's surge ended, counted like a
+	// moment's. The comparison is unset when there is nothing to compare: at any
+	// other time, on the other notes pug writes, and when the chart has nothing
+	// after the note and no week before it that counts. A note that doesn't exist
+	// is NOT_FOUND.
+	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
 // NewAnnotationsServiceClient constructs a client for the
@@ -115,15 +127,22 @@ func NewAnnotationsServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(annotationsServiceMethods.ByName("Delete")),
 			connect.WithClientOptions(opts...),
 		),
+		compare: connect.NewClient[v1.CompareRequest, v1.CompareResponse](
+			httpClient,
+			baseURL+AnnotationsServiceCompareProcedure,
+			connect.WithSchema(annotationsServiceMethods.ByName("Compare")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // annotationsServiceClient implements AnnotationsServiceClient.
 type annotationsServiceClient struct {
-	list   *connect.Client[v1.ListRequest, v1.ListResponse]
-	create *connect.Client[v1.CreateRequest, v1.CreateResponse]
-	update *connect.Client[v1.UpdateRequest, v1.UpdateResponse]
-	delete *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	list    *connect.Client[v1.ListRequest, v1.ListResponse]
+	create  *connect.Client[v1.CreateRequest, v1.CreateResponse]
+	update  *connect.Client[v1.UpdateRequest, v1.UpdateResponse]
+	delete  *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	compare *connect.Client[v1.CompareRequest, v1.CompareResponse]
 }
 
 // List calls dashboard.annotations.v1.AnnotationsService.List.
@@ -144,6 +163,11 @@ func (c *annotationsServiceClient) Update(ctx context.Context, req *connect.Requ
 // Delete calls dashboard.annotations.v1.AnnotationsService.Delete.
 func (c *annotationsServiceClient) Delete(ctx context.Context, req *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error) {
 	return c.delete.CallUnary(ctx, req)
+}
+
+// Compare calls dashboard.annotations.v1.AnnotationsService.Compare.
+func (c *annotationsServiceClient) Compare(ctx context.Context, req *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error) {
+	return c.compare.CallUnary(ctx, req)
 }
 
 // AnnotationsServiceHandler is an implementation of the dashboard.annotations.v1.AnnotationsService
@@ -178,6 +202,15 @@ type AnnotationsServiceHandler interface {
 	// the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
 	// nothing changes.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
+	// Compares a chart's figure after a note with the same span of the weeks
+	// before it. The span is the 7 days after a moment, or the whole hours since
+	// it when fewer have passed, at least 24; a range that is over, of at most 35
+	// days; or the days after a traffic source's surge ended, counted like a
+	// moment's. The comparison is unset when there is nothing to compare: at any
+	// other time, on the other notes pug writes, and when the chart has nothing
+	// after the note and no week before it that counts. A note that doesn't exist
+	// is NOT_FOUND.
+	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
 // NewAnnotationsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -211,6 +244,12 @@ func NewAnnotationsServiceHandler(svc AnnotationsServiceHandler, opts ...connect
 		connect.WithSchema(annotationsServiceMethods.ByName("Delete")),
 		connect.WithHandlerOptions(opts...),
 	)
+	annotationsServiceCompareHandler := connect.NewUnaryHandler(
+		AnnotationsServiceCompareProcedure,
+		svc.Compare,
+		connect.WithSchema(annotationsServiceMethods.ByName("Compare")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/dashboard.annotations.v1.AnnotationsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AnnotationsServiceListProcedure:
@@ -221,6 +260,8 @@ func NewAnnotationsServiceHandler(svc AnnotationsServiceHandler, opts ...connect
 			annotationsServiceUpdateHandler.ServeHTTP(w, r)
 		case AnnotationsServiceDeleteProcedure:
 			annotationsServiceDeleteHandler.ServeHTTP(w, r)
+		case AnnotationsServiceCompareProcedure:
+			annotationsServiceCompareHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -244,4 +285,8 @@ func (UnimplementedAnnotationsServiceHandler) Update(context.Context, *connect.R
 
 func (UnimplementedAnnotationsServiceHandler) Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.annotations.v1.AnnotationsService.Delete is not implemented"))
+}
+
+func (UnimplementedAnnotationsServiceHandler) Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.annotations.v1.AnnotationsService.Compare is not implemented"))
 }

@@ -3,9 +3,12 @@
 package findings
 
 import (
+	"context"
 	"math"
 	"slices"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/pug-sh/pug/internal/core/insights"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -52,6 +55,33 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 	return weeks
 }
 
+// history reads what leaveOut goes by: when kind's days start to be whole, or every event's when it
+// is empty, and the notes from the oldest week on, or from nearbyBefore ahead of window where that
+// is earlier, to window's end.
+func (s *Service) history(ctx context.Context, projectID, kind string, window insights.TimeWindow, weeks []week) (time.Time, []*annotationsv1.Annotation, error) {
+	oldest := weeks[len(weeks)-1].window.From
+	var days []insights.DayCount
+	var notes []*annotationsv1.Annotation
+	eg, egCtx := errgroup.WithContext(ctx)
+	eg.Go(func() (err error) {
+		lookback := insights.TimeWindow{From: oldest.AddDate(0, 0, -firstDayLookback), To: window.From}
+		days, err = s.counts.DailyCounts(egCtx, projectID, kind, lookback)
+		return err
+	})
+	eg.Go(func() (err error) {
+		span := insights.TimeWindow{From: oldest, To: window.To}
+		if early := window.From.Add(-nearbyBefore); early.Before(span.From) {
+			span.From = early
+		}
+		notes, err = listNotes(egCtx, s.notes, projectID, span)
+		return err
+	})
+	if err := eg.Wait(); err != nil {
+		return time.Time{}, nil, err
+	}
+	return dataFrom(days, window.From), notes, nil
+}
+
 // dataFrom returns when an event's days start to be whole, judged on the days before from: the
 // end of its first day, which is nearly always a partial one, or from when there is none.
 //
@@ -86,7 +116,8 @@ func dataFrom(days []insights.DayCount, from time.Time) time.Time {
 // leaveOut marks the weeks that start before dataFrom, then those with a note that marks them
 // (markingNote). If all four are left, it also marks the one, if any, that is under half or over
 // double what the four weeks' trend puts there. Judged against the trend, and not the other weeks,
-// so that an event that grows or fades steadily loses none. counts are the weeks' counts, in order.
+// so that an event that grows or fades steadily loses none. counts are the weeks' counts, in order,
+// or empty for a figure that isn't a count, of which no week is called odd.
 func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotationsv1.Annotation) {
 	left := 0
 	for i := range weeks {
@@ -100,7 +131,7 @@ func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotat
 			left++
 		}
 	}
-	if left != 4 {
+	if left != 4 || len(counts) == 0 {
 		return
 	}
 	// A straight line through the logs of the counts: its slope is the median of the six between

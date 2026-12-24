@@ -455,6 +455,54 @@ func countsPeople(req *insightsv1.QueryRequest) bool {
 	return aggregationType(req) == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 }
 
+// Total returns the figure of req's chart over window as one number, the one its segmentation shows:
+// a count, a sum, an average or a percentage. ok is false for an average or a percentage of nothing,
+// which the segmentation answers with 0 as well. req's own time range is ignored. Its chart has one
+// event or session metric, and no breakdowns.
+func (e *Executor) Total(ctx context.Context, projectID string, req *insightsv1.QueryRequest, window TimeWindow, now time.Time) (value float64, ok bool, err error) {
+	req = proto.CloneOf(req)
+	req.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(window.From), To: timestamppb.New(window.To)}.Build())
+	req.SetGranularity(insightsv1.Granularity_GRANULARITY_DAY)
+	req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+	resp, err := ExecuteQuery(ctx, e, projectID, req, now)
+	if err != nil {
+		return 0, false, err
+	}
+	value = resp.GetSegmentation().GetTotal()
+	if value != 0 || !countInstead(req.GetSpec()) {
+		return value, true, nil
+	}
+	if resp, err = ExecuteQuery(ctx, e, projectID, req, now); err != nil {
+		return 0, false, err
+	}
+	return 0, resp.GetSegmentation().GetTotal() > 0, nil
+}
+
+// countInstead makes the chart of an average or a percentage count the events or sessions that is
+// of. It leaves a count and a sum as they are, whose 0 is a real one, and returns false.
+func countInstead(spec *insightsv1.InsightQuerySpec) bool {
+	if spec.HasSession() {
+		const sessions = insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
+		if spec.GetSession().GetMetric() == sessions {
+			return false
+		}
+		spec.GetSession().SetMetric(sessions)
+		return true
+	}
+	event := spec.GetEvents()[0]
+	if slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED,
+		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+	}, event.GetAggregation()) {
+		return false
+	}
+	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
+	event.ClearAggregationProperty()
+	return true
+}
+
 // DailyCounts returns kind's count on each day span touches that has any, oldest first, bots
 // included. An empty kind counts every event.
 func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span TimeWindow) ([]DayCount, error) {

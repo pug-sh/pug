@@ -862,6 +862,104 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 	}
 }
 
+// A figure's window starts and ends where it is told to, off the rollups' grid too, and an event at
+// its very end is outside it. Over a window with nothing in it, a count and a sum are 0, and an
+// average and a rate are none.
+func TestIntegration_Total(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	from, to := utc(12, 1, 15, 20), utc(12, 2, 15, 20)
+	event := func(who, kind string, at time.Time, amount string) testutil.Event {
+		e := by(who, windowEvent("proj", kind, at, map[string]string{"$country": "IN"}))
+		if amount != "" {
+			e.Custom = map[string]string{"amount": amount}
+		}
+		return e
+	}
+	events := []testutil.Event{
+		event("ann", "purchase", from.Add(-time.Millisecond), "1000"), // before
+		event("ann", "purchase", from, "10"),
+		event("bob", "purchase", from.Add(5*time.Minute), "20"),
+		event("ann", "purchase", utc(12, 2, 9, 0), "30"),
+		event("bob", "purchase", to.Add(-time.Millisecond), "40"),
+		event("cat", "purchase", to, "1000"), // after
+		event("ann", "page_view", utc(12, 2, 9, 1), ""),
+		event("dan", "purchase", utc(11, 20, 9, 0), "0"),
+	}
+	events[3].Auto["$country"] = "US"
+	events[6].SessionID = events[3].SessionID // so one of four sessions didn't bounce
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	purchases := func(agg insightsv1.AggregationType, property string, filters ...*commonv1.PropertyFilter) *insightsv1.InsightQuerySpec {
+		event := insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: filters}.Build(), Aggregation: agg.Enum()}
+		if property != "" {
+			event.AggregationProperty = &property
+		}
+		return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: []*insightsv1.EventQuery{event.Build()}}.Build()
+	}
+	sessions := func(metric insightsv1.SessionMetric) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Session: insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+		}.Build()
+	}
+	const (
+		count = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		mean  = insightsv1.AggregationType_AGGREGATION_TYPE_AVG
+		rate  = insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
+	)
+	window := insights.TimeWindow{From: from, To: to}
+	quiet := insights.TimeWindow{From: from.AddDate(0, 0, -7), To: to.AddDate(0, 0, -7)}
+	hour := func(from time.Time) insights.TimeWindow {
+		return insights.TimeWindow{From: from, To: from.Add(time.Hour)}
+	}
+	for name, tc := range map[string]struct {
+		chart  *insightsv1.InsightQuerySpec
+		window insights.TimeWindow
+		want   float64
+		none   bool // there is no figure
+	}{
+		"a count":                   {chart: purchases(count, ""), window: window, want: 4},
+		"a count of nothing":        {chart: purchases(count, ""), window: quiet},
+		"a filter":                  {chart: purchases(count, "", equals("$country", "IN")), window: window, want: 3},
+		"people":                    {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), window: window, want: 2},
+		"times a person":            {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: window, want: 2},
+		"times a person, of nobody": {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: quiet, none: true},
+		"a sum":                     {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: window, want: 100},
+		"a sum of nothing":          {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: quiet},
+		"an average":                {chart: purchases(mean, "amount"), window: window, want: 25},
+		"an average of 0":           {chart: purchases(mean, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"an average of nothing":     {chart: purchases(mean, "amount"), window: quiet, none: true},
+		"an average the filter leaves nothing to": {
+			chart: purchases(mean, "amount", equals("$country", "FR")), window: window, none: true,
+		},
+		"sessions":                    {chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), window: window, want: 4},
+		"no sessions":                 {chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), window: quiet},
+		"the bounce rate":             {chart: sessions(rate), window: window, want: 75},
+		"a session that didn't leave": {chart: sessions(rate), window: hour(utc(12, 2, 9, 0))},
+		"a bounce rate of nobody":     {chart: sessions(rate), window: quiet, none: true},
+	} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/rollup=%v", name, on), func(t *testing.T) {
+				req := insightsv1.QueryRequest_builder{Spec: tc.chart}.Build()
+				before := proto.CloneOf(req)
+				got, ok, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on)).Total(ctx, "proj", req, tc.window, to.AddDate(0, 0, 3))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != tc.want || ok == tc.none {
+					t.Errorf("total = %v, %v, want %v, %v", got, ok, tc.want, !tc.none)
+				}
+				if !proto.Equal(req, before) {
+					t.Errorf("the request became %v", req)
+				}
+			})
+		}
+	}
+}
+
 // Days are the server's, so on a server in India one starts at 18:30 UTC.
 func TestIntegration_DailyCounts(t *testing.T) {
 	if testing.Short() {

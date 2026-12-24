@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"reflect"
@@ -25,15 +26,16 @@ import (
 
 // fakeCounter answers from what a test gives it, and keeps what it was asked.
 type fakeCounter struct {
-	counts []int64 // the window's, then each earlier one's, nearest first
-	total  insights.ValueCount
-	dims   []insights.DimensionCounts
-	all    map[string][]insights.ValueCount // every value of a property, to pick its standouts from
-	newest time.Time
-	isNew  bool             // the event has no day before the window
-	daily  map[string]int64 // what an event has each day, by its kind; nil for one of every event
-	err    error
-	dimErr error // CountDimensions'
+	counts  []int64 // the window's, then each earlier one's, nearest first
+	total   insights.ValueCount
+	dims    []insights.DimensionCounts
+	all     map[string][]insights.ValueCount // every value of a property, to pick its standouts from
+	newest  time.Time
+	isNew   bool              // the event has no day before the window
+	daily   map[string]int64  // what an event has each day, by its kind; nil for one of every event
+	figures map[int64]float64 // Total's, by when its window starts; none where there is none
+	err     error
+	dimErr  error // CountDimensions'
 
 	mu       sync.Mutex
 	req      *insightsv1.QueryRequest
@@ -42,6 +44,7 @@ type fakeCounter struct {
 	apart    []insights.TimeWindow // CountDimensions'
 	chart    insights.ValueCount   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
+	kinds    []string              // DailyCounts'
 }
 
 func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.QueryRequest, _ *insights.SeriesValue, windows []insights.TimeWindow, _ time.Time) ([]int64, error) {
@@ -78,6 +81,7 @@ func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insigh
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.days = span
+	f.kinds = append(f.kinds, kind)
 	count := int64(1)
 	if f.daily != nil {
 		count = f.daily[kind]
@@ -86,6 +90,17 @@ func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insigh
 		return nil, nil
 	}
 	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: count}}, nil
+}
+
+func (f *fakeCounter) Total(_ context.Context, _ string, req *insightsv1.QueryRequest, w insights.TimeWindow, _ time.Time) (float64, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.req = req
+	figure, ok := f.figures[w.From.Unix()]
+	if !ok {
+		return 0, false, fmt.Errorf("the test has no figure for %v", w)
+	}
+	return figure, !math.IsNaN(figure), f.err
 }
 
 func (f *fakeCounter) NewestEvent(context.Context, string, time.Time) (time.Time, bool, error) {

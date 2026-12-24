@@ -80,7 +80,9 @@ it, it is the project's visitors as the Overview counts them: the people who saw
 a page, or a screen where a project has more of those, cookieless ones included.
 
 The answer names its windows, so an assistant can ask Insights about the same
-ones for a figure Explain doesn't count, such as a bounce rate.
+ones for a figure Explain doesn't count, such as a bounce rate. The dashboard
+asks `Compare` instead ([annotations.md](annotations.md#api)), which takes the
+same windows and any chart of one figure.
 
 ## The numbers are the chart's
 

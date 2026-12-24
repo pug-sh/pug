@@ -9,6 +9,8 @@ package annotationsv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	v12 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	v13 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -4719,11 +4721,498 @@ func (b0 DeleteResponse_builder) Build() *DeleteResponse {
 	return m0
 }
 
+type CompareRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ChartQuery  *v11.InsightQuerySpec  `protobuf:"bytes,2,opt,name=chart_query,json=chartQuery"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CompareRequest) Reset() {
+	*x = CompareRequest{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareRequest) ProtoMessage() {}
+
+func (x *CompareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CompareRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CompareRequest) GetChartQuery() *v11.InsightQuerySpec {
+	if x != nil {
+		return x.xxx_hidden_ChartQuery
+	}
+	return nil
+}
+
+func (x *CompareRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CompareRequest) SetChartQuery(v *v11.InsightQuerySpec) {
+	x.xxx_hidden_ChartQuery = v
+}
+
+func (x *CompareRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CompareRequest) HasChartQuery() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ChartQuery != nil
+}
+
+func (x *CompareRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *CompareRequest) ClearChartQuery() {
+	x.xxx_hidden_ChartQuery = nil
+}
+
+type CompareRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The chart to compare: its one event or session metric, with its filters and
+	// its bot and cookieless settings. Its breakdowns are ignored, so all their
+	// values count together.
+	ChartQuery *v11.InsightQuerySpec
+}
+
+func (b0 CompareRequest_builder) Build() *CompareRequest {
+	m0 := &CompareRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	x.xxx_hidden_ChartQuery = b.ChartQuery
+	return m0
+}
+
+type CompareResponse struct {
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Comparison *Comparison            `protobuf:"bytes,1,opt,name=comparison"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *CompareResponse) Reset() {
+	*x = CompareResponse{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareResponse) ProtoMessage() {}
+
+func (x *CompareResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CompareResponse) GetComparison() *Comparison {
+	if x != nil {
+		return x.xxx_hidden_Comparison
+	}
+	return nil
+}
+
+func (x *CompareResponse) SetComparison(v *Comparison) {
+	x.xxx_hidden_Comparison = v
+}
+
+func (x *CompareResponse) HasComparison() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Comparison != nil
+}
+
+func (x *CompareResponse) ClearComparison() {
+	x.xxx_hidden_Comparison = nil
+}
+
+type CompareResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unset when there is nothing to compare.
+	Comparison *Comparison
+}
+
+func (b0 CompareResponse_builder) Build() *CompareResponse {
+	m0 := &CompareResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Comparison = b.Comparison
+	return m0
+}
+
+// A chart's figure after a note and in the weeks before it.
+type Comparison struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_After       *ComparedWindow        `protobuf:"bytes,1,opt,name=after"`
+	xxx_hidden_Earlier     *[]*ComparedWindow     `protobuf:"bytes,2,rep,name=earlier"`
+	xxx_hidden_Usual       bool                   `protobuf:"varint,3,opt,name=usual"`
+	xxx_hidden_Annotations *[]*Annotation         `protobuf:"bytes,4,rep,name=annotations"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *Comparison) Reset() {
+	*x = Comparison{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Comparison) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Comparison) ProtoMessage() {}
+
+func (x *Comparison) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Comparison) GetAfter() *ComparedWindow {
+	if x != nil {
+		return x.xxx_hidden_After
+	}
+	return nil
+}
+
+func (x *Comparison) GetEarlier() []*ComparedWindow {
+	if x != nil {
+		if x.xxx_hidden_Earlier != nil {
+			return *x.xxx_hidden_Earlier
+		}
+	}
+	return nil
+}
+
+func (x *Comparison) GetUsual() bool {
+	if x != nil {
+		return x.xxx_hidden_Usual
+	}
+	return false
+}
+
+func (x *Comparison) GetAnnotations() []*Annotation {
+	if x != nil {
+		if x.xxx_hidden_Annotations != nil {
+			return *x.xxx_hidden_Annotations
+		}
+	}
+	return nil
+}
+
+func (x *Comparison) SetAfter(v *ComparedWindow) {
+	x.xxx_hidden_After = v
+}
+
+func (x *Comparison) SetEarlier(v []*ComparedWindow) {
+	x.xxx_hidden_Earlier = &v
+}
+
+func (x *Comparison) SetUsual(v bool) {
+	x.xxx_hidden_Usual = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *Comparison) SetAnnotations(v []*Annotation) {
+	x.xxx_hidden_Annotations = &v
+}
+
+func (x *Comparison) HasAfter() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_After != nil
+}
+
+func (x *Comparison) HasUsual() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Comparison) ClearAfter() {
+	x.xxx_hidden_After = nil
+}
+
+func (x *Comparison) ClearUsual() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Usual = false
+}
+
+type Comparison_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	After *ComparedWindow
+	// The 4 windows like it before the note, nearest first, with the ones that
+	// don't count and why.
+	Earlier []*ComparedWindow
+	// Whether after's value is within the usual range of the earlier ones that
+	// count. Unset when none does, and for a figure that isn't a count, such as a
+	// bounce rate.
+	Usual *bool
+	// The other notes that start up to 24 hours before after's time_range or
+	// overlap it, the nearest to its start first. At most 20: when more are near,
+	// notes people wrote are kept before those pug wrote.
+	Annotations []*Annotation
+}
+
+func (b0 Comparison_builder) Build() *Comparison {
+	m0 := &Comparison{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_After = b.After
+	x.xxx_hidden_Earlier = &b.Earlier
+	if b.Usual != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Usual = *b.Usual
+	}
+	x.xxx_hidden_Annotations = &b.Annotations
+	return m0
+}
+
+// A chart's figure over one span.
+type ComparedWindow struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TimeRange    *v12.TimeRange         `protobuf:"bytes,1,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Value        float64                `protobuf:"fixed64,2,opt,name=value"`
+	xxx_hidden_Exclusion    v13.Exclusion          `protobuf:"varint,3,opt,name=exclusion,enum=shared.findings.v1.Exclusion"`
+	xxx_hidden_AnnotationId *string                `protobuf:"bytes,4,opt,name=annotation_id,json=annotationId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ComparedWindow) Reset() {
+	*x = ComparedWindow{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ComparedWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ComparedWindow) ProtoMessage() {}
+
+func (x *ComparedWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ComparedWindow) GetTimeRange() *v12.TimeRange {
+	if x != nil {
+		return x.xxx_hidden_TimeRange
+	}
+	return nil
+}
+
+func (x *ComparedWindow) GetValue() float64 {
+	if x != nil {
+		return x.xxx_hidden_Value
+	}
+	return 0
+}
+
+func (x *ComparedWindow) GetExclusion() v13.Exclusion {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Exclusion
+		}
+	}
+	return v13.Exclusion(0)
+}
+
+func (x *ComparedWindow) GetAnnotationId() string {
+	if x != nil {
+		if x.xxx_hidden_AnnotationId != nil {
+			return *x.xxx_hidden_AnnotationId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ComparedWindow) SetTimeRange(v *v12.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *ComparedWindow) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ComparedWindow) SetExclusion(v v13.Exclusion) {
+	x.xxx_hidden_Exclusion = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ComparedWindow) SetAnnotationId(v string) {
+	x.xxx_hidden_AnnotationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ComparedWindow) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *ComparedWindow) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ComparedWindow) HasExclusion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ComparedWindow) HasAnnotationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ComparedWindow) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *ComparedWindow) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = 0
+}
+
+func (x *ComparedWindow) ClearExclusion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Exclusion = v13.Exclusion_EXCLUSION_UNSPECIFIED
+}
+
+func (x *ComparedWindow) ClearAnnotationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AnnotationId = nil
+}
+
+type ComparedWindow_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	TimeRange *v12.TimeRange
+	// The figure as a segmentation of the chart answers it: a count, a sum, an
+	// average or a percentage. Unset for an average or a percentage of nothing,
+	// such as the bounce rate of a day without sessions.
+	Value *float64
+	// Why the window doesn't count. Unset when it does.
+	Exclusion *v13.Exclusion
+	// The note that left it out, with EXCLUSION_NOTE.
+	AnnotationId *string
+}
+
+func (b0 ComparedWindow_builder) Build() *ComparedWindow {
+	m0 := &ComparedWindow{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Value = *b.Value
+	}
+	if b.Exclusion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Exclusion = *b.Exclusion
+	}
+	if b.AnnotationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_AnnotationId = b.AnnotationId
+	}
+	return m0
+}
+
 var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x9d\t\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/findings/v1/findings.proto\x1a!shared/insights/v1/insights.proto\"\x9d\t\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -4895,7 +5384,28 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12(\n" +
 	"\x04etag\x18\x02 \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02*\xc5\x01\n" +
+	"\x0eDeleteResponseX\x02\"\xd8\x05\n" +
+	"\x0eCompareRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12M\n" +
+	"\vchart_query\x18\x02 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"chartQuery:\xca\x04\xbaH\xc6\x04\x1a\xc3\x04\n" +
+	"\x1acompare_request.one_figure\x12aCompare takes a trends or segmentation chart of one event or one session metric, with no formula.\x1a\xc1\x03!has(this.chart_query) || (this.chart_query.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] && this.chart_query.formulas.size() == 0 && (has(this.chart_query.session)  ? !(this.chart_query.session.metric in [    shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,    shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT  ])  : this.chart_query.events.size() == 1))X\x02\"Y\n" +
+	"\x0fCompareResponse\x12D\n" +
+	"\n" +
+	"comparison\x18\x01 \x01(\v2$.dashboard.annotations.v1.ComparisonR\n" +
+	"comparisonX\x02\"\xf0\x01\n" +
+	"\n" +
+	"Comparison\x12>\n" +
+	"\x05after\x18\x01 \x01(\v2(.dashboard.annotations.v1.ComparedWindowR\x05after\x12B\n" +
+	"\aearlier\x18\x02 \x03(\v2(.dashboard.annotations.v1.ComparedWindowR\aearlier\x12\x14\n" +
+	"\x05usual\x18\x03 \x01(\bR\x05usual\x12F\n" +
+	"\vannotations\x18\x04 \x03(\v2$.dashboard.annotations.v1.AnnotationR\vannotationsX\x02\"\xbf\x01\n" +
+	"\x0eComparedWindow\x123\n" +
+	"\n" +
+	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\x12;\n" +
+	"\texclusion\x18\x03 \x01(\x0e2\x1d.shared.findings.v1.ExclusionR\texclusion\x12#\n" +
+	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02*\xc5\x01\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rORIGIN_PERSON\x10\x01\x12\x10\n" +
@@ -4911,15 +5421,16 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x18USUAL_COMPARISON_PENDING\x10\x02\x12\x1f\n" +
 	"\x1bUSUAL_COMPARISON_WELL_UNDER\x10\x03\x12\x1e\n" +
 	"\x1aUSUAL_COMPARISON_WELL_OVER\x10\x04\x12(\n" +
-	"$USUAL_COMPARISON_NO_CLEAR_DIFFERENCE\x10\x050\x022\x82\x03\n" +
+	"$USUAL_COMPARISON_NO_CLEAR_DIFFERENCE\x10\x050\x022\xe2\x03\n" +
 	"\x12AnnotationsService\x12U\n" +
 	"\x04List\x12%.dashboard.annotations.v1.ListRequest\x1a&.dashboard.annotations.v1.ListResponse\x12[\n" +
 	"\x06Create\x12'.dashboard.annotations.v1.CreateRequest\x1a(.dashboard.annotations.v1.CreateResponse\x12[\n" +
 	"\x06Update\x12'.dashboard.annotations.v1.UpdateRequest\x1a(.dashboard.annotations.v1.UpdateResponse\x12[\n" +
-	"\x06Delete\x12'.dashboard.annotations.v1.DeleteRequest\x1a(.dashboard.annotations.v1.DeleteResponseB[ZOgithub.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x06Delete\x12'.dashboard.annotations.v1.DeleteRequest\x1a(.dashboard.annotations.v1.DeleteResponse\x12^\n" +
+	"\aCompare\x12(.dashboard.annotations.v1.CompareRequest\x1a).dashboard.annotations.v1.CompareResponseB[ZOgithub.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_annotations_v1_annotations_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
 	(Origin)(0),                    // 0: dashboard.annotations.v1.Origin
 	(UsualComparison)(0),           // 1: dashboard.annotations.v1.UsualComparison
@@ -4943,14 +5454,20 @@ var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
 	(*UpdateResponse)(nil),         // 19: dashboard.annotations.v1.UpdateResponse
 	(*DeleteRequest)(nil),          // 20: dashboard.annotations.v1.DeleteRequest
 	(*DeleteResponse)(nil),         // 21: dashboard.annotations.v1.DeleteResponse
-	(*timestamppb.Timestamp)(nil),  // 22: google.protobuf.Timestamp
-	(v1.Category)(0),               // 23: common.annotations.v1.Category
-	(*v11.InsightQuerySpec)(nil),   // 24: shared.insights.v1.InsightQuerySpec
-	(*fieldmaskpb.FieldMask)(nil),  // 25: google.protobuf.FieldMask
+	(*CompareRequest)(nil),         // 22: dashboard.annotations.v1.CompareRequest
+	(*CompareResponse)(nil),        // 23: dashboard.annotations.v1.CompareResponse
+	(*Comparison)(nil),             // 24: dashboard.annotations.v1.Comparison
+	(*ComparedWindow)(nil),         // 25: dashboard.annotations.v1.ComparedWindow
+	(*timestamppb.Timestamp)(nil),  // 26: google.protobuf.Timestamp
+	(v1.Category)(0),               // 27: common.annotations.v1.Category
+	(*v11.InsightQuerySpec)(nil),   // 28: shared.insights.v1.InsightQuerySpec
+	(*fieldmaskpb.FieldMask)(nil),  // 29: google.protobuf.FieldMask
+	(*v12.TimeRange)(nil),          // 30: common.v1.TimeRange
+	(v13.Exclusion)(0),             // 31: shared.findings.v1.Exclusion
 }
 var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
-	22, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	22, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	26, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	26, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: dashboard.annotations.v1.Annotation.origin:type_name -> dashboard.annotations.v1.Origin
 	3,  // 3: dashboard.annotations.v1.Annotation.burst:type_name -> dashboard.annotations.v1.BurstDetails
 	4,  // 4: dashboard.annotations.v1.Annotation.traffic_source:type_name -> dashboard.annotations.v1.TrafficSourceDetails
@@ -4958,48 +5475,57 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	9,  // 6: dashboard.annotations.v1.Annotation.milestone:type_name -> dashboard.annotations.v1.MilestoneDetails
 	12, // 7: dashboard.annotations.v1.Annotation.page_launch:type_name -> dashboard.annotations.v1.PageLaunchDetails
 	13, // 8: dashboard.annotations.v1.Annotation.cookieless_shift:type_name -> dashboard.annotations.v1.CookielessShiftDetails
-	22, // 9: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
-	22, // 10: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
-	23, // 11: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
-	24, // 12: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	26, // 9: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
+	26, // 10: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
+	27, // 11: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	28, // 12: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
 	6,  // 13: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
 	7,  // 14: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
 	5,  // 15: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
 	1,  // 16: dashboard.annotations.v1.TrafficSourceOutcome.usual_comparison:type_name -> dashboard.annotations.v1.UsualComparison
-	22, // 17: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
+	26, // 17: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
 	10, // 18: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
 	11, // 19: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	22, // 20: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	22, // 21: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	22, // 22: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	22, // 23: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	22, // 24: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	22, // 25: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	26, // 20: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 21: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 22: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	26, // 23: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	26, // 24: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	26, // 25: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
 	2,  // 26: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	22, // 27: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	23, // 28: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	22, // 29: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	24, // 30: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	26, // 27: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	27, // 28: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	26, // 29: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	28, // 30: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
 	2,  // 31: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	22, // 32: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	23, // 33: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	25, // 34: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	22, // 35: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	24, // 36: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	26, // 32: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	27, // 33: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	29, // 34: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	26, // 35: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	28, // 36: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
 	2,  // 37: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	14, // 38: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	16, // 39: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	18, // 40: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	20, // 41: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	15, // 42: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	17, // 43: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	19, // 44: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	21, // 45: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	42, // [42:46] is the sub-list for method output_type
-	38, // [38:42] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	28, // 38: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	24, // 39: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
+	25, // 40: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
+	25, // 41: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
+	2,  // 42: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
+	30, // 43: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
+	31, // 44: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	14, // 45: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	16, // 46: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	18, // 47: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	20, // 48: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	22, // 49: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
+	15, // 50: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	17, // 51: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	19, // 52: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	21, // 53: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	23, // 54: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
+	50, // [50:55] is the sub-list for method output_type
+	45, // [45:50] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }
@@ -5025,7 +5551,7 @@ func file_dashboard_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_annotations_v1_annotations_proto_rawDesc), len(file_dashboard_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   20,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

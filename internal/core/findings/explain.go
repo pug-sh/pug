@@ -53,6 +53,7 @@ var versions = []string{"$browserVersion", "$osVersion", "$screenSize"}
 type counter interface {
 	CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, windows []insights.TimeWindow, now time.Time) ([]int64, error)
 	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
+	Total(ctx context.Context, projectID string, req *insightsv1.QueryRequest, window insights.TimeWindow, now time.Time) (value float64, ok bool, err error)
 	DailyCounts(ctx context.Context, projectID, kind string, span insights.TimeWindow) ([]insights.DayCount, error)
 	NewestEvent(ctx context.Context, projectID string, now time.Time) (time.Time, bool, error)
 }
@@ -81,10 +82,8 @@ func NewService(x *insights.Executor, notes *annotations.Service) *Service {
 // too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
 // compare.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
-	loc, err := tzx.Load(timezone)
+	loc, err := location(ctx, projectID, timezone)
 	if err != nil {
-		slog.ErrorContext(ctx, "a project's time zone failed to load", slogx.Error(err), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 	now = now.Truncate(time.Millisecond) // as fine as an event's time, so the window reads the same again
@@ -126,8 +125,8 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		windows = append(windows, w.window)
 	}
 	var counts []int64
+	var since time.Time
 	var notes []*annotationsv1.Annotation
-	var days []insights.DayCount
 	var newest time.Time
 	var anyEvent bool
 	eg, egCtx := errgroup.WithContext(ctx)
@@ -136,28 +135,18 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		return err
 	})
 	eg.Go(func() (err error) {
-		kind := req.GetSpec().GetEvents()[0].GetEvent().GetKind()
-		lookback := insights.TimeWindow{From: weeks[n-1].window.From.AddDate(0, 0, -firstDayLookback), To: window.From}
-		days, err = s.counts.DailyCounts(egCtx, projectID, kind, lookback)
+		since, notes, err = s.history(egCtx, projectID, req.GetSpec().GetEvents()[0].GetEvent().GetKind(), window, weeks)
 		return err
 	})
 	eg.Go(func() (err error) {
 		newest, anyEvent, err = s.counts.NewestEvent(egCtx, projectID, now)
 		return err
 	})
-	eg.Go(func() (err error) {
-		span := insights.TimeWindow{From: weeks[n-1].window.From, To: window.To}
-		if early := window.From.Add(-nearbyBefore); early.Before(span.From) {
-			span.From = early
-		}
-		notes, err = listNotes(egCtx, s.notes, projectID, span)
-		return err
-	})
 	if err := eg.Wait(); err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 
-	leaveOut(weeks, counts[1:], dataFrom(days, window.From), notes)
+	leaveOut(weeks, counts[1:], since, notes)
 	var kept, apart []insights.TimeWindow
 	var keptCounts []int64
 	var keptTotal int64
@@ -214,6 +203,16 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		finding.NewestEventTime = timestamppb.New(newest)
 	}
 	return finding.Build(), nil
+}
+
+// location returns the time zone of a project, UTC when timezone is empty.
+func location(ctx context.Context, projectID, timezone string) (*time.Location, error) {
+	loc, err := tzx.Load(timezone)
+	if err != nil {
+		slog.ErrorContext(ctx, "a project's time zone failed to load", slogx.Error(err), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+	}
+	return loc, err
 }
 
 func timeRange(w insights.TimeWindow) *commonv1.TimeRange {

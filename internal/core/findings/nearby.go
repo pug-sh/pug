@@ -21,7 +21,7 @@ import (
 const (
 	// nearbyBefore is how long before the window a note may start and still be near it.
 	nearbyBefore = 24 * time.Hour
-	// maxNearby is how many notes a finding lists.
+	// maxNearby is how many notes an answer lists.
 	maxNearby = 20
 	// titleLength is how many characters of a note's first line its title keeps.
 	titleLength = 100
@@ -77,10 +77,8 @@ func isNearby(n *annotationsv1.Annotation, w insights.TimeWindow) bool {
 	return !from.Before(w.From.Add(-nearbyBefore)) || open || to.After(w.From)
 }
 
-// nearby returns every note near w, for a finding's hypotheses, and the at most maxNearby of them
-// that the finding lists, both the nearest to w's start first. Pug can write 20 notes a day from
-// traffic sources alone, so its notes are listed only in the places that people's leave.
-func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, listed []*findingsv1.NearbyNote) {
+// notesNear returns the notes near w, the nearest to its start first.
+func notesNear(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*annotationsv1.Annotation {
 	distance := func(n *annotationsv1.Annotation) time.Duration {
 		d := n.GetStartTime().AsTime().Sub(w.From)
 		return max(d, -d)
@@ -94,6 +92,13 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, list
 	slices.SortFunc(near, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Or(cmp.Compare(distance(a), distance(b)), cmp.Compare(a.GetId(), b.GetId()))
 	})
+	return near
+}
+
+// listable returns the at most maxNearby of near that an answer lists, in the same order. Pug can
+// write 20 notes a day from traffic sources alone, so its notes get only the places that people's
+// leave.
+func listable(near []*annotationsv1.Annotation) []*annotationsv1.Annotation {
 	people := 0
 	for _, n := range near {
 		if n.GetOrigin() == annotationsv1.Origin_ORIGIN_PERSON {
@@ -101,29 +106,45 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, list
 		}
 	}
 	places := map[bool]int{true: maxNearby, false: maxNearby - people} // by whether a person wrote the note
+	var listed []*annotationsv1.Annotation
 	for _, n := range near {
-		b := findingsv1.NearbyNote_builder{
-			AnnotationId: proto.String(n.GetId()),
-			Emoji:        proto.String(n.GetEmoji()),
-			Title:        proto.String(title(n)),
-			Category:     n.GetCategory().Enum(),
-			StartTime:    n.GetStartTime(),
-			Ongoing:      proto.Bool(n.GetOngoing()),
-		}
-		if !n.GetOngoing() && n.HasEndTime() {
-			b.EndTime = n.GetEndTime()
-		}
-		if start := n.GetStartTime().AsTime(); start.Before(w.From) {
-			b.BeforeWindow = durationpb.New(w.From.Sub(start))
-		}
-		note := b.Build()
-		all = append(all, note)
 		if person := n.GetOrigin() == annotationsv1.Origin_ORIGIN_PERSON; places[person] > 0 {
 			places[person]--
-			listed = append(listed, note)
+			listed = append(listed, n)
 		}
 	}
+	return listed
+}
+
+// nearby returns every note near w, for a finding's hypotheses, and those of them that the finding
+// lists, both the nearest to w's start first.
+func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, listed []*findingsv1.NearbyNote) {
+	near := notesNear(notes, w)
+	for _, n := range near {
+		all = append(all, nearbyNote(n, w))
+	}
+	for _, n := range listable(near) {
+		listed = append(listed, nearbyNote(n, w))
+	}
 	return all, listed
+}
+
+func nearbyNote(n *annotationsv1.Annotation, w insights.TimeWindow) *findingsv1.NearbyNote {
+	b := findingsv1.NearbyNote_builder{
+		AnnotationId: proto.String(n.GetId()),
+		Emoji:        proto.String(n.GetEmoji()),
+		Title:        proto.String(title(n)),
+		Category:     n.GetCategory().Enum(),
+		StartTime:    n.GetStartTime(),
+		Ongoing:      proto.Bool(n.GetOngoing()),
+	}
+	if !n.GetOngoing() && n.HasEndTime() {
+		b.EndTime = n.GetEndTime()
+	}
+	if start := n.GetStartTime().AsTime(); start.Before(w.From) {
+		b.BeforeWindow = durationpb.New(w.From.Sub(start))
+	}
+	return b.Build()
 }
 
 // title returns a person's note's first line, cut at titleLength characters, or the fixed title
