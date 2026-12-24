@@ -11,7 +11,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
@@ -20,17 +19,18 @@ import (
 // Visitors choose their referrer, their path and their campaign, and the stored text of a note pug wrote quotes them.
 // An assistant reads text as pug's own words, so it gets a fixed title there.
 func TestPugNotesKeepVisitorsWordsOutOfText(t *testing.T) {
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	for number, name := range annotationsv1.Origin_name {
 		origin := annotationsv1.Origin(number)
 		if origin == annotationsv1.Origin_ORIGIN_UNSPECIFIED || origin == annotationsv1.Origin_ORIGIN_PERSON {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			title := coreannotations.PugTitle(origin)
+			title := PugTitle(origin)
 			if title == "" {
 				t.Errorf("PugTitle(%s) is empty", name)
 			}
-			got := annotationToRPC(annotationsv1.Annotation_builder{
+			got := ToShared(annotationsv1.Annotation_builder{
 				Id:        proto.String("n1"),
 				Text:      proto.String("visitor-sent"),
 				StartTime: timestamppb.New(t0),
@@ -45,13 +45,14 @@ func TestPugNotesKeepVisitorsWordsOutOfText(t *testing.T) {
 				Automatic: proto.Bool(true),
 			}.Build()
 			if !proto.Equal(got, want) {
-				t.Errorf("annotationToRPC = %v, want %v", got, want)
+				t.Errorf("ToShared = %v, want %v", got, want)
 			}
 		})
 	}
 }
 
 func TestPersonNoteFields(t *testing.T) {
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	end := timestamppb.New(t0.Add(time.Hour))
 	release := commonannotationsv1.Category_CATEGORY_RELEASE.Enum()
 	for _, c := range []struct {
@@ -87,8 +88,8 @@ func TestPersonNoteFields(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := annotationToRPC(c.note); !proto.Equal(got, c.want) {
-				t.Errorf("annotationToRPC = %v, want %v", got, c.want)
+			if got := ToShared(c.note); !proto.Equal(got, c.want) {
+				t.Errorf("ToShared = %v, want %v", got, c.want)
 			}
 		})
 	}
@@ -96,6 +97,7 @@ func TestPersonNoteFields(t *testing.T) {
 
 // Each number differs, so a field copied from the wrong one shows.
 func TestPugNoteFields(t *testing.T) {
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	day, earlier := timestamppb.New(t0), timestamppb.New(t0.Add(-24*time.Hour))
 	for _, c := range []struct {
 		name   string
@@ -259,10 +261,10 @@ func TestPugNoteFields(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			c.note.Origin = c.origin.Enum()
-			c.want.Id, c.want.Text = proto.String(""), proto.String(coreannotations.PugTitle(c.origin))
+			c.want.Id, c.want.Text = proto.String(""), proto.String(PugTitle(c.origin))
 			c.want.Etag, c.want.Automatic = proto.String(""), proto.Bool(true)
-			if got, want := annotationToRPC(c.note.Build()), c.want.Build(); !proto.Equal(got, want) {
-				t.Errorf("annotationToRPC = %v, want %v", got, want)
+			if got, want := ToShared(c.note.Build()), c.want.Build(); !proto.Equal(got, want) {
+				t.Errorf("ToShared = %v, want %v", got, want)
 			}
 		})
 	}
@@ -301,7 +303,7 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 				if set {
 					setNonZero(t, m, last)
 				}
-				return annotationToRPC(note)
+				return ToShared(note)
 			}
 			names := make([]string, len(path))
 			for i, f := range path {
@@ -313,7 +315,7 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 			switch reaches := !proto.Equal(read(true), read(false)); {
 			case !reaches && !out:
 				t.Errorf("%s never reaches assistants. Add a field for it to proto/shared/annotations/v1/annotations.proto, "+
-					"run make rpc, and set it in this package's types.go.", name)
+					"run make rpc, and set it in this package's shared.go.", name)
 			case reaches && out:
 				t.Errorf("%s reaches assistants. Leave it out, or take it off leftOut, which says why not: %s", name, why)
 			}
