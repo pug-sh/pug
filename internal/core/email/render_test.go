@@ -232,7 +232,26 @@ func renderAll(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("TrafficGap: %v", err)
 	}
-	return map[string]string{"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap}
+	trafficSource, _, err := r.TrafficSource(t.Context(), sourceAlert)
+	if err != nil {
+		t.Fatalf("TrafficSource: %v", err)
+	}
+	return map[string]string{
+		"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap, "traffic_source": trafficSource,
+	}
+}
+
+// sourceAlert is an alert with every part an email can show.
+var sourceAlert = coreemail.TrafficSourceAlert{
+	ProjectName:         "Acme Web",
+	Domain:              "news.ycombinator.com",
+	VisitorCount:        27,
+	Since:               time.Date(2026, time.December, 24, 14, 0, 0, 0, time.UTC),
+	AsOf:                time.Date(2026, time.December, 24, 16, 30, 0, 0, time.UTC),
+	LandingPath:         "/launch",
+	LandingVisitorCount: 14,
+	ChartURL:            "https://dashboard.example/p/p1/overview?gr=2&note=n1",
+	UnsubscribeURL:      "https://api.example/alerts/unsubscribe?token=tok",
 }
 
 // gapAlert is an alert with every part an email can show.
