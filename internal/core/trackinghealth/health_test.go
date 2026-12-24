@@ -3,9 +3,12 @@ package trackinghealth
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -132,6 +135,91 @@ type fakeRow struct {
 
 func (r fakeRow) Scan(...any) error { return r.err }
 func (r fakeRow) Err() error        { return r.err }
+
+// slowClickHouse answers each read with no events, a second later, and counts each project's reads.
+type slowClickHouse struct {
+	chdriver.Conn
+	mu    sync.Mutex
+	reads map[string]int
+}
+
+func (f *slowClickHouse) read(ctx context.Context, args []any) error {
+	f.mu.Lock()
+	for _, arg := range args {
+		if id, ok := arg.(string); ok && strings.HasPrefix(id, "p_") {
+			f.reads[id]++
+			break
+		}
+	}
+	f.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Second):
+		return nil
+	}
+}
+
+func (f *slowClickHouse) Query(ctx context.Context, _ string, args ...any) (chdriver.Rows, error) {
+	return fakeRows{}, f.read(ctx, args)
+}
+
+func (f *slowClickHouse) QueryRow(ctx context.Context, _ string, args ...any) chdriver.Row {
+	return fakeRow{err: f.read(ctx, args)}
+}
+
+func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		var asking sync.WaitGroup
+		for _, id := range []string{"p_shop", "p_shop", "p_shop", "p_blog"} {
+			asking.Go(func() {
+				resp, err := s.Check(t.Context(), Project{ID: id, Timezone: "UTC"}, on(10, 0))
+				if err != nil || len(resp.GetChecks()) != 5 {
+					t.Errorf("Check(%s) = %v, %v, want 5 checks", id, resp, err)
+				}
+			})
+		}
+		asking.Wait()
+		if want := map[string]int{"p_shop": 5, "p_blog": 5}; !maps.Equal(ch.reads, want) {
+			t.Errorf("reads = %v, want one run for each project: %v", ch.reads, want)
+		}
+
+		if _, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: "UTC"}, on(10, 0)); err != nil || ch.reads["p_shop"] != 10 {
+			t.Errorf("asked again: %v after %d reads, want a new run", err, ch.reads["p_shop"])
+		}
+	})
+}
+
+// A run ends with the request that started it, so another request that waits for its answer starts its own.
+func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		first, leave := context.WithCancel(t.Context())
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			if resp, err := s.Check(first, shop, on(10, 0)); !errors.Is(err, context.Canceled) {
+				t.Errorf("the request that left = %v, %v, want its cancellation", resp, err)
+			}
+		})
+		synctest.Wait()
+		asking.Go(func() {
+			resp, err := s.Check(t.Context(), shop, on(10, 0))
+			if err != nil || len(resp.GetChecks()) != 5 {
+				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			}
+		})
+		synctest.Wait()
+		leave()
+		asking.Wait()
+		if ch.reads["p_shop"] != 6 {
+			t.Errorf("%d reads, want the first request's one and a run of 5", ch.reads["p_shop"])
+		}
+	})
+}
 
 func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 	for fails := range 5 {

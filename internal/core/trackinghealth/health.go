@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -71,7 +72,8 @@ type Project struct {
 
 // Service runs the checks.
 type Service struct {
-	ch *chdb.Conn
+	ch      *chdb.Conn
+	running singleflight.Group // by project
 }
 
 // NewService returns a Service reading ClickHouse through ch.
@@ -84,8 +86,27 @@ func NewService(ch *chdb.Conn) *Service {
 
 // Check runs every check over the window before now. One that fails answers
 // UNKNOWN; Check returns an error only when every one failed or ctx ended. It
-// logs and records each failure.
+// logs and records each failure. A project's checks run once at a time: whoever
+// asks for them meanwhile gets the same answer, so nobody may change it.
 func (s *Service) Check(ctx context.Context, p Project, now time.Time) (*healthv1.GetTrackingHealthResponse, error) {
+	type answer struct {
+		resp     *healthv1.GetTrackingHealthResponse
+		err      error
+		cutShort bool
+	}
+	for {
+		v, _, _ := s.running.Do(p.ID, func() (any, error) {
+			resp, err := s.check(ctx, p, now)
+			return answer{resp, err, err != nil && ctx.Err() != nil}, nil
+		})
+		// A run ends with the request that started it, and this one may still want an answer.
+		if a := v.(answer); !a.cutShort || ctx.Err() != nil {
+			return a.resp, a.err
+		}
+	}
+}
+
+func (s *Service) check(ctx context.Context, p Project, now time.Time) (*healthv1.GetTrackingHealthResponse, error) {
 	to := now.Truncate(time.Millisecond)
 	r := reader{ch: s.ch, project: p, from: to.Add(-window), to: to}
 	checks, err := runChecks(ctx, []check{
