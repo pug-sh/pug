@@ -60,7 +60,7 @@ func (f *fixture) oneSource(t *testing.T, project string) storedSource {
 // goalOutcome is how visitors of a note reached g, with pending more who still can, on top of usual in as much time.
 func goalOutcome(g goals.Goal, visitors, pending int64, usual float64) *annotationsv1.GoalOutcome {
 	return annotationsv1.GoalOutcome_builder{
-		GoalId: proto.String(g.ID), GoalEtag: proto.String(fmt.Sprint(g.Version)), DisplayName: proto.String(g.DisplayName),
+		GoalId: proto.String(g.ID), GoalEtag: proto.String(g.Etag()), DisplayName: proto.String(g.DisplayName),
 		VisitorCount: proto.Int64(visitors), PendingVisitorCount: proto.Int64(pending), UsualVisitorsInSpan: proto.Float64(usual),
 	}.Build()
 }

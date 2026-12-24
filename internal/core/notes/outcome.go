@@ -246,7 +246,7 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, q quest
 			"startsWith(a.distinct_id, '"+cookieless.IDPrefix+"') AS cookieless").
 		SelectExpr("s.occur_time "+after+" a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?) AS did",
 			int64(stepWindow/time.Second)).
-		From("pairs AS a ASOF LEFT JOIN steps AS s ON s.asked = a.asked AND s.user_key = a.user_key AND s.occur_time " + after + " a.arrived_at")
+		From(fmt.Sprintf("pairs AS a ASOF LEFT JOIN steps AS s ON s.asked = a.asked AND s.user_key = a.user_key AND s.occur_time %s a.arrived_at", after))
 	inTime := chq.Gt("arrived_at", r.now.Add(-pendingWindow))
 	query, args, err := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
