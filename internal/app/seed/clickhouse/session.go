@@ -160,7 +160,9 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 		if promo {
 			acquisition = promoAcquisitionShare
 		}
-		if rand.Float64() < acquisition {
+		if blogActive(sessionStart) && rand.Float64() < blogShare {
+			props["$referrerCandidate"] = blogReferrer
+		} else if rand.Float64() < acquisition {
 			utm := utmEntries[rand.IntN(len(utmEntries))]
 			props["$utmSource"] = utm.source
 			props["$utmMedium"] = utm.medium

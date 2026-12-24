@@ -228,6 +228,36 @@ func TestEpisodesDeterministicAndActive(t *testing.T) {
 	}
 }
 
+// On one day of each cycle a dog blog sends the shop about 200 visitors, enough for pug to write a note about them. It
+// sends none on any other day, so the note can say "usually none".
+func TestBlogSendsVisitors(t *testing.T) {
+	visitors := func(day time.Time) int {
+		gen, people := NewLiveGenerator(), map[string]bool{}
+		const sessions = 3400 // about what the worker starts on a Wednesday
+		for i := range sessions {
+			for _, e := range gen.LiveSession(day.Add(time.Duration(i) * oneDay / sessions)) {
+				if e.AutoProperties["$referrerDomain"] != "thedailywag.example" {
+					continue
+				}
+				people[e.DistinctID] = true
+				if e.AutoProperties["$channel"] != "Referral" || e.AutoProperties["$utmSource"] != nil {
+					t.Fatalf("a visit from the blog books to %v, with source %v", e.AutoProperties["$channel"], e.AutoProperties["$utmSource"])
+				}
+			}
+		}
+		return len(people)
+	}
+	day := time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	if n := visitors(day); n < 120 || n > 300 {
+		t.Errorf("%d visitors from the blog on its day, want about 200", n)
+	}
+	for _, other := range []time.Time{day.AddDate(0, 0, -1), day.AddDate(0, 0, 1)} {
+		if n := visitors(other); n > 0 {
+			t.Errorf("%d visitors from the blog on %s, want none", n, other.Format(time.DateOnly))
+		}
+	}
+}
+
 // App version adoption: picks must be released versions, and the latest
 // version must dominate a few weeks after its release.
 func TestAppVersionAdoption(t *testing.T) {
