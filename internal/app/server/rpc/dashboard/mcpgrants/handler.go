@@ -73,6 +73,7 @@ func (s *Server) ApproveAuthorization(
 		Request:    authorizationRequest(req.Msg.GetRequest()),
 		CustomerID: principal.Customer.ID,
 		SessionID:  principal.SessionID,
+		FullAccess: req.Msg.GetFullAccess(),
 	})
 	if err != nil {
 		return nil, approvalError(err)
