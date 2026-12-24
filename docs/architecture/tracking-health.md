@@ -157,7 +157,8 @@ few the thresholds ask about, and past some 50,000 it is an estimate, within abo
 
 On each server, a project's checks run once at a time, however many ask for them: whoever asks while
 they run gets the same answer. A run ends with the request that started it, and a request that was
-waiting for its answer then starts another.
+waiting for its answer then starts another. So does one whose project has changed its time zone since
+that run began, because the checks count days in it.
 
 Nothing stores the answer: each call runs the reads again. That suits a panel someone opens. A line
 on the Overview, read on every page load, would need the answer kept first, as a dashboard tile's

@@ -136,11 +136,13 @@ type fakeRow struct {
 func (r fakeRow) Scan(...any) error { return r.err }
 func (r fakeRow) Err() error        { return r.err }
 
-// slowClickHouse answers each read with no events, a second later, and counts each project's reads.
+// slowClickHouse answers each read with no events, a second later, and counts each project's reads. With panics set, its
+// first read panics instead.
 type slowClickHouse struct {
 	chdriver.Conn
-	mu    sync.Mutex
-	reads map[string]int
+	mu     sync.Mutex
+	reads  map[string]int
+	panics bool
 }
 
 func (f *slowClickHouse) read(ctx context.Context, args []any) error {
@@ -151,13 +153,18 @@ func (f *slowClickHouse) read(ctx context.Context, args []any) error {
 			break
 		}
 	}
+	panics := f.panics
+	f.panics = false
 	f.mu.Unlock()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(time.Second):
-		return nil
 	}
+	if panics {
+		panic("a bug in a check")
+	}
+	return nil
 }
 
 func (f *slowClickHouse) Query(ctx context.Context, _ string, args ...any) (chdriver.Rows, error) {
@@ -218,6 +225,79 @@ func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 		if ch.reads["p_shop"] != 6 {
 			t.Errorf("%d reads, want the first request's one and a run of 5", ch.reads["p_shop"])
 		}
+	})
+}
+
+// Whoever waits for another request's run can still leave.
+func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			resp, err := s.Check(t.Context(), shop, on(10, 0))
+			if err != nil || len(resp.GetChecks()) != 5 {
+				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			}
+		})
+		synctest.Wait()
+		asked := time.Now()
+		brief, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		defer cancel()
+		resp, err := s.Check(brief, shop, on(10, 0))
+		if waited := time.Since(asked); !errors.Is(err, context.DeadlineExceeded) || waited != 1500*time.Millisecond {
+			t.Errorf("the request that left = %v, %v after %v, want its own deadline after 1.5s", resp, err, waited)
+		}
+		asking.Wait()
+	})
+}
+
+// The checks count days in the project's zone, so an answer in the zone it had before is of no use.
+func TestCheckRunsAgainInANewZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		start := time.Now()
+		var asking sync.WaitGroup
+		for _, asks := range []struct {
+			zone string
+			now  time.Time
+		}{{"UTC", on(10, 0)}, {"Asia/Kolkata", on(11, 0)}, {"Asia/Kolkata", on(11, 0)}} {
+			asking.Go(func() {
+				resp, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: asks.zone}, asks.now)
+				if err != nil || !resp.GetEndTime().AsTime().Equal(asks.now) {
+					t.Errorf("Check in %s = %v, %v, want an answer as of %v", asks.zone, resp, err, asks.now)
+				}
+			})
+			synctest.Wait()
+		}
+		asking.Wait()
+		if took := time.Since(start); ch.reads["p_shop"] != 10 || took != 10*time.Second {
+			t.Errorf("%d reads in %v, want a run of 5 for each zone, one after the other", ch.reads["p_shop"], took)
+		}
+	})
+}
+
+// A panic is its own request's alone, which can recover from it. Whoever waits for that run starts another.
+func TestCheckGoesOnAfterAPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the request whose check panicked went on, want the panic")
+				}
+			}()
+			_, _ = s.Check(t.Context(), shop, on(10, 0))
+		})
+		synctest.Wait()
+		resp, err := s.Check(t.Context(), shop, on(10, 0))
+		if err != nil || len(resp.GetChecks()) != 5 {
+			t.Errorf("the request that waited = %v, %v, want 5 checks", resp, err)
+		}
+		asking.Wait()
 	})
 }
 
