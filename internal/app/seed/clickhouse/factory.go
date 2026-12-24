@@ -151,7 +151,7 @@ type userMemory struct {
 	// emits several signup events. Set the first time a signup journey is
 	// built and read by journeyFor to suppress later forces. Because the
 	// backfill generates sessions out of order, "first" means first-generated,
-	// not strictly-earliest — but every forced signup still lands inside the
+	// not strictly-earliest, but every forced signup still lands inside the
 	// join window, so the single retained signup is always near cohort entry.
 	signedUp bool
 }
@@ -206,6 +206,9 @@ func (m *userMemory) takeAbandonedCartBefore(t time.Time) ([]cartLine, bool) {
 // trialConversion is the chance a trial converts once a session settles it.
 const trialConversion = 0.45
 
+// trialSettlesAfter is how old a trial must be for a web session to settle it.
+const trialSettlesAfter = 3 * oneDay
+
 // decideTrial settles an open trial when a session lands 3 to 14 days after it
 // started. True means the session runs the conversion journey, which consumes
 // the trial; a trial that doesn't convert lapses, so each is rolled once.
@@ -214,7 +217,7 @@ func (m *userMemory) decideTrial(t time.Time) bool {
 		return false
 	}
 	age := t.Sub(m.trialStartedAt)
-	if age < 3*24*time.Hour || age > 14*24*time.Hour {
+	if age < trialSettlesAfter || age > 14*oneDay {
 		return false
 	}
 	if rand.Float64() < trialConversion {
@@ -240,7 +243,7 @@ func (m *userMemory) takeTrialBefore(t time.Time) (string, int, bool) {
 // in every factory instance.
 type sessionFactory struct {
 	users    []userProfile
-	userPick []int32 // user indices repeated ∝ activity, for O(1) weighted picks
+	userPick []int32 // user indices repeated in proportion to activity, for O(1) weighted picks
 	memories map[string]*userMemory
 	tracker  *userSessionTracker
 	locs     map[string]*time.Location
@@ -392,7 +395,7 @@ func (f *sessionFactory) location(ctx context.Context, name string) *time.Locati
 
 // Diurnal traffic shapes, applied in the user's local timezone. Desktop
 // leans into work hours, mobile into evenings, and weekends have no commute
-// ramp — late mornings are already busy.
+// ramp: late mornings are already busy.
 var hourWeights = [24]float64{ // aggregate (used by the live worker's rate)
 	0.45, 0.35, 0.25, 0.22, 0.22, 0.28, // 00-05
 	0.40, 0.55, 0.70, 0.85, 0.95, 1.00, // 06-11
@@ -422,15 +425,15 @@ var weekendHourWeights = [24]float64{
 }
 
 // Pronounced weekend lift so weekly humps are clearly visible on a
-// day-granularity trends chart (Saturday ≈ 1.7x Tuesday).
+// day-granularity trends chart (Saturday about 1.7x Tuesday).
 var dayWeights = [7]float64{1.35, 0.85, 0.85, 0.90, 0.95, 1.10, 1.45} // Sun..Sat
 
 // startTimeWeight combines diurnal/weekly curves with episode multipliers.
-// Long-term growth is not synthesized here — it emerges from loyal users
+// Long-term growth is not synthesized here: it emerges from loyal users
 // accumulating as join dates spread across the window. Max possible value:
 // Sat/Sun force weekendHourWeights (peak 1.50) rather than the mobile table
-// (1.65), so the weekend ceiling dominates — 1.50 (weekend hour peak) * 1.45
-// (Saturday) * 1.45 (promo) ≈ 3.15; 3.5 is a safe over-estimate for the
+// (1.65), so the weekend ceiling dominates: 1.50 (weekend hour peak) * 1.45
+// (Saturday) * 1.45 (promo), about 3.15; 3.5 is a safe over-estimate for the
 // rejection sampler (an over-estimated denominator only costs sampling
 // efficiency, never correctness).
 const maxStartWeight = 3.5

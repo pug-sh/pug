@@ -1,9 +1,15 @@
 package seed
 
 import (
+	"context"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
 
 // ---------------------------------------------------------------------------
@@ -34,6 +40,52 @@ type LiveGenerator struct {
 
 func NewLiveGenerator() *LiveGenerator {
 	return &LiveGenerator{f: newSessionFactory()}
+}
+
+// Recall reads back from projectID's stored events who has signed up, who has
+// subscribed and which trials are still open. A new generator remembers no one,
+// so without this a restart would lose every open trial, since they take at
+// least 3 days to settle, and sign up again whoever joined just before it.
+// Carts and orders aren't read, since a session without one makes up its own.
+func (g *LiveGenerator) Recall(ctx context.Context, ch driver.Conn, projectID string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	rows, err := ch.Query(ctx, `
+		SELECT distinct_id,
+			countIf(kind = 'signup'),
+			countIf(kind = 'subscription_started'),
+			maxIf(occur_time, kind = 'trial_started'),
+			argMaxIf(`+chq.PropertyExpr("trialId")+`, occur_time, kind = 'trial_started'),
+			argMaxIf(`+chq.PropertyExpr("planId")+`, occur_time, kind = 'trial_started'),
+			maxIf(occur_time, platform = 'web')
+		FROM events
+		WHERE project_id = ?
+		GROUP BY distinct_id
+		HAVING countIf(kind IN ('signup', 'subscription_started', 'trial_started')) > 0`,
+		projectID,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			user, trialID, planID  string
+			signups, subscriptions uint64
+			trialAt, lastWebVisit  time.Time
+		)
+		if err := rows.Scan(&user, &signups, &subscriptions, &trialAt, &trialID, &planID, &lastWebVisit); err != nil {
+			return err
+		}
+		m := &userMemory{signedUp: signups > 0, subscribed: subscriptions > 0}
+		// A web visit since then has settled the trial already: decideTrial rolls each once.
+		if settled := lastWebVisit.Sub(trialAt) >= trialSettlesAfter; trialID != "" && !settled && !m.subscribed {
+			// A plan no longer sold gives 0, which draws one.
+			m.rememberTrial(trialID, trialAt, 1+slices.IndexFunc(clubPlans, func(p clubPlan) bool { return p.id == planID }))
+		}
+		g.f.memories[user] = m
+	}
+	return rows.Err()
 }
 
 // LiveSession builds one coherent human session starting at now. Event
@@ -80,7 +132,7 @@ func toLiveEvents(sess []event) []LiveEvent {
 
 // TrafficFactor returns the relative traffic intensity at t, following the
 // same diurnal and weekly shape the batch seeder uses (on a UTC clock, as a
-// store-wide aggregate) plus episode multipliers — so live traffic spikes
+// store-wide aggregate) plus episode multipliers, so live traffic spikes
 // during promo weeks too. Range is (0, ~1.45]: 1.0 is the normal busiest
 // hour, above 1.0 means an episode is running. The demo worker multiplies
 // its peak session rate by this factor.
