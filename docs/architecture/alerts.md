@@ -171,7 +171,7 @@ them: a project has few such notes, and one row for each person and note.
 
 A release from before the traffic source alert sends every waiting email as a traffic gap's, "No
 visitors to ...". So before running one again, cancel what waits of the other kind, as going back past
-migration 045 does:
+migration 046 does:
 
 ```sql
 update alert_emails e set state = 'canceled', error = 'rolled back to a release without this kind'
