@@ -225,17 +225,23 @@ func TestCompare_NothingToCompare(t *testing.T) {
 	}
 }
 
+// The days and the notes say which weeks count, so an answer without either could be wrong.
 func TestCompare_Fails(t *testing.T) {
 	broken := errors.New("broken")
+	weeks, notes := figures(51, 38, 47, 33, 40), []*annotationsv1.Annotation{asked(nil)}
 	req := annotationsv1.CompareRequest_builder{Id: proto.String(noteID), ChartQuery: signUps(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)}.Build()
 	for name, tc := range map[string]struct {
-		s    *Service
-		want error
+		counts *fakeCounter
+		notes  *fakeNotes
+		want   error
 	}{
-		"no such note":        {&Service{counts: &fakeCounter{}, notes: &fakeNotes{}}, annotations.ErrNotFound},
-		"a count that failed": {&Service{counts: &fakeCounter{figures: figures(51, 38, 47, 33, 40), err: broken}, notes: &fakeNotes{notes: []*annotationsv1.Annotation{asked(nil)}}}, broken},
+		"no such note":        {&fakeCounter{}, &fakeNotes{}, annotations.ErrNotFound},
+		"a count that failed": {&fakeCounter{figures: weeks, err: broken}, &fakeNotes{notes: notes}, broken},
+		"days that failed":    {&fakeCounter{figures: weeks, daysErr: broken}, &fakeNotes{notes: notes}, broken},
+		"notes that failed":   {&fakeCounter{figures: weeks}, &fakeNotes{notes: notes, err: broken}, broken},
 	} {
-		if resp, err := tc.s.Compare(t.Context(), "proj", "", req, december(20, 0, 0)); !errors.Is(err, tc.want) || resp != nil {
+		s := &Service{counts: tc.counts, notes: tc.notes}
+		if resp, err := s.Compare(t.Context(), "proj", "", req, december(20, 0, 0)); !errors.Is(err, tc.want) || resp != nil {
 			t.Errorf("%s: %v, %v; want %v", name, resp, err, tc.want)
 		}
 	}

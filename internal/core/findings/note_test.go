@@ -302,6 +302,16 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	}
 }
 
+// When the visitors can't be counted, the answer is that error, and not one about page views.
+func TestExplain_VisitorsThatFailed(t *testing.T) {
+	f := &fakeCounter{counts: []int64{0, 0, 0, 0, 0}, daysErr: insights.ErrTooManyRows}
+	s := &Service{counts: f, notes: &fakeNotes{notes: []*annotationsv1.Annotation{asked(nil)}}}
+	got, err := s.Explain(t.Context(), "proj", "", findingsv1.ExplainRequest_builder{AnnotationId: proto.String(noteID)}.Build(), december(20, 0, 0))
+	if !errors.Is(err, insights.ErrTooManyRows) || got != nil || f.req != nil {
+		t.Errorf("%v, %v, counted %v; want ErrTooManyRows and no count", got, err, f.req)
+	}
+}
+
 // Neither a note with nothing to compare nor one that isn't there costs a count.
 func TestExplain_ANoteItCannotExplain(t *testing.T) {
 	notes := &fakeNotes{notes: []*annotationsv1.Annotation{ongoing("sale", release, december(1, 0, 0))}}

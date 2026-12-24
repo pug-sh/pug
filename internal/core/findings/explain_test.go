@@ -36,6 +36,7 @@ type fakeCounter struct {
 	figures map[int64]float64 // Total's, by when its window starts; none where there is none
 	err     error
 	dimErr  error // CountDimensions'
+	daysErr error // DailyCounts'
 
 	mu       sync.Mutex
 	req      *insightsv1.QueryRequest
@@ -82,6 +83,9 @@ func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insigh
 	defer f.mu.Unlock()
 	f.days = span
 	f.kinds = append(f.kinds, kind)
+	if f.daysErr != nil {
+		return nil, f.daysErr
+	}
 	count := int64(1)
 	if f.daily != nil {
 		count = f.daily[kind]
@@ -641,6 +645,7 @@ func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
 	for name, f := range map[string]*fakeCounter{
 		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
 		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
+		"the days":       {counts: []int64{0, 0, 0, 0, 0}, daysErr: insights.ErrTooManyRows},
 	} {
 		got, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
 		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {
