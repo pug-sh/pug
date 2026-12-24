@@ -104,39 +104,66 @@ func outcomeSentence(o *annotationsv1.TrafficSourceOutcome) string {
 	if k == 0 {
 		did = "None of them " + took
 	}
+	comparison := usualComparison(o)
 	switch {
-	case un < minUsualVisitors:
+	case comparison == annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS:
 		return did + "."
 	case uk == 0:
 		return did + "; usually none do."
 	}
-	usual, against := percent(uk, un), compareShares(k, n, uk, un)
-	if against != compareShares(k+pending, n, uk, un) {
+	usual := percent(uk, un)
+	if comparison == annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING {
 		return did + "; usually " + usual + " do within a day."
 	}
 	if usual == underOnePercent {
 		usual = "share of " + usual
 	}
-	return did + ", " + against + " usual " + usual + "."
+	return did + ", " + against[comparison] + " usual " + usual + "."
 }
 
-// compareShares words how the share k of n stands against the usual one, uk of
-// un, for n and un > 0: "well under the", "well over the", or "against a" when
-// neither holds. For a "well" the two shares' 95% Wilson intervals can't overlap,
-// so few visitors claim no difference their counts can't show; one share must be
-// at least 1.5 times the other, since many visitors show even a slight
-// difference; and the two can't read the same once rounded.
-func compareShares(k, n, uk, un int64) string {
+// against joins a next-step share to the usual one, by how the two compare.
+var against = map[annotationsv1.UsualComparison]string{
+	annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER:          "well under the",
+	annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER:           "well over the",
+	annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE: "against a",
+}
+
+// usualComparison is how the next-step share of o's visitors compares with the
+// usual one, or unspecified when it has none. The note's text and its details both
+// take it from here, so an app that words the note itself says the same.
+func usualComparison(o *annotationsv1.TrafficSourceOutcome) annotationsv1.UsualComparison {
+	n, k := o.GetVisitorCount(), o.GetNextStepVisitorCount()
+	un, uk := o.GetUsualVisitorCount(), o.GetUsualNextStepVisitorCount()
+	switch {
+	case n == 0:
+		return annotationsv1.UsualComparison_USUAL_COMPARISON_UNSPECIFIED
+	case un < minUsualVisitors:
+		return annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS
+	}
+	comparison := compareShares(k, n, uk, un)
+	if comparison != compareShares(k+o.GetPendingVisitorCount(), n, uk, un) {
+		return annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
+	}
+	return comparison
+}
+
+// compareShares is how the share k of n stands against the usual one, uk of un,
+// for n and un > 0: well under it, well over it, or not clearly either. For a
+// "well" the two shares' 95% Wilson intervals can't overlap, so few visitors claim
+// no difference their counts can't show; one share must be at least 1.5 times the
+// other, since many visitors show even a slight difference; and the two can't read
+// the same once rounded.
+func compareShares(k, n, uk, un int64) annotationsv1.UsualComparison {
 	lo, hi := wilson(k, n)
 	usualLo, usualHi := wilson(uk, un)
 	switch {
 	case percent(k, n) == percent(uk, un):
 	case hi < usualLo && 3*k*un <= 2*uk*n:
-		return "well under the"
+		return annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER
 	case lo > usualHi && 2*k*un >= 3*uk*n:
-		return "well over the"
+		return annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER
 	}
-	return "against a"
+	return annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
 }
 
 // percent phrases k of n, n > 0, as a whole percent rounded half up, or as
@@ -203,10 +230,9 @@ func usually(perDay float64) string {
 }
 
 // gapText words a traffic gap note, its dates in loc. While its span is two
-// blocks at most, it gives the two quiet blocks; after that, daily, the average
-// of its days' visitors. Both give the usual day, and say what it most often
-// means.
-func gapText(d *annotationsv1.TrafficGapDetails, daily float64, span coreannotations.Span, loc *time.Location) string {
+// blocks at most, it gives the two quiet blocks; after that, the average of its
+// days' visitors. Both give the usual day, and say what it most often means.
+func gapText(d *annotationsv1.TrafficGapDetails, span coreannotations.Span, loc *time.Location) string {
 	const stopped = " Tracking may have stopped."
 	if span.End.Sub(span.Start) <= 2*blockLen {
 		return fmt.Sprintf("Visitors fell to %d and %d in two days from %s, usually about %d a day.%s",
@@ -214,7 +240,7 @@ func gapText(d *annotationsv1.TrafficGapDetails, daily float64, span coreannotat
 			d.GetUsualDailyVisitorCount(), stopped)
 	}
 	return fmt.Sprintf("Visitors far below usual from %s, %s, usually about %d.%s",
-		dateRange(span, loc), perDay(d.GetVisitorCount(), daily), d.GetUsualDailyVisitorCount(), stopped)
+		dateRange(span, loc), perDay(d.GetVisitorCount(), d.GetAverageDailyVisitors()), d.GetUsualDailyVisitorCount(), stopped)
 }
 
 // perDay phrases the average day of a span with visitors in all: "no visitors",

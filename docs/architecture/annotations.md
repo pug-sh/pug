@@ -308,12 +308,12 @@ and dismissing one keeps its row. So a pass stores only a value that the site or
 and that many visitors share, as a path and UTM values are, never one that describes a single
 visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
 step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
-project's visitors usually do (`notes-pass.md`, "Outcome").
+project's visitors usually do, and says how the two shares compare (`notes-pass.md`, "Outcome").
 
-`TrafficGapDetails` carries the usual day the fall was judged against and the distinct visitors
-over the note's span. As counted when pug first wrote the note, it also carries the distinct
-visitors in each of its first two 24 hours and in each of the 14 that end with them, and when
-the last half hour with a visitor starts.
+`TrafficGapDetails` carries the usual day the fall was judged against, and the distinct visitors
+over the note's span and on its average day. As counted when pug first wrote the note, it also
+carries the distinct visitors in each of its first two 24 hours and in each of the 14 that end with
+them, and when the last half hour with a visitor starts.
 
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
 best of the note's days and that day's start, the best day before the note's first and that day's

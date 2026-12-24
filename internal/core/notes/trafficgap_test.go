@@ -170,7 +170,8 @@ func TestTwoQuietDaysAreNoted(t *testing.T) {
 	if want := "Visitors fell to 6 and 1 in two days from Mar 13, usually about 100 a day. Tracking may have stopped."; n.text != want {
 		t.Errorf("text = %q, want %q", n.text, want)
 	}
-	if d := n.details; d.GetFirstWindowVisitorCount() != 6 || d.GetSecondWindowVisitorCount() != 1 || d.GetVisitorCount() != 7 {
+	if d := n.details; d.GetFirstWindowVisitorCount() != 6 || d.GetSecondWindowVisitorCount() != 1 || d.GetVisitorCount() != 7 ||
+		d.GetAverageDailyVisitors() != 3.5 {
 		t.Errorf("details = %v", d)
 	}
 }
@@ -591,6 +592,9 @@ func TestLongerNoteGivesTheAverageOfItsDays(t *testing.T) {
 		if got := n.details.GetVisitorCount(); got != visitors {
 			t.Errorf("%d hours on, %d visitors over the note, want %d", h, got, visitors)
 		}
+		if got := n.details.GetAverageDailyVisitors(); got != 10 {
+			t.Errorf("%d hours on, %v visitors a day on average, want 10", h, got)
+		}
 	}
 }
 
@@ -703,7 +707,7 @@ func TestGapNoteStopsGrowingAt90Days(t *testing.T) {
 		EndedAfter: start,
 		Span:       coreannotations.Span{Start: start, End: gapEnd.Add(-24 * time.Hour)},
 		Text:       "Visitors far below usual",
-		Details:    gapDetails(100, 3, 3, 6),
+		Details:    gapDetails(100, 3, 3, 6, 3),
 		Emoji:      string(rune(0x26A0)),
 		Category:   commonannotationsv1.Category_CATEGORY_DATA,
 	}); err != nil {

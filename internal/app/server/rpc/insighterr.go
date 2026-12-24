@@ -16,7 +16,7 @@ func InsightErr(err error) error {
 		return apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+invalid.Message)
 	}
 	if limit, ok := errors.AsType[*coreinsights.LimitError](err); ok {
-		return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonResourceExhausted, limit.Message)
+		return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonOf(limit.Reason), limit.Message)
 	}
 	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
 }

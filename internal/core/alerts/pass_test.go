@@ -80,6 +80,7 @@ func gapDetails(visitors int64) *annotationsv1.TrafficGapDetails {
 		FirstWindowVisitorCount:  proto.Int64(3),
 		SecondWindowVisitorCount: proto.Int64(0),
 		VisitorCount:             proto.Int64(visitors),
+		AverageDailyVisitors:     proto.Float64(float64(visitors) / 2),
 		DailyVisitorCounts:       []int64{58, 61, 60, 3, 0},
 		LastVisitorTime:          timestamppb.New(lastVisitor),
 	}.Build()

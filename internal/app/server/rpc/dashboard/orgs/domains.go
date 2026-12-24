@@ -207,7 +207,7 @@ func domainError(err error, orgID string) error {
 	case errors.Is(err, coreorgs.ErrSSOConnectionIssuerInvalid):
 		return apperr.Invalid(apperr.ReasonSSOConnectionIssuerInvalid, "enter an HTTPS issuer URL")
 	case errors.Is(err, coreorgs.ErrSSOConnectionGoogleIssuer):
-		return apperr.Invalid(apperr.ReasonSSOConnectionIssuerInvalid, "Google needs no connection: verify the domain and people sign in with Google")
+		return apperr.Invalid(apperr.ReasonSSOConnectionGoogleIssuer, "Google needs no connection: verify the domain and people sign in with Google")
 	case errors.Is(err, coreorgs.ErrSSOConnectionSecretRequired):
 		return apperr.Invalid(apperr.ReasonSSOConnectionSecretRequired, "enter the client secret again; the stored one can't be used")
 	case errors.Is(err, coreorgs.ErrSSOConnectionDiscovery):

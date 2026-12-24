@@ -22,7 +22,7 @@ func TestDomainErrorMapsSSOConnectionErrors(t *testing.T) {
 		{coreorgs.ErrSSOConnectionNotFound, connect.CodeNotFound, apperr.ReasonSSOConnectionNotFound},
 		{coreorgs.ErrSSOConnectionLimitReached, connect.CodeFailedPrecondition, apperr.ReasonSSOConnectionLimitReached},
 		{coreorgs.ErrSSOConnectionIssuerInvalid, connect.CodeInvalidArgument, apperr.ReasonSSOConnectionIssuerInvalid},
-		{coreorgs.ErrSSOConnectionGoogleIssuer, connect.CodeInvalidArgument, apperr.ReasonSSOConnectionIssuerInvalid},
+		{coreorgs.ErrSSOConnectionGoogleIssuer, connect.CodeInvalidArgument, "SSO_CONNECTION_GOOGLE_ISSUER"},
 		{coreorgs.ErrSSOConnectionSecretRequired, connect.CodeInvalidArgument, apperr.ReasonSSOConnectionSecretRequired},
 		{coreorgs.ErrSSOConnectionDiscovery, connect.CodeFailedPrecondition, apperr.ReasonSSOConnectionDiscoveryFailed},
 		{coreorgs.ErrSSOConnectionIssuerMismatch, connect.CodeInvalidArgument, apperr.ReasonSSOConnectionIssuerInvalid},

@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -44,22 +45,19 @@ func renderedTileToRPC(ctx context.Context, rt RenderedTile) *dashboardsv1.Rende
 		slog.ErrorContext(ctx, "failed to encode rendered dashboard tile",
 			slogx.Error(err), slog.String("tile_id", rt.Tile.ID))
 		telemetry.RecordError(ctx, err)
+		tileMsg = StructuralTileToRPC(ctx, rt.Tile)
 		// Reuse the render-phase message when present (e.g. "invalid query
 		// parameters: ..."); otherwise a generic, client-safe message. The internal
 		// encode error is logged above, never surfaced to the client.
-		errMsg := rt.ErrorMessage
-		if errMsg == "" {
-			errMsg = "tile could not be rendered"
+		if rt.ErrorMessage == "" {
+			rt.ErrorMessage, rt.ErrorReason = "tile could not be rendered", commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL
 		}
-		return dashboardsv1.RenderedTile_builder{
-			Tile:         StructuralTileToRPC(ctx, rt.Tile),
-			ErrorMessage: proto.String(errMsg),
-		}.Build()
 	}
 	msg := dashboardsv1.RenderedTile_builder{Tile: tileMsg}.Build()
 	switch {
 	case rt.ErrorMessage != "":
 		msg.SetErrorMessage(rt.ErrorMessage)
+		msg.SetErrorReason(rt.ErrorReason)
 	case rt.Result != nil:
 		msg.SetResult(proto.ValueOrDefault(rt.Result))
 	}

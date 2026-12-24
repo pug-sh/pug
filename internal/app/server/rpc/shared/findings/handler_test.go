@@ -16,6 +16,7 @@ import (
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -129,7 +130,9 @@ func TestExplain_Errors(t *testing.T) {
 			"That span hasn't run for a minute yet. Pick an earlier one."},
 		"a filter its builder refuses": {fmt.Errorf("explain: %w", invalid), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery,
 			"invalid query parameters: " + invalid.Error()},
-		"a query at its limit": {fmt.Errorf("explain: %w", overLimit), connect.CodeResourceExhausted, apperr.ReasonResourceExhausted, insightstest.TooMuchMemory},
+		"a query with no turn": {&coreinsights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_TOO_MANY_QUERIES, Message: "Wait."},
+			connect.CodeResourceExhausted, "TOO_MANY_QUERIES", "Wait."},
+		"a query at its limit": {fmt.Errorf("explain: %w", overLimit), connect.CodeResourceExhausted, "QUERY_TOO_MUCH_MEMORY", insightstest.TooMuchMemory},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := (&server{service: &fakeExplainer{err: tc.err}}).Explain(inProject(t), request(insightsv1.InsightQuerySpec_builder{Events: signUps()}, nil))

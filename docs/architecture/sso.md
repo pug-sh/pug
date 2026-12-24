@@ -844,7 +844,8 @@ create unique index org_domains_sso_connection_domain_key
 | `SSO_CONNECTIONS_DISABLED` | FailedPrecondition | `PUG_SSO_SECRET_KEY` is empty. |
 | `SSO_CONNECTION_NOT_FOUND` | NotFound | The connection id is not one of this org's. |
 | `SSO_CONNECTION_LIMIT_REACHED` | FailedPrecondition | More than 10 connections. |
-| `SSO_CONNECTION_ISSUER_INVALID` | InvalidArgument | Not an HTTPS issuer URL, Google's issuer (rule 7), or not exactly the issuer its discovery document names. |
+| `SSO_CONNECTION_ISSUER_INVALID` | InvalidArgument | Not an HTTPS issuer URL, or not exactly the issuer its discovery document names. |
+| `SSO_CONNECTION_GOOGLE_ISSUER` | InvalidArgument | Google's issuer (rule 7). |
 | `SSO_CONNECTION_SECRET_REQUIRED` | InvalidArgument | A new issuer or client id, or a stored secret the server's key can't read, without a client secret. |
 | `SSO_CONNECTION_DISCOVERY_FAILED` | FailedPrecondition | The discovery document could not be read on save, or the issuer is on a private address the server won't reach. |
 | `DOMAIN_SSO_CONNECTION_TAKEN` | FailedPrecondition | Another connection already signs in the domain (rule 1). |

@@ -17,6 +17,7 @@ import (
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -556,7 +557,7 @@ func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
 	f.insert(t, surge...)
 
 	svc := f.on()
-	check := func(now time.Time, wrote Result, outcome string) {
+	check := func(now time.Time, wrote Result, comparison annotationsv1.UsualComparison, outcome string) {
 		t.Helper()
 		wrote.Candidates = 1
 		if res := sourcePass(t, svc, now); res != wrote {
@@ -569,20 +570,25 @@ func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
 		if want := "40 visitors from news.example.com on Mar 4, usually none. " + outcome; got[0].text != want {
 			t.Errorf("the pass at %s: text = %q, want %q", now, got[0].text, want)
 		}
+		if c := got[0].details.GetOutcome().GetUsualComparison(); c != comparison {
+			t.Errorf("the pass at %s: comparison = %v, want %v", now, c, comparison)
+		}
 	}
+	const pending = annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
 	none := "None of them has taken a next step so far; usually 16% do within a day."
-	check(at(4, 12, 10), Result{Written: 1}, none)
-	check(at(4, 12, 45), Result{Extended: 1}, none) // the note's end moves to the end of the half hour
-	check(at(4, 12, 50), Result{}, none)
+	check(at(4, 12, 10), Result{Written: 1}, pending, none)
+	check(at(4, 12, 45), Result{Extended: 1}, pending, none) // the note's end moves to the end of the half hour
+	check(at(4, 12, 50), Result{}, pending, none)
 
 	for _, e := range surge[:6] {
 		f.insert(t, click(p, e.DistinctID, e.OccurTime.Add(3*time.Hour), "Start free"))
 	}
 	six := "6 of them (15%) have taken a next step so far; usually 16% do within a day."
-	check(at(4, 15, 15), Result{Extended: 1}, six)
-	check(at(5, 9, 55), Result{}, six)
-	check(at(5, 23, 50), Result{Extended: 1}, "6 of them (15%) took a next step within a day, against a usual 16%.")
-	check(at(5, 23, 55), Result{}, "6 of them (15%) took a next step within a day, against a usual 16%.")
+	check(at(4, 15, 15), Result{Extended: 1}, pending, six)
+	check(at(5, 9, 55), Result{}, pending, six)
+	const unclear = annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
+	check(at(5, 23, 50), Result{Extended: 1}, unclear, "6 of them (15%) took a next step within a day, against a usual 16%.")
+	check(at(5, 23, 55), Result{}, unclear, "6 of them (15%) took a next step within a day, against a usual 16%.")
 }
 
 // The last pass that judges a day runs minutes before the next one ends, so its
@@ -845,7 +851,7 @@ func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
 		if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
 			t.Errorf("%s: outcome = %v, want the usual counts of the note's start: 10 of 128", pass.name, o)
 		}
-		if o.HasVisitorCount() != (pass.says != "") {
+		if o.HasVisitorCount() != (pass.says != "") || o.HasUsualComparison() != (pass.says != "") {
 			t.Errorf("%s: outcome = %v, want the note's own counts: %t", pass.name, o, pass.says != "")
 		}
 	}
