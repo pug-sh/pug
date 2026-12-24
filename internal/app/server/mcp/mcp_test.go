@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"connectrpc.com/authn"
@@ -85,6 +86,8 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 // Kept as a literal (deliberately NOT derived from toolPolicy) so an accidental
 // edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
+	"create_annotation",
+	"delete_annotation",
 	"explain_change",
 	"explore_events",
 	"get_activity_feed",
@@ -99,15 +102,20 @@ var curatedToolNames = []string{
 	"get_profile_by_external_id",
 	"get_profile_sessions",
 	"get_profile_stats",
+	"list_annotations",
 	"list_dashboards",
 	"list_projects",
 	"query_insights",
+	"update_annotation",
 	"upsert_dashboard",
 }
 
 // writingTools are the tools that change data, pinned as a literal for the same
 // reason. Every other tool must be read-only.
-var writingTools = []string{"upsert_dashboard"}
+var writingTools = []string{"create_annotation", "delete_annotation", "update_annotation", "upsert_dashboard"}
+
+// maxGuidance is where clients cut a tool's description, and the server's instructions, without saying so.
+const maxGuidance = 4096
 
 // ---------- stubs ----------
 
@@ -372,6 +380,9 @@ func TestE2E_ToolsAreTitledAndAnnotated(t *testing.T) {
 		}
 		if tl.Description == "" {
 			t.Errorf("tool %q has no description", tl.Name)
+		}
+		if n := utf8.RuneCountInString(tl.Description); n > maxGuidance {
+			t.Errorf("tool %q has a description of %d characters, and clients cut it at %d", tl.Name, n, maxGuidance)
 		}
 		if prev, dup := byTitle[tl.Title]; dup {
 			t.Errorf("tools %q and %q share the title %q", prev, tl.Name, tl.Title)
@@ -1212,6 +1223,9 @@ func TestKeepToolWithholdsErasureAndSegmentUsers(t *testing.T) {
 // Only the exposed direction is checkable: a hidden tool has no curated name, so
 // there is no string whose absence could be asserted.
 func TestInstructionsMatchToolPolicy(t *testing.T) {
+	if n := utf8.RuneCountInString(instructions); n > maxGuidance {
+		t.Errorf("instructions are %d characters, and clients cut them at %d", n, maxGuidance)
+	}
 	for generated, d := range toolPolicy {
 		if !d.exposed() {
 			continue

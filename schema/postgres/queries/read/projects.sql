@@ -45,7 +45,8 @@ select
   o.display_name as org_display_name,
   p.display_name,
   p.id,
-  p.org_id
+  p.org_id,
+  p.reporting_timezone
 from projects p
 join orgs o on o.id = p.org_id
 join org_members om on om.org_id = p.org_id

@@ -37,8 +37,8 @@ exactly the case where the owner has nothing to remember.
   burst events as bots at ingest is the follow-up (approach B below).
 - Explaining ordinary spikes by comparing a day's sources, pages and devices with a normal day.
   That can write into the same notes later.
-- API-key and MCP access to notes. The service is sign-in only. A shared package can expose it
-  later, as dashboards has both.
+- Notes from a private key. A note shows who wrote it, and a key is nobody (see
+  [Over MCP](#over-mcp)).
 - Notes on public dashboard links.
 - Bursts in app traffic (screen views). Detection covers web page views only, as bot tagging
   does.
@@ -126,6 +126,8 @@ A Postgres migration (036) creates `annotations`:
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
 | `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails` or `CookielessShiftDetails` |
 | `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch |
+| `client_host` | `text` not null default `''` | the host of the app that added a person's note over MCP; `''` on every other note |
+| `uri_set_by_client` | `boolean` not null default false | an app connected over MCP chose `uri` |
 
 Migration 037 adds `emoji`, `category` and `uri`, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -179,6 +181,9 @@ a migration that adds another origin lists these as well.
 Migration 043 adds one more on the same terms, `ORIGIN_COOKIELESS_SHIFT`: a server rolled back past
 043, but not past 041's release, leaves its notes out, and 043's down deletes them.
 
+Migration 045 adds `client_host` and `uri_set_by_client`, and `full_access` on `mcp_grants`. Its down
+keeps every note, and forgets which app added it and whether an app chose its link.
+
 Check constraints:
 - `origin` is one of the names above.
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and no other note
@@ -202,6 +207,7 @@ Check constraints:
   its row; only a note pug wrote is soft-deleted. Only a person's note has an `author_id`.
 - An `emoji` is at most 64 bytes, a `category` is one of `Category`'s names, and a `uri` is
   empty or an https link of at most 2048 characters.
+- `annotations_client_host_person`: only a person's note has a `client_host`.
 
 Indexes:
 - `annotations_project_span_idx`: GiST on `(project_id, span)`, to find the notes overlapping a
@@ -361,6 +367,49 @@ A new `authz.ResourceAnnotation` (`"annotation"`). Viewers read, members manage,
 inherit. Any member can edit or delete any person's note, as with dashboards. The registry entries
 are `authzspec.ProjGated`: read for `List`, and create, update and delete for the writes. The demo
 accounts act as viewers in every org, so they read notes and write none.
+
+### Over MCP
+
+Apps connected over MCP work with notes through `shared.annotations.v1`. Its `List`, `Create`,
+`Update` and `Delete` are the tools `list_annotations`, `create_annotation`, `update_annotation` and
+`delete_annotation`. Notes have one package for the dashboard and one for apps, as dashboards do, so
+what only the dashboard needs can change without changing what apps read.
+
+- **Who writes.** An app acts as the person who approved it, with their role in the project's org:
+  the note is theirs, marked with the app's host. A private key is nobody, so it can only read
+  (`authzspec.PersonProjGated`, refused with `PERSON_REQUIRED`).
+- **When.** That is up to the person: every deploy, or only what they ask for. The tools' texts say
+  so, and tell an assistant that hasn't been told to offer a note instead of adding one. A cause it
+  worked out goes in as its own conclusion, with what points to it.
+- **Which app.** `client_host` is the host of the app's client id, such as `assistant.example.com`:
+  the address pug fetched the app's metadata from, and the one the approval page named. The name an
+  app gives itself is only a claim, so no note shows it. An edit keeps the note's author and host.
+- **Its link.** A page that shows a site's icon beside a link asks for that icon as soon as it draws
+  the note, and an address an app made up can carry data out in the request alone.
+  `uri_set_by_client` marks a link an app chose, so the dashboard can leave its icon out. A person
+  who sets another link clears it. The dashboard has to leave the icon out from the release that
+  first sends `full_access` (below): until someone approves on that page, no app can write a note.
+  Rolling migration 045 back removes these links along with the mark.
+- **Changing a note** needs its latest etag, so an app can't undo a change it hasn't seen. `Update`
+  takes no mask: it replaces the fields the request sets. `end_time` and `ongoing` both say whether
+  something is over, so sending either replaces both.
+- **What apps read.** A person's note reads as it was written. The text of a note pug wrote quotes
+  what visitors sent, such as a referrer or a campaign, and an assistant would take it for pug's own
+  words. So an app gets a fixed title in its place (`PugTitle`) and the details pug kept, in fields of
+  its own.
+- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it. And how
+  many visitors the project had over the 28 days before a traffic source's, and how many of those took
+  a next step: from both an assistant would work out a share, and by that a surge that brought many
+  next steps looks bad.
+- **The approval.** The first approval page said an app could read, and create and edit dashboards,
+  and couldn't change anything else. An app approved there keeps to that: a change to a note is
+  refused with `MCP_APPROVAL_OUTDATED`, which tells the assistant to have its person connect the app
+  again. A page that sends `full_access` asks for what the person can do themselves, features added
+  later included, so nobody is asked twice.
+
+A new kind of note needs a title and its details here too: `make lint` fails while a switch misses
+its origin, and `TestEveryDetailReachesAssistants` fails for a detail with no field, unless `leftOut`
+beside it says why. A field in `shared/` can never be deleted, so leave out one that may go.
 
 ### The burst pass
 

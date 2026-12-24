@@ -28,16 +28,20 @@ import (
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
+	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
 	"github.com/pug-sh/pug/internal/cimd"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/authz"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	mcpgrantsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
@@ -321,6 +325,8 @@ type oauthBackend struct {
 	project  string
 	jwt      string
 	profiles *stubProfiles
+	// oldPage has the person approve on the first consent page, which didn't say the app gets later features too.
+	oldPage bool
 }
 
 func newOAuthBackend(t *testing.T) *oauthBackend {
@@ -383,12 +389,15 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	// A token acts as its person, so the role gate needs the real role lookup.
 	opts := pogrpc.HandlerOptions(otelInterceptor, authorizer, orgs)
 	queries := dbread.New(db.PgW)
-	repo := &stubKeyLookup{}
+	repo := &stubKeyLookup{keys: map[string]dbread.Project{testPrivateKey: {ID: b.project, OrgID: org.ID}}}
 	sharedMW := authn.NewMiddleware(pogrpc.WithDualAuth(testJWTKey, queries, repo, grants))
 	pp, ph := profilesv1connect.NewProfilesServiceHandler(b.profiles, opts)
 	mux.Handle(pp, sharedMW.Wrap(ph))
 	sp, sh := sharedprojectsv1connect.NewProjectsServiceHandler(sharedprojectsrpc.NewServer(queries, grants), opts)
 	mux.Handle(sp, sharedMW.Wrap(sh))
+	ap, ah := sharedannotationsv1connect.NewAnnotationsServiceHandler(
+		sharedannotationsrpc.NewServer(coreannotations.NewService(db.PgW)), opts)
+	mux.Handle(ap, sharedMW.Wrap(ah))
 	dp, dh := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(coredashboards.NewService(db.PgRO, db.PgW), testDashboardBaseURL), opts)
 	mux.Handle(dp, sharedMW.Wrap(dh))
@@ -421,6 +430,7 @@ func (b *oauthBackend) approve(ctx context.Context, args *auth.AuthorizationArgs
 			ResponseType:        proto.String(q.Get("response_type")),
 			State:               proto.String(q.Get("state")),
 		}.Build(),
+		FullAccess: proto.Bool(!b.oldPage),
 	}.Build())
 	req.Header().Set("Authorization", "Bearer "+b.jwt)
 	resp, err := mcpgrantsv1connect.NewMCPGrantsServiceClient(http.DefaultClient, b.url).ApproveAuthorization(ctx, req)
@@ -733,5 +743,141 @@ func TestE2E_OAuthDashboards(t *testing.T) {
 	res := call("upsert_dashboard", map[string]any{"project_id": viewed, "display_name": "Viewer's"})
 	if !res.IsError || !strings.Contains(toolText(res), "ORG_ROLE_FORBIDDEN") {
 		t.Errorf("a viewer's upsert_dashboard = %s, want ORG_ROLE_FORBIDDEN", toolText(res))
+	}
+}
+
+// note is a chart note as the model reads it.
+type note struct {
+	ID                string `json:"id"`
+	Etag              string `json:"etag"`
+	Text              string `json:"text"`
+	StartTime         string `json:"start_time"`
+	Category          string `json:"category"`
+	AuthorDisplayName string `json:"author_display_name"`
+	ClientHost        string `json:"client_host"`
+	Automatic         bool   `json:"automatic"`
+	Details           struct {
+		TrafficSource struct {
+			ReferrerDomain string `json:"referrer_domain"`
+		} `json:"traffic_source"`
+	} `json:"details"`
+}
+
+// A connection works with chart notes as its person: a member's app adds, changes and deletes one, a viewer's only
+// reads, and so does a private key, which is nobody. One approved on the first consent page only reads too, until its
+// person connects it again.
+func TestE2E_OAuthAnnotations(t *testing.T) {
+	b := newOAuthBackend(t)
+	viewed := b.joinOrg("Globex")
+	b.exec(`update org_members set role = 'ORG_ROLE_MEMBER'
+		where customer_id = $1 and org_id = (select org_id from projects where id = $2)`, b.customer, b.project)
+	noon := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	if _, _, err := coreannotations.NewService(b.db.PgW).WritePugNote(t.Context(), coreannotations.PugNoteWrite{
+		ProjectID: b.project, Origin: annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, GroupKey: "referrer:sent.example",
+		Span: coreannotations.Span{Start: noon, End: noon.Add(time.Hour)}, Text: "Traffic from sent.example",
+		Details: annotationsv1.TrafficSourceDetails_builder{ReferrerDomain: proto.String("sent.example"), VisitorCount: proto.Int64(240)}.Build(),
+	}); err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
+	session, _, _ := b.connect()
+	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	call := func(session *gomcp.ClientSession, project, name string, args map[string]any) *gomcp.CallToolResult {
+		t.Helper()
+		args["project_id"] = project
+		res, err := session.CallTool(t.Context(), &gomcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("CallTool %s: %v", name, err)
+		}
+		return res
+	}
+	list := func(session *gomcp.ClientSession, project string) (string, []note) {
+		t.Helper()
+		res := call(session, project, "list_annotations", map[string]any{"start_time": "2026-12-24T00:00:00Z", "end_time": "2026-12-25T00:00:00Z"})
+		var out struct {
+			Annotations []note `json:"annotations"`
+		}
+		if res.IsError || json.Unmarshal([]byte(toolText(res)), &out) != nil {
+			t.Fatalf("list_annotations = %s", toolText(res))
+		}
+		return toolText(res), out.Annotations
+	}
+	write := func(name string, args map[string]any) note {
+		t.Helper()
+		res := call(session, b.project, name, args)
+		var out struct {
+			Annotation note `json:"annotation"`
+		}
+		if res.IsError || json.Unmarshal([]byte(toolText(res)), &out) != nil {
+			t.Fatalf("%s = %s", name, toolText(res))
+		}
+		return out.Annotation
+	}
+	client, err := url.Parse(b.clientID)
+	if err != nil {
+		t.Fatalf("parse the client's id: %v", err)
+	}
+
+	created := write("create_annotation", map[string]any{
+		"text": "New pricing page is live", "start_time": "2026-12-24T15:00:00+05:30", "category": "CATEGORY_RELEASE",
+	})
+	want := note{
+		ID: created.ID, Etag: created.Etag, Text: "New pricing page is live", StartTime: "2026-12-24T09:30:00Z",
+		Category: "CATEGORY_RELEASE", AuthorDisplayName: "ada", ClientHost: client.Host,
+	}
+	if created != want || created.ID == "" || created.Etag == "" {
+		t.Errorf("create_annotation = %+v, want %+v with an id and an etag", created, want)
+	}
+
+	raw, notes := list(session, b.project)
+	if len(notes) != 2 || notes[0] != created {
+		t.Fatalf("list_annotations = %+v, want the note added and Pug's", notes)
+	}
+	pug := notes[1]
+	if pug.Text != "Traffic from one source" || !pug.Automatic || pug.Details.TrafficSource.ReferrerDomain != "sent.example" ||
+		strings.Count(raw, "sent.example") != 1 {
+		t.Errorf("Pug's note = %s, want its fixed title, and the visitors' words only in its details", raw)
+	}
+
+	updated := write("update_annotation", map[string]any{"id": created.ID, "etag": created.Etag, "text": "New pricing page, second try"})
+	want.Text, want.Etag = "New pricing page, second try", updated.Etag
+	if updated != want || updated.Etag == created.Etag {
+		t.Errorf("update_annotation = %+v, want %+v with a new etag", updated, want)
+	}
+
+	for _, c := range []struct {
+		name    string
+		session *gomcp.ClientSession
+		project string
+		want    []string
+	}{
+		{"a viewer", session, viewed, []string{"ORG_ROLE_FORBIDDEN"}},
+		{"a private key", keyed, b.project, []string{"PERSON_REQUIRED", "Connect by signing in to Pug instead."}},
+		{"an app approved on the first page", early, b.project, []string{
+			"MCP_APPROVAL_OUTDATED", "Ask the person to disconnect Pug in this app and connect it again.",
+		}},
+	} {
+		list(c.session, c.project)
+		for name, args := range map[string]map[string]any{
+			"create_annotation": {"text": "Launch", "start_time": "2026-12-24T10:00:00Z"},
+			"update_annotation": {"id": updated.ID, "etag": updated.Etag, "text": "Launch"},
+			"delete_annotation": {"id": updated.ID, "etag": updated.Etag},
+		} {
+			res := call(c.session, c.project, name, args)
+			for _, want := range c.want {
+				if !res.IsError || !strings.Contains(toolText(res), want) {
+					t.Errorf("%s's %s = %s, want %q", c.name, name, toolText(res), want)
+				}
+			}
+		}
+	}
+
+	if res := call(session, b.project, "delete_annotation", map[string]any{"id": updated.ID, "etag": updated.Etag}); res.IsError {
+		t.Errorf("delete_annotation = %s", toolText(res))
+	}
+	if _, notes := list(session, b.project); len(notes) != 1 || notes[0] != pug {
+		t.Errorf("list_annotations after deleting = %+v, want Pug's note alone", notes)
 	}
 }

@@ -167,6 +167,8 @@ type Annotation struct {
 	xxx_hidden_Ongoing           bool                   `protobuf:"varint,13,opt,name=ongoing"`
 	xxx_hidden_ChartQuery        *v11.InsightQuerySpec  `protobuf:"bytes,14,opt,name=chart_query,json=chartQuery"`
 	xxx_hidden_Etag              *string                `protobuf:"bytes,15,opt,name=etag"`
+	xxx_hidden_ClientHost        *string                `protobuf:"bytes,21,opt,name=client_host,json=clientHost"`
+	xxx_hidden_UriSetByClient    bool                   `protobuf:"varint,22,opt,name=uri_set_by_client,json=uriSetByClient"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -372,9 +374,26 @@ func (x *Annotation) GetEtag() string {
 	return ""
 }
 
+func (x *Annotation) GetClientHost() string {
+	if x != nil {
+		if x.xxx_hidden_ClientHost != nil {
+			return *x.xxx_hidden_ClientHost
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Annotation) GetUriSetByClient() bool {
+	if x != nil {
+		return x.xxx_hidden_UriSetByClient
+	}
+	return false
+}
+
 func (x *Annotation) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 17)
 }
 
 func (x *Annotation) SetStartTime(v *timestamppb.Timestamp) {
@@ -387,17 +406,17 @@ func (x *Annotation) SetEndTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 17)
 }
 
 func (x *Annotation) SetOrigin(v Origin) {
 	x.xxx_hidden_Origin = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 17)
 }
 
 func (x *Annotation) SetAuthorDisplayName(v string) {
 	x.xxx_hidden_AuthorDisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 17)
 }
 
 func (x *Annotation) SetBurst(v *BurstDetails) {
@@ -458,22 +477,22 @@ func (x *Annotation) SetUpdateTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 17)
 }
 
 func (x *Annotation) SetCategory(v v1.Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 17)
 }
 
 func (x *Annotation) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 17)
 }
 
 func (x *Annotation) SetOngoing(v bool) {
 	x.xxx_hidden_Ongoing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 17)
 }
 
 func (x *Annotation) SetChartQuery(v *v11.InsightQuerySpec) {
@@ -482,7 +501,17 @@ func (x *Annotation) SetChartQuery(v *v11.InsightQuerySpec) {
 
 func (x *Annotation) SetEtag(v string) {
 	x.xxx_hidden_Etag = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 17)
+}
+
+func (x *Annotation) SetClientHost(v string) {
+	x.xxx_hidden_ClientHost = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 17)
+}
+
+func (x *Annotation) SetUriSetByClient(v bool) {
+	x.xxx_hidden_UriSetByClient = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 17)
 }
 
 func (x *Annotation) HasId() bool {
@@ -638,6 +667,20 @@ func (x *Annotation) HasEtag() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
 }
 
+func (x *Annotation) HasClientHost() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 15)
+}
+
+func (x *Annotation) HasUriSetByClient() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 16)
+}
+
 func (x *Annotation) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -743,6 +786,16 @@ func (x *Annotation) ClearEtag() {
 	x.xxx_hidden_Etag = nil
 }
 
+func (x *Annotation) ClearClientHost() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 15)
+	x.xxx_hidden_ClientHost = nil
+}
+
+func (x *Annotation) ClearUriSetByClient() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 16)
+	x.xxx_hidden_UriSetByClient = false
+}
+
 const Annotation_Details_not_set_case case_Annotation_Details = 0
 const Annotation_Burst_case case_Annotation_Details = 7
 const Annotation_TrafficSource_case case_Annotation_Details = 16
@@ -822,6 +875,14 @@ type Annotation_builder struct {
 	ChartQuery *v11.InsightQuerySpec
 	// Output only. Changes on every write to the note, per AIP-154.
 	Etag *string
+	// Output only. The host of the MCP client that added the note for its
+	// author, such as "assistant.example.com". Unset on a note written in the
+	// dashboard. An edit keeps it.
+	ClientHost *string
+	// Output only. An MCP client chose uri, so the dashboard doesn't ask for
+	// that site's icon: the request alone could carry data out. False again once
+	// a person sets another uri.
+	UriSetByClient *bool
 }
 
 func (b0 Annotation_builder) Build() *Annotation {
@@ -829,21 +890,21 @@ func (b0 Annotation_builder) Build() *Annotation {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 17)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	x.xxx_hidden_EndTime = b.EndTime
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 17)
 		x.xxx_hidden_Text = b.Text
 	}
 	if b.Origin != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 17)
 		x.xxx_hidden_Origin = *b.Origin
 	}
 	if b.AuthorDisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 17)
 		x.xxx_hidden_AuthorDisplayName = b.AuthorDisplayName
 	}
 	if b.Burst != nil {
@@ -867,25 +928,33 @@ func (b0 Annotation_builder) Build() *Annotation {
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 17)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 17)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 17)
 		x.xxx_hidden_Uri = b.Uri
 	}
 	if b.Ongoing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 17)
 		x.xxx_hidden_Ongoing = *b.Ongoing
 	}
 	x.xxx_hidden_ChartQuery = b.ChartQuery
 	if b.Etag != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 17)
 		x.xxx_hidden_Etag = b.Etag
+	}
+	if b.ClientHost != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 17)
+		x.xxx_hidden_ClientHost = b.ClientHost
+	}
+	if b.UriSetByClient != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 17)
+		x.xxx_hidden_UriSetByClient = *b.UriSetByClient
 	}
 	return m0
 }
@@ -4645,7 +4714,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xd1\b\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x9d\t\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -4674,7 +4743,10 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\aongoing\x18\r \x01(\bR\aongoing\x12E\n" +
 	"\vchart_query\x18\x0e \x01(\v2$.shared.insights.v1.InsightQuerySpecR\n" +
 	"chartQuery\x12\x12\n" +
-	"\x04etag\x18\x0f \x01(\tR\x04etagB\t\n" +
+	"\x04etag\x18\x0f \x01(\tR\x04etag\x12\x1f\n" +
+	"\vclient_host\x18\x15 \x01(\tR\n" +
+	"clientHost\x12)\n" +
+	"\x11uri_set_by_client\x18\x16 \x01(\bR\x0euriSetByClientB\t\n" +
 	"\adetailsX\x02\"\xe0\x03\n" +
 	"\fBurstDetails\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +

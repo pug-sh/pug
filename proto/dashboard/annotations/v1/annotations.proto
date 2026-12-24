@@ -122,6 +122,14 @@ export message Annotation {
   shared.insights.v1.InsightQuerySpec chart_query = 14;
   // Output only. Changes on every write to the note, per AIP-154.
   string etag = 15;
+  // Output only. The host of the MCP client that added the note for its
+  // author, such as "assistant.example.com". Unset on a note written in the
+  // dashboard. An edit keeps it.
+  string client_host = 21;
+  // Output only. An MCP client chose uri, so the dashboard doesn't ask for
+  // that site's icon: the request alone could carry data out. False again once
+  // a person sets another uri.
+  bool uri_set_by_client = 22;
 }
 
 // What pug saw in a burst: who arrived, from which browser setup, and the

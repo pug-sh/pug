@@ -765,10 +765,10 @@ type Finding_builder struct {
 	Observed        *Observed
 	// The project's notes that start up to 24 hours before time_range or overlap it, the nearest to
 	// its start first. At most 20: when more are near, notes people wrote are kept before those pug
-	// wrote. A note near a change is context, not its cause.
+	// wrote. A note near a change may name its cause: check it against the numbers.
 	Nearby []*NearbyNote
-	// Guesses that fit the observed change, never causes. Say 'may explain', and give the observed
-	// numbers first. Empty unless observed.usual is false.
+	// Guesses that fit the observed change, for you to check. Give the observed numbers first.
+	// Empty unless observed.usual is false.
 	Hypotheses []*Hypothesis
 }
 

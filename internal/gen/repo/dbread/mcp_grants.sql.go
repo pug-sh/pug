@@ -12,7 +12,7 @@ import (
 )
 
 const getMCPAccessByTokenHash = `-- name: GetMCPAccessByTokenHash :one
-select g.customer_id, g.id as grant_id
+select g.client_id, g.customer_id, g.full_access, g.id as grant_id
 from refresh_tokens rt
 join mcp_grants g on g.id = rt.mcp_grant_id
 where rt.access_token_hash = $1
@@ -25,7 +25,9 @@ where rt.access_token_hash = $1
 `
 
 type GetMCPAccessByTokenHashRow struct {
+	ClientID   string
 	CustomerID string
+	FullAccess bool
 	GrantID    string
 }
 
@@ -34,7 +36,12 @@ type GetMCPAccessByTokenHashRow struct {
 func (q *Queries) GetMCPAccessByTokenHash(ctx context.Context, accessTokenHash pgtype.Text) (GetMCPAccessByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, getMCPAccessByTokenHash, accessTokenHash)
 	var i GetMCPAccessByTokenHashRow
-	err := row.Scan(&i.CustomerID, &i.GrantID)
+	err := row.Scan(
+		&i.ClientID,
+		&i.CustomerID,
+		&i.FullAccess,
+		&i.GrantID,
+	)
 	return i, err
 }
 
@@ -157,7 +164,8 @@ select
   o.display_name as org_display_name,
   p.display_name,
   p.id,
-  p.org_id
+  p.org_id,
+  p.reporting_timezone
 from mcp_grants g
 join org_members om on om.customer_id = g.customer_id and om.create_time <= g.create_time
 join orgs o on o.id = om.org_id
@@ -168,10 +176,11 @@ order by o.create_time asc, o.id asc, p.create_time asc, p.id asc
 `
 
 type ListMCPGrantProjectsRow struct {
-	OrgDisplayName string
-	DisplayName    string
-	ID             string
-	OrgID          string
+	OrgDisplayName    string
+	DisplayName       string
+	ID                string
+	OrgID             string
+	ReportingTimezone string
 }
 
 // Every live project in the orgs the grant's person joined before the grant.
@@ -189,6 +198,7 @@ func (q *Queries) ListMCPGrantProjects(ctx context.Context, grantID string) ([]L
 			&i.DisplayName,
 			&i.ID,
 			&i.OrgID,
+			&i.ReportingTimezone,
 		); err != nil {
 			return nil, err
 		}

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
@@ -99,8 +100,26 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// unreadable is a ClickHouse connection whose queries fail.
+type unreadable struct {
+	driver.Conn
+	err error
+}
+
+func (c unreadable) Query(context.Context, string, ...any) (driver.Rows, error) { return nil, c.err }
+
+// The worker carries on from the stored events, so it must not start without them.
+func TestStartWorkerReadsUsersBack(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	want := errors.New("boom")
+	if err := StartWorker(ctx, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, "proj"); !errors.Is(err, want) {
+		t.Errorf("StartWorker() = %v, want %v", err, want)
+	}
+}
+
 // newTestWorker builds a worker with the ensured-set initialized and a
-// substitute profile inserter — the minimum ensureProfile needs without a
+// substitute profile inserter, the minimum ensureProfile needs without a
 // ClickHouse connection.
 func newTestWorker(insert func(context.Context, driver.Conn, string, seed.LiveProfile) error) *worker {
 	return &worker{
@@ -133,7 +152,7 @@ func TestEnsureProfileDedupAndSkipsBots(t *testing.T) {
 
 // TestEnsureProfilePayload pins the LiveProfile the worker hands to the insert:
 // the id is the session's distinct id, create_time is the user's join, and the
-// properties + external id are exactly DemoProfileProperties(idx) — the
+// properties + external id are exactly DemoProfileProperties(idx), the
 // determinism the ReplacingMergeTree re-create relies on. A swapped or wrong-index
 // field here would silently desync the live-created profile from its backfilled
 // twin (flipping properties or create_time on the merge instead of being a no-op).
@@ -180,9 +199,9 @@ func TestEnsureProfileRetriesOnFailure(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	w.ensureProfile(ctx, "user-00002") // fails → unmark
-	w.ensureProfile(ctx, "user-00002") // retries → succeeds, marks
-	w.ensureProfile(ctx, "user-00002") // already marked → no further call
+	w.ensureProfile(ctx, "user-00002") // fails, so unmarked
+	w.ensureProfile(ctx, "user-00002") // retried, succeeds and is marked
+	w.ensureProfile(ctx, "user-00002") // already marked, so no further call
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("insert called %d times, want 2 (one failure + one success)", got)
 	}
