@@ -112,11 +112,12 @@ http on any other host.
 `internal/app/server/unsubscribe` serves the link at `/alerts/unsubscribe`, outside the Connect chain
 and with no session:
 
-- Opening it shows the project's name and a button, and changes nothing, since mail scanners open
-  every link.
-- A POST, from the button or from the mail app, turns off that person's alerts for that project. A
-  firewall in front of the server must let it through unchallenged, since a mail app can't answer one.
-  An alert that is being sent at that moment still arrives.
+- Opening it says which kind of alert it stops and for which project, and changes nothing, since mail
+  scanners open every link.
+- A POST, from the page's first button or from the mail app, turns off that kind for that person and
+  project. The second button posts `all=1` too, which turns off every kind. A firewall in front of the
+  server must let a POST through unchallenged, since a mail app can't answer one. An alert that is
+  being sent at that moment still arrives.
 
 The page is served whether alerts are on or off, because emails already sent keep their links. The
 token is stored whole, not hashed: every try must send the same link, and turning off one person's
