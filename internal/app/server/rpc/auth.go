@@ -192,7 +192,7 @@ func resolvePrivateKeyPrincipal(ctx context.Context, repo projectKeyLookup, apiK
 	}, nil
 }
 
-// projectKeyLookup abstracts API key → project resolution for auth functions.
+// projectKeyLookup abstracts resolving an API key to its project for auth functions.
 // Implementations must return pgx.ErrNoRows when no project matches the key, and must
 // log + record non-ErrNoRows DB failures at source per CLAUDE.md (the auth boundary
 // only translates errors).

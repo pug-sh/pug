@@ -642,7 +642,7 @@ func TestWithDualAuth(t *testing.T) {
 	})
 
 	t.Run("missing header falls back to JWT", func(t *testing.T) {
-		// No API key header → falls back to JWT auth, which will fail
+		// With no API key header it falls back to JWT auth, which will fail
 		// because there's no Authorization header.
 		if _, err := authFunc(ctx, newRequest("", "")); err == nil {
 			t.Fatal("expected error for missing auth")
