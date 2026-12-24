@@ -2,8 +2,18 @@ package alerts
 
 import (
 	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"slices"
 	"time"
+
+	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
 const (
@@ -16,6 +26,15 @@ const (
 	// usualDayPart is how much of the project's usual day a surge must have
 	// brought: at least one part in usualDayPart.
 	usualDayPart = 5
+	// A note's usual visitors came in the usualHistory before its surge, or since
+	// the project was created, but never count as less than a day's.
+	usualHistory = 28 * 24 * time.Hour
+	// sourceMaxWait is how long an email about a surge may wait to be sent, since
+	// the surge may be over by then.
+	sourceMaxWait = 3 * time.Hour
+	// chartMargin is how much the linked chart shows before the surge, and after
+	// the email.
+	chartMargin = 24 * time.Hour
 )
 
 // sourceNote is a traffic source note that people may be emailed about.
@@ -71,4 +90,86 @@ func sourcesToEmail(notes []sourceNote, heard []heardSource, now time.Time) (sen
 		heard = append(heard, heardSource{id: n.id, projectID: n.projectID, visitors: n.visitors, queued: now})
 	}
 	return send, held
+}
+
+// surgesToEmail returns the ids of the traffic source notes among notes that
+// people should be emailed about, and counts those held back. A note it can't read
+// stops no other.
+func (s *Service) surgesToEmail(ctx context.Context, notes []dbread.ListAlertNotesRow, now time.Time, res *Result) (map[string]bool, error) {
+	var sources []sourceNote
+	var errs []error
+	for _, n := range notes {
+		if Kind(n.Origin) != TrafficSource {
+			continue
+		}
+		d := &annotationsv1.TrafficSourceDetails{}
+		if err := decode(n.ID, n.Details, d); err != nil {
+			errs = append(errs, recorded(ctx, err))
+			continue
+		}
+		existed := n.StartTime.Time.Sub(n.ProjectCreateTime.Time)
+		sources = append(sources, sourceNote{
+			id:            n.ID,
+			projectID:     n.ProjectID,
+			visitors:      d.GetVisitorCount(),
+			usualVisitors: d.GetOutcome().GetUsualVisitorCount(),
+			usualDays:     min(max(existed, 24*time.Hour), usualHistory).Hours() / 24,
+			counted:       d.GetOutcome().HasUsualVisitorCount(),
+			end:           n.EndTime.Time,
+			created:       n.CreateTime.Time,
+		})
+	}
+	if len(sources) == 0 {
+		return nil, errors.Join(errs...)
+	}
+	rows, err := s.read.ListAlertedTrafficSources(ctx, postgres.NewTimestamptz(now.Add(-maxAge-sourceWindow)))
+	if err != nil {
+		return nil, errors.Join(append(errs, recorded(ctx, fmt.Errorf("list the surges emailed about: %w", err)))...)
+	}
+	var heard []heardSource
+	for _, r := range rows {
+		d := &annotationsv1.TrafficSourceDetails{}
+		if err := decode(r.ID, r.Details, d); err != nil {
+			errs = append(errs, recorded(ctx, err)) // It still counts as one of the project's emails.
+		}
+		heard = append(heard, heardSource{
+			id: r.ID, projectID: r.ProjectID, visitors: d.GetVisitorCount(), queued: r.QueuedTime.Time,
+		})
+	}
+	send, held := sourcesToEmail(sources, heard, now)
+	res.Held = held
+	ids := make(map[string]bool, len(send))
+	for _, n := range send {
+		ids[n.id] = true
+	}
+	for _, n := range sources {
+		if !ids[n.id] {
+			slog.DebugContext(ctx, "no email about a surge", slog.String("annotation_id", n.id), slog.String("project_id", n.projectID),
+				slog.Int64("visitors", n.visitors), slog.Int64("usual_visitors", n.usualVisitors), slog.Float64("usual_days", n.usualDays),
+				slog.Bool("usual_counted", n.counted), slog.Time("end_time", n.end), slog.Time("create_time", n.created))
+		}
+	}
+	return ids, errors.Join(errs...)
+}
+
+// sourceAlert is what an email about a surge says.
+func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficSourceAlert, error) {
+	d := &annotationsv1.TrafficSourceDetails{}
+	if err := decode(e.AnnotationID, e.Details, d); err != nil {
+		return coreemail.TrafficSourceAlert{}, err
+	}
+	loc := zone(ctx, e)
+	since, asOf := e.StartTime.Time, e.CreateTime.Time
+	return coreemail.TrafficSourceAlert{
+		ProjectName:         e.ProjectName,
+		Domain:              d.GetReferrerDomain(),
+		VisitorCount:        d.GetVisitorCount(),
+		Since:               since.In(loc),
+		AsOf:                asOf.In(loc),
+		UsualDailyVisitors:  d.GetUsualDailyVisitors(),
+		LandingPath:         d.GetLandingPage().GetPath(),
+		LandingVisitorCount: d.GetLandingPage().GetPeakDayVisitorCount(),
+		ChartURL:            cfg.chartURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
+		UnsubscribeURL:      cfg.unsubscribeURL(e),
+	}, nil
 }

@@ -18,8 +18,8 @@ func TestMain(m *testing.M) { testutil.Main(m) }
 func setEnv(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, key := range []string{
-		"PUG_ALERT_EMAILS_ENABLED", "PUG_ALERT_EMAIL_PROVIDER", "PUG_ALERT_EMAIL_FROM", "PUG_API_BASE_URL",
-		"PUG_DASHBOARD_BASE_URL", "PUG_EMAIL_FROM", "PUG_EMAIL_PROVIDER", "PUG_RESEND_API_KEY",
+		"PUG_ALERT_EMAILS_ENABLED", "PUG_TRAFFIC_SOURCE_EMAILS_ENABLED", "PUG_ALERT_EMAIL_PROVIDER", "PUG_ALERT_EMAIL_FROM",
+		"PUG_API_BASE_URL", "PUG_DASHBOARD_BASE_URL", "PUG_EMAIL_FROM", "PUG_EMAIL_PROVIDER", "PUG_RESEND_API_KEY",
 	} {
 		t.Setenv(key, "") // Puts back what was there when the test ends.
 		if err := os.Unsetenv(key); err != nil {
@@ -47,10 +47,13 @@ func on(overrides map[string]string) map[string]string {
 
 func TestSetup(t *testing.T) {
 	want := corealerts.PassConfig{
-		Enabled:          true,
+		Sends:            corealerts.Kinds{TrafficGap: true},
 		APIBaseURL:       "https://api.example.com",
 		DashboardBaseURL: "https://app.example.com",
 	}
+	sources, both := want, want
+	sources.Sends = corealerts.Kinds{TrafficSource: true}
+	both.Sends = corealerts.Kinds{TrafficGap: true, TrafficSource: true}
 	local, localIP := want, want
 	local.APIBaseURL = "http://localhost:3000"
 	localIP.APIBaseURL = "http://127.0.0.1:3000"
@@ -62,6 +65,10 @@ func TestSetup(t *testing.T) {
 		{"off, with nothing set", nil, corealerts.PassConfig{}},
 		{"off, with a provider that can't be built", map[string]string{"PUG_EMAIL_PROVIDER": "pigeon"}, corealerts.PassConfig{}},
 		{"on", on(nil), want},
+		{"on for sources alone", on(map[string]string{
+			"PUG_ALERT_EMAILS_ENABLED": "false", "PUG_TRAFFIC_SOURCE_EMAILS_ENABLED": "true",
+		}), sources},
+		{"on for both", on(map[string]string{"PUG_TRAFFIC_SOURCE_EMAILS_ENABLED": "true"}), both},
 		{"on, with trailing slashes", on(map[string]string{
 			"PUG_API_BASE_URL": "https://api.example.com/", "PUG_DASHBOARD_BASE_URL": "https://app.example.com/",
 		}), want},
@@ -74,8 +81,8 @@ func TestSetup(t *testing.T) {
 			if err != nil || got != tc.want {
 				t.Fatalf("setup = %+v, %v, want %+v", got, err, tc.want)
 			}
-			if (mailer != nil) != tc.want.Enabled {
-				t.Fatalf("mailer = %v with alerts enabled = %t", mailer, tc.want.Enabled)
+			if sends := tc.want.Sends != (corealerts.Kinds{}); (mailer != nil) != sends {
+				t.Fatalf("mailer = %v for a job that sends = %t", mailer, sends)
 			}
 		})
 	}

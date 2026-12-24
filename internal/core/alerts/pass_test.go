@@ -26,14 +26,16 @@ import (
 var start = time.Date(2026, 5, 4, 10, 0, 0, 0, time.UTC)
 
 var enabled = PassConfig{
-	Enabled:          true,
+	Sends:            both,
 	APIBaseURL:       "https://api.example.com",
 	DashboardBaseURL: "https://app.example.com",
 }
 
+// mail is one send, with the alert of its kind.
 type mail struct {
 	to    string
 	alert coreemail.TrafficGapAlert
+	surge coreemail.TrafficSourceAlert
 	key   string
 }
 
@@ -44,14 +46,22 @@ type fakeMailer struct {
 }
 
 func (m *fakeMailer) SendTrafficGap(ctx context.Context, to string, a coreemail.TrafficGapAlert, key string) error {
-	m.mails = append(m.mails, mail{to: to, alert: a, key: key})
+	return m.send(ctx, mail{to: to, alert: a, key: key})
+}
+
+func (m *fakeMailer) SendTrafficSource(ctx context.Context, to string, a coreemail.TrafficSourceAlert, key string) error {
+	return m.send(ctx, mail{to: to, surge: a, key: key})
+}
+
+func (m *fakeMailer) send(ctx context.Context, sent mail) error {
+	m.mails = append(m.mails, sent)
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("a provider that hangs would hold up the pass")
 	}
 	if m.fail == nil {
 		return nil
 	}
-	return m.fail(to)
+	return m.fail(sent.to)
 }
 
 func (m *fakeMailer) recipients() string {
@@ -465,19 +475,22 @@ func TestPassDisabledOnlyLogs(t *testing.T) {
 	f.person(t, "ann", admin)
 	f.person(t, "mel", member)
 	f.person(t, "vic", viewer)
-	note := f.gapNote(t, f.project, start.Add(-time.Minute))
+	gap := f.gapNote(t, f.project, start.Add(-time.Minute))
+	surge := f.surge(t, hackerNews, 27, start.Add(-time.Hour), start)
 
 	var logs bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(old)
 	res, err := f.svc.Pass(t.Context(), nil, PassConfig{DashboardBaseURL: enabled.DashboardBaseURL}, start)
-	if err != nil || res != (Result{Notes: 1}) {
+	if err != nil || res != (Result{Notes: 2}) {
 		t.Fatalf("Pass = %+v, %v", res, err)
 	}
 	f.wantEmails(t)
-	if got := logs.String(); !strings.Contains(got, "annotation_id="+note) || !strings.Contains(got, "people=2") {
-		t.Fatalf("the log doesn't say who would be emailed about what:\n%s", got)
+	for _, note := range []string{gap, surge} {
+		if got := logs.String(); !strings.Contains(got, "annotation_id="+note+" project_id="+f.project+" people=2") {
+			t.Errorf("the log doesn't say who would be emailed about note %s:\n%s", note, got)
+		}
 	}
 }
 

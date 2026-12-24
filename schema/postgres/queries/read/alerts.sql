@@ -21,24 +21,40 @@ join projects p on p.id = a.project_id
 where e.unsubscribe_token = @unsubscribe_token;
 
 -- name: ListAlertNotes :many
--- The notes that people are emailed about: traffic gaps of live projects, created after created_after and not dismissed.
--- Extending a note leaves its create_time, so it isn't news again. A new gap note starts 48 to 48.5 hours before it is
--- written, so one that starts 3 days before is about past data, and no news either.
-select a.id, a.project_id
+-- The notes that people are emailed about: traffic gaps and traffic sources of live projects, created after created_after
+-- and not dismissed. Extending a note leaves its create_time, so it isn't news again. A new gap note starts 48 to 48.5
+-- hours before it is written, and a new source note yesterday at the earliest, so one that starts 3 days before is about
+-- past data, and no news either.
+select a.id, a.project_id, a.origin, a.details, a.start_time, a.end_time, a.create_time, p.create_time as project_create_time
 from annotations a
 join projects p on p.id = a.project_id
-where a.origin = 'ORIGIN_TRAFFIC_GAP' and a.create_time > @created_after and a.delete_time is null
+where a.origin in ('ORIGIN_TRAFFIC_GAP', 'ORIGIN_TRAFFIC_SOURCE') and a.create_time > @created_after and a.delete_time is null
   and a.start_time > a.create_time - interval '3 days' and p.deletion_time is null
 order by a.create_time, a.id;
 
+-- name: ListAlertedTrafficSources :many
+-- The traffic source notes that people were first emailed about after queued_after, or are about to be, with their details
+-- as they are now. A dismissed one counts too.
+select a.id, a.project_id, a.details, min(e.create_time)::timestamptz as queued_time
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+where a.origin = 'ORIGIN_TRAFFIC_SOURCE' and e.state in ('sent', 'pending')
+group by a.id
+having min(e.create_time) > @queued_after::timestamptz
+order by a.id;
+
 -- name: ListDueAlertEmails :many
-select id from alert_emails
-where state = 'pending' and next_attempt_time <= @due_by
-order by create_time, id;
+select e.id
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+where e.state = 'pending' and e.next_attempt_time <= @due_by and a.origin = any(@origins::text[])
+order by e.create_time, e.id;
 
 -- name: GetPendingAlertEmail :one
+-- Its details are the note's as the email was queued. One from before they were kept has the note's own.
 select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
-  a.project_id, a.details, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
+  coalesce(e.details, a.details) as details, a.origin,
+  a.project_id, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
   p.display_name as project_name, p.reporting_timezone
 from alert_emails e
 join annotations a on a.id = e.annotation_id

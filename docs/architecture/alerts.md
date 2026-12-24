@@ -3,11 +3,16 @@
 Status: built, off by default.
 
 `pug cron alerts` emails a project's people about something they would want to know without opening
-pug. There is one alert so far: the project's visitors fell far below usual for two days, which most
-often means its tracking stopped. It starts from the chart note about it
-([notes-pass.md](notes-pass.md), "Traffic gaps"), so the email and the chart agree. While many
-projects fall at once, pug itself has most likely lost their events, so no new note is written and
-nobody is emailed.
+pug. There are two kinds of alert, each with its own switch:
+
+| Kind | What it is about | Setting |
+|---|---|---|
+| traffic gap | the project's visitors fell far below usual for two days, which most often means its tracking stopped | `PUG_ALERT_EMAILS_ENABLED` |
+| traffic source | a source, such as a site that linked to the project, is sending it far more visitors than usual | `PUG_TRAFFIC_SOURCE_EMAILS_ENABLED` |
+
+Each starts from the chart note about it ([notes-pass.md](notes-pass.md)), so the email and the chart
+agree. While many projects fall at once, pug itself has most likely lost their events, so no new gap
+note is written and nobody is emailed.
 
 ## Who gets one
 
@@ -82,18 +87,22 @@ chart.
 A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
 advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone. Each pass:
 
-1. Reads the traffic gap notes created in the last 24 hours that nobody dismissed, in live projects.
-   Extending a note doesn't make it new. A note written 3 days or more after its gap began, as one
-   about past data is, gets no email.
-2. Adds a row to `alert_emails` for each person to email about one, unless they have it already.
-3. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each.
+1. Reads the notes of both kinds created in the last 24 hours that nobody dismissed, in live projects.
+   Extending a note doesn't make it new. A note written 3 days or more after its start, as one about
+   past data is, gets no email.
+2. Picks the source notes that are worth one ("Which surges").
+3. Adds a row to `alert_emails` for each person to email about a note, unless they have it already.
+   The row keeps the note's `details` as they are then, since later notes passes change them.
+4. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each.
+
+Of a kind that is off, a pass only logs what it would email, and leaves its waiting rows alone.
 
 | State | An email in it |
 |---|---|
 | `pending` | hasn't been sent, and is tried at `next_attempt_time` |
 | `sent` | was taken by the provider |
 | `failed` | was refused for good, or had its five tries |
-| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was a day old |
+| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was too old: a day for a traffic gap, 3 hours for a traffic source |
 
 `error` says why for the last two, and why the last try failed for a pending one. The provider's
 words go in with the recipient's address taken out: both tables hold ids, and the address is read when
@@ -106,7 +115,8 @@ failed that could have worked. A send refused for good is logged and stored, and
 ## Retries
 
 A failed send is tried again after 5 minutes, 30 minutes, 2 hours and 6 hours, so five times in 8
-hours and 35 minutes. An outage longer than that loses the alert.
+hours and 35 minutes. An outage longer than that loses the alert. A traffic source's is given up after
+3 hours, so after four tries, since its surge may be over by then.
 
 **A try is counted before it is made.** Otherwise a job that died after the provider took an email,
 but before that was stored, would send it again on every pass. Resend knows a repeat by its
@@ -114,8 +124,8 @@ idempotency key, the row's id. SES and Cloudflare don't, so five copies is the m
 can get.
 
 **Every try sends the same email.** Resend refuses a key it has seen with other content, for good.
-So the email leaves out the two numbers that extending the note changes, and dates its chart link by
-the row's `create_time` instead of the clock. Some changes between two tries still show in it: a
+So the email is made of the copy in its row, not of the note, and dates its chart link by the row's
+`create_time` instead of the clock. Some changes between two tries still show in it: a
 renamed project, another reporting zone, another sender or base URL, or a release that rewords it.
 Resend may then refuse the rest. Another provider doesn't know the key at all, so its try can be a
 second copy.
@@ -159,16 +169,28 @@ alerts for one project is all it can do.
 `alert_subscriptions` and `alert_emails` go with their person, project or note. Nothing else prunes
 them: a project has few such notes, and one row for each person and note.
 
+A release from before the traffic source alert sends every waiting email as a traffic gap's, "No
+visitors to ...". So before running one again, cancel what waits of the other kind, as going back past
+migration 045 does:
+
+```sql
+update alert_emails e set state = 'canceled', error = 'rolled back to a release without this kind'
+from annotations a
+where a.id = e.annotation_id and a.origin <> 'ORIGIN_TRAFFIC_GAP' and e.state = 'pending';
+```
+
 ## Switching it on
 
-1. Turn on `PUG_TRAFFIC_GAP_NOTES_ENABLED` for `pug cron notes`, since an alert starts from its note.
+1. Turn on the notes for `pug cron notes`, since an alert starts from its note:
+   `PUG_TRAFFIC_GAP_NOTES_ENABLED` for the traffic gap alert, `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` for
+   the traffic source alert.
 2. Choose the provider and the sender, and verify the sender's domain with the provider.
 3. Send yourself one from a local database, with the settings the deployment will have (below). A
    provider can refuse a wrong token or an unverified domain for good, and the alerts due then are
    lost. In the email's source, the `h=` list of its `DKIM-Signature` must name `List-Unsubscribe` and
    `List-Unsubscribe-Post`, or mail apps show no button (RFC 8058, section 4).
-4. Deploy the CronJob with `PUG_ALERT_EMAILS_ENABLED` off. Each pass then logs "alert would be
-   emailed" for each note of the last 24 hours, with its project and how many people it would email.
+4. Deploy the CronJob with the alert's setting off. Each pass then logs "alert would be emailed" for
+   each note of the last 24 hours that it would email about, with its project and how many people.
 5. Turn it on for the job, which then needs `PUG_API_BASE_URL` for the unsubscribe link and
    `PUG_DASHBOARD_BASE_URL` for the chart's. Turn it on for the server too, which tells the dashboard
    to show the setting. A server given `PUG_API_BASE_URL` also takes sign-in for `/mcp`. The first
@@ -187,4 +209,13 @@ values ('testgap0000000000001', '<project id>', now() - interval '2 days', now()
     to_char(now() at time zone 'UTC' - interval '26 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
 ```
 
-and run `PUG_ALERT_EMAILS_ENABLED=true ./bin/pug cron alerts`.
+and run `PUG_ALERT_EMAILS_ENABLED=true ./bin/pug cron alerts`. For the traffic source alert, turn on
+`PUG_TRAFFIC_SOURCE_EMAILS_ENABLED` instead, after:
+
+```sql
+insert into annotations (id, project_id, start_time, end_time, text, origin, category, group_key, details)
+values ('testsource0000000001', '<project id>', now() - interval '2 hours', now(), 'Visitors from example.com',
+  'ORIGIN_TRAFFIC_SOURCE', 'CATEGORY_TRAFFIC', 'referrer:example.com',
+  '{"referrerDomain": "example.com", "visitorCount": "27", "outcome": {"usualVisitorCount": "100"},
+    "landingPage": {"path": "/launch", "peakDayVisitorCount": "20"}}');
+```

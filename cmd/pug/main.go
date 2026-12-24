@@ -274,7 +274,7 @@ var cronNotesCmd = &cobra.Command{
 
 var cronAlertsCmd = &cobra.Command{
 	Use:   "alerts",
-	Short: "Run a pass of alert emails; with PUG_ALERT_EMAILS_ENABLED off it only logs what it would email",
+	Short: "Run a pass of alert emails; of a kind whose setting is off it only logs what it would email",
 	Args:  cobra.NoArgs,
 	Run:   run(alertscron.Run),
 }

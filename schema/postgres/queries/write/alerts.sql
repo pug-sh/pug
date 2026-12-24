@@ -33,8 +33,8 @@ select origin, project_id, project_name from email;
 
 -- name: CreateAlertEmail :execrows
 -- Writes nothing for someone who already has an email about the note, sent or not.
-insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
-values (@id, @annotation_id, @customer_id, @unsubscribe_token, 'pending', @create_time, @create_time)
+insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, details)
+values (@id, @annotation_id, @customer_id, @unsubscribe_token, 'pending', @create_time, @create_time, @details)
 on conflict (annotation_id, customer_id) do nothing;
 
 -- name: StartAlertEmailTry :execrows

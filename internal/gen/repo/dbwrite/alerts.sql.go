@@ -12,8 +12,8 @@ import (
 )
 
 const createAlertEmail = `-- name: CreateAlertEmail :execrows
-insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
-values ($1, $2, $3, $4, 'pending', $5, $5)
+insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, details)
+values ($1, $2, $3, $4, 'pending', $5, $5, $6)
 on conflict (annotation_id, customer_id) do nothing
 `
 
@@ -23,6 +23,7 @@ type CreateAlertEmailParams struct {
 	CustomerID       string
 	UnsubscribeToken string
 	CreateTime       pgtype.Timestamptz
+	Details          []byte
 }
 
 // Writes nothing for someone who already has an email about the note, sent or not.
@@ -33,6 +34,7 @@ func (q *Queries) CreateAlertEmail(ctx context.Context, arg CreateAlertEmailPara
 		arg.CustomerID,
 		arg.UnsubscribeToken,
 		arg.CreateTime,
+		arg.Details,
 	)
 	if err != nil {
 		return 0, err

@@ -55,7 +55,7 @@ func (f *fixture) newOrg(t *testing.T) string {
 func (f *fixture) newProject(t *testing.T, name string) string {
 	t.Helper()
 	id := xid.New().String()
-	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.org, name)
+	f.exec(t, "insert into projects (id, org_id, display_name, create_time) values ($1, $2, $3, $4)", id, f.org, name, start.AddDate(-1, 0, 0))
 	return id
 }
 

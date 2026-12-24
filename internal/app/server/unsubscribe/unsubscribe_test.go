@@ -104,7 +104,7 @@ func (h *harness) emails(t *testing.T) []coreemail.Message {
 		t.Fatal(err)
 	}
 	if _, err := h.alerts.Pass(t.Context(), mailer, corealerts.PassConfig{
-		Enabled: true, APIBaseURL: "https://api.example.com", DashboardBaseURL: dashboardURL,
+		Sends: corealerts.Kinds{TrafficGap: true}, APIBaseURL: "https://api.example.com", DashboardBaseURL: dashboardURL,
 	}, h.now); err != nil {
 		t.Fatal(err)
 	}
