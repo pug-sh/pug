@@ -3,6 +3,7 @@ package server
 import (
 	"time"
 
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 )
 
@@ -18,9 +19,9 @@ type config struct {
 	// Where shared.dashboards.v1 links a dashboard, and the unsubscribe page the
 	// setting that turns alerts back on; empty leaves both without a link.
 	DashboardBaseURL string `env:"PUG_DASHBOARD_BASE_URL"`
-	// Whether `pug cron alerts` sends, so that the dashboard can hide the setting
-	// of a deployment that never does.
-	AlertEmailsEnabled bool `env:"PUG_ALERT_EMAILS_ENABLED,default=false"`
+	// The kinds that `pug cron alerts` sends, so that the dashboard can hide the
+	// setting of one it doesn't.
+	AlertEmails corealerts.Kinds
 	// Off for a server with no internet access: crawler requests then read
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`

@@ -22,8 +22,11 @@ that one alone. A migration that adds a kind turns it off for everyone who has e
 since they asked for no more alerts.
 
 Everyone chooses for themselves, whatever their role, through `dashboard.alerts.v1.AlertsService`;
-only the demo accounts can't. `GetSubscription` also says whether the deployment sends alerts at all
-(`delivery_enabled`), so that a client can hide the setting where it doesn't.
+only the demo accounts can't. `GetSubscription` lists each kind with whether the deployment sends it
+(`delivery_enabled`), so that a client can hide a setting where it doesn't. Its first two fields, and
+`subscribed` in `UpdateSubscription`, are the traffic gap alert's alone, for a client from before there
+were kinds. A choice about any kind goes in `choice`, and a server from before that field refuses it.
+Had the kind been a field beside `subscribed`, that server would have changed the traffic gap alert.
 
 One query, `ListAlertRecipients`, answers for the setting, for the queue and again before every send.
 
