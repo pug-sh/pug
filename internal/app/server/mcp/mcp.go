@@ -64,6 +64,7 @@ Start by discovering what data exists:
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
 - When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
+- When someone asks what a release or a campaign changed, call explain_change with the annotation_id of its note. For a session figure, an average or a sum, ask query_insights about the windows it answers with.
 - explore_events browses the raw event stream across all users.
 
 Individual users:

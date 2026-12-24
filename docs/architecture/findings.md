@@ -1,8 +1,9 @@
 # Findings: "Why did this move?"
 
 `shared.findings.v1.FindingsService/Explain` takes one event's chart and the
-part of it that moved, and says what moved: the same window in up to 4 earlier
-weeks, and how much of the change each country, OS, page and so on accounts for.
+part of it that moved, or a note, and says what moved: the same window in up to 4
+earlier weeks, and how much of the change each country, OS, page and so on
+accounts for.
 Scripts call it with a private API key, and assistants through the MCP tool
 `explain_change`. The dashboard doesn't call it yet; it will, with a session.
 
@@ -49,6 +50,37 @@ of 35 days.
   nothing new was stored.
 - `filling` is true until 3 hours after the window's end, while phones that were
   offline can still send events for it.
+
+## After a note
+
+`annotation_id`, in place of `time_range`, asks what changed after a note. The
+note decides the window, and the rest is as above:
+
+- **A moment:** the 7 days after it, local ones, or the whole hours since it when
+  fewer have passed. Before a day has passed there is no answer, since a few
+  hours say little.
+- **A range that is over:** the range itself, up to 35 days. One of under a
+  minute counts as a moment.
+- **A traffic source's surge:** the same days as after a moment, from the surge's
+  end. The note tells of the surge, so what is left to ask is whether anyone
+  stayed.
+
+A surge must not end up in its own baseline, so its weeks are ones that were
+over when it began. After a whole week those are the four right before it: a
+whole week holds each weekday once, whichever it starts on. Until then they are
+the same hours of earlier weeks, so that no Tuesday is set against a Sunday.
+
+The other notes pug writes are refused. A burst, a gap and a cookieless shift say
+that the counts around them can't be trusted, and a milestone or a new page is
+above the weeks before it by definition.
+
+The chart is counted by the day. Without a `spec` it is the one the note was
+written on, all its series together. If there is none, or Explain can't count
+it, it is the project's visitors as the Overview counts them: the people who saw
+a page, or a screen where a project has more of those, cookieless ones included.
+
+The answer names its windows, so an assistant can ask Insights about the same
+ones for a figure Explain doesn't count, such as a bounce rate.
 
 ## The numbers are the chart's
 

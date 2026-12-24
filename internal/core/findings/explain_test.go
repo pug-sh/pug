@@ -30,7 +30,8 @@ type fakeCounter struct {
 	dims   []insights.DimensionCounts
 	all    map[string][]insights.ValueCount // every value of a property, to pick its standouts from
 	newest time.Time
-	isNew  bool // the event has no day before the window
+	isNew  bool             // the event has no day before the window
+	daily  map[string]int64 // what an event has each day, by its kind; nil for one of every event
 	err    error
 	dimErr error // CountDimensions'
 
@@ -73,14 +74,18 @@ func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1
 	return f.total, dims, f.dimErr
 }
 
-func (f *fakeCounter) DailyCounts(_ context.Context, _, _ string, span insights.TimeWindow) ([]insights.DayCount, error) {
+func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insights.TimeWindow) ([]insights.DayCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.days = span
-	if f.isNew {
+	count := int64(1)
+	if f.daily != nil {
+		count = f.daily[kind]
+	}
+	if f.isNew || count == 0 {
 		return nil, nil
 	}
-	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: 1}}, nil
+	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: count}}, nil
 }
 
 func (f *fakeCounter) NewestEvent(context.Context, string, time.Time) (time.Time, bool, error) {

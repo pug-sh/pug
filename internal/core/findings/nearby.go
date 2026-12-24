@@ -29,17 +29,18 @@ const (
 	notePageSize = 500
 )
 
-// noteLister lists a project's notes. It is *annotations.Service, but in tests.
-type noteLister interface {
+// noteReader reads a project's notes. It is *annotations.Service, but in tests.
+type noteReader interface {
+	Get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error)
 	List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) ([]*annotationsv1.Annotation, string, error)
 }
 
 // listNotes returns every note of the project that overlaps span.
-func listNotes(ctx context.Context, l noteLister, projectID string, span insights.TimeWindow) ([]*annotationsv1.Annotation, error) {
+func listNotes(ctx context.Context, r noteReader, projectID string, span insights.TimeWindow) ([]*annotationsv1.Annotation, error) {
 	var all []*annotationsv1.Annotation
 	token := ""
 	for {
-		notes, next, err := l.List(ctx, projectID, span.From, span.To, notePageSize, token)
+		notes, next, err := r.List(ctx, projectID, span.From, span.To, notePageSize, token)
 		if err != nil {
 			return nil, fmt.Errorf("list notes: %w", err)
 		}

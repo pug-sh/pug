@@ -60,7 +60,7 @@ type counter interface {
 // Service computes findings.
 type Service struct {
 	counts counter
-	notes  noteLister
+	notes  noteReader
 }
 
 // NewService returns a Service that counts through x, whose rollups serve a finding as they do
@@ -75,9 +75,11 @@ func NewService(x *insights.Executor, notes *annotations.Service) *Service {
 	return &Service{counts: x, notes: notes}
 }
 
-// Explain compares one window of a chart with the weeks before it. timezone is the project's,
-// empty for UTC. It fails with ErrTooEarly, with insights.ErrTooManyRows, or with an
-// insights.InvalidQueryError for a filter the chart would refuse too.
+// Explain compares one window of a chart with the weeks before it: the window req names, or the one
+// after the note it names. timezone is the project's, empty for UTC. It fails with ErrTooEarly, with
+// insights.ErrTooManyRows, or with an insights.InvalidQueryError for a filter the chart would refuse
+// too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
+// compare.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
 	loc, err := tzx.Load(timezone)
 	if err != nil {
@@ -86,18 +88,33 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 	now = now.Truncate(time.Millisecond) // as fine as an event's time, so the window reads the same again
-	window := insights.TimeWindow{From: req.GetTimeRange().GetFrom().AsTime(), To: req.GetTimeRange().GetTo().AsTime()}
-	if window.To.After(now) {
-		window.To = now
-	}
-	if window.To.Sub(window.From) < time.Minute {
-		return nil, ErrTooEarly
-	}
 	n := int(req.GetBaselineWindowCount())
 	if n == 0 {
 		n = defaultBaselineWindows
 	}
-	weeks := baselineWeeks(window, n, loc)
+	var window insights.TimeWindow
+	var weeks []week
+	if req.HasAnnotationId() {
+		note, err := s.notes.Get(ctx, projectID, req.GetAnnotationId())
+		if err != nil {
+			return nil, fmt.Errorf("explain: %w", err)
+		}
+		if window, weeks, err = aroundNote(note, n, now, loc); err != nil {
+			return nil, err
+		}
+		if req, err = s.chartFor(ctx, projectID, req, note, insights.TimeWindow{From: weeks[n-1].window.From, To: window.To}); err != nil {
+			return nil, fmt.Errorf("explain: %w", err)
+		}
+	} else {
+		window = insights.TimeWindow{From: req.GetTimeRange().GetFrom().AsTime(), To: req.GetTimeRange().GetTo().AsTime()}
+		if window.To.After(now) {
+			window.To = now
+		}
+		if window.To.Sub(window.From) < time.Minute {
+			return nil, ErrTooEarly
+		}
+		weeks = baselineWeeks(window, n, loc)
+	}
 
 	chart := insightsv1.QueryRequest_builder{Spec: req.GetSpec(), Granularity: req.GetGranularity().Enum(), Timezone: &timezone}.Build()
 	var series *insights.SeriesValue

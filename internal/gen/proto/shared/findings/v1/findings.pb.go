@@ -85,6 +85,7 @@ type ExplainRequest struct {
 	xxx_hidden_TimeRange           *v11.TimeRange         `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
 	xxx_hidden_Granularity         v1.Granularity         `protobuf:"varint,4,opt,name=granularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_BaselineWindowCount int32                  `protobuf:"varint,5,opt,name=baseline_window_count,json=baselineWindowCount"`
+	xxx_hidden_AnnotationId        *string                `protobuf:"bytes,6,opt,name=annotation_id,json=annotationId"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -153,6 +154,16 @@ func (x *ExplainRequest) GetBaselineWindowCount() int32 {
 	return 0
 }
 
+func (x *ExplainRequest) GetAnnotationId() string {
+	if x != nil {
+		if x.xxx_hidden_AnnotationId != nil {
+			return *x.xxx_hidden_AnnotationId
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *ExplainRequest) SetSpec(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_Spec = v
 }
@@ -167,12 +178,17 @@ func (x *ExplainRequest) SetTimeRange(v *v11.TimeRange) {
 
 func (x *ExplainRequest) SetGranularity(v v1.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *ExplainRequest) SetBaselineWindowCount(v int32) {
 	x.xxx_hidden_BaselineWindowCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ExplainRequest) SetAnnotationId(v string) {
+	x.xxx_hidden_AnnotationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *ExplainRequest) HasSpec() bool {
@@ -210,6 +226,13 @@ func (x *ExplainRequest) HasBaselineWindowCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *ExplainRequest) HasAnnotationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *ExplainRequest) ClearSpec() {
 	x.xxx_hidden_Spec = nil
 }
@@ -232,11 +255,18 @@ func (x *ExplainRequest) ClearBaselineWindowCount() {
 	x.xxx_hidden_BaselineWindowCount = 0
 }
 
+func (x *ExplainRequest) ClearAnnotationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_AnnotationId = nil
+}
+
 type ExplainRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// The chart's query: its event, filters and bot and cookieless settings. No breakdowns: name
-	// the one series to explain in series.
+	// the one series to explain in series. Required with time_range. With annotation_id, unset
+	// means the chart the note was written on, without its breakdowns, or, when that isn't one
+	// event's count, the project's visitors.
 	Spec *v1.InsightQuerySpec
 	// One series of the chart's breakdown. Unset explains the whole chart.
 	Series *Series
@@ -244,10 +274,16 @@ type ExplainRequest_builder struct {
 	// minute it spans at most 6 hours, and by the hour 14 days, as the chart can. A window that
 	// isn't over is cut at now, and the weeks before it at the same point.
 	TimeRange *v11.TimeRange
-	// The chart's granularity, so the count is the number the chart shows.
+	// The chart's granularity, so the count is the number the chart shows. Required with
+	// time_range. With annotation_id it has no effect: the chart is counted by the day.
 	Granularity *v1.Granularity
 	// How many windows before it to compare with, 1 to 4. Unset or 0 means 4.
 	BaselineWindowCount *int32
+	// A note, to explain what changed after it, in place of time_range: the 7 days after a moment,
+	// or the whole hours since it when fewer have passed, at least 24; a range that is over, of at
+	// most 35 days; or the days after a traffic source's surge ended, counted like a moment's. The
+	// other notes pug writes have no before and after, and are refused.
+	AnnotationId *string
 }
 
 func (b0 ExplainRequest_builder) Build() *ExplainRequest {
@@ -258,12 +294,16 @@ func (b0 ExplainRequest_builder) Build() *ExplainRequest {
 	x.xxx_hidden_Series = b.Series
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	if b.BaselineWindowCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_BaselineWindowCount = *b.BaselineWindowCount
+	}
+	if b.AnnotationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_AnnotationId = b.AnnotationId
 	}
 	return m0
 }
@@ -2253,15 +2293,18 @@ var File_shared_findings_v1_findings_proto protoreflect.FileDescriptor
 
 const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\n" +
-	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xd1\x11\n" +
-	"\x0eExplainRequest\x12@\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x122\n" +
-	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12;\n" +
+	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xe1\x14\n" +
+	"\x0eExplainRequest\x128\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
+	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x123\n" +
 	"\n" +
-	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12P\n" +
-	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
-	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount:\xf8\x0e\xbaH\xf4\x0e\x1a\x93\x02\n" +
+	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12M\n" +
+	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
+	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount\x12:\n" +
+	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xdf\x11\xbaH\xdb\x11\x1a\xc5\x01\n" +
+	"\x1cexplain_request.time_or_note\x12tSend either time_range, the part of the chart to explain, or annotation_id, to explain what changed after that note.\x1a/has(this.time_range) != has(this.annotation_id)\x1a\x9c\x01\n" +
+	"\x1eexplain_request.chart_required\x124Send the chart's query as spec, and its granularity.\x1aDhas(this.annotation_id) || (has(this.spec) && has(this.granularity))\x1a\x93\x02\n" +
 	"\x1aexplain_request.chart_type\x127Findings explain event counts and unique users for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
 	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\xe5\x02\n" +
 	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1ae\n" +
