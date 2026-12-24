@@ -415,7 +415,7 @@ what only the dashboard needs can change without changing what apps read.
   what visitors sent, such as a referrer or a campaign, and an assistant would take it for pug's own
   words. So an app gets a fixed title in its place (`PugTitle`) and the details pug kept, in fields of
   its own.
-- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it.
+- **What they don't.** `chart_query`: its schema takes about 9 KB each time a tool's input or output has it.
   `explain_change` answers with a chart anyway, so it names the note's there when it can't count it
   ([findings.md](findings.md), "After a note"). And how many visitors the project had over the 28
   days before a traffic source's, and how many of those took a next step: from both an assistant
