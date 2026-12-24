@@ -63,7 +63,8 @@ func usualCounted(o *annotationsv1.TrafficSourceOutcome, gs []goals.Goal) bool {
 // outcome counts what the visitors from domain to the project over span did: how many reached each of its goals gs or, when
 // it has none, how many took a next step, and how many of the project's visitors usually do in as much time. It keeps
 // kept's usual counts when they are of the same goals: those of the note's last write, or nil when the note covers more
-// time than it did then.
+// time than it did then. With them it keeps which goals get a count, which goes by the kind that most visitors were then:
+// only events that arrive late bring the same time more visitors, and those few don't turn a clear majority.
 func (r reader) outcome(ctx context.Context, projectID, domain string, created time.Time, loc *time.Location, span coreannotations.Span,
 	gs []goals.Goal, kept *annotationsv1.TrafficSourceOutcome,
 ) (*annotationsv1.TrafficSourceOutcome, error) {

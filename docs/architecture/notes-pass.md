@@ -268,8 +268,10 @@ but three things:
 
 The details (`GoalOutcome`) keep each goal's id, etag and name beside its counts. A goal that pug
 can't count is there without them, and the text says nothing of it. While a pass still judges one of
-the note's days, it counts again, usual numbers included, when a goal was added, changed or removed. A
-note whose days are over keeps the goals it was counted by.
+the note's days, it counts again, usual numbers included, when the note covers more time, or when a
+goal was added, changed or removed. Which kind most of the visitors are is settled then too: the few
+whose events arrive later, for a time the note covers already, don't turn a clear majority. A note
+whose days are over keeps the goals it was counted by.
 
 Each goal gets a sentence, in the order they were added, where the next steps' would be: "Contact: 24
 of them (10%) within a day, on top of the usual 6 in that time. Pricing: 9 of them (4%), on top of
