@@ -685,13 +685,26 @@ func TestMigration045(t *testing.T) {
 	if _, err := pg.PgW.Exec(ctx, setHost, burst); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_client_host_person" {
 		t.Errorf("an app behind the burst note: %v; want annotations_client_host_person to refuse it", err)
 	}
+	byApp := xid.New().String()
+	if _, err := pg.PgW.Exec(ctx, `insert into annotations (id, project_id, start_time, text, origin, uri, client_host, uri_set_by_client)
+		values ($1, $2, $3, 'Shipped 2.1', 'ORIGIN_PERSON', 'https://chosen.example.com/2.1', 'assistant.example.com', true)`,
+		byApp, project, at); err != nil {
+		t.Fatalf("add a note with a link an app chose: %v", err)
+	}
 
 	if _, err := migrations.DownTo(ctx, 44); err != nil {
 		t.Fatalf("migrate down to 044 again: %v", err)
 	}
 	var kept int
-	if err := pg.PgW.QueryRow(ctx, "select count(*) from annotations").Scan(&kept); err != nil || kept != 2 {
-		t.Errorf("notes after 045's down = %d, %v; want both", kept, err)
+	if err := pg.PgW.QueryRow(ctx, "select count(*) from annotations").Scan(&kept); err != nil || kept != 3 {
+		t.Errorf("notes after 045's down = %d, %v; want all 3", kept, err)
+	}
+	// Without its mark, the dashboard would ask for the icon of the site an app chose.
+	for id, want := range map[string]string{person: "https://example.com/releases/2.0", byApp: ""} {
+		var uri string
+		if err := pg.PgW.QueryRow(ctx, "select uri from annotations where id = $1", id).Scan(&uri); err != nil || uri != want {
+			t.Errorf("a note's link after 045's down = %q, %v; want %q", uri, err, want)
+		}
 	}
 	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
 		t.Errorf("constraints after 045's down = %v, want 044's %v", after, before)

@@ -12,8 +12,9 @@ alter table mcp_grants
   add column full_access boolean not null default false;
 
 -- +goose Down
--- Lossy: notes no longer say which app added them, or chose their link, and every connection is back to what the first
--- page allowed.
+-- Lossy: notes no longer say which app added them, and every connection is back to what the first page allowed. The
+-- links apps chose go too, since without the mark the dashboard would ask for the icons of their sites.
+update annotations set uri = '' where uri_set_by_client;
 alter table mcp_grants
   drop column full_access;
 alter table annotations

@@ -387,7 +387,9 @@ what only the dashboard needs can change without changing what apps read.
 - **Its link.** A page that shows a site's icon beside a link asks for that icon as soon as it draws
   the note, and an address an app made up can carry data out in the request alone.
   `uri_set_by_client` marks a link an app chose, so the dashboard can leave its icon out. A person
-  who sets another link clears it.
+  who sets another link clears it. The dashboard has to leave the icon out from the release that
+  first sends `full_access` (below): until someone approves on that page, no app can write a note.
+  Rolling migration 045 back removes these links along with the mark.
 - **Changing a note** needs its latest etag, so an app can't undo a change it hasn't seen. `Update`
   takes no mask: it replaces the fields the request sets. `end_time` and `ongoing` both say whether
   something is over, so sending either replaces both.
