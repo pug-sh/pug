@@ -56,8 +56,8 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 }
 
 // history reads what leaveOut goes by: when kind's days start to be whole, or every event's when it
-// is empty, and the notes from the oldest week on, or from nearbyBefore ahead of window where that
-// is earlier, to window's end.
+// is empty, and the notes from the oldest week to window's end. Every week starts at least 7 days
+// before window, so the notes nearbyBefore it are among them.
 func (s *Service) history(ctx context.Context, projectID, kind string, window insights.TimeWindow, weeks []week) (time.Time, []*annotationsv1.Annotation, error) {
 	oldest := weeks[len(weeks)-1].window.From
 	var days []insights.DayCount
@@ -69,11 +69,7 @@ func (s *Service) history(ctx context.Context, projectID, kind string, window in
 		return err
 	})
 	eg.Go(func() (err error) {
-		span := insights.TimeWindow{From: oldest, To: window.To}
-		if early := window.From.Add(-nearbyBefore); early.Before(span.From) {
-			span.From = early
-		}
-		notes, err = listNotes(egCtx, s.notes, projectID, span)
+		notes, err = listNotes(egCtx, s.notes, projectID, insights.TimeWindow{From: oldest, To: window.To})
 		return err
 	})
 	if err := eg.Wait(); err != nil {
