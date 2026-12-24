@@ -869,6 +869,46 @@ func TestFailedNextStepsReadLeavesNoCounts(t *testing.T) {
 	checkUsual(t, f.sourceNotes(t, p)[0].details.GetOutcome(), 128, 10, 0)
 }
 
+// More visitors can turn up late in the time a note already covers. When the read of their next steps fails, the note stays
+// as it was, with counts that fit each other, and the next pass that can read them writes all that is new.
+func TestFailedNextStepsReadKeepsTheCountsOfTheSameTime(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+	const n, referrer = 20, "news.example.com"
+	f.insert(t, onDay(p, n, 4, referrer)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	f.insert(t, visits(p, "late", n, at(4, 10, 0), time.Hour, referrer)...)
+	for i, pass := range []struct {
+		name     string
+		run      func(*testing.T, *Service, time.Time) Result
+		written  int
+		visitors int64
+	}{
+		{"the read fails", f.passWithoutSteps, 0, n},
+		{"it works again", sourcePass, 1, 2 * n},
+	} {
+		if res := pass.run(t, svc, sourceNow.Add(time.Duration(i+1)*passEvery)); res.Written != 0 || res.Extended != pass.written {
+			t.Errorf("%s: result = %+v, want %d extended", pass.name, res, pass.written)
+		}
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d notes, want 1", pass.name, len(got))
+		}
+		want := fmt.Sprintf("%d visitors from news.example.com on Mar 4, usually none. None of them has taken a next step so far.", pass.visitors)
+		if got[0].text != want {
+			t.Errorf("%s: text = %q, want %q", pass.name, got[0].text, want)
+		}
+		o := got[0].details.GetOutcome()
+		if o.GetVisitorCount() != pass.visitors {
+			t.Errorf("%s: outcome = %v, want %d visitors", pass.name, o, pass.visitors)
+		}
+		checkUsual(t, o, 128, 10, 0)
+	}
+}
+
 // Past the pass's deadline a note's write would fail as its read of next steps did.
 func TestNextStepsReadPastTheDeadlineWritesNoNote(t *testing.T) {
 	f := newFixture(t)

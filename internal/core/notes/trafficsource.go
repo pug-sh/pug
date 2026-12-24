@@ -436,7 +436,9 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, z.created[c.projectID], z.loc, span, kept)
 	if outcomeErr != nil {
 		outcomeErr = failed(ctx, "read a traffic source's next steps", outcomeErr, attrs...)
-		if ctx.Err() != nil {
+		// A note that covers no more time stays as it is, rather than lose counts that still fit it. A later pass writes all
+		// that is new.
+		if ctx.Err() != nil || kept != nil {
 			return outcomeErr
 		}
 	}
