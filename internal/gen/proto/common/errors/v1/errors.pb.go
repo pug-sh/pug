@@ -166,8 +166,8 @@ const (
 	// The organization reached its SSO connection limit. Connect code is
 	// FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_SSO_CONNECTION_LIMIT_REACHED ErrorReason = 54
-	// The issuer URL is invalid or unsuitable for a custom SSO connection.
-	// Connect code is INVALID_ARGUMENT.
+	// The issuer isn't an HTTPS URL, or isn't exactly the one its discovery
+	// configuration names. Connect code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_SSO_CONNECTION_ISSUER_INVALID ErrorReason = 55
 	// The issuer's discovery configuration could not be used. Connect code is
 	// FAILED_PRECONDITION.
@@ -178,6 +178,9 @@ const (
 	// A domain that requires SSO depends on this connection. Connect code is
 	// FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_SSO_CONNECTION_IN_USE ErrorReason = 58
+	// The issuer is Google's, which needs no SSO connection: people on a verified
+	// domain sign in with Google. Connect code is INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER ErrorReason = 123
 	// A different SSO connection already serves the domain. Connect code is
 	// FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN ErrorReason = 59
@@ -278,6 +281,20 @@ const (
 	// Insights.
 	// An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY ErrorReason = 87
+	// The query ran longer than one may. A shorter time range or fewer breakdowns
+	// would take less time. Connect code is RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_QUERY_TOO_SLOW ErrorReason = 119
+	// The query needs more memory than one may use. A shorter time range or fewer
+	// breakdowns would need less, in a request that has them. Connect code is
+	// RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY ErrorReason = 120
+	// The query didn't finish before its request's time was up, it stalled, or it
+	// ran longer than one may in a request without a time range or breakdowns. It
+	// may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_QUERY_OUT_OF_TIME ErrorReason = 121
+	// The project already runs as many queries as it may at once, and this one got
+	// no turn. It may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_TOO_MANY_QUERIES ErrorReason = 122
 	// Profiles.
 	// The requested profile could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_PROFILE_NOT_FOUND ErrorReason = 88
@@ -443,6 +460,7 @@ var (
 		56:  "ERROR_REASON_SSO_CONNECTION_DISCOVERY_FAILED",
 		57:  "ERROR_REASON_SSO_CONNECTION_SECRET_REQUIRED",
 		58:  "ERROR_REASON_SSO_CONNECTION_IN_USE",
+		123: "ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER",
 		59:  "ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN",
 		60:  "ERROR_REASON_PROJECT_NOT_FOUND",
 		61:  "ERROR_REASON_INVALID_TIMEZONE",
@@ -472,6 +490,10 @@ var (
 		85:  "ERROR_REASON_INVALID_TILE_POSITION",
 		86:  "ERROR_REASON_DASHBOARD_TILE_LIMIT",
 		87:  "ERROR_REASON_INVALID_INSIGHT_QUERY",
+		119: "ERROR_REASON_QUERY_TOO_SLOW",
+		120: "ERROR_REASON_QUERY_TOO_MUCH_MEMORY",
+		121: "ERROR_REASON_QUERY_OUT_OF_TIME",
+		122: "ERROR_REASON_TOO_MANY_QUERIES",
 		88:  "ERROR_REASON_PROFILE_NOT_FOUND",
 		89:  "ERROR_REASON_INVALID_PAGE_TOKEN",
 		90:  "ERROR_REASON_INVALID_PROFILE_FILTER",
@@ -566,6 +588,7 @@ var (
 		"ERROR_REASON_SSO_CONNECTION_DISCOVERY_FAILED":       56,
 		"ERROR_REASON_SSO_CONNECTION_SECRET_REQUIRED":        57,
 		"ERROR_REASON_SSO_CONNECTION_IN_USE":                 58,
+		"ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER":          123,
 		"ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN":           59,
 		"ERROR_REASON_PROJECT_NOT_FOUND":                     60,
 		"ERROR_REASON_INVALID_TIMEZONE":                      61,
@@ -595,6 +618,10 @@ var (
 		"ERROR_REASON_INVALID_TILE_POSITION":                 85,
 		"ERROR_REASON_DASHBOARD_TILE_LIMIT":                  86,
 		"ERROR_REASON_INVALID_INSIGHT_QUERY":                 87,
+		"ERROR_REASON_QUERY_TOO_SLOW":                        119,
+		"ERROR_REASON_QUERY_TOO_MUCH_MEMORY":                 120,
+		"ERROR_REASON_QUERY_OUT_OF_TIME":                     121,
+		"ERROR_REASON_TOO_MANY_QUERIES":                      122,
 		"ERROR_REASON_PROFILE_NOT_FOUND":                     88,
 		"ERROR_REASON_INVALID_PAGE_TOKEN":                    89,
 		"ERROR_REASON_INVALID_PROFILE_FILTER":                90,
@@ -656,7 +683,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xda%\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x99'\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -718,7 +745,8 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"*ERROR_REASON_SSO_CONNECTION_ISSUER_INVALID\x107\x120\n" +
 	",ERROR_REASON_SSO_CONNECTION_DISCOVERY_FAILED\x108\x12/\n" +
 	"+ERROR_REASON_SSO_CONNECTION_SECRET_REQUIRED\x109\x12&\n" +
-	"\"ERROR_REASON_SSO_CONNECTION_IN_USE\x10:\x12,\n" +
+	"\"ERROR_REASON_SSO_CONNECTION_IN_USE\x10:\x12-\n" +
+	")ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER\x10{\x12,\n" +
 	"(ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN\x10;\x12\"\n" +
 	"\x1eERROR_REASON_PROJECT_NOT_FOUND\x10<\x12!\n" +
 	"\x1dERROR_REASON_INVALID_TIMEZONE\x10=\x12\"\n" +
@@ -747,7 +775,11 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1dERROR_REASON_DASHBOARD_SHARED\x10T\x12&\n" +
 	"\"ERROR_REASON_INVALID_TILE_POSITION\x10U\x12%\n" +
 	"!ERROR_REASON_DASHBOARD_TILE_LIMIT\x10V\x12&\n" +
-	"\"ERROR_REASON_INVALID_INSIGHT_QUERY\x10W\x12\"\n" +
+	"\"ERROR_REASON_INVALID_INSIGHT_QUERY\x10W\x12\x1f\n" +
+	"\x1bERROR_REASON_QUERY_TOO_SLOW\x10w\x12&\n" +
+	"\"ERROR_REASON_QUERY_TOO_MUCH_MEMORY\x10x\x12\"\n" +
+	"\x1eERROR_REASON_QUERY_OUT_OF_TIME\x10y\x12!\n" +
+	"\x1dERROR_REASON_TOO_MANY_QUERIES\x10z\x12\"\n" +
 	"\x1eERROR_REASON_PROFILE_NOT_FOUND\x10X\x12#\n" +
 	"\x1fERROR_REASON_INVALID_PAGE_TOKEN\x10Y\x12'\n" +
 	"#ERROR_REASON_INVALID_PROFILE_FILTER\x10Z\x12%\n" +

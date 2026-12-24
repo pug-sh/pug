@@ -290,7 +290,7 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap,
 // gap itself drags down. So a note that ended at a recovery stays ended when
 // visitors fall again, whether or not a pass saw the recovery. A note grows to 90
 // days at most, and is written only when its end moves; all its counts but the
-// span's visitors stay as stored.
+// span's visitors and their daily average stay as stored.
 func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c gapCounts, end time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.TrafficGapDetails)
 	usual := stored.GetUsualDailyVisitorCount()
@@ -321,7 +321,7 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 }
 
 // writeGap writes a gap note over span, live while it ended no earlier than
-// block 1's start, and counts the span's visitors into d. live is the note the
+// block 1's start, and sets what d says of the whole span. live is the note the
 // pass read for p, which the write extends, or nil for a new note.
 func (s *Service) writeGap(ctx context.Context, r reader, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
@@ -331,6 +331,7 @@ func (s *Service) writeGap(ctx context.Context, r reader, p Project, live *corea
 		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
 	}
 	d.SetVisitorCount(visitors)
+	d.SetAverageDailyVisitors(daily)
 	return s.note(ctx, s.cfg.TrafficGaps, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
@@ -338,7 +339,7 @@ func (s *Service) writeGap(ctx context.Context, r reader, p Project, live *corea
 		EndedAfter: blockStart(end, 1),
 		Live:       live,
 		Span:       span,
-		Text:       gapText(d, daily, span, p.Loc),
+		Text:       gapText(d, span, p.Loc),
 		Details:    d,
 		Emoji:      gapEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_DATA,

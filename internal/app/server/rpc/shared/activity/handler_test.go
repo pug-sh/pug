@@ -50,8 +50,8 @@ func TestAPickerAtItsLimitSaysSo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ae, ok := errors.AsType[*apperr.Error](ask())
-			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted || ae.Message() != insightstest.PickerTooMuchMemory {
-				t.Errorf("err = %v, want RESOURCE_EXHAUSTED: %s", ae, insightstest.PickerTooMuchMemory)
+			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != "QUERY_TOO_MUCH_MEMORY" || ae.Message() != insightstest.PickerTooMuchMemory {
+				t.Errorf("err = %v, want QUERY_TOO_MUCH_MEMORY: %s", ae, insightstest.PickerTooMuchMemory)
 			}
 		})
 	}

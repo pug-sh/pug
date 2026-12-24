@@ -38,5 +38,6 @@ var (
 	ReasonSSOConnectionDiscoveryFailed = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SSO_CONNECTION_DISCOVERY_FAILED)
 	ReasonSSOConnectionSecretRequired  = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SSO_CONNECTION_SECRET_REQUIRED)
 	ReasonSSOConnectionInUse           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SSO_CONNECTION_IN_USE)
+	ReasonSSOConnectionGoogleIssuer    = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER)
 	ReasonDomainSSOConnectionTaken     = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN)
 )

@@ -8,6 +8,7 @@ package dashboardsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v12 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -4435,11 +4436,14 @@ func (b0 DashboardsServiceQueryDashboardRequest_builder) Build() *DashboardsServ
 }
 
 type RenderedTile struct {
-	state              protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Tile    *DashboardTile         `protobuf:"bytes,1,opt,name=tile"`
-	xxx_hidden_Outcome isRenderedTile_Outcome `protobuf_oneof:"outcome"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Tile        *DashboardTile         `protobuf:"bytes,1,opt,name=tile"`
+	xxx_hidden_Outcome     isRenderedTile_Outcome `protobuf_oneof:"outcome"`
+	xxx_hidden_ErrorReason v12.ErrorReason        `protobuf:"varint,4,opt,name=error_reason,json=errorReason,enum=common.errors.v1.ErrorReason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RenderedTile) Reset() {
@@ -4492,6 +4496,15 @@ func (x *RenderedTile) GetErrorMessage() string {
 	return ""
 }
 
+func (x *RenderedTile) GetErrorReason() v12.ErrorReason {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_ErrorReason
+		}
+	}
+	return v12.ErrorReason(0)
+}
+
 func (x *RenderedTile) SetTile(v *DashboardTile) {
 	x.xxx_hidden_Tile = v
 }
@@ -4506,6 +4519,11 @@ func (x *RenderedTile) SetResult(v *v11.QueryResponse) {
 
 func (x *RenderedTile) SetErrorMessage(v string) {
 	x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{v}
+}
+
+func (x *RenderedTile) SetErrorReason(v v12.ErrorReason) {
+	x.xxx_hidden_ErrorReason = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *RenderedTile) HasTile() bool {
@@ -4538,6 +4556,13 @@ func (x *RenderedTile) HasErrorMessage() bool {
 	return ok
 }
 
+func (x *RenderedTile) HasErrorReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *RenderedTile) ClearTile() {
 	x.xxx_hidden_Tile = nil
 }
@@ -4556,6 +4581,11 @@ func (x *RenderedTile) ClearErrorMessage() {
 	if _, ok := x.xxx_hidden_Outcome.(*renderedTile_ErrorMessage); ok {
 		x.xxx_hidden_Outcome = nil
 	}
+}
+
+func (x *RenderedTile) ClearErrorReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ErrorReason = v12.ErrorReason_ERROR_REASON_UNSPECIFIED
 }
 
 const RenderedTile_Outcome_not_set_case case_RenderedTile_Outcome = 0
@@ -4584,6 +4614,9 @@ type RenderedTile_builder struct {
 	Result       *v11.QueryResponse
 	ErrorMessage *string
 	// -- end of xxx_hidden_Outcome
+	// Why the tile has no result, for a client that words errors itself:
+	// error_message is in English. Set whenever error_message is.
+	ErrorReason *v12.ErrorReason
 }
 
 func (b0 RenderedTile_builder) Build() *RenderedTile {
@@ -4596,6 +4629,10 @@ func (b0 RenderedTile_builder) Build() *RenderedTile {
 	}
 	if b.ErrorMessage != nil {
 		x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{*b.ErrorMessage}
+	}
+	if b.ErrorReason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ErrorReason = *b.ErrorReason
 	}
 	return m0
 }
@@ -4972,7 +5009,7 @@ var File_dashboard_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x82\x04\n" +
+	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/errors/v1/errors.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x82\x04\n" +
 	"\tDashboard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -5160,11 +5197,12 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12K\n" +
 	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity:\xa7\x01\xbaH\xa3\x01\x1a\xa0\x01\n" +
-	"1query_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toJ\x04\b\x04\x10\x05R\btimezone\"\xa0\x04\n" +
+	"1query_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toJ\x04\b\x04\x10\x05R\btimezone\"\xe2\x04\n" +
 	"\fRenderedTile\x12B\n" +
 	"\x04tile\x18\x01 \x01(\v2&.dashboard.dashboards.v1.DashboardTileB\x06\xbaH\x03\xc8\x01\x01R\x04tile\x12;\n" +
 	"\x06result\x18\x02 \x01(\v2!.shared.insights.v1.QueryResponseH\x00R\x06result\x12.\n" +
-	"\rerror_message\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\ferrorMessage:\xd3\x02\xbaH\xcf\x02\x1a\xa2\x01\n" +
+	"\rerror_message\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\ferrorMessage\x12@\n" +
+	"\ferror_reason\x18\x04 \x01(\x0e2\x1d.common.errors.v1.ErrorReasonR\verrorReason:\xd3\x02\xbaH\xcf\x02\x1a\xa2\x01\n" +
 	"&rendered_tile.insight_requires_outcome\x120insight tile must have a result or error_message\x1aF!has(this.tile.insight) || has(this.result) || has(this.error_message)\x1a\xa7\x01\n" +
 	"!rendered_tile.markdown_no_outcome\x125markdown tile must not have a result or error_message\x1aK!has(this.tile.markdown) || (!has(this.result) && !has(this.error_message))B\t\n" +
 	"\aoutcome\"\xbb\x03\n" +
@@ -5248,6 +5286,7 @@ var file_dashboard_dashboards_v1_dashboards_proto_goTypes = []any{
 	(*v11.InsightQuerySpec)(nil),                    // 37: shared.insights.v1.InsightQuerySpec
 	(*v1.TimeRange)(nil),                            // 38: common.v1.TimeRange
 	(*v11.QueryResponse)(nil),                       // 39: shared.insights.v1.QueryResponse
+	(v12.ErrorReason)(0),                            // 40: common.errors.v1.ErrorReason
 }
 var file_dashboard_dashboards_v1_dashboards_proto_depIdxs = []int32{
 	34, // 0: dashboard.dashboards.v1.Dashboard.create_time:type_name -> google.protobuf.Timestamp
@@ -5298,33 +5337,34 @@ var file_dashboard_dashboards_v1_dashboards_proto_depIdxs = []int32{
 	36, // 45: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest.granularity:type_name -> shared.insights.v1.Granularity
 	7,  // 46: dashboard.dashboards.v1.RenderedTile.tile:type_name -> dashboard.dashboards.v1.DashboardTile
 	39, // 47: dashboard.dashboards.v1.RenderedTile.result:type_name -> shared.insights.v1.QueryResponse
-	35, // 48: dashboard.dashboards.v1.RenderedDashboard.default_time_range:type_name -> common.v1.TimeRangePreset
-	36, // 49: dashboard.dashboards.v1.RenderedDashboard.default_granularity:type_name -> shared.insights.v1.Granularity
-	34, // 50: dashboard.dashboards.v1.RenderedDashboard.create_time:type_name -> google.protobuf.Timestamp
-	34, // 51: dashboard.dashboards.v1.RenderedDashboard.update_time:type_name -> google.protobuf.Timestamp
-	31, // 52: dashboard.dashboards.v1.RenderedDashboard.tiles:type_name -> dashboard.dashboards.v1.RenderedTile
-	32, // 53: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
-	15, // 54: dashboard.dashboards.v1.DashboardsService.Create:input_type -> dashboard.dashboards.v1.DashboardsServiceCreateRequest
-	17, // 55: dashboard.dashboards.v1.DashboardsService.Delete:input_type -> dashboard.dashboards.v1.DashboardsServiceDeleteRequest
-	19, // 56: dashboard.dashboards.v1.DashboardsService.Get:input_type -> dashboard.dashboards.v1.DashboardsServiceGetRequest
-	21, // 57: dashboard.dashboards.v1.DashboardsService.List:input_type -> dashboard.dashboards.v1.DashboardsServiceListRequest
-	23, // 58: dashboard.dashboards.v1.DashboardsService.Update:input_type -> dashboard.dashboards.v1.DashboardsServiceUpdateRequest
-	25, // 59: dashboard.dashboards.v1.DashboardsService.Upsert:input_type -> dashboard.dashboards.v1.DashboardsServiceUpsertRequest
-	28, // 60: dashboard.dashboards.v1.DashboardsService.AddTiles:input_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesRequest
-	30, // 61: dashboard.dashboards.v1.DashboardsService.QueryDashboard:input_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
-	16, // 62: dashboard.dashboards.v1.DashboardsService.Create:output_type -> dashboard.dashboards.v1.DashboardsServiceCreateResponse
-	18, // 63: dashboard.dashboards.v1.DashboardsService.Delete:output_type -> dashboard.dashboards.v1.DashboardsServiceDeleteResponse
-	20, // 64: dashboard.dashboards.v1.DashboardsService.Get:output_type -> dashboard.dashboards.v1.DashboardsServiceGetResponse
-	22, // 65: dashboard.dashboards.v1.DashboardsService.List:output_type -> dashboard.dashboards.v1.DashboardsServiceListResponse
-	24, // 66: dashboard.dashboards.v1.DashboardsService.Update:output_type -> dashboard.dashboards.v1.DashboardsServiceUpdateResponse
-	27, // 67: dashboard.dashboards.v1.DashboardsService.Upsert:output_type -> dashboard.dashboards.v1.DashboardsServiceUpsertResponse
-	29, // 68: dashboard.dashboards.v1.DashboardsService.AddTiles:output_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesResponse
-	33, // 69: dashboard.dashboards.v1.DashboardsService.QueryDashboard:output_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
-	62, // [62:70] is the sub-list for method output_type
-	54, // [54:62] is the sub-list for method input_type
-	54, // [54:54] is the sub-list for extension type_name
-	54, // [54:54] is the sub-list for extension extendee
-	0,  // [0:54] is the sub-list for field type_name
+	40, // 48: dashboard.dashboards.v1.RenderedTile.error_reason:type_name -> common.errors.v1.ErrorReason
+	35, // 49: dashboard.dashboards.v1.RenderedDashboard.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 50: dashboard.dashboards.v1.RenderedDashboard.default_granularity:type_name -> shared.insights.v1.Granularity
+	34, // 51: dashboard.dashboards.v1.RenderedDashboard.create_time:type_name -> google.protobuf.Timestamp
+	34, // 52: dashboard.dashboards.v1.RenderedDashboard.update_time:type_name -> google.protobuf.Timestamp
+	31, // 53: dashboard.dashboards.v1.RenderedDashboard.tiles:type_name -> dashboard.dashboards.v1.RenderedTile
+	32, // 54: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
+	15, // 55: dashboard.dashboards.v1.DashboardsService.Create:input_type -> dashboard.dashboards.v1.DashboardsServiceCreateRequest
+	17, // 56: dashboard.dashboards.v1.DashboardsService.Delete:input_type -> dashboard.dashboards.v1.DashboardsServiceDeleteRequest
+	19, // 57: dashboard.dashboards.v1.DashboardsService.Get:input_type -> dashboard.dashboards.v1.DashboardsServiceGetRequest
+	21, // 58: dashboard.dashboards.v1.DashboardsService.List:input_type -> dashboard.dashboards.v1.DashboardsServiceListRequest
+	23, // 59: dashboard.dashboards.v1.DashboardsService.Update:input_type -> dashboard.dashboards.v1.DashboardsServiceUpdateRequest
+	25, // 60: dashboard.dashboards.v1.DashboardsService.Upsert:input_type -> dashboard.dashboards.v1.DashboardsServiceUpsertRequest
+	28, // 61: dashboard.dashboards.v1.DashboardsService.AddTiles:input_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesRequest
+	30, // 62: dashboard.dashboards.v1.DashboardsService.QueryDashboard:input_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
+	16, // 63: dashboard.dashboards.v1.DashboardsService.Create:output_type -> dashboard.dashboards.v1.DashboardsServiceCreateResponse
+	18, // 64: dashboard.dashboards.v1.DashboardsService.Delete:output_type -> dashboard.dashboards.v1.DashboardsServiceDeleteResponse
+	20, // 65: dashboard.dashboards.v1.DashboardsService.Get:output_type -> dashboard.dashboards.v1.DashboardsServiceGetResponse
+	22, // 66: dashboard.dashboards.v1.DashboardsService.List:output_type -> dashboard.dashboards.v1.DashboardsServiceListResponse
+	24, // 67: dashboard.dashboards.v1.DashboardsService.Update:output_type -> dashboard.dashboards.v1.DashboardsServiceUpdateResponse
+	27, // 68: dashboard.dashboards.v1.DashboardsService.Upsert:output_type -> dashboard.dashboards.v1.DashboardsServiceUpsertResponse
+	29, // 69: dashboard.dashboards.v1.DashboardsService.AddTiles:output_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesResponse
+	33, // 70: dashboard.dashboards.v1.DashboardsService.QueryDashboard:output_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
+	63, // [63:71] is the sub-list for method output_type
+	55, // [55:63] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_dashboards_v1_dashboards_proto_init() }

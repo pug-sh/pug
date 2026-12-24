@@ -18,6 +18,7 @@ import (
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -503,8 +504,14 @@ func TestRenderDashboard_LogsATileRefusalWithItsError(t *testing.T) {
 		},
 	}
 	// A nil service is safe: every tile is refused before its query would run.
-	if _, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{}); err != nil {
+	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
+	if err != nil {
 		t.Fatalf("RenderDashboard: %v", err)
+	}
+	for _, tile := range rendered.Tiles {
+		if tile.ErrorReason != commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY {
+			t.Errorf("tile %q: reason = %v, want INVALID_INSIGHT_QUERY", tile.Tile.ID, tile.ErrorReason)
+		}
 	}
 
 	logged := map[string]bool{}
@@ -633,18 +640,28 @@ func TestRenderDashboard_MixedOutcomes(t *testing.T) {
 		t.Fatalf("tile order = %v, want [missing md invalid ok]", got)
 	}
 
+	const invalidQuery = commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY
 	missing := rendered.Tiles[0]
-	if missing.Result != nil || missing.ErrorMessage == "" {
-		t.Errorf("missing tile: want error, got result=%v err=%q", missing.Result, missing.ErrorMessage)
+	if missing.Result != nil || missing.ErrorMessage == "" || missing.ErrorReason != invalidQuery {
+		t.Errorf("missing tile: want error, got result=%v err=%q (%v)", missing.Result, missing.ErrorMessage, missing.ErrorReason)
 	}
-	if md := rendered.Tiles[1]; md.Result != nil || md.ErrorMessage != "" {
-		t.Errorf("markdown tile: want no outcome, got result=%v err=%q", md.Result, md.ErrorMessage)
+	if md := rendered.Tiles[1]; md.Result != nil || md.ErrorMessage != "" || md.ErrorReason != 0 {
+		t.Errorf("markdown tile: want no outcome, got result=%v err=%q (%v)", md.Result, md.ErrorMessage, md.ErrorReason)
 	}
-	if invalid := rendered.Tiles[2]; invalid.Result != nil || !strings.Contains(invalid.ErrorMessage, "invalid query parameters") {
-		t.Errorf("invalid tile: want 'invalid query parameters', got result=%v err=%q", invalid.Result, invalid.ErrorMessage)
+	if invalid := rendered.Tiles[2]; invalid.Result != nil || !strings.Contains(invalid.ErrorMessage, "invalid query parameters") || invalid.ErrorReason != invalidQuery {
+		t.Errorf("invalid tile: want 'invalid query parameters', got result=%v err=%q (%v)", invalid.Result, invalid.ErrorMessage, invalid.ErrorReason)
 	}
-	if ok := rendered.Tiles[3]; ok.ErrorMessage != "" || ok.Result.GetSegmentation().GetTotal() != 7 {
-		t.Errorf("ok tile: want total=7 no error, got result=%v err=%q", ok.Result, ok.ErrorMessage)
+	if ok := rendered.Tiles[3]; ok.ErrorMessage != "" || ok.ErrorReason != 0 || ok.Result.GetSegmentation().GetTotal() != 7 {
+		t.Errorf("ok tile: want total=7 no error, got result=%v err=%q (%v)", ok.Result, ok.ErrorMessage, ok.ErrorReason)
+	}
+
+	// The request's rules let this zone through, and Query refuses it.
+	rendered, err = RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{Timezone: "Not/A/Zone"})
+	if err != nil {
+		t.Fatalf("RenderDashboard in an unknown zone: %v", err)
+	}
+	if ok := rendered.Tiles[3]; !strings.HasPrefix(ok.ErrorMessage, "invalid query parameters: invalid timezone") || ok.ErrorReason != invalidQuery {
+		t.Errorf("ok tile in an unknown zone: got result=%v err=%q (%v)", ok.Result, ok.ErrorMessage, ok.ErrorReason)
 	}
 }
 
@@ -757,11 +774,33 @@ func TestRenderDashboard_ATileAtItsLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	huge, small := rendered.Tiles[0], rendered.Tiles[1]
-	if huge.Result != nil || huge.ErrorMessage != insightstest.TooMuchMemory {
-		t.Errorf("huge = %v, %q; want %q", huge.Result, huge.ErrorMessage, insightstest.TooMuchMemory)
+	if huge.Result != nil || huge.ErrorMessage != insightstest.TooMuchMemory || huge.ErrorReason != commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY {
+		t.Errorf("huge = %v, %q (%v); want %q", huge.Result, huge.ErrorMessage, huge.ErrorReason, insightstest.TooMuchMemory)
 	}
 	if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {
 		t.Errorf("small = %v, %q; want 42", small.Result, small.ErrorMessage)
+	}
+}
+
+// A failure of the server's own says nothing of itself.
+func TestRenderDashboard_AFailedQuery(t *testing.T) {
+	query, err := SpecMessageToMap(insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
+		Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view")}.Build()}.Build()},
+	}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     []dbread.DashboardTile{{ID: "tile", Kind: int16(TileKindInsight), InsightQuery: query}},
+	}
+	rendered, err := RenderDashboard(t.Context(), insightsOver(errQueryConn{queryErr: errors.New("dial tcp 10.0.0.1:9000")}), dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tile := rendered.Tiles[0]; tile.ErrorMessage != "query failed" || tile.ErrorReason != commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL {
+		t.Errorf("tile = %q (%v), want query failed", tile.ErrorMessage, tile.ErrorReason)
 	}
 }
 
@@ -850,8 +889,8 @@ func TestRenderDashboard_ATileOutOfTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		endless, small := rendered.Tiles[0], rendered.Tiles[1]
-		if want := "This query didn't finish in time. Try again in a moment."; endless.Result != nil || endless.ErrorMessage != want {
-			t.Errorf("endless = %v, %q; want %q", endless.Result, endless.ErrorMessage, want)
+		if want := "This query didn't finish in time. Try again in a moment."; endless.Result != nil || endless.ErrorMessage != want || endless.ErrorReason != commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_OUT_OF_TIME {
+			t.Errorf("endless = %v, %q (%v); want %q", endless.Result, endless.ErrorMessage, endless.ErrorReason, want)
 		}
 		if small.ErrorMessage != "" || small.Result.GetSegmentation().GetTotal() != 42 {
 			t.Errorf("small = %v, %q; want 42", small.Result, small.ErrorMessage)

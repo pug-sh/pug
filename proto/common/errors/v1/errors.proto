@@ -156,8 +156,8 @@ export enum ErrorReason {
   // The organization reached its SSO connection limit. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_SSO_CONNECTION_LIMIT_REACHED = 54;
-  // The issuer URL is invalid or unsuitable for a custom SSO connection.
-  // Connect code is INVALID_ARGUMENT.
+  // The issuer isn't an HTTPS URL, or isn't exactly the one its discovery
+  // configuration names. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_SSO_CONNECTION_ISSUER_INVALID = 55;
   // The issuer's discovery configuration could not be used. Connect code is
   // FAILED_PRECONDITION.
@@ -168,6 +168,9 @@ export enum ErrorReason {
   // A domain that requires SSO depends on this connection. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_SSO_CONNECTION_IN_USE = 58;
+  // The issuer is Google's, which needs no SSO connection: people on a verified
+  // domain sign in with Google. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER = 123;
   // A different SSO connection already serves the domain. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN = 59;
@@ -261,6 +264,20 @@ export enum ErrorReason {
   // Insights.
   // An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_INVALID_INSIGHT_QUERY = 87;
+  // The query ran longer than one may. A shorter time range or fewer breakdowns
+  // would take less time. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_TOO_SLOW = 119;
+  // The query needs more memory than one may use. A shorter time range or fewer
+  // breakdowns would need less, in a request that has them. Connect code is
+  // RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_TOO_MUCH_MEMORY = 120;
+  // The query didn't finish before its request's time was up, it stalled, or it
+  // ran longer than one may in a request without a time range or breakdowns. It
+  // may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_OUT_OF_TIME = 121;
+  // The project already runs as many queries as it may at once, and this one got
+  // no turn. It may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_TOO_MANY_QUERIES = 122;
 
   // Profiles.
   // The requested profile could not be found. Connect code is NOT_FOUND.

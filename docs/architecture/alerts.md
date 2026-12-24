@@ -75,7 +75,7 @@ idempotency key, the row's id. SES and Cloudflare don't, so five copies is the m
 can get.
 
 **Every try sends the same email.** Resend refuses a key it has seen with other content, for good.
-So the email leaves out the one count that extending the note changes, and dates its chart link by
+So the email leaves out the two numbers that extending the note changes, and dates its chart link by
 the row's `create_time` instead of the clock. Some changes between two tries still show in it: a
 renamed project, another reporting zone, another sender or base URL, or a release that rewords it.
 Resend may then refuse the rest. Another provider doesn't know the key at all, so its try can be a

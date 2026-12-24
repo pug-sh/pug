@@ -228,6 +228,11 @@ it gives no usual share, with none of them taking a step it says "usually none d
 the note's visitors nor the usual ones took any it adds nothing. A click's text, which can describe
 one visitor, is read only to judge it: neither the details nor the text keep it.
 
+An app that words notes itself has all but this comparison in the counts, so the details hold its
+result too (`usual_comparison`): well under, well over, no clear difference, too few usual visitors,
+or still open to change by the visitors below. A note written before pug kept it has none, and
+such an app shows its stored text.
+
 A pass writes a note minutes after its first visitors came, when most of their steps are still to
 come. A visitor with no step who still has time to take one is pending (`pending_visitor_count`),
 and while the note has any it says "None of them has taken a next step so far; usually 15% do within
@@ -368,9 +373,10 @@ the usual day. Below 1 it says "under 1 a day", and "no visitors" when the span 
 
 Its details (`TrafficGapDetails`) hold the usual day, the visitors in each of the note's first two 24
 hours, the visitors in each of blocks 13 to 0 that counts, when the last half hour with a visitor
-starts, and the visitors over the note's span, each counted once. Extending the note changes only
-that last count: the rest stays as counted when pug first wrote it, which the email about the gap
-relies on. A note from before pug kept the days has neither them nor the last visitor.
+starts, the visitors over the note's span, each counted once, and the average above. Extending the
+note changes only those last two: the rest stays as counted when pug first wrote it, which the email
+about the gap relies on. A note from before pug kept the days has neither them nor the last visitor,
+and one from before pug kept the average doesn't have it.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,

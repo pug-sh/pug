@@ -8,12 +8,15 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"golang.org/x/sync/semaphore"
+
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 )
 
 // maxWait is how long a query waits for its turn, unless its request's time is up before.
 const maxWait = 45 * time.Second
 
-var errTooManyQueries = &LimitError{"This project has too many queries running. Try again in a moment."}
+var errTooManyQueries = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_TOO_MANY_QUERIES,
+	"This project has too many queries running. Try again in a moment."}
 
 // share lets each project run only so many queries at once, so that no single one can take all of
 // this server's ClickHouse connections. A query past it waits for its turn, first come, first served.

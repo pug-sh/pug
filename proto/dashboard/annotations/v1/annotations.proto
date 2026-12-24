@@ -205,6 +205,28 @@ export message TrafficSourceOutcome {
   // How many of the note's visitors had taken none when pug last wrote it but
   // still had time to, so next_step_visitor_count may still grow by as many.
   int64 pending_visitor_count = 5;
+  // How the share of the note's visitors that took a next step compares with the
+  // usual share. Unspecified without a visitor_count, and on a note written before
+  // pug kept it. Look at the counts first. When neither the note's visitors nor
+  // the usual ones took a next step, there is nothing to say, whatever this is.
+  // When only the usual ones took none, the text is "usually none do", unless this
+  // is TOO_FEW_VISITORS.
+  UsualComparison usual_comparison = 6;
+}
+
+// How a share of visitors compares with the usual one. "Well" under or over means
+// that there are enough visitors to tell the two apart, that one share is at least
+// 1.5 times the other, and that they differ as whole percents.
+export enum UsualComparison {
+  USUAL_COMPARISON_UNSPECIFIED = 0;
+  // Fewer than 30 usual visitors, too few to compare with.
+  USUAL_COMPARISON_TOO_FEW_VISITORS = 1;
+  // The pending visitors can still change which of the three below it is.
+  USUAL_COMPARISON_PENDING = 2;
+  USUAL_COMPARISON_WELL_UNDER = 3;
+  USUAL_COMPARISON_WELL_OVER = 4;
+  // Neither well under nor well over.
+  USUAL_COMPARISON_NO_CLEAR_DIFFERENCE = 5;
 }
 
 // A page that a traffic source's visitors landed on.
@@ -249,6 +271,10 @@ export message TrafficGapDetails {
   // When the last half hour with a visitor before the end of the second window
   // starts, kept in the same way. Unset on a note written before pug kept it.
   google.protobuf.Timestamp last_visitor_time = 6;
+  // The average of the distinct visitors in each whole 24 hours of the note's
+  // span. 0 is a real average, so check whether it is set: a note written before
+  // pug kept it has none.
+  double average_daily_visitors = 7;
 }
 
 // What pug saw at a milestone of the project's own.
