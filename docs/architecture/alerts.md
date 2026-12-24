@@ -60,6 +60,23 @@ Anyone can send a project events with any referrer and path, so a stranger can c
 is escaped and cut to 120 bytes, and links to pug's chart: a mail app makes its own link of a bare
 domain, which would lead to the stranger's site. Nothing prevents that in the plain-text part.
 
+## Which surges
+
+A source note asks for 15 visitors on a site of any size, so most of a busy site's would be no news.
+One gets an email when all of this holds:
+
+- **It is still going on.** The source's last visitor came in the last hour.
+- **It is big for the project:** at least a fifth of the visitors that the whole project has on a usual
+  day. That day is the note's `outcome.usual_visitor_count` over the days it covers, which are the 28
+  before the surge, or those since the project was created and at least one. While the notes pass
+  hasn't counted it, the email waits.
+- **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
+  second does only if it has brought more visitors than the first has by now, and a third doesn't.
+
+The 24 hours count back from when the note was written. Counted from now, a surge that was held back
+would go out a day late. When one pass finds two, the bigger goes first. Every surge stays on the
+chart.
+
 ## The pass
 
 A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
