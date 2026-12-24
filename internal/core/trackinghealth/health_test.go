@@ -41,8 +41,8 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 	second := healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES
 	passes := func(ctx context.Context) (*healthv1.TrackingCheck, error) {
 		deadline, set := ctx.Deadline()
-		if left := time.Until(deadline); !set || left > 15*time.Second || left < 10*time.Second {
-			t.Errorf("a check has %v left, set %t, want 15 seconds", left, set)
+		if left := time.Until(deadline); !set || left > 11*time.Second || left < 9*time.Second {
+			t.Errorf("a check has %v left, set %t, want 11 seconds", left, set)
 		}
 		return healthv1.TrackingCheck_builder{State: ok.Enum()}.Build(), nil
 	}
@@ -134,14 +134,14 @@ func (r fakeRow) Scan(...any) error { return r.err }
 func (r fakeRow) Err() error        { return r.err }
 
 func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
-	for fails := range 4 {
+	for fails := range 5 {
 		for _, partway := range []bool{false, true} {
 			fake := &fakeClickHouse{fails: fails, partway: partway}
 			resp, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
 			if err != nil {
 				t.Fatalf("read %d fails, partway %t: Check: %v", fails, partway, err)
 			}
-			want := []healthv1.TrackingCheckState{ok, ok, ok, ok}
+			want := []healthv1.TrackingCheckState{ok, ok, ok, ok, ok}
 			want[fails] = unknown
 			if got := states(resp.GetChecks()); !slices.Equal(got, want) {
 				t.Errorf("read %d fails, partway %t: states = %v, want %v", fails, partway, got, want)
@@ -157,8 +157,8 @@ func TestEveryReadHasAMemoryLimit(t *testing.T) {
 	if _, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	if len(fake.queries) != 4 {
-		t.Errorf("%d reads, want 4", len(fake.queries))
+	if len(fake.queries) != 5 {
+		t.Errorf("%d reads, want 5", len(fake.queries))
 	}
 	for _, q := range fake.queries {
 		if !strings.Contains(q, "max_memory_usage = 2147483648") {

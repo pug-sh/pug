@@ -23,11 +23,13 @@ import (
 )
 
 const (
-	// window is how far back a check looks, before the request.
+	// window is how far back a check looks, before the request, unless its kind
+	// says otherwise.
 	window = 30 * 24 * time.Hour
 	// checkTimeout is the longest one check may take. A slower one answers
-	// UNKNOWN, and the others still run, all within the minute a client waits.
-	checkTimeout = 15 * time.Second
+	// UNKNOWN, and the others still run, all with time to spare in the minute a
+	// client waits.
+	checkTimeout = 11 * time.Second
 	// readMaxMemory is the max_memory_usage, in bytes, of each check's read.
 	readMaxMemory = 2 << 30
 
@@ -92,6 +94,7 @@ func (s *Service) Check(ctx context.Context, p Project, now time.Time) (*healthv
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES, r.emailAddresses},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD, r.clocksAhead},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT, r.beforeProject},
+		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS, r.stoppedEvents},
 	})
 	if err != nil {
 		return nil, err
