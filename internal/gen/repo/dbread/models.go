@@ -352,6 +352,16 @@ type ErasureStatement struct {
 	DoneAt    pgtype.Timestamptz
 }
 
+type Goal struct {
+	ID          string
+	ProjectID   string
+	DisplayName string
+	Event       []byte
+	Version     int64
+	CreateTime  pgtype.Timestamptz
+	UpdateTime  pgtype.Timestamptz
+}
+
 type McpGrant struct {
 	ClientID      string
 	ClientName    string

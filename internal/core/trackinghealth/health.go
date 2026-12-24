@@ -28,8 +28,9 @@ const (
 	// says otherwise.
 	window = 30 * 24 * time.Hour
 	// checkTimeout is the longest one check may take. A slower one answers
-	// UNKNOWN, and the others still run, all within the minute a client waits.
-	checkTimeout = 12 * time.Second
+	// UNKNOWN, and the others still run, all with time to spare in the minute a
+	// client waits.
+	checkTimeout = 11 * time.Second
 	// readMaxMemory is the max_memory_usage, in bytes, of each check's read.
 	readMaxMemory = 2 << 30
 

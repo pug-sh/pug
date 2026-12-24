@@ -44,8 +44,8 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 	second := healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES
 	passes := func(ctx context.Context) (*healthv1.TrackingCheck, error) {
 		deadline, set := ctx.Deadline()
-		if left := time.Until(deadline); !set || left > 12*time.Second || left < 10*time.Second {
-			t.Errorf("a check has %v left, set %t, want 12 seconds", left, set)
+		if left := time.Until(deadline); !set || left > 11*time.Second || left < 9*time.Second {
+			t.Errorf("a check has %v left, set %t, want 11 seconds", left, set)
 		}
 		return healthv1.TrackingCheck_builder{State: ok.Enum()}.Build(), nil
 	}
