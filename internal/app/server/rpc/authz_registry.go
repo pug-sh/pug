@@ -138,6 +138,14 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.annotations.v1.AnnotationsService/Update": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionUpdate, "a note shows who wrote it, and a private key is nobody"),
 	"/shared.annotations.v1.AnnotationsService/Delete": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionDelete, "a note shows who wrote it, and a private key is nobody"),
 
+	// --- shared.goals.v1.GoalsService ---
+	"/shared.goals.v1.GoalsService/List":    authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Suggest": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Preview": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Create":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionCreate),
+	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
+	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
+
 	// --- shared.dashboards.v1.DashboardsService ---
 	"/shared.dashboards.v1.DashboardsService/List":   authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),
 	"/shared.dashboards.v1.DashboardsService/Get":    authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),

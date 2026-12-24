@@ -59,6 +59,7 @@ const (
 	ResourceAnnotation Resource = "annotation"
 	ResourceAudience   Resource = "audience"
 	ResourceDashboard  Resource = "dashboard"
+	ResourceGoal       Resource = "goal"
 	ResourceInsight    Resource = "insight"
 	ResourceActivity   Resource = "activity"
 	ResourceProfile    Resource = "profile"
@@ -83,7 +84,7 @@ const (
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceInsight, ResourceActivity, ResourceProfile,
 	ResourceTrackingHealth,
 }
 

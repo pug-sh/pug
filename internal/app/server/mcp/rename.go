@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1mcp"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
@@ -76,6 +77,14 @@ var toolPolicy = map[string]toolDisposition{
 	sharedannotationsv1mcp.AnnotationsService_CreateTool.Name: exposeWrite("create_annotation", "Add a chart note"),
 	sharedannotationsv1mcp.AnnotationsService_UpdateTool.Name: exposeWrite("update_annotation", "Edit a chart note"),
 	sharedannotationsv1mcp.AnnotationsService_DeleteTool.Name: exposeWrite("delete_annotation", "Delete a chart note"),
+
+	// goals
+	goalsv1mcp.GoalsService_ListTool.Name:    expose("list_goals", "List goals"),
+	goalsv1mcp.GoalsService_SuggestTool.Name: expose("suggest_goals", "Suggest goals"),
+	goalsv1mcp.GoalsService_PreviewTool.Name: expose("preview_goal", "Count a possible goal"),
+	goalsv1mcp.GoalsService_CreateTool.Name:  exposeWrite("create_goal", "Set a goal"),
+	goalsv1mcp.GoalsService_UpdateTool.Name:  exposeWrite("update_goal", "Change a goal"),
+	goalsv1mcp.GoalsService_DeleteTool.Name:  exposeWrite("delete_goal", "Remove a goal"),
 
 	// insights
 	insightsv1mcp.InsightsService_QueryTool.Name:             expose("query_insights", "Query insights"),
