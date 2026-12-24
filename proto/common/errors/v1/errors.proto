@@ -383,6 +383,22 @@ export enum ErrorReason {
   // INVALID_ARGUMENT.
   ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID = 118;
 
+  // Goals.
+  // The project has no goal with that id. Connect code is NOT_FOUND.
+  ERROR_REASON_GOAL_NOT_FOUND = 126;
+  // The goal changed since the caller read it: the etag sent is stale, and
+  // nothing changed. Connect code is ABORTED.
+  ERROR_REASON_GOAL_CHANGED = 127;
+  // The project has as many goals as it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_GOAL_LIMIT_REACHED = 128;
+  // Another of the project's goals has the name. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_GOAL_NAME_TAKEN = 129;
+  // The goal's event can't be stored. The message says what to change. Connect
+  // code is INVALID_ARGUMENT.
+  ERROR_REASON_GOAL_EVENT_INVALID = 130;
+
   // Findings.
   // The windows to compare hold too many events to count. The message says what
   // to change. Connect code is RESOURCE_EXHAUSTED.

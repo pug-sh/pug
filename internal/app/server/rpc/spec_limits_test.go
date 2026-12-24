@@ -18,6 +18,7 @@ import (
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	goalsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 )
@@ -306,6 +307,14 @@ func TestSpecLimits(t *testing.T) {
 			return explainOf(specWith(func(*insightsv1.InsightQuerySpec) {}), findingsv1.Series_builder{
 				Property: proto.String("p"), Value: proto.String(long(n)),
 			}.Build())
+		}},
+		{name: "a goal event's filters", limit: 50, want: "event.filters: repeated.max_items", build: func(n int) proto.Message {
+			return goalsv1.PreviewRequest_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup"), Filters: filtersN(n)}.Build()}.Build()
+		}},
+		{name: "a goal's name", limit: 40, want: "display_name: string.max_len", build: func(n int) proto.Message {
+			return goalsv1.CreateRequest_builder{
+				DisplayName: proto.String(long(n)), Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
+			}.Build()
 		}},
 		{name: "a profile list sort property", limit: 1024, want: "sort_property.property: string.max_len", build: func(n int) proto.Message {
 			return profilesv1.ListRequest_builder{
