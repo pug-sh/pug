@@ -79,10 +79,11 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
 
 	// --- dashboard.annotations.v1.AnnotationsService ---
-	"/dashboard.annotations.v1.AnnotationsService/List":   authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
-	"/dashboard.annotations.v1.AnnotationsService/Create": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
-	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
-	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/List":    authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/dashboard.annotations.v1.AnnotationsService/Create":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+	"/dashboard.annotations.v1.AnnotationsService/Update":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
+	"/dashboard.annotations.v1.AnnotationsService/Delete":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/Compare": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
 
 	// --- dashboard.alerts.v1.AlertsService ---
 	"/dashboard.alerts.v1.AlertsService/GetSubscription":    authzspec.SelfRead("the caller's own choice, on a project they can read"),

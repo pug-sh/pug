@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -22,6 +23,7 @@ import (
 // fakeNotes answers List from notes, two at a time, and keeps the span it was asked for.
 type fakeNotes struct {
 	notes []*annotationsv1.Annotation
+	err   error // List's
 
 	mu         sync.Mutex
 	start, end time.Time
@@ -31,6 +33,9 @@ func (f *fakeNotes) List(_ context.Context, _ string, start, end time.Time, _ in
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.start, f.end = start, end
+	if f.err != nil {
+		return nil, "", f.err
+	}
 	from := 0
 	if pageToken != "" {
 		var err error
@@ -44,6 +49,15 @@ func (f *fakeNotes) List(_ context.Context, _ string, start, end time.Time, _ in
 		next = strconv.Itoa(to)
 	}
 	return f.notes[from:to], next, nil
+}
+
+func (f *fakeNotes) Get(_ context.Context, _, id string) (*annotationsv1.Annotation, error) {
+	for _, n := range f.notes {
+		if n.GetId() == id {
+			return n, nil
+		}
+	}
+	return nil, annotations.ErrNotFound
 }
 
 // note is a person's note: a point when end is zero, otherwise a range.

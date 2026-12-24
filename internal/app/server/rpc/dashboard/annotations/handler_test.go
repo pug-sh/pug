@@ -3,6 +3,7 @@ package annotations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,8 +22,10 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
@@ -78,9 +81,75 @@ func TestNotEditableMessage(t *testing.T) {
 }
 
 func TestRequiresProject(t *testing.T) {
-	_, err := NewServer(nil).List(t.Context(), connect.NewRequest(&annotationsv1.ListRequest{}))
-	if got := codeOf(err); got != connect.CodeUnauthenticated {
-		t.Fatalf("List with no principal = %v, want Unauthenticated", err)
+	s := NewServer(nil, nil)
+	_, listErr := s.List(t.Context(), connect.NewRequest(&annotationsv1.ListRequest{}))
+	_, compareErr := s.Compare(t.Context(), connect.NewRequest(&annotationsv1.CompareRequest{}))
+	for call, err := range map[string]error{"List": listErr, "Compare": compareErr} {
+		if got := codeOf(err); got != connect.CodeUnauthenticated {
+			t.Errorf("%s with no principal = %v, want Unauthenticated", call, err)
+		}
+	}
+}
+
+type fakeComparer struct {
+	err                 error
+	projectID, timezone string
+}
+
+func (f *fakeComparer) Compare(_ context.Context, projectID, timezone string, _ *annotationsv1.CompareRequest, _ time.Time) (*annotationsv1.CompareResponse, error) {
+	f.projectID, f.timezone = projectID, timezone
+	if f.err != nil {
+		return nil, f.err
+	}
+	return annotationsv1.CompareResponse_builder{Comparison: &annotationsv1.Comparison{}}.Build(), nil
+}
+
+func inProject(t *testing.T) context.Context {
+	t.Helper()
+	return authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "proj", ReportingTimezone: "Asia/Kolkata"}})
+}
+
+func TestCompare_UsesTheProjectsZone(t *testing.T) {
+	f := &fakeComparer{}
+	resp, err := (&Server{findings: f}).Compare(inProject(t), connect.NewRequest(&annotationsv1.CompareRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.projectID != "proj" || f.timezone != "Asia/Kolkata" || !resp.Msg.HasComparison() {
+		t.Errorf("compared in %s, %s, and answered %v", f.projectID, f.timezone, resp.Msg)
+	}
+}
+
+// A chart over the size limit is refused before anything is counted.
+func TestCompare_RefusesAChartOverTheSizeLimit(t *testing.T) {
+	f := &fakeComparer{}
+	_, err := (&Server{findings: f}).Compare(inProject(t), connect.NewRequest(annotationsv1.CompareRequest_builder{ChartQuery: insightstest.OverMaxSize()}.Build()))
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeInvalidArgument || ae.Reason() != apperr.ReasonInvalidInsightQuery {
+		t.Errorf("err = %v, want InvalidArgument %s", err, apperr.ReasonInvalidInsightQuery)
+	}
+	if f.projectID != "" {
+		t.Error("the chart reached the service")
+	}
+}
+
+func TestCompare_Errors(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		code   connect.Code
+		reason apperr.Reason
+	}{
+		{coreannotations.ErrNotFound, connect.CodeNotFound, apperr.ReasonAnnotationNotFound},
+		{&coreinsights.InvalidQueryError{Message: "no such property"}, connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
+		{&coreinsights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY, Message: insightstest.TooMuchMemory}, connect.CodeResourceExhausted, "QUERY_TOO_MUCH_MEMORY"},
+		{errors.New("boom"), connect.CodeInternal, ""},
+	} {
+		_, err := (&Server{findings: &fakeComparer{err: fmt.Errorf("compare: %w", c.err)}}).Compare(inProject(t), connect.NewRequest(&annotationsv1.CompareRequest{}))
+		if got := codeOf(err); got != c.code {
+			t.Errorf("%v: code %v, want %v", c.err, got, c.code)
+		}
+		if ae, ok := errors.AsType[*apperr.Error](err); c.reason != "" && (!ok || ae.Reason() != c.reason) {
+			t.Errorf("%v: %v, want reason %s", c.err, err, c.reason)
+		}
 	}
 }
 
@@ -112,7 +181,7 @@ func newHarness(t *testing.T) *harness {
 		}
 	}
 	path, handler := annotationsv1connect.NewAnnotationsServiceHandler(
-		NewServer(coreannotations.NewService(pg)),
+		NewServer(coreannotations.NewService(pg), nil),
 		connect.WithInterceptors(rpc.ErrorInterceptor(), validate.NewInterceptor(validate.WithoutErrorDetails())),
 	)
 	auth := authn.NewMiddleware(func(context.Context, *http.Request) (any, error) {

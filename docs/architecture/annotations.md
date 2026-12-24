@@ -259,6 +259,23 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   note of an origin the server doesn't know answers `NotFound` and stays as it is. `List` leaves
   soft-deleted notes out, and there is no `Undelete` yet. The RPC's
   leading comment says all of this. With an `etag` it holds to it as `Update` does.
+- **`Compare`** takes a note and a chart, and returns the chart's figure after the note and over
+  four earlier windows as long. No two overlap, so those of a 10-day range are two weeks apart.
+  The windows, and the ones that don't count, are `Explain`'s ([findings.md](findings.md), "After
+  a note"), so a person in the dashboard and their assistant read the same numbers.
+  - The chart is a trends or segmentation chart of one event or one session metric (not entry or
+    exit pages), without a formula: a count, a sum, an average, or a session figure such as a
+    bounce rate. Each window's figure is what a segmentation of the chart answers over it, all its
+    breakdown's series together. An average or a rate of nothing has no `value`: the segmentation
+    says 0, which would read as the result. An average is also of nothing where no event has a
+    number in its property, such as in the weeks before the property was first sent.
+  - Only a count is called `usual` or not, and only a week of counts is ever left out as an odd
+    one. Both rules allow for the noise of a count, which is no measure of a rate's or a sum's.
+  - With nothing to compare, `comparison` is unset and nothing fails: that is most notes pug
+    writes, a range that goes on or lasted over 35 days, and the first day after a moment or a
+    surge. A range that is over doesn't wait that day.
+  - `annotations` are the other notes near the window, since any of them may be why the figure
+    changed.
 - The etag is a condition in each write's `WHERE` clause, so the check and the write are one
   statement. When a write changes no row, the service reads the note: missing or deleted is
   `NotFound`, a note pug wrote on `Update` is `FailedPrecondition`, and anything else is
@@ -366,8 +383,9 @@ one field is judged with the ones it keeps.
 
 A new `authz.ResourceAnnotation` (`"annotation"`). Viewers read, members manage, and admins
 inherit. Any member can edit or delete any person's note, as with dashboards. The registry entries
-are `authzspec.ProjGated`: read for `List`, and create, update and delete for the writes. The demo
-accounts act as viewers in every org, so they read notes and write none.
+are `authzspec.ProjGated`: read for `List`, and create, update and delete for the writes. `Compare`
+counts events, so it takes reading insights, as `Explain` does. The demo accounts act as viewers in
+every org, so they read notes and write none.
 
 ### Over MCP
 
@@ -398,10 +416,11 @@ what only the dashboard needs can change without changing what apps read.
   what visitors sent, such as a referrer or a campaign, and an assistant would take it for pug's own
   words. So an app gets a fixed title in its place (`PugTitle`) and the details pug kept, in fields of
   its own.
-- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it. And how
-  many visitors the project had over the 28 days before a traffic source's, and how many of those took
-  a next step: from both an assistant would work out a share, and by that a surge that brought many
-  next steps looks bad.
+- **What they don't.** `chart_query`: its schema takes about 9 KB each time a tool's input or output has it.
+  `explain_change` answers with a chart anyway, so it names the note's there when it can't count it
+  ([findings.md](findings.md), "After a note"). And how many visitors the project had over the 28
+  days before a traffic source's, and how many of those took a next step: from both an assistant
+  would work out a share, and by that a surge that brought many next steps looks bad.
 - **The approval.** The first approval page said an app could read, and create and edit dashboards,
   and couldn't change anything else. An app approved there keeps to that: a change to a note is
   refused with `MCP_APPROVAL_OUTDATED`, which tells the assistant to have its person connect the app

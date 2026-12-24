@@ -48,6 +48,7 @@ func span(from time.Time, d time.Duration) *commonv1.TimeRange {
 // counts either, over a span that leaves room for the weeks before. Everything else is refused
 // before it costs a query.
 func TestExplainRequestRules(t *testing.T) {
+	const noteID = "d56k2v0r1cs7a8m3e9tg"
 	day := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 	trends := func() insightsv1.InsightQuerySpec_builder {
@@ -167,7 +168,36 @@ func TestExplainRequestRules(t *testing.T) {
 		},
 		"granularity unset": {
 			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.Granularity = nil }),
-			want: []string{"required"},
+			want: []string{"explain_request.chart_required"},
+		},
+		"a span of no chart": {
+			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.Spec = nil }),
+			want: []string{"explain_request.chart_required"},
+		},
+		"a chart without a span": {
+			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.TimeRange = nil }),
+			want: []string{"explain_request.time_or_note"},
+		},
+		"a note alone": {req: findingsv1.ExplainRequest_builder{AnnotationId: proto.String(noteID)}.Build()},
+		"a note on a chart": {req: with(func(b *findingsv1.ExplainRequest_builder) {
+			b.TimeRange, b.Granularity, b.AnnotationId = nil, nil, proto.String(noteID)
+		})},
+		"a note and a span": {
+			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.AnnotationId = proto.String(noteID) }),
+			want: []string{"explain_request.time_or_note"},
+		},
+		"a note on a sum": {
+			req: findingsv1.ExplainRequest_builder{
+				AnnotationId: proto.String(noteID),
+				Spec: withSpec(func(s *insightsv1.InsightQuerySpec_builder) {
+					s.Events = []*insightsv1.EventQuery{event("sign_up", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG)}
+				}).GetSpec(),
+			}.Build(),
+			want: []string{"explain_request.counts_only"},
+		},
+		"a note by its text": {
+			req:  findingsv1.ExplainRequest_builder{AnnotationId: proto.String("the last release")}.Build(),
+			want: []string{"string.pattern"},
 		},
 		"granularity unspecified": {
 			req: with(func(b *findingsv1.ExplainRequest_builder) {
@@ -216,7 +246,7 @@ func TestExplainRequestRules(t *testing.T) {
 		},
 		"nothing": {
 			req:  &findingsv1.ExplainRequest{},
-			want: []string{"required", "required", "required"},
+			want: []string{"explain_request.chart_required", "explain_request.time_or_note"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

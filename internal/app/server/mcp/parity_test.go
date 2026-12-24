@@ -41,10 +41,12 @@ var appRPCs = map[string]reach{
 	"/dashboard.alerts.v1.AlertsService/GetSubscription":    later("say whether the person gets a project's alert emails"),
 	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": later("turn a project's alert emails on or off for the person"),
 
-	"/dashboard.annotations.v1.AnnotationsService/Create": by("create_annotation"),
-	"/dashboard.annotations.v1.AnnotationsService/Delete": by("delete_annotation"),
-	"/dashboard.annotations.v1.AnnotationsService/List":   by("list_annotations"),
-	"/dashboard.annotations.v1.AnnotationsService/Update": by("update_annotation"),
+	// A session figure, an average or a sum comes from query_insights: explain_change names the note's chart and the windows.
+	"/dashboard.annotations.v1.AnnotationsService/Compare": by("explain_change"),
+	"/dashboard.annotations.v1.AnnotationsService/Create":  by("create_annotation"),
+	"/dashboard.annotations.v1.AnnotationsService/Delete":  by("delete_annotation"),
+	"/dashboard.annotations.v1.AnnotationsService/List":    by("list_annotations"),
+	"/dashboard.annotations.v1.AnnotationsService/Update":  by("update_annotation"),
 
 	"/dashboard.appverification.v1.AppVerificationService/Create": person(storeApp),
 	"/dashboard.appverification.v1.AppVerificationService/Get":    person(storeApp),
