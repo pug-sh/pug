@@ -272,31 +272,29 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 				for i, f := range path {
 					names[i] = string(f.Name())
 				}
-				t.Errorf("%s never reaches assistants: add it to shared.annotations.v1", strings.Join(names, "."))
+				t.Errorf("%s never reaches assistants. Add a field for it to proto/shared/annotations/v1/annotations.proto, "+
+					"run make rpc, and set it in this package's types.go.", strings.Join(names, "."))
 			}
 		}
 		check(kinds.Get(i))
 	}
 }
 
+// One value for each kind of field the details have so far.
+var nonZero = map[protoreflect.Kind]protoreflect.Value{
+	protoreflect.BoolKind:   protoreflect.ValueOfBool(true),
+	protoreflect.EnumKind:   protoreflect.ValueOfEnum(1),
+	protoreflect.Int32Kind:  protoreflect.ValueOfInt32(1),
+	protoreflect.Int64Kind:  protoreflect.ValueOfInt64(1),
+	protoreflect.DoubleKind: protoreflect.ValueOfFloat64(1),
+	protoreflect.StringKind: protoreflect.ValueOfString("x"),
+}
+
 func setNonZero(t *testing.T, m protoreflect.Message, f protoreflect.FieldDescriptor) {
 	t.Helper()
-	var v protoreflect.Value
-	switch f.Kind() {
-	case protoreflect.BoolKind:
-		v = protoreflect.ValueOfBool(true)
-	case protoreflect.EnumKind:
-		v = protoreflect.ValueOfEnum(1)
-	case protoreflect.Int32Kind:
-		v = protoreflect.ValueOfInt32(1)
-	case protoreflect.Int64Kind:
-		v = protoreflect.ValueOfInt64(1)
-	case protoreflect.DoubleKind:
-		v = protoreflect.ValueOfFloat64(1)
-	case protoreflect.StringKind:
-		v = protoreflect.ValueOfString("x")
-	default:
-		t.Fatalf("%s is a %s, which setNonZero can't set yet", f.FullName(), f.Kind())
+	v, ok := nonZero[f.Kind()]
+	if !ok {
+		t.Fatalf("%s is a %s: give nonZero a value for that kind", f.FullName(), f.Kind())
 	}
 	if f.IsList() {
 		m.Mutable(f).List().Append(v)
