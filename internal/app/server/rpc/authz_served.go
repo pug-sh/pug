@@ -23,6 +23,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
@@ -57,6 +58,7 @@ var servedServices = []struct {
 	{alertsv1connect.AlertsServiceName, reflect.TypeFor[alertsv1connect.AlertsServiceHandler]()},
 	{trackinghealthv1connect.TrackingHealthServiceName, reflect.TypeFor[trackinghealthv1connect.TrackingHealthServiceHandler]()},
 	{sharedprojectsv1connect.ProjectsServiceName, reflect.TypeFor[sharedprojectsv1connect.ProjectsServiceHandler]()},
+	{sharedannotationsv1connect.AnnotationsServiceName, reflect.TypeFor[sharedannotationsv1connect.AnnotationsServiceHandler]()},
 	{shareddashboardsv1connect.DashboardsServiceName, reflect.TypeFor[shareddashboardsv1connect.DashboardsServiceHandler]()},
 	{insightsv1connect.InsightsServiceName, reflect.TypeFor[insightsv1connect.InsightsServiceHandler]()},
 	{findingsv1connect.FindingsServiceName, reflect.TypeFor[findingsv1connect.FindingsServiceHandler]()},

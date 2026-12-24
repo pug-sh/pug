@@ -4569,7 +4569,10 @@ func (b0 UsualRangeResult_builder) Build() *UsualRangeResult {
 }
 
 // UsualRangePoint holds the lowest and the highest count of one clock hour on the
-// past days. The hour time_range ends in is compared with the same part of it.
+// past days, but for the days that were odd in that hour: those with over 1.5 times
+// its median count, or under two thirds of it. They stay in when fewer than 5 days
+// would be left, or when the median is 0. The hour time_range ends in is compared
+// with the same part of it.
 type UsualRangePoint struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Time        *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time"`

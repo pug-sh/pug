@@ -52,6 +52,8 @@ type Principal struct {
 	SessionID    string // Refresh family id (sid claim), set for JWT auth; absent from older JWTs
 	MaskedAPIKey string // Masked API key suffix (e.g. "...d456"), set for API key auth
 	GrantID      string // MCP grant id, set for MCP token auth
+	ClientHost   string // Host of the app the grant was approved for, set for MCP token auth
+	FullAccess   bool   // The grant covers what pug adds after its approval, set for MCP token auth
 }
 
 // maskKey returns "...XXXX" showing only the last 4 characters of an API key,
@@ -140,9 +142,11 @@ func resolveMCPTokenPrincipal(ctx context.Context, tokens mcpTokenLookup, token 
 		return nil, unavailable(ctx, "failed to validate access token")
 	}
 	return &Principal{
-		AuthType: AuthTypeMCPToken,
-		Customer: &access.Customer,
-		GrantID:  access.GrantID,
+		AuthType:   AuthTypeMCPToken,
+		Customer:   &access.Customer,
+		GrantID:    access.GrantID,
+		ClientHost: access.ClientHost,
+		FullAccess: access.FullAccess,
 	}, nil
 }
 
@@ -188,7 +192,7 @@ func resolvePrivateKeyPrincipal(ctx context.Context, repo projectKeyLookup, apiK
 	}, nil
 }
 
-// projectKeyLookup abstracts API key → project resolution for auth functions.
+// projectKeyLookup abstracts resolving an API key to its project for auth functions.
 // Implementations must return pgx.ErrNoRows when no project matches the key, and must
 // log + record non-ErrNoRows DB failures at source per CLAUDE.md (the auth boundary
 // only translates errors).

@@ -17,6 +17,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 type Server struct {
@@ -67,7 +68,7 @@ func (s *Server) grantProjects(ctx context.Context, grantID string) ([]*sharedpr
 	}
 	out := make([]*sharedprojectsv1.Project, len(projects))
 	for i, p := range projects {
-		out[i] = projectToRPC(p.ID, p.DisplayName, p.OrgID, p.OrgDisplayName)
+		out[i] = projectToRPC(p)
 	}
 	return out, nil
 }
@@ -81,7 +82,9 @@ func (s *Server) customerProjects(ctx context.Context, customerID string) ([]*sh
 	}
 	out := make([]*sharedprojectsv1.Project, len(rows))
 	for i, r := range rows {
-		out[i] = projectToRPC(r.ID, r.DisplayName, r.OrgID, r.OrgDisplayName)
+		out[i] = projectToRPC(coremcpgrants.Project{
+			ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName, ReportingTimezone: r.ReportingTimezone,
+		})
 	}
 	return out, nil
 }
@@ -93,14 +96,17 @@ func (s *Server) keyProject(ctx context.Context, project *dbread.Project) ([]*sh
 		telemetry.RecordError(ctx, err)
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return []*sharedprojectsv1.Project{projectToRPC(project.ID, project.DisplayName, org.ID, org.DisplayName)}, nil
+	return []*sharedprojectsv1.Project{projectToRPC(coremcpgrants.Project{
+		ID: project.ID, DisplayName: project.DisplayName, OrgID: org.ID, OrgDisplayName: org.DisplayName, ReportingTimezone: project.ReportingTimezone,
+	})}, nil
 }
 
-func projectToRPC(id, displayName, orgID, orgDisplayName string) *sharedprojectsv1.Project {
+func projectToRPC(p coremcpgrants.Project) *sharedprojectsv1.Project {
 	return sharedprojectsv1.Project_builder{
-		Id:             proto.String(id),
-		DisplayName:    proto.String(displayName),
-		OrgId:          proto.String(orgID),
-		OrgDisplayName: proto.String(orgDisplayName),
+		Id:             proto.String(p.ID),
+		DisplayName:    proto.String(p.DisplayName),
+		OrgId:          proto.String(p.OrgID),
+		OrgDisplayName: proto.String(p.OrgDisplayName),
+		TimeZone:       proto.String(tzx.Normalize(p.ReportingTimezone)),
 	}.Build()
 }

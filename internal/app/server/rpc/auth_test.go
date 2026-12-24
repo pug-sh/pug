@@ -556,7 +556,9 @@ func (s *stubTokens) ResolveAccessToken(_ context.Context, token string) (coremc
 	case token != goodMCPToken:
 		return coremcpgrants.Access{}, coremcpgrants.ErrInvalidToken
 	}
-	return coremcpgrants.Access{GrantID: "grant-1", Customer: dbread.Customer{ID: "cust-1"}}, nil
+	return coremcpgrants.Access{
+		GrantID: "grant-1", Customer: dbread.Customer{ID: "cust-1"}, ClientHost: "assistant.example.com", FullAccess: true,
+	}, nil
 }
 
 func (s *stubTokens) ResolveProject(_ context.Context, grantID, projectID string) (dbread.Project, error) {
@@ -582,8 +584,8 @@ func wantMCPPrincipal(t *testing.T, result any, err error, project string) {
 		gotProject = p.Project.ID
 	}
 	if p.AuthType != AuthTypeMCPToken || p.Customer.ID != "cust-1" || gotProject != project ||
-		p.GrantID != "grant-1" || p.MaskedAPIKey != "" {
-		t.Errorf("principal = %+v, want cust-1 on %q through grant-1", p, project)
+		p.GrantID != "grant-1" || p.ClientHost != "assistant.example.com" || !p.FullAccess || p.MaskedAPIKey != "" {
+		t.Errorf("principal = %+v, want cust-1 on %q through grant-1 and assistant.example.com, with full access", p, project)
 	}
 }
 
@@ -640,7 +642,7 @@ func TestWithDualAuth(t *testing.T) {
 	})
 
 	t.Run("missing header falls back to JWT", func(t *testing.T) {
-		// No API key header → falls back to JWT auth, which will fail
+		// With no API key header it falls back to JWT auth, which will fail
 		// because there's no Authorization header.
 		if _, err := authFunc(ctx, newRequest("", "")); err == nil {
 			t.Fatal("expected error for missing auth")
