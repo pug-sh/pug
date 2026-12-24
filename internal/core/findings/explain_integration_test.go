@@ -18,6 +18,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -486,5 +487,132 @@ func TestIntegration_ExplainReadsStoredNotes(t *testing.T) {
 	}
 	if n := got.GetNearby(); len(n) != 1 || n[0].GetAnnotationId() != release.GetId() || n[0].GetTitle() != "iOS 2.4.0" || n[0].GetBeforeWindow().AsDuration() != 40*time.Minute {
 		t.Errorf("nearby %v, want the release, 40 minutes before", n)
+	}
+}
+
+// After a note, the comparison on it says what an assistant would: the same five counts Explain
+// gives, and for a figure Explain can't count, what a query over Explain's windows gives.
+func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	pg := testutil.SetupPostgres(t).PgW
+	project, org, author := xid.New().String(), xid.New().String(), xid.New().String()
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Ada', 'ada@example.com', '', '')", []any{author}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+	} {
+		if _, err := pg.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+	notes := annotations.NewService(pg)
+	at := time.Date(2026, 12, 1, 15, 20, 0, 0, time.UTC)
+	release, err := notes.Create(ctx, project, author, annotations.PersonNote{Text: "iOS 2.4.0", Start: at, Category: commonannotationsv1.Category_CATEGORY_RELEASE})
+	if err != nil {
+		t.Fatal(err)
+	}
+	campaign, err := notes.Create(ctx, project, author, annotations.PersonNote{Text: "Winter sale", Start: at.AddDate(0, 0, 2), Category: commonannotationsv1.Category_CATEGORY_CAMPAIGN})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Six visits a day for eight weeks before the release, half of them of one page. After it ten a
+	// day, two of them of one page.
+	var events []testutil.Event
+	for d := range 63 {
+		visits, bounces := 6, 3
+		if d < 7 {
+			visits, bounces = 10, 2
+		}
+		for i := range visits {
+			e := stored(project, "page_view", at.AddDate(0, 0, 6-d).Add(time.Duration(i)*2*time.Hour), nil)
+			e.DistinctID = fmt.Sprintf("d%d-%d", d, i)
+			events = append(events, e)
+			if i >= bounces {
+				e.EventID, e.OccurTime = uuid.NewString(), e.OccurTime.Add(time.Minute)
+				events = append(events, e)
+			}
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	now := at.AddDate(0, 0, 20)
+
+	visitors := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events:      []*insightsv1.EventQuery{event("page_view", insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)},
+	}.Build()
+	bounceRate := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE.Enum()}.Build(),
+	}.Build()
+	for _, on := range []bool{true, false} {
+		t.Run(fmt.Sprintf("rollup=%v", on), func(t *testing.T) {
+			x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+			service := findings.NewService(x, notes)
+			compare := func(chart *insightsv1.InsightQuerySpec) *annotationsv1.Comparison {
+				t.Helper()
+				resp, err := service.Compare(ctx, project, "", annotationsv1.CompareRequest_builder{Id: proto.String(release.GetId()), ChartQuery: chart}.Build(), now)
+				if err != nil {
+					t.Fatalf("compare: %v", err)
+				}
+				return resp.GetComparison()
+			}
+			explained, err := service.Explain(ctx, project, "", findingsv1.ExplainRequest_builder{AnnotationId: proto.String(release.GetId())}.Build(), now)
+			if err != nil {
+				t.Fatalf("explain: %v", err)
+			}
+
+			people, rate := compare(visitors), compare(bounceRate)
+			if got := people.GetAfter(); got.GetValue() != 70 || int64(got.GetValue()) != explained.GetObserved().GetUserCount() || !proto.Equal(got.GetTimeRange(), explained.GetTimeRange()) {
+				t.Errorf("%v after the release, want 70, as Explain says: %v over %v", got, explained.GetObserved().GetUserCount(), explained.GetTimeRange())
+			}
+			if len(people.GetEarlier()) != 4 || len(rate.GetEarlier()) != 4 || len(explained.GetBaselineWindows()) != 4 {
+				t.Fatalf("weeks before it: %d and %d, and Explain's %d, want 4", len(people.GetEarlier()), len(rate.GetEarlier()), len(explained.GetBaselineWindows()))
+			}
+			for i, w := range explained.GetBaselineWindows() {
+				got := people.GetEarlier()[i]
+				if got.GetValue() != 42 || int64(got.GetValue()) != w.GetUserCount() || !proto.Equal(got.GetTimeRange(), w.GetTimeRange()) || got.HasExclusion() || w.HasExclusion() {
+					t.Errorf("week %d before it: %v, want 42, as Explain says: %v", i+1, got, w)
+				}
+			}
+			if !people.HasUsual() || people.GetUsual() || people.GetUsual() != explained.GetObserved().GetUsual() {
+				t.Errorf("70 against four weeks of 42: usual %v, and Explain's %v, want neither", people.GetUsual(), explained.GetObserved().GetUsual())
+			}
+			if n := people.GetAnnotations(); len(n) != 1 || n[0].GetId() != campaign.GetId() {
+				t.Errorf("notes near it: %v, want the campaign alone", n)
+			}
+
+			if rate.HasUsual() {
+				t.Errorf("a bounce rate is called usual: %v", rate.GetUsual())
+			}
+			windows := []*commonv1.TimeRange{explained.GetTimeRange()}
+			for _, w := range explained.GetBaselineWindows() {
+				windows = append(windows, w.GetTimeRange())
+			}
+			asked := proto.CloneOf(bounceRate)
+			asked.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+			for i, got := range append([]*annotationsv1.ComparedWindow{rate.GetAfter()}, rate.GetEarlier()...) {
+				resp, err := insights.ExecuteQuery(ctx, x, project, insightsv1.QueryRequest_builder{
+					Spec: asked, TimeRange: windows[i], Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+				}.Build(), now)
+				if err != nil {
+					t.Fatalf("query: %v", err)
+				}
+				want := 50.0
+				if i == 0 {
+					want = 20
+				}
+				if got.GetValue() != want || resp.GetSegmentation().GetTotal() != want {
+					t.Errorf("bounce rate over %v: compared %v, queried %v, want %v", windows[i], got.GetValue(), resp.GetSegmentation().GetTotal(), want)
+				}
+			}
+		})
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -55,6 +56,12 @@ func (s *server) Explain(
 func explainError(req *findingsv1.ExplainRequest, err error) error {
 	if errors.Is(err, corefindings.ErrTooEarly) {
 		return apperr.Invalid(apperr.ReasonInvalidInsightQuery, "That span hasn't run for a minute yet. Pick an earlier one.")
+	}
+	if note, ok := errors.AsType[*corefindings.NoteError](err); ok {
+		return apperr.Invalid(apperr.ReasonInvalidInsightQuery, note.Message)
+	}
+	if errors.Is(err, coreannotations.ErrNotFound) {
+		return apperr.NotFound(apperr.ReasonAnnotationNotFound, "annotation not found")
 	}
 	if errors.Is(err, coreinsights.ErrTooManyRows) {
 		return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonFindingTooLarge, "Too many events to compare here. Pick a shorter span"+otherWayOut(req))

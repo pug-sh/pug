@@ -56,12 +56,17 @@ type FindingsServiceClient interface {
 	// value means the events without the property. A change_share is a part of the whole change: one
 	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains one event of a trends or segmentation chart: how often it happened, with
-	// AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS. Events
-	// are in event_count, and people in user_count. Someone who saw two pages is in the user_count of
-	// both, so never add people up over values. To explain one series of a breakdown, such as iOS on a
-	// chart by $os, set series and leave spec.breakdowns empty. $others is the chart's other values
-	// together, not one series: explain them one at a time, or the whole chart.
+	// time_range. It explains one event of a trends or segmentation chart: how often it happened,
+	// with AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS.
+	// Events are in event_count, and people in user_count. Someone who saw two pages is in the
+	// user_count of both, so never add people up over values. To explain one series of a breakdown,
+	// such as iOS on a chart by $os, set series and leave spec.breakdowns empty. $others is the
+	// chart's other values together, not one series: explain them one at a time, or the whole chart.
+	// To say what changed after a note, send its id as annotation_id in place of time_range. Without
+	// spec, that explains the chart the note was written on. When it can't count that chart, such as
+	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
+	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
@@ -114,12 +119,17 @@ type FindingsServiceHandler interface {
 	// value means the events without the property. A change_share is a part of the whole change: one
 	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains one event of a trends or segmentation chart: how often it happened, with
-	// AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS. Events
-	// are in event_count, and people in user_count. Someone who saw two pages is in the user_count of
-	// both, so never add people up over values. To explain one series of a breakdown, such as iOS on a
-	// chart by $os, set series and leave spec.breakdowns empty. $others is the chart's other values
-	// together, not one series: explain them one at a time, or the whole chart.
+	// time_range. It explains one event of a trends or segmentation chart: how often it happened,
+	// with AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS.
+	// Events are in event_count, and people in user_count. Someone who saw two pages is in the
+	// user_count of both, so never add people up over values. To explain one series of a breakdown,
+	// such as iOS on a chart by $os, set series and leave spec.breakdowns empty. $others is the
+	// chart's other values together, not one series: explain them one at a time, or the whole chart.
+	// To say what changed after a note, send its id as annotation_id in place of time_range. Without
+	// spec, that explains the chart the note was written on. When it can't count that chart, such as
+	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
+	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
