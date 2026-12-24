@@ -103,6 +103,9 @@ func trafficSourceToRPC(d *annotationsv1.TrafficSourceDetails) *sharedannotation
 			UsualVisitorCount:         ifSet(o.HasUsualVisitorCount(), o.GetUsualVisitorCount()),
 			UsualNextStepVisitorCount: ifSet(o.HasUsualNextStepVisitorCount(), o.GetUsualNextStepVisitorCount()),
 			PendingVisitorCount:       ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
+			// The two enums hold the same values.
+			UsualComparison: ifSet(o.GetUsualComparison() != annotationsv1.UsualComparison_USUAL_COMPARISON_UNSPECIFIED,
+				sharedannotationsv1.UsualComparison(o.GetUsualComparison())),
 		}.Build()
 	}
 	return b.Build()
@@ -119,6 +122,7 @@ func trafficGapToRPC(d *annotationsv1.TrafficGapDetails) *sharedannotationsv1.Tr
 		VisitorCount:           ifSet(d.HasVisitorCount(), d.GetVisitorCount()),
 		DailyVisitorCounts:     d.GetDailyVisitorCounts(),
 		LastVisitorTime:        d.GetLastVisitorTime(),
+		AverageDailyVisitors:   ifSet(d.HasAverageDailyVisitors(), d.GetAverageDailyVisitors()),
 	}.Build()
 }
 

@@ -1,6 +1,7 @@
 package annotations
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -142,6 +143,7 @@ func TestPugNoteFields(t *testing.T) {
 				Outcome: annotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
 					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+					UsualComparison: annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING.Enum(),
 				}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
@@ -153,6 +155,7 @@ func TestPugNoteFields(t *testing.T) {
 				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
 					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+					UsualComparison: sharedannotationsv1.UsualComparison_USUAL_COMPARISON_PENDING.Enum(),
 				}.Build(),
 			}.Build()},
 		},
@@ -177,10 +180,12 @@ func TestPugNoteFields(t *testing.T) {
 			annotationsv1.Annotation_builder{TrafficGap: annotationsv1.TrafficGapDetails_builder{
 				UsualDailyVisitorCount: proto.Int64(500), FirstWindowVisitorCount: proto.Int64(90), SecondWindowVisitorCount: proto.Int64(70),
 				VisitorCount: proto.Int64(230), DailyVisitorCounts: []int64{510, 495, 90, 70}, LastVisitorTime: day,
+				AverageDailyVisitors: proto.Float64(76.5),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficGap: sharedannotationsv1.TrafficGap_builder{
 				UsualDailyVisitorCount: proto.Int64(500), FirstDayVisitorCount: proto.Int64(90), SecondDayVisitorCount: proto.Int64(70),
 				VisitorCount: proto.Int64(230), DailyVisitorCounts: []int64{510, 495, 90, 70}, LastVisitorTime: day,
+				AverageDailyVisitors: proto.Float64(76.5),
 			}.Build()},
 		},
 		{
@@ -234,6 +239,14 @@ func TestPugNoteFields(t *testing.T) {
 				t.Errorf("annotationToRPC = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// annotationToRPC copies a comparison by its number.
+func TestUsualComparisonsMatch(t *testing.T) {
+	app, assistants := annotationsv1.UsualComparison_name, sharedannotationsv1.UsualComparison_name
+	if !maps.Equal(app, assistants) {
+		t.Errorf("the app's comparisons are %v and assistants' are %v, want the same", app, assistants)
 	}
 }
 
