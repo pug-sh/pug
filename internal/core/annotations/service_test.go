@@ -378,6 +378,88 @@ func TestAuthorWithoutDisplayName(t *testing.T) {
 	}
 }
 
+// A note an app added for a person is still theirs, and keeps the app's host. Only the app that adds a note is on it:
+// one that edits a note written by hand isn't.
+func TestClientHost(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	// With its port, as the consent page names an app.
+	const host = "assistant.example.com:8443"
+	t0 := time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)
+
+	added, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Launch", Start: t0, ClientHost: host})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if got := added.GetClientHost(); got != host {
+		t.Errorf("client host = %q, want %q", got, host)
+	}
+	edited, err := f.svc.Update(ctx, f.project, added.GetId(), "", PersonNote{Text: "Launched"}, Fields{Text: true})
+	if err != nil {
+		t.Fatalf("Update from the dashboard: %v", err)
+	}
+	if edited.GetClientHost() != host || edited.GetAuthorDisplayName() != "Ada" {
+		t.Errorf("after an edit in the dashboard, client host = %q and author = %q, want %q and Ada",
+			edited.GetClientHost(), edited.GetAuthorDisplayName(), host)
+	}
+
+	byHand, err := f.svc.Update(ctx, f.project, f.note(t, f.project, "By hand", t0), "",
+		PersonNote{Text: "By hand, fixed", ClientHost: host}, Fields{Text: true})
+	if err != nil {
+		t.Fatalf("Update from an app: %v", err)
+	}
+	if byHand.HasClientHost() {
+		t.Errorf("a note written by hand has client host %q once an app edited it, want none", byHand.GetClientHost())
+	}
+
+	if _, err := f.pg.Exec(ctx, "delete from customers where id = $1", f.author); err != nil {
+		t.Fatalf("delete the author: %v", err)
+	}
+	left := f.find(t, added.GetId(), t0, t0.Add(time.Minute))
+	if left.GetClientHost() != host || left.HasAuthorDisplayName() {
+		t.Errorf("once the author is deleted, client host = %q and author = %q, want %q and none",
+			left.GetClientHost(), left.GetAuthorDisplayName(), host)
+	}
+}
+
+// The dashboard asks for the icon of a note's link by itself, so it has to know when an app chose the link. The mark
+// stays while that link does.
+func TestLinkSetByClient(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	const host = "assistant.example.com"
+	t0 := time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)
+
+	note, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Launch", Start: t0, URI: releaseLink, ClientHost: host})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !note.GetUriSetByClient() {
+		t.Error("an app added the note with a link: uri_set_by_client = false, want true")
+	}
+	second, third := "https://example.com/releases/2", "https://example.com/releases/3"
+	for _, step := range []struct {
+		name    string
+		note    PersonNote
+		replace Fields
+		want    bool
+	}{
+		{"the dashboard saves new text and the same link", PersonNote{Text: "Launched", URI: releaseLink}, Fields{Text: true, URI: true}, true},
+		{"the dashboard saves another link", PersonNote{URI: second}, Fields{URI: true}, false},
+		{"an app saves the person's link again", PersonNote{URI: second, ClientHost: host}, Fields{URI: true}, false},
+		{"an app sets a third link", PersonNote{URI: third, ClientHost: host}, Fields{URI: true}, true},
+		{"an app clears the link", PersonNote{ClientHost: host}, Fields{URI: true}, false},
+	} {
+		got, err := f.svc.Update(ctx, f.project, note.GetId(), "", step.note, step.replace)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got.GetUriSetByClient() != step.want {
+			t.Errorf("%s: uri_set_by_client = %t, want %t", step.name, got.GetUriSetByClient(), step.want)
+		}
+	}
+}
+
 func TestNonLatinTextAtTheLimit(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

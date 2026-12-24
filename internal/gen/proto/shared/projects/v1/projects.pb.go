@@ -130,6 +130,7 @@ type Project struct {
 	xxx_hidden_DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
 	xxx_hidden_OrgId          *string                `protobuf:"bytes,3,opt,name=org_id,json=orgId"`
 	xxx_hidden_OrgDisplayName *string                `protobuf:"bytes,4,opt,name=org_display_name,json=orgDisplayName"`
+	xxx_hidden_TimeZone       *string                `protobuf:"bytes,5,opt,name=time_zone,json=timeZone"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -201,24 +202,39 @@ func (x *Project) GetOrgDisplayName() string {
 	return ""
 }
 
+func (x *Project) GetTimeZone() string {
+	if x != nil {
+		if x.xxx_hidden_TimeZone != nil {
+			return *x.xxx_hidden_TimeZone
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *Project) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *Project) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *Project) SetOrgId(v string) {
 	x.xxx_hidden_OrgId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *Project) SetOrgDisplayName(v string) {
 	x.xxx_hidden_OrgDisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *Project) SetTimeZone(v string) {
+	x.xxx_hidden_TimeZone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *Project) HasId() bool {
@@ -249,6 +265,13 @@ func (x *Project) HasOrgDisplayName() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *Project) HasTimeZone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *Project) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -269,6 +292,11 @@ func (x *Project) ClearOrgDisplayName() {
 	x.xxx_hidden_OrgDisplayName = nil
 }
 
+func (x *Project) ClearTimeZone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_TimeZone = nil
+}
+
 type Project_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -276,6 +304,9 @@ type Project_builder struct {
 	DisplayName    *string
 	OrgId          *string
 	OrgDisplayName *string
+	// The IANA time zone the project's charts use, such as "Asia/Kolkata". Its days start at midnight there, so use it to
+	// work out what "today" is.
+	TimeZone *string
 }
 
 func (b0 Project_builder) Build() *Project {
@@ -283,20 +314,24 @@ func (b0 Project_builder) Build() *Project {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.OrgId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_OrgId = b.OrgId
 	}
 	if b.OrgDisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_OrgDisplayName = b.OrgDisplayName
+	}
+	if b.TimeZone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	return m0
 }
@@ -308,12 +343,13 @@ const file_shared_projects_v1_projects_proto_rawDesc = "" +
 	"!shared/projects/v1/projects.proto\x12\x12shared.projects.v1\"\x0f\n" +
 	"\vListRequestX\x02\"I\n" +
 	"\fListResponse\x127\n" +
-	"\bprojects\x18\x01 \x03(\v2\x1b.shared.projects.v1.ProjectR\bprojectsX\x02\"\x7f\n" +
+	"\bprojects\x18\x01 \x03(\v2\x1b.shared.projects.v1.ProjectR\bprojectsX\x02\"\x9c\x01\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x15\n" +
 	"\x06org_id\x18\x03 \x01(\tR\x05orgId\x12(\n" +
-	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayNameX\x022\\\n" +
+	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayName\x12\x1b\n" +
+	"\ttime_zone\x18\x05 \x01(\tR\btimeZoneX\x022\\\n" +
 	"\x0fProjectsService\x12I\n" +
 	"\x04List\x12\x1f.shared.projects.v1.ListRequest\x1a .shared.projects.v1.ListResponseBXZLgithub.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 

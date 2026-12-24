@@ -6,9 +6,10 @@ weeks, and how much of the change each country, OS, page and so on accounts for.
 Scripts call it with a private API key, and assistants through the MCP tool
 `explain_change`. The dashboard doesn't call it yet; it will, with a session.
 
-It reports what the counts show and never a cause. Nothing is stored: each call
-counts again, though for a minute ClickHouse's query cache can answer the same
-count, so a repeat may not yet hold events that came since.
+It reports what the counts show and never a cause. Finding the cause from there
+is the assistant's part, and the tool's text asks for it. Nothing is stored: each
+call counts again, though for a minute ClickHouse's query cache can answer the
+same count, so a repeat may not yet hold events that came since.
 
 - `internal/core/findings` decides what the counts mean: which weeks to compare
   with, whether the count is unusual, which value stands out, which notes are
@@ -257,8 +258,8 @@ true or unset.
 
 Counts are whole events, or users on a chart of them, an empty value reads "not
 set", and a note without an emoji starts with its title. Each sentence says "may
-explain": it is a guess that fits the numbers, never a cause, and the proto
-comment tells assistants so.
+explain": it is a guess that fits the numbers, which the proto comment tells
+assistants to check.
 
 ## What counts can't tell
 

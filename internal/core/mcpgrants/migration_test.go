@@ -23,8 +23,9 @@ func TestMigration030(t *testing.T) {
 		+ (select count(*) from refresh_tokens where mcp_grant_id = $1)`, current).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("rows left of the grant naming no project = %d, %v; want none", left, err)
 	}
-	if _, err := migrations.UpByOne(t.Context()); err != nil {
-		t.Fatalf("migrate up to 030: %v", err)
+	// Past 030, to the schema the service reads.
+	if _, err := migrations.Up(t.Context()); err != nil {
+		t.Fatalf("migrate back up: %v", err)
 	}
 	f.wantDead(legacy)
 }

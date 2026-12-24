@@ -24,9 +24,11 @@ service FindingsService {
   // accounts for.
   // If observed.usual is true, say first that the count is within its usual range: there may be
   // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
-  // Report what it observed, and don't name a cause: the numbers show where a change is, not why.
-  // nearby lists the notes near the window, and hypotheses are guesses built from the notes near
-  // it, past the ones nearby shows too: say a note may explain a change, never that it did.
+  // The numbers show where a change is, not why: start from them to find the cause. nearby lists
+  // the notes near the window, and hypotheses are guesses built from the notes near it, past the
+  // ones nearby shows too. Check each against the numbers, and follow the values that moved with
+  // query_insights and explore_events. Then say what most likely caused the change, what points to
+  // it, what doesn't fit, and how sure you are.
   // observed.lead is the value furthest from moving as the whole did. Its controls, other large
   // values of the same property, show whether those moved too: when they held steady, say the lead
   // may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -174,10 +176,10 @@ export message Finding {
   Observed observed = 10;
   // The project's notes that start up to 24 hours before time_range or overlap it, the nearest to
   // its start first. At most 20: when more are near, notes people wrote are kept before those pug
-  // wrote. A note near a change is context, not its cause.
+  // wrote. A note near a change may name its cause: check it against the numbers.
   repeated NearbyNote nearby = 11;
-  // Guesses that fit the observed change, never causes. Say 'may explain', and give the observed
-  // numbers first. Empty unless observed.usual is false.
+  // Guesses that fit the observed change, for you to check. Give the observed numbers first.
+  // Empty unless observed.usual is false.
   repeated Hypothesis hypotheses = 12;
 }
 
