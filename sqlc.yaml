@@ -30,6 +30,9 @@ sql:
           - column: "dashboard_tiles.thresholds"
             go_type:
               type: "[]byte"
+          - column: "goals.event"
+            go_type:
+              type: "[]byte"
           # Raw bytes: jsonb sorts keys, so a re-serialized payload never
           # re-verifies its signature.
           - column: "billing_webhook_deliveries.payload"
@@ -63,6 +66,9 @@ sql:
             go_type:
               type: "[]byte"
           - column: "dashboard_tiles.thresholds"
+            go_type:
+              type: "[]byte"
+          - column: "goals.event"
             go_type:
               type: "[]byte"
           # Raw bytes: jsonb sorts keys, so a re-serialized payload never
