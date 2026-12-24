@@ -2813,6 +2813,7 @@ type TrafficSourceOutcome struct {
 	xxx_hidden_NextStepVisitorCount        int64                  `protobuf:"varint,2,opt,name=next_step_visitor_count,json=nextStepVisitorCount"`
 	xxx_hidden_PendingVisitorCount         int64                  `protobuf:"varint,3,opt,name=pending_visitor_count,json=pendingVisitorCount"`
 	xxx_hidden_UsualNextStepVisitorsInSpan float64                `protobuf:"fixed64,4,opt,name=usual_next_step_visitors_in_span,json=usualNextStepVisitorsInSpan"`
+	xxx_hidden_Goals                       *[]*GoalOutcome        `protobuf:"bytes,5,rep,name=goals"`
 	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
 	XXX_presence                           [1]uint32
 	unknownFields                          protoimpl.UnknownFields
@@ -2872,24 +2873,37 @@ func (x *TrafficSourceOutcome) GetUsualNextStepVisitorsInSpan() float64 {
 	return 0
 }
 
+func (x *TrafficSourceOutcome) GetGoals() []*GoalOutcome {
+	if x != nil {
+		if x.xxx_hidden_Goals != nil {
+			return *x.xxx_hidden_Goals
+		}
+	}
+	return nil
+}
+
 func (x *TrafficSourceOutcome) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *TrafficSourceOutcome) SetNextStepVisitorCount(v int64) {
 	x.xxx_hidden_NextStepVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *TrafficSourceOutcome) SetPendingVisitorCount(v int64) {
 	x.xxx_hidden_PendingVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *TrafficSourceOutcome) SetUsualNextStepVisitorsInSpan(v float64) {
 	x.xxx_hidden_UsualNextStepVisitorsInSpan = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *TrafficSourceOutcome) SetGoals(v []*GoalOutcome) {
+	x.xxx_hidden_Goals = &v
 }
 
 func (x *TrafficSourceOutcome) HasVisitorCount() bool {
@@ -2953,6 +2967,8 @@ type TrafficSourceOutcome_builder struct {
 	// How many of the project's visitors, from any source, usually take one in as much time as the note covers: the average
 	// over the same hours of the days before it, up to 28 days back. next_step_visitor_count came on top of these.
 	UsualNextStepVisitorsInSpan *float64
+	// How they did on each of the project's own goals. With any here, there is no count of next steps.
+	Goals []*GoalOutcome
 }
 
 func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
@@ -2960,20 +2976,263 @@ func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.NextStepVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_NextStepVisitorCount = *b.NextStepVisitorCount
 	}
 	if b.PendingVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_PendingVisitorCount = *b.PendingVisitorCount
 	}
 	if b.UsualNextStepVisitorsInSpan != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_UsualNextStepVisitorsInSpan = *b.UsualNextStepVisitorsInSpan
+	}
+	x.xxx_hidden_Goals = &b.Goals
+	return m0
+}
+
+// How a traffic source's visitors did on one of the project's own goals, as the goal was when Pug last counted it.
+type GoalOutcome struct {
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_GoalId              *string                `protobuf:"bytes,1,opt,name=goal_id,json=goalId"`
+	xxx_hidden_GoalEtag            *string                `protobuf:"bytes,2,opt,name=goal_etag,json=goalEtag"`
+	xxx_hidden_DisplayName         *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName"`
+	xxx_hidden_VisitorCount        int64                  `protobuf:"varint,4,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PendingVisitorCount int64                  `protobuf:"varint,5,opt,name=pending_visitor_count,json=pendingVisitorCount"`
+	xxx_hidden_UsualVisitorsInSpan float64                `protobuf:"fixed64,6,opt,name=usual_visitors_in_span,json=usualVisitorsInSpan"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
+}
+
+func (x *GoalOutcome) Reset() {
+	*x = GoalOutcome{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GoalOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GoalOutcome) ProtoMessage() {}
+
+func (x *GoalOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GoalOutcome) GetGoalId() string {
+	if x != nil {
+		if x.xxx_hidden_GoalId != nil {
+			return *x.xxx_hidden_GoalId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *GoalOutcome) GetGoalEtag() string {
+	if x != nil {
+		if x.xxx_hidden_GoalEtag != nil {
+			return *x.xxx_hidden_GoalEtag
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *GoalOutcome) GetDisplayName() string {
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *GoalOutcome) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *GoalOutcome) GetPendingVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PendingVisitorCount
+	}
+	return 0
+}
+
+func (x *GoalOutcome) GetUsualVisitorsInSpan() float64 {
+	if x != nil {
+		return x.xxx_hidden_UsualVisitorsInSpan
+	}
+	return 0
+}
+
+func (x *GoalOutcome) SetGoalId(v string) {
+	x.xxx_hidden_GoalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *GoalOutcome) SetGoalEtag(v string) {
+	x.xxx_hidden_GoalEtag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *GoalOutcome) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *GoalOutcome) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *GoalOutcome) SetPendingVisitorCount(v int64) {
+	x.xxx_hidden_PendingVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *GoalOutcome) SetUsualVisitorsInSpan(v float64) {
+	x.xxx_hidden_UsualVisitorsInSpan = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *GoalOutcome) HasGoalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GoalOutcome) HasGoalEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GoalOutcome) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GoalOutcome) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *GoalOutcome) HasPendingVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *GoalOutcome) HasUsualVisitorsInSpan() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *GoalOutcome) ClearGoalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_GoalId = nil
+}
+
+func (x *GoalOutcome) ClearGoalEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_GoalEtag = nil
+}
+
+func (x *GoalOutcome) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *GoalOutcome) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *GoalOutcome) ClearPendingVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PendingVisitorCount = 0
+}
+
+func (x *GoalOutcome) ClearUsualVisitorsInSpan() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_UsualVisitorsInSpan = 0
+}
+
+type GoalOutcome_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The goal's id and etag in list_goals. It has another etag there once it changes.
+	GoalId      *string
+	GoalEtag    *string
+	DisplayName *string
+	// How many of the note's visitors reached it within a day of arriving. Landing on a goal's page isn't reaching it. Unset
+	// when Pug couldn't have seen it, so don't say that nobody did: no visitor of their kind, cookieless or not, had
+	// reached it in the 28 days before either, as when people sign in on another site, which gives them another id.
+	VisitorCount *int64
+	// How many of them hadn't when Pug last looked but still had time to, so visitor_count may still grow by as many.
+	PendingVisitorCount *int64
+	// How many of the project's visitors, from any source, usually reach it in as much time as the note covers: the average
+	// over the same hours of the days before it, up to 28 days back. visitor_count came on top of these.
+	UsualVisitorsInSpan *float64
+}
+
+func (b0 GoalOutcome_builder) Build() *GoalOutcome {
+	m0 := &GoalOutcome{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.GoalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_GoalId = b.GoalId
+	}
+	if b.GoalEtag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_GoalEtag = b.GoalEtag
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.PendingVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_PendingVisitorCount = *b.PendingVisitorCount
+	}
+	if b.UsualVisitorsInSpan != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_UsualVisitorsInSpan = *b.UsualVisitorsInSpan
 	}
 	return m0
 }
@@ -2996,7 +3255,7 @@ type TrafficGap struct {
 
 func (x *TrafficGap) Reset() {
 	*x = TrafficGap{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3008,7 +3267,7 @@ func (x *TrafficGap) String() string {
 func (*TrafficGap) ProtoMessage() {}
 
 func (x *TrafficGap) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[12]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3240,7 +3499,7 @@ type BestDay struct {
 
 func (x *BestDay) Reset() {
 	*x = BestDay{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3252,7 +3511,7 @@ func (x *BestDay) String() string {
 func (*BestDay) ProtoMessage() {}
 
 func (x *BestDay) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3519,7 +3778,7 @@ type FirstAiVisit struct {
 
 func (x *FirstAiVisit) Reset() {
 	*x = FirstAiVisit{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3531,7 +3790,7 @@ func (x *FirstAiVisit) String() string {
 func (*FirstAiVisit) ProtoMessage() {}
 
 func (x *FirstAiVisit) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3600,7 +3859,7 @@ type PageLaunch struct {
 
 func (x *PageLaunch) Reset() {
 	*x = PageLaunch{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3612,7 +3871,7 @@ func (x *PageLaunch) String() string {
 func (*PageLaunch) ProtoMessage() {}
 
 func (x *PageLaunch) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3794,7 +4053,7 @@ type CookielessShift struct {
 
 func (x *CookielessShift) Reset() {
 	*x = CookielessShift{}
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3806,7 +4065,7 @@ func (x *CookielessShift) String() string {
 func (*CookielessShift) ProtoMessage() {}
 
 func (x *CookielessShift) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4092,12 +4351,20 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"utm_medium\x18\n" +
 	" \x01(\tR\tutmMedium\x12K\n" +
 	"#utm_campaign_peak_day_visitor_count\x18\v \x01(\x03R\x1eutmCampaignPeakDayVisitorCount\x12E\n" +
-	"\aoutcome\x18\f \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xef\x01\n" +
+	"\aoutcome\x18\f \x01(\v2+.shared.annotations.v1.TrafficSourceOutcomeR\aoutcomeX\x02\"\xa9\x02\n" +
 	"\x14TrafficSourceOutcome\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x125\n" +
 	"\x17next_step_visitor_count\x18\x02 \x01(\x03R\x14nextStepVisitorCount\x122\n" +
 	"\x15pending_visitor_count\x18\x03 \x01(\x03R\x13pendingVisitorCount\x12E\n" +
-	" usual_next_step_visitors_in_span\x18\x04 \x01(\x01R\x1busualNextStepVisitorsInSpanX\x02\"\x8e\x03\n" +
+	" usual_next_step_visitors_in_span\x18\x04 \x01(\x01R\x1busualNextStepVisitorsInSpan\x128\n" +
+	"\x05goals\x18\x05 \x03(\v2\".shared.annotations.v1.GoalOutcomeR\x05goalsX\x02\"\xf6\x01\n" +
+	"\vGoalOutcome\x12\x17\n" +
+	"\agoal_id\x18\x01 \x01(\tR\x06goalId\x12\x1b\n" +
+	"\tgoal_etag\x18\x02 \x01(\tR\bgoalEtag\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12#\n" +
+	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x122\n" +
+	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCount\x123\n" +
+	"\x16usual_visitors_in_span\x18\x06 \x01(\x01R\x13usualVisitorsInSpanX\x02\"\x8e\x03\n" +
 	"\n" +
 	"TrafficGap\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x125\n" +
@@ -4138,7 +4405,7 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x06Update\x12$.shared.annotations.v1.UpdateRequest\x1a%.shared.annotations.v1.UpdateResponse\x12U\n" +
 	"\x06Delete\x12$.shared.annotations.v1.DeleteRequest\x1a%.shared.annotations.v1.DeleteResponseB^ZRgithub.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1;sharedannotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*ListRequest)(nil),           // 0: shared.annotations.v1.ListRequest
 	(*ListResponse)(nil),          // 1: shared.annotations.v1.ListResponse
@@ -4152,55 +4419,57 @@ var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*Burst)(nil),                 // 9: shared.annotations.v1.Burst
 	(*TrafficSource)(nil),         // 10: shared.annotations.v1.TrafficSource
 	(*TrafficSourceOutcome)(nil),  // 11: shared.annotations.v1.TrafficSourceOutcome
-	(*TrafficGap)(nil),            // 12: shared.annotations.v1.TrafficGap
-	(*BestDay)(nil),               // 13: shared.annotations.v1.BestDay
-	(*FirstAiVisit)(nil),          // 14: shared.annotations.v1.FirstAiVisit
-	(*PageLaunch)(nil),            // 15: shared.annotations.v1.PageLaunch
-	(*CookielessShift)(nil),       // 16: shared.annotations.v1.CookielessShift
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
-	(v1.Category)(0),              // 18: common.annotations.v1.Category
+	(*GoalOutcome)(nil),           // 12: shared.annotations.v1.GoalOutcome
+	(*TrafficGap)(nil),            // 13: shared.annotations.v1.TrafficGap
+	(*BestDay)(nil),               // 14: shared.annotations.v1.BestDay
+	(*FirstAiVisit)(nil),          // 15: shared.annotations.v1.FirstAiVisit
+	(*PageLaunch)(nil),            // 16: shared.annotations.v1.PageLaunch
+	(*CookielessShift)(nil),       // 17: shared.annotations.v1.CookielessShift
+	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(v1.Category)(0),              // 19: common.annotations.v1.Category
 }
 var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
-	17, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	18, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
 	8,  // 2: shared.annotations.v1.ListResponse.annotations:type_name -> shared.annotations.v1.Annotation
-	17, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	18, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	18, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	19, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 6: shared.annotations.v1.CreateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	17, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	18, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	18, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	19, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 10: shared.annotations.v1.UpdateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	17, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	17, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
-	18, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	18, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	18, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	19, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
 	9,  // 14: shared.annotations.v1.Annotation.burst:type_name -> shared.annotations.v1.Burst
 	10, // 15: shared.annotations.v1.Annotation.traffic_source:type_name -> shared.annotations.v1.TrafficSource
-	12, // 16: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
-	13, // 17: shared.annotations.v1.Annotation.best_day:type_name -> shared.annotations.v1.BestDay
-	14, // 18: shared.annotations.v1.Annotation.first_ai_visit:type_name -> shared.annotations.v1.FirstAiVisit
-	15, // 19: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
-	16, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
+	13, // 16: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
+	14, // 17: shared.annotations.v1.Annotation.best_day:type_name -> shared.annotations.v1.BestDay
+	15, // 18: shared.annotations.v1.Annotation.first_ai_visit:type_name -> shared.annotations.v1.FirstAiVisit
+	16, // 19: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
+	17, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
 	11, // 21: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
-	17, // 22: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
-	17, // 23: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	17, // 24: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	17, // 25: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
-	17, // 26: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	0,  // 27: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	2,  // 28: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
-	4,  // 29: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
-	6,  // 30: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
-	1,  // 31: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	3,  // 32: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
-	5,  // 33: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
-	7,  // 34: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
-	31, // [31:35] is the sub-list for method output_type
-	27, // [27:31] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	12, // 22: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
+	18, // 23: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
+	18, // 24: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	18, // 25: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	18, // 26: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
+	18, // 27: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	0,  // 28: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 29: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 30: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 31: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 32: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 33: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 34: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 35: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	32, // [32:36] is the sub-list for method output_type
+	28, // [28:32] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }
@@ -4223,7 +4492,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_annotations_v1_annotations_proto_rawDesc), len(file_shared_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

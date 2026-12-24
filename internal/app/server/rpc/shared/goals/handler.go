@@ -131,7 +131,7 @@ func goalToRPC(g coregoals.Goal) *goalsv1.Goal {
 		Id:          proto.String(g.ID),
 		DisplayName: proto.String(g.DisplayName),
 		Event:       g.Event,
-		Etag:        proto.String(strconv.FormatInt(g.Version, 10)),
+		Etag:        proto.String(g.Etag()),
 	}.Build()
 }
 

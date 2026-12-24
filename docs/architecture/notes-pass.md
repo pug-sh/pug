@@ -73,9 +73,9 @@ least 65 minutes behind, so a day's last visitors are counted before the next da
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
 domain brought a project far more visitors in a day than on its usual day, and what they did: "64
 visitors from news.example.com on Mar 4, usually about 1 a day. 6 of them (9%) took a next step
-within a day, against a usual 10%. Top landing page: /blog/launch. Campaign: spring (newsletter,
-email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category. `pug cron alerts` emails the
-project's people about one that is big for the project, while its visitors still come
+within a day, on top of the usual 2 in that time. Top landing page: /blog/launch. Campaign: spring
+(newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category. `pug cron alerts`
+emails the project's people about one that is big for the project, while its visitors still come
 ([alerts.md](alerts.md), "Which surges").
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
@@ -220,6 +220,11 @@ disappointment, however many next steps they brought. A total over the 28 days, 
 would come out too low: somebody who comes back each day counts once in it, and a surge mostly runs
 in a site's busy hours.
 
+Notes that older passes wrote have no such number. The end of each pass, `older_traffic_source` in its
+log, gives it to ten of them, with the text that goes with it, and changes nothing else in them. It
+leaves out dismissed notes and notes that count goals, and a note from before the site had such hours
+stays without.
+
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
 which is up to the end of the day after the note's last. It writes the note when what it says of
@@ -247,8 +252,31 @@ runs minutes before the next one ends, an hour sooner when clocks go forward, an
 would say "so far" for good. A step in the two hours after that still counts, so a later pass can
 change a sentence that already reads as final.
 
-These are pug's rules for every project, which needs no setup; one that names its own goals could
-replace them later.
+**Goals.** These are pug's rules for a project that has set nothing up. One that picked goals
+([goals.md](goals.md)) gets a count for each of them in place of the next steps, by everything above
+but three things:
+
+- a visitor must reach a goal after their first page view from the domain, never with it: a link that
+  leads straight to a goal's page would otherwise score 100%;
+- each goal has its own usual number and its own pending visitors, and a visitor counts for each one
+  they reach;
+- a goal has no count while pug can't tell whether such visitors reach it. Where people sign in on
+  another site they come back under another id, which pug can tie to a profile but not to a cookieless
+  visit, so "none of them" would be wrong however many did. Pug counts a goal once one of the note's
+  visitors reached it, or once a visitor of the kind most of them are, cookieless or not, did in the
+  28 days before.
+
+The details (`GoalOutcome`) keep each goal's id, etag and name beside its counts. A goal that pug
+can't count is there without them, and the text says nothing of it. While a pass still judges one of
+the note's days, it counts again, usual numbers included, when the note covers more time, or when a
+goal was added, changed or removed. Which kind most of the visitors are is settled then too: the few
+whose events arrive later, for a time the note covers already, don't turn a clear majority. A note
+whose days are over keeps the goals it was counted by.
+
+Each goal gets a sentence, in the order they were added, where the next steps' would be: "Contact: 24
+of them (10%) within a day, on top of the usual 6 in that time. Pricing: 9 of them (4%), on top of
+the usual 3." Only the first says how long a visitor had, and only the first with a usual number says
+over what time that is.
 
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
@@ -263,20 +291,21 @@ of the 30-minute rollup. For each of the two days:
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
   the campaign, over the one project's page views that day;
 - for each of those whose note doesn't run on into the day after, or that the day changed, one read
-  of events for the next steps of the domain's visitors over the note's span. When the note covers
-  more time than at its last write, as a new one does, or has no usual number, also one read for the
-  project's first page view, and one of events for the next steps of its visitors over the 28 days
-  before the note and over each stretch in them. Such a read of events joins each visitor's first
-  page view with the next step after it, and both sides with the project's profiles and aliases,
+  of events for the next steps of the domain's visitors over the note's span, or for all of the
+  project's goals at once, which takes a Postgres read of them first. When the note covers more time
+  than at its last write, as a new one does, or has no usual number for one of them, also one read for
+  the project's first page view, and one of events for the next steps or goals of its visitors over the
+  28 days before the note and over each stretch in them. Such a read of events joins each visitor's
+  first page view with the next step after it, and both sides with the project's profiles and aliases,
   which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
 would otherwise keep passes that are cut short from ever getting to a new one.
 
-A read of next steps that fails costs a note only its sentence and its counts of them, until a later
-pass can read them. The pass reports the error. It leaves a note as it is when it has nothing else
-new, or has counts of the same time, which it would lose.
+A read of next steps or goals that fails costs a note only its sentences and its counts of them, until
+a later pass can read them. The pass reports the error. It leaves a note as it is when it has nothing
+else new, or has counts of the same time, which it would lose.
 
 ## Traffic gaps
 
@@ -332,7 +361,7 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    did. Live notes are still extended.
 
 **When notes are held back,** the source fails, and with it the job, on every pass that had one to
-write. The error starts with "held back" and says how many projects fell. Nothing in the pass is
+write. The error says "held back" and how many projects fell. Nothing in the pass is
 broken: it asks someone to look for what pug lost. The failures end once the projects' visitors
 return, and otherwise after about four days, when the quiet days have brought their usual days
 under 20. The last one or two to get there can still get a note, since fewer than three are left to
