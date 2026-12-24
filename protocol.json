@@ -4,7 +4,7 @@
 "shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:fe90b961cea92ba29c9230d60a6f5daf25b5b042a4aaf3b17a8a0a8bf8cd3371"},
 "shared.annotations.v1": {"minor": 2, "status": "served", "digest": "sha256:b17cf9b593c75174ecc48cc802ce971751ddfc4b1ad0dff4f8bf57b488e91389"},
 "shared.dashboards.v1": {"minor": 7, "status": "served", "digest": "sha256:525e82479c5dd2988add4d49570304c78ff42f1fe7ec5690ef1b9957d942f47f"},
-"shared.findings.v1": {"minor": 6, "status": "served", "digest": "sha256:1518d14c702e85ed25a97f2f232ff8f93526c220cbf3dde8da28d01011e883f1"},
+"shared.findings.v1": {"minor": 7, "status": "served", "digest": "sha256:900860d96fd975fb7235491cfc1b563cf8a504cf80a24ca8eb7eacd99024b169"},
 "shared.insights.v1": {"minor": 7, "status": "served", "digest": "sha256:1123265e82640aa5e98ea487a955e77525535716596d81a15df56eb48ecd0246"},
 "shared.profiles.v1": {"minor": 3, "status": "served", "digest": "sha256:ec5b2c2490fc0f8a82cb4434fe68114e6fede887b403476f358a1369e4f60ab0"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"}
