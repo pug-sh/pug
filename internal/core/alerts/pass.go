@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
@@ -26,7 +27,7 @@ import (
 
 const (
 	// maxAge is how old a note can be when people are first emailed about it,
-	// and how long an email may then wait to be sent.
+	// and how long an email about a traffic gap may then wait to be sent.
 	maxAge = 24 * time.Hour
 	// sendTimeout keeps a provider that hangs from using up the pass.
 	sendTimeout = 30 * time.Second
@@ -57,25 +58,27 @@ const (
 // Mailer sends one alert email, and logs and records its own failures.
 type Mailer interface {
 	SendTrafficGap(ctx context.Context, to string, a coreemail.TrafficGapAlert, idempotencyKey string) error
+	SendTrafficSource(ctx context.Context, to string, a coreemail.TrafficSourceAlert, idempotencyKey string) error
 }
 
 type PassConfig struct {
-	// Enabled off, a pass only logs what it would email.
-	Enabled bool
+	// Sends are the kinds to email. Of any other, a pass only logs what it would.
+	Sends Kinds
 	// APIBaseURL serves the unsubscribe page and DashboardBaseURL the app.
 	// Neither ends in a slash.
 	APIBaseURL, DashboardBaseURL string
 }
 
-// Result counts a pass's notes and what became of their emails. Retried ones
-// failed and wait for another try, and Failed ones don't.
-type Result struct{ Notes, Queued, Sent, Retried, Failed, Canceled int }
+// Result counts a pass's notes, those Held back since their project had enough
+// emails for a day, and what became of the emails. Retried ones failed and wait
+// for another try, and Failed ones don't.
+type Result struct{ Notes, Held, Queued, Sent, Retried, Failed, Canceled int }
 
-// Pass emails everyone who gets a project's alerts about each of its new traffic
-// gap notes, once, and tries again what an earlier pass couldn't send. Its error
-// says that a read or a write failed, or a send that could have worked. A send
-// the provider refused for good is only counted. With cfg.Enabled off it writes
-// and sends nothing, and m may be nil.
+// Pass emails everyone who gets a kind of a project's alerts about each of its new
+// notes of that kind, once, and tries again what an earlier pass couldn't send. Its
+// error says that a read or a write failed, or a send that could have worked. A
+// send the provider refused for good is only counted. Of a kind that isn't in
+// cfg.Sends it writes and sends nothing, and with none in it m may be nil.
 func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.Time) (Result, error) {
 	var res Result
 	notes, err := s.read.ListAlertNotes(ctx, postgres.NewTimestamptz(now.Add(-maxAge)))
@@ -85,12 +88,27 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 	res.Notes = len(notes)
 	var errs []error
 	for _, n := range notes {
-		if err := s.queue(ctx, n, cfg.Enabled, now, &res); err != nil {
+		if Kind(n.Origin) != TrafficGap {
+			continue
+		}
+		if _, err := s.queue(ctx, n, cfg.Sends.Has(TrafficGap), now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	if cfg.Enabled {
-		due, err := s.read.ListDueAlertEmails(ctx, postgres.NewTimestamptz(now.Add(earlyBy)))
+	if err := s.queueSurges(ctx, notes, cfg.Sends.Has(TrafficSource), now, &res); err != nil {
+		errs = append(errs, err)
+	}
+	var sends []string
+	for _, kind := range []Kind{TrafficGap, TrafficSource} {
+		if cfg.Sends.Has(kind) {
+			sends = append(sends, string(kind))
+		}
+	}
+	if len(sends) > 0 {
+		due, err := s.read.ListDueAlertEmails(ctx, dbread.ListDueAlertEmailsParams{
+			DueBy:   postgres.NewTimestamptz(now.Add(earlyBy)),
+			Origins: sends,
+		})
 		if err != nil {
 			errs = append(errs, recorded(ctx, fmt.Errorf("list due emails: %w", err)))
 		}
@@ -105,26 +123,27 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 			}
 		}
 	}
-	slog.InfoContext(ctx, "alerts pass", slog.Bool("enabled", cfg.Enabled), slog.Int("notes", res.Notes),
-		slog.Int("queued", res.Queued), slog.Int("sent", res.Sent), slog.Int("retried", res.Retried),
-		slog.Int("failed", res.Failed), slog.Int("canceled", res.Canceled))
+	slog.InfoContext(ctx, "alerts pass", slog.String("sends", strings.Join(sends, " ")), slog.Int("notes", res.Notes),
+		slog.Int("held", res.Held), slog.Int("queued", res.Queued), slog.Int("sent", res.Sent),
+		slog.Int("retried", res.Retried), slog.Int("failed", res.Failed), slog.Int("canceled", res.Canceled))
 	return res, errors.Join(errs...)
 }
 
-// queue stores an email about a note for each person who gets its project's
-// alerts, unless they have one.
-func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, enabled bool, now time.Time, res *Result) error {
+// queue stores an email about a note for each person who gets its kind of its
+// project's alerts, unless they have one, and returns how many it stored. Unless
+// the kind is sent, it only logs.
+func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bool, now time.Time, res *Result) (queued int, err error) {
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{ProjectID: n.ProjectID})
 	if err != nil {
-		return recorded(ctx, fmt.Errorf("list the recipients of note %s: %w", n.ID, err))
+		return 0, recorded(ctx, fmt.Errorf("list the recipients of note %s: %w", n.ID, err))
 	}
-	people, queued := 0, 0
+	people := 0
 	for _, r := range rows {
-		if !getsAlerts(r) {
+		if !getsAlerts(r, Kind(n.Origin)) {
 			continue
 		}
 		people++
-		if !enabled {
+		if !sent {
 			continue
 		}
 		added, err := s.write.CreateAlertEmail(ctx, dbwrite.CreateAlertEmailParams{
@@ -133,27 +152,28 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, enabled
 			CustomerID:       r.CustomerID,
 			UnsubscribeToken: rand.Text(),
 			CreateTime:       postgres.NewTimestamptz(now),
+			Details:          n.Details,
 		})
 		if err != nil {
-			return recorded(ctx, fmt.Errorf("queue an email about note %s: %w", n.ID, err))
+			return queued, recorded(ctx, fmt.Errorf("queue an email about note %s: %w", n.ID, err))
 		}
 		queued += int(added)
 		res.Queued += int(added) // Here, since a later one may fail.
 	}
 	attrs := []any{slog.String("annotation_id", n.ID), slog.String("project_id", n.ProjectID), slog.Int("people", people)}
 	switch {
-	case !enabled:
+	case !sent:
 		slog.InfoContext(ctx, "alert would be emailed", attrs...)
 	case queued > 0:
 		slog.InfoContext(ctx, "alert queued", append(attrs, slog.Int("queued", queued))...)
 	}
-	return nil
+	return queued, nil
 }
 
-// getsAlerts leaves out an address nobody proved is theirs, and the demo
-// accounts, which nobody reads.
-func getsAlerts(r dbread.ListAlertRecipientsRow) bool {
-	return r.Subscribed && r.EmailVerified && !coreauth.IsDemoAccount(r.Email)
+// getsAlerts reports whether r's person is sent a kind of alert. It leaves out an
+// address nobody proved is theirs, and the demo accounts, which nobody reads.
+func getsAlerts(r dbread.ListAlertRecipientsRow, kind Kind) bool {
+	return kindsOf(r).Has(kind) && r.EmailVerified && !coreauth.IsDemoAccount(r.Email)
 }
 
 // deliver makes one try of a due email, or closes it when it shouldn't go any
@@ -182,7 +202,7 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 		res.Canceled++
 		return s.store(ctx, id, stateCanceled, unwanted)
 	}
-	alert, err := gapAlert(ctx, e, cfg)
+	send, err := sender(ctx, m, cfg, id, e)
 	if err != nil {
 		return recorded(ctx, err)
 	}
@@ -208,7 +228,7 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	sendErr := m.SendTrafficGap(sendCtx, to, alert, id)
+	sendErr := send(sendCtx, to)
 	if sendErr == nil {
 		res.Sent++
 		return s.store(ctx, id, stateSent, "")
@@ -232,10 +252,14 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 
 // recipient returns the address an email goes to, or why it is no longer wanted.
 func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRow, now time.Time) (to, unwanted string, err error) {
+	kind, maxWait := Kind(e.Origin), maxAge
+	if kind == TrafficSource {
+		maxWait = sourceMaxWait
+	}
 	switch {
 	case e.NoteDismissed:
 		return "", "the note was dismissed", nil
-	case now.Sub(e.CreateTime.Time) > maxAge:
+	case now.Sub(e.CreateTime.Time) > maxWait:
 		return "", "no longer news", nil
 	}
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{
@@ -245,26 +269,64 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 	if err != nil {
 		return "", "", recorded(ctx, fmt.Errorf("read the recipient: %w", err))
 	}
-	if len(rows) == 0 || !getsAlerts(rows[0]) {
+	if len(rows) == 0 || !getsAlerts(rows[0], kind) {
 		return "", "the person no longer gets this project's alerts", nil
 	}
 	return rows[0].Email, "", nil
 }
 
-// gapAlert is what an email says. Every try must say the same, since Resend
-// refuses a repeated key with other content for good. So it leaves out the two
-// numbers that extending the note changes, and dates the linked chart by the email.
-func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
-	d := &annotationsv1.TrafficGapDetails{}
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(e.Details, d); err != nil {
-		return coreemail.TrafficGapAlert{}, fmt.Errorf("decode the details of note %s: %w", e.AnnotationID, err)
+// sender returns what sends an email's alert to an address. Every try must say the
+// same, since Resend refuses a repeated key with other content for good. So an
+// alert is made of what the email's row keeps, and dates its chart by it.
+func sender(ctx context.Context, m Mailer, cfg PassConfig, id string, e dbread.GetPendingAlertEmailRow) (func(ctx context.Context, to string) error, error) {
+	if Kind(e.Origin) == TrafficSource {
+		alert, err := sourceAlert(ctx, e, cfg)
+		return func(ctx context.Context, to string) error { return m.SendTrafficSource(ctx, to, alert, id) }, err
 	}
+	alert, err := gapAlert(ctx, e, cfg)
+	return func(ctx context.Context, to string) error { return m.SendTrafficGap(ctx, to, alert, id) }, err
+}
+
+// decode reads the details of a note into d.
+func decode(noteID string, details []byte, d proto.Message) error {
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
+		return fmt.Errorf("decode the details of note %s: %w", noteID, err)
+	}
+	return nil
+}
+
+// zone is the reporting zone of an email's project, or UTC when it doesn't load
+// here.
+func zone(ctx context.Context, e dbread.GetPendingAlertEmailRow) *time.Location {
 	loc, err := tzx.Load(e.ReportingTimezone)
 	if err != nil {
 		slog.WarnContext(ctx, "a project's reporting zone doesn't load here, so its alert is in UTC",
 			slog.String("project_id", e.ProjectID), slogx.Error(err))
-		loc = time.UTC
+		return time.UTC
 	}
+	return loc
+}
+
+// chartURL is the app's own link to an email's note: its chart's window, its
+// buckets and its id.
+func (cfg PassConfig) chartURL(e dbread.GetPendingAlertEmailRow, from, to time.Time, by insightsv1.Granularity) string {
+	return fmt.Sprintf("%s/p/%s/overview?tf=%d&tt=%d&gr=%d&note=%s", cfg.DashboardBaseURL, e.ProjectID,
+		from.UnixMilli(), to.UnixMilli(), by, e.AnnotationID)
+}
+
+func (cfg PassConfig) unsubscribeURL(e dbread.GetPendingAlertEmailRow) string {
+	return cfg.APIBaseURL + Kind(e.Origin).UnsubscribePath() + "?token=" + e.UnsubscribeToken
+}
+
+// gapAlert is what an email about a traffic gap says. It leaves out the two
+// numbers that extending the note changes, for an email queued before its row
+// kept the note's details.
+func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
+	d := &annotationsv1.TrafficGapDetails{}
+	if err := decode(e.AnnotationID, e.Details, d); err != nil {
+		return coreemail.TrafficGapAlert{}, err
+	}
+	loc := zone(ctx, e)
 	days := d.GetDailyVisitorCounts()
 	var last time.Time
 	if d.HasLastVisitorTime() {
@@ -280,10 +342,8 @@ func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassCon
 		// The note starts with the second to last of the days.
 		FirstDay:        e.StartTime.Time.Add(time.Duration(2-len(days)) * 24 * time.Hour).In(loc),
 		LastVisitorTime: last,
-		// The app's own link to a note: its chart's window, its buckets, its id.
-		ChartURL: fmt.Sprintf("%s/p/%s/overview?tf=%d&tt=%d&gr=%d&note=%s", cfg.DashboardBaseURL, e.ProjectID,
-			to.AddDate(0, 0, -chartDays).UnixMilli(), to.UnixMilli(), insightsv1.Granularity_GRANULARITY_DAY, e.AnnotationID),
-		UnsubscribeURL: cfg.APIBaseURL + "/alerts/unsubscribe?token=" + e.UnsubscribeToken,
+		ChartURL:        cfg.chartURL(e, to.AddDate(0, 0, -chartDays), to, insightsv1.Granularity_GRANULARITY_DAY),
+		UnsubscribeURL:  cfg.unsubscribeURL(e),
 	}, nil
 }
 

@@ -74,7 +74,9 @@ A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) s
 domain brought a project far more visitors in a day than on its usual day, and what they did: "64
 visitors from news.example.com on Mar 4, usually about 1 a day. 6 of them (9%) took a next step
 within a day, against a usual 10%. Top landing page: /blog/launch. Campaign: spring (newsletter,
-email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
+email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category. `pug cron alerts` emails the
+project's people about one that is big for the project, while its visitors still come
+([alerts.md](alerts.md), "Which surges").
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half

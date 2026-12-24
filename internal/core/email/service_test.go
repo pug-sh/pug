@@ -10,6 +10,7 @@ import (
 	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/email/templates"
 )
 
 type captureProvider struct {
@@ -218,7 +219,7 @@ func TestSendTrafficGap(t *testing.T) {
 				`<p [^>]*>` + regexp.QuoteMeta(tc.lead) + `</p>`,
 				`<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=3&amp;note=n1"[^>]*>Open the chart</a>`,
 				`<a [^>]*href="https://docs\.pug\.sh/sdks/"[^>]*>Check your setup with the install guide</a>`,
-				`You get alerts for Acme Web\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
+				`You get an email when visitors to Acme Web fall far below usual\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
 			} {
 				if !regexp.MustCompile(want).MatchString(got.HTMLBody) {
 					t.Errorf("HTML body doesn't match %s: %s", want, got.HTMLBody)
@@ -229,7 +230,7 @@ func TestSendTrafficGap(t *testing.T) {
 				tc.subject + "\n\n" + tc.lead + "\n\n",
 				"Open the chart:\n\nhttps://dashboard.example/p/p1/overview?gr=3&note=n1\n",
 				"Check your setup with the install guide:\n\nhttps://docs.pug.sh/sdks/\n",
-				"You get alerts for Acme Web. Unsubscribe:\n\nhttps://api.example/alerts/unsubscribe?token=tok\n",
+				"You get an email when visitors to Acme Web fall far below usual. Unsubscribe:\n\nhttps://api.example/alerts/unsubscribe?token=tok\n",
 			} {
 				if !strings.Contains(got.TextBody, want) {
 					t.Errorf("text body lacks %q: %s", want, got.TextBody)
@@ -294,28 +295,152 @@ func TestSendTrafficGapHostileName(t *testing.T) {
 	}
 }
 
-// The alerts pass picks sent, retry or failed from this error.
-func TestSendTrafficGapReturnsTheSendError(t *testing.T) {
+func newAlertService(t *testing.T, provider coreemail.Provider) *coreemail.Service {
+	t.Helper()
 	svc, err := coreemail.NewService(coreemail.Config{
 		DashboardBaseURL: "https://dashboard.example",
 		From:             "alerts@operator.com",
-	}, &captureProvider{err: coreemail.NewPermanentError(errors.New("blocked"))})
+		ReplyTo:          "reply@operator.com",
+	}, provider)
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	err = svc.SendTrafficGap(context.Background(), "to@example.com", coreemail.TrafficGapAlert{
-		ProjectName:    "Acme Web",
-		UnsubscribeURL: "https://api.example/alerts/unsubscribe?token=tok",
-	}, "key-1")
-	if !coreemail.IsPermanentError(err) {
-		t.Fatalf("SendTrafficGap error = %v, want the provider's permanent error", err)
+	return svc
+}
+
+func TestSendTrafficSource(t *testing.T) {
+	cap := &captureProvider{}
+	if err := newAlertService(t, cap).SendTrafficSource(t.Context(), "to@example.com", sourceAlert, "key-1"); err != nil {
+		t.Fatalf("SendTrafficSource: %v", err)
+	}
+	got := cap.got
+	if got.To != "to@example.com" || got.From != "alerts@operator.com" || got.ReplyTo != "reply@operator.com" || got.IdempotencyKey != "key-1" {
+		t.Errorf("sent to %q from %q, reply to %q, with key %q", got.To, got.From, got.ReplyTo, got.IdempotencyKey)
+	}
+	if want := "news.ycombinator.com is sending visitors to Acme Web"; got.Subject != want {
+		t.Errorf("Subject = %q, want %q", got.Subject, want)
+	}
+	if got.UnsubscribeURL != sourceAlert.UnsubscribeURL {
+		t.Errorf("UnsubscribeURL = %q, want %q", got.UnsubscribeURL, sourceAlert.UnsubscribeURL)
+	}
+	const chart = `<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=2&amp;note=n1"[^>]*>`
+	for _, want := range []string{
+		`<title>news\.ycombinator\.com is sending visitors to Acme Web</title>`,
+		`<span [^>]*>27 since 2:00 PM UTC\. Usually none\.</span>`, // the preview an inbox shows
+		`<h1 [^>]*>\s*` + chart + `news\.ycombinator\.com</a> is sending visitors to Acme Web</h1>`,
+		`<p [^>]*>27 since 2:00 PM UTC\. Usually none\.</p>`,
+		`<p [^>]*>Most of them landed on ` + chart + `/launch</a>\.</p>`,
+		chart + `Open the chart</a>`,
+		`You get an email when a source sends Acme Web far more visitors than usual\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
+	} {
+		if !regexp.MustCompile(want).MatchString(got.HTMLBody) {
+			t.Errorf("HTML body doesn't match %s: %s", want, got.HTMLBody)
+		}
+	}
+	if want := `news.ycombinator.com is sending visitors to Acme Web
+
+27 since 2:00 PM UTC. Usually none.
+
+Most of them landed on /launch.
+
+While it lasts:
+
+- Find the post or link that sent them, and answer questions there.
+- Open the page they land on and check that it works.
+- Make the next step easy to find, such as signing up.
+
+Open the chart:
+
+https://dashboard.example/p/p1/overview?gr=2&note=n1
+
+You get an email when a source sends Acme Web far more visitors than usual. Unsubscribe:
+
+https://api.example/alerts/unsubscribe?token=tok
+`; got.TextBody != want {
+		t.Errorf("text body = %s\nwant %s", got.TextBody, want)
+	}
+	for _, step := range templates.SourceSteps {
+		if !strings.Contains(got.HTMLBody, ">"+step+"</li>") {
+			t.Errorf("HTML body lacks the step %q: %s", step, got.HTMLBody)
+		}
 	}
 }
 
-// Everyone can unsubscribe from an alert, so one without a link must not go out.
-// The link comes from a setting, so the send can work once that is fixed.
-func TestSendTrafficGapNeedsAnUnsubscribeLink(t *testing.T) {
-	cases := []struct {
+// No page has enough visitors to be named when some surges are first noted.
+func TestSendTrafficSourceWithoutAPage(t *testing.T) {
+	cap := &captureProvider{}
+	a := sourceAlert
+	a.LandingPath, a.LandingVisitorCount = "", 0
+	if err := newAlertService(t, cap).SendTrafficSource(t.Context(), "to@example.com", a, "key-1"); err != nil {
+		t.Fatalf("SendTrafficSource: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": cap.got.HTMLBody, "text": cap.got.TextBody} {
+		if strings.Contains(body, "landed on") || strings.Contains(body, "landing page") {
+			t.Errorf("%s body names a page: %s", part, body)
+		}
+	}
+}
+
+// Anyone can send a project events from any domain and path, so neither may add
+// markup or a link, nor a mail app make one of them.
+func TestSendTrafficSourceHostileNames(t *testing.T) {
+	cap := &captureProvider{}
+	a := sourceAlert
+	a.Domain = strings.Repeat("a.", 120) + "evil.example"
+	a.LandingPath = "/<script>x</script>https://evil.example/pay"
+	a.ProjectName = "Acme\r\nBcc: x"
+	if err := newAlertService(t, cap).SendTrafficSource(t.Context(), "to@example.com", a, "key-1"); err != nil {
+		t.Fatalf("SendTrafficSource: %v", err)
+	}
+	got := cap.got
+	if strings.Contains(got.HTMLBody, "<script>") || strings.ContainsAny(got.Subject, "\r\n") || len(got.Subject) > 200 {
+		t.Errorf("hostile names got through: %q %s", got.Subject, got.HTMLBody)
+	}
+	if strings.Contains(got.TextBody, "\nBcc:") {
+		t.Errorf("text body has the name's line break: %s", got.TextBody)
+	}
+	links := regexp.MustCompile(`href="([^"]*)"`).FindAllStringSubmatch(got.HTMLBody, -1)
+	if len(links) == 0 {
+		t.Fatalf("no links: %s", got.HTMLBody)
+	}
+	for _, m := range links {
+		if link := html.UnescapeString(m[1]); link != a.ChartURL && link != a.UnsubscribeURL {
+			t.Errorf("the email links to %s", link)
+		}
+	}
+	for _, name := range []string{a.Domain[:120], html.EscapeString(a.LandingPath)} {
+		if !regexp.MustCompile(`<a [^>]*>` + regexp.QuoteMeta(name) + `</a>`).MatchString(got.HTMLBody) {
+			t.Errorf("%q isn't inside a link to the chart, so a mail app may make its own: %s", name, got.HTMLBody)
+		}
+	}
+}
+
+// alertSends sends each kind of alert with an unsubscribe link.
+var alertSends = map[string]func(ctx context.Context, svc *coreemail.Service, unsubscribeURL string) error{
+	"traffic gap": func(ctx context.Context, svc *coreemail.Service, unsubscribeURL string) error {
+		a := gapAlert
+		a.UnsubscribeURL = unsubscribeURL
+		return svc.SendTrafficGap(ctx, "to@example.com", a, "key-1")
+	},
+	"traffic source": func(ctx context.Context, svc *coreemail.Service, unsubscribeURL string) error {
+		a := sourceAlert
+		a.UnsubscribeURL = unsubscribeURL
+		return svc.SendTrafficSource(ctx, "to@example.com", a, "key-1")
+	},
+}
+
+// The alerts pass picks sent, retry or failed from this error.
+func TestAlertsReturnTheSendError(t *testing.T) {
+	for kind, send := range alertSends {
+		svc := newAlertService(t, &captureProvider{err: coreemail.NewPermanentError(errors.New("blocked"))})
+		if err := send(t.Context(), svc, "https://api.example/alerts/unsubscribe?token=tok"); !coreemail.IsPermanentError(err) {
+			t.Errorf("%s: error = %v, want the provider's permanent error", kind, err)
+		}
+	}
+}
+
+func TestAlertsNeedAnUnsubscribeLink(t *testing.T) {
+	for _, tc := range []struct {
 		name, link string
 		sent       bool
 	}{
@@ -327,34 +452,27 @@ func TestSendTrafficGapNeedsAnUnsubscribeLink(t *testing.T) {
 		{"no host", "https:///alerts/unsubscribe?token=tok", false},
 		{"only a port", "https://:443/alerts/unsubscribe?token=tok", false},
 		{"an email address", "mailto:alerts@operator.com", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			cap := &captureProvider{}
-			svc, err := coreemail.NewService(coreemail.Config{
-				DashboardBaseURL: "https://dashboard.example",
-				From:             "alerts@operator.com",
-			}, cap)
-			if err != nil {
-				t.Fatalf("NewService: %v", err)
-			}
-			err = svc.SendTrafficGap(context.Background(), "to@example.com",
-				coreemail.TrafficGapAlert{ProjectName: "Acme Web", UnsubscribeURL: tc.link}, "key-1")
-			if sent := cap.got.To != ""; sent != tc.sent {
-				t.Errorf("sent = %t, want %t", sent, tc.sent)
-			}
-			if tc.sent {
-				if err != nil {
-					t.Errorf("SendTrafficGap: %v", err)
+	} {
+		for kind, send := range alertSends {
+			t.Run(kind+", "+tc.name, func(t *testing.T) {
+				cap := &captureProvider{}
+				err := send(t.Context(), newAlertService(t, cap), tc.link)
+				if sent := cap.got.To != ""; sent != tc.sent {
+					t.Errorf("sent = %t, want %t", sent, tc.sent)
 				}
-				return
-			}
-			if err == nil || coreemail.IsPermanentError(err) {
-				t.Fatalf("SendTrafficGap error = %v, want one that isn't permanent", err)
-			}
-			if strings.Contains(err.Error(), "token=tok") {
-				t.Errorf("error %q holds the link's token", err)
-			}
-		})
+				if tc.sent {
+					if err != nil {
+						t.Errorf("error = %v, want none", err)
+					}
+					return
+				}
+				if err == nil || coreemail.IsPermanentError(err) {
+					t.Fatalf("error = %v, want one that isn't permanent", err)
+				}
+				if strings.Contains(err.Error(), "token=tok") {
+					t.Errorf("error %q holds the link's token", err)
+				}
+			})
+		}
 	}
 }

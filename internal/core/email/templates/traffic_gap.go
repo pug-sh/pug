@@ -72,11 +72,21 @@ func (a TrafficGapAlert) LastVisitor() string {
 	if a.LastVisitorTime.IsZero() {
 		return ""
 	}
-	zone := a.LastVisitorTime.Format("MST")
-	if strings.HasPrefix(zone, "+") || strings.HasPrefix(zone, "-") {
-		zone = a.LastVisitorTime.Format("UTC-07:00") // The zone has no short name.
+	return a.LastVisitorTime.Format("Mon, Jan 2, around 3:04 PM ") + zoneName(a.LastVisitorTime)
+}
+
+// Footer says why someone gets this email.
+func (a TrafficGapAlert) Footer() string {
+	return fmt.Sprintf("You get an email when visitors to %s fall far below usual.", a.ProjectName)
+}
+
+// zoneName is the short name of t's zone, or its offset when it has none.
+func zoneName(t time.Time) string {
+	name := t.Format("MST")
+	if strings.HasPrefix(name, "+") || strings.HasPrefix(name, "-") {
+		return t.Format("UTC-07:00")
 	}
-	return a.LastVisitorTime.Format("Mon, Jan 2, around 3:04 PM ") + zone
+	return name
 }
 
 // count writes n as a reader expects it, 12,400 for 12400.

@@ -43,11 +43,11 @@ const (
 
 // AlertsServiceClient is a client for the dashboard.alerts.v1.AlertsService service.
 type AlertsServiceClient interface {
-	// Returns whether the caller gets the project's alert emails. Until they
-	// choose, an admin or a member does and a viewer doesn't.
+	// Returns which kinds of the project's alert emails the caller gets. Until
+	// they choose, an admin or a member gets every kind and a viewer none.
 	GetSubscription(context.Context, *connect.Request[v1.GetSubscriptionRequest]) (*connect.Response[v1.GetSubscriptionResponse], error)
-	// Stores the caller's choice, which holds whatever role they have later. Any
-	// role may choose.
+	// Stores the caller's choice about one kind, which holds whatever role they
+	// have later. Any role may choose.
 	UpdateSubscription(context.Context, *connect.Request[v1.UpdateSubscriptionRequest]) (*connect.Response[v1.UpdateSubscriptionResponse], error)
 }
 
@@ -95,11 +95,11 @@ func (c *alertsServiceClient) UpdateSubscription(ctx context.Context, req *conne
 
 // AlertsServiceHandler is an implementation of the dashboard.alerts.v1.AlertsService service.
 type AlertsServiceHandler interface {
-	// Returns whether the caller gets the project's alert emails. Until they
-	// choose, an admin or a member does and a viewer doesn't.
+	// Returns which kinds of the project's alert emails the caller gets. Until
+	// they choose, an admin or a member gets every kind and a viewer none.
 	GetSubscription(context.Context, *connect.Request[v1.GetSubscriptionRequest]) (*connect.Response[v1.GetSubscriptionResponse], error)
-	// Stores the caller's choice, which holds whatever role they have later. Any
-	// role may choose.
+	// Stores the caller's choice about one kind, which holds whatever role they
+	// have later. Any role may choose.
 	UpdateSubscription(context.Context, *connect.Request[v1.UpdateSubscriptionRequest]) (*connect.Response[v1.UpdateSubscriptionResponse], error)
 }
 
