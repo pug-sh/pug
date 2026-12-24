@@ -24,6 +24,8 @@ const (
 	minSuggested = 5
 	// maxNameRunes is the most characters of a goal's name.
 	maxNameRunes = 40
+	// maxValueRunes is the most characters of a filter's value, and of an event's.
+	maxValueRunes = 1024
 )
 
 // notSuggested are the kinds that say nothing of what a visitor wanted. A form's events mostly name no form, and sending
@@ -41,8 +43,8 @@ type Suggestion struct {
 
 // Suggest returns up to maxSuggestions things that minSuggested visitors or more did after arriving, over the last
 // countDays days: first what looks like a goal, then what the most of them did. It leaves out the project's goals, the page
-// that is only the site's root, and long clicked texts, which are no button's. Each has a name of its own, which none of
-// the project's goals has, so any of them can be set.
+// that is only the site's root, long clicked texts, which are no button's, and what has nothing to name it by. Each has a
+// name of its own, which none of the project's goals has, so any of them can be set.
 func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) ([]Suggestion, error) {
 	set, err := s.List(ctx, projectID)
 	if err != nil {
@@ -58,6 +60,8 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 			chq.RawCond("NOT has(?, e.kind)", notSuggested),
 			chq.RawCond("trimBoth(what) != ''"),
 			chq.RawCond("isValidUTF8(what)"), // a URL can hold any bytes, and an answer with others couldn't be sent
+			// suggested's paths don't match one with two slashes at its end.
+			chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"),
 			chq.RawCond("(e.kind != 'click' OR lengthUTF8(what) <= ?)", maxActionRunes),
 		)
 	query, args, err := afterArriving(projectID, now, done, "kind", "what").
@@ -84,7 +88,7 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 			return err
 		}
 		name, event := suggested(kind, what)
-		if slices.ContainsFunc(set, func(g Goal) bool { return sameEvents(g.Event, event, projectID) }) {
+		if name == "" || slices.ContainsFunc(set, func(g Goal) bool { return sameEvents(g.Event, event, projectID) }) {
 			return nil
 		}
 		found = append(found, Suggestion{
@@ -102,23 +106,39 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 }
 
 // sameEvents reports whether the same events reach a and b. It compares what they match, not how they were written: an
-// assistant may leave out a filter's source, which a suggestion names.
+// assistant may leave out a filter's source, which a suggestion names, or send a page's two paths the other way round.
 func sameEvents(a, b *commonv1.EventFilter, projectID string) bool {
-	x, errA := Condition(a, projectID)
-	y, errB := Condition(b, projectID)
+	x, errA := Condition(sortValues(a), projectID)
+	y, errB := Condition(sortValues(b), projectID)
 	return errA == nil && errB == nil && reflect.DeepEqual(x, y)
 }
 
+// sortValues is a copy of event with the values of its IN filters sorted.
+func sortValues(event *commonv1.EventFilter) *commonv1.EventFilter {
+	event = proto.CloneOf(event)
+	for _, f := range event.GetFilters() {
+		if f.GetOperator() == commonv1.FilterOperator_FILTER_OPERATOR_IN {
+			f.SetValues(slices.Sorted(slices.Values(f.GetValues())))
+		}
+	}
+	return event
+}
+
 // suggested names what visitors did, and is the event that matches it: a page by its path, with a slash at its end or
-// without, a click by its text, and any other event by its kind.
+// without, a click by its text, and any other event by its kind. The name is "" when there is nothing to make one of, as in
+// a button's text of no-break spaces.
 func suggested(kind, what string) (name string, event *commonv1.EventFilter) {
 	event = commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()
 	switch kind {
 	case "page_view":
+		paths := []string{what}
+		if utf8.RuneCountInString(what) < maxValueRunes {
+			paths = append(paths, what+"/")
+		}
 		event.SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 			Property: proto.String("$pathname"),
 			Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(),
-			Values:   []string{what, what + "/"},
+			Values:   paths,
 			Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
 		}.Build()})
 	case "click":
@@ -131,8 +151,9 @@ func suggested(kind, what string) (name string, event *commonv1.EventFilter) {
 	default:
 		words := strings.FieldsFunc(what, func(r rune) bool { return r == '_' || r == '-' || r == '.' })
 		what = strings.Join(words, " ")
-		first, size := utf8.DecodeRuneInString(what)
-		what = string(unicode.ToUpper(first)) + what[size:]
+		if first, size := utf8.DecodeRuneInString(what); size > 0 {
+			what = string(unicode.ToUpper(first)) + what[size:]
+		}
 	}
 	return cleanName(what), event
 }

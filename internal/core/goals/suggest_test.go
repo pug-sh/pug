@@ -3,9 +3,11 @@ package goals
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
@@ -47,6 +49,9 @@ func TestSuggest(t *testing.T) {
 		{visitors: 2, kind: "page_view", path: "/thank-you/"},
 		{visitors: 4, kind: "page_view", path: "/contact"},
 		{visitors: 6, kind: "page_view", path: "/not-utf8-\xff"},
+		{visitors: 6, kind: "page_view", path: "/offer//"}, // the goal's filter would match "/offer" and "/offer/"
+		{visitors: 6, kind: "click", text: "\u00a0"},       // nothing to name it by, nor the next
+		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
 		{visitors: 8, kind: "trial_started"},
 	} {
@@ -95,13 +100,14 @@ func TestSuggest(t *testing.T) {
 		t.Errorf("counts of the suggested events = %+v, %v, want the suggestions' own", counts, err)
 	}
 
-	// An assistant may set the goal without the source that the suggestion names, and the app may send an empty value.
+	// An assistant may set the goal without the source that the suggestion names, or with its paths the other way round, and
+	// the app may send an empty value.
 	empty := page("/blog", "/blog/")
 	empty.GetFilters()[0].SetValue("")
 	for _, set := range []struct {
 		how   string
 		event *commonv1.EventFilter
-	}{{"as suggested", blog.Event}, {"without a source", visited("/blog", "/blog/")}, {"with an empty value", empty}} {
+	}{{"as suggested", blog.Event}, {"without a source", visited("/blog", "/blog/")}, {"the other way round", page("/blog/", "/blog")}, {"with an empty value", empty}} {
 		g := s.create(t, "Blog", set.event)
 		check("with a goal on the blog, set "+set.how, want[:3])
 		if err := s.Delete(t.Context(), s.project, g.ID, g.Version); err != nil {
@@ -149,5 +155,16 @@ func TestSuggestedNamesDiffer(t *testing.T) {
 	for range MaxPerProject {
 		next := suggest()[0]
 		s.create(t, next.DisplayName, next.Event)
+	}
+}
+
+// A path can be as long as a filter's value, which leaves no room for a slash at its end.
+func TestSuggestedPageWithALongPath(t *testing.T) {
+	for length, want := range map[int]int{1023: 2, 1024: 1} {
+		_, event := suggested("page_view", "/"+strings.Repeat("a", length-1))
+		paths := event.GetFilters()[0].GetValues()
+		if err := protovalidate.Validate(event); err != nil || len(paths) != want {
+			t.Errorf("a path of %d characters is suggested as %d paths, %v, want %d", length, len(paths), err, want)
+		}
 	}
 }

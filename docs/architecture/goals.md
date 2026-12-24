@@ -59,6 +59,9 @@ What looks like a goal comes first, then what the most visitors did.
 - It suggests pages by path, clicks by the text of the button or link, and other events by kind.
 - It leaves out the site's root, clicked texts of over 40 characters, which are no button's, forms,
   scrolls, rage and dead clicks and crawlers' requests, and what is a goal already.
+- It also leaves out what couldn't be set as it is: a path that ends in two slashes, since the
+  goal's filter takes the path with one slash or none, and a clicked text or an event kind with
+  nothing in it to make a name of.
 - Something looks like a goal when it meets the rule behind the guess for notes (`goals.NextStep`),
   or when it is a page whose last path segment has at most three words and reads as a conversion, a
   thank-you or the pricing page. A blog post about pricing has more words than that.
