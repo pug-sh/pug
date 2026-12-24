@@ -294,6 +294,40 @@ func TestExplain_ASeriesOfPeople(t *testing.T) {
 	}
 }
 
+// Browsers update themselves, so the version is often what moved furthest from the whole. It is
+// listed, after what a person can act on, and never leads.
+func TestExplain_VersionsComeLastAndNeverLead(t *testing.T) {
+	versions := []insights.DimensionCounts{
+		dim("$browserVersion", value("142", 0, 1000), value("143", 1010, 0)),
+		dim("$osVersion", value("26.2", 900, 100), value("26.1", 110, 900)),
+		dim("$screenSize", value("390x844", 1010, 980), value("393x852", 0, 20)),
+	}
+	flat := dim("$os", value("iOS", 505, 500), value("Android", 505, 500))
+	// Of two values that make up the whole, each is as far off it as the other. Hence a third.
+	india := dim("$country", value("IN", 540, 480), value("US", 280, 300), value("GB", 190, 220))
+	for name, tc := range map[string]struct {
+		dims []insights.DimensionCounts
+		want []string
+		lead string // its value; none if empty
+	}{
+		"nothing else moved":  {append(slices.Clone(versions), flat), []string{"$os", "$browserVersion", "$osVersion", "$screenSize"}, ""},
+		"a country did":       {append(slices.Clone(versions), flat, india), []string{"$country", "$os", "$browserVersion", "$osVersion", "$screenSize"}, "IN"},
+		"only versions exist": {versions, []string{"$browserVersion", "$osVersion", "$screenSize"}, ""},
+	} {
+		for counted, req := range map[string]findingsv1.ExplainRequest_builder{"events": anHour(), "people": anHoursPeople()} {
+			t.Run(name+"/"+counted, func(t *testing.T) {
+				o := explain(t, &fakeCounter{counts: []int64{1010, 1000, 1000, 1000, 1000}, total: value("", 1010, 1000), dims: slices.Clone(tc.dims)}, req.Build(), "", longAgo).GetObserved()
+				if !slices.Equal(properties(o), tc.want) {
+					t.Errorf("dimensions %v, want %v", properties(o), tc.want)
+				}
+				if o.HasLead() != (tc.lead != "") || o.GetLead().GetValue().GetValue() != tc.lead {
+					t.Errorf("lead = %v, want %q", o.GetLead(), tc.lead)
+				}
+			})
+		}
+	}
+}
+
 // Five cities doubled and Pune stayed flat, so Pune stands out, though it moved least and is
 // smallest: neither the values that moved most nor the largest hold it.
 func TestExplain_LeadIsFurthestFromTheWhole(t *testing.T) {

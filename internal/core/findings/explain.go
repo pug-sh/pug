@@ -43,6 +43,11 @@ const (
 	firstDayLookback = 28
 )
 
+// versions are properties that a browser's or a phone's own update changes, so one of them is often
+// what moved furthest from the whole, and says little about why. They are listed after the rest,
+// and never lead.
+var versions = []string{"$browserVersion", "$osVersion", "$screenSize"}
+
 // counter counts events, or the people who did them, as their charts do. It is *insights.Executor,
 // but in tests.
 type counter interface {
@@ -271,13 +276,20 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 	for _, d := range dims {
 		leads[d.Property] = w.lead(d)
 	}
+	isVersion := func(d insights.DimensionCounts) bool { return slices.Contains(versions, d.Property) }
 	slices.SortStableFunc(dims, func(a, b insights.DimensionCounts) int {
+		if isVersion(a) != isVersion(b) {
+			if isVersion(a) {
+				return 1
+			}
+			return -1
+		}
 		return cmp.Compare(math.Abs(w.excess(leads[b.Property])), math.Abs(w.excess(leads[a.Property])))
 	})
 	for _, d := range dims {
 		out.Dimensions = append(out.Dimensions, w.dimension(d))
 	}
-	if len(dims) > 0 {
+	if len(dims) > 0 && !isVersion(dims[0]) {
 		// Under half an event off is rounding.
 		if d := dims[0]; math.Abs(w.excess(leads[d.Property])) >= 0.5 {
 			out.Lead = w.leadWithControls(d, leads[d.Property])

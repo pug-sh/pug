@@ -205,6 +205,10 @@ A share of the change can't rank them. It means nothing when the whole barely
 moved, or when values moved against each other, and a hostname that every event
 has would always come first with all of it.
 
+`$browserVersion`, `$osVersion` and `$screenSize` come after the other properties
+and never lead. An update moves nearly everyone from one version to the next, so
+one of them is often furthest off, and it says little about what happened.
+
 `lead` is the value furthest off, from all three lists: one that stayed flat
 while the rest doubled moved least and may be small, so only the third holds it.
 Its `controls` are the property's other large values, each at least 5% of the
