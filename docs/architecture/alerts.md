@@ -11,10 +11,15 @@ nobody is emailed.
 
 ## Who gets one
 
-Everyone in the project's org who is subscribed to the project's alerts. Until someone chooses, an
-admin or a member is subscribed and a viewer isn't. A choice is a row in `alert_subscriptions`. It
-holds whatever role the person has later, and still does if they leave the org and come back. An
-address that was never verified gets none, and neither do the two demo accounts.
+Everyone in the project's org who is subscribed to that kind of the project's alerts. Until someone
+chooses, an admin or a member is subscribed to every kind and a viewer to none. A person's choices
+about a project are one row in `alert_subscriptions`, with a column for each kind, null until they
+choose. A choice holds whatever role the person has later, and still does if they leave the org and
+come back. An address that was never verified gets none, and neither do the two demo accounts.
+
+The first kind's column is just `subscribed`: a release from before there were kinds reads and writes
+that one alone. A migration that adds a kind turns it off for everyone who has every other kind off,
+since they asked for no more alerts.
 
 Everyone chooses for themselves, whatever their role, through `dashboard.alerts.v1.AlertsService`;
 only the demo accounts can't. `GetSubscription` also says whether the deployment sends alerts at all

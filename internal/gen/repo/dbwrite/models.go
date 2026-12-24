@@ -47,14 +47,16 @@ type AlertEmail struct {
 	Error            pgtype.Text
 	CreateTime       pgtype.Timestamptz
 	SentTime         pgtype.Timestamptz
+	Details          []byte
 }
 
 type AlertSubscription struct {
-	CustomerID string
-	ProjectID  string
-	Subscribed bool
-	CreateTime pgtype.Timestamptz
-	UpdateTime pgtype.Timestamptz
+	CustomerID              string
+	ProjectID               string
+	Subscribed              pgtype.Bool
+	CreateTime              pgtype.Timestamptz
+	UpdateTime              pgtype.Timestamptz
+	TrafficSourceSubscribed pgtype.Bool
 }
 
 type Annotation struct {

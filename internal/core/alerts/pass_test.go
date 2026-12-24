@@ -132,23 +132,8 @@ func (f *fixture) extendGapNote(t *testing.T, project string, end time.Time) {
 // wantEmails checks each stored email as "name state tries", by name.
 func (f *fixture) wantEmails(t *testing.T, want ...string) {
 	t.Helper()
-	rows, err := f.pg.Query(t.Context(), `select c.display_name || ' ' || e.state || ' ' || e.attempt_count
-		from alert_emails e join customers c on c.id = e.customer_id order by c.display_name`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var got []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, s)
-	}
-	if rows.Err() != nil || strings.Join(got, ", ") != strings.Join(want, ", ") {
-		t.Fatalf("emails: %v (%v), want %v", got, rows.Err(), want)
-	}
+	f.wantRows(t, `select c.display_name || ' ' || e.state || ' ' || e.attempt_count
+		from alert_emails e join customers c on c.id = e.customer_id order by c.display_name`, want...)
 }
 
 // reason is the only stored email's error, "" for none.
@@ -346,7 +331,7 @@ func TestPassStopsWhenNoLongerWanted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := f.svc.Unsubscribe(t.Context(), link.Query().Get("token")); err != nil {
+			if _, err := f.svc.Unsubscribe(t.Context(), link.Query().Get("token"), false); err != nil {
 				t.Fatal(err)
 			}
 		}, 5 * time.Minute},

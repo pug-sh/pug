@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAlertByToken = `-- name: GetAlertByToken :one
+select a.origin, p.id as project_id, p.display_name as project_name
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+join projects p on p.id = a.project_id
+where e.unsubscribe_token = $1
+`
+
+type GetAlertByTokenRow struct {
+	Origin      string
+	ProjectID   string
+	ProjectName string
+}
+
+func (q *Queries) GetAlertByToken(ctx context.Context, unsubscribeToken string) (GetAlertByTokenRow, error) {
+	row := q.db.QueryRow(ctx, getAlertByToken, unsubscribeToken)
+	var i GetAlertByTokenRow
+	err := row.Scan(&i.Origin, &i.ProjectID, &i.ProjectName)
+	return i, err
+}
+
 const getPendingAlertEmail = `-- name: GetPendingAlertEmail :one
 select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
   a.project_id, a.details, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
@@ -54,21 +75,6 @@ func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendi
 	return i, err
 }
 
-const getProjectNameByAlertToken = `-- name: GetProjectNameByAlertToken :one
-select p.display_name
-from alert_emails e
-join annotations a on a.id = e.annotation_id
-join projects p on p.id = a.project_id
-where e.unsubscribe_token = $1
-`
-
-func (q *Queries) GetProjectNameByAlertToken(ctx context.Context, unsubscribeToken string) (string, error) {
-	row := q.db.QueryRow(ctx, getProjectNameByAlertToken, unsubscribeToken)
-	var display_name string
-	err := row.Scan(&display_name)
-	return display_name, err
-}
-
 const listAlertNotes = `-- name: ListAlertNotes :many
 select a.id, a.project_id
 from annotations a
@@ -108,7 +114,8 @@ func (q *Queries) ListAlertNotes(ctx context.Context, createdAfter pgtype.Timest
 
 const listAlertRecipients = `-- name: ListAlertRecipients :many
 select c.id as customer_id, c.email, (c.email_verified_at is not null)::boolean as email_verified,
-  coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as subscribed
+  coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_gap_subscribed,
+  coalesce(s.traffic_source_subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_source_subscribed
 from projects p
 join org_members m on m.org_id = p.org_id
 join customers c on c.id = m.customer_id
@@ -124,13 +131,14 @@ type ListAlertRecipientsParams struct {
 }
 
 type ListAlertRecipientsRow struct {
-	CustomerID    string
-	Email         string
-	EmailVerified bool
-	Subscribed    bool
+	CustomerID              string
+	Email                   string
+	EmailVerified           bool
+	TrafficGapSubscribed    bool
+	TrafficSourceSubscribed bool
 }
 
-// The people in a live project's org, or only customer_id unless it is null, each with whether they get the project's
+// The people in a live project's org, or only customer_id unless it is null, each with whether they get each kind of its
 // alert emails: the choice they made or, without one, their role's default. The setting, the queue and every send read
 // it here, so they can't disagree.
 func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipientsParams) ([]ListAlertRecipientsRow, error) {
@@ -146,7 +154,8 @@ func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipien
 			&i.CustomerID,
 			&i.Email,
 			&i.EmailVerified,
-			&i.Subscribed,
+			&i.TrafficGapSubscribed,
+			&i.TrafficSourceSubscribed,
 		); err != nil {
 			return nil, err
 		}

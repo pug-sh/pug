@@ -120,7 +120,7 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, enabled
 	}
 	people, queued := 0, 0
 	for _, r := range rows {
-		if !getsAlerts(r) {
+		if !getsAlerts(r, TrafficGap) {
 			continue
 		}
 		people++
@@ -150,10 +150,10 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, enabled
 	return nil
 }
 
-// getsAlerts leaves out an address nobody proved is theirs, and the demo
-// accounts, which nobody reads.
-func getsAlerts(r dbread.ListAlertRecipientsRow) bool {
-	return r.Subscribed && r.EmailVerified && !coreauth.IsDemoAccount(r.Email)
+// getsAlerts reports whether r's person is sent a kind of alert. It leaves out an
+// address nobody proved is theirs, and the demo accounts, which nobody reads.
+func getsAlerts(r dbread.ListAlertRecipientsRow, kind Kind) bool {
+	return kindsOf(r).Has(kind) && r.EmailVerified && !coreauth.IsDemoAccount(r.Email)
 }
 
 // deliver makes one try of a due email, or closes it when it shouldn't go any
@@ -245,7 +245,7 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 	if err != nil {
 		return "", "", recorded(ctx, fmt.Errorf("read the recipient: %w", err))
 	}
-	if len(rows) == 0 || !getsAlerts(rows[0]) {
+	if len(rows) == 0 || !getsAlerts(rows[0], TrafficGap) {
 		return "", "the person no longer gets this project's alerts", nil
 	}
 	return rows[0].Email, "", nil

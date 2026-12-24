@@ -39,14 +39,14 @@ type handler struct {
 func (h *handler) show(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("server/unsubscribe").Start(r.Context(), "unsubscribe.show")
 	defer span.End()
-	project, err := h.alerts.ProjectByToken(ctx, r.URL.Query().Get("token"))
+	alert, err := h.alerts.AlertByToken(ctx, r.URL.Query().Get("token"))
 	if err != nil {
 		h.fail(ctx, w, err)
 		return
 	}
 	render(ctx, w, http.StatusOK, page{
-		Title:  fmt.Sprintf("Unsubscribe from alerts for %s?", project),
-		Text:   fmt.Sprintf("You will no longer get an email when visitors to %s fall far below usual. Nobody else's emails change.", project),
+		Title:  fmt.Sprintf("Unsubscribe from alerts for %s?", alert.ProjectName),
+		Text:   fmt.Sprintf("You will no longer get an email when visitors to %s fall far below usual. Nobody else's emails change.", alert.ProjectName),
 		Button: "Unsubscribe",
 	})
 }
@@ -56,17 +56,17 @@ func (h *handler) show(w http.ResponseWriter, r *http.Request) {
 func (h *handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("server/unsubscribe").Start(r.Context(), "unsubscribe.confirm")
 	defer span.End()
-	projectID, project, err := h.alerts.Unsubscribe(ctx, r.URL.Query().Get("token"))
+	alert, err := h.alerts.Unsubscribe(ctx, r.URL.Query().Get("token"), false)
 	if err != nil {
 		h.fail(ctx, w, err)
 		return
 	}
 	p := page{
 		Title: "You're unsubscribed",
-		Text:  fmt.Sprintf("You will get no more alerts for %s.", project),
+		Text:  fmt.Sprintf("You will get no more alerts for %s.", alert.ProjectName),
 	}
 	if h.dashboardURL != "" {
-		p.Link = h.dashboardURL + "/p/" + projectID + "/settings/notifications"
+		p.Link = h.dashboardURL + "/p/" + alert.ProjectID + "/settings/notifications"
 		p.LinkText = "Turn them back on in the project's settings"
 	}
 	render(ctx, w, http.StatusOK, p)

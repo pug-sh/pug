@@ -35,12 +35,12 @@ func (s *Server) GetSubscription(
 	if err != nil {
 		return nil, err
 	}
-	subscribed, err := s.service.Subscribed(ctx, customerID, projectID)
+	kinds, err := s.service.Subscribed(ctx, customerID, projectID)
 	if err != nil {
 		return nil, subscriptionError(err)
 	}
 	return connect.NewResponse(alertsv1.GetSubscriptionResponse_builder{
-		Subscribed:      proto.Bool(subscribed),
+		Subscribed:      proto.Bool(kinds.TrafficGap),
 		DeliveryEnabled: proto.Bool(s.deliveryEnabled),
 	}.Build()), nil
 }
@@ -54,7 +54,7 @@ func (s *Server) UpdateSubscription(
 		return nil, err
 	}
 	subscribed := req.Msg.GetSubscribed()
-	if err := s.service.SetSubscribed(ctx, customerID, projectID, subscribed); err != nil {
+	if err := s.service.SetSubscribed(ctx, customerID, projectID, corealerts.TrafficGap, subscribed); err != nil {
 		return nil, subscriptionError(err)
 	}
 	return connect.NewResponse(alertsv1.UpdateSubscriptionResponse_builder{
