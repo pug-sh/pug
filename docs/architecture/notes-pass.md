@@ -245,8 +245,29 @@ runs minutes before the next one ends, an hour sooner when clocks go forward, an
 would say "so far" for good. A step in the two hours after that still counts, so a later pass can
 change a sentence that already reads as final.
 
-These are pug's rules for every project, which needs no setup; one that names its own goals could
-replace them later.
+**Goals.** These are pug's rules for a project that has set nothing up. One that picked goals
+([goals.md](goals.md)) gets a count for each of them in place of the next steps, by everything above
+but three things:
+
+- a visitor must reach a goal after their first page view from the domain, never with it: a link that
+  leads straight to a goal's page would otherwise score 100%;
+- each goal has its own usual number and its own pending visitors, and a visitor counts for each one
+  they reach;
+- a goal has no count while pug can't tell whether such visitors reach it. Where people sign in on
+  another site they come back under another id, which pug can tie to a profile but not to a cookieless
+  visit, so "none of them" would be wrong however many did. Pug counts a goal once one of the note's
+  visitors reached it, or once a visitor of the kind most of them are, cookieless or not, did in the
+  28 days before.
+
+The details (`GoalOutcome`) keep each goal's id, etag and name beside its counts. A goal that pug
+can't count is there without them, and the text says nothing of it. While a pass still judges one of
+the note's days, it counts again, usual numbers included, when a goal was added, changed or removed. A
+note whose days are over keeps the goals it was counted by.
+
+Each goal gets a sentence, in the order they were added, where the next steps' would be: "Contact: 24
+of them (10%) within a day, on top of the usual 6 in that time. Pricing: 9 of them (4%), on top of
+the usual 3." Only the first says how long a visitor had, and only the first with a usual number says
+over what time that is.
 
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
@@ -261,19 +282,21 @@ of the 30-minute rollup. For each of the two days:
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
   the campaign, over the one project's page views that day;
 - for each of those whose note doesn't run on into the day after, or that the day changed, one read
-  of events for the next steps of the domain's visitors over the note's span. When the note covers
-  more time than at its last write, as a new one does, or has no usual number, also one read for the
-  project's first page view, and one of events for the next steps of its visitors over the 28 days
-  before the note and over each stretch in them. Such a read of events joins each visitor's first
-  page view with the next step after it, and both sides with the project's profiles and aliases,
+  of events for the next steps of the domain's visitors over the note's span, or for all of the
+  project's goals at once, which takes a Postgres read of them first. When the note covers more time
+  than at its last write, as a new one does, or has no usual number for one of them, also one read for
+  the project's first page view, and one of events for the next steps or goals of its visitors over the
+  28 days before the note and over each stretch in them. Such a read of events joins each visitor's
+  first page view with the next step after it, and both sides with the project's profiles and aliases,
   which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
 would otherwise keep passes that are cut short from ever getting to a new one.
 
-A read of next steps that fails costs a note only its sentence and its counts of them, until a later
-pass can read them. The pass reports the error, and leaves a note with nothing else new as it is.
+A read of next steps or goals that fails costs a note only its sentences and its counts of them, until
+a later pass can read them. The pass reports the error, and leaves a note with nothing else new as it
+is.
 
 ## Traffic gaps
 
