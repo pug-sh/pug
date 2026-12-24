@@ -152,19 +152,24 @@ func (r reader) usualOutcome(ctx context.Context, projectID string, created time
 }
 
 // earlierSpans returns span's hours on the days before it, latest first: from and to the same local times in loc, a whole
-// number of days back that is just enough to keep them apart, and historyDays at most. None starts before tracked, when
-// pug began to track the site.
+// number of days back and historyDays at most. None overlaps the next, so a span of more than a day has fewer. None starts
+// before tracked, when pug began to track the site.
 func earlierSpans(span coreannotations.Span, tracked time.Time, loc *time.Location) []coreannotations.Span {
-	back := func(days int) coreannotations.Span {
-		return coreannotations.Span{Start: span.Start.In(loc).AddDate(0, 0, -days), End: span.End.In(loc).AddDate(0, 0, -days)}
-	}
-	apart := 1
-	for back(apart).End.After(span.Start) {
-		apart++
-	}
+	start, end := span.Start.In(loc), span.End.In(loc)
+	next := start
 	var spans []coreannotations.Span
-	for days := apart; days <= historyDays && !back(days).Start.Before(tracked); days += apart {
-		spans = append(spans, back(days))
+	for days := 1; days <= historyDays; days++ {
+		earlier := coreannotations.Span{Start: start.AddDate(0, 0, -days), End: end.AddDate(0, 0, -days)}
+		if earlier.Start.Before(tracked) {
+			break
+		}
+		// AddDate moves a local time that a clock change skips, so each is checked: it can end after the next one starts,
+		// though the others don't, or before it starts itself.
+		if earlier.End.After(next) || !earlier.End.After(earlier.Start) {
+			continue
+		}
+		spans = append(spans, earlier)
+		next = earlier.Start
 	}
 	return spans
 }

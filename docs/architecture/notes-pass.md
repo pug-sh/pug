@@ -295,8 +295,8 @@ left. The notes it wrote stay. It writes a day's new notes before it extends the
 would otherwise keep passes that are cut short from ever getting to a new one.
 
 A read of next steps or goals that fails costs a note only its sentences and its counts of them, until
-a later pass can read them. The pass reports the error, and leaves a note with nothing else new as it
-is.
+a later pass can read them. The pass reports the error. It leaves a note as it is when it has nothing
+else new, or has counts of the same time, which it would lose.
 
 ## Traffic gaps
 

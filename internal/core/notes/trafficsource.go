@@ -434,7 +434,9 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 		kept = nil
 	}
 	outcome, outcomeErr := s.sourceOutcome(ctx, r, z, c, span, kept, attrs)
-	if outcomeErr != nil && ctx.Err() != nil {
+	// A note that covers no more time stays as it is, rather than lose counts that still fit it. A later pass writes all
+	// that is new.
+	if outcomeErr != nil && (ctx.Err() != nil || kept != nil) {
 		return outcomeErr
 	}
 	days := int32(lastDay.Sub(firstDay)/(24*time.Hour)) + 1
