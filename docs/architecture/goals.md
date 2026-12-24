@@ -32,10 +32,11 @@ Landing on a goal's page isn't reaching it. An ad that links to `/pricing` would
 - `after_arriving_visitor_count`: those of them who did it within a day after they arrived, which is
   what notes count.
 
-Somebody arrives with the first page view of each of their distinct ids on each UTC day, so one who
-comes back on another day arrives again. The last arrival before the event is the one that counts.
-Distinct ids that belong to one profile are one person, so a visitor who signs up and is identified
-is still the visitor who arrived.
+Somebody arrives with the first page view of each of their distinct ids on each UTC day. Opening a
+goal's page within a day after an earlier arrival is reaching it, also across midnight and when it
+is the first page they open that day. A note counts it the same way, since it looks a day ahead of
+each arrival. Distinct ids that belong to one profile are one person, so a visitor who signs up and
+is identified is still the visitor who arrived.
 
 When the first number is well above zero and the second is zero, pug can't tie the goal to visits,
 and notes can't count it. The usual cause is an event a server sends under an id the site never

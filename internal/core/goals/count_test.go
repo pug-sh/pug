@@ -118,6 +118,23 @@ func TestCount(t *testing.T) {
 			},
 			pricing: Counts{Visitors: 1, AfterArriving: 1},
 		},
+		// A note counts the next two as well, since it looks a day ahead of each arrival.
+		{
+			name: "on a visit that goes on past midnight UTC",
+			did: []did{
+				{visitor: "ada", kind: "page_view", at: at(10, 23, 59), path: "/"},
+				{visitor: "ada", kind: "page_view", at: at(11, 0, 1), path: "/pricing"},
+			},
+			pricing: Counts{Visitors: 1, AfterArriving: 1},
+		},
+		{
+			name: "back within a day, straight to the page",
+			did: []did{
+				{visitor: "ada", kind: "page_view", at: at(10, 20, 0), path: "/pricing"},
+				{visitor: "ada", kind: "page_view", at: at(11, 9, 0), path: "/pricing"},
+			},
+			pricing: Counts{Visitors: 1, AfterArriving: 1},
+		},
 		{
 			name: "under the id that signing in gives",
 			did: []did{
@@ -155,6 +172,15 @@ func TestCount(t *testing.T) {
 				{visitor: "ada", kind: "page_view", at: start.Add(time.Minute), path: "/pricing"},
 			},
 			pricing: Counts{Visitors: 1, AfterArriving: 1},
+		},
+		{
+			name: "over a day after that day's first page view, which is from before the 30 days and a day",
+			did: []did{
+				{visitor: "ada", kind: "page_view", at: start.Add(-27 * time.Hour), path: "/"},
+				{visitor: "ada", kind: "page_view", at: start.Add(-23 * time.Hour), path: "/"},
+				{visitor: "ada", kind: "signup", at: start.Add(30 * time.Minute)},
+			},
+			signups: Counts{Visitors: 1},
 		},
 		{
 			name: "before the 30 days, and dated after now",
