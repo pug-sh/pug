@@ -991,8 +991,8 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
 		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))))
 
-	// Twelve sign-ups an hour in each of the four weeks before, half of them on iOS, and then only
-	// the six that weren't.
+	// Twelve sign-ups an hour in each of the four weeks before, two by each of six people, half of
+	// them on iOS, and then only the six by the three who weren't.
 	from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2).Add(9 * time.Hour)
 	var events []testutil.Event
 	for week := range 5 {
@@ -1002,7 +1002,7 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 				continue
 			}
 			events = append(events, testutil.Event{
-				EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: "u1", Kind: "sign_up", SessionID: uuid.NewString(),
+				EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: fmt.Sprintf("u%d", i%6), Kind: "sign_up", SessionID: uuid.NewString(),
 				Auto: map[string]string{"$os": os}, OccurTime: from.AddDate(0, 0, -7*week).Add(time.Duration(i) * 5 * time.Minute),
 			})
 		}
@@ -1010,13 +1010,13 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	testutil.InsertEvents(t.Context(), t, ch.Conn, events...)
 
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
-	call := func(tool string, answer any) {
+	call := func(tool, aggregation string, answer any) {
 		t.Helper()
 		res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: tool, Arguments: map[string]any{
 			"project_id": "proj-mcp",
 			"spec": map[string]any{
 				"insight_type": "INSIGHT_TYPE_TRENDS",
-				"events":       []any{map[string]any{"event": map[string]any{"kind": "sign_up"}, "aggregation": "AGGREGATION_TYPE_TOTAL"}},
+				"events":       []any{map[string]any{"event": map[string]any{"kind": "sign_up"}, "aggregation": aggregation}},
 			},
 			"time_range":  map[string]any{"from": from.Format(time.RFC3339), "to": from.Add(time.Hour).Format(time.RFC3339)},
 			"granularity": "GRANULARITY_HOUR",
@@ -1031,44 +1031,51 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 			t.Fatalf("%s answered %s: %v", tool, toolText(res), err)
 		}
 	}
-	var chart struct {
-		Result struct {
-			Trends struct {
-				Series []struct {
-					Points []struct{ Value float64 }
-				}
-			}
-		}
-	}
-	call("query_insights", &chart)
 	type change struct {
 		Value    string
 		Baseline float64
 		Change   float64
 	}
-	var explained struct {
-		Finding struct {
-			Observed struct {
-				change
-				EventCount string `json:"event_count"`
-				Lead       struct {
-					Property string
-					Value    change
+	type observed struct {
+		change
+		EventCount string `json:"event_count"`
+		UserCount  string `json:"user_count"`
+		Lead       struct {
+			Property string
+			Value    change
+		}
+	}
+	for aggregation, want := range map[string]struct {
+		bar            string
+		events, people string
+		whole, iOS     change
+	}{
+		"AGGREGATION_TYPE_TOTAL":        {"6", "6", "", change{Baseline: 12, Change: -6}, change{"iOS", 6, -6}},
+		"AGGREGATION_TYPE_UNIQUE_USERS": {"3", "", "3", change{Baseline: 6, Change: -3}, change{"iOS", 3, -3}},
+	} {
+		var chart struct {
+			Result struct {
+				Trends struct {
+					Series []struct {
+						Points []struct{ Value float64 }
+					}
 				}
 			}
 		}
-	}
-	call("explain_change", &explained)
+		call("query_insights", aggregation, &chart)
+		var explained struct{ Finding struct{ Observed observed } }
+		call("explain_change", aggregation, &explained)
 
-	if got := fmt.Sprint(chart.Result.Trends.Series); got != "[{[{6}]}]" {
-		t.Errorf("the chart shows %s, want 6", got)
-	}
-	got := explained.Finding.Observed
-	if got.EventCount != "6" || got.change != (change{Baseline: 12, Change: -6}) {
-		t.Errorf("observed %+v, want the chart's 6, from 12", got)
-	}
-	if got.Lead.Property != "$os" || got.Lead.Value != (change{"iOS", 6, -6}) {
-		t.Errorf("lead = %+v, want all 6 of iOS's", got.Lead)
+		if got := fmt.Sprint(chart.Result.Trends.Series); got != "[{[{"+want.bar+"}]}]" {
+			t.Errorf("%s: the chart shows %s, want %s", aggregation, got, want.bar)
+		}
+		got := explained.Finding.Observed
+		if got.EventCount != want.events || got.UserCount != want.people || got.change != want.whole {
+			t.Errorf("%s: observed %+v, want the chart's %s: %+v", aggregation, got, want.bar, want.whole)
+		}
+		if got.Lead.Property != "$os" || got.Lead.Value != want.iOS {
+			t.Errorf("%s: lead = %+v, want all of iOS's, %+v", aggregation, got.Lead, want.iOS)
+		}
 	}
 }
 

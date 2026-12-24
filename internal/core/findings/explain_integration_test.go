@@ -32,9 +32,10 @@ func stored(project, kind string, at time.Time, auto map[string]string) testutil
 	}
 }
 
-// chart is a trends chart of sign_up's count, or with total its segmentation: one number for the
-// whole window.
+// chart is a trends chart of sign_up's count, or with people of who signed up. With total it is its
+// segmentation: one number for the whole window.
 type chart struct {
+	people      bool
 	total       bool
 	tz          string
 	granularity insightsv1.Granularity
@@ -49,6 +50,9 @@ func (c chart) spec(breakdown string) *insightsv1.InsightQuerySpec {
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events:      []*insightsv1.EventQuery{event("sign_up", total)},
 		IncludeBots: proto.Bool(c.bots),
+	}
+	if c.people {
+		b.Events[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
 	}
 	if c.total {
 		b.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
@@ -86,6 +90,30 @@ func (c chart) bars(ctx context.Context, t *testing.T, x *insights.Executor, pro
 	return out
 }
 
+// barsOf draws the chart over one window, a single bucket of it, broken down by property: how many
+// people each value has there, or with series each of that $os value's people.
+func (c chart) barsOf(ctx context.Context, t *testing.T, x *insights.Executor, project, property string, series *string, window *commonv1.TimeRange, now time.Time) map[string]int64 {
+	t.Helper()
+	c.total, c.from, c.to = false, window.GetFrom().AsTime(), window.GetTo().AsTime()
+	if series != nil {
+		f := commonv1.PropertyFilter_builder{Property: proto.String("$os"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: series}
+		if *series == "" {
+			f.Operator, f.Value = commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(), nil
+		}
+		c.filter = f.Build()
+	}
+	out := map[string]int64{}
+	for value, points := range c.bars(ctx, t, x, project, property, now) {
+		if len(points) != 1 {
+			t.Fatalf("%s by %s has %d buckets, want 1", value, property, len(points))
+		}
+		for _, n := range points {
+			out[value] = n
+		}
+	}
+	return out
+}
+
 func (c chart) explain(ctx context.Context, t *testing.T, x *insights.Executor, project string, series *findingsv1.Series, from, to, now time.Time) *findingsv1.Finding {
 	t.Helper()
 	notes := c.notes
@@ -102,9 +130,9 @@ func (c chart) explain(ctx context.Context, t *testing.T, x *insights.Executor, 
 	return got
 }
 
-// A finding's count is the bar it explains, and its windows are the bars of the weeks before,
-// whatever the zone, the rollups, the settings and the filters. Every property's values make up
-// the same count.
+// A finding's count is the bar it explains, and its windows are the bars of the weeks before, of
+// events and of people, whatever the zone, the rollups, the settings and the filters. Every
+// property's values make up the same count of events, and each value's people are its bar.
 func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -134,6 +162,7 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 			auto["$bot"] = "true"
 		}
 		e := stored("proj", "sign_up", at, auto)
+		e.DistinctID = fmt.Sprintf("u%d", i%23)
 		if i%7 == 0 {
 			e.DistinctID = "cookieless-c1"
 		}
@@ -168,6 +197,7 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 		return chart{tz: tz, granularity: hour, from: local(tz, d, 0), to: local(tz, d+1, 0)}
 	}
 
+	notes := annotations.NewService(testutil.SetupPostgres(t).PgW)
 	for _, tc := range []struct {
 		name     string
 		rollup   bool
@@ -199,55 +229,137 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 		{name: "a day on the daily rollup", chart: whole("", day), from: local("", 14, 0), to: local("", 15, 0), weeks: true},
 		{name: "a day without a rollup", chart: whole("Asia/Kolkata", day), from: local("Asia/Kolkata", 14, 0), to: local("Asia/Kolkata", 15, 0), weeks: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(tc.rollup))
-			breakdown, seriesValue := "", ""
-			var series *findingsv1.Series
-			if tc.series != nil {
-				breakdown, seriesValue = "$os", *tc.series
-				series = findingsv1.Series_builder{Property: &breakdown, Value: tc.series}.Build()
+		for _, people := range []bool{false, true} {
+			name := tc.name + "/events"
+			if people {
+				name = tc.name + "/people"
 			}
-			bars := tc.chart.bars(ctx, t, x, "proj", breakdown, now)[seriesValue]
-			got := tc.chart.explain(ctx, t, x, "proj", series, tc.from, tc.to, now)
-			o := got.GetObserved()
-			if want := bars[tc.from.Unix()]; o.GetEventCount() != want || want == 0 {
-				t.Errorf("counted %d, its bar is %d", o.GetEventCount(), want)
-			}
-			if len(got.GetBaselineWindows()) != 4 {
-				t.Fatalf("%d baseline windows", len(got.GetBaselineWindows()))
-			}
-			sum, kept := 0.0, 0.0
-			for i, w := range got.GetBaselineWindows() {
-				if want := bars[w.GetTimeRange().GetFrom().AsTime().Unix()]; tc.weeks && (w.GetEventCount() != want || want == 0) {
-					t.Errorf("window %d counts %d, its bar is %d", i+1, w.GetEventCount(), want)
+			t.Run(name, func(t *testing.T) {
+				c := tc.chart
+				c.people, c.notes = people, notes
+				x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(tc.rollup))
+				breakdown, seriesValue := "", ""
+				var series *findingsv1.Series
+				if tc.series != nil {
+					breakdown, seriesValue = "$os", *tc.series
+					series = findingsv1.Series_builder{Property: &breakdown, Value: tc.series}.Build()
 				}
-				if w.HasExclusion() {
-					t.Errorf("window %d is left out: %s", i+1, w.GetExclusion())
+				bars := c.bars(ctx, t, x, "proj", breakdown, now)[seriesValue]
+				got := c.explain(ctx, t, x, "proj", series, tc.from, tc.to, now)
+				o := got.GetObserved()
+				count := o.GetEventCount()
+				if people {
+					count = o.GetUserCount()
 				}
-				sum, kept = sum+float64(w.GetEventCount()), kept+1
-			}
-			if math.Abs(o.GetBaseline()-sum/kept) > 1e-9 {
-				t.Errorf("baseline %v, want the windows' mean %v", o.GetBaseline(), sum/kept)
-			}
+				if want := bars[tc.from.Unix()]; count != want || want == 0 || o.HasUserCount() != people || o.HasEventCount() == people {
+					t.Errorf("counted %d, its bar is %d: %v", count, want, o)
+				}
+				if len(got.GetBaselineWindows()) != 4 {
+					t.Fatalf("%d baseline windows", len(got.GetBaselineWindows()))
+				}
+				sum, kept := 0.0, 0.0
+				for i, w := range got.GetBaselineWindows() {
+					n := w.GetEventCount() + w.GetUserCount() // one of them is unset
+					if want := bars[w.GetTimeRange().GetFrom().AsTime().Unix()]; tc.weeks && (n != want || want == 0) || w.HasUserCount() != people || w.HasEventCount() == people {
+						t.Errorf("window %d counts %d, its bar is %d: %v", i+1, n, want, w)
+					}
+					if w.HasExclusion() {
+						t.Errorf("window %d is left out: %s", i+1, w.GetExclusion())
+					}
+					sum, kept = sum+float64(n), kept+1
+				}
+				if math.Abs(o.GetBaseline()-sum/kept) > 1e-9 {
+					t.Errorf("baseline %v, want the windows' mean %v", o.GetBaseline(), sum/kept)
+				}
+				if len(o.GetDimensions()) < 3 {
+					t.Errorf("%d dimensions: %v", len(o.GetDimensions()), o.GetDimensions())
+				}
+				for _, d := range o.GetDimensions() {
+					if people {
+						checkPeople(ctx, t, c, x, d, tc.series, got, now)
+						continue
+					}
+					// What every property's rows add up to, with the events no value of the fixture
+					// accounts for in other: all of it where nothing sits between the count and its rows.
+					count, baseline := d.GetOther().GetEventCount(), d.GetOther().GetBaseline()
+					for _, v := range d.GetValues() {
+						count, baseline = count+v.GetEventCount(), baseline+v.GetBaseline()
+					}
+					if count != o.GetEventCount() || math.Abs(baseline-o.GetBaseline()) > 1e-9 {
+						t.Errorf("%s adds up to %d and %v, want %d and %v", d.GetProperty(), count, baseline, o.GetEventCount(), o.GetBaseline())
+					}
+					if few := d.GetProperty() == "$country" || d.GetProperty() == "$hostname"; few && d.HasOther() != tc.gap {
+						t.Errorf("%s has every value listed, and other = %v", d.GetProperty(), d.GetOther())
+					}
+				}
+			})
+		}
+	}
+}
 
-			// What every property's rows add up to, with the events no value of the fixture accounts
-			// for in other: all of it where nothing sits between the count and its rows.
-			for _, d := range o.GetDimensions() {
-				count, baseline := d.GetOther().GetEventCount(), d.GetOther().GetBaseline()
-				for _, v := range d.GetValues() {
-					count, baseline = count+v.GetEventCount(), baseline+v.GetBaseline()
-				}
-				if count != o.GetEventCount() || math.Abs(baseline-o.GetBaseline()) > 1e-9 {
-					t.Errorf("%s adds up to %d and %v, want %d and %v", d.GetProperty(), count, baseline, o.GetEventCount(), o.GetBaseline())
-				}
-				if few := d.GetProperty() == "$country" || d.GetProperty() == "$hostname"; few && d.HasOther() != tc.gap {
-					t.Errorf("%s has every value listed, and other = %v", d.GetProperty(), d.GetOther())
-				}
+// checkPeople checks that each of d's values has as many people as its own bar, in the window and on
+// average over the weeks before, and that nothing is said to be the rest.
+func checkPeople(ctx context.Context, t *testing.T, c chart, x *insights.Executor, d *findingsv1.DimensionChange, series *string, f *findingsv1.Finding, now time.Time) {
+	t.Helper()
+	if d.HasOther() {
+		t.Errorf("%s has other = %v", d.GetProperty(), d.GetOther())
+	}
+	window := c.barsOf(ctx, t, x, "proj", d.GetProperty(), series, f.GetTimeRange(), now)
+	weeks := map[string]int64{}
+	for _, w := range f.GetBaselineWindows() {
+		for value, n := range c.barsOf(ctx, t, x, "proj", d.GetProperty(), series, w.GetTimeRange(), now) {
+			weeks[value] += n
+		}
+	}
+	for _, v := range d.GetValues() {
+		if want := window[v.GetValue()]; v.GetUserCount() != want || v.HasEventCount() || v.HasChangeShare() {
+			t.Errorf("%s %q = %v, its bar is %d", d.GetProperty(), v.GetValue(), v, want)
+		}
+		if want := float64(weeks[v.GetValue()]) / 4; math.Abs(v.GetBaseline()-want) > 1e-9 {
+			t.Errorf("%s %q has a baseline of %v, its bars' mean is %v", d.GetProperty(), v.GetValue(), v.GetBaseline(), want)
+		}
+	}
+}
+
+// Over several bars each person counts once, so a finding holds fewer people than its bars added
+// up: the number the same span shows as one total.
+func TestIntegration_PeopleOverSeveralBars(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	from := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	now := from.AddDate(0, 0, 4)
+	// Ann comes every day, and one other person a day, who sees two pages.
+	var events []testutil.Event
+	for d := range 63 {
+		at := from.AddDate(0, 0, 2-d)
+		for i, who := range []string{"ann", fmt.Sprintf("day%d", d), fmt.Sprintf("day%d", d)} {
+			e := stored("proj", "sign_up", at.Add(time.Duration(i+1)*time.Hour), map[string]string{"$pathname": []string{"/", "/", "/pricing"}[i]})
+			e.DistinctID = who
+			events = append(events, e)
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	c := chart{people: true, granularity: insightsv1.Granularity_GRANULARITY_DAY, from: from, to: from.AddDate(0, 0, 3)}
+	o := c.explain(ctx, t, x, "proj", nil, c.from, c.to, now).GetObserved()
+
+	var bars int64
+	for _, n := range c.bars(ctx, t, x, "proj", "", now)[""] {
+		bars += n
+	}
+	c.total = true
+	if all := c.bars(ctx, t, x, "proj", "", now)[""][from.Unix()]; bars != 6 || all != 4 || o.GetUserCount() != all || o.GetBaseline() != 4 || !o.GetUsual() {
+		t.Errorf("observed %v, want 4 people: three bars of 2 add up to %d, and their total is %d", o, bars, all)
+	}
+	for _, d := range o.GetDimensions() {
+		for _, v := range d.GetValues() {
+			if want := map[string]int64{"/": 4, "/pricing": 3}[v.GetValue()]; d.GetProperty() == "$pathname" && (v.GetUserCount() != want || v.GetBaseline() != float64(want)) {
+				t.Errorf("%q = %v, want %d people both times", v.GetValue(), v, want)
 			}
-			if len(o.GetDimensions()) < 3 {
-				t.Errorf("%d dimensions: %v", len(o.GetDimensions()), o.GetDimensions())
-			}
-		})
+		}
 	}
 }
 
