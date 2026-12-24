@@ -251,6 +251,10 @@ func TestBlogSendsVisitors(t *testing.T) {
 	if n := visitors(day); n < 120 || n > 300 {
 		t.Errorf("%d visitors from the blog on its day, want about 200", n)
 	}
+	// They come on top of the day's own. Nothing happens in the script a week later.
+	if more := TrafficFactor(day)/TrafficFactor(day.AddDate(0, 0, 7)) - 1; more < 0.05 || more > 0.1 {
+		t.Errorf("the blog's day has %.0f%% more sessions than a week later, want about 7%%", 100*more)
+	}
 	for _, other := range []time.Time{day.AddDate(0, 0, -1), day.AddDate(0, 0, 1)} {
 		if n := visitors(other); n > 0 {
 			t.Errorf("%d visitors from the blog on %s, want none", n, other.Format(time.DateOnly))
