@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/otelconnect"
 	"github.com/jackc/pgx/v5/pgxpool"
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
@@ -39,7 +40,7 @@ type deps struct {
 	demoEnabled     bool
 	billing         corebilling.Config
 	dashboardURL    string
-	alertEmails     bool
+	alertEmails     corealerts.Kinds
 	crawlerRanges   bool
 	insights        coreinsights.Config
 }
@@ -202,7 +203,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		demoEnabled:     serverCfg.DemoEnabled,
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
-		alertEmails:     serverCfg.AlertEmailsEnabled,
+		alertEmails:     serverCfg.AlertEmails,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
 		insights:        serverCfg.Insights,
 	}, nil

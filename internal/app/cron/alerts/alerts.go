@@ -1,6 +1,7 @@
 // Package alerts runs one pass of alert emails: it emails a project's people
-// about each new traffic gap note, tries again what an earlier pass couldn't
-// send, then returns. Scheduling is the deployment's job (a k8s CronJob).
+// about each new traffic gap note, and about a source that is sending far more
+// visitors than usual, tries again what an earlier pass couldn't send, then
+// returns. Scheduling is the deployment's job (a k8s CronJob).
 package alerts
 
 import (
@@ -29,7 +30,7 @@ import (
 const passTimeout = 3 * time.Minute
 
 type config struct {
-	Enabled    bool   `env:"PUG_ALERT_EMAILS_ENABLED,default=false"`
+	Sends      corealerts.Kinds
 	APIBaseURL string `env:"PUG_API_BASE_URL"`
 }
 
@@ -83,14 +84,14 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// setup reads the pass's settings and builds its mailer. With alerts off, the
-// default, it reads no other setting and returns no mailer.
+// setup reads the pass's settings and builds its mailer. With every kind of alert
+// off, the default, it reads no other setting and returns no mailer.
 func setup(ctx context.Context) (corealerts.Mailer, corealerts.PassConfig, error) {
 	var cfg config
 	if err := envconfig.Process(ctx, &cfg); err != nil {
 		return nil, corealerts.PassConfig{}, err
 	}
-	if !cfg.Enabled {
+	if cfg.Sends == (corealerts.Kinds{}) {
 		return nil, corealerts.PassConfig{}, nil
 	}
 	api, err := apiOrigin(cfg.APIBaseURL)
@@ -113,7 +114,7 @@ func setup(ctx context.Context) (corealerts.Mailer, corealerts.PassConfig, error
 	// setting shows only here and in the provider's own line.
 	slog.InfoContext(ctx, "alert emails are on", slog.String("from", mailCfg.From), slog.String("api_base_url", api))
 	return mailer, corealerts.PassConfig{
-		Enabled:          true,
+		Sends:            cfg.Sends,
 		APIBaseURL:       api,
 		DashboardBaseURL: strings.TrimRight(mailCfg.DashboardBaseURL, "/"),
 	}, nil
@@ -130,7 +131,7 @@ func apiOrigin(raw string) (string, error) {
 			return origin, nil
 		}
 	}
-	return "", fmt.Errorf("PUG_ALERT_EMAILS_ENABLED is on, so PUG_API_BASE_URL must be the server's https origin, such as https://api.example.com, with no path, or http on localhost or 127.0.0.1 for development (got %q)", raw)
+	return "", fmt.Errorf("PUG_ALERT_EMAILS_ENABLED or PUG_TRAFFIC_SOURCE_EMAILS_ENABLED is on, so PUG_API_BASE_URL must be the server's https origin, such as https://api.example.com, with no path, or http on localhost or 127.0.0.1 for development (got %q)", raw)
 }
 
 // setupFailed reports a dependency that would not come up. Wrapped so main's

@@ -21,6 +21,54 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// The kinds of alert email.
+type AlertKind int32
+
+const (
+	AlertKind_ALERT_KIND_UNSPECIFIED AlertKind = 0
+	// The project's visitors fell far below usual for two days.
+	AlertKind_ALERT_KIND_TRAFFIC_GAP AlertKind = 1
+	// A source, such as a site that linked to the project, sent it far more
+	// visitors than usual.
+	AlertKind_ALERT_KIND_TRAFFIC_SOURCE AlertKind = 2
+)
+
+// Enum value maps for AlertKind.
+var (
+	AlertKind_name = map[int32]string{
+		0: "ALERT_KIND_UNSPECIFIED",
+		1: "ALERT_KIND_TRAFFIC_GAP",
+		2: "ALERT_KIND_TRAFFIC_SOURCE",
+	}
+	AlertKind_value = map[string]int32{
+		"ALERT_KIND_UNSPECIFIED":    0,
+		"ALERT_KIND_TRAFFIC_GAP":    1,
+		"ALERT_KIND_TRAFFIC_SOURCE": 2,
+	}
+)
+
+func (x AlertKind) Enum() *AlertKind {
+	p := new(AlertKind)
+	*p = x
+	return p
+}
+
+func (x AlertKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AlertKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_dashboard_alerts_v1_alerts_proto_enumTypes[0].Descriptor()
+}
+
+func (AlertKind) Type() protoreflect.EnumType {
+	return &file_dashboard_alerts_v1_alerts_proto_enumTypes[0]
+}
+
+func (x AlertKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 type GetSubscriptionRequest struct {
 	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -64,10 +112,13 @@ func (b0 GetSubscriptionRequest_builder) Build() *GetSubscriptionRequest {
 	return m0
 }
 
+// Its first two fields are about ALERT_KIND_TRAFFIC_GAP alone, for a client from
+// before there were kinds.
 type GetSubscriptionResponse struct {
 	state                      protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Subscribed      bool                   `protobuf:"varint,1,opt,name=subscribed"`
 	xxx_hidden_DeliveryEnabled bool                   `protobuf:"varint,2,opt,name=delivery_enabled,json=deliveryEnabled"`
+	xxx_hidden_Subscriptions   *[]*AlertSubscription  `protobuf:"bytes,3,rep,name=subscriptions"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -113,14 +164,27 @@ func (x *GetSubscriptionResponse) GetDeliveryEnabled() bool {
 	return false
 }
 
+func (x *GetSubscriptionResponse) GetSubscriptions() []*AlertSubscription {
+	if x != nil {
+		if x.xxx_hidden_Subscriptions != nil {
+			return *x.xxx_hidden_Subscriptions
+		}
+	}
+	return nil
+}
+
 func (x *GetSubscriptionResponse) SetSubscribed(v bool) {
 	x.xxx_hidden_Subscribed = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *GetSubscriptionResponse) SetDeliveryEnabled(v bool) {
 	x.xxx_hidden_DeliveryEnabled = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *GetSubscriptionResponse) SetSubscriptions(v []*AlertSubscription) {
+	x.xxx_hidden_Subscriptions = &v
 }
 
 func (x *GetSubscriptionResponse) HasSubscribed() bool {
@@ -150,10 +214,10 @@ func (x *GetSubscriptionResponse) ClearDeliveryEnabled() {
 type GetSubscriptionResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Subscribed *bool
-	// Whether this deployment sends alert emails. A client should hide the
-	// setting when it doesn't.
+	Subscribed      *bool
 	DeliveryEnabled *bool
+	// One for each kind, in the enum's order.
+	Subscriptions []*AlertSubscription
 }
 
 func (b0 GetSubscriptionResponse_builder) Build() *GetSubscriptionResponse {
@@ -161,11 +225,152 @@ func (b0 GetSubscriptionResponse_builder) Build() *GetSubscriptionResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Subscribed != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_Subscribed = *b.Subscribed
 	}
 	if b.DeliveryEnabled != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_DeliveryEnabled = *b.DeliveryEnabled
+	}
+	x.xxx_hidden_Subscriptions = &b.Subscriptions
+	return m0
+}
+
+// Whether the caller gets one kind of alert email.
+type AlertSubscription struct {
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind            AlertKind              `protobuf:"varint,1,opt,name=kind,enum=dashboard.alerts.v1.AlertKind"`
+	xxx_hidden_Subscribed      bool                   `protobuf:"varint,2,opt,name=subscribed"`
+	xxx_hidden_DeliveryEnabled bool                   `protobuf:"varint,3,opt,name=delivery_enabled,json=deliveryEnabled"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
+}
+
+func (x *AlertSubscription) Reset() {
+	*x = AlertSubscription{}
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AlertSubscription) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AlertSubscription) ProtoMessage() {}
+
+func (x *AlertSubscription) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AlertSubscription) GetKind() AlertKind {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Kind
+		}
+	}
+	return AlertKind_ALERT_KIND_UNSPECIFIED
+}
+
+func (x *AlertSubscription) GetSubscribed() bool {
+	if x != nil {
+		return x.xxx_hidden_Subscribed
+	}
+	return false
+}
+
+func (x *AlertSubscription) GetDeliveryEnabled() bool {
+	if x != nil {
+		return x.xxx_hidden_DeliveryEnabled
+	}
+	return false
+}
+
+func (x *AlertSubscription) SetKind(v AlertKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *AlertSubscription) SetSubscribed(v bool) {
+	x.xxx_hidden_Subscribed = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *AlertSubscription) SetDeliveryEnabled(v bool) {
+	x.xxx_hidden_DeliveryEnabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *AlertSubscription) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AlertSubscription) HasSubscribed() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AlertSubscription) HasDeliveryEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AlertSubscription) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Kind = AlertKind_ALERT_KIND_UNSPECIFIED
+}
+
+func (x *AlertSubscription) ClearSubscribed() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Subscribed = false
+}
+
+func (x *AlertSubscription) ClearDeliveryEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DeliveryEnabled = false
+}
+
+type AlertSubscription_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Kind       *AlertKind
+	Subscribed *bool
+	// Whether this deployment sends the kind. A client should hide its setting
+	// when it doesn't.
+	DeliveryEnabled *bool
+}
+
+func (b0 AlertSubscription_builder) Build() *AlertSubscription {
+	m0 := &AlertSubscription{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.Subscribed != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Subscribed = *b.Subscribed
+	}
+	if b.DeliveryEnabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
 		x.xxx_hidden_DeliveryEnabled = *b.DeliveryEnabled
 	}
 	return m0
@@ -174,6 +379,7 @@ func (b0 GetSubscriptionResponse_builder) Build() *GetSubscriptionResponse {
 type UpdateSubscriptionRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Subscribed  bool                   `protobuf:"varint,1,opt,name=subscribed"`
+	xxx_hidden_Choice      *AlertChoice           `protobuf:"bytes,2,opt,name=choice"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -182,7 +388,7 @@ type UpdateSubscriptionRequest struct {
 
 func (x *UpdateSubscriptionRequest) Reset() {
 	*x = UpdateSubscriptionRequest{}
-	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[2]
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -194,7 +400,7 @@ func (x *UpdateSubscriptionRequest) String() string {
 func (*UpdateSubscriptionRequest) ProtoMessage() {}
 
 func (x *UpdateSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[2]
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -212,9 +418,20 @@ func (x *UpdateSubscriptionRequest) GetSubscribed() bool {
 	return false
 }
 
+func (x *UpdateSubscriptionRequest) GetChoice() *AlertChoice {
+	if x != nil {
+		return x.xxx_hidden_Choice
+	}
+	return nil
+}
+
 func (x *UpdateSubscriptionRequest) SetSubscribed(v bool) {
 	x.xxx_hidden_Subscribed = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *UpdateSubscriptionRequest) SetChoice(v *AlertChoice) {
+	x.xxx_hidden_Choice = v
 }
 
 func (x *UpdateSubscriptionRequest) HasSubscribed() bool {
@@ -224,15 +441,29 @@ func (x *UpdateSubscriptionRequest) HasSubscribed() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *UpdateSubscriptionRequest) HasChoice() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Choice != nil
+}
+
 func (x *UpdateSubscriptionRequest) ClearSubscribed() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Subscribed = false
 }
 
+func (x *UpdateSubscriptionRequest) ClearChoice() {
+	x.xxx_hidden_Choice = nil
+}
+
 type UpdateSubscriptionRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	// The choice about ALERT_KIND_TRAFFIC_GAP, from a client from before there were
+	// kinds.
 	Subscribed *bool
+	Choice     *AlertChoice
 }
 
 func (b0 UpdateSubscriptionRequest_builder) Build() *UpdateSubscriptionRequest {
@@ -240,7 +471,116 @@ func (b0 UpdateSubscriptionRequest_builder) Build() *UpdateSubscriptionRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Subscribed != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Subscribed = *b.Subscribed
+	}
+	x.xxx_hidden_Choice = b.Choice
+	return m0
+}
+
+// A choice about one kind of alert email.
+type AlertChoice struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind        AlertKind              `protobuf:"varint,1,opt,name=kind,enum=dashboard.alerts.v1.AlertKind"`
+	xxx_hidden_Subscribed  bool                   `protobuf:"varint,2,opt,name=subscribed"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AlertChoice) Reset() {
+	*x = AlertChoice{}
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AlertChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AlertChoice) ProtoMessage() {}
+
+func (x *AlertChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AlertChoice) GetKind() AlertKind {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Kind
+		}
+	}
+	return AlertKind_ALERT_KIND_UNSPECIFIED
+}
+
+func (x *AlertChoice) GetSubscribed() bool {
+	if x != nil {
+		return x.xxx_hidden_Subscribed
+	}
+	return false
+}
+
+func (x *AlertChoice) SetKind(v AlertKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AlertChoice) SetSubscribed(v bool) {
+	x.xxx_hidden_Subscribed = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AlertChoice) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AlertChoice) HasSubscribed() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AlertChoice) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Kind = AlertKind_ALERT_KIND_UNSPECIFIED
+}
+
+func (x *AlertChoice) ClearSubscribed() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Subscribed = false
+}
+
+type AlertChoice_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Kind       *AlertKind
+	Subscribed *bool
+}
+
+func (b0 AlertChoice_builder) Build() *AlertChoice {
+	m0 := &AlertChoice{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.Subscribed != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
 		x.xxx_hidden_Subscribed = *b.Subscribed
 	}
 	return m0
@@ -257,7 +597,7 @@ type UpdateSubscriptionResponse struct {
 
 func (x *UpdateSubscriptionResponse) Reset() {
 	*x = UpdateSubscriptionResponse{}
-	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[3]
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -269,7 +609,7 @@ func (x *UpdateSubscriptionResponse) String() string {
 func (*UpdateSubscriptionResponse) ProtoMessage() {}
 
 func (x *UpdateSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[3]
+	mi := &file_dashboard_alerts_v1_alerts_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,6 +647,7 @@ func (x *UpdateSubscriptionResponse) ClearSubscribed() {
 type UpdateSubscriptionResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	// The choice that was stored.
 	Subscribed *bool
 }
 
@@ -326,41 +667,68 @@ var File_dashboard_alerts_v1_alerts_proto protoreflect.FileDescriptor
 const file_dashboard_alerts_v1_alerts_proto_rawDesc = "" +
 	"\n" +
 	" dashboard/alerts/v1/alerts.proto\x12\x13dashboard.alerts.v1\x1a\x1bbuf/validate/validate.proto\"\x1a\n" +
-	"\x16GetSubscriptionRequestX\x02\"f\n" +
+	"\x16GetSubscriptionRequestX\x02\"\xb4\x01\n" +
 	"\x17GetSubscriptionResponse\x12\x1e\n" +
 	"\n" +
 	"subscribed\x18\x01 \x01(\bR\n" +
 	"subscribed\x12)\n" +
-	"\x10delivery_enabled\x18\x02 \x01(\bR\x0fdeliveryEnabledX\x02\"E\n" +
-	"\x19UpdateSubscriptionRequest\x12&\n" +
+	"\x10delivery_enabled\x18\x02 \x01(\bR\x0fdeliveryEnabled\x12L\n" +
+	"\rsubscriptions\x18\x03 \x03(\v2&.dashboard.alerts.v1.AlertSubscriptionR\rsubscriptionsX\x02\"\x94\x01\n" +
+	"\x11AlertSubscription\x122\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1e.dashboard.alerts.v1.AlertKindR\x04kind\x12\x1e\n" +
 	"\n" +
-	"subscribed\x18\x01 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"subscribed\x18\x02 \x01(\bR\n" +
+	"subscribed\x12)\n" +
+	"\x10delivery_enabled\x18\x03 \x01(\bR\x0fdeliveryEnabledX\x02\"\xe9\x01\n" +
+	"\x19UpdateSubscriptionRequest\x12\x1e\n" +
+	"\n" +
+	"subscribed\x18\x01 \x01(\bR\n" +
+	"subscribed\x128\n" +
+	"\x06choice\x18\x02 \x01(\v2 .dashboard.alerts.v1.AlertChoiceR\x06choice:p\xbaHm\x1ak\n" +
+	"\x1eupdate_subscription.one_choice\x12\x1fset either subscribed or choice\x1a(has(this.subscribed) != has(this.choice)X\x02\"z\n" +
+	"\vAlertChoice\x12A\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1e.dashboard.alerts.v1.AlertKindB\r\xbaH\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x04kind\x12&\n" +
+	"\n" +
+	"subscribed\x18\x02 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"subscribedX\x02\">\n" +
 	"\x1aUpdateSubscriptionResponse\x12\x1e\n" +
 	"\n" +
 	"subscribed\x18\x01 \x01(\bR\n" +
-	"subscribedX\x022\xf8\x01\n" +
+	"subscribedX\x02*d\n" +
+	"\tAlertKind\x12\x1a\n" +
+	"\x16ALERT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16ALERT_KIND_TRAFFIC_GAP\x10\x01\x12\x1d\n" +
+	"\x19ALERT_KIND_TRAFFIC_SOURCE\x10\x020\x022\xf8\x01\n" +
 	"\rAlertsService\x12n\n" +
 	"\x0fGetSubscription\x12+.dashboard.alerts.v1.GetSubscriptionRequest\x1a,.dashboard.alerts.v1.GetSubscriptionResponse\"\x00\x12w\n" +
 	"\x12UpdateSubscription\x12..dashboard.alerts.v1.UpdateSubscriptionRequest\x1a/.dashboard.alerts.v1.UpdateSubscriptionResponse\"\x00BQZEgithub.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1;alertsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_dashboard_alerts_v1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_dashboard_alerts_v1_alerts_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_dashboard_alerts_v1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_dashboard_alerts_v1_alerts_proto_goTypes = []any{
-	(*GetSubscriptionRequest)(nil),     // 0: dashboard.alerts.v1.GetSubscriptionRequest
-	(*GetSubscriptionResponse)(nil),    // 1: dashboard.alerts.v1.GetSubscriptionResponse
-	(*UpdateSubscriptionRequest)(nil),  // 2: dashboard.alerts.v1.UpdateSubscriptionRequest
-	(*UpdateSubscriptionResponse)(nil), // 3: dashboard.alerts.v1.UpdateSubscriptionResponse
+	(AlertKind)(0),                     // 0: dashboard.alerts.v1.AlertKind
+	(*GetSubscriptionRequest)(nil),     // 1: dashboard.alerts.v1.GetSubscriptionRequest
+	(*GetSubscriptionResponse)(nil),    // 2: dashboard.alerts.v1.GetSubscriptionResponse
+	(*AlertSubscription)(nil),          // 3: dashboard.alerts.v1.AlertSubscription
+	(*UpdateSubscriptionRequest)(nil),  // 4: dashboard.alerts.v1.UpdateSubscriptionRequest
+	(*AlertChoice)(nil),                // 5: dashboard.alerts.v1.AlertChoice
+	(*UpdateSubscriptionResponse)(nil), // 6: dashboard.alerts.v1.UpdateSubscriptionResponse
 }
 var file_dashboard_alerts_v1_alerts_proto_depIdxs = []int32{
-	0, // 0: dashboard.alerts.v1.AlertsService.GetSubscription:input_type -> dashboard.alerts.v1.GetSubscriptionRequest
-	2, // 1: dashboard.alerts.v1.AlertsService.UpdateSubscription:input_type -> dashboard.alerts.v1.UpdateSubscriptionRequest
-	1, // 2: dashboard.alerts.v1.AlertsService.GetSubscription:output_type -> dashboard.alerts.v1.GetSubscriptionResponse
-	3, // 3: dashboard.alerts.v1.AlertsService.UpdateSubscription:output_type -> dashboard.alerts.v1.UpdateSubscriptionResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: dashboard.alerts.v1.GetSubscriptionResponse.subscriptions:type_name -> dashboard.alerts.v1.AlertSubscription
+	0, // 1: dashboard.alerts.v1.AlertSubscription.kind:type_name -> dashboard.alerts.v1.AlertKind
+	5, // 2: dashboard.alerts.v1.UpdateSubscriptionRequest.choice:type_name -> dashboard.alerts.v1.AlertChoice
+	0, // 3: dashboard.alerts.v1.AlertChoice.kind:type_name -> dashboard.alerts.v1.AlertKind
+	1, // 4: dashboard.alerts.v1.AlertsService.GetSubscription:input_type -> dashboard.alerts.v1.GetSubscriptionRequest
+	4, // 5: dashboard.alerts.v1.AlertsService.UpdateSubscription:input_type -> dashboard.alerts.v1.UpdateSubscriptionRequest
+	2, // 6: dashboard.alerts.v1.AlertsService.GetSubscription:output_type -> dashboard.alerts.v1.GetSubscriptionResponse
+	6, // 7: dashboard.alerts.v1.AlertsService.UpdateSubscription:output_type -> dashboard.alerts.v1.UpdateSubscriptionResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_alerts_v1_alerts_proto_init() }
@@ -373,13 +741,14 @@ func file_dashboard_alerts_v1_alerts_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_alerts_v1_alerts_proto_rawDesc), len(file_dashboard_alerts_v1_alerts_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   4,
+			NumEnums:      1,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_dashboard_alerts_v1_alerts_proto_goTypes,
 		DependencyIndexes: file_dashboard_alerts_v1_alerts_proto_depIdxs,
+		EnumInfos:         file_dashboard_alerts_v1_alerts_proto_enumTypes,
 		MessageInfos:      file_dashboard_alerts_v1_alerts_proto_msgTypes,
 	}.Build()
 	File_dashboard_alerts_v1_alerts_proto = out.File

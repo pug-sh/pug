@@ -1,8 +1,11 @@
 package unsubscribe
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -23,7 +26,10 @@ import (
 
 func TestMain(m *testing.M) { testutil.Main(m) }
 
-const dashboardURL = "https://app.example.com"
+const (
+	dashboardURL = "https://app.example.com"
+	urlencoded   = "application/x-www-form-urlencoded"
+)
 
 // outbox is an email provider that keeps what it is given.
 type outbox struct{ sent []coreemail.Message }
@@ -38,6 +44,7 @@ type harness struct {
 	alerts       *corealerts.Service
 	mux          *http.ServeMux
 	org, project string
+	members      map[string]string // the id of each name
 	now          time.Time
 }
 
@@ -50,7 +57,7 @@ func newHarness(t *testing.T, project string, members ...string) *harness {
 	pg := testutil.SetupPostgres(t).PgW
 	h := &harness{
 		pg: pg, alerts: corealerts.NewService(pg), mux: http.NewServeMux(),
-		org: xid.New().String(), project: xid.New().String(),
+		org: xid.New().String(), project: xid.New().String(), members: map[string]string{},
 		now: time.Date(2026, 5, 4, 10, 0, 0, 0, time.UTC),
 	}
 	Mount(h.mux, h.alerts, dashboardURL+"/")
@@ -58,6 +65,7 @@ func newHarness(t *testing.T, project string, members ...string) *harness {
 	h.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", h.project, h.org, project)
 	for _, name := range members {
 		id := xid.New().String()
+		h.members[name] = id
 		h.exec(t, `insert into customers (id, display_name, email, email_verified_at, password_hash, picture_uri)
 			values ($1, $2, $3, now(), '', '')`, id, name, name+"@example.com")
 		h.exec(t, "insert into org_members (org_id, customer_id, role) values ($1, $2, 'ORG_ROLE_MEMBER')", h.org, id)
@@ -96,7 +104,7 @@ func (h *harness) emails(t *testing.T) []coreemail.Message {
 		t.Fatal(err)
 	}
 	if _, err := h.alerts.Pass(t.Context(), mailer, corealerts.PassConfig{
-		Enabled: true, APIBaseURL: "https://api.example.com", DashboardBaseURL: dashboardURL,
+		Sends: corealerts.Kinds{TrafficGap: true}, APIBaseURL: "https://api.example.com", DashboardBaseURL: dashboardURL,
 	}, h.now); err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +134,17 @@ func link(t *testing.T, msg coreemail.Message) string {
 }
 
 func (h *harness) do(method, url, body string) (*http.Response, string) {
-	req := httptest.NewRequest(method, url, strings.NewReader(body))
+	contentType := ""
 	if body != "" {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		contentType = urlencoded
+	}
+	return h.send(method, url, contentType, body)
+}
+
+func (h *harness) send(method, url, contentType, body string) (*http.Response, string) {
+	req := httptest.NewRequest(method, url, strings.NewReader(body))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	rec := httptest.NewRecorder()
 	h.mux.ServeHTTP(rec, req)
@@ -181,6 +197,69 @@ func TestButtonUnsubscribes(t *testing.T) {
 	}
 	if got := h.recipients(t); got != "" {
 		t.Fatalf("after unsubscribing, the next alert went to %q", got)
+	}
+}
+
+// emailTo stores an email of a kind to a member, which is all its link needs, and
+// returns the link's token.
+func (h *harness) emailTo(t *testing.T, name string, kind corealerts.Kind) string {
+	t.Helper()
+	note, token := xid.New().String(), xid.New().String()
+	h.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
+		values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, note, h.project, string(kind))
+	h.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, sent_time)
+		values ($1, $2, $3, $4, 'sent', now(), now(), now())`, xid.New().String(), note, h.members[name], token)
+	return token
+}
+
+func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
+	h := newHarness(t, "Acme Web", "ann")
+	var form bytes.Buffer
+	parts := multipart.NewWriter(&form)
+	if err := errors.Join(parts.WriteField("List-Unsubscribe", "One-Click"), parts.Close()); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []struct {
+		kind  corealerts.Kind
+		path  string           // which emails already sent link to
+		when  string           // what the page says the kind is about
+		other corealerts.Kinds // what is left once it is off
+	}{
+		{corealerts.TrafficGap, "/alerts/unsubscribe", "when visitors to Acme Web fall far below usual.",
+			corealerts.Kinds{TrafficSource: true}},
+		{corealerts.TrafficSource, "/alerts/unsubscribe/traffic-source", "when a source sends Acme Web far more visitors than usual.",
+			corealerts.Kinds{TrafficGap: true}},
+	} {
+		for _, tc := range []struct {
+			name, contentType, body string
+			all                     bool
+		}{
+			{"the first button", "", "", false},
+			{"a mail app", urlencoded, "List-Unsubscribe=One-Click", false},
+			{"a mail app, multipart", parts.FormDataContentType(), form.String(), false},
+			{"a body that can't be read", urlencoded, "%zz", false},
+			{"the second button", urlencoded, "all=1", true},
+		} {
+			t.Run(string(kind.kind)+", "+tc.name, func(t *testing.T) {
+				h.exec(t, "delete from alert_subscriptions")
+				url := "https://api.example.com" + kind.path + "?token=" + h.emailTo(t, "ann", kind.kind)
+				if _, page := h.do(http.MethodGet, url, ""); !strings.Contains(page, kind.when) || !strings.Contains(page, `<button name="all" value="1"`) {
+					t.Fatalf("the page doesn't say what it stops, or can't stop every alert:\n%s", page)
+				}
+				want, says := kind.other, kind.when
+				if tc.all {
+					want, says = corealerts.Kinds{}, "You will get no more alerts for Acme Web."
+				}
+				res, page := h.send(http.MethodPost, url, tc.contentType, tc.body)
+				if res.StatusCode != http.StatusOK || !strings.Contains(page, says) {
+					t.Fatalf("POST = %d, want a page saying %q:\n%s", res.StatusCode, says, page)
+				}
+				got, err := h.alerts.Subscribed(t.Context(), h.members["ann"], h.project)
+				if err != nil || got != want {
+					t.Fatalf("Subscribed = %+v, %v, want %+v", got, err, want)
+				}
+			})
+		}
 	}
 }
 

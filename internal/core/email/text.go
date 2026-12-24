@@ -45,8 +45,22 @@ func trafficGapText(a TrafficGapAlert) string {
 	sb.WriteString(a.ChartURL)
 	sb.WriteString("\n\n")
 	fmt.Fprintf(&sb, "Check your setup with the install guide:\n\n%s\n\n", templates.InstallGuideURL)
-	fmt.Fprintf(&sb, "You get alerts for %s. Unsubscribe:\n\n", a.ProjectName)
-	sb.WriteString(a.UnsubscribeURL)
-	sb.WriteString("\n")
+	fmt.Fprintf(&sb, "%s Unsubscribe:\n\n%s\n", a.Footer(), a.UnsubscribeURL)
+	return sb.String()
+}
+
+// trafficSourceText is the plaintext twin of the traffic source alert.
+func trafficSourceText(a TrafficSourceAlert) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Summary())
+	if lead := a.LandingLead(); lead != "" {
+		fmt.Fprintf(&sb, "%s %s.\n\n", lead, a.LandingPath)
+	}
+	sb.WriteString("While it lasts:\n\n")
+	for _, step := range templates.SourceSteps {
+		fmt.Fprintf(&sb, "- %s\n", step)
+	}
+	fmt.Fprintf(&sb, "\nOpen the chart:\n\n%s\n\n", a.ChartURL)
+	fmt.Fprintf(&sb, "%s Unsubscribe:\n\n%s\n", a.Footer(), a.UnsubscribeURL)
 	return sb.String()
 }
