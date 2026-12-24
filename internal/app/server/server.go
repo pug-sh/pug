@@ -61,6 +61,7 @@ import (
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
+	"github.com/pug-sh/pug/internal/core/weeksummary"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1/alertsv1connect"
@@ -216,6 +217,7 @@ func start(ctx context.Context, d *deps) error {
 		alertsrpc.NewServer(alertsSvc, d.alertEmails), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
+	goalsSvc := coregoals.NewService(d.pgW, insightsExecutor)
 	trackingHealthSvc := coretrackinghealth.NewService(d.ch)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
 		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
@@ -226,15 +228,16 @@ func start(ctx context.Context, d *deps) error {
 	sharedAnnotationsPath, sharedAnnotationsHandler := sharedannotationsv1connect.NewAnnotationsServiceHandler(
 		sharedannotationsrpc.NewServer(annotationsSvc), handlerOpts)
 	goalsPath, goalsHandler := goalsv1connect.NewGoalsServiceHandler(
-		goalsrpc.NewServer(coregoals.NewService(d.pgW, insightsExecutor)), handlerOpts)
+		goalsrpc.NewServer(goalsSvc), handlerOpts)
 	sharedTrackingHealthPath, sharedTrackingHealthHandler := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(
 		sharedtrackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 	sharedDashboardsPath, sharedDashboardsHandler := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(dashboardsSvc, d.dashboardURL), handlerOpts)
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
+	weeksSvc := weeksummary.NewService(insightsExecutor, findingsSvc, goalsSvc, trackingHealthSvc, annotationsSvc)
 	findingsPath, findingsHandler := findingsv1connect.NewFindingsServiceHandler(
-		findingsrpc.NewServer(findingsSvc), handlerOpts)
+		findingsrpc.NewServer(findingsSvc, weeksSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
 	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)

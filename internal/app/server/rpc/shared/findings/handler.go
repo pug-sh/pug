@@ -1,5 +1,5 @@
-// Package findings serves shared.findings.v1: what moved when an event count did. /mcp exposes
-// it as explain_change.
+// Package findings serves shared.findings.v1: what moved when an event count did, and how a week
+// went. /mcp exposes them as explain_change and summarize_week.
 package findings
 
 import (
@@ -14,6 +14,7 @@ import (
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/weeksummary"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
 )
@@ -23,13 +24,21 @@ type explainer interface {
 	Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error)
 }
 
+// summarizer is *weeksummary.Service, but in tests.
+type summarizer interface {
+	Summarize(ctx context.Context, p weeksummary.Project, date, now time.Time) (*findingsv1.WeekSummary, error)
+}
+
 type server struct {
 	service explainer
+	weeks   summarizer
 	findingsv1connect.UnimplementedFindingsServiceHandler
 }
 
 // NewServer creates the FindingsService handler.
-func NewServer(service *corefindings.Service) *server { return &server{service: service} }
+func NewServer(service *corefindings.Service, weeks *weeksummary.Service) *server {
+	return &server{service: service, weeks: weeks}
+}
 
 // Explain answers in the project's own time zone, as its charts are drawn.
 func (s *server) Explain(
@@ -87,4 +96,43 @@ func otherWayOut(req *findingsv1.ExplainRequest) string {
 	default:
 		return "."
 	}
+}
+
+// SummarizeWeek answers about a week in the project's own time zone.
+func (s *server) SummarizeWeek(
+	ctx context.Context,
+	req *connect.Request[findingsv1.SummarizeWeekRequest],
+) (*connect.Response[findingsv1.SummarizeWeekResponse], error) {
+	if err := ctx.Err(); err != nil {
+		return nil, rpc.ConnectCtxErr(err)
+	}
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var date time.Time
+	if d := req.Msg.GetDate(); d != "" {
+		if date, err = time.Parse(time.DateOnly, d); err != nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "That isn't a date. Use YYYY-MM-DD.")
+		}
+	}
+	p := principal.Project
+	summary, err := s.weeks.Summarize(ctx, weeksummary.Project{
+		ID: p.ID, CreateTime: p.CreateTime.Time, Timezone: p.ReportingTimezone,
+	}, date, time.Now())
+	if err != nil {
+		return nil, summarizeError(err)
+	}
+	return connect.NewResponse(findingsv1.SummarizeWeekResponse_builder{Summary: summary}.Build()), nil
+}
+
+func summarizeError(err error) error {
+	if errors.Is(err, weeksummary.ErrNotOver) {
+		return apperr.Invalid(apperr.ReasonInvalidInsightQuery, "That week isn't over yet. Leave date out for the last whole week.")
+	}
+	if errors.Is(err, coreinsights.ErrTooManyRows) {
+		return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonFindingTooLarge,
+			"That week has too many events to compare. Explain a single day of it instead.")
+	}
+	return rpc.InsightErr(err)
 }

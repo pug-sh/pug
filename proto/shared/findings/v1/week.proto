@@ -22,9 +22,9 @@ export message WeekSummary {
   common.v1.TimeRange time_range = 2;
   // Whether the week ended under 3 hours before compute_time, so late events can still arrive.
   bool filling = 3;
-  // Nothing stood out: no count is outside its usual range, no event stopped, and Pug wrote no
-  // note that week about a source, a new page, a milestone or a fall. A note that a person wrote
-  // doesn't change it.
+  // Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
+  // stopped, and Pug wrote no note that week about a source, a new page, a milestone or a fall.
+  // Neither changes nor a note that a person wrote make a difference.
   bool quiet = 4;
   // Unset when nobody came in this week or the 4 before.
   WeekVisitors visitors = 5;
@@ -37,7 +37,8 @@ export message WeekSummary {
   // each the newest first.
   repeated shared.annotations.v1.Annotation went_wrong = 7;
   // Events that stopped in the week while people kept visiting, the ones most visitors had sent
-  // first.
+  // first. An event has stopped once it is silent for longer than usual, so last_event_time can be
+  // before the week.
   repeated shared.trackinghealth.v1.StoppedEvent stopped_events = 8;
   // The project's goals, in the order they were added.
   repeated WeekGoal goals = 9;
@@ -53,7 +54,7 @@ export message WeekSummary {
 export message WeekVisitors {
   // Each person once.
   int64 visitor_count = 1;
-  // The mean of the 4 weeks before, less those explain_change would leave out. Unset when fewer
+  // The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
   // than two are left.
   double usual_visitor_count = 2;
   // Whether visitor_count is within its usual range. Unset when there is too little to tell: fewer

@@ -525,6 +525,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.insights.v1.InsightsService/GetFilterSchema":         true,
 		"/shared.insights.v1.InsightsService/GetPropertyValues":       true,
 		"/shared.findings.v1.FindingsService/Explain":                 true,
+		"/shared.findings.v1.FindingsService/SummarizeWeek":           true,
 		"/shared.activity.v1.ActivityService/GetActivityFeed":         true,
 		"/shared.activity.v1.ActivityService/GetEventExplorer":        true,
 		"/shared.activity.v1.ActivityService/GetFilterSchema":         true,
