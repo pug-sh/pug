@@ -1,0 +1,23 @@
+package templates
+
+templ TrafficSource(b Brand, a TrafficSourceAlert) {
+	@Layout(b, english, a.Headline(), a.Summary(), a.Footer(), a.UnsubscribeURL) {
+		@Heading() {
+			@ChartLink(a.Domain, a.ChartURL, a.sending())
+		}
+		@Paragraph() {
+			{ a.Summary() }
+		}
+		if a.LandingLead() != "" {
+			@Paragraph() {
+				{ a.LandingLead() + " " }
+				@ChartLink(a.LandingPath, a.ChartURL, ".")
+			}
+		}
+		@Paragraph() {
+			While it lasts:
+		}
+		@List(SourceSteps)
+		@Button("Open the chart", a.ChartURL)
+	}
+}

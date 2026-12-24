@@ -15,7 +15,9 @@ import (
 
 // Each window reads the table its chart reads, with only its partial buckets from events, and
 // only a query that reads whole windows from events is held to a number of rows. CountDimensions
-// reads each table once, whatever the number of windows, and CountWindows once a window.
+// reads each table once, whatever the number of windows, and CountWindows once a window. A chart of
+// people reads as one of events does, and leaves cookieless visitors out of each read of a rollup
+// unless it has them.
 func TestWindowQueriesRead(t *testing.T) {
 	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, time.UTC) }
 	onGrid := TimeWindow{at(15, 12, 0), at(15, 13, 0)}
@@ -35,20 +37,30 @@ func TestWindowQueriesRead(t *testing.T) {
 	india := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("IN"),
 	}.Build()
+	people := func(req *insightsv1.QueryRequest, cookieless bool) *insightsv1.QueryRequest {
+		req.GetSpec().GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+		req.GetSpec().SetIncludeCookieless(cookieless)
+		return req
+	}
 	const limit = "max_rows_to_read = 20000000, read_overflow_mode = 'throw'"
 
 	for name, tc := range map[string]struct {
 		choice         rollupChoice
 		req            *insightsv1.QueryRequest
 		series         *SeriesValue
-		rollup, events int // CountDimensions' reads of each
-		windowRollups  int // and CountWindows' of the rollup
+		rollup, events int  // CountDimensions' reads of each
+		windowRollups  int  // and CountWindows' of the rollup
+		known          bool // whether each read of the rollup leaves cookieless visitors out
 	}{
 		"30-minute rollup":          {choice: use30mRollup, req: request(), rollup: 1, events: 1, windowRollups: 2},
 		"a filter reads events":     {choice: use30mRollup, req: request(india), events: 1},
 		"no 30-minute rollup":       {choice: useDailyRollup, req: request(), events: 1},
 		"a series' own breakdown":   {choice: use30mRollup, req: request(), series: &SeriesValue{"$os", "iOS"}, events: 1, windowRollups: 2},
 		"a series no rollup breaks": {choice: use30mRollup, req: request(), series: &SeriesValue{"plan", "pro"}, events: 1},
+		"people":                    {choice: use30mRollup, req: people(request(), false), rollup: 1, events: 1, windowRollups: 2, known: true},
+		"people, cookieless too":    {choice: use30mRollup, req: people(request(), true), rollup: 1, events: 1, windowRollups: 2},
+		"people under a filter":     {choice: use30mRollup, req: people(request(india), false), events: 1},
+		"people in a series":        {choice: use30mRollup, req: people(request(), false), series: &SeriesValue{"$os", "iOS"}, events: 1, windowRollups: 2, known: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := &Executor{rollup: tc.choice}
@@ -65,6 +77,10 @@ func TestWindowQueriesRead(t *testing.T) {
 			if got, want := strings.Contains(sql, limit), tc.rollup == 0; got != want {
 				t.Errorf("CountDimensions limits its rows: %v, want %v:\n%s", got, want, sql)
 			}
+			leftOut := map[bool]int{true: tc.rollup}[tc.known]
+			if got := strings.Count(sql, "cookieless = ?"); got != leftOut {
+				t.Errorf("CountDimensions leaves cookieless visitors out of %d reads of the rollup, want %d:\n%s", got, leftOut, sql)
+			}
 
 			sql, _, err = e.windowCountsQuery("proj", tc.req, tc.series, []TimeWindow{onGrid, offGrid}, now)
 			if err != nil {
@@ -75,6 +91,10 @@ func TestWindowQueriesRead(t *testing.T) {
 			}
 			if got, want := strings.Contains(sql, limit), tc.windowRollups == 0; got != want {
 				t.Errorf("CountWindows limits its rows: %v, want %v:\n%s", got, want, sql)
+			}
+			leftOut = map[bool]int{true: tc.windowRollups}[tc.known]
+			if got := strings.Count(sql, "cookieless = ?"); got != leftOut {
+				t.Errorf("CountWindows leaves cookieless visitors out of %d reads of the rollup, want %d:\n%s", got, leftOut, sql)
 			}
 			// Its reads from events share one filtered read only under the limit; a rollup window's
 			// partial buckets otherwise keep their spans in their own read of events.

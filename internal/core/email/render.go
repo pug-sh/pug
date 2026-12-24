@@ -17,6 +17,9 @@ type Brand = templates.Brand
 // TrafficGapAlert re-exports what the traffic gap email says, as Brand does.
 type TrafficGapAlert = templates.TrafficGapAlert
 
+// TrafficSourceAlert re-exports what the traffic source email says.
+type TrafficSourceAlert = templates.TrafficSourceAlert
+
 // Renderer turns typed templ components into email-safe HTML (CSS inlined by
 // go-premailer) plus a hand-written plaintext twin.
 type Renderer struct {
@@ -80,4 +83,15 @@ func (r *Renderer) TrafficGap(ctx context.Context, a TrafficGapAlert) (html, tex
 		return "", "", err
 	}
 	return html, trafficGapText(a), nil
+}
+
+// TrafficSource renders the alert that a source sends a project far more visitors
+// than usual. Its names and its path must be pre-sanitized by the caller, as
+// Invite's names are.
+func (r *Renderer) TrafficSource(ctx context.Context, a TrafficSourceAlert) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.TrafficSource(r.brand, a))
+	if err != nil {
+		return "", "", err
+	}
+	return html, trafficSourceText(a), nil
 }
