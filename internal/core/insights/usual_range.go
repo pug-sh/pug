@@ -25,6 +25,7 @@ const (
 	usualEmpty    = 50  // visitors a past day needs to count
 	usualBusy     = 10  // an hour's median visitors from which an hour of 0 means tracking was off
 	usualFloor    = 500 // visitors the middle one of the past days needs
+	usualOdd      = 1.5 // an hour's count is odd over this many times its median, or under the median divided by it
 )
 
 // usualRange answers a USUAL_RANGE request: the count over its time_range, as a segmentation gives
@@ -363,10 +364,10 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		result.SetUsualTotal(median(totals))
 	}
 	for h, hour := range hours {
-		band := counts(usualBandDays, func(d int) (float64, bool) {
+		band := withoutOdd(counts(usualBandDays, func(d int) (float64, bool) {
 			p := past[d][h]
 			return p.count, !p.missing && p.weekend == isWeekend(hour)
-		})
+		}))
 		if len(band) > 0 {
 			result.SetPoints(append(result.GetPoints(), insightsv1.UsualRangePoint_builder{
 				Time: timestamppb.New(hour),
@@ -376,6 +377,26 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		}
 	}
 	return result
+}
+
+// withoutOdd returns the counts that an hour's band goes by: all but the odd ones (see usualOdd). It
+// keeps those too when fewer than usualBandDays would be left, or when the median is 0 and every other
+// count would be odd.
+func withoutOdd(counts []float64) []float64 {
+	if len(counts) == 0 {
+		return nil
+	}
+	middle := median(counts)
+	var kept []float64
+	for _, n := range counts {
+		if n <= middle*usualOdd && n*usualOdd >= middle {
+			kept = append(kept, n)
+		}
+	}
+	if middle == 0 || len(kept) < usualBandDays {
+		return counts
+	}
+	return kept
 }
 
 // median returns the middle one of values, or the mean of the middle two. There must be one.
