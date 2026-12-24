@@ -418,9 +418,10 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
 	}
+	longer := live == nil || span.End.After(live.Span.End)
 	// Whether the day itself changes the note. A count that fell, as after an
 	// erasure, doesn't.
-	changed := live == nil || span.End.After(live.Span.End) || peak > stored.GetPeakDayVisitorCount() ||
+	changed := longer || peak > stored.GetPeakDayVisitorCount() ||
 		!proto.Equal(page, stored.GetLandingPage()) || !proto.Equal(campaign, stored.GetCampaign())
 	if !changed && live.Span.End.After(until) {
 		// The note covers some of the next day too, and is judged on it next, over its
@@ -428,24 +429,27 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 		// write.
 		return nil
 	}
-	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, z.created[c.projectID], span, stored.GetOutcome())
-	if outcomeErr != nil {
-		outcomeErr = failed(ctx, "read a traffic source's next steps", outcomeErr, attrs...)
-		if ctx.Err() != nil {
-			return outcomeErr
-		}
-		outcome = usualOnly(stored.GetOutcome())
+	kept := stored.GetOutcome()
+	if longer {
+		kept = nil
 	}
-	// A note with something else to say is worth writing without its next steps,
+	outcome, outcomeErr := s.sourceOutcome(ctx, r, z, c, span, kept, attrs)
+	// A note that covers no more time stays as it is, rather than lose counts that still fit it. A later pass writes all
+	// that is new.
+	if outcomeErr != nil && (ctx.Err() != nil || kept != nil) {
+		return outcomeErr
+	}
+	days := int32(lastDay.Sub(firstDay)/(24*time.Hour)) + 1
+	// A note with something else to say is worth writing without its outcome,
 	// which a later pass reads again.
-	if !changed && visitors <= stored.GetVisitorCount() && (outcomeErr != nil || !outcomeNews(outcome, stored.GetOutcome())) {
+	if !changed && visitors <= stored.GetVisitorCount() && (outcomeErr != nil || !outcomeNews(outcome, stored.GetOutcome(), days)) {
 		return outcomeErr
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),
 		VisitorCount:        proto.Int64(visitors),
 		PeakDayVisitorCount: proto.Int64(peak),
-		DayCount:            proto.Int32(int32(lastDay.Sub(firstDay)/(24*time.Hour)) + 1),
+		DayCount:            proto.Int32(days),
 		UsualDailyVisitors:  proto.Float64(c.usual),
 		LandingPage:         page,
 		Campaign:            campaign,
@@ -466,6 +470,21 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 	return errors.Join(outcomeErr, err)
 }
 
+// sourceOutcome is reader.outcome for the note of c over span, by the project's goals as they are now.
+func (s *Service) sourceOutcome(ctx context.Context, r reader, z zoneProjects, c surge, span coreannotations.Span,
+	kept *annotationsv1.TrafficSourceOutcome, attrs []any,
+) (*annotationsv1.TrafficSourceOutcome, error) {
+	gs, err := s.goals.List(ctx, c.projectID)
+	if err != nil {
+		return nil, fmt.Errorf("notes: read a traffic source's goals: %w", err) // List logged it
+	}
+	o, err := r.outcome(ctx, c.projectID, c.domain, z.created[c.projectID], z.loc, span, gs, kept)
+	if err != nil {
+		return nil, failed(ctx, "read a traffic source's next steps", err, attrs...)
+	}
+	return o, nil
+}
+
 // busier returns whichever of a note's stored value and the judged day's had
 // more visitors on its busiest day, stored on a tie, so a value a note names
 // cleared the bar on a day of its own.
@@ -476,26 +495,18 @@ func busier[T interface{ GetPeakDayVisitorCount() int64 }](stored, judged T) T {
 	return stored
 }
 
-// outcomeNews reports whether counted, a note's outcome now, is worth writing over
-// stored: when it says something else, when stored has no counts of the note's
-// visitors, and when the last of them ran out of time to take a step. The last two
-// can leave what the note says as it is, but not its counts.
-func outcomeNews(counted, stored *annotationsv1.TrafficSourceOutcome) bool {
-	return outcomeSentence(counted) != outcomeSentence(stored) || !stored.HasVisitorCount() ||
-		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0
-}
-
-// usualOnly returns stored with its usual counts alone, or nil when it is nil. Pug
-// counts those once, as a note starts, so a note keeps them when a later count of
-// its own visitors fails.
-func usualOnly(stored *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
-	if stored == nil {
-		return nil
-	}
-	return annotationsv1.TrafficSourceOutcome_builder{
-		UsualVisitorCount:         proto.Int64(stored.GetUsualVisitorCount()),
-		UsualNextStepVisitorCount: proto.Int64(stored.GetUsualNextStepVisitorCount()),
-	}.Build()
+// outcomeNews reports whether counted, the outcome now of a note of so many days, is worth writing over stored: when it says
+// something else, when the project's goals changed or another visitor reached one, when it has counts that stored lacks, and
+// when the last of the note's visitors ran out of time to take a step. The last two can leave what the note says as it is,
+// but not its counts.
+func outcomeNews(counted, stored *annotationsv1.TrafficSourceOutcome, days int32) bool {
+	return outcomeSentence(counted, days) != outcomeSentence(stored, days) || !stored.HasVisitorCount() ||
+		counted.HasUsualNextStepVisitorsInSpan() && !stored.HasUsualNextStepVisitorsInSpan() ||
+		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0 ||
+		!slices.EqualFunc(counted.GetGoals(), stored.GetGoals(), func(now, then *annotationsv1.GoalOutcome) bool {
+			return now.GetGoalId() == then.GetGoalId() && now.GetGoalEtag() == then.GetGoalEtag() &&
+				now.GetVisitorCount() == then.GetVisitorCount() && (now.GetPendingVisitorCount() == 0) == (then.GetPendingVisitorCount() == 0)
+		})
 }
 
 // bucketVisitors are a domain's visitors in one half hour.

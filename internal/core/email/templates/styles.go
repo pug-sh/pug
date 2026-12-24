@@ -17,6 +17,7 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .list { margin:0 0 16px 20px; padding:0; }
 .item { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 4px; }
 .muted { font-family:` + FontSans + `; font-size:13px; line-height:1.5; color:` + ColorMutedForeground + `; }
+.plain { color:inherit; text-decoration:none; }
 .btn-cell { border-radius:12px; }
 .btn { display:block; font-family:` + FontSans + `; font-size:14px; line-height:20px; font-weight:500; color:` + ColorPrimaryForeground + `; background-color:` + ColorPrimary + `; text-decoration:none; text-align:center; padding:8px 22px; border-radius:12px; }
 .chip { font-family:` + FontMono + `; font-size:13px; color:` + ColorForeground + `; background-color:` + ColorMutedBackground + `; border-radius:8px; padding:10px 12px; word-break:break-all; }

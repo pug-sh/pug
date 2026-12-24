@@ -47,14 +47,16 @@ type AlertEmail struct {
 	Error            pgtype.Text
 	CreateTime       pgtype.Timestamptz
 	SentTime         pgtype.Timestamptz
+	Details          []byte
 }
 
 type AlertSubscription struct {
-	CustomerID string
-	ProjectID  string
-	Subscribed bool
-	CreateTime pgtype.Timestamptz
-	UpdateTime pgtype.Timestamptz
+	CustomerID              string
+	ProjectID               string
+	Subscribed              pgtype.Bool
+	CreateTime              pgtype.Timestamptz
+	UpdateTime              pgtype.Timestamptz
+	TrafficSourceSubscribed pgtype.Bool
 }
 
 type Annotation struct {
@@ -348,6 +350,16 @@ type ErasureStatement struct {
 	Statement int32
 	QueuedAt  pgtype.Timestamptz
 	DoneAt    pgtype.Timestamptz
+}
+
+type Goal struct {
+	ID          string
+	ProjectID   string
+	DisplayName string
+	Event       []byte
+	Version     int64
+	CreateTime  pgtype.Timestamptz
+	UpdateTime  pgtype.Timestamptz
 }
 
 type McpGrant struct {

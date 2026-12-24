@@ -1,0 +1,323 @@
+package trackinghealth
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
+	"github.com/pug-sh/pug/internal/tzx"
+)
+
+const (
+	// fourWeeks is how many days, the last one it was seen on included, an event
+	// is judged by.
+	fourWeeks = 28
+	// minVisitors is the fewest different visitors who must have sent an event in
+	// those days for it to be judged. An event that stopped has been silent for as
+	// long as that many usually take to send it.
+	minVisitors = 15
+	// minSilence is the shortest silence that counts as a stop.
+	minSilence = 2 * 24 * time.Hour
+	// stoppedShown is how long after it was last seen an event that stopped is
+	// still reported.
+	stoppedShown = 90 * 24 * time.Hour
+	// keptVisiting is the share of its usual visitors a day that a project must
+	// have had since an event stopped. With fewer, the event stopped because the
+	// people did.
+	keptVisiting = 0.5
+	// maxStopped is the most events the stopped events check returns.
+	maxStopped = 20
+)
+
+// autoCaptured are the events pug-web sends by itself, unless its autoCapture
+// option leaves them out. Rage and dead clicks are never judged.
+var autoCaptured = []string{"page_view", "click", "scroll", "form_start", "form_submit"}
+
+// sentDay is one of the project's days on which an event was sent.
+type sentDay struct {
+	// day is the day's number, counted from January 1, 1970.
+	day         int32
+	visitors    int64
+	first, last time.Time
+}
+
+// sentKind is an event and the four weeks up to the day it was last seen.
+type sentKind struct {
+	kind string
+	// visitors is how many different visitors sent it in the four weeks.
+	visitors int64
+	// web is whether any of it came from a browser.
+	web bool
+	// days are the days it was sent on, the earliest first.
+	days []sentDay
+}
+
+// lastDay is the day k was last seen on.
+func (k sentKind) lastDay() sentDay { return k.days[len(k.days)-1] }
+
+// overdue reports whether k has been silent at now for longer than its four
+// weeks, which are days in the project's zone loc, explain.
+func (k sentKind) overdue(now time.Time, loc *time.Location) bool {
+	last := k.lastDay()
+	visitors := make(map[int32]int64, len(k.days))
+	// The time before it was first sent in them is a silence too.
+	longest := k.days[0].first.Sub(startOf(last.day-fourWeeks+1, loc))
+	for i, d := range k.days {
+		visitors[d.day] = d.visitors
+		if i > 0 {
+			longest = max(longest, d.first.Sub(k.days[i-1].last))
+		}
+	}
+	takes := time.Duration(minVisitors / usual(visitors, last.day) * float64(24*time.Hour))
+	return now.Sub(last.last) >= max(minSilence, 2*longest, takes)
+}
+
+// visitedSince reports whether people kept visiting the project after the day k
+// was last seen on, by how many did on each day, in the project's zone loc.
+func (k sentKind) visitedSince(visitors map[int32]int64, now time.Time, loc *time.Location) bool {
+	last := k.lastDay().day
+	var since int64
+	for day, n := range visitors {
+		if day > last {
+			since += n
+		}
+	}
+	return float64(since)/daysSince(last+1, now, loc) >= keptVisiting*usual(visitors, last)
+}
+
+// usual is how many visitors a day are usual in the four weeks up to the day
+// last, by how many there were on each day: the lower of the averages of the
+// last week and of all four, since what is fading takes longer to come again.
+func usual(visitors map[int32]int64, last int32) float64 {
+	return min(average(visitors, last, 7), average(visitors, last, fourWeeks))
+}
+
+// average is the average number of visitors a day over the days days up to
+// last. A day counts for at most twice the median of the days that had any, so
+// that one launch doesn't make its crowd usual.
+func average(visitors map[int32]int64, last int32, days int32) float64 {
+	var had []int64
+	for day := last - days + 1; day <= last; day++ {
+		if n := visitors[day]; n > 0 {
+			had = append(had, n)
+		}
+	}
+	if len(had) == 0 {
+		return 0
+	}
+	slices.Sort(had)
+	most := 2 * had[len(had)/2]
+	var sum int64
+	for _, n := range had {
+		sum += min(n, most)
+	}
+	return float64(sum) / float64(days)
+}
+
+// daysSince is how many days there were in loc from the start of the one numbered
+// day to now, with today as the share of it that has passed. The day the clocks
+// change is one day, however long.
+func daysSince(day int32, now time.Time, loc *time.Location) float64 {
+	y, m, d := now.In(loc).Date()
+	today := int32(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60))
+	start, end := startOf(today, loc), startOf(today+1, loc)
+	return float64(today-day) + float64(now.Sub(start))/float64(end.Sub(start))
+}
+
+// startOf is when the day numbered day starts in loc.
+func startOf(day int32, loc *time.Location) time.Time {
+	y, m, d := time.Unix(int64(day)*24*60*60, 0).UTC().Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+}
+
+// stoppedEventsCheck reports the events that stopped, out of the judged ones.
+func stoppedEventsCheck(stopped []sentKind, judged int) *healthv1.TrackingCheck {
+	slices.SortFunc(stopped, func(a, b sentKind) int {
+		return cmp.Or(cmp.Compare(b.visitors, a.visitors), cmp.Compare(a.kind, b.kind))
+	})
+	details := healthv1.StoppedEventDetails_builder{
+		StoppedEventKindCount: proto.Int64(int64(len(stopped))),
+		JudgedEventKindCount:  proto.Int64(int64(judged)),
+	}.Build()
+	for _, k := range stopped[:min(len(stopped), maxStopped)] {
+		details.SetEvents(append(details.GetEvents(), healthv1.StoppedEvent_builder{
+			EventKind:     proto.String(k.kind),
+			VisitorCount:  proto.Int64(k.visitors),
+			LastEventTime: timestamppb.New(k.lastDay().last),
+			AutoCaptured:  proto.Bool(k.web && slices.Contains(autoCaptured, k.kind)),
+		}.Build()))
+	}
+	state := healthv1.TrackingCheckState_TRACKING_CHECK_STATE_OK
+	if len(stopped) > 0 {
+		state = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_INFO
+	}
+	return healthv1.TrackingCheck_builder{State: state.Enum(), StoppedEvents: details}.Build()
+}
+
+// stoppedEvents checks for events that stopped while people kept visiting the
+// project. It counts the project's visitors only once an event is overdue.
+func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, error) {
+	loc, err := tzx.Load(r.project.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load the project's timezone: %w", err)
+	}
+	kinds, err := r.judgedKinds(ctx, loc)
+	if err != nil {
+		return nil, err
+	}
+	var stopped []sentKind
+	for _, k := range kinds {
+		if k.overdue(r.to, loc) {
+			stopped = append(stopped, k)
+		}
+	}
+	if len(stopped) > 0 {
+		visitors, err := r.visitorsByDay(ctx, loc)
+		if err != nil {
+			return nil, err
+		}
+		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool { return !k.visitedSince(visitors, r.to, loc) })
+	}
+	return stoppedEventsCheck(stopped, len(kinds)), nil
+}
+
+// readsFrom is how far back this check reads events: as long as a stop is
+// reported, and the four weeks before.
+func (r reader) readsFrom() time.Time {
+	return r.to.Add(-stoppedShown - fourWeeks*24*time.Hour)
+}
+
+// fromPeople holds a read to what the project's visitors sent since readsFrom. A
+// bot would keep an event going that people no longer send.
+func (r reader) fromPeople(more ...chq.Condition) []chq.Condition {
+	return append([]chq.Condition{
+		chq.Eq("project_id", r.project.ID),
+		chq.Gte("occur_time", r.readsFrom()),
+		chq.Lt("occur_time", r.to),
+		chq.BotFilter(false, ""),
+	}, more...)
+}
+
+// judgedKinds reads the events that can be judged: those last seen no longer ago
+// than stoppedShown, first seen on the first day of their four weeks or before,
+// and sent by minVisitors in them.
+func (r reader) judgedKinds(ctx context.Context, loc *time.Location) ([]sentKind, error) {
+	days := chq.NewQuery().
+		Select("kind").
+		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
+		Select("uniqState(distinct_id) AS visitors", "max(platform = 'web') AS web", "min(occur_time) AS first", "max(occur_time) AS last").
+		From("events").
+		Where(r.fromPeople(chq.RawCond("kind NOT IN ('rage_click', 'dead_click')"))...).
+		GroupBy("kind", "day")
+	dated := chq.NewQuery().
+		Select("*", "max(day) OVER (PARTITION BY kind) AS last_day").
+		From("days")
+	// An event sent only now and then can have been first seen before readsFrom,
+	// which the rollup tells without reading those events. A date before the
+	// project was created is an import's or a wrong clock's, and shows nothing.
+	seenBefore := chq.NewQuery().
+		Select("kind").
+		From(rollup30m.Table).
+		Where(
+			chq.Eq("project_id", r.project.ID),
+			chq.Eq("dim_name", "$__total__"),
+			chq.BotFilter(false, ""),
+			chq.Gte("bucket", r.project.CreateTime.UTC()),
+			chq.Lt("bucket", r.readsFrom().UTC()),
+		)
+	inFourWeeks := fmt.Sprintf("day > last_day - %d", fourWeeks)
+	kinds := chq.NewQuery().
+		Select(
+			"kind",
+			"uniqMergeIf(visitors, "+inFourWeeks+") AS different",
+			"max(web) AS from_web",
+			"arraySort(groupArrayIf((day, finalizeAggregation(visitors), first, last), "+inFourWeeks+")) AS sent",
+			"max(day) - min(day) AS history",
+			"max(last) AS last_seen",
+		).
+		From("dated").
+		GroupBy("kind")
+	query, args, err := chq.NewQuery().
+		With("days", days).
+		With("dated", dated).
+		With("kinds", kinds).
+		With("seen_before", seenBefore).
+		Select("kind", "different", "from_web", "sent.1", "sent.2", "sent.3", "sent.4").
+		From("kinds").
+		Where(
+			chq.Gte("different", minVisitors),
+			chq.Or(chq.Gte("history", fourWeeks-1), chq.RawCond("kind IN (SELECT kind FROM seen_before)")),
+			chq.Gte("last_seen", r.to.Add(-stoppedShown)),
+		).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of each event's days: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read each event's days: %w", err)
+	}
+	defer rows.Close()
+	var out []sentKind
+	for rows.Next() {
+		var k sentKind
+		var different uint64
+		var day []int32
+		var visitors []uint64
+		var first, last []time.Time
+		if err := rows.Scan(&k.kind, &different, &k.web, &day, &visitors, &first, &last); err != nil {
+			return nil, fmt.Errorf("scan an event's days: %w", err)
+		}
+		k.visitors = int64(different)
+		for i := range day {
+			k.days = append(k.days, sentDay{day: day[i], visitors: int64(visitors[i]), first: first[i], last: last[i]})
+		}
+		out = append(out, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read each event's days: %w", err)
+	}
+	return out, nil
+}
+
+// visitorsByDay reads how many visitors the project had on each day that had any.
+func (r reader) visitorsByDay(ctx context.Context, loc *time.Location) (map[int32]int64, error) {
+	query, args, err := chq.NewQuery().
+		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
+		Select("uniq(distinct_id)").
+		From("events").
+		Where(r.fromPeople()...).
+		GroupBy("day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of the project's visitors: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's visitors: %w", err)
+	}
+	defer rows.Close()
+	out := map[int32]int64{}
+	for rows.Next() {
+		var day int32
+		var visitors uint64
+		if err := rows.Scan(&day, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a day's visitors: %w", err)
+		}
+		out[day] = int64(visitors)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the project's visitors: %w", err)
+	}
+	return out, nil
+}

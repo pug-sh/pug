@@ -314,7 +314,8 @@ and dismissing one keeps its row. So a pass stores only a value that the site or
 and that many visitors share, as a path and UTM values are, never one that describes a single
 visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
 step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
-project's visitors usually do, and says how the two shares compare (`notes-pass.md`, "Outcome").
+project's visitors usually do in as much time (`notes-pass.md`, "Outcome"). For a project with goals
+it counts those for each goal instead.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, and the distinct visitors
 over the note's span and on its average day. As counted when pug first wrote the note, it also
@@ -397,9 +398,10 @@ what only the dashboard needs can change without changing what apps read.
   what visitors sent, such as a referrer or a campaign, and an assistant would take it for pug's own
   words. So an app gets a fixed title in its place (`PugTitle`) and the details pug kept, in fields of
   its own.
-- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it. And how a
-  traffic source's visitors compare with the usual ones: an assistant would judge the source by the
-  share that took a next step, and by that a surge that brought many looks bad.
+- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it. And how
+  many visitors the project had over the 28 days before a traffic source's, and how many of those took
+  a next step: from both an assistant would work out a share, and by that a surge that brought many
+  next steps looks bad.
 - **The approval.** The first approval page said an app could read, and create and edit dashboards,
   and couldn't change anything else. An app approved there keeps to that: a change to a note is
   refused with `MCP_APPROVAL_OUTDATED`, which tells the assistant to have its person connect the app

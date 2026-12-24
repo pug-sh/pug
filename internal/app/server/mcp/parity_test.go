@@ -23,7 +23,8 @@ func later(debt string) reach        { return reach{later: debt} }
 func person(why string) reach        { return reach{person: why} }
 
 const (
-	// tileLooks is what only the app reads and sets on a tile.
+	// tileLooks is what only the app reads and sets on a tile. Its target lines aren't the project's goals: whoever gives
+	// them to assistants says so on the tools.
 	tileLooks = "a tile's comparison, thresholds, target lines, number format, rolling average, running total and shares"
 
 	account  = "it is the person's own account"

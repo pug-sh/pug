@@ -143,6 +143,7 @@ func TestPugNoteFields(t *testing.T) {
 				Outcome: annotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
 					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+					UsualNextStepVisitorsInSpan: proto.Float64(3.25),
 				}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
@@ -153,8 +154,38 @@ func TestPugNoteFields(t *testing.T) {
 				UtmCampaignPeakDayVisitorCount: proto.Int64(110),
 				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), PendingVisitorCount: proto.Int64(7),
+					UsualNextStepVisitorsInSpan: proto.Float64(3.25),
 				}.Build(),
 			}.Build()},
+		},
+		{
+			"a traffic source of a project with goals, one of which Pug couldn't see", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+			annotationsv1.Annotation_builder{TrafficSource: annotationsv1.TrafficSourceDetails_builder{Outcome: annotationsv1.TrafficSourceOutcome_builder{
+				VisitorCount: proto.Int64(338), UsualVisitorCount: proto.Int64(900),
+				Goals: []*annotationsv1.GoalOutcome{
+					annotationsv1.GoalOutcome_builder{
+						GoalId: proto.String("g1"), GoalEtag: proto.String("3"), DisplayName: proto.String("Contact"),
+						VisitorCount: proto.Int64(12), PendingVisitorCount: proto.Int64(7), UsualVisitorsInSpan: proto.Float64(3.25),
+					}.Build(),
+					annotationsv1.GoalOutcome_builder{
+						GoalId: proto.String("g2"), GoalEtag: proto.String("1"), DisplayName: proto.String("Signed in"),
+						UsualVisitorsInSpan: proto.Float64(5.5),
+					}.Build(),
+				},
+			}.Build()}.Build()},
+			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
+				VisitorCount: proto.Int64(338),
+				Goals: []*sharedannotationsv1.GoalOutcome{
+					sharedannotationsv1.GoalOutcome_builder{
+						GoalId: proto.String("g1"), GoalEtag: proto.String("3"), DisplayName: proto.String("Contact"),
+						VisitorCount: proto.Int64(12), PendingVisitorCount: proto.Int64(7), UsualVisitorsInSpan: proto.Float64(3.25),
+					}.Build(),
+					sharedannotationsv1.GoalOutcome_builder{
+						GoalId: proto.String("g2"), GoalEtag: proto.String("1"), DisplayName: proto.String("Signed in"),
+						UsualVisitorsInSpan: proto.Float64(5.5),
+					}.Build(),
+				},
+			}.Build()}.Build()},
 		},
 		{
 			// Zeros here would say that nobody took a next step.
@@ -261,7 +292,11 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 				note := annotationsv1.Annotation_builder{Origin: annotationsv1.Origin(origin).Enum()}.Build()
 				m := note.ProtoReflect()
 				for _, f := range parents {
-					m = m.Mutable(f).Message()
+					if f.IsList() {
+						m = m.Mutable(f).List().AppendMutable().Message()
+					} else {
+						m = m.Mutable(f).Message()
+					}
 				}
 				if set {
 					setNonZero(t, m, last)
@@ -293,7 +328,6 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 // leftOut holds the details assistants don't get, each with why. A field added to shared/ can never be deleted, so
 // leave out one that may go.
 var leftOut = map[string]string{
-	"traffic_source.outcome.usual_comparison":              "it is leaving the dashboard's proto too",
 	"traffic_source.outcome.usual_visitor_count":           noShares,
 	"traffic_source.outcome.usual_next_step_visitor_count": noShares,
 }

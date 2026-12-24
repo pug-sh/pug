@@ -98,12 +98,29 @@ func trafficSourceToRPC(d *annotationsv1.TrafficSourceDetails) *sharedannotation
 	}
 	if o := d.GetOutcome(); o != nil {
 		b.Outcome = sharedannotationsv1.TrafficSourceOutcome_builder{
-			VisitorCount:         ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
-			NextStepVisitorCount: ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
-			PendingVisitorCount:  ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
+			VisitorCount:                ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
+			NextStepVisitorCount:        ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
+			PendingVisitorCount:         ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
+			UsualNextStepVisitorsInSpan: ifSet(o.HasUsualNextStepVisitorsInSpan(), o.GetUsualNextStepVisitorsInSpan()),
+			Goals:                       goalsToRPC(o.GetGoals()),
 		}.Build()
 	}
 	return b.Build()
+}
+
+func goalsToRPC(goals []*annotationsv1.GoalOutcome) []*sharedannotationsv1.GoalOutcome {
+	out := make([]*sharedannotationsv1.GoalOutcome, len(goals))
+	for i, g := range goals {
+		out[i] = sharedannotationsv1.GoalOutcome_builder{
+			GoalId:              nonEmpty(g.GetGoalId()),
+			GoalEtag:            nonEmpty(g.GetGoalEtag()),
+			DisplayName:         nonEmpty(g.GetDisplayName()),
+			VisitorCount:        ifSet(g.HasVisitorCount(), g.GetVisitorCount()),
+			PendingVisitorCount: ifSet(g.HasPendingVisitorCount(), g.GetPendingVisitorCount()),
+			UsualVisitorsInSpan: ifSet(g.HasUsualVisitorsInSpan(), g.GetUsualVisitorsInSpan()),
+		}.Build()
+	}
+	return out
 }
 
 func trafficGapToRPC(d *annotationsv1.TrafficGapDetails) *sharedannotationsv1.TrafficGap {

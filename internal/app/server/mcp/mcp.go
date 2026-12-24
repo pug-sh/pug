@@ -24,6 +24,8 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
@@ -52,7 +54,7 @@ const (
 // Every exposed tool must be named here and no hidden one may be:
 // TestInstructionsMatchToolPolicy pins this against toolPolicy, since prose has no
 // compile-time link to the tool table.
-const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, and create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts.
+const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts, and create_goal, update_goal and delete_goal, which set what the project wants visitors to do.
 
 Every tool but list_projects works in one project, named by its project_id argument:
 - list_projects lists the projects you can read, each with its org and time zone. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
@@ -78,6 +80,10 @@ Chart notes:
 - list_annotations returns the notes that people and pug put on the project's charts in a window.
 - create_annotation adds one in the person's name. When to add notes, and what goes in them, is up to the person. If they haven't said, offer a note instead of adding one.
 - update_annotation changes a note, such as ending one that was ongoing. delete_annotation removes one for everyone. Touch a note you didn't add only when the person asks.
+
+Goals:
+- list_goals returns what the project's team wants visitors to do, which pug's notes about a surge count.
+- When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them for the whole project, so call them only when the person asks or agrees.
 
 Compliance:
 - get_deletion_request reports the status of a previously submitted data-erasure request.
@@ -141,6 +147,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		sharedprojectsv1connect.NewProjectsServiceClient(client, loopbackBaseURL), filter)
 	sharedannotationsv1mcp.ForwardToConnectAnnotationsServiceClient(srv,
 		sharedannotationsv1connect.NewAnnotationsServiceClient(client, loopbackBaseURL), filter, project)
+	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
+		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
 	shareddashboardsv1mcp.ForwardToConnectDashboardsServiceClient(srv,
 		shareddashboardsv1connect.NewDashboardsServiceClient(client, loopbackBaseURL), filter, project)
 	insightsv1mcp.ForwardToConnectInsightsServiceClient(srv,
