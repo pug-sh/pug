@@ -18,6 +18,8 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
@@ -50,7 +52,7 @@ const (
 // Every exposed tool must be named here and no hidden one may be:
 // TestInstructionsMatchToolPolicy pins this against toolPolicy, since prose has no
 // compile-time link to the tool table.
-const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards.
+const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, and create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts.
 
 Every tool but list_projects works in one project, named by its project_id argument:
 - list_projects lists the projects you can read, each with its org. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
@@ -61,7 +63,7 @@ Start by discovering what data exists:
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
-- When someone asks why a number moved, call explain_change on the chart's query and the span that moved. If observed.usual is true, say first that the count is within its usual range. Report what it observed, and don't name a cause.
+- When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
 - explore_events browses the raw event stream across all users.
 
 Individual users:
@@ -71,6 +73,11 @@ Individual users:
 Dashboards:
 - list_dashboards lists the project's dashboards. get_dashboard returns one with its tiles and its update_time.
 - upsert_dashboard creates a dashboard, or edits one given its id and the update_time from get_dashboard or your last upsert_dashboard. Get each insight tile right with query_insights first. Tiles you leave out stay as they are. Remove a tile only when the person asks.
+
+Chart notes:
+- list_annotations returns the notes that people and pug put on the project's charts in a window.
+- create_annotation adds one in the person's name. When to add notes, and what goes in them, is up to the person. If they haven't said, offer a note instead of adding one.
+- update_annotation changes a note, such as ending one that was ongoing. delete_annotation removes one for everyone. Touch a note you didn't add only when the person asks.
 
 Compliance:
 - get_deletion_request reports the status of a previously submitted data-erasure request.
@@ -132,6 +139,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 
 	sharedprojectsv1mcp.ForwardToConnectProjectsServiceClient(srv,
 		sharedprojectsv1connect.NewProjectsServiceClient(client, loopbackBaseURL), filter)
+	sharedannotationsv1mcp.ForwardToConnectAnnotationsServiceClient(srv,
+		sharedannotationsv1connect.NewAnnotationsServiceClient(client, loopbackBaseURL), filter, project)
 	shareddashboardsv1mcp.ForwardToConnectDashboardsServiceClient(srv,
 		shareddashboardsv1connect.NewDashboardsServiceClient(client, loopbackBaseURL), filter, project)
 	insightsv1mcp.ForwardToConnectInsightsServiceClient(srv,

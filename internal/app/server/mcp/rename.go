@@ -9,6 +9,7 @@ import (
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
@@ -69,6 +70,12 @@ var toolPolicy = map[string]toolDisposition{
 	shareddashboardsv1mcp.DashboardsService_ListTool.Name:   expose("list_dashboards", "List dashboards"),
 	shareddashboardsv1mcp.DashboardsService_GetTool.Name:    expose("get_dashboard", "Get dashboard"),
 	shareddashboardsv1mcp.DashboardsService_UpsertTool.Name: exposeWrite("upsert_dashboard", "Create or update dashboard"),
+
+	// annotations
+	sharedannotationsv1mcp.AnnotationsService_ListTool.Name:   expose("list_annotations", "List chart notes"),
+	sharedannotationsv1mcp.AnnotationsService_CreateTool.Name: exposeWrite("create_annotation", "Add a chart note"),
+	sharedannotationsv1mcp.AnnotationsService_UpdateTool.Name: exposeWrite("update_annotation", "Edit a chart note"),
+	sharedannotationsv1mcp.AnnotationsService_DeleteTool.Name: exposeWrite("delete_annotation", "Delete a chart note"),
 
 	// insights
 	insightsv1mcp.InsightsService_QueryTool.Name:             expose("query_insights", "Query insights"),
