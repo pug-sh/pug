@@ -253,6 +253,44 @@ func TestPassSurgeLimit(t *testing.T) {
 	}
 }
 
+// An email that nobody got doesn't hold back the next surge. One that people got
+// does, though its note was dismissed, and still does a day later: the next one's
+// email would come a day late.
+func TestPassCountsWhatPeopleHeard(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(string) error // for the first surge's email
+		want int                // emails about the next one, which is smaller
+	}{
+		{"refused for good", always(coreemail.NewPermanentError(errors.New("blocked"))), 1},
+		{"sent, and its note dismissed", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			m := fakeMailer{fail: tc.fail}
+			first := f.surge(t, hackerNews, 80, start.Add(-time.Hour), start)
+			if _, err := f.pass(t, &m, 0); err != nil || len(m.mails) != 1 {
+				t.Fatalf("the first surge: %v, %d sends, want one", err, len(m.mails))
+			}
+			if err := coreannotations.NewService(f.pg).Delete(t.Context(), f.project, first, ""); err != nil {
+				t.Fatal(err)
+			}
+
+			m = fakeMailer{}
+			for _, after := range []time.Duration{30 * time.Minute, 24*time.Hour + 10*time.Minute} {
+				f.surge(t, reddit, 30, start, start.Add(after))
+				if _, err := f.pass(t, &m, after); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(m.mails) != tc.want {
+				t.Errorf("%d emails about the next surge, want %d", len(m.mails), tc.want)
+			}
+		})
+	}
+}
+
 func TestPassKindsAreApart(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
