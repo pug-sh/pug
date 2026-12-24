@@ -143,6 +143,7 @@ func TestPugNoteFields(t *testing.T) {
 				Outcome: annotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
 					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+					UsualNextStepVisitorsInSpan: proto.Float64(3.25),
 				}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
@@ -153,6 +154,7 @@ func TestPugNoteFields(t *testing.T) {
 				UtmCampaignPeakDayVisitorCount: proto.Int64(110),
 				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), PendingVisitorCount: proto.Int64(7),
+					UsualNextStepVisitorsInSpan: proto.Float64(3.25),
 				}.Build(),
 			}.Build()},
 		},
@@ -293,7 +295,6 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 // leftOut holds the details assistants don't get, each with why. A field added to shared/ can never be deleted, so
 // leave out one that may go.
 var leftOut = map[string]string{
-	"traffic_source.outcome.usual_comparison":              "it is leaving the dashboard's proto too",
 	"traffic_source.outcome.usual_visitor_count":           noShares,
 	"traffic_source.outcome.usual_next_step_visitor_count": noShares,
 }
