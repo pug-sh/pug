@@ -147,14 +147,15 @@ func Run(ctx context.Context) error {
 	if err == nil {
 		err = seed.BackfillAIVisits(ctx, chDB.Conn, project.ID, project.CreateTime.Time)
 	}
+	if err == nil {
+		err = StartWorker(ctx, chDB.Conn, cfg, project)
+	}
 	if err != nil {
 		// main logs it too, but only after telemetry has shut down.
-		slog.ErrorContext(ctx, "demo seed failed", slogx.Error(err))
+		slog.ErrorContext(ctx, "demo worker failed", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		return err
 	}
-
-	return StartWorker(ctx, chDB.Conn, cfg, project)
+	return err
 }
 
 type seedAction int
@@ -391,9 +392,13 @@ type worker struct {
 const liveBotShare = 0.04
 
 func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread.Project) error {
+	gen := seed.NewLiveGenerator()
+	if err := gen.Recall(ctx, ch, project.ID); err != nil {
+		return fmt.Errorf("read demo users back: %w", err)
+	}
 	w := &worker{
 		ch:            ch,
-		gen:           seed.NewLiveGenerator(),
+		gen:           gen,
 		projectID:     project.ID,
 		ensured:       make(map[string]struct{}),
 		insertProfile: seed.InsertLiveProfile,

@@ -104,6 +104,24 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// unreadable is a ClickHouse connection whose queries fail.
+type unreadable struct {
+	driver.Conn
+	err error
+}
+
+func (c unreadable) Query(context.Context, string, ...any) (driver.Rows, error) { return nil, c.err }
+
+// The worker carries on from the stored events, so it must not start without them.
+func TestStartWorkerReadsUsersBack(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	want := errors.New("boom")
+	if err := StartWorker(ctx, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
+		t.Errorf("StartWorker() = %v, want %v", err, want)
+	}
+}
+
 // The notes are written at the start and again within the hour when something in the script begins, which a sale does
 // here at midnight. A write that fails is tried again an hour later.
 func TestNoteLoop(t *testing.T) {

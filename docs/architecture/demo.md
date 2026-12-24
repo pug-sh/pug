@@ -469,7 +469,7 @@ a crash's days out of its comparison ([findings.md](findings.md)).
 | `cold_start_ms` on `app_open`, slower on the crashing release (done, slower after every release until that release exists) | App cold start | must |
 | Errors on iOS and Android too (done) | Top errors | must |
 | Push blasts with a 4 to 10% click rate. Clicks lead to purchases within an hour. | Push to purchase | must |
-| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `planName`; `planName` done). | From Club page to paid plan, Club revenue by plan | must |
+| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. When the worker starts, it reads back from the stored events who has signed up, who has subscribed and who has tried the Club. A trial's id decides whether it converts, so a restart changes no trial's outcome, and nobody signs up twice. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `planName`; `planName` done). | From Club page to paid plan, Club revenue by plan | must |
 | `paymentMethod` on `purchase` (done) | How they pay | must |
 | Scroll depth by page type: guides read deepest, carts barely scroll (done) | How far shoppers scroll | must |
 | `productName` on `purchase` (done) | Best sellers | must |
