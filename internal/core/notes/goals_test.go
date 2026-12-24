@@ -183,6 +183,30 @@ func TestGoalPugCannotSeeIsNotCounted(t *testing.T) {
 	check("one signed in", sourceNow.Add(2*passEvery), Result{Extended: 1}, goalOutcome(g, 1, 19, 5.0/28))
 }
 
+// A visitor reaches a goal within a day of arriving, after midnight too, and also when its page is the first that they open
+// the next day. goals.Service.Count counts the project's visitors by the same rule.
+func TestGoalReachedTheNextDay(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	g := f.goal(t, p, "Pricing", pageView("/pricing"))
+	const referrer = "news.example.com"
+	surge := onDay(p, 20, 4, referrer)
+	back := surge[19] // lands on it at 19:24, and opens it again in the morning
+	back.Auto[attribution.PropPathname] = "/pricing"
+	last := visits(p, "last", 1, at(4, 23, 59), time.Minute, referrer)[0]
+	f.insert(t, append(surge, last,
+		act(p, last.DistinctID, "page_view", at(5, 0, 1), "/pricing", nil),
+		act(p, back.DistinctID, "page_view", at(5, 9, 0), "/pricing", nil))...)
+
+	if res := sourcePass(t, f.on(), at(5, 23, 50)); res.Written != 1 {
+		t.Fatalf("result = %+v, want 1 written", res)
+	}
+	o := f.oneSource(t, p).details.GetOutcome()
+	if want := goalOutcome(g, 2, 0, 0); len(o.GetGoals()) != 1 || !proto.Equal(o.GetGoals()[0], want) {
+		t.Errorf("outcome = %v, want its goal to be %v", o, want)
+	}
+}
+
 // A note that pug still updates follows the project's goals within a pass, usual number and all. A finished one stays.
 func TestGoalSetDuringASurge(t *testing.T) {
 	f := newFixture(t)
