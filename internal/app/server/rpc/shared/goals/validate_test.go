@@ -52,6 +52,8 @@ func TestRequestRules(t *testing.T) {
 		{"\u00a0\u3000", false}, // spaces, too
 		{"Signed\nup", false},
 		{"Signed\x00up", false},
+		{"Signed\u2028up", false}, // a line break, and so is the next
+		{"Signed\u2029up", false},
 	} {
 		for _, r := range []proto.Message{
 			goalsv1.CreateRequest_builder{DisplayName: proto.String(c.name), Event: byEvent}.Build(),

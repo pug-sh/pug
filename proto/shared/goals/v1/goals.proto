@@ -98,7 +98,7 @@ export message CreateRequest {
     cel: {
       id: "goal_display_name"
       message: "a goal's name is one line, with something other than spaces in it"
-      expression: "this.matches('^\\\\P{Cc}*[^\\\\p{Cc}\\\\p{Z}]\\\\P{Cc}*$')"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
     }
   }];
   // What visitors do to reach it: a kind, and at most 8 KiB of filters, none by a profile property.
@@ -144,7 +144,7 @@ export message UpdateRequest {
     cel: {
       id: "goal_display_name"
       message: "a goal's name is one line, with something other than spaces in it"
-      expression: "this.matches('^\\\\P{Cc}*[^\\\\p{Cc}\\\\p{Z}]\\\\P{Cc}*$')"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
     }
   }];
   // Under CreateRequest.event's rules. It replaces the kind and the filters.
