@@ -218,6 +218,11 @@ disappointment, however many next steps they brought. A total over the 28 days, 
 would come out too low: somebody who comes back each day counts once in it, and a surge mostly runs
 in a site's busy hours.
 
+Notes that older passes wrote have no such number. The end of each pass, `older_traffic_source` in its
+log, gives it to ten of them, with the text that goes with it, and changes nothing else in them. It
+leaves out dismissed notes and notes that count goals, and a note from before the site had such hours
+stays without.
+
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
 which is up to the end of the day after the note's last. It writes the note when what it says of

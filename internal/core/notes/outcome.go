@@ -98,42 +98,28 @@ func (r reader) outcome(ctx context.Context, projectID, domain string, created t
 
 // usualOutcome counts what is usual for the project before a note over span, whatever brought its visitors: how many it
 // had over the historyDays before and how many of them did what q asks, and the average of how many did over each of
-// earlierSpans, when there are any. No visitor from before the project was created counts, since an event dated then is an
+// spansBefore, when there are any. No visitor from before the project was created counts, since an event dated then is an
 // import's or a wrong clock's. A goal gets a visitor count, of none yet, only when somebody of the kind of the note's
 // visitors, cookieless or not, reached it in the historyDays: otherwise pug may not see such visitors reach it at all.
 func (r reader) usualOutcome(ctx context.Context, projectID string, created time.Time, loc *time.Location, span coreannotations.Span,
 	q question, mostlyCookieless bool,
 ) (*annotationsv1.TrafficSourceOutcome, error) {
-	history := coreannotations.Span{Start: span.Start.Add(-historyDays * 24 * time.Hour), End: span.Start}
-	first, err := r.firstPageViews(ctx, []string{projectID}, map[string]time.Time{projectID: created}, history.Start.Add(-24*time.Hour), history.End)
+	earlier, err := r.spansBefore(ctx, projectID, created, loc, span)
 	if err != nil {
 		return nil, err
 	}
+	history := coreannotations.Span{Start: span.Start.Add(-historyDays * 24 * time.Hour), End: span.Start}
 	if created.After(history.Start) {
 		history.Start = created
 	}
-	spans := []coreannotations.Span{history}
-	if tracked, ok := first[projectID]; ok {
-		spans = append(spans, earlierSpans(span, tracked, loc)...)
-	}
-	counts, err := r.nextSteps(ctx, projectID, "", q, spans...)
+	counts, err := r.nextSteps(ctx, projectID, "", q, append([]coreannotations.Span{history}, earlier...)...)
 	if err != nil {
 		return nil, err
 	}
-	before, earlier := counts[0], counts[1:]
-	usual := make([]*float64, len(q.did)) // nil when there are no earlier spans
-	if len(earlier) > 0 {
-		for i := range usual {
-			var did int64
-			for _, c := range earlier {
-				did += c.did[i]
-			}
-			usual[i] = proto.Float64(float64(did) / float64(len(earlier)))
-		}
-	}
+	before := counts[0]
 	o := annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(before.visitors)}
 	if len(q.goals) == 0 {
-		o.UsualNextStepVisitorCount, o.UsualNextStepVisitorsInSpan = proto.Int64(before.did[0]), usual[0]
+		o.UsualNextStepVisitorCount, o.UsualNextStepVisitorsInSpan = proto.Int64(before.did[0]), average(counts[1:], 0)
 	}
 	for i, g := range q.goals {
 		alike := before.didCookieless[i]
@@ -141,7 +127,8 @@ func (r reader) usualOutcome(ctx context.Context, projectID string, created time
 			alike = before.did[i] - alike
 		}
 		counted := annotationsv1.GoalOutcome_builder{
-			GoalId: proto.String(g.ID), GoalEtag: proto.String(g.Etag()), DisplayName: proto.String(g.DisplayName), UsualVisitorsInSpan: usual[i],
+			GoalId: proto.String(g.ID), GoalEtag: proto.String(g.Etag()), DisplayName: proto.String(g.DisplayName),
+			UsualVisitorsInSpan: average(counts[1:], i),
 		}
 		if alike > 0 {
 			counted.VisitorCount = proto.Int64(0)
@@ -149,6 +136,34 @@ func (r reader) usualOutcome(ctx context.Context, projectID string, created time
 		o.Goals = append(o.Goals, counted.Build())
 	}
 	return o.Build(), nil
+}
+
+// average is how many visitors did the ith thing asked about in an average one of counts, or nil when there are none.
+func average(counts []stepCounts, i int) *float64 {
+	if len(counts) == 0 {
+		return nil
+	}
+	var did int64
+	for _, c := range counts {
+		did += c.did[i]
+	}
+	return proto.Float64(float64(did) / float64(len(counts)))
+}
+
+// spansBefore returns the earlierSpans of a note over span in the project, none when its site had no page view before the
+// note since the project was created.
+func (r reader) spansBefore(ctx context.Context, projectID string, created time.Time, loc *time.Location, span coreannotations.Span,
+) ([]coreannotations.Span, error) {
+	first, err := r.firstPageViews(ctx, []string{projectID}, map[string]time.Time{projectID: created},
+		span.Start.Add(-(historyDays+1)*24*time.Hour), span.Start)
+	if err != nil {
+		return nil, err
+	}
+	tracked, ok := first[projectID]
+	if !ok {
+		return nil, nil
+	}
+	return earlierSpans(span, tracked, loc), nil
 }
 
 // earlierSpans returns span's hours on the days before it, latest first: from and to the same local times in loc, a whole
