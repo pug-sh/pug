@@ -70,11 +70,11 @@ func TestAroundNote(t *testing.T) {
 			weeks: []string{"Nov 24 15:00 to Nov 25 15:00 (24h)", "Nov 17 15:00 to Nov 18 15:00 (24h)"},
 		},
 		{
-			name:  "a range of 40 seconds: as short as a moment",
+			name:  "a range of 40 seconds, a day after it began: a moment, at its start",
 			note:  note("n", release, "Restart", december(1, 15, 0), december(1, 15, 0).Add(40*time.Second)),
-			now:   december(20, 0, 0),
-			after: "Dec 1 15:00 to Dec 8 15:00 (168h)",
-			weeks: []string{"Nov 24 15:00 to Dec 1 15:00 (168h)", "Nov 17 15:00 to Nov 24 15:00 (168h)"},
+			now:   december(2, 15, 0),
+			after: "Dec 1 15:00 to Dec 2 15:00 (24h)",
+			weeks: []string{"Nov 24 15:00 to Nov 25 15:00 (24h)", "Nov 17 15:00 to Nov 18 15:00 (24h)"},
 		},
 		{
 			name:  "a range that ends now: the range, against the same weekdays",

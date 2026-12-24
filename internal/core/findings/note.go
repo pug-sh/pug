@@ -45,9 +45,11 @@ func aroundNote(n *annotationsv1.Annotation, count int, now time.Time, loc *time
 			return insights.TimeWindow{}, nil, &NoteError{"This note isn't over yet. Ask again once it is, or send a time_range."}
 		case end.Sub(start) > maxRange:
 			return insights.TimeWindow{}, nil, &NoteError{"This note lasted over 35 days, too long to compare with the weeks before it. Send a time_range of at most 35 days."}
-		case end.Sub(start) >= time.Minute: // a shorter one is a moment
+		case end.Sub(start) >= time.Minute:
 			window := insights.TimeWindow{From: start, To: end}
 			return window, baselineWeeks(window, count, loc), nil
+		default: // a shorter one is a moment
+			end = start
 		}
 	case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:
 	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, annotationsv1.Origin_ORIGIN_MILESTONE,
