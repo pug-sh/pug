@@ -471,6 +471,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.billing.v1.BillingService/CreateCheckoutSession":  true,
 		"/dashboard.billing.v1.BillingService/CreatePortalSession":    true,
 		"/dashboard.billing.v1.BillingService/ListPlans":              true,
+		"/shared.annotations.v1.AnnotationsService/List":              true,
 		"/shared.dashboards.v1.DashboardsService/List":                true,
 		"/shared.dashboards.v1.DashboardsService/Get":                 true,
 		"/shared.dashboards.v1.DashboardsService/Upsert":              true,

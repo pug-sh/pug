@@ -132,6 +132,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- shared.projects.v1.ProjectsService ---
 	"/shared.projects.v1.ProjectsService/List": authzspec.SelfRead("lists only what the credential reads: a key its own project, a session its person's orgs, a grant the orgs it reads"),
 
+	// --- shared.annotations.v1.AnnotationsService ---
+	"/shared.annotations.v1.AnnotationsService/List": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+
 	// --- shared.dashboards.v1.DashboardsService ---
 	"/shared.dashboards.v1.DashboardsService/List":   authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),
 	"/shared.dashboards.v1.DashboardsService/Get":    authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),

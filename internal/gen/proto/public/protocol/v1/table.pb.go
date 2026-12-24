@@ -29,10 +29,11 @@ var File_public_protocol_v1_table_proto protoreflect.FileDescriptor
 
 const file_public_protocol_v1_table_proto_rawDesc = "" +
 	"\n" +
-	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\xac\x02\x8a\xb2\x19\x13\n" +
+	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\xcb\x02\x8a\xb2\x19\x13\n" +
 	"\rsdk.events.v1\x10\x02\x18\x01\x8a\xb2\x19\x15\n" +
 	"\x0fsdk.profiles.v1\x10\x02\x18\x01\x8a\xb2\x19\x18\n" +
-	"\x12shared.activity.v1\x10\x02\x18\x01\x8a\xb2\x19\x1a\n" +
+	"\x12shared.activity.v1\x10\x02\x18\x01\x8a\xb2\x19\x1b\n" +
+	"\x15shared.annotations.v1\x10\x01\x18\x01\x8a\xb2\x19\x1a\n" +
 	"\x14shared.dashboards.v1\x10\a\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.findings.v1\x10\x06\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.insights.v1\x10\a\x18\x01\x8a\xb2\x19\x18\n" +

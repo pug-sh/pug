@@ -1,0 +1,215 @@
+package annotations
+
+import (
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
+)
+
+// Visitors choose their referrer, their path and their campaign, and the stored text of a note pug wrote quotes them.
+// An assistant reads text as pug's own words, so it gets a fixed title there.
+func TestPugNotesKeepVisitorsWordsOutOfText(t *testing.T) {
+	for number, name := range annotationsv1.Origin_name {
+		origin := annotationsv1.Origin(number)
+		if origin == annotationsv1.Origin_ORIGIN_UNSPECIFIED || origin == annotationsv1.Origin_ORIGIN_PERSON {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			title := coreannotations.PugTitle(origin)
+			if title == "" {
+				t.Errorf("PugTitle(%s) is empty", name)
+			}
+			got := annotationToRPC(annotationsv1.Annotation_builder{
+				Id:        proto.String("n1"),
+				Text:      proto.String("visitor-sent"),
+				StartTime: timestamppb.New(t0),
+				Origin:    origin.Enum(),
+				Etag:      proto.String("1"),
+			}.Build())
+			want := sharedannotationsv1.Annotation_builder{
+				Id:        proto.String("n1"),
+				Text:      proto.String(title),
+				StartTime: timestamppb.New(t0),
+				Etag:      proto.String("1"),
+				Automatic: proto.Bool(true),
+			}.Build()
+			if !proto.Equal(got, want) {
+				t.Errorf("annotationToRPC = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestPersonNoteFields(t *testing.T) {
+	end := timestamppb.New(t0.Add(time.Hour))
+	release := commonannotationsv1.Category_CATEGORY_RELEASE.Enum()
+	for _, c := range []struct {
+		name string
+		note *annotationsv1.Annotation
+		want *sharedannotationsv1.Annotation
+	}{
+		{
+			"every field",
+			annotationsv1.Annotation_builder{
+				Id: proto.String("n1"), Text: proto.String("Launch\nOn every plan"), StartTime: timestamppb.New(t0), EndTime: end,
+				Origin: annotationsv1.Origin_ORIGIN_PERSON.Enum(), Category: release, Emoji: proto.String("x"),
+				Uri: proto.String("https://example.com/releases/1"), UriSetByClient: proto.Bool(true),
+				AuthorDisplayName: proto.String("Ada"), ClientHost: proto.String("assistant.example.com"), Etag: proto.String("3"),
+			}.Build(),
+			sharedannotationsv1.Annotation_builder{
+				Id: proto.String("n1"), Text: proto.String("Launch\nOn every plan"), StartTime: timestamppb.New(t0), EndTime: end,
+				Category: release, Emoji: proto.String("x"), Uri: proto.String("https://example.com/releases/1"),
+				AuthorDisplayName: proto.String("Ada"), ClientHost: proto.String("assistant.example.com"), Etag: proto.String("3"),
+			}.Build(),
+		},
+		{
+			"an ongoing note with nothing else set",
+			annotationsv1.Annotation_builder{
+				Id: proto.String("n2"), Text: proto.String("Outage"), StartTime: timestamppb.New(t0), Ongoing: proto.Bool(true),
+				Origin:   annotationsv1.Origin_ORIGIN_PERSON.Enum(),
+				Category: commonannotationsv1.Category_CATEGORY_UNSPECIFIED.Enum(), Etag: proto.String("1"),
+			}.Build(),
+			sharedannotationsv1.Annotation_builder{
+				Id: proto.String("n2"), Text: proto.String("Outage"), StartTime: timestamppb.New(t0), Ongoing: proto.Bool(true),
+				Etag: proto.String("1"),
+			}.Build(),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := annotationToRPC(c.note); !proto.Equal(got, c.want) {
+				t.Errorf("annotationToRPC = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Each number differs, so a field copied from the wrong one shows.
+func TestPugNoteFields(t *testing.T) {
+	day, earlier := timestamppb.New(t0), timestamppb.New(t0.Add(-24*time.Hour))
+	for _, c := range []struct {
+		name   string
+		origin annotationsv1.Origin
+		note   annotationsv1.Annotation_builder
+		want   sharedannotationsv1.Annotation_builder
+	}{
+		{
+			"a burst", annotationsv1.Origin_ORIGIN_BURST,
+			annotationsv1.Annotation_builder{Burst: annotationsv1.BurstDetails_builder{
+				NewVisitorCount: proto.Int64(180), PageViewCount: proto.Int64(361), Hostname: proto.String("example.com"),
+				Browser: proto.String("Firefox"), Os: proto.String("Windows"), ScreenSize: proto.String("1366x768"),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{Burst: sharedannotationsv1.Burst_builder{
+				NewVisitorCount: proto.Int64(180), PageViewCount: proto.Int64(361), Hostname: proto.String("example.com"),
+				Browser: proto.String("Firefox"), Os: proto.String("Windows"), ScreenSize: proto.String("1366x768"),
+			}.Build()},
+		},
+		{
+			"a burst whose events carried no screen size", annotationsv1.Origin_ORIGIN_BURST,
+			annotationsv1.Annotation_builder{Burst: annotationsv1.BurstDetails_builder{
+				NewVisitorCount: proto.Int64(180), Browser: proto.String("Firefox"), ScreenSize: proto.String(""),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{Burst: sharedannotationsv1.Burst_builder{
+				NewVisitorCount: proto.Int64(180), Browser: proto.String("Firefox"),
+			}.Build()},
+		},
+		{
+			"a traffic source", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+			annotationsv1.Annotation_builder{TrafficSource: annotationsv1.TrafficSourceDetails_builder{
+				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340), UsualDailyVisitors: proto.Float64(4.5),
+				LandingPage: annotationsv1.TrafficSourcePage_builder{Path: proto.String("/pricing")}.Build(),
+				Campaign:    annotationsv1.TrafficSourceCampaign_builder{UtmCampaign: proto.String("spring")}.Build(),
+				Outcome: annotationsv1.TrafficSourceOutcome_builder{
+					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
+					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+				}.Build(),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
+				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340), UsualDailyVisitors: proto.Float64(4.5),
+				LandingPath: proto.String("/pricing"), UtmCampaign: proto.String("spring"),
+				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
+					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
+					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
+				}.Build(),
+			}.Build()},
+		},
+		{
+			// Pug's count of the note's own visitors failed. Zeros here would say that nobody took a next step.
+			"a traffic source with only the usual counts", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+			annotationsv1.Annotation_builder{TrafficSource: annotationsv1.TrafficSourceDetails_builder{
+				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340),
+				Outcome: annotationsv1.TrafficSourceOutcome_builder{
+					UsualVisitorCount: proto.Int64(900), UsualNextStepVisitorCount: proto.Int64(45),
+				}.Build(),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
+				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340),
+				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
+					UsualVisitorCount: proto.Int64(900), UsualNextStepVisitorCount: proto.Int64(45),
+				}.Build(),
+			}.Build()},
+		},
+		{
+			"a traffic gap", annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
+			annotationsv1.Annotation_builder{TrafficGap: annotationsv1.TrafficGapDetails_builder{
+				UsualDailyVisitorCount: proto.Int64(500), FirstWindowVisitorCount: proto.Int64(90), SecondWindowVisitorCount: proto.Int64(70),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{TrafficGap: sharedannotationsv1.TrafficGap_builder{
+				UsualDailyVisitorCount: proto.Int64(500), FirstWindowVisitorCount: proto.Int64(90), SecondWindowVisitorCount: proto.Int64(70),
+			}.Build()},
+		},
+		{
+			"a best day", annotationsv1.Origin_ORIGIN_MILESTONE,
+			annotationsv1.Annotation_builder{Milestone: annotationsv1.MilestoneDetails_builder{BestDay: annotationsv1.BestDay_builder{
+				PeakDayVisitorCount: proto.Int64(1200), PeakDayStartTime: day,
+				PreviousBestDayVisitorCount: proto.Int64(800), PreviousBestDayStartTime: earlier, HistoryCut: proto.Bool(true),
+			}.Build()}.Build()},
+			sharedannotationsv1.Annotation_builder{BestDay: sharedannotationsv1.BestDay_builder{
+				PeakDayVisitorCount: proto.Int64(1200), PeakDayStartTime: day,
+				PreviousBestDayVisitorCount: proto.Int64(800), PreviousBestDayStartTime: earlier, HistoryCut: proto.Bool(true),
+			}.Build()},
+		},
+		{
+			"a first AI visit", annotationsv1.Origin_ORIGIN_MILESTONE,
+			annotationsv1.Annotation_builder{Milestone: annotationsv1.MilestoneDetails_builder{
+				FirstAiVisit: annotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(3)}.Build(),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{FirstAiVisit: sharedannotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(3)}.Build()},
+		},
+		{
+			"a page launch", annotationsv1.Origin_ORIGIN_PAGE_LAUNCH,
+			annotationsv1.Annotation_builder{PageLaunch: annotationsv1.PageLaunchDetails_builder{
+				Path: proto.String("/blog/launch"), VisitorCount: proto.Int64(140), PeakDayVisitorCount: proto.Int64(60), PeakDayStartTime: day,
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{PageLaunch: sharedannotationsv1.PageLaunch_builder{
+				Path: proto.String("/blog/launch"), VisitorCount: proto.Int64(140), PeakDayVisitorCount: proto.Int64(60), PeakDayStartTime: day,
+			}.Build()},
+		},
+		{
+			"a cookieless shift", annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT,
+			annotationsv1.Annotation_builder{CookielessShift: annotationsv1.CookielessShiftDetails_builder{
+				VisitorCount: proto.Int64(400), CookielessVisitorCount: proto.Int64(300),
+				PreviousVisitorCount: proto.Int64(2800), PreviousCookielessVisitorCount: proto.Int64(280),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{CookielessShift: sharedannotationsv1.CookielessShift_builder{
+				VisitorCount: proto.Int64(400), CookielessVisitorCount: proto.Int64(300),
+				PreviousVisitorCount: proto.Int64(2800), PreviousCookielessVisitorCount: proto.Int64(280),
+			}.Build()},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.note.Origin = c.origin.Enum()
+			c.want.Id, c.want.Text = proto.String(""), proto.String(coreannotations.PugTitle(c.origin))
+			c.want.Etag, c.want.Automatic = proto.String(""), proto.Bool(true)
+			if got, want := annotationToRPC(c.note.Build()), c.want.Build(); !proto.Equal(got, want) {
+				t.Errorf("annotationToRPC = %v, want %v", got, want)
+			}
+		})
+	}
+}

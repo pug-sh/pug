@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -124,23 +125,12 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) (all, list
 	return all, listed
 }
 
-// pugTitles are the titles of the notes pug writes, by origin. Their text says what a pass saw,
-// such as a referrer's domain, and findings show none of that.
-var pugTitles = map[annotationsv1.Origin]string{
-	annotationsv1.Origin_ORIGIN_BURST:            "Likely automated traffic",
-	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:   "Traffic from one source",
-	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:      "Visitors far below usual",
-	annotationsv1.Origin_ORIGIN_MILESTONE:        "A milestone",
-	annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      "A new page drew many visitors",
-	annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT: "Cookieless share shifted",
-}
-
 // title returns a person's note's first line, cut at titleLength characters, or the fixed title
 // of a note pug wrote.
 func title(n *annotationsv1.Annotation) string {
 	if n.GetOrigin() != annotationsv1.Origin_ORIGIN_PERSON {
-		// Its text is what a pass saw, which API keys and assistants don't read.
-		return pugTitles[n.GetOrigin()]
+		// Its text quotes what visitors sent. shared.annotations.v1 returns that in fields of its own.
+		return annotations.PugTitle(n.GetOrigin())
 	}
 	line, _, _ := strings.Cut(n.GetText(), "\n")
 	line = strings.TrimSuffix(line, "\r")
