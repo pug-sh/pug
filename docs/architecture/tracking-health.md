@@ -17,7 +17,7 @@ that found nothing included, in the order of `TrackingCheckKind`. Each check has
 - `OK`: nothing to report.
 - `INFO`: worth knowing. It needs no fix, or only the project's owner can tell whether it does.
 - `WARN`: something to fix.
-- `UNKNOWN`: the check could not run, because a read failed or it took longer than 12 seconds. The
+- `UNKNOWN`: the check could not run, because a read failed or it took longer than 11 seconds. The
   others still answer, and the call fails only when none could run.
 
 A check that ran gives the events it found: how many, and when the earliest and the latest were
@@ -126,7 +126,7 @@ holds numbers in some events and text in others.
 
 ## Cost
 
-The checks read the project's events one after the other, each check for at most 12 seconds and each
+The checks read the project's events one after the other, each check for at most 11 seconds and each
 read under `max_memory_usage` of 2 GiB:
 
 - the old SDK read: the window's events without a platform, and the `$sdkVersion` and `$lib` of
