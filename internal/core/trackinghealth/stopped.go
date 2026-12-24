@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
 	"github.com/pug-sh/pug/internal/tzx"
 )
@@ -188,13 +189,18 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 	return stoppedEventsCheck(stopped, len(kinds)), nil
 }
 
-// fromPeople holds a read to what the project's visitors sent in the time this
-// check looks back over: as long as a stop is reported, and the four weeks before.
-// A bot would keep an event going that people no longer send.
+// readsFrom is how far back this check reads events: as long as a stop is
+// reported, and the four weeks before.
+func (r reader) readsFrom() time.Time {
+	return r.to.Add(-stoppedShown - fourWeeks*24*time.Hour)
+}
+
+// fromPeople holds a read to what the project's visitors sent since readsFrom. A
+// bot would keep an event going that people no longer send.
 func (r reader) fromPeople(more ...chq.Condition) []chq.Condition {
 	return append([]chq.Condition{
 		chq.Eq("project_id", r.project.ID),
-		chq.Gte("occur_time", r.to.Add(-stoppedShown-fourWeeks*24*time.Hour)),
+		chq.Gte("occur_time", r.readsFrom()),
 		chq.Lt("occur_time", r.to),
 		chq.BotFilter(false, ""),
 	}, more...)
@@ -214,6 +220,19 @@ func (r reader) judgedKinds(ctx context.Context, loc *time.Location) ([]sentKind
 	dated := chq.NewQuery().
 		Select("*", "max(day) OVER (PARTITION BY kind) AS last_day").
 		From("days")
+	// An event sent only now and then can have been first seen before readsFrom,
+	// which the rollup tells without reading those events. A date before the
+	// project was created is an import's or a wrong clock's, and shows nothing.
+	seenBefore := chq.NewQuery().
+		Select("kind").
+		From(rollup30m.Table).
+		Where(
+			chq.Eq("project_id", r.project.ID),
+			chq.Eq("dim_name", "$__total__"),
+			chq.BotFilter(false, ""),
+			chq.Gte("bucket", r.project.CreateTime.UTC()),
+			chq.Lt("bucket", r.readsFrom().UTC()),
+		)
 	inFourWeeks := fmt.Sprintf("day > last_day - %d", fourWeeks)
 	kinds := chq.NewQuery().
 		Select(
@@ -230,11 +249,12 @@ func (r reader) judgedKinds(ctx context.Context, loc *time.Location) ([]sentKind
 		With("days", days).
 		With("dated", dated).
 		With("kinds", kinds).
+		With("seen_before", seenBefore).
 		Select("kind", "different", "from_web", "sent.1", "sent.2", "sent.3", "sent.4").
 		From("kinds").
 		Where(
 			chq.Gte("different", minVisitors),
-			chq.Gte("history", fourWeeks-1),
+			chq.Or(chq.Gte("history", fourWeeks-1), chq.RawCond("kind IN (SELECT kind FROM seen_before)")),
 			chq.Gte("last_seen", r.to.Add(-stoppedShown)),
 		).
 		WithMaxMemoryUsage(readMaxMemory).

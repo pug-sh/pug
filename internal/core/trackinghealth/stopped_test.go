@@ -259,6 +259,15 @@ func TestStoppedEventsJudges(t *testing.T) {
 	now := on(10, 12)
 	visits := daily{kind: "page_view", n: 8, pool: 20, first: 117}
 	stopped := daily{kind: "a", n: 4, pool: 20, first: 60, last: 10}
+	// Sent every 10 days, by 5 others each time. The check reads 118 days, so 20
+	// days lie between the first and the last it sees.
+	rare := []daily{visits}
+	for _, ago := range []int{109, 99, 89} {
+		rare = append(rare, daily{kind: "a", n: 5, pool: 5, first: ago, last: ago, who: fmt.Sprintf("%d days ago ", ago)})
+	}
+	rareAnd := func(ago int, auto map[string]string) []daily {
+		return append(slices.Clone(rare), daily{kind: "a", n: 1, pool: 1, first: ago, last: ago, auto: auto})
+	}
 	for i, tc := range []struct {
 		name   string
 		sent   []daily
@@ -278,6 +287,11 @@ func TestStoppedEventsJudges(t *testing.T) {
 		{"14 visitors, and one the day before the four weeks", []daily{
 			visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}, {kind: "a", n: 1, pool: 1, first: 48, last: 48, who: "early"},
 		}, 1, false},
+		{"a rare one, seen before the events it reads", rareAnd(119, nil), 2, true},
+		{"a rare one, seen an hour before them", rareAnd(118, nil), 2, true},
+		{"a rare one, sent before them by a bot", rareAnd(119, map[string]string{"$bot": "true"}), 1, false},
+		{"a rare one, dated before the project was created", rareAnd(1001, nil), 1, false},
+		{"a rare one, not seen before", rare, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := fmt.Sprintf("p_%d", i)

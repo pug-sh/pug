@@ -137,8 +137,10 @@ read under `max_memory_usage` of 2 GiB:
 - the before-project read: the project's events dated before its creation. The table is sorted by
   project and time, so it reads almost nothing for a project that imported nothing;
 - the stopped events read: the name, visitor and time of the last 118 days' events, the 90 days a
-  stop is reported for and the four weeks before. Only when an event is overdue does a second read
-  count the project's visitors on each of those days.
+  stop is reported for and the four weeks before. Whether an event sent only now and then was seen
+  earlier comes from the 30-minute rollup's totals, back to the project's creation: an older date is
+  an import's or a wrong clock's. Only when an event is overdue does a second read count the
+  project's visitors on each of those days.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the
