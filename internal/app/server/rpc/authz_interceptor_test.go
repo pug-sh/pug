@@ -98,6 +98,8 @@ func TestAuthorizeRoleGated(t *testing.T) {
 		spec       authzspec.Spec
 		wantCode   connect.Code // 0 means expect no error
 		wantReason apperr.Reason
+		// wantMessage is checked when set: an assistant passes some refusals on to its person.
+		wantMessage string
 	}{
 		{
 			name:   "api-key path skips the role gate even for a write",
@@ -105,6 +107,31 @@ func TestAuthorizeRoleGated(t *testing.T) {
 			lookup: fakeRoleLookup{err: errors.New("lookup must not be called on the api-key path")},
 			req:    emptyReq(),
 			spec:   authzspec.ProjGated(authz.ResourceProfile, authz.ActionDelete),
+		},
+		{
+			name:     "api-key path is denied a change recorded under a person's name",
+			ctx:      apiKeyCtx(),
+			lookup:   fakeRoleLookup{err: errors.New("lookup must not be called on the api-key path")},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonPersonRequired,
+			wantMessage: "This connection uses a private key, which can read this but not change it, because the change would be " +
+				"recorded under a person's name. Connect by signing in to Pug instead.",
+		},
+		{
+			name:   "member may make a change recorded under their name",
+			ctx:    jwtProjectCtx(),
+			lookup: fakeRoleLookup{role: coreorgs.RoleMember},
+			req:    emptyReq(),
+			spec:   authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+		},
+		{
+			name:     "viewer is denied a change recorded under their name",
+			ctx:      jwtProjectCtx(),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
 		},
 		{
 			// The coarse no-customer bypass is project-scoped only: an org-control
@@ -214,6 +241,9 @@ func TestAuthorizeRoleGated(t *testing.T) {
 			}
 			if tc.wantReason != "" && ae.Reason() != tc.wantReason {
 				t.Errorf("reason = %q, want %q", ae.Reason(), tc.wantReason)
+			}
+			if tc.wantMessage != "" && ae.Message() != tc.wantMessage {
+				t.Errorf("message = %q, want %q", ae.Message(), tc.wantMessage)
 			}
 		})
 	}

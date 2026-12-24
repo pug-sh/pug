@@ -72,9 +72,10 @@ func isDemoAccount(ctx context.Context) bool {
 }
 
 // authorizeRoleGated enforces one role-gated entry. JWT-only entries require a
-// customer principal authenticated with a dashboard JWT. For other project
-// entries, a project key already establishes the caller's scope. Customer
-// principals are checked for org membership and the specified permission.
+// customer principal authenticated with a dashboard JWT, and person-only ones
+// any customer principal. For other project entries, a project key already
+// establishes the caller's scope. Customer principals are checked for org
+// membership and the specified permission.
 func authorizeRoleGated(
 	ctx context.Context,
 	authorizer *authz.Authorizer,
@@ -92,6 +93,12 @@ func authorizeRoleGated(
 	// Project API keys establish scope when a project already resolved. Every
 	// org-control RPC requires a customer for its role check.
 	if principal.Customer == nil {
+		if spec.IsPersonOnly() {
+			// An assistant on a private key reads this and passes it on.
+			return apperr.PermissionDenied(apperr.ReasonPersonRequired,
+				"This connection uses a private key, which can read this but not change it, because the change would be "+
+					"recorded under a person's name. Connect by signing in to Pug instead.")
+		}
 		if spec.OrgSource() == authzspec.OrgFromProject && principal.Project != nil {
 			return nil
 		}

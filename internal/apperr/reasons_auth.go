@@ -15,4 +15,5 @@ var (
 	ReasonSSOConnectionDomainMismatch = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SSO_CONNECTION_DOMAIN_MISMATCH)
 	ReasonTurnstileFailed             = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_TURNSTILE_FAILED)
 	ReasonTurnstileUnavailable        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_TURNSTILE_UNAVAILABLE)
+	ReasonPersonRequired              = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_PERSON_REQUIRED)
 )
