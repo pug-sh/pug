@@ -88,10 +88,8 @@ func zone(t *testing.T, name string) *time.Location {
 func TestVisitedSince(t *testing.T) {
 	tenADay := weeks(10, 10, 10, 10, 10, 10, 10)
 	weekdays := weeks(0, 0, 10, 10, 10, 10, 10)
-	kolkata, err := time.LoadLocation("Asia/Kolkata")
-	if err != nil {
-		t.Fatalf("load the zone: %v", err)
-	}
+	hundredADay := weeks(100, 100, 100, 100, 100, 100, 100)
+	kolkata, london := zone(t, "Asia/Kolkata"), zone(t, "Europe/London")
 	for _, tc := range []struct {
 		name string
 		// before is the project's visitors on each of the four weeks' days, and
@@ -110,6 +108,10 @@ func TestVisitedSince(t *testing.T) {
 		{"the same day in UTC", tenADay, []int64{6}, on(15, 0), time.UTC, true},
 		{"weekdays only, on Sunday evening", weekdays, []int64{0, 0}, on(15, 18), time.UTC, false},
 		{"weekdays only, on Tuesday evening", weekdays, []int64{0, 0, 10, 10}, on(17, 18), time.UTC, true},
+		// In London, March 29 has 23 hours.
+		{"under half of 16 days, one of them short", hundredADay, append(slices.Repeat([]int64{50}, 15), 49), on(29, 23), london, false},
+		{"under half of 15 days and 11 of 23 hours", hundredADay, append(slices.Repeat([]int64{50}, 15), 23), on(29, 11), london, false},
+		{"half of them", hundredADay, append(slices.Repeat([]int64{50}, 15), 24), on(29, 11), london, true},
 		// Most days had nobody, so the median day is 0.
 		{"few before and nobody since", weeks(0, 0, 0, 0, 0, 0, 3), nil, on(17, 0), time.UTC, false},
 	} {

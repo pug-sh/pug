@@ -89,8 +89,7 @@ func (k sentKind) visitedSince(visitors map[int32]int64, now time.Time, loc *tim
 			since += n
 		}
 	}
-	days := now.Sub(startOf(last+1, loc)).Hours() / 24
-	return float64(since)/days >= keptVisiting*usual(visitors, last)
+	return float64(since)/daysSince(last+1, now, loc) >= keptVisiting*usual(visitors, last)
 }
 
 // usual is how many visitors a day are usual in the four weeks up to the day
@@ -120,6 +119,16 @@ func average(visitors map[int32]int64, last int32, days int32) float64 {
 		sum += min(n, most)
 	}
 	return float64(sum) / float64(days)
+}
+
+// daysSince is how many days there were in loc from the start of the one numbered
+// day to now, with today as the share of it that has passed. The day the clocks
+// change is one day, however long.
+func daysSince(day int32, now time.Time, loc *time.Location) float64 {
+	y, m, d := now.In(loc).Date()
+	today := int32(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60))
+	start, end := startOf(today, loc), startOf(today+1, loc)
+	return float64(today-day) + float64(now.Sub(start))/float64(end.Sub(start))
 }
 
 // startOf is when the day numbered day starts in loc.
