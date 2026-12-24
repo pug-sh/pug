@@ -106,8 +106,8 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 	}
 	if len(sends) > 0 {
 		due, err := s.read.ListDueAlertEmails(ctx, dbread.ListDueAlertEmailsParams{
-			DueBy:   postgres.NewTimestamptz(now.Add(earlyBy)),
-			Origins: sends,
+			DueBy: postgres.NewTimestamptz(now.Add(earlyBy)),
+			Kinds: sends,
 		})
 		if err != nil {
 			errs = append(errs, recorded(ctx, fmt.Errorf("list due emails: %w", err)))
@@ -148,7 +148,7 @@ func (s *Service) queue(ctx context.Context, n dbread.ListAlertNotesRow, sent bo
 		}
 		added, err := s.write.CreateAlertEmail(ctx, dbwrite.CreateAlertEmailParams{
 			ID:               xid.New().String(),
-			AnnotationID:     n.ID,
+			AnnotationID:     postgres.NewText(n.ID),
 			CustomerID:       r.CustomerID,
 			UnsubscribeToken: rand.Text(),
 			CreateTime:       postgres.NewTimestamptz(now),
@@ -252,7 +252,7 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 
 // recipient returns the address an email goes to, or why it is no longer wanted.
 func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRow, now time.Time) (to, unwanted string, err error) {
-	kind, maxWait := Kind(e.Origin), maxAge
+	kind, maxWait := Kind(e.Kind), maxAge
 	if kind == TrafficSource {
 		maxWait = sourceMaxWait
 	}
@@ -279,7 +279,7 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 // same, since Resend refuses a repeated key with other content for good. So an
 // alert is made of what the email's row keeps, and dates its chart by it.
 func sender(ctx context.Context, m Mailer, cfg PassConfig, id string, e dbread.GetPendingAlertEmailRow) (func(ctx context.Context, to string) error, error) {
-	if Kind(e.Origin) == TrafficSource {
+	if Kind(e.Kind) == TrafficSource {
 		alert, err := sourceAlert(ctx, e, cfg)
 		return func(ctx context.Context, to string) error { return m.SendTrafficSource(ctx, to, alert, id) }, err
 	}
@@ -311,11 +311,11 @@ func zone(ctx context.Context, e dbread.GetPendingAlertEmailRow) *time.Location 
 // buckets and its id.
 func (cfg PassConfig) chartURL(e dbread.GetPendingAlertEmailRow, from, to time.Time, by insightsv1.Granularity) string {
 	return fmt.Sprintf("%s/p/%s/overview?tf=%d&tt=%d&gr=%d&note=%s", cfg.DashboardBaseURL, e.ProjectID,
-		from.UnixMilli(), to.UnixMilli(), by, e.AnnotationID)
+		from.UnixMilli(), to.UnixMilli(), by, e.SubjectID)
 }
 
 func (cfg PassConfig) unsubscribeURL(e dbread.GetPendingAlertEmailRow) string {
-	return cfg.APIBaseURL + Kind(e.Origin).UnsubscribePath() + "?token=" + e.UnsubscribeToken
+	return cfg.APIBaseURL + Kind(e.Kind).UnsubscribePath() + "?token=" + e.UnsubscribeToken
 }
 
 // gapAlert is what an email about a traffic gap says. It leaves out the two
@@ -323,7 +323,7 @@ func (cfg PassConfig) unsubscribeURL(e dbread.GetPendingAlertEmailRow) string {
 // kept the note's details.
 func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficGapAlert, error) {
 	d := &annotationsv1.TrafficGapDetails{}
-	if err := decode(e.AnnotationID, e.Details, d); err != nil {
+	if err := decode(e.SubjectID, e.Details, d); err != nil {
 		return coreemail.TrafficGapAlert{}, err
 	}
 	loc := zone(ctx, e)

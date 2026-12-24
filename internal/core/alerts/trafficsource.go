@@ -164,7 +164,7 @@ func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotes
 // sourceAlert is what an email about a surge says.
 func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficSourceAlert, error) {
 	d := &annotationsv1.TrafficSourceDetails{}
-	if err := decode(e.AnnotationID, e.Details, d); err != nil {
+	if err := decode(e.SubjectID, e.Details, d); err != nil {
 		return coreemail.TrafficSourceAlert{}, err
 	}
 	loc := zone(ctx, e)

@@ -204,11 +204,17 @@ func TestButtonUnsubscribes(t *testing.T) {
 // returns the link's token.
 func (h *harness) emailTo(t *testing.T, name string, kind corealerts.Kind) string {
 	t.Helper()
-	note, token := xid.New().String(), xid.New().String()
-	h.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
-		values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, note, h.project, string(kind))
-	h.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, sent_time)
-		values ($1, $2, $3, $4, 'sent', now(), now(), now())`, xid.New().String(), note, h.members[name], token)
+	subject, column, token := xid.New().String(), "annotation_id", xid.New().String()
+	if kind == corealerts.WeekSummary {
+		column = "week_summary_id"
+		h.exec(t, `insert into week_summaries (id, project_id, week, quiet, details, create_time)
+			values ($1, $2, date '2026-03-09' + 7 * (select count(*) from week_summaries)::int, false, '{}', now())`, subject, h.project)
+	} else {
+		h.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
+			values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, subject, h.project, string(kind))
+	}
+	h.exec(t, `insert into alert_emails (id, `+column+`, customer_id, unsubscribe_token, state, next_attempt_time, create_time, sent_time)
+		values ($1, $2, $3, $4, 'sent', now(), now(), now())`, xid.New().String(), subject, h.members[name], token)
 	return token
 }
 
@@ -226,9 +232,11 @@ func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
 		other corealerts.Kinds // what is left once it is off
 	}{
 		{corealerts.TrafficGap, "/alerts/unsubscribe", "when visitors to Acme Web fall far below usual.",
-			corealerts.Kinds{TrafficSource: true}},
+			corealerts.Kinds{TrafficSource: true, WeekSummary: true}},
 		{corealerts.TrafficSource, "/alerts/unsubscribe/traffic-source", "when a source sends Acme Web far more visitors than usual.",
-			corealerts.Kinds{TrafficGap: true}},
+			corealerts.Kinds{TrafficGap: true, WeekSummary: true}},
+		{corealerts.WeekSummary, "/alerts/unsubscribe/week-summary", "when something stood out on Acme Web the week before.",
+			corealerts.Kinds{TrafficGap: true, TrafficSource: true}},
 	} {
 		for _, tc := range []struct {
 			name, contentType, body string
@@ -242,13 +250,15 @@ func TestUnsubscribeStopsOneKindOrAll(t *testing.T) {
 		} {
 			t.Run(string(kind.kind)+", "+tc.name, func(t *testing.T) {
 				h.exec(t, "delete from alert_subscriptions")
+				h.exec(t, "insert into alert_subscriptions (customer_id, project_id, week_summary_subscribed) values ($1, $2, true)",
+					h.members["ann"], h.project)
 				url := "https://api.example.com" + kind.path + "?token=" + h.emailTo(t, "ann", kind.kind)
 				if _, page := h.do(http.MethodGet, url, ""); !strings.Contains(page, kind.when) || !strings.Contains(page, `<button name="all" value="1"`) {
-					t.Fatalf("the page doesn't say what it stops, or can't stop every alert:\n%s", page)
+					t.Fatalf("the page doesn't say what it stops, or can't stop every email:\n%s", page)
 				}
 				want, says := kind.other, kind.when
 				if tc.all {
-					want, says = corealerts.Kinds{}, "You will get no more alerts for Acme Web."
+					want, says = corealerts.Kinds{}, "You will get no more emails about Acme Web."
 				}
 				res, page := h.send(http.MethodPost, url, tc.contentType, tc.body)
 				if res.StatusCode != http.StatusOK || !strings.Contains(page, says) {

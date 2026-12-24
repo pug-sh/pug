@@ -44,7 +44,8 @@ const (
 // AlertsServiceClient is a client for the dashboard.alerts.v1.AlertsService service.
 type AlertsServiceClient interface {
 	// Returns which kinds of the project's alert emails the caller gets. Until
-	// they choose, an admin or a member gets every kind and a viewer none.
+	// they choose, an admin or a member gets the two alerts, a viewer gets
+	// neither, and nobody gets the weekly email.
 	GetSubscription(context.Context, *connect.Request[v1.GetSubscriptionRequest]) (*connect.Response[v1.GetSubscriptionResponse], error)
 	// Stores the caller's choice about one kind, which holds whatever role they
 	// have later. Any role may choose.
@@ -96,7 +97,8 @@ func (c *alertsServiceClient) UpdateSubscription(ctx context.Context, req *conne
 // AlertsServiceHandler is an implementation of the dashboard.alerts.v1.AlertsService service.
 type AlertsServiceHandler interface {
 	// Returns which kinds of the project's alert emails the caller gets. Until
-	// they choose, an admin or a member gets every kind and a viewer none.
+	// they choose, an admin or a member gets the two alerts, a viewer gets
+	// neither, and nobody gets the weekly email.
 	GetSubscription(context.Context, *connect.Request[v1.GetSubscriptionRequest]) (*connect.Response[v1.GetSubscriptionResponse], error)
 	// Stores the caller's choice about one kind, which holds whatever role they
 	// have later. Any role may choose.

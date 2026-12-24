@@ -12,15 +12,16 @@ import (
 )
 
 const getAlertByToken = `-- name: GetAlertByToken :one
-select a.origin, p.id as project_id, p.display_name as project_name
+select coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, p.display_name as project_name
 from alert_emails e
-join annotations a on a.id = e.annotation_id
-join projects p on p.id = a.project_id
+left join annotations a on a.id = e.annotation_id
+left join week_summaries w on w.id = e.week_summary_id
+join projects p on p.id = coalesce(a.project_id, w.project_id)
 where e.unsubscribe_token = $1
 `
 
 type GetAlertByTokenRow struct {
-	Origin      string
+	Kind        string
 	ProjectID   string
 	ProjectName string
 }
@@ -28,29 +29,30 @@ type GetAlertByTokenRow struct {
 func (q *Queries) GetAlertByToken(ctx context.Context, unsubscribeToken string) (GetAlertByTokenRow, error) {
 	row := q.db.QueryRow(ctx, getAlertByToken, unsubscribeToken)
 	var i GetAlertByTokenRow
-	err := row.Scan(&i.Origin, &i.ProjectID, &i.ProjectName)
+	err := row.Scan(&i.Kind, &i.ProjectID, &i.ProjectName)
 	return i, err
 }
 
 const getPendingAlertEmail = `-- name: GetPendingAlertEmail :one
-select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
-  coalesce(e.details, a.details) as details, a.origin,
-  a.project_id, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
-  p.display_name as project_name, p.reporting_timezone
+select coalesce(e.annotation_id, e.week_summary_id)::text as subject_id, e.customer_id, e.unsubscribe_token,
+  e.attempt_count, e.create_time, coalesce(e.details, a.details, w.details) as details,
+  coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, a.start_time,
+  (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name, p.reporting_timezone
 from alert_emails e
-join annotations a on a.id = e.annotation_id
-join projects p on p.id = a.project_id
+left join annotations a on a.id = e.annotation_id
+left join week_summaries w on w.id = e.week_summary_id
+join projects p on p.id = coalesce(a.project_id, w.project_id)
 where e.id = $1 and e.state = 'pending'
 `
 
 type GetPendingAlertEmailRow struct {
-	AnnotationID      string
+	SubjectID         string
 	CustomerID        string
 	UnsubscribeToken  string
 	AttemptCount      int32
 	CreateTime        pgtype.Timestamptz
 	Details           []byte
-	Origin            string
+	Kind              string
 	ProjectID         string
 	StartTime         pgtype.Timestamptz
 	NoteDismissed     bool
@@ -58,18 +60,18 @@ type GetPendingAlertEmailRow struct {
 	ReportingTimezone string
 }
 
-// Its details are the note's as the email was queued. One from before they were kept has the note's own.
+// Its details are the note's as the email was queued, or the week's. One from before they were kept has the note's own.
 func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendingAlertEmailRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAlertEmail, id)
 	var i GetPendingAlertEmailRow
 	err := row.Scan(
-		&i.AnnotationID,
+		&i.SubjectID,
 		&i.CustomerID,
 		&i.UnsubscribeToken,
 		&i.AttemptCount,
 		&i.CreateTime,
 		&i.Details,
-		&i.Origin,
+		&i.Kind,
 		&i.ProjectID,
 		&i.StartTime,
 		&i.NoteDismissed,
@@ -135,7 +137,8 @@ func (q *Queries) ListAlertNotes(ctx context.Context, createdAfter pgtype.Timest
 const listAlertRecipients = `-- name: ListAlertRecipients :many
 select c.id as customer_id, c.email, (c.email_verified_at is not null)::boolean as email_verified,
   coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_gap_subscribed,
-  coalesce(s.traffic_source_subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_source_subscribed
+  coalesce(s.traffic_source_subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_source_subscribed,
+  coalesce(s.week_summary_subscribed, false)::boolean as week_summary_subscribed
 from projects p
 join org_members m on m.org_id = p.org_id
 join customers c on c.id = m.customer_id
@@ -156,6 +159,7 @@ type ListAlertRecipientsRow struct {
 	EmailVerified           bool
 	TrafficGapSubscribed    bool
 	TrafficSourceSubscribed bool
+	WeekSummarySubscribed   bool
 }
 
 // The people in a live project's org, or only customer_id unless it is null, each with whether they get each kind of its
@@ -176,7 +180,43 @@ func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipien
 			&i.EmailVerified,
 			&i.TrafficGapSubscribed,
 			&i.TrafficSourceSubscribed,
+			&i.WeekSummarySubscribed,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAlertWeeks = `-- name: ListAlertWeeks :many
+select w.id, w.project_id
+from week_summaries w
+join projects p on p.id = w.project_id
+where not w.quiet and w.create_time > $1 and p.deletion_time is null
+order by w.create_time, w.id
+`
+
+type ListAlertWeeksRow struct {
+	ID        string
+	ProjectID string
+}
+
+// The weeks that people are emailed about: those of live projects in which something stood out, worked out after
+// created_after.
+func (q *Queries) ListAlertWeeks(ctx context.Context, createdAfter pgtype.Timestamptz) ([]ListAlertWeeksRow, error) {
+	rows, err := q.db.Query(ctx, listAlertWeeks, createdAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAlertWeeksRow
+	for rows.Next() {
+		var i ListAlertWeeksRow
+		if err := rows.Scan(&i.ID, &i.ProjectID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -234,19 +274,21 @@ func (q *Queries) ListAlertedTrafficSources(ctx context.Context, queuedAfter pgt
 const listDueAlertEmails = `-- name: ListDueAlertEmails :many
 select e.id
 from alert_emails e
-join annotations a on a.id = e.annotation_id
-where e.state = 'pending' and e.next_attempt_time <= $1 and a.origin = any($2::text[])
-order by a.origin = 'ORIGIN_TRAFFIC_GAP' desc, e.create_time, e.id
+left join annotations a on a.id = e.annotation_id
+where e.state = 'pending' and e.next_attempt_time <= $1
+  and coalesce(a.origin, 'WEEK_SUMMARY') = any($2::text[])
+order by case a.origin when 'ORIGIN_TRAFFIC_GAP' then 1 when 'ORIGIN_TRAFFIC_SOURCE' then 2 else 3 end, e.create_time, e.id
 `
 
 type ListDueAlertEmailsParams struct {
-	DueBy   pgtype.Timestamptz
-	Origins []string
+	DueBy pgtype.Timestamptz
+	Kinds []string
 }
 
-// The ones about traffic gaps come first. They are few, and many about surges could take up the whole pass.
+// The ones about traffic gaps come first, since they are few and many about surges could take up the whole pass. The
+// weekly ones come last: a Monday has many, and they can wait.
 func (q *Queries) ListDueAlertEmails(ctx context.Context, arg ListDueAlertEmailsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listDueAlertEmails, arg.DueBy, arg.Origins)
+	rows, err := q.db.Query(ctx, listDueAlertEmails, arg.DueBy, arg.Kinds)
 	if err != nil {
 		return nil, err
 	}

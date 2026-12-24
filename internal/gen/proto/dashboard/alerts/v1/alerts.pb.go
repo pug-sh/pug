@@ -31,6 +31,8 @@ const (
 	// A source, such as a site that linked to the project, sent it far more
 	// visitors than usual.
 	AlertKind_ALERT_KIND_TRAFFIC_SOURCE AlertKind = 2
+	// Something stood out in the project's last week. Sent on Monday.
+	AlertKind_ALERT_KIND_WEEK_SUMMARY AlertKind = 3
 )
 
 // Enum value maps for AlertKind.
@@ -39,11 +41,13 @@ var (
 		0: "ALERT_KIND_UNSPECIFIED",
 		1: "ALERT_KIND_TRAFFIC_GAP",
 		2: "ALERT_KIND_TRAFFIC_SOURCE",
+		3: "ALERT_KIND_WEEK_SUMMARY",
 	}
 	AlertKind_value = map[string]int32{
 		"ALERT_KIND_UNSPECIFIED":    0,
 		"ALERT_KIND_TRAFFIC_GAP":    1,
 		"ALERT_KIND_TRAFFIC_SOURCE": 2,
+		"ALERT_KIND_WEEK_SUMMARY":   3,
 	}
 )
 
@@ -695,11 +699,12 @@ const file_dashboard_alerts_v1_alerts_proto_rawDesc = "" +
 	"\x1aUpdateSubscriptionResponse\x12\x1e\n" +
 	"\n" +
 	"subscribed\x18\x01 \x01(\bR\n" +
-	"subscribedX\x02*d\n" +
+	"subscribedX\x02*\x81\x01\n" +
 	"\tAlertKind\x12\x1a\n" +
 	"\x16ALERT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ALERT_KIND_TRAFFIC_GAP\x10\x01\x12\x1d\n" +
-	"\x19ALERT_KIND_TRAFFIC_SOURCE\x10\x020\x022\xf8\x01\n" +
+	"\x19ALERT_KIND_TRAFFIC_SOURCE\x10\x02\x12\x1b\n" +
+	"\x17ALERT_KIND_WEEK_SUMMARY\x10\x030\x022\xf8\x01\n" +
 	"\rAlertsService\x12n\n" +
 	"\x0fGetSubscription\x12+.dashboard.alerts.v1.GetSubscriptionRequest\x1a,.dashboard.alerts.v1.GetSubscriptionResponse\"\x00\x12w\n" +
 	"\x12UpdateSubscription\x12..dashboard.alerts.v1.UpdateSubscriptionRequest\x1a/.dashboard.alerts.v1.UpdateSubscriptionResponse\"\x00BQZEgithub.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1;alertsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
