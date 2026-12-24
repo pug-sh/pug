@@ -21,7 +21,7 @@ import (
 )
 
 // AuthorizationRequest is the query of /oauth/authorize. Its scope is ignored:
-// every grant is read.
+// what a grant allows is what the consent page asked for.
 type AuthorizationRequest struct {
 	ClientID            string
 	CodeChallenge       string
@@ -47,6 +47,9 @@ type Approval struct {
 	CustomerID string
 	// SessionID is the approving access token's sid, its refresh family.
 	SessionID string
+	// FullAccess says the page asked for every change the person can make, in
+	// features added later too. The first consent page never sends it.
+	FullAccess bool
 }
 
 // Consent is what the consent page shows for a request that checks out.
@@ -69,6 +72,8 @@ type Project struct {
 	DisplayName    string
 	OrgID          string
 	OrgDisplayName string
+	// ReportingTimezone is as stored, so "" is UTC.
+	ReportingTimezone string
 }
 
 // An S256 code_challenge is always 43 base64url characters.
@@ -87,7 +92,9 @@ func (s *Service) Describe(ctx context.Context, customerID string, req Authoriza
 	}
 	projects := make([]Project, len(rows))
 	for i, r := range rows {
-		projects[i] = Project{ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName}
+		projects[i] = Project{
+			ID: r.ID, DisplayName: r.DisplayName, OrgID: r.OrgID, OrgDisplayName: r.OrgDisplayName, ReportingTimezone: r.ReportingTimezone,
+		}
 	}
 	return Consent{
 		ClientHost:   host(req.ClientID),
@@ -202,6 +209,7 @@ func (s *Service) createGrant(ctx context.Context, a Approval, clientName string
 		CodeExpiresAt: postgres.NewTimestamptz(time.Now().Add(codeTTL)),
 		CodeHash:      hashToken(code),
 		CustomerID:    a.CustomerID,
+		FullAccess:    a.FullAccess,
 		ID:            xid.New().String(),
 		ProvenDomain:  provenDomain,
 		RedirectUri:   a.Request.RedirectURI,

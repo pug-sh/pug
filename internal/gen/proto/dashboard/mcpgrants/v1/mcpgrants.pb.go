@@ -23,8 +23,9 @@ const (
 )
 
 // AuthorizationRequest is the query of /oauth/authorize, as the client sent it. Its
-// scope is ignored: every grant is read. Validation only caps lengths, because most
-// broken requests must still go back to the client as an OAuth error.
+// scope is ignored: what a grant allows is what the consent page asked for.
+// Validation only caps lengths, because most broken requests must still go back to
+// the client as an OAuth error.
 type AuthorizationRequest struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_ClientId            *string                `protobuf:"bytes,1,opt,name=client_id,json=clientId"`
@@ -897,10 +898,13 @@ func (b0 DescribeAuthorizationResponse_builder) Build() *DescribeAuthorizationRe
 }
 
 type ApproveAuthorizationRequest struct {
-	state              protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Request *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Request     *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request"`
+	xxx_hidden_FullAccess  bool                   `protobuf:"varint,3,opt,name=full_access,json=fullAccess"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ApproveAuthorizationRequest) Reset() {
@@ -935,8 +939,20 @@ func (x *ApproveAuthorizationRequest) GetRequest() *AuthorizationRequest {
 	return nil
 }
 
+func (x *ApproveAuthorizationRequest) GetFullAccess() bool {
+	if x != nil {
+		return x.xxx_hidden_FullAccess
+	}
+	return false
+}
+
 func (x *ApproveAuthorizationRequest) SetRequest(v *AuthorizationRequest) {
 	x.xxx_hidden_Request = v
+}
+
+func (x *ApproveAuthorizationRequest) SetFullAccess(v bool) {
+	x.xxx_hidden_FullAccess = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
 func (x *ApproveAuthorizationRequest) HasRequest() bool {
@@ -946,14 +962,31 @@ func (x *ApproveAuthorizationRequest) HasRequest() bool {
 	return x.xxx_hidden_Request != nil
 }
 
+func (x *ApproveAuthorizationRequest) HasFullAccess() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
 func (x *ApproveAuthorizationRequest) ClearRequest() {
 	x.xxx_hidden_Request = nil
+}
+
+func (x *ApproveAuthorizationRequest) ClearFullAccess() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FullAccess = false
 }
 
 type ApproveAuthorizationRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Request *AuthorizationRequest
+	// True when the page that asked said the app works in pug as the person,
+	// features added later included. The first page said an app could read, and
+	// create and edit dashboards, and nothing else. It never sets this, so its
+	// connections stay at that.
+	FullAccess *bool
 }
 
 func (b0 ApproveAuthorizationRequest_builder) Build() *ApproveAuthorizationRequest {
@@ -961,6 +994,10 @@ func (b0 ApproveAuthorizationRequest_builder) Build() *ApproveAuthorizationReque
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Request = b.Request
+	if b.FullAccess != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_FullAccess = *b.FullAccess
+	}
 	return m0
 }
 
@@ -1659,9 +1696,11 @@ const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\x11loopback_redirect\x18\x04 \x01(\bR\x10loopbackRedirect\x12;\n" +
 	"\bprojects\x18\x05 \x03(\v2\x1f.dashboard.mcpgrants.v1.ProjectR\bprojects\x12\x1d\n" +
 	"\n" +
-	"cancel_uri\x18\x06 \x01(\tR\tcancelUriX\x02\"y\n" +
+	"cancel_uri\x18\x06 \x01(\tR\tcancelUriX\x02\"\x9a\x01\n" +
 	"\x1bApproveAuthorizationRequest\x12F\n" +
-	"\arequest\x18\x01 \x01(\v2,.dashboard.mcpgrants.v1.AuthorizationRequestR\arequestJ\x04\b\x02\x10\x03R\n" +
+	"\arequest\x18\x01 \x01(\v2,.dashboard.mcpgrants.v1.AuthorizationRequestR\arequest\x12\x1f\n" +
+	"\vfull_access\x18\x03 \x01(\bR\n" +
+	"fullAccessJ\x04\b\x02\x10\x03R\n" +
 	"project_idX\x02\"C\n" +
 	"\x1cApproveAuthorizationResponse\x12!\n" +
 	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUriX\x02\"\x15\n" +
