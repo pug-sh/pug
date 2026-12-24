@@ -82,26 +82,27 @@ func aroundNote(n *annotationsv1.Annotation, count int, now time.Time, loc *time
 
 // chartFor returns req with the chart to explain for note, counted by the day. The chart is req's
 // own. When it names none, it is the one the note was written on, all its series together, if
-// Explain can count that one, or else the project's visitors over span.
-func (s *Service) chartFor(ctx context.Context, projectID string, req *findingsv1.ExplainRequest, note *annotationsv1.Annotation, span insights.TimeWindow) (*findingsv1.ExplainRequest, error) {
+// Explain can count that one. Otherwise it is the project's visitors over span, and uncounted is the
+// note's chart, if it has one.
+func (s *Service) chartFor(ctx context.Context, projectID string, req *findingsv1.ExplainRequest, note *annotationsv1.Annotation, span insights.TimeWindow) (_ *findingsv1.ExplainRequest, uncounted *insightsv1.InsightQuerySpec, err error) {
 	req = proto.CloneOf(req)
 	req.SetGranularity(insightsv1.Granularity_GRANULARITY_DAY)
 	if req.HasSpec() {
-		return req, nil
+		return req, nil, nil
 	}
 	if note.HasChartQuery() {
 		req.SetSpec(allSeries(note.GetChartQuery()))
 		// The request's own rules say which charts Explain counts.
 		if protovalidate.Validate(req) == nil {
-			return req, nil
+			return req, nil, nil
 		}
 	}
 	visitors, err := s.visitors(ctx, projectID, span)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.SetSpec(visitors)
-	return req, nil
+	return req, note.GetChartQuery(), nil
 }
 
 // allSeries returns chart without its breakdowns: all its series together.

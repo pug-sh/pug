@@ -240,7 +240,8 @@ func TestExplain_AfterANote(t *testing.T) {
 }
 
 // A request that names no chart gets the note's own, all its series together, when Explain can
-// count that one, and otherwise the visitors the Overview would show.
+// count that one, and otherwise the visitors the Overview would show, with the note's chart beside
+// them to ask Insights about.
 func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	signUps := anHour().Spec
 	byCountry := proto.CloneOf(signUps)
@@ -248,7 +249,7 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	byCountry.SetBreakdownLimit(5)
 	two := proto.CloneOf(signUps)
 	two.SetEvents(append(two.GetEvents(), signUps.GetEvents()...))
-	average := proto.CloneOf(signUps)
+	average := proto.CloneOf(byCountry)
 	average.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG)
 	bounces := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
@@ -270,14 +271,15 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 		chart *insightsv1.InsightQuerySpec // the note's
 		daily map[string]int64
 		want  *insightsv1.InsightQuerySpec
+		named *insightsv1.InsightQuerySpec // the note's chart, where it isn't what was explained
 	}{
-		{"sign-ups by country", byCountry, web, signUps},
-		{"two events", two, web, visitors("page_view")},
-		{"an average", average, web, visitors("page_view")},
-		{"a bounce rate", bounces, web, visitors("page_view")},
-		{"no chart", nil, web, visitors("page_view")},
-		{"no chart, on a mobile app", nil, map[string]int64{"page_view": 3, "screen_view": 900}, visitors("screen_view")},
-		{"no chart, as many of both", nil, map[string]int64{"page_view": 3, "screen_view": 3}, visitors("page_view")},
+		{"sign-ups by country", byCountry, web, signUps, nil},
+		{"two events", two, web, visitors("page_view"), two},
+		{"an average by country", average, web, visitors("page_view"), average},
+		{"a bounce rate", bounces, web, visitors("page_view"), bounces},
+		{"no chart", nil, web, visitors("page_view"), nil},
+		{"no chart, on a mobile app", nil, map[string]int64{"page_view": 3, "screen_view": 900}, visitors("screen_view"), nil},
+		{"no chart, as many of both", nil, map[string]int64{"page_view": 3, "screen_view": 3}, visitors("page_view"), nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -289,6 +291,9 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 			}
 			if !proto.Equal(got.GetSpec(), tt.want) || !proto.Equal(f.req.GetSpec(), tt.want) {
 				t.Errorf("counted %v and said %v, want %v", f.req.GetSpec(), got.GetSpec(), tt.want)
+			}
+			if !proto.Equal(got.GetNoteSpec(), tt.named) {
+				t.Errorf("named %v as the note's chart, want %v", got.GetNoteSpec(), tt.named)
 			}
 			if tt.chart == byCountry && len(byCountry.GetBreakdowns()) != 1 {
 				t.Error("the note lost its chart's breakdown")

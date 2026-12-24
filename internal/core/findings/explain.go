@@ -93,6 +93,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	}
 	var window insights.TimeWindow
 	var weeks []week
+	var noteSpec *insightsv1.InsightQuerySpec
 	if req.HasAnnotationId() {
 		note, err := s.notes.Get(ctx, projectID, req.GetAnnotationId())
 		if err != nil {
@@ -101,7 +102,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		if window, weeks, err = aroundNote(note, n, now, loc); err != nil {
 			return nil, err
 		}
-		if req, err = s.chartFor(ctx, projectID, req, note, insights.TimeWindow{From: weeks[n-1].window.From, To: window.To}); err != nil {
+		if req, noteSpec, err = s.chartFor(ctx, projectID, req, note, insights.TimeWindow{From: weeks[n-1].window.From, To: window.To}); err != nil {
 			return nil, fmt.Errorf("explain: %w", err)
 		}
 	} else {
@@ -178,6 +179,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	near, listed := nearby(notes, window)
 	finding := findingsv1.Finding_builder{
 		Spec:        req.GetSpec(),
+		NoteSpec:    noteSpec,
 		Series:      req.GetSeries(),
 		Granularity: req.GetGranularity().Enum(),
 		TimeZone:    proto.String(loc.String()),

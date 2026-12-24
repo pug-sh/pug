@@ -506,6 +506,7 @@ type Finding struct {
 	xxx_hidden_Observed        *Observed              `protobuf:"bytes,10,opt,name=observed"`
 	xxx_hidden_Nearby          *[]*NearbyNote         `protobuf:"bytes,11,rep,name=nearby"`
 	xxx_hidden_Hypotheses      *[]*Hypothesis         `protobuf:"bytes,12,rep,name=hypotheses"`
+	xxx_hidden_NoteSpec        *v1.InsightQuerySpec   `protobuf:"bytes,13,opt,name=note_spec,json=noteSpec"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -632,6 +633,13 @@ func (x *Finding) GetHypotheses() []*Hypothesis {
 	return nil
 }
 
+func (x *Finding) GetNoteSpec() *v1.InsightQuerySpec {
+	if x != nil {
+		return x.xxx_hidden_NoteSpec
+	}
+	return nil
+}
+
 func (x *Finding) SetSpec(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_Spec = v
 }
@@ -642,12 +650,12 @@ func (x *Finding) SetSeries(v *Series) {
 
 func (x *Finding) SetGranularity(v v1.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 13)
 }
 
 func (x *Finding) SetTimeZone(v string) {
 	x.xxx_hidden_TimeZone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 13)
 }
 
 func (x *Finding) SetTimeRange(v *v11.TimeRange) {
@@ -656,7 +664,7 @@ func (x *Finding) SetTimeRange(v *v11.TimeRange) {
 
 func (x *Finding) SetFilling(v bool) {
 	x.xxx_hidden_Filling = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 13)
 }
 
 func (x *Finding) SetBaselineWindows(v []*BaselineWindow) {
@@ -681,6 +689,10 @@ func (x *Finding) SetNearby(v []*NearbyNote) {
 
 func (x *Finding) SetHypotheses(v []*Hypothesis) {
 	x.xxx_hidden_Hypotheses = &v
+}
+
+func (x *Finding) SetNoteSpec(v *v1.InsightQuerySpec) {
+	x.xxx_hidden_NoteSpec = v
 }
 
 func (x *Finding) HasSpec() bool {
@@ -746,6 +758,13 @@ func (x *Finding) HasObserved() bool {
 	return x.xxx_hidden_Observed != nil
 }
 
+func (x *Finding) HasNoteSpec() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_NoteSpec != nil
+}
+
 func (x *Finding) ClearSpec() {
 	x.xxx_hidden_Spec = nil
 }
@@ -785,6 +804,10 @@ func (x *Finding) ClearObserved() {
 	x.xxx_hidden_Observed = nil
 }
 
+func (x *Finding) ClearNoteSpec() {
+	x.xxx_hidden_NoteSpec = nil
+}
+
 type Finding_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -810,6 +833,11 @@ type Finding_builder struct {
 	// Guesses that fit the observed change, for you to check. Give the observed numbers first.
 	// Empty unless observed.usual is false.
 	Hypotheses []*Hypothesis
+	// The chart the note in annotation_id was written on, when Explain can't count it and spec is the
+	// project's visitors instead. query_insights answers for it over the same windows. A window's
+	// exclusion is about the visitors, unless it is EXCLUSION_NOTE. Unset when spec is that chart, the
+	// note has none, or the request named a spec.
+	NoteSpec *v1.InsightQuerySpec
 }
 
 func (b0 Finding_builder) Build() *Finding {
@@ -819,16 +847,16 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_Spec = b.Spec
 	x.xxx_hidden_Series = b.Series
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 13)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	if b.TimeZone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 13)
 		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Filling != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 13)
 		x.xxx_hidden_Filling = *b.Filling
 	}
 	x.xxx_hidden_BaselineWindows = &b.BaselineWindows
@@ -837,6 +865,7 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_Observed = b.Observed
 	x.xxx_hidden_Nearby = &b.Nearby
 	x.xxx_hidden_Hypotheses = &b.Hypotheses
+	x.xxx_hidden_NoteSpec = b.NoteSpec
 	return m0
 }
 
@@ -2320,7 +2349,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\bproperty\x18\x01 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x1e\n" +
 	"\x05value\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x05valueX\x02\"J\n" +
 	"\x0fExplainResponse\x125\n" +
-	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xb0\x05\n" +
+	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xf3\x05\n" +
 	"\aFinding\x128\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12A\n" +
@@ -2337,7 +2366,8 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x06nearby\x18\v \x03(\v2\x1e.shared.findings.v1.NearbyNoteR\x06nearby\x12>\n" +
 	"\n" +
 	"hypotheses\x18\f \x03(\v2\x1e.shared.findings.v1.HypothesisR\n" +
-	"hypothesesX\x02\"\x96\x01\n" +
+	"hypotheses\x12A\n" +
+	"\tnote_spec\x18\r \x01(\v2$.shared.insights.v1.InsightQuerySpecR\bnoteSpecX\x02\"\x96\x01\n" +
 	"\n" +
 	"Hypothesis\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x127\n" +
@@ -2440,25 +2470,26 @@ var file_shared_findings_v1_findings_proto_depIdxs = []int32{
 	8,  // 12: shared.findings.v1.Finding.observed:type_name -> shared.findings.v1.Observed
 	6,  // 13: shared.findings.v1.Finding.nearby:type_name -> shared.findings.v1.NearbyNote
 	5,  // 14: shared.findings.v1.Finding.hypotheses:type_name -> shared.findings.v1.Hypothesis
-	16, // 15: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
-	15, // 16: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
-	15, // 17: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
-	17, // 18: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
-	13, // 19: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
-	0,  // 20: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	9,  // 21: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
-	11, // 22: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
-	10, // 23: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
-	10, // 24: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
-	10, // 25: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
-	10, // 26: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
-	1,  // 27: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
-	3,  // 28: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
-	28, // [28:29] is the sub-list for method output_type
-	27, // [27:28] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	12, // 15: shared.findings.v1.Finding.note_spec:type_name -> shared.insights.v1.InsightQuerySpec
+	16, // 16: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
+	15, // 17: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
+	15, // 18: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
+	17, // 19: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
+	13, // 20: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
+	0,  // 21: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	9,  // 22: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
+	11, // 23: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
+	10, // 24: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
+	10, // 25: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
+	10, // 26: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
+	10, // 27: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
+	1,  // 28: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
+	3,  // 29: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
+	29, // [29:30] is the sub-list for method output_type
+	28, // [28:29] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_shared_findings_v1_findings_proto_init() }

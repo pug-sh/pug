@@ -1098,52 +1098,54 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 		}
 	}
 
-	// Asked about a note, its id is enough: that explains the chart it was written on. The windows it
-	// answers with go into query_insights as they are, for a figure it can't count, such as the
-	// bounce rate.
-	signUps := insightsv1.InsightQuerySpec_builder{
+	// Asked about a note, its id is enough: that explains the chart it was written on.
+	type window struct {
+		TimeRange map[string]any `json:"time_range"`
+	}
+	type finding struct {
+		window
+		Observed        observed
+		BaselineWindows []window       `json:"baseline_windows"`
+		NoteSpec        map[string]any `json:"note_spec"`
+	}
+	afterANoteOn := func(chart *insightsv1.InsightQuerySpec) finding {
+		t.Helper()
+		note, err := notes.Create(t.Context(), "proj-mcp", "ada", coreannotations.PersonNote{Text: "v2 is out", Start: from, ChartQuery: chart})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		var explained struct{ Finding finding }
+		call("explain_change", map[string]any{"annotation_id": note.GetId()}, &explained)
+		return explained.Finding
+	}
+	got := afterANoteOn(insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
 			Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up")}.Build(),
 		}.Build()},
-	}.Build()
-	note, err := notes.Create(t.Context(), "proj-mcp", "ada", coreannotations.PersonNote{Text: "v2 is out", Start: from, ChartQuery: signUps})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	type window struct {
-		TimeRange map[string]any `json:"time_range"`
-	}
-	var explained struct {
-		Finding struct {
-			window
-			Observed        observed
-			BaselineWindows []window `json:"baseline_windows"`
-		}
-	}
-	call("explain_change", map[string]any{"annotation_id": note.GetId()}, &explained)
-	got := explained.Finding
+	}.Build())
 	if want := (change{Baseline: 12, Change: -6}); got.Observed.EventCount != "6" || got.Observed.change != want {
 		t.Errorf("after the note: observed %+v, want 6: %+v", got.Observed, want)
 	}
 	if want := (change{"iOS", 6, -6}); got.Observed.Lead.Value != want {
 		t.Errorf("after the note: lead = %+v, want all of iOS's, %+v", got.Observed.Lead, want)
 	}
-	if len(got.BaselineWindows) != 4 {
-		t.Fatalf("after the note: %d weeks before it, want 4", len(got.BaselineWindows))
+
+	// It can't count a bounce rate. The note's chart, which it names then, goes into query_insights
+	// over the windows it answers with, as one figure each.
+	got = afterANoteOn(insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE.Enum()}.Build(),
+	}.Build())
+	if len(got.BaselineWindows) != 4 || got.NoteSpec == nil {
+		t.Fatalf("after the note: %d weeks before it and the chart %v, want 4 and the note's", len(got.BaselineWindows), got.NoteSpec)
 	}
+	got.NoteSpec["insight_type"] = "INSIGHT_TYPE_SEGMENTATION"
 	for i, w := range append([]window{got.window}, got.BaselineWindows...) {
 		var bounces struct {
 			Result struct{ Segmentation struct{ Total float64 } }
 		}
-		call("query_insights", map[string]any{
-			"spec": map[string]any{
-				"insight_type": "INSIGHT_TYPE_SEGMENTATION",
-				"session":      map[string]any{"metric": "SESSION_METRIC_BOUNCE_RATE"},
-			},
-			"time_range":  w.TimeRange,
-			"granularity": "GRANULARITY_DAY",
-		}, &bounces)
+		call("query_insights", map[string]any{"spec": got.NoteSpec, "time_range": w.TimeRange, "granularity": "GRANULARITY_DAY"}, &bounces)
 		want := 100.0
 		if i == 0 {
 			want = 80
