@@ -143,7 +143,6 @@ func TestPugNoteFields(t *testing.T) {
 				Outcome: annotationsv1.TrafficSourceOutcome_builder{
 					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
 					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
-					UsualComparison: annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING.Enum(),
 				}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
@@ -153,15 +152,13 @@ func TestPugNoteFields(t *testing.T) {
 				UtmCampaign: proto.String("spring"), UtmSource: proto.String("newsletter"), UtmMedium: proto.String("email"),
 				UtmCampaignPeakDayVisitorCount: proto.Int64(110),
 				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
-					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), UsualVisitorCount: proto.Int64(900),
-					UsualNextStepVisitorCount: proto.Int64(45), PendingVisitorCount: proto.Int64(7),
-					UsualComparison: sharedannotationsv1.UsualComparison_USUAL_COMPARISON_PENDING.Enum(),
+					VisitorCount: proto.Int64(338), NextStepVisitorCount: proto.Int64(12), PendingVisitorCount: proto.Int64(7),
 				}.Build(),
 			}.Build()},
 		},
 		{
-			// Pug's count of the note's own visitors failed. Zeros here would say that nobody took a next step.
-			"a traffic source with only the usual counts", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+			// Zeros here would say that nobody took a next step.
+			"a traffic source whose own visitors Pug couldn't count", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 			annotationsv1.Annotation_builder{TrafficSource: annotationsv1.TrafficSourceDetails_builder{
 				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340),
 				Outcome: annotationsv1.TrafficSourceOutcome_builder{
@@ -170,9 +167,7 @@ func TestPugNoteFields(t *testing.T) {
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficSource: sharedannotationsv1.TrafficSource_builder{
 				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(340),
-				Outcome: sharedannotationsv1.TrafficSourceOutcome_builder{
-					UsualVisitorCount: proto.Int64(900), UsualNextStepVisitorCount: proto.Int64(45),
-				}.Build(),
+				Outcome: &sharedannotationsv1.TrafficSourceOutcome{},
 			}.Build()},
 		},
 		{
@@ -242,17 +237,10 @@ func TestPugNoteFields(t *testing.T) {
 	}
 }
 
-// annotationToRPC copies a comparison by its number.
-func TestUsualComparisonsMatch(t *testing.T) {
-	app, assistants := annotationsv1.UsualComparison_name, sharedannotationsv1.UsualComparison_name
-	if !maps.Equal(app, assistants) {
-		t.Errorf("the app's comparisons are %v and assistants' are %v, want the same", app, assistants)
-	}
-}
-
 // A person reads what pug saw in the note's words, and an assistant has only these fields. So each detail pug keeps must
-// change the note an assistant reads when it is the only one set.
+// change the note an assistant reads when it is the only one set, unless leftOut says why not.
 func TestEveryDetailReachesAssistants(t *testing.T) {
+	unused := maps.Clone(leftOut)
 	kinds := (&annotationsv1.Annotation{}).ProtoReflect().Descriptor().Oneofs().ByName("details").Fields()
 	for i := range kinds.Len() {
 		name := "ORIGIN_" + strings.ToUpper(string(kinds.Get(i).Name()))
@@ -280,18 +268,37 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 				}
 				return annotationToRPC(note)
 			}
-			if proto.Equal(read(true), read(false)) {
-				names := make([]string, len(path))
-				for i, f := range path {
-					names[i] = string(f.Name())
-				}
+			names := make([]string, len(path))
+			for i, f := range path {
+				names[i] = string(f.Name())
+			}
+			name := strings.Join(names, ".")
+			why, out := leftOut[name]
+			delete(unused, name)
+			switch reaches := !proto.Equal(read(true), read(false)); {
+			case !reaches && !out:
 				t.Errorf("%s never reaches assistants. Add a field for it to proto/shared/annotations/v1/annotations.proto, "+
-					"run make rpc, and set it in this package's types.go.", strings.Join(names, "."))
+					"run make rpc, and set it in this package's types.go.", name)
+			case reaches && out:
+				t.Errorf("%s reaches assistants. Leave it out, or take it off leftOut, which says why not: %s", name, why)
 			}
 		}
 		check(kinds.Get(i))
 	}
+	for name := range unused {
+		t.Errorf("no note has a detail named %s: take it off leftOut", name)
+	}
 }
+
+// leftOut holds the details assistants don't get, each with why. A field added to shared/ can never be deleted, so
+// leave out one that may go.
+var leftOut = map[string]string{
+	"traffic_source.outcome.usual_comparison":              "it is leaving the dashboard's proto too",
+	"traffic_source.outcome.usual_visitor_count":           noShares,
+	"traffic_source.outcome.usual_next_step_visitor_count": noShares,
+}
+
+const noShares = "from both totals an assistant would work out a share, by which a surge that brought many next steps looks bad"
 
 // One value for each kind of field the details have so far.
 var nonZero = map[protoreflect.Kind]protoreflect.Value{

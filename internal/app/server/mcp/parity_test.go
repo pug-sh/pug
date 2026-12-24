@@ -24,7 +24,7 @@ func person(why string) reach        { return reach{person: why} }
 
 const (
 	// tileLooks is what only the app reads and sets on a tile.
-	tileLooks = "a tile's comparison, thresholds, goal lines, number format, rolling average, running total and shares"
+	tileLooks = "a tile's comparison, thresholds, target lines, number format, rolling average, running total and shares"
 
 	account  = "it is the person's own account"
 	apiKeys  = "a key lets anyone who holds it into the project"

@@ -288,8 +288,7 @@ export message TrafficSource {
   string utm_medium = 10;
   // How many arrived with the campaign that day.
   int64 utm_campaign_peak_day_visitor_count = 11;
-  // How many of its visitors took a next step after arriving, against how many of the project's visitors usually do.
-  // Unset when Pug never counted them.
+  // How many of its visitors took a next step after arriving. Unset when Pug never counted them.
   TrafficSourceOutcome outcome = 12;
 }
 
@@ -300,31 +299,9 @@ export message TrafficSourceOutcome {
   int64 visitor_count = 1;
   // How many of them took a next step.
   int64 next_step_visitor_count = 2;
-  // The project's distinct visitors over the 28 days before the note started, or since the project was created when that
-  // is later.
-  int64 usual_visitor_count = 3;
-  // How many of them took a next step.
-  int64 usual_next_step_visitor_count = 4;
   // How many of the note's visitors had taken none when Pug last looked but still had time to, so
   // next_step_visitor_count may still grow by as many.
-  int64 pending_visitor_count = 5;
-  // How the share of the note's visitors that took a next step compares with the usual share. It says nothing when
-  // neither took any. Unset when Pug never compared them.
-  UsualComparison usual_comparison = 6;
-}
-
-// How a share of visitors compares with the usual one. "Well" under or over means that there are enough visitors to tell
-// the two apart, and that one share is at least 1.5 times the other.
-export enum UsualComparison {
-  USUAL_COMPARISON_UNSPECIFIED = 0;
-  // Too few usual visitors to compare with.
-  USUAL_COMPARISON_TOO_FEW_VISITORS = 1;
-  // The pending visitors can still change which of the three below it is.
-  USUAL_COMPARISON_PENDING = 2;
-  USUAL_COMPARISON_WELL_UNDER = 3;
-  USUAL_COMPARISON_WELL_OVER = 4;
-  // Neither well under nor well over.
-  USUAL_COMPARISON_NO_CLEAR_DIFFERENCE = 5;
+  int64 pending_visitor_count = 3;
 }
 
 // Visitors that fell far below usual for two days.

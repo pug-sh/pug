@@ -393,9 +393,11 @@ what only the dashboard needs can change without changing what apps read.
   something is over, so sending either replaces both.
 - **What apps read.** A person's note reads as it was written. The text of a note pug wrote quotes
   what visitors sent, such as a referrer or a campaign, and an assistant would take it for pug's own
-  words. So an app gets a fixed title in its place (`PugTitle`) and every detail pug kept, in fields
-  of its own.
-- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it.
+  words. So an app gets a fixed title in its place (`PugTitle`) and the details pug kept, in fields of
+  its own.
+- **What they don't.** `chart_query`: its schema takes about 130 KB in each tool that has it. And how a
+  traffic source's visitors compare with the usual ones: an assistant would judge the source by the
+  share that took a next step, and by that a surge that brought many looks bad.
 - **The approval.** The first approval page said an app could read, and create and edit dashboards,
   and couldn't change anything else. An app approved there keeps to that: a change to a note is
   refused with `MCP_APPROVAL_OUTDATED`, which tells the assistant to have its person connect the app
@@ -403,7 +405,8 @@ what only the dashboard needs can change without changing what apps read.
   later included, so nobody is asked twice.
 
 A new kind of note needs a title and its details here too: `make lint` fails while a switch misses
-its origin, and `TestEveryDetailReachesAssistants` fails for a detail with no field.
+its origin, and `TestEveryDetailReachesAssistants` fails for a detail with no field, unless `leftOut`
+beside it says why. A field in `shared/` can never be deleted, so leave out one that may go.
 
 ### The burst pass
 

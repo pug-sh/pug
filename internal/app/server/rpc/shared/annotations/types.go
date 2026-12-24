@@ -98,14 +98,9 @@ func trafficSourceToRPC(d *annotationsv1.TrafficSourceDetails) *sharedannotation
 	}
 	if o := d.GetOutcome(); o != nil {
 		b.Outcome = sharedannotationsv1.TrafficSourceOutcome_builder{
-			VisitorCount:              ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
-			NextStepVisitorCount:      ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
-			UsualVisitorCount:         ifSet(o.HasUsualVisitorCount(), o.GetUsualVisitorCount()),
-			UsualNextStepVisitorCount: ifSet(o.HasUsualNextStepVisitorCount(), o.GetUsualNextStepVisitorCount()),
-			PendingVisitorCount:       ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
-			// The two enums hold the same values.
-			UsualComparison: ifSet(o.GetUsualComparison() != annotationsv1.UsualComparison_USUAL_COMPARISON_UNSPECIFIED,
-				sharedannotationsv1.UsualComparison(o.GetUsualComparison())),
+			VisitorCount:         ifSet(o.HasVisitorCount(), o.GetVisitorCount()),
+			NextStepVisitorCount: ifSet(o.HasNextStepVisitorCount(), o.GetNextStepVisitorCount()),
+			PendingVisitorCount:  ifSet(o.HasPendingVisitorCount(), o.GetPendingVisitorCount()),
 		}.Build()
 	}
 	return b.Build()
