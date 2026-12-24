@@ -63,13 +63,12 @@ type sentKind struct {
 func (k sentKind) lastDay() sentDay { return k.days[len(k.days)-1] }
 
 // overdue reports whether k has been silent at now for longer than its four
-// weeks explain.
-func (k sentKind) overdue(now time.Time) bool {
+// weeks, which are days in the project's zone loc, explain.
+func (k sentKind) overdue(now time.Time, loc *time.Location) bool {
 	last := k.lastDay()
 	visitors := make(map[int32]int64, len(k.days))
-	// The days before the first one it was sent on are a silence too. One within a
-	// day needn't count: twice as long is still under minSilence.
-	longest := time.Duration(k.days[0].day-(last.day-fourWeeks+1)) * 24 * time.Hour
+	// The time before it was first sent in them is a silence too.
+	longest := k.days[0].first.Sub(startOf(last.day-fourWeeks+1, loc))
 	for i, d := range k.days {
 		visitors[d.day] = d.visitors
 		if i > 0 {
@@ -166,7 +165,7 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 	}
 	var stopped []sentKind
 	for _, k := range kinds {
-		if k.overdue(r.to) {
+		if k.overdue(r.to, loc) {
 			stopped = append(stopped, k)
 		}
 	}

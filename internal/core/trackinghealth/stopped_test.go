@@ -52,19 +52,37 @@ func TestOverdue(t *testing.T) {
 		// The launch counts for 2, twice the median, so 29 in four weeks are usual.
 		{"1 a day, then a launch", append(slices.Repeat([]int64{1}, 27), 40), 15 * 28 * day24 / 29},
 		{"10 a day, fading to 1", append(slices.Repeat([]int64{10}, 21), 1, 1, 1, 1, 1, 1, 1), 15 * day24},
-		// The 26 days before it came back are a silence too.
-		{"back for 2 busy days", append(make([]int64, 26), 100, 100), 2 * 26 * day24},
+		// The 26 days and the morning before it came back are a silence too.
+		{"back for 2 busy days", append(make([]int64, 26), 100, 100), 2 * (26*day24 + 9*time.Hour)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k, last := sentBy(tc.counts...), on(13, 18)
-			if k.overdue(last.Add(tc.after - time.Minute)) {
+			if k.overdue(last.Add(tc.after-time.Minute), time.UTC) {
 				t.Errorf("overdue a minute before %v of silence", tc.after)
 			}
-			if !k.overdue(last.Add(tc.after + time.Minute)) {
+			if !k.overdue(last.Add(tc.after+time.Minute), time.UTC) {
 				t.Errorf("not overdue after %v of silence", tc.after)
 			}
 		})
 	}
+}
+
+func TestOverdueCountsFromTheProjectsMidnight(t *testing.T) {
+	k, last, kolkata := sentBy(append(make([]int64, 26), 100, 100)...), on(13, 18), zone(t, "Asia/Kolkata")
+	// Midnight in Kolkata is 5.5 hours before UTC's.
+	after := 2 * (26*day24 + 14*time.Hour + 30*time.Minute)
+	if k.overdue(last.Add(after-time.Minute), kolkata) || !k.overdue(last.Add(after+time.Minute), kolkata) {
+		t.Errorf("want it overdue from %v of silence on", after)
+	}
+}
+
+func zone(t *testing.T, name string) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatalf("load the zone: %v", err)
+	}
+	return loc
 }
 
 func TestVisitedSince(t *testing.T) {
