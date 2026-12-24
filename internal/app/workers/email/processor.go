@@ -56,6 +56,7 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			ctx,
 			job.GetMagicLink().GetEmail(),
 			job.GetMagicLink().GetToken(),
+			job.GetMagicLink().GetLanguage(),
 			key,
 		)
 	case emailworkerv1.EmailJob_OrgMemberInvite_case:
@@ -77,6 +78,7 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			details.OrgDisplayName,
 			details.InviterDisplayName,
 			job.GetOrgMemberInvite().GetToken(),
+			job.GetOrgMemberInvite().GetLanguage(),
 			key,
 		)
 	case emailworkerv1.EmailJob_Payload_not_set_case:

@@ -86,9 +86,9 @@ func (s *Service) baseMessage(idempotencyKey, to string) Message {
 	}
 }
 
-func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, idempotencyKey string) error {
+func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, language, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
-	htmlBody, text, err := s.renderer.MagicLink(ctx, link)
+	subject, htmlBody, text, err := s.renderer.MagicLink(ctx, language, link)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
 			slog.String("template", "magic_link"))
@@ -96,17 +96,15 @@ func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, idempoten
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	msg.Subject = "Your sign-in link"
+	msg.Subject = subject
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
 	return s.send(ctx, msg)
 }
 
-func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, inviterName, token, idempotencyKey string) error {
+func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, inviterName, token, language, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
-	safeOrg := sanitizeDisplay(orgName)
-	safeInviter := sanitizeDisplay(inviterName)
-	htmlBody, text, err := s.renderer.Invite(ctx, safeOrg, safeInviter, link)
+	subject, htmlBody, text, err := s.renderer.Invite(ctx, language, sanitizeDisplay(orgName), sanitizeDisplay(inviterName), link)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
 			slog.String("template", "org_member_invite"))
@@ -114,11 +112,7 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, i
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	if safeInviter != "" {
-		msg.Subject = fmt.Sprintf("%s invited you to join %s", safeInviter, safeOrg)
-	} else {
-		msg.Subject = fmt.Sprintf("Invitation to join %s", safeOrg)
-	}
+	msg.Subject = subject
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
 	return s.send(ctx, msg)

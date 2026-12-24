@@ -38,6 +38,9 @@ export message OrgMemberInvitePayload {
   ];
   string invitation_id = 2 [(buf.validate.field).required = true];
   string token = 3 [(buf.validate.field).required = true];
+  // The language of the page that asked for the email. It has no rule, since a job
+  // that fails one is never sent; an unknown language means English.
+  string language = 4;
 }
 
 export message MagicLinkPayload {
@@ -46,4 +49,6 @@ export message MagicLinkPayload {
     (buf.validate.field).string.email = true
   ];
   string token = 2 [(buf.validate.field).required = true];
+  // As on OrgMemberInvitePayload.
+  string language = 3;
 }

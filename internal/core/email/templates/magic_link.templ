@@ -1,17 +1,17 @@
 package templates
 
-templ MagicLink(b Brand, link string) {
-	@Layout(b, "Your sign-in link", "Your single-use sign-in link for "+b.ProductName, "You received this because a sign-in was requested for this address. If that wasn't you, you can ignore this email.", "") {
+templ MagicLink(b Brand, t Texts, link string) {
+	@Layout(b, t, t.SignInSubject, t.SignInPreview, t.SignInFooter, "") {
 		@Heading() {
-			Sign in to { b.ProductName }
+			{ t.SignInHeading }
 		}
 		@Paragraph() {
-			Use the button below to sign in. The link works once and expires shortly.
+			{ t.SignInBody }
 		}
-		@Button("Sign in to "+b.ProductName, link)
+		@Button(t.SignInButton, link)
 		@Divider()
 		@Muted() {
-			Trouble with the button? Paste this link into your browser:
+			{ t.LinkHint }
 		}
 		@LinkFallback(link)
 	}

@@ -228,7 +228,7 @@ func TrafficGap(b Brand, a TrafficGapAlert) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout(b, a.Headline(), a.Summary(), "You get alerts for "+a.ProjectName+".", a.UnsubscribeURL).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout(b, english, a.Headline(), a.Summary(), "You get alerts for "+a.ProjectName+".", a.UnsubscribeURL).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

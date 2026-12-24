@@ -33,7 +33,7 @@ func TestServiceSendsFromOperator(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 
-	if err := svc.SendMagicLink(context.Background(), "to@example.com", "tok", "key-2"); err != nil {
+	if err := svc.SendMagicLink(context.Background(), "to@example.com", "tok", "", "key-2"); err != nil {
 		t.Fatalf("SendMagicLink: %v", err)
 	}
 	if cap.got.From != "noreply@operator.com" {
@@ -53,7 +53,7 @@ func TestSendOrgMemberInvite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "key-3"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "", "key-3"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if cap.got.From != "noreply@operator.com" {
@@ -76,7 +76,7 @@ func TestSendMagicLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	if err := svc.SendMagicLink(context.Background(), "user@example.com", "tok123", "magic_link:tok123"); err != nil {
+	if err := svc.SendMagicLink(context.Background(), "user@example.com", "tok123", "", "magic_link:tok123"); err != nil {
 		t.Fatalf("SendMagicLink: %v", err)
 	}
 	if cap.got.To != "user@example.com" {
@@ -97,14 +97,14 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "Alice", "tok", "k1"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Ac\r\nme", "Al\r\nice", "tok", "", "k1"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Alice invited you to join Acme"; cap.got.Subject != want {
 		t.Fatalf("with-inviter subject = %q, want %q", cap.got.Subject, want)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "k2"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "", "k2"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Invitation to join Acme"; cap.got.Subject != want {
@@ -117,10 +117,10 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 	sends := map[string]func(context.Context, *coreemail.Service) error{
 		"magic link": func(ctx context.Context, svc *coreemail.Service) error {
-			return svc.SendMagicLink(ctx, "to@example.com", "tok", "key-1")
+			return svc.SendMagicLink(ctx, "to@example.com", "tok", "", "key-1")
 		},
 		"invite": func(ctx context.Context, svc *coreemail.Service) error {
-			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", "Alice", "tok", "key-2")
+			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", "Alice", "tok", "", "key-2")
 		},
 	}
 	notes := map[string]string{

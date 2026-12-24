@@ -46,24 +46,30 @@ func (r *Renderer) inline(ctx context.Context, c templ.Component) (string, error
 	return html, nil
 }
 
-// MagicLink renders the sign-in email (HTML + plaintext).
-func (r *Renderer) MagicLink(ctx context.Context, link string) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.MagicLink(r.brand, link))
+// MagicLink renders the sign-in email in a language (HTML + plaintext).
+func (r *Renderer) MagicLink(ctx context.Context, language, link string) (subject, html, text string, err error) {
+	t := templates.TextsFor(language, "{product}", r.brand.ProductName)
+	html, err = r.inline(ctx, templates.MagicLink(r.brand, t, link))
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return html, magicLinkText(r.brand, link), nil
+	return t.SignInSubject, html, magicLinkText(t, link), nil
 }
 
-// Invite renders the org-member invite email. orgName and inviterName must be
-// pre-sanitized by the caller (control chars stripped); templ handles HTML
-// escaping.
-func (r *Renderer) Invite(ctx context.Context, orgName, inviterName, link string) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.Invite(r.brand, orgName, inviterName, link))
-	if err != nil {
-		return "", "", err
+// Invite renders the org-member invite email in a language. orgName and
+// inviterName must be pre-sanitized by the caller (control chars stripped); templ
+// handles HTML escaping.
+func (r *Renderer) Invite(ctx context.Context, language, orgName, inviterName, link string) (subject, html, text string, err error) {
+	t := templates.TextsFor(language, "{product}", r.brand.ProductName, "{org}", orgName, "{inviter}", inviterName)
+	if inviterName == "" {
+		t.InviteSubject, t.InvitePreview = t.UnnamedInviteSubject, t.UnnamedInvitePreview
+		t.InviteBody, t.InvitePlainBody = t.UnnamedInviteBody, t.UnnamedInvitePlainBody
 	}
-	return html, inviteText(r.brand, orgName, inviterName, link), nil
+	html, err = r.inline(ctx, templates.Invite(r.brand, t, link))
+	if err != nil {
+		return "", "", "", err
+	}
+	return t.InviteSubject, html, inviteText(t, link), nil
 }
 
 // TrafficGap renders the alert that a project's visitors fell far below usual.

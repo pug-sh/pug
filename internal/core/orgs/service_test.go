@@ -350,7 +350,7 @@ func TestResendInviteRotatesOnlyInvitationToken(t *testing.T) {
 		t.Fatalf("second InviteMember: %v", err)
 	}
 
-	resendDispatch, err := svc.ResendInvite(ctx, orgA.ID, firstDispatch.Invitation.ID)
+	resendDispatch, err := svc.ResendInvite(ctx, orgA.ID, firstDispatch.Invitation.ID, "")
 	if err != nil {
 		t.Fatalf("ResendInvite: %v", err)
 	}
@@ -415,7 +415,7 @@ func TestResendInviteRejectsUnknownInvitation(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	f := newInviteFixture(t, "unknown@example.com")
-	if _, err := f.svc.ResendInvite(context.Background(), f.org.ID, xid.New().String()); !errors.Is(err, orgs.ErrInviteNotFound) {
+	if _, err := f.svc.ResendInvite(context.Background(), f.org.ID, xid.New().String(), ""); !errors.Is(err, orgs.ErrInviteNotFound) {
 		t.Fatalf("expected ErrInviteNotFound, got %v", err)
 	}
 }
@@ -459,7 +459,7 @@ func TestResendInviteRejectsCrossOrg(t *testing.T) {
 		t.Fatalf("InviteMember orgB: %v", err)
 	}
 
-	if _, err := svc.ResendInvite(ctx, orgA.ID, invB.Invitation.ID); !errors.Is(err, orgs.ErrInviteNotFound) {
+	if _, err := svc.ResendInvite(ctx, orgA.ID, invB.Invitation.ID, ""); !errors.Is(err, orgs.ErrInviteNotFound) {
 		t.Fatalf("expected ErrInviteNotFound for cross-org resend, got %v", err)
 	}
 }
@@ -479,7 +479,7 @@ func TestResendInviteExtendsExpiresAt(t *testing.T) {
 		t.Fatalf("backdateInvitation: %v", err)
 	}
 
-	resend, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID)
+	resend, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, "")
 	if err != nil {
 		t.Fatalf("ResendInvite: %v", err)
 	}
@@ -505,11 +505,11 @@ func TestResendInviteEnforcesSendLimit(t *testing.T) {
 	// The invitation was already sent once, so the window allows
 	// maxInviteSendsPerWindow-1 resends before it trips.
 	for i := range 9 {
-		if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID); err != nil {
+		if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, ""); err != nil {
 			t.Fatalf("ResendInvite %d: %v", i, err)
 		}
 	}
-	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID); !errors.Is(err, orgs.ErrInviteSendLimit) {
+	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, ""); !errors.Is(err, orgs.ErrInviteSendLimit) {
 		t.Fatalf("expected ErrInviteSendLimit, got %v", err)
 	}
 }
@@ -526,11 +526,11 @@ func TestResendInviteSendLimitClearsAfterWindow(t *testing.T) {
 	ctx := context.Background()
 
 	for i := range 9 {
-		if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID); err != nil {
+		if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, ""); err != nil {
 			t.Fatalf("ResendInvite %d: %v", i, err)
 		}
 	}
-	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID); !errors.Is(err, orgs.ErrInviteSendLimit) {
+	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, ""); !errors.Is(err, orgs.ErrInviteSendLimit) {
 		t.Fatalf("expected ErrInviteSendLimit, got %v", err)
 	}
 
@@ -543,7 +543,7 @@ func TestResendInviteSendLimitClearsAfterWindow(t *testing.T) {
 		t.Fatalf("backdate sends: %v", err)
 	}
 
-	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID); err != nil {
+	if _, err := f.svc.ResendInvite(ctx, f.org.ID, f.invite.ID, ""); err != nil {
 		t.Fatalf("ResendInvite after the window: %v", err)
 	}
 }
@@ -575,7 +575,7 @@ func TestRevokeInviteFreesTheAddress(t *testing.T) {
 
 	// The address is invitable again, including at a different role, which a
 	// resend of the original invitation could never change.
-	redo, err := f.svc.InviteMemberWithRole(ctx, f.org.ID, f.inviter.ID, "revoked@example.com", orgs.RoleAdmin)
+	redo, err := f.svc.InviteMemberWithRole(ctx, f.org.ID, f.inviter.ID, "revoked@example.com", orgs.RoleAdmin, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole after revoke: %v", err)
 	}

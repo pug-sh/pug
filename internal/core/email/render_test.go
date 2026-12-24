@@ -2,6 +2,7 @@ package email_test
 
 import (
 	"context"
+	"html"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,7 +23,7 @@ func newTestRenderer() *coreemail.Renderer {
 
 func TestRenderMagicLinkHTML(t *testing.T) {
 	r := newTestRenderer()
-	html, text, err := r.MagicLink(context.Background(), "https://app.example/magic-link?token=abc")
+	_, html, text, err := r.MagicLink(context.Background(), "", "https://app.example/magic-link?token=abc")
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
@@ -50,7 +51,7 @@ func TestRenderMagicLinkHTML(t *testing.T) {
 
 func TestRenderInviteWithInviter(t *testing.T) {
 	r := newTestRenderer()
-	html, text, err := r.Invite(context.Background(), "Acme", "Alice", "https://app.example/magic-link?token=inv")
+	_, html, text, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/magic-link?token=inv")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -65,14 +66,33 @@ func TestRenderInviteWithInviter(t *testing.T) {
 	}
 }
 
-func TestRenderInviteWithoutInviter(t *testing.T) {
-	r := newTestRenderer()
-	html, _, err := r.Invite(context.Background(), "Acme", "", "https://app.example/magic-link?token=inv")
-	if err != nil {
-		t.Fatalf("Invite: %v", err)
-	}
-	if !strings.Contains(html, "Acme") {
-		t.Fatalf("invite html missing org")
+func TestRenderInviteNamesItsInviter(t *testing.T) {
+	for _, tc := range []struct{ org, inviter, subject, preview, body string }{
+		{"Acme", "Alice", "Alice invited you to join Acme", "Alice invited you to join Acme", "Alice invited you to join Acme on Pug."},
+		{"Acme", "", "Invitation to join Acme", "You've been invited to join Acme on Pug", "You've been invited to join Acme on Pug."},
+		// A name that looks like a placeholder stays as it is.
+		{"{inviter}", "{org}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter} on Pug."},
+	} {
+		subject, body, text, err := newTestRenderer().Invite(t.Context(), "", tc.org, tc.inviter, "https://app.example/x")
+		if err != nil {
+			t.Fatalf("Invite: %v", err)
+		}
+		if subject != tc.subject {
+			t.Errorf("subject = %q, want %q", subject, tc.subject)
+		}
+		body = html.UnescapeString(body)
+		for _, want := range []string{
+			"<title>" + tc.subject + "</title>",
+			`opacity:0;">` + tc.preview + "</span>",
+			">" + tc.body + " Accept the invitation to get started.</p>",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("HTML body lacks %q: %s", want, body)
+			}
+		}
+		if !strings.HasPrefix(text, tc.body+"\n\n") {
+			t.Errorf("text body doesn't start with %q: %s", tc.body, text)
+		}
 	}
 }
 
@@ -82,7 +102,7 @@ func TestRenderInviteWithoutInviter(t *testing.T) {
 func TestRenderInviteEscapesHTMLInjection(t *testing.T) {
 	r := newTestRenderer()
 	const payload = `<script>alert(1)</script>`
-	html, _, err := r.Invite(context.Background(), payload, payload, "https://app.example/x")
+	_, html, _, err := r.Invite(context.Background(), "", payload, payload, "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -98,14 +118,14 @@ func TestRenderInviteEscapesHTMLInjection(t *testing.T) {
 // against drifting away from the expiry facts their HTML counterparts state.
 func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	r := newTestRenderer()
-	_, mlText, err := r.MagicLink(context.Background(), "https://app.example/x")
+	_, _, mlText, err := r.MagicLink(context.Background(), "", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
 	if !strings.Contains(mlText, "expires shortly") {
 		t.Fatalf("magic-link plaintext missing expiry hint: %q", mlText)
 	}
-	_, invText, err := r.Invite(context.Background(), "Acme", "Alice", "https://app.example/x")
+	_, _, invText, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -200,11 +220,11 @@ func TestEmailsKeepThePhoneRule(t *testing.T) {
 func renderAll(t *testing.T) map[string]string {
 	t.Helper()
 	r := newTestRenderer()
-	magicLink, _, err := r.MagicLink(t.Context(), "https://app.example/x")
+	_, magicLink, _, err := r.MagicLink(t.Context(), "", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
-	invite, _, err := r.Invite(t.Context(), "Acme", "Alice", "https://app.example/x")
+	_, invite, _, err := r.Invite(t.Context(), "", "Acme", "Alice", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}

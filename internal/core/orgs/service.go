@@ -595,10 +595,10 @@ func (s *Service) Leave(ctx context.Context, orgID, customerID string) error {
 }
 
 func (s *Service) InviteMember(ctx context.Context, orgID, inviterID, email string) (InviteDispatch, error) {
-	return s.InviteMemberWithRole(ctx, orgID, inviterID, email, RoleMember)
+	return s.InviteMemberWithRole(ctx, orgID, inviterID, email, RoleMember, "")
 }
 
-func (s *Service) InviteMemberWithRole(ctx context.Context, orgID, inviterID, email string, role Role) (InviteDispatch, error) {
+func (s *Service) InviteMemberWithRole(ctx context.Context, orgID, inviterID, email string, role Role, language string) (InviteDispatch, error) {
 	if !role.IsValid() {
 		return InviteDispatch{}, fmt.Errorf("orgs: invalid invitation role %q", role)
 	}
@@ -659,11 +659,11 @@ func (s *Service) InviteMemberWithRole(ctx context.Context, orgID, inviterID, em
 		return InviteDispatch{}, err
 	}
 
-	s.publishInviteEmailJob(ctx, inv, rawToken, dispatchID)
+	s.publishInviteEmailJob(ctx, inv, rawToken, dispatchID, language)
 	return InviteDispatch{Invitation: inv, RawToken: rawToken}, nil
 }
 
-func (s *Service) ResendInvite(ctx context.Context, orgID, invitationID string) (InviteDispatch, error) {
+func (s *Service) ResendInvite(ctx context.Context, orgID, invitationID, language string) (InviteDispatch, error) {
 	tx, err := s.pgW.Begin(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to begin resend invite transaction", slogx.Error(err))
@@ -764,7 +764,7 @@ func (s *Service) ResendInvite(ctx context.Context, orgID, invitationID string) 
 		return InviteDispatch{}, err
 	}
 
-	s.publishInviteEmailJob(ctx, inv, rawToken, dispatchID)
+	s.publishInviteEmailJob(ctx, inv, rawToken, dispatchID, language)
 	return InviteDispatch{Invitation: inv, RawToken: rawToken}, nil
 }
 
@@ -868,7 +868,7 @@ func (s *Service) issueInviteEmailToken(ctx context.Context, w *dbwrite.Queries,
 // emails.publish_failure_total{kind=org_member_invite} but does NOT fail the
 // calling RPC. The invitation row and its email_action_token are durable, so
 // an admin can click Resend to re-trigger delivery if the metric fires.
-func (s *Service) publishInviteEmailJob(ctx context.Context, inv dbwrite.OrgInvitation, token, dispatchID string) {
+func (s *Service) publishInviteEmailJob(ctx context.Context, inv dbwrite.OrgInvitation, token, dispatchID, language string) {
 	if s.publisher == nil {
 		return
 	}
@@ -878,6 +878,7 @@ func (s *Service) publishInviteEmailJob(ctx context.Context, inv dbwrite.OrgInvi
 			Email:        proto.String(inv.Email),
 			InvitationId: proto.String(inv.ID),
 			Token:        proto.String(token),
+			Language:     proto.String(language),
 		}.Build(),
 	}.Build())
 	if err != nil {
