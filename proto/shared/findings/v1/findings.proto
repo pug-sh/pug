@@ -16,11 +16,12 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1;findingsv1";
 
-// FindingsService answers "why did this move?" with numbers that add up to the chart's.
+// FindingsService answers "why did this move?" with the chart's own numbers.
 service FindingsService {
-  // Explain says what moved when an event count changed: the same window compared with up to 4
-  // earlier weeks, and how much of the change each country, city, OS, browser, device, platform,
-  // page, referrer, channel, campaign, locale and screen size accounts for.
+  // Explain says what moved when an event's count changed, or the number of people who did it: the
+  // same window compared with up to 4 earlier weeks, and how much of the change each country, city,
+  // OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
+  // accounts for.
   // If observed.usual is true, say first that the count is within its usual range: there may be
   // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
   // Report what it observed, and don't name a cause: the numbers show where a change is, not why.
@@ -32,17 +33,19 @@ service FindingsService {
   // value means the events without the property. A change_share is a part of the whole change: one
   // under 0 or over 1 means that values moved against each other.
   // Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-  // time_range. It explains the count of one event: trends or segmentation, with
-  // AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
-  // set series and leave spec.breakdowns empty. $others is the chart's other values together, not
-  // one series: explain them one at a time, or the whole chart.
+  // time_range. It explains one event of a trends or segmentation chart: how often it happened, with
+  // AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS. Events
+  // are in event_count, and people in user_count. Someone who saw two pages is in the user_count of
+  // both, so never add people up over values. To explain one series of a breakdown, such as iOS on a
+  // chart by $os, set series and leave spec.breakdowns empty. $others is the chart's other values
+  // together, not one series: explain them one at a time, or the whole chart.
   rpc Explain(ExplainRequest) returns (ExplainResponse);
 }
 
 export message ExplainRequest {
   option (buf.validate.message).cel = {
     id: "explain_request.chart_type"
-    message: "Findings explain event counts for now."
+    message: "Findings explain event counts and unique users for now."
     expression:
       "!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
@@ -61,11 +64,12 @@ export message ExplainRequest {
   };
   option (buf.validate.message).cel = {
     id: "explain_request.counts_only"
-    message: "Findings explain event counts for now."
+    message: "Findings explain event counts and unique users for now."
     expression:
       "this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in ["
       "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
-      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
       "])"
   };
   option (buf.validate.message).cel = {
@@ -151,7 +155,7 @@ export message ExplainResponse {
   Finding finding = 1;
 }
 
-// Finding is what pug observed about one window of an event's count.
+// Finding is what pug observed about one window of an event's chart.
 export message Finding {
   shared.insights.v1.InsightQuerySpec spec = 1;
   Series series = 2;
@@ -214,11 +218,14 @@ export message NearbyNote {
 // of up to a week, and up to five for a longer one, so that no two overlap.
 export message BaselineWindow {
   common.v1.TimeRange time_range = 1;
+  // Unset on a chart of people.
   int64 event_count = 2;
   // Why the window is left out of the baseline. Unset when it counts.
   Exclusion exclusion = 3;
   // The note that left it out, with EXCLUSION_NOTE.
   string annotation_id = 4;
+  // The people in this window, each once, on a chart of people.
+  int64 user_count = 5;
 }
 
 export enum Exclusion {
@@ -235,33 +242,41 @@ export enum Exclusion {
 
 // Observed is what the counts show. It names no cause.
 export message Observed {
-  // The events in the window: the number the chart shows.
+  // The events in the window: the number the chart shows. Unset on a chart of people.
   int64 event_count = 1;
   // The mean of the baseline windows that count, and 0 when none does.
   double baseline = 2;
-  // event_count less baseline.
+  // event_count, or user_count, less baseline.
   double change = 3;
   // change as a part of baseline: -0.4 is 40% down. Unset without a baseline, or with one of 0.
   double change_ratio = 4;
-  // Where the change is, by each property, the one that stands out most first. Each one's values,
-  // with other, add up to event_count, baseline and change.
+  // Where the change is, by each property, the one that stands out most first, and versions and
+  // screen sizes after the rest. Each one's values, with other, add up to event_count, baseline and
+  // change. People don't add up: someone with two values is in both.
   // Each one's evidence is this finding's query broken down by property over time_range and each
   // baseline window that counts: pass it to query_insights, as trends for a segmentation chart,
   // which takes no breakdown and counts the same events. A breakdown shows a property's largest
   // values, and folds the rest into one, so to check one value, filter on its property and value
   // instead (is not set, for an empty value). If series is set, add a filter on its property and
-  // value too, or the query counts every series. By the minute or the hour, a baseline window the
-  // clocks went back in can run an hour longer than query_insights takes: query it in two parts
-  // that meet on a half hour, and add them. A time_range that ends under 2 minutes before
-  // compute_time can count, as its bar does, up to the end of its last half hour, so the same
-  // query run later can count a few fewer.
+  // value too, or the query counts every series. People over several buckets can be fewer than
+  // those buckets added up, so check them with a segmentation filtered on the value. By the minute
+  // or the hour, a baseline window the clocks went back in can run an hour longer than
+  // query_insights takes: query it in two parts that meet on a half hour, and add them. A
+  // time_range that ends under 2 minutes before compute_time can count, as its bar does, up to the
+  // end of its last half hour, so the same query run later can count a few fewer.
   repeated DimensionChange dimensions = 5;
-  // The value that stands out most, beside the other large values of its property. Unset without
-  // a baseline, with one of 0, or when every value moved as the whole did.
+  // The value that stands out most, beside the other large values of its property. Never a browser
+  // version, an OS version or a screen size: an update changes those, so one of them often stands
+  // out and says little. Unset without a baseline, with one of 0, or when every value of the other
+  // properties moved as the whole did.
   Lead lead = 6;
-  // Whether event_count is within the range of the baseline windows that count, widened for
-  // ordinary noise. Unset without one. When it is true, there may be nothing to explain.
+  // Whether event_count, or user_count, is within the range of the baseline windows that count,
+  // widened for ordinary noise. Unset without one. When it is true, there may be nothing to explain.
   bool usual = 7;
+  // The people who did the event in the window, each once, on a chart of
+  // AGGREGATION_TYPE_UNIQUE_USERS. For one bucket it is the number the chart shows. Over several,
+  // someone who came in two of them still counts once, so it can be less than their sum.
+  int64 user_count = 8;
 }
 
 // DimensionChange is the change by one property, such as $os.
@@ -270,7 +285,7 @@ export message DimensionChange {
   // The values that moved most, up to 5, the largest move first. An empty value means the events
   // without the property.
   repeated ValueChange values = 2;
-  // Every value not listed, together. Unset when there is none.
+  // Every value not listed, together. Unset when there is none, and for people.
   ValueChange other = 3;
 }
 
@@ -278,13 +293,16 @@ export message DimensionChange {
 export message ValueChange {
   // Unset on other.
   string value = 1;
+  // Unset on a chart of people.
   int64 event_count = 2;
   // The mean over the baseline windows that count.
   double baseline = 3;
   double change = 4;
   // change as a part of the whole change. Values that moved against each other make it negative
-  // or more than 1. Unset when the whole change is 0.
+  // or more than 1. Unset when the whole change is 0, and for people, whose parts overlap.
   double change_share = 5;
+  // The people with the value in the window, each once, on a chart of people.
+  int64 user_count = 6;
 }
 
 // Lead is the value that moved furthest from what the whole change predicts for its size.

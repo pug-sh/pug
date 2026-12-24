@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -122,6 +123,13 @@ func anHour() findingsv1.ExplainRequest_builder {
 	}
 }
 
+// anHoursPeople asks about the same hour on a chart of who signed up.
+func anHoursPeople() findingsv1.ExplainRequest_builder {
+	req := anHour()
+	req.Spec.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+	return req
+}
+
 func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz string, now time.Time) *findingsv1.Finding {
 	t.Helper()
 	finding, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", tz, req, now)
@@ -211,6 +219,78 @@ func TestExplain_LeadsWithWhatStandsOut(t *testing.T) {
 	}
 	if f.req.GetTimezone() != "Asia/Kolkata" || f.req.GetGranularity() != insightsv1.Granularity_GRANULARITY_HOUR {
 		t.Errorf("counted %v, want the chart's zone and granularity", f.req)
+	}
+}
+
+// People from t.co went from 1 to 80, and most people saw the home page both times. The parts
+// overlap, so nothing in the finding invites adding them up: no share, and no other.
+func TestExplain_CountsPeople(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{150, 60, 50, 40, 50},
+		total:  value("", 150, 50),
+		dims: []insights.DimensionCounts{
+			dim("$pathname", value("/", 140, 45), value("/pricing", 60, 20)),
+			dim("$referrerDomain", value("t.co", 80, 1), value("", 72, 49)),
+		},
+	}
+	got := explain(t, f, anHoursPeople().Build(), "", longAgo)
+	o := got.GetObserved()
+	if o.GetUserCount() != 150 || o.HasEventCount() || o.GetBaseline() != 50 || o.GetChange() != 100 || o.GetChangeRatio() != 2 || !o.HasUsual() || o.GetUsual() {
+		t.Errorf("observed %v", o)
+	}
+	type row struct {
+		value            string
+		count            int64
+		baseline, change float64
+	}
+	rowOf := func(where string, v *findingsv1.ValueChange) row {
+		t.Helper()
+		if !v.HasUserCount() || v.HasEventCount() || v.HasChangeShare() {
+			t.Errorf("%s: %v, want people alone, and no share", where, v)
+		}
+		return row{v.GetValue(), v.GetUserCount(), v.GetBaseline(), v.GetChange()}
+	}
+	rows := map[string][]row{}
+	for _, d := range o.GetDimensions() {
+		if d.HasOther() {
+			t.Errorf("%s has other = %v", d.GetProperty(), d.GetOther())
+		}
+		for _, v := range d.GetValues() {
+			rows[d.GetProperty()] = append(rows[d.GetProperty()], rowOf(d.GetProperty(), v))
+		}
+	}
+	if want := map[string][]row{
+		"$pathname":       {{"/", 140, 45, 95}, {"/pricing", 60, 20, 40}},
+		"$referrerDomain": {{"t.co", 80, 1, 79}, {"", 72, 49, 23}},
+	}; !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows %v, want %v", rows, want)
+	}
+	if l := o.GetLead(); l.GetProperty() != "$referrerDomain" || rowOf("lead", l.GetValue()).value != "t.co" || len(l.GetControls()) != 1 || rowOf("control", l.GetControls()[0]).value != "" {
+		t.Errorf("lead = %v", l)
+	}
+	for i, w := range got.GetBaselineWindows() {
+		if w.GetUserCount() != f.counts[i+1] || w.HasEventCount() {
+			t.Errorf("baseline window %d = %v, want %d people", i+1, w, f.counts[i+1])
+		}
+	}
+}
+
+// Of one iOS series, every one of whose people is on iOS, the bar and the rows can count a few apart
+// while the window fills, as for events.
+func TestExplain_ASeriesOfPeople(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{100, 50, 50, 50, 50},
+		total:  insights.ValueCount{Count: 103, Baseline: 200},
+		dims: []insights.DimensionCounts{
+			{Property: "$country", Moved: []insights.ValueCount{{Value: "IN", Count: 103, Baseline: 200}}},
+			{Property: "$os", Moved: []insights.ValueCount{{Value: "iOS", Count: 103, Baseline: 200}}},
+		},
+	}
+	req := anHoursPeople()
+	req.Series = findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("iOS")}.Build()
+	o := explain(t, f, req.Build(), "", longAgo).GetObserved()
+	if o.GetUserCount() != 103 || o.GetBaseline() != 50 || !slices.Equal(properties(o), []string{"$country"}) || o.GetDimensions()[0].HasOther() {
+		t.Errorf("observed %v, want 103 people by $country, with no other", o)
 	}
 }
 

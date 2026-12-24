@@ -43,7 +43,8 @@ const (
 	firstDayLookback = 28
 )
 
-// counter counts events as their charts do. It is *insights.Executor, but in tests.
+// counter counts events, or the people who did them, as their charts do. It is *insights.Executor,
+// but in tests.
 type counter interface {
 	CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, windows []insights.TimeWindow, now time.Time) ([]int64, error)
 	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
@@ -160,7 +161,9 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		dims = slices.DeleteFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == series.Property })
 	}
 
-	observed := whole{total, len(kept), charted}.observe(dims, keptCounts)
+	people := req.GetSpec().GetEvents()[0].GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+	all := whole{total, len(kept), charted, people}
+	observed := all.observe(dims, keptCounts)
 	near, listed := nearby(notes, window)
 	finding := findingsv1.Finding_builder{
 		Spec:        req.GetSpec(),
@@ -175,7 +178,8 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		Hypotheses:  hypotheses(observed, near, req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
 	}
 	for i, w := range weeks {
-		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window), EventCount: &counts[i+1]}
+		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window)}
+		b.EventCount, b.UserCount = all.fields(counts[i+1])
 		if w.exclusion != findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
 			b.Exclusion = w.exclusion.Enum()
 		}
@@ -197,11 +201,21 @@ func timeRange(w insights.TimeWindow) *commonv1.TimeRange {
 // whole is everything a finding counts, which each property splits by its values: total.Count in
 // the window and total.Baseline over all the baseline windows, of which there are windows.
 // charted is the same two as the chart counts them, which the read picked its values by: events
-// that came in between the reads are in total alone.
+// that came in between the reads are in total alone. With people it counts who did the event, and
+// one person can have several values, so the parts overlap.
 type whole struct {
 	total   insights.ValueCount
 	windows int
 	charted insights.ValueCount
+	people  bool
+}
+
+// fields returns n as a message's event_count and user_count, of which a finding fills one.
+func (w whole) fields(n int64) (events, users *int64) {
+	if w.people {
+		return nil, &n
+	}
+	return &n, nil
 }
 
 func (w whole) baseline(n int64) float64 { return float64(n) / float64(max(w.windows, 1)) }
@@ -210,11 +224,11 @@ func (w whole) change(v insights.ValueCount) float64 {
 	return float64(v.Count) - w.baseline(v.Baseline)
 }
 
-// excess is how many events v is off what the chart's change predicts for a value of its size:
-// what it would have if it had moved as the chart's count did. It is 0 without a baseline to tell
-// its size. CountDimensions picks the values furthest off by the same arithmetic, to the bit; the
-// conversion rounds the product before the difference, which Go may otherwise fuse into one
-// rounding.
+// excess is how many events, or people, v is off what the chart's change predicts for a value of
+// its size: what it would have if it had moved as the chart's count did. It is 0 without a baseline
+// to tell its size. CountDimensions picks the values furthest off by the same arithmetic, to the
+// bit; the conversion rounds the product before the difference, which Go may otherwise fuse into
+// one rounding.
 func (w whole) excess(v insights.ValueCount) float64 {
 	if w.charted.Baseline == 0 {
 		return 0
@@ -225,12 +239,12 @@ func (w whole) excess(v insights.ValueCount) float64 {
 
 func (w whole) valueChange(v insights.ValueCount) *findingsv1.ValueChange {
 	out := findingsv1.ValueChange_builder{
-		Value:      &v.Value,
-		EventCount: &v.Count,
-		Baseline:   proto.Float64(w.baseline(v.Baseline)),
-		Change:     proto.Float64(w.change(v)),
+		Value:    &v.Value,
+		Baseline: proto.Float64(w.baseline(v.Baseline)),
+		Change:   proto.Float64(w.change(v)),
 	}
-	if all := w.change(w.total); all != 0 {
+	out.EventCount, out.UserCount = w.fields(v.Count)
+	if all := w.change(w.total); all != 0 && !w.people {
 		out.ChangeShare = proto.Float64(w.change(v) / all)
 	}
 	return out.Build()
@@ -238,10 +252,10 @@ func (w whole) valueChange(v insights.ValueCount) *findingsv1.ValueChange {
 
 func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv1.Observed {
 	out := findingsv1.Observed_builder{
-		EventCount: &w.total.Count,
-		Baseline:   proto.Float64(w.baseline(w.total.Baseline)),
-		Change:     proto.Float64(w.change(w.total)),
+		Baseline: proto.Float64(w.baseline(w.total.Baseline)),
+		Change:   proto.Float64(w.change(w.total)),
 	}
+	out.EventCount, out.UserCount = w.fields(w.total.Count)
 	if w.total.Baseline > 0 {
 		out.ChangeRatio = proto.Float64(w.change(w.total) / w.baseline(w.total.Baseline))
 	}
@@ -303,7 +317,7 @@ func (w whole) dimension(d insights.DimensionCounts) *findingsv1.DimensionChange
 		rest.Count -= v.Count
 		rest.Baseline -= v.Baseline
 	}
-	if rest.Count != 0 || rest.Baseline != 0 {
+	if !w.people && (rest.Count != 0 || rest.Baseline != 0) {
 		out.Other = w.valueChange(rest)
 		out.Other.ClearValue()
 	}

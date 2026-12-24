@@ -15,10 +15,11 @@ count, so a repeat may not yet hold events that came since.
   near, and what might explain it.
 - `internal/core/insights/windows.go` does the counting.
 
-It explains the count of one event (`AGGREGATION_TYPE_TOTAL`, trends or
-segmentation), with the chart's own filters and its bot and cookieless settings.
-It doesn't explain unique users, ratios, sessions, sums of a property or
-funnels.
+It explains one event of a trends or segmentation chart, with the chart's own
+filters and its bot and cookieless settings: how often it happened
+(`AGGREGATION_TYPE_TOTAL`), or how many people did it
+(`AGGREGATION_TYPE_UNIQUE_USERS`). It doesn't explain ratios, sessions, sums of
+a property or funnels.
 
 ## The windows
 
@@ -62,8 +63,8 @@ out of the baseline.
 
 Explain makes two counts:
 
-1. `CountWindows` counts the event in each window, which decides the weeks to
-   compare with.
+1. `CountWindows` counts the event, or its people, in each window, which decides
+   the weeks to compare with.
 2. `CountDimensions` then counts the window against those weeks by each of the 20
    properties the event rollups hold, and returns each one's values that moved
    most, its largest, and those furthest from moving as the whole did, by the
@@ -72,10 +73,26 @@ Explain makes two counts:
 `CountDimensions` reads each table once, and a conditional sum tells the
 window's rows from the rest. An aggregation per window would keep each value up
 to five times over: on three million distinct paths it took four times as long
-and half as much memory again.
+and half as much memory again. People need one all the same (below).
 
 Each property's listed values and `other` add up to the event's count, since all
 of them come from one read.
+
+**People.** On a chart of unique users, a finding has `user_count` where it has
+`event_count` on one of events. Every row of the rollups holds the state of a
+`uniq` over its people beside its count. The states of a window's half hours and
+of its partial buckets merge into one number, so someone in several of them
+counts once. That changes three things:
+
+- **Values don't add up.** Someone who saw two pages is in the count of both, so
+  there is no `other`, and no `change_share`. One value still splits people into
+  those who have it and the rest, so its own part of the change is a fact.
+- **Each week counts its own people.** Someone who came in two of the weeks before
+  is in both weeks' counts, so `CountDimensions` groups by window before it adds
+  the weeks up.
+- **A finding over several bars can have fewer people than its bars added up,**
+  since someone who came on two days is in two bars and once in the finding. It is
+  the span's segmentation total.
 
 **One series of a breakdown.** A rollup row holds one property, so nothing in it
 says how iOS splits by country. The total is still the bar's, from the
@@ -178,11 +195,11 @@ more. A client should say it first, since there may be nothing to explain.
 ## What stands out
 
 Properties are ordered by how far their values are from moving as the whole did,
-in events: a value's count, less the event's count times the value's part of the
-baseline. Say the event fell from 5,000 to 4,000, and iOS from 2,400 to 1,600.
-Moving as the whole did, iOS would have 1,920, so it is 320 off. The event's
-counts there are the first count's, which picked the values, so an event that
-came in between the two counts is in the totals alone.
+in events or people: a value's count, less the event's count times the value's
+part of the baseline. Say the event fell from 5,000 to 4,000, and iOS from 2,400
+to 1,600. Moving as the whole did, iOS would have 1,920, so it is 320 off. The
+event's counts there are the first count's, which picked the values, so an event
+that came in between the two counts is in the totals alone.
 
 A share of the change can't rank them. It means nothing when the whole barely
 moved, or when values moved against each other, and a hostname that every event
@@ -234,9 +251,10 @@ true or unset.
   the drop: it started 3 hours before this window." A note inside the window,
   with nothing in the numbers to tie it to, gets none.
 
-Counts are whole events, an empty value reads "not set", and a note without an
-emoji starts with its title. Each sentence says "may explain": it is a guess that
-fits the numbers, never a cause, and the proto comment tells assistants so.
+Counts are whole events, or users on a chart of them, an empty value reads "not
+set", and a note without an emoji starts with its title. Each sentence says "may
+explain": it is a guess that fits the numbers, never a cause, and the proto
+comment tells assistants so.
 
 ## What counts can't tell
 

@@ -227,7 +227,7 @@ No-breakdown trends and segmentation read the synthetic `$__total__` dimension r
 
 ## Findings
 
-`shared.findings.v1` explains why one event's count moved. `windows.go` counts the event in several windows, each through the routing above, and by every materialized dimension at once. The weeks it compares, what it calls unusual and how many rows it may read are in [findings.md](findings.md).
+`shared.findings.v1` explains why one event's count moved, or the number of people who did it. `windows.go` counts either in several windows, each through the routing above, and by every materialized dimension at once. The weeks it compares, what it calls unusual and how many rows it may read are in [findings.md](findings.md).
 
 ## Cookieless Exclusion (`include_cookieless`)
 

@@ -39,9 +39,10 @@ const (
 
 // FindingsServiceClient is a client for the shared.findings.v1.FindingsService service.
 type FindingsServiceClient interface {
-	// Explain says what moved when an event count changed: the same window compared with up to 4
-	// earlier weeks, and how much of the change each country, city, OS, browser, device, platform,
-	// page, referrer, channel, campaign, locale and screen size accounts for.
+	// Explain says what moved when an event's count changed, or the number of people who did it: the
+	// same window compared with up to 4 earlier weeks, and how much of the change each country, city,
+	// OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
+	// accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
@@ -53,10 +54,12 @@ type FindingsServiceClient interface {
 	// value means the events without the property. A change_share is a part of the whole change: one
 	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains the count of one event: trends or segmentation, with
-	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
-	// set series and leave spec.breakdowns empty. $others is the chart's other values together, not
-	// one series: explain them one at a time, or the whole chart.
+	// time_range. It explains one event of a trends or segmentation chart: how often it happened, with
+	// AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS. Events
+	// are in event_count, and people in user_count. Someone who saw two pages is in the user_count of
+	// both, so never add people up over values. To explain one series of a breakdown, such as iOS on a
+	// chart by $os, set series and leave spec.breakdowns empty. $others is the chart's other values
+	// together, not one series: explain them one at a time, or the whole chart.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
@@ -92,9 +95,10 @@ func (c *findingsServiceClient) Explain(ctx context.Context, req *connect.Reques
 
 // FindingsServiceHandler is an implementation of the shared.findings.v1.FindingsService service.
 type FindingsServiceHandler interface {
-	// Explain says what moved when an event count changed: the same window compared with up to 4
-	// earlier weeks, and how much of the change each country, city, OS, browser, device, platform,
-	// page, referrer, channel, campaign, locale and screen size accounts for.
+	// Explain says what moved when an event's count changed, or the number of people who did it: the
+	// same window compared with up to 4 earlier weeks, and how much of the change each country, city,
+	// OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
+	// accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
@@ -106,10 +110,12 @@ type FindingsServiceHandler interface {
 	// value means the events without the property. A change_share is a part of the whole change: one
 	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains the count of one event: trends or segmentation, with
-	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
-	// set series and leave spec.breakdowns empty. $others is the chart's other values together, not
-	// one series: explain them one at a time, or the whole chart.
+	// time_range. It explains one event of a trends or segmentation chart: how often it happened, with
+	// AGGREGATION_TYPE_TOTAL, or how many people did it, with AGGREGATION_TYPE_UNIQUE_USERS. Events
+	// are in event_count, and people in user_count. Someone who saw two pages is in the user_count of
+	// both, so never add people up over values. To explain one series of a breakdown, such as iOS on a
+	// chart by $os, set series and leave spec.breakdowns empty. $others is the chart's other values
+	// together, not one series: explain them one at a time, or the whole chart.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
