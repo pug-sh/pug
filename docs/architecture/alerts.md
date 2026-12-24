@@ -70,7 +70,7 @@ domain, which would lead to the stranger's site. Nothing prevents that in the pl
 A source note asks for 15 visitors on a site of any size, so most of a busy site's would be no news.
 One gets an email when all of this holds:
 
-- **It is still going on.** The source's last visitor came in the last hour.
+- **It is still going on.** The last half hour in which the source sent anyone ended at most an hour ago.
 - **It is big for the project:** at least a fifth of the visitors that the whole project has on a usual
   day. That day is the note's `outcome.usual_visitor_count` over the days it covers, which are the 28
   before the surge, or those since the project was created and at least one. While the notes pass
