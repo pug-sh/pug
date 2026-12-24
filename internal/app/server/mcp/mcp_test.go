@@ -23,10 +23,12 @@ import (
 	jwt "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	findingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/findings"
 	insightsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
+	sharedtrackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/trackinghealth"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/authz"
@@ -35,6 +37,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
+	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	"github.com/pug-sh/pug/internal/correlation"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
@@ -46,6 +49,7 @@ import (
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	sharedprojectsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
@@ -86,6 +90,7 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 // Kept as a literal (deliberately NOT derived from toolPolicy) so an accidental
 // edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
+	"check_tracking_health",
 	"create_annotation",
 	"delete_annotation",
 	"explain_change",
@@ -244,17 +249,27 @@ func newTestServer(t *testing.T) testDeps {
 func newTestServerWith(t *testing.T, oauth OAuth) testDeps {
 	t.Helper()
 	insights := &stubInsights{}
-	deps := newTestServerServing(t, oauth, insights, findingsv1connect.UnimplementedFindingsServiceHandler{})
+	deps := newTestServerServing(t, oauth, insights, findingsv1connect.UnimplementedFindingsServiceHandler{},
+		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 	deps.insights = insights
 	return deps
 }
 
-func newTestServerServing(t *testing.T, oauth OAuth, insights insightsv1connect.InsightsServiceHandler, findings findingsv1connect.FindingsServiceHandler) testDeps {
+func newTestServerServing(
+	t *testing.T,
+	oauth OAuth,
+	insights insightsv1connect.InsightsServiceHandler,
+	findings findingsv1connect.FindingsServiceHandler,
+	health sharedtrackinghealthv1connect.TrackingHealthServiceHandler,
+) testDeps {
 	t.Helper()
 
 	profiles := &stubProfiles{}
 	repo := &stubKeyLookup{keys: map[string]dbread.Project{
-		testPrivateKey:  {ID: "proj-mcp", OrgID: "org-mcp"},
+		testPrivateKey: {
+			ID: "proj-mcp", OrgID: "org-mcp", ReportingTimezone: "UTC",
+			CreateTime: pgtype.Timestamptz{Time: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+		},
 		otherPrivateKey: {ID: "proj-other", OrgID: "org-other"},
 	}}
 
@@ -285,6 +300,8 @@ func newTestServerServing(t *testing.T, oauth OAuth, insights insightsv1connect.
 	mux.Handle(ip, sharedMW.Wrap(ih))
 	fp, fh := findingsv1connect.NewFindingsServiceHandler(findings, handlerOpts)
 	mux.Handle(fp, sharedMW.Wrap(fh))
+	hp, hh := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(health, handlerOpts)
+	mux.Handle(hp, sharedMW.Wrap(hh))
 	ap, ah := activityv1connect.NewActivityServiceHandler(&stubActivity{}, handlerOpts)
 	mux.Handle(ap, sharedMW.Wrap(ah))
 	pp, ph := profilesv1connect.NewProfilesServiceHandler(profiles, handlerOpts)
@@ -850,7 +867,8 @@ func TestE2E_AQueryAtItsLimitTellsTheAgent(t *testing.T) {
 	executor := coreinsights.NewExecutor(insightstest.OverMemory{})
 	deps := newTestServerServing(t, OAuth{},
 		insightsrpc.NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor),
-		findingsv1connect.UnimplementedFindingsServiceHandler{})
+		findingsv1connect.UnimplementedFindingsServiceHandler{},
+		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
 
 	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "query_insights", Arguments: sessionStatsArgs()})
@@ -981,7 +999,8 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
 	deps := newTestServerServing(t, OAuth{},
 		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
-		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))))
+		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))),
+		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 
 	// Twelve sign-ups an hour in each of the four weeks before, half of them on iOS, and then only
 	// the six that weren't.
@@ -1061,6 +1080,72 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	}
 	if got.Lead.Property != "$os" || got.Lead.Value != (change{"iOS", 6, -6}) {
 		t.Errorf("lead = %+v, want all 6 of iOS's", got.Lead)
+	}
+}
+
+// An assistant reads what the app's page shows: here, sign-ups that stopped while people kept visiting.
+func TestE2E_CheckTrackingHealth(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	deps := newTestServerServing(t, OAuth{}, &stubInsights{}, findingsv1connect.UnimplementedFindingsServiceHandler{},
+		sharedtrackinghealthrpc.NewServer(coretrackinghealth.NewService(ch.Conn)))
+
+	// Two new visitors a day. Each signs up, until ten days ago.
+	noon := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)
+	var events []testutil.Event
+	for day := range 50 {
+		for i := range 2 {
+			visitor := fmt.Sprintf("u%d-%d", day, i)
+			for _, kind := range []string{"page_view", "sign_up"} {
+				if kind == "sign_up" && day < 10 {
+					continue
+				}
+				events = append(events, testutil.Event{
+					EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: visitor, Kind: kind, SessionID: uuid.NewString(),
+					OccurTime: noon.AddDate(0, 0, -day),
+				})
+			}
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch.Conn, events...)
+
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "check_tracking_health", Arguments: map[string]any{"project_id": "proj-mcp"}})
+	if err != nil {
+		t.Fatalf("check_tracking_health: %v", err)
+	}
+	type stopped struct {
+		EventKind     string `json:"event_kind"`
+		VisitorCount  string `json:"visitor_count"`
+		LastEventTime string `json:"last_event_time"`
+		AutoCaptured  bool   `json:"auto_captured"`
+	}
+	var got struct {
+		Checks []struct {
+			Kind    string
+			State   string
+			Details struct {
+				StoppedEvents struct {
+					Events []stopped
+				} `json:"stopped_events"`
+			}
+		}
+	}
+	if res.IsError || json.Unmarshal([]byte(toolText(res)), &got) != nil {
+		t.Fatalf("check_tracking_health = %s", toolText(res))
+	}
+	var said []string
+	for _, c := range got.Checks {
+		said = append(said, strings.TrimPrefix(c.Kind, "TRACKING_CHECK_KIND_")+" "+strings.TrimPrefix(c.State, "TRACKING_CHECK_STATE_"))
+	}
+	if want := []string{"OLD_BROWSER_SDK OK", "EMAIL_ADDRESSES OK", "CLOCKS_AHEAD OK", "BEFORE_PROJECT OK", "STOPPED_EVENTS INFO"}; !slices.Equal(said, want) {
+		t.Fatalf("checks = %q, want %q", said, want)
+	}
+	want := []stopped{{EventKind: "sign_up", VisitorCount: "56", LastEventTime: noon.AddDate(0, 0, -10).Format(time.RFC3339)}}
+	if events := got.Checks[4].Details.StoppedEvents.Events; !slices.Equal(events, want) {
+		t.Errorf("stopped = %+v, want %+v", events, want)
 	}
 }
 

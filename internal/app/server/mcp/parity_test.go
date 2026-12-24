@@ -112,7 +112,7 @@ var appRPCs = map[string]reach{
 	"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON": person("it stores a private key"),
 	"/dashboard.projects.v1.ProjectsService/UpdateMeta":           later("rename a project, or change its time zone or theme"),
 
-	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": later("check a project's tracking for what makes its numbers wrong"),
+	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": by("check_tracking_health"),
 
 	"/dashboard.usage.v1.UsageService/GetUsage": later("say how many events an org has used this billing period"),
 }
