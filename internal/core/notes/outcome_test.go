@@ -15,6 +15,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -62,6 +63,29 @@ func usualVisitors(project string, stepped int) []testutil.Event {
 		events = append(events, click(project, events[i].DistinctID, events[i].OccurTime.Add(10*time.Minute), "Start free"))
 	}
 	return events
+}
+
+// stepping gives project n visitors with no referrer over a stretch from from, each clicking "Start free" a minute after
+// their page view.
+func stepping(project, prefix string, n int, from time.Time, over time.Duration) []testutil.Event {
+	events := visits(project, prefix, n, from, over, "")
+	for _, e := range slices.Clone(events) {
+		events = append(events, click(project, e.DistinctID, e.OccurTime.Add(time.Minute), "Start free"))
+	}
+	return events
+}
+
+// checkUsual fails unless o's usual numbers are visitors and stepped over the 28 days before the note, and inSpan in as
+// much time as it covers, or none when inSpan is negative.
+func checkUsual(t *testing.T, o *annotationsv1.TrafficSourceOutcome, visitors, stepped int64, inSpan float64) {
+	t.Helper()
+	if o.GetUsualVisitorCount() != visitors || o.GetUsualNextStepVisitorCount() != stepped {
+		t.Errorf("usual = %d of %d over 28 days, want %d of %d",
+			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount(), stepped, visitors)
+	}
+	if got := o.GetUsualNextStepVisitorsInSpan(); o.HasUsualNextStepVisitorsInSpan() != (inSpan >= 0) || got != max(inSpan, 0) {
+		t.Errorf("usual in as much time = %v (counted: %t), want %v", got, o.HasUsualNextStepVisitorsInSpan(), inSpan)
+	}
 }
 
 // identify leaves in ClickHouse what identify() does: a profile of the external
@@ -150,12 +174,12 @@ func TestSourceNoteCountsNextSteps(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	o := got[0].details.GetOutcome()
-	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 7 ||
-		o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
-		t.Errorf("outcome = %v, want 7 of 50 visitors, against 10 of 128", o)
+	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 7 {
+		t.Errorf("outcome = %v, want 7 of 50 visitors", o)
 	}
+	checkUsual(t, o, 128, 10, 0) // the 10 came in the night, when the note's visitors didn't
 	want := "50 visitors from news.example.com on Mar 4, usually none. " +
-		"7 of them (14%) have taken a next step so far; usually 8% do within a day."
+		"7 of them (14%) have taken a next step so far; usually none do in that time."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
@@ -218,12 +242,9 @@ func TestStepsAfterIdentifyCount(t *testing.T) {
 	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 8 {
 		t.Errorf("outcome = %v, want 8 of 20 visitors, those who bought once identified", o)
 	}
-	if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 11 {
-		t.Errorf("usual = %d of %d, want 11 of 128: 10 who clicked, and one who bought once identified",
-			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
-	}
+	checkUsual(t, o, 128, 11, 0) // 10 who clicked, and one who bought once identified
 	want := "20 visitors from news.example.com on Mar 4, usually none. " +
-		"8 of them (40%) have taken a next step so far, well over the usual 9%."
+		"8 of them (40%) have taken a next step so far; usually none do in that time."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
@@ -266,13 +287,17 @@ func TestStepCountsForTheArrivalsItFollows(t *testing.T) {
 func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
-	f.insert(t, usualVisitors(p, 20)...)
+	var usual []testutil.Event
+	for d := -24; d <= 3; d++ {
+		usual = append(usual, stepping(p, fmt.Sprintf("noon%d", d), 2, at(d, 12, 0), 8*time.Minute)...)
+	}
+	f.insert(t, usual...)
 	const n, referrer = 40, "news.example.com"
 	surge := visits(p, "new", n, at(4, 12, 0), 9*time.Minute, referrer)
 	f.insert(t, surge...)
 
 	svc := f.on()
-	check := func(now time.Time, wrote Result, comparison annotationsv1.UsualComparison, outcome string) {
+	check := func(now time.Time, wrote Result, outcome string) {
 		t.Helper()
 		wrote.Candidates = 1
 		if res := sourcePass(t, svc, now); res != wrote {
@@ -285,25 +310,21 @@ func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
 		if want := "40 visitors from news.example.com on Mar 4, usually none. " + outcome; got[0].text != want {
 			t.Errorf("the pass at %s: text = %q, want %q", now, got[0].text, want)
 		}
-		if c := got[0].details.GetOutcome().GetUsualComparison(); c != comparison {
-			t.Errorf("the pass at %s: comparison = %v, want %v", now, c, comparison)
-		}
 	}
-	const pending = annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
-	none := "None of them has taken a next step so far; usually 16% do within a day."
-	check(at(4, 12, 10), Result{Written: 1}, pending, none)
-	check(at(4, 12, 45), Result{Extended: 1}, pending, none) // the note's end moves to the end of the half hour
-	check(at(4, 12, 50), Result{}, pending, none)
+	none := "None of them has taken a next step so far."
+	check(at(4, 12, 10), Result{Written: 1}, none)
+	check(at(4, 12, 45), Result{Extended: 1}, none) // the note's end moves to the end of the half hour
+	check(at(4, 12, 50), Result{}, none)
 
 	for _, e := range surge[:6] {
 		f.insert(t, click(p, e.DistinctID, e.OccurTime.Add(3*time.Hour), "Start free"))
 	}
-	six := "6 of them (15%) have taken a next step so far; usually 16% do within a day."
-	check(at(4, 15, 15), Result{Extended: 1}, pending, six)
-	check(at(5, 9, 55), Result{}, pending, six)
-	const unclear = annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
-	check(at(5, 23, 50), Result{Extended: 1}, unclear, "6 of them (15%) took a next step within a day, against a usual 16%.")
-	check(at(5, 23, 55), Result{}, unclear, "6 of them (15%) took a next step within a day, against a usual 16%.")
+	six := "6 of them (15%) have taken a next step so far, on top of the usual 2 in that time."
+	check(at(4, 15, 15), Result{Extended: 1}, six)
+	check(at(5, 9, 55), Result{}, six)
+	final := "6 of them (15%) took a next step within a day, on top of the usual 2 in that time."
+	check(at(5, 23, 50), Result{Extended: 1}, final)
+	check(at(5, 23, 55), Result{}, final)
 }
 
 // The last pass that judges a day runs minutes before the next one ends, so its
@@ -396,7 +417,7 @@ func TestNoteCountsAStepTakenLate(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	want := "20 visitors from news.example.com on Mar 4, usually none. " +
-		"1 of them (5%) has taken a next step so far; usually 8% do within a day."
+		"1 of them (5%) has taken a next step so far; usually none do in that time."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
@@ -462,7 +483,7 @@ func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
 	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
 	const (
 		headline = "20 visitors from news.example.com on Mar 4, usually none."
-		sentence = " None of them has taken a next step so far; usually 8% do within a day."
+		sentence = " None of them has taken a next step so far."
 	)
 	svc := f.on()
 	for i, step := range []struct {
@@ -526,9 +547,8 @@ func TestCountsThatSayNothingAreStored(t *testing.T) {
 	}
 }
 
-// Pug counts a note's usual visitors once, as it starts, so a later read of next steps that fails must not cost it those
-// counts: the next one would count them again, with whatever an import has added since.
-func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
+// A longer note's stored counts are of a shorter one, so when their read fails it has none until a pass can read them all.
+func TestFailedNextStepsReadLeavesNoCounts(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
 	f.insert(t, usualVisitors(p, 10)...)
@@ -537,11 +557,6 @@ func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
 	svc := f.on()
 	sourcePass(t, svc, at(4, 12, 10))
 
-	imported := visits(p, "imported", 50, at(2, 0, 0), 12*time.Hour, "")
-	for _, e := range slices.Clone(imported) {
-		imported = append(imported, click(p, e.DistinctID, e.OccurTime.Add(time.Minute), "Start free"))
-	}
-	f.insert(t, imported...)
 	f.insert(t, visits(p, "late", n, at(4, 12, 10), 4*time.Minute, referrer)...)
 	for _, pass := range []struct {
 		name string
@@ -550,7 +565,7 @@ func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
 		says string // after the headline
 	}{
 		{"the read fails", f.passWithoutSteps, at(4, 12, 15), ""},
-		{"it works again", sourcePass, at(4, 12, 20), " None of them has taken a next step so far; usually 8% do within a day."},
+		{"it works again", sourcePass, at(4, 12, 20), " None of them has taken a next step so far."},
 	} {
 		if res := pass.run(t, svc, pass.at); res.Extended != 1 || res.Written != 0 {
 			t.Errorf("%s: result = %+v, want 1 extended", pass.name, res)
@@ -562,14 +577,11 @@ func TestFailedNextStepsReadKeepsTheUsualCounts(t *testing.T) {
 		if want := "40 visitors from news.example.com on Mar 4, usually none." + pass.says; got[0].text != want {
 			t.Errorf("%s: text = %q, want %q", pass.name, got[0].text, want)
 		}
-		o := got[0].details.GetOutcome()
-		if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
-			t.Errorf("%s: outcome = %v, want the usual counts of the note's start: 10 of 128", pass.name, o)
-		}
-		if o.HasVisitorCount() != (pass.says != "") || o.HasUsualComparison() != (pass.says != "") {
-			t.Errorf("%s: outcome = %v, want the note's own counts: %t", pass.name, o, pass.says != "")
+		if has := got[0].details.HasOutcome(); has != (pass.says != "") {
+			t.Errorf("%s: outcome = %v, want one: %t", pass.name, got[0].details.GetOutcome(), pass.says != "")
 		}
 	}
+	checkUsual(t, f.sourceNotes(t, p)[0].details.GetOutcome(), 128, 10, 0)
 }
 
 // Past the pass's deadline a note's write would fail as its read of next steps did.
@@ -595,40 +607,41 @@ func TestNextStepsReadPastTheDeadlineWritesNoNote(t *testing.T) {
 	}
 }
 
-func TestOutcomeKeepsTheUsualCountsOfItsStart(t *testing.T) {
+// What is usual is counted again only for a note that covers more time than when pug last counted it.
+func TestUsualIsKeptWhileTheNotesTimeIs(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
 	f.insert(t, usualVisitors(p, 10)...)
-
 	const n, referrer = 20, "news.example.com"
 	f.insert(t, onDay(p, n, 4, referrer)...)
-	sourcePass(t, f.on(), sourceNow)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
 
-	// Had the pass counted the usual visitors again, these would be among them.
-	more := visits(p, "more", 50, at(2, 0, 0), 12*time.Hour, "")
-	for _, e := range slices.Clone(more) {
-		more = append(more, click(p, e.DistinctID, e.OccurTime.Add(time.Minute), "Start free"))
+	// Had the next pass counted the usual visitors again, these would be among them.
+	f.insert(t, stepping(p, "imported", 60, at(2, 8, 0), 6*time.Hour)...)
+	first, _ := surgeVisitor(0, n, 4, referrer) // came at 8:00
+	f.insert(t, act(p, first, "purchase", at(5, 7, 30), "", nil))
+	if res := sourcePass(t, svc, at(5, 7, 35)); res.Extended != 1 {
+		t.Errorf("the pass after a late step: result = %+v, want 1 extended", res)
 	}
-	f.insert(t, more...)
-	f.insert(t, onDay(p, n, 5, referrer)...)
-	for i := range 4 {
-		v, arrived := surgeVisitor(i, n, 5, referrer)
-		f.insert(t, click(p, v, arrived.Add(time.Minute), "Book now"))
-	}
-	sourcePass(t, f.on(), at(5, 20, 5))
-
 	got := f.sourceNotes(t, p)
 	if len(got) != 1 {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
+	checkUsual(t, got[0].details.GetOutcome(), 128, 10, 0)
+
+	f.insert(t, onDay(p, n, 5, referrer)...)
+	sourcePass(t, svc, at(5, 20, 5))
+	got = f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
 	o := got[0].details.GetOutcome()
-	if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
-		t.Errorf("usual = %d of %d, want 10 of 128, as counted when the note started",
-			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
+	if o.GetVisitorCount() != 2*n || o.GetNextStepVisitorCount() != 1 {
+		t.Errorf("outcome = %v, want 1 of 40 visitors", o)
 	}
-	if o.GetVisitorCount() != 2*n || o.GetNextStepVisitorCount() != 4 {
-		t.Errorf("outcome = %v, want 4 of 40 visitors", o)
-	}
+	// The note runs from 8:00 to 19:30 the next day, so 14 such stretches fit in the 28 days before it, and hold all 70.
+	checkUsual(t, o, 188, 70, 5)
 }
 
 // An import can bring a site's old page views without the steps that followed
@@ -639,6 +652,9 @@ func TestUsualCountsStartWithTheProject(t *testing.T) {
 	f.createdAt(t, p, at(1, 0, 0))
 	f.insert(t, visits(p, "imported", 200, at(-10, 0, 0), 72*time.Hour, "")...)
 	f.insert(t, usualVisitors(p, 10)...)
+	for d := 1; d <= 3; d++ {
+		f.insert(t, stepping(p, "regular", 3, at(d, 10, 0), time.Minute)...)
+	}
 
 	const n, referrer = 20, "news.example.com"
 	f.insert(t, onDay(p, n, 4, referrer)...)
@@ -648,11 +664,160 @@ func TestUsualCountsStartWithTheProject(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
-	// quiet's visitors of March 1 to 3 are among them.
-	if o := got[0].details.GetOutcome(); o.GetUsualVisitorCount() != 103 || o.GetUsualNextStepVisitorCount() != 10 {
-		t.Errorf("usual = %d of %d, want 10 of the 103 visitors since the project was created",
-			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
+	// quiet's visitors of March 1 to 3 are among them, and the days before have no visitors to average.
+	checkUsual(t, got[0].details.GetOutcome(), 106, 13, 3)
+}
+
+// The days before the site's first page view hold no next steps because pug wasn't tracking it.
+func TestUsualStartsWithTheSite(t *testing.T) {
+	f := newFixture(t)
+	const n, referrer = 20, "news.example.com"
+	for _, c := range []struct {
+		name            string
+		first           time.Time // the site's first page view
+		visitors        int64     // of its visitors before the note, all but the first of whom took a step
+		oneDay, twoDays float64   // what is usual for the note's first day, and for both
+	}{
+		{"tracked for three days", at(1, 7, 0), 10, 3, 6},
+		{"tracked for a day and a half", at(2, 12, 0), 4, 3, -1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.insert(t, visits(p, "first", 1, c.first, time.Minute, "")...)
+			for d := 1; d <= 3; d++ {
+				if at(d, 10, 0).After(c.first) {
+					f.insert(t, stepping(p, fmt.Sprintf("day%d", d), 3, at(d, 10, 0), time.Minute)...)
+				}
+			}
+			for _, day := range []struct {
+				d     int
+				usual float64
+			}{{4, c.oneDay}, {5, c.twoDays}} {
+				f.insert(t, onDay(p, n, day.d, referrer)...)
+				sourcePass(t, f.on(), at(day.d, 20, 5))
+				got := f.sourceNotes(t, p)
+				if len(got) != 1 {
+					t.Fatalf("March %d: %d notes, want 1", day.d, len(got))
+				}
+				checkUsual(t, got[0].details.GetOutcome(), c.visitors, c.visitors-1, day.usual)
+			}
+		})
 	}
+}
+
+// What is usual covers the same hours as the note does: here six people come each morning and five new ones each night,
+// and a surge from 8:00 to 19:30 holds only the morning.
+func TestUsualNextStepsAreOfTheSameHours(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	var usual []testutil.Event
+	for d := -24; d <= 3; d++ {
+		usual = append(usual, stepping(p, "regular", 6, at(d, 10, 0), time.Minute)...)
+		usual = append(usual, stepping(p, fmt.Sprintf("night%d", d), 5, at(d, 22, 0), time.Minute)...)
+	}
+	f.insert(t, usual...)
+
+	const n, referrer = 20, "news.example.com"
+	for _, day := range []struct {
+		d     int
+		usual float64
+		text  string
+	}{
+		{4, 6, "20 visitors from news.example.com on Mar 4, usually none. " +
+			"1 of them (5%) has taken a next step so far, on top of the usual 6 in that time."},
+		// Two mornings, whose people are the same, and the night between them.
+		{5, 11, "40 visitors from news.example.com, Mar 4 to 5, usually none. " +
+			"2 of them (5%) have taken a next step so far, on top of the usual 11 over those days."},
+	} {
+		f.insert(t, onDay(p, n, day.d, referrer)...)
+		visitor, arrived := surgeVisitor(0, n, day.d, referrer)
+		f.insert(t, click(p, visitor, arrived.Add(time.Minute), "Start free"))
+		sourcePass(t, f.on(), at(day.d, 20, 5))
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("March %d: %d notes, want 1", day.d, len(got))
+		}
+		checkUsual(t, got[0].details.GetOutcome(), 28+6+28*5, 6+28*5, day.usual)
+		if got[0].text != day.text {
+			t.Errorf("March %d: text = %q, want %q", day.d, got[0].text, day.text)
+		}
+	}
+}
+
+func TestEarlierSpans(t *testing.T) {
+	span := func(start time.Time, hours int) coreannotations.Span {
+		return coreannotations.Span{Start: start, End: start.Add(time.Duration(hours) * time.Hour)}
+	}
+	always, newYork := at(-60, 0, 0), mustLoad(t, "America/New_York")
+	for _, c := range []struct {
+		name             string
+		span             coreannotations.Span
+		tracked          time.Time
+		loc              *time.Location
+		n                int
+		latest, earliest coreannotations.Span
+	}{
+		{"half a day", span(at(4, 8, 0), 12), always, time.UTC, 28, span(at(3, 8, 0), 12), span(at(-24, 8, 0), 12)},
+		{"a day", span(at(4, 8, 0), 24), always, time.UTC, 28, span(at(3, 8, 0), 24), span(at(-24, 8, 0), 24)},
+		{"a day and a half", span(at(4, 8, 0), 36), always, time.UTC, 14, span(at(2, 8, 0), 36), span(at(-24, 8, 0), 36)},
+		{"20 days", span(at(4, 8, 0), 20*24), always, time.UTC, 1, span(at(-16, 8, 0), 20*24), span(at(-16, 8, 0), 20*24)},
+		{"28 days", span(at(4, 8, 0), 28*24), always, time.UTC, 1, span(at(-24, 8, 0), 28*24), span(at(-24, 8, 0), 28*24)},
+		{"over 28 days", span(at(4, 8, 0), 28*24+1), always, time.UTC, 0, coreannotations.Span{}, coreannotations.Span{}},
+		{"from the site's first page view", span(at(4, 8, 0), 12), at(1, 8, 0), time.UTC, 3, span(at(3, 8, 0), 12), span(at(1, 8, 0), 12)},
+		{"all but a day it began in", span(at(4, 8, 0), 12), at(1, 8, 30), time.UTC, 2, span(at(3, 8, 0), 12), span(at(2, 8, 0), 12)},
+		{"tracked since the note", span(at(4, 8, 0), 12), at(4, 8, 0), time.UTC, 0, coreannotations.Span{}, coreannotations.Span{}},
+		// From 8:00 to 20:00 on March 9 in New York, where clocks went forward on the 8th at 2:00.
+		{"clocks went forward", span(at(9, 12, 0), 12), at(7, 0, 0), newYork, 2, span(at(8, 12, 0), 12), span(at(7, 13, 0), 12)},
+		// Midnight to midnight on the day of 23 hours.
+		{"a short day", span(at(8, 5, 0), 23), at(6, 0, 0), newYork, 2, span(at(7, 5, 0), 24), span(at(6, 5, 0), 24)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := earlierSpans(c.span, c.tracked, c.loc)
+			if len(got) != c.n {
+				t.Fatalf("%d spans, want %d: %v", len(got), c.n, got)
+			}
+			if c.n == 0 {
+				return
+			}
+			for _, end := range []struct {
+				name      string
+				got, want coreannotations.Span
+			}{{"latest", got[0], c.latest}, {"earliest", got[c.n-1], c.earliest}} {
+				if !end.got.Start.Equal(end.want.Start) || !end.got.End.Equal(end.want.End) {
+					t.Errorf("the %s is %v, want %v", end.name, end.got, end.want)
+				}
+			}
+			for i, later := range got[:c.n-1] {
+				if got[i+1].End.After(later.Start) {
+					t.Errorf("%v and %v overlap", got[i+1], later)
+				}
+			}
+		})
+	}
+}
+
+// A note from before pug kept what is usual in as much time gets it once, though its text says nothing of it.
+func TestNoteFromBeforeTheUsualGetsIt(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	if _, err := f.pg.Exec(t.Context(), `update annotations set details = jsonb_set(details #- '{outcome,usualNextStepVisitorsInSpan}',
+		'{outcome,usualComparison}', '"USUAL_COMPARISON_PENDING"') where project_id = $1`, p); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []Result{{Candidates: 1, Extended: 1}, {Candidates: 1}} {
+		if res := sourcePass(t, svc, sourceNow.Add(time.Duration(i+1)*passEvery)); res != want {
+			t.Errorf("pass %d after: result = %+v, want %+v", i+1, res, want)
+		}
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkUsual(t, got[0].details.GetOutcome(), 128, 10, 0)
 }
 
 func TestNoteWrittenBeforeOutcomesGetsOneFromItsStart(t *testing.T) {
@@ -674,9 +839,8 @@ func TestNoteWrittenBeforeOutcomesGetsOneFromItsStart(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
-	if o := got[0].details.GetOutcome(); o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
-		t.Errorf("outcome = %v, want the usual counts of the 28 days before the note's start: 10 of 128", o)
-	}
+	// Of the 14 stretches before the note as long as it, one holds the 10.
+	checkUsual(t, got[0].details.GetOutcome(), 128, 10, 10.0/14)
 }
 
 func TestNoNextStepAnywhereAddsNoSentence(t *testing.T) {
@@ -692,8 +856,9 @@ func TestNoNextStepAnywhereAddsNoSentence(t *testing.T) {
 	if want := "20 visitors from news.example.com on Mar 4, usually none."; got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
-	if o := got[0].details.GetOutcome(); o.GetVisitorCount() != 20 || o.GetNextStepVisitorCount() != 0 ||
-		o.GetUsualVisitorCount() != 28 || o.GetUsualNextStepVisitorCount() != 0 {
-		t.Errorf("outcome = %v, want 0 of 20 visitors, against 0 of 28", o)
+	o := got[0].details.GetOutcome()
+	if o.GetVisitorCount() != 20 || o.GetNextStepVisitorCount() != 0 {
+		t.Errorf("outcome = %v, want 0 of 20 visitors", o)
 	}
+	checkUsual(t, o, 28, 0, 0)
 }

@@ -21,13 +21,6 @@ const (
 	// maxTextRunes is the most characters an annotation's text holds, by
 	// annotations.proto and its column's check.
 	maxTextRunes = 500
-	// minUsualVisitors is the fewest of a project's visitors over the 28 days
-	// before a traffic source note whose next-step share the note compares with.
-	minUsualVisitors = 30
-	// underOnePercent is percent's word for a share too small for its digits.
-	underOnePercent = "under 1%"
-	// wilsonZ is the normal quantile of a two-sided 95% interval.
-	wilsonZ = 1.96
 )
 
 // sourceText words a traffic source note: how many visitors the domain brought
@@ -45,7 +38,7 @@ func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span
 	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
 	for _, sentence := range []string{
-		outcomeSentence(d.GetOutcome()), pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign()),
+		outcomeSentence(d.GetOutcome(), d.GetDayCount()), pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign()),
 	} {
 		if sentence != "" && utf8.RuneCountInString(text)+1+utf8.RuneCountInString(sentence) <= maxTextRunes {
 			text += " " + sentence
@@ -80,17 +73,14 @@ func campaignSentence(c *annotationsv1.TrafficSourceCampaign) string {
 	return "Campaign: " + c.GetUtmCampaign() + " (" + strings.Join(from, ", ") + ")."
 }
 
-// outcomeSentence words what a traffic source's visitors did after arriving:
-// how many took a next step, against the share of the project's visitors that
-// usually do. While some still have time to take one it says "so far", and
-// compares the two shares only when those visitors can't change the answer. It
-// compares with no share of fewer than minUsualVisitors. It is "" when nothing
-// was counted, and when neither the note's visitors nor the project's usual ones
-// took any.
-func outcomeSentence(o *annotationsv1.TrafficSourceOutcome) string {
+// outcomeSentence words what the visitors of a traffic source note of so many days
+// did after arriving: how many took a next step, on top of how many usually do in
+// as much time. While some still have time to take one it says "so far". It is ""
+// when nothing was counted, and when neither the note's visitors nor the project's
+// over the 28 days before took any.
+func outcomeSentence(o *annotationsv1.TrafficSourceOutcome, days int32) string {
 	n, k, pending := o.GetVisitorCount(), o.GetNextStepVisitorCount(), o.GetPendingVisitorCount()
-	un, uk := o.GetUsualVisitorCount(), o.GetUsualNextStepVisitorCount()
-	if n == 0 || (k == 0 && uk == 0) {
+	if n == 0 || (k == 0 && o.GetUsualNextStepVisitorCount() == 0) {
 		return ""
 	}
 	took := "took a next step within a day"
@@ -100,89 +90,32 @@ func outcomeSentence(o *annotationsv1.TrafficSourceOutcome) string {
 	case pending > 0:
 		took = "has taken a next step so far"
 	}
-	did := fmt.Sprintf("%d of them (%s) %s", k, percent(k, n), took)
 	if k == 0 {
-		did = "None of them " + took
+		return "None of them " + took + "."
 	}
-	comparison := usualComparison(o)
+	did := fmt.Sprintf("%d of them (%s) %s", k, percent(k, n), took)
+	usual := math.Round(o.GetUsualNextStepVisitorsInSpan())
 	switch {
-	case comparison == annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS:
+	case !o.HasUsualNextStepVisitorsInSpan():
 		return did + "."
-	case uk == 0:
-		return did + "; usually none do."
+	case usual == 0:
+		// An average under a half: on most of the days it was counted on, nobody did.
+		return did + "; usually none do in that time."
+	case days > 1:
+		return fmt.Sprintf("%s, on top of the usual %d over those days.", did, int64(usual))
+	default:
+		return fmt.Sprintf("%s, on top of the usual %d in that time.", did, int64(usual))
 	}
-	usual := percent(uk, un)
-	if comparison == annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING {
-		return did + "; usually " + usual + " do within a day."
-	}
-	if usual == underOnePercent {
-		usual = "share of " + usual
-	}
-	return did + ", " + against[comparison] + " usual " + usual + "."
-}
-
-// against joins a next-step share to the usual one, by how the two compare.
-var against = map[annotationsv1.UsualComparison]string{
-	annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER:          "well under the",
-	annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER:           "well over the",
-	annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE: "against a",
-}
-
-// usualComparison is how the next-step share of o's visitors compares with the
-// usual one, or unspecified when it has none. The note's text and its details both
-// take it from here, so an app that words the note itself says the same.
-func usualComparison(o *annotationsv1.TrafficSourceOutcome) annotationsv1.UsualComparison {
-	n, k := o.GetVisitorCount(), o.GetNextStepVisitorCount()
-	un, uk := o.GetUsualVisitorCount(), o.GetUsualNextStepVisitorCount()
-	switch {
-	case n == 0:
-		return annotationsv1.UsualComparison_USUAL_COMPARISON_UNSPECIFIED
-	case un < minUsualVisitors:
-		return annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS
-	}
-	comparison := compareShares(k, n, uk, un)
-	if comparison != compareShares(k+o.GetPendingVisitorCount(), n, uk, un) {
-		return annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
-	}
-	return comparison
-}
-
-// compareShares is how the share k of n stands against the usual one, uk of un,
-// for n and un > 0: well under it, well over it, or not clearly either. For a
-// "well" the two shares' 95% Wilson intervals can't overlap, so few visitors claim
-// no difference their counts can't show; one share must be at least 1.5 times the
-// other, since many visitors show even a slight difference; and the two can't read
-// the same once rounded.
-func compareShares(k, n, uk, un int64) annotationsv1.UsualComparison {
-	lo, hi := wilson(k, n)
-	usualLo, usualHi := wilson(uk, un)
-	switch {
-	case percent(k, n) == percent(uk, un):
-	case hi < usualLo && 3*k*un <= 2*uk*n:
-		return annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER
-	case lo > usualHi && 2*k*un >= 3*uk*n:
-		return annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER
-	}
-	return annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
 }
 
 // percent phrases k of n, n > 0, as a whole percent rounded half up, or as
-// underOnePercent for a share above zero that rounds to none.
+// "under 1%" for a share above zero that rounds to none.
 func percent(k, n int64) string {
 	p := 100 * float64(k) / float64(n)
 	if k > 0 && p < 0.5 {
-		return underOnePercent
+		return "under 1%"
 	}
 	return fmt.Sprintf("%d%%", int64(math.Round(p)))
-}
-
-// wilson returns the 95% Wilson score interval of the share k of n, n > 0.
-func wilson(k, n int64) (lo, hi float64) {
-	p, nf := float64(k)/float64(n), float64(n)
-	z2 := wilsonZ * wilsonZ
-	center := (p + z2/(2*nf)) / (1 + z2/nf)
-	margin := wilsonZ * math.Sqrt(p*(1-p)/nf+z2/(4*nf*nf)) / (1 + z2/nf)
-	return center - margin, center + margin
 }
 
 // cleanValue readies a path or UTM value, which a client sent, for a note: it

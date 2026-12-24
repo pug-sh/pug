@@ -26,52 +26,108 @@ const (
 	pendingWindow = 22 * time.Hour
 )
 
-// outcome counts what the visitors from domain to the project over span did:
-// how many took a next step. A note keeps the usual counts stored when it
-// started; one with none stored, a new note or one written before pug counted
-// them, counts them over the historyDays before its start, from when the project
-// was created on: an event dated before that is an import's or a wrong clock's.
-func (r reader) outcome(ctx context.Context, projectID, domain string, created time.Time, span coreannotations.Span,
-	stored *annotationsv1.TrafficSourceOutcome,
+// outcome counts what the visitors from domain to the project over span did: how many took a next step, and how many of
+// the project's visitors usually do in as much time. It keeps kept's usual counts when it has them: those of the note's
+// last write, or nil when the note covers more time than it did then.
+func (r reader) outcome(ctx context.Context, projectID, domain string, created time.Time, loc *time.Location, span coreannotations.Span,
+	kept *annotationsv1.TrafficSourceOutcome,
 ) (*annotationsv1.TrafficSourceOutcome, error) {
-	counts, err := r.nextSteps(ctx, projectID, domain, span.Start, span.End)
+	counts, err := r.nextSteps(ctx, projectID, domain, span)
 	if err != nil {
 		return nil, err
 	}
-	usual := stepCounts{visitors: stored.GetUsualVisitorCount(), stepped: stored.GetUsualNextStepVisitorCount()}
-	if stored == nil {
-		from := span.Start.Add(-historyDays * 24 * time.Hour)
-		if created.After(from) {
-			from = created
-		}
-		if usual, err = r.nextSteps(ctx, projectID, "", from, span.Start); err != nil {
+	o := proto.CloneOf(kept)
+	if !kept.HasUsualNextStepVisitorsInSpan() {
+		if o, err = r.usualOutcome(ctx, projectID, created, loc, span); err != nil {
 			return nil, err
 		}
 	}
-	o := annotationsv1.TrafficSourceOutcome_builder{
-		VisitorCount:              proto.Int64(counts.visitors),
-		NextStepVisitorCount:      proto.Int64(counts.stepped),
-		UsualVisitorCount:         proto.Int64(usual.visitors),
-		UsualNextStepVisitorCount: proto.Int64(usual.stepped),
-		PendingVisitorCount:       proto.Int64(counts.pending),
-	}.Build()
-	o.SetUsualComparison(usualComparison(o))
+	o.SetVisitorCount(counts[0].visitors)
+	o.SetNextStepVisitorCount(counts[0].stepped)
+	o.SetPendingVisitorCount(counts[0].pending)
 	return o, nil
+}
+
+// usualOutcome counts what is usual for the project before a note over span, whatever brought its visitors: how many it
+// had over the historyDays before and how many of them took a next step, and the average of how many did over each of
+// earlierSpans, when there are any. No visitor from before the project was created counts, since an event dated then is an
+// import's or a wrong clock's.
+func (r reader) usualOutcome(ctx context.Context, projectID string, created time.Time, loc *time.Location, span coreannotations.Span) (*annotationsv1.TrafficSourceOutcome, error) {
+	history := coreannotations.Span{Start: span.Start.Add(-historyDays * 24 * time.Hour), End: span.Start}
+	first, err := r.firstPageViews(ctx, []string{projectID}, map[string]time.Time{projectID: created}, history.Start.Add(-24*time.Hour), history.End)
+	if err != nil {
+		return nil, err
+	}
+	if created.After(history.Start) {
+		history.Start = created
+	}
+	spans := []coreannotations.Span{history}
+	if tracked, ok := first[projectID]; ok {
+		spans = append(spans, earlierSpans(span, tracked, loc)...)
+	}
+	counts, err := r.nextSteps(ctx, projectID, "", spans...)
+	if err != nil {
+		return nil, err
+	}
+	o := annotationsv1.TrafficSourceOutcome_builder{
+		UsualVisitorCount:         proto.Int64(counts[0].visitors),
+		UsualNextStepVisitorCount: proto.Int64(counts[0].stepped),
+	}.Build()
+	if earlier := counts[1:]; len(earlier) > 0 {
+		var stepped int64
+		for _, c := range earlier {
+			stepped += c.stepped
+		}
+		o.SetUsualNextStepVisitorsInSpan(float64(stepped) / float64(len(earlier)))
+	}
+	return o, nil
+}
+
+// earlierSpans returns span's hours on the days before it, latest first: from and to the same local times in loc, a whole
+// number of days back that is just enough to keep them apart, and historyDays at most. None starts before tracked, when
+// pug began to track the site.
+func earlierSpans(span coreannotations.Span, tracked time.Time, loc *time.Location) []coreannotations.Span {
+	back := func(days int) coreannotations.Span {
+		return coreannotations.Span{Start: span.Start.In(loc).AddDate(0, 0, -days), End: span.End.In(loc).AddDate(0, 0, -days)}
+	}
+	apart := 1
+	for back(apart).End.After(span.Start) {
+		apart++
+	}
+	var spans []coreannotations.Span
+	for days := apart; days <= historyDays && !back(days).Start.Before(tracked); days += apart {
+		spans = append(spans, back(days))
+	}
+	return spans
 }
 
 // stepCounts counts visitors, those who took a next step, and those who took
 // none but still have time to.
 type stepCounts struct{ visitors, stepped, pending int64 }
 
-// nextSteps counts the project's distinct visitors with a page view over
-// [from, to), from domain unless it is "", and those of them who took a next
+// nextSteps counts, for each of spans, the project's distinct visitors with a
+// page view in it, from domain unless it is "", and those of them who took a next
 // step within stepWindow of their first such page view, so up to a stepWindow
-// after to. A visitor is a distinct id, as in the note's own count, but a step is
-// its person's: identify() gives a visitor another id, under which they sign up
-// or buy. It reads events, those that ingest didn't tag as a bot's.
-func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, to time.Time) (stepCounts, error) {
+// after the span. A visitor with page views in several spans counts in each. A
+// visitor is a distinct id, as in the note's own count, but a step is its
+// person's: identify() gives a visitor another id, under which they sign up or
+// buy. It reads events, those that ingest didn't tag as a bot's.
+func (r reader) nextSteps(ctx context.Context, projectID, domain string, spans ...coreannotations.Span) ([]stepCounts, error) {
+	from, to := spans[0].Start, spans[0].End
+	starts, ends := make([]int64, len(spans)), make([]int64, len(spans))
+	for i, span := range spans {
+		starts[i], ends[i] = span.Start.UnixMilli(), span.End.UnixMilli()
+		if span.Start.Before(from) {
+			from = span.Start
+		}
+		if span.End.After(to) {
+			to = span.End
+		}
+	}
 	arrivals := chq.NewQuery().
 		Select("e.distinct_id AS distinct_id", profiles.IdentityUserKeyExpr()+" AS user_key", "min(e.occur_time) AS arrived_at").
+		SelectExpr("arrayJoin(arrayFilter((n, since, until) -> toUnixTimestamp64Milli(e.occur_time) >= since AND toUnixTimestamp64Milli(e.occur_time) < until, "+
+			"arrayEnumerate(?), ?, ?)) AS span", starts, starts, ends).
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", projectID),
@@ -81,7 +137,7 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, t
 			chq.Gte("e.occur_time", from.UTC()),
 			chq.Lt("e.occur_time", to.UTC()),
 		).
-		GroupBy("distinct_id", "user_key")
+		GroupBy("distinct_id", "user_key", "span")
 	steps := chq.NewQuery().
 		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time").
 		From(profiles.IdentityJoinedEvents()).
@@ -95,7 +151,7 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, t
 	// ASOF: each arrival meets only its person's first step after it. Meeting every step of theirs would cost a person with
 	// many ids as many rows as their ids times their steps, and a site that identifies everyone as one user has such a person.
 	visitors := chq.NewQuery().
-		Select("a.arrived_at AS arrived_at").
+		Select("a.span AS span", "a.arrived_at AS arrived_at").
 		SelectExpr("s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?) AS stepped",
 			int64(stepWindow/time.Second)).
 		From("arrivals AS a ASOF LEFT JOIN steps AS s ON s.user_key = a.user_key AND s.occur_time >= a.arrived_at")
@@ -104,18 +160,34 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, t
 		With("arrivals", arrivals).
 		With("steps", steps).
 		With("visitors", visitors).
-		Select("count()", "countIf(stepped)").
+		Select("span", "count()", "countIf(stepped)").
 		SelectExpr("countIf(NOT stepped AND "+inTime.SQL()+")", inTime.Args()...).
 		From("visitors").
+		GroupBy("span").
 		WithJoinDefaults().
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return stepCounts{}, fmt.Errorf("build the next steps query: %w", err)
+		return nil, fmt.Errorf("build the next steps query: %w", err)
 	}
-	var visited, stepped, pending uint64
-	if err := r.ch.QueryRow(ctx, query, args...).Scan(&visited, &stepped, &pending); err != nil {
-		return stepCounts{}, fmt.Errorf("read next steps: %w", err)
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read next steps: %w", err)
 	}
-	return stepCounts{visitors: int64(visited), stepped: int64(stepped), pending: int64(pending)}, nil
+	defer rows.Close()
+	out := make([]stepCounts, len(spans)) // zero for a span with no visitors, which has no row
+	for rows.Next() {
+		var (
+			span                      uint32 // from 1, as arrayEnumerate counts
+			visited, stepped, pending uint64
+		)
+		if err := rows.Scan(&span, &visited, &stepped, &pending); err != nil {
+			return nil, fmt.Errorf("scan next steps: %w", err)
+		}
+		out[span-1] = stepCounts{visitors: int64(visited), stepped: int64(stepped), pending: int64(pending)}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read next steps: %w", err)
+	}
+	return out, nil
 }
