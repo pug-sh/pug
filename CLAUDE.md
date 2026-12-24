@@ -489,6 +489,8 @@ Services defined in `proto/` directory, organized by auth boundary (`public/`, `
 - **`proto/shared/`**: private API key or JWT (e.g., campaigns, delivery, profiles read/delete)
 - **`proto/common/v1/`**: shared message types with no service definitions, accessible from any auth level. Put types here when (a) they are needed across auth boundaries, or (b) they are reused across multiple services within the same auth boundary and copying would create drift risk (e.g., `GetFilterSchemaRequest`/`Response` is consumed by both `shared.activity` and `shared.insights`). A message used by exactly one service belongs in that service's package, not `common/v1/`.
 
+**Assistants keep up with the app:** What a person can do in the app, their assistant can do too, the same day or within days. A new `dashboard.*` RPC fails `TestAppRPCsReachAssistants` until `appRPCs` (`internal/app/server/mcp/parity_test.go`) names the tool that does the same, or says why none does. A `later` or `partly` row is a debt, not an answer. The test sees RPCs, not fields. Only the details of pug's own chart notes are checked field by field (`TestEveryDetailReachesAssistants`), so add any other new field to its `shared.*` message yourself.
+
 ### Subsystem Reference
 
 Deep per-subsystem documentation lives in [`docs/architecture/`](docs/architecture/). These are **not** loaded by default; read the relevant file when working in that area:
