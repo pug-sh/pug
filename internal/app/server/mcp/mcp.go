@@ -67,11 +67,9 @@ Start by discovering what data exists:
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
-- When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. For an event that fell to nothing, check_tracking_health says whether people kept visiting without it. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
+- When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
 - explore_events browses the raw event stream across all users.
-
-Tracking:
-- check_tracking_health says what is wrong with the events a project sends, such as one that stopped, or bots counted as people. Call it when someone asks whether their tracking works, or a number looks wrong.
+- check_tracking_health says what is wrong with a project's events, like one that stopped.
 
 Individual users:
 - get_profile looks up one user by any id: a pug profile id, the id your application assigned, or an anonymous id. get_profile_by_external_id matches only the id your application assigned.
