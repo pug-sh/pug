@@ -16,7 +16,7 @@ const Late = 30 * time.Minute
 
 // LastBefore returns the last of versions, given the earliest first, that can have gone out before at, of those pug first saw at
 // from or later. It returns nil for none. Pug first sees a version at its next read, which can come after at. So what counts is
-// when it last saw the version before it, as long as it saw the new one within Late of at.
+// when it last looked and the version wasn't out, as long as it saw it within Late of at.
 func LastBefore(versions []Release, from, at time.Time) *commonreleasesv1.Release {
 	for _, v := range slices.Backward(versions) {
 		if !v.After.Before(at) || !v.Seen.Before(at.Add(Late)) {

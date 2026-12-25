@@ -511,6 +511,7 @@ type Release struct {
 	LastSeenTime         pgtype.Timestamptz
 	VisitorCount         pgtype.Int8
 	PlatformVisitorCount pgtype.Int8
+	AdoptedTime          pgtype.Timestamptz
 }
 
 type ReleaseSite struct {

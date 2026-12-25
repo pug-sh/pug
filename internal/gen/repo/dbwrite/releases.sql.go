@@ -12,10 +12,11 @@ import (
 )
 
 const createRelease = `-- name: CreateRelease :exec
-insert into releases (id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count)
-select $1, p.id, $2, $3, $4, $5::text[], $6, $7, $8,
-  $9, $10
-from projects p where p.id = $11
+insert into releases (id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, adopted_time, visitor_count,
+  platform_visitor_count)
+select $1, p.id, $2, $3, $4, $5::text[], $6, $7, $8, $9,
+  $10, $11
+from projects p where p.id = $12
 `
 
 type CreateReleaseParams struct {
@@ -27,6 +28,7 @@ type CreateReleaseParams struct {
 	AfterTime            pgtype.Timestamptz
 	SeenTime             pgtype.Timestamptz
 	LastSeenTime         pgtype.Timestamptz
+	AdoptedTime          pgtype.Timestamptz
 	VisitorCount         pgtype.Int8
 	PlatformVisitorCount pgtype.Int8
 	ProjectID            string
@@ -43,6 +45,7 @@ func (q *Queries) CreateRelease(ctx context.Context, arg CreateReleaseParams) er
 		arg.AfterTime,
 		arg.SeenTime,
 		arg.LastSeenTime,
+		arg.AdoptedTime,
 		arg.VisitorCount,
 		arg.PlatformVisitorCount,
 		arg.ProjectID,
@@ -92,22 +95,25 @@ func (q *Queries) SaveReleaseSite(ctx context.Context, arg SaveReleaseSiteParams
 const seeReleaseAgain = `-- name: SeeReleaseAgain :exec
 update releases set
   last_seen_time = $1,
-  visitor_count = coalesce($2, visitor_count),
-  platform_visitor_count = coalesce($3, platform_visitor_count)
-where id = $4
+  adopted_time = coalesce(adopted_time, $2),
+  visitor_count = coalesce($3, visitor_count),
+  platform_visitor_count = coalesce($4, platform_visitor_count)
+where id = $5
 `
 
 type SeeReleaseAgainParams struct {
 	LastSeenTime         pgtype.Timestamptz
+	AdoptedTime          pgtype.Timestamptz
 	VisitorCount         pgtype.Int8
 	PlatformVisitorCount pgtype.Int8
 	ID                   string
 }
 
-// Counts that aren't given stay.
+// Counts that aren't given stay, and so does an adopted_time that is there.
 func (q *Queries) SeeReleaseAgain(ctx context.Context, arg SeeReleaseAgainParams) error {
 	_, err := q.db.Exec(ctx, seeReleaseAgain,
 		arg.LastSeenTime,
+		arg.AdoptedTime,
 		arg.VisitorCount,
 		arg.PlatformVisitorCount,
 		arg.ID,
