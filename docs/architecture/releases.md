@@ -151,6 +151,9 @@ that came after it.
 The answer (`common.releases.v1.Release`) says what went out and when pug first saw it, never that it was
 the cause.
 
+With `PUG_RELEASE_NOTES_ENABLED` off, nothing new names a version. A note written while it was on keeps
+the one it names.
+
 ## Stored
 
 `release_sites` and `releases` (migration 049) have one writer, `internal/core/releases`. Everything
