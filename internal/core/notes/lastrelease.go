@@ -10,7 +10,7 @@ import (
 	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 )
 
-// lastReleaseWithin is how long before a fall a new version can have gone out to be named in its note.
+// lastReleaseWithin is how long before visitors fell a new version can have gone out to be named in the note about it.
 const lastReleaseWithin = 24 * time.Hour
 
 // lastRelease returns the new version of p's websites and apps that went out last before at, of those pug first saw at from or

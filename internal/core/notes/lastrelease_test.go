@@ -230,3 +230,42 @@ func TestShiftNoteNamesTheVersionBeforeIt(t *testing.T) {
 		})
 	}
 }
+
+// The day before a shift's has 23 hours when the clocks go forward on it, and 25 when they go back.
+func TestShiftNoteLooksBackToTheStartOfTheDayBefore(t *testing.T) {
+	const zone = "America/New_York"
+	f, ny := newFixture(t), mustLoad(t, zone)
+	for _, c := range []struct {
+		name   string
+		first  time.Time // the start of the shift's first day
+		seen   time.Time // when pug first saw a new version
+		before bool      // whether the note names it
+	}{
+		{"late two days before, and 23 hours between", time.Date(2026, 3, 9, 0, 0, 0, 0, ny), time.Date(2026, 3, 7, 23, 30, 0, 0, ny), false},
+		{"early on a day of 25 hours", time.Date(2026, 11, 2, 0, 0, 0, 0, ny), time.Date(2026, 11, 1, 0, 30, 0, 0, ny), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, zone)
+			for d := -shiftDaysBefore; d < 2; d++ {
+				n, withoutCookies := 20, 1
+				if d >= 0 {
+					n, withoutCookies = 25, 15
+				}
+				f.insert(t, mixed(p, n, withoutCookies, c.first.AddDate(0, 0, d).Add(8*time.Hour), 12*time.Hour)...)
+			}
+			f.release(t, p, webVersion("example.com", c.seen))
+			shiftPass(t, f.service(Config{CookielessShifts: true, Releases: true}), c.first.AddDate(0, 0, 2))
+			got := f.shiftNotes(t, p)
+			if len(got) != 1 || !got[0].start.Equal(c.first) {
+				t.Fatalf("notes = %+v, want one of %s", got, c.first)
+			}
+			var want *commonreleasesv1.Release
+			if c.before {
+				want = lastWeb("example.com", c.seen)
+			}
+			if last := got[0].details.GetLastRelease(); !proto.Equal(last, want) {
+				t.Errorf("last release = %v, want %v", last, want)
+			}
+		})
+	}
+}

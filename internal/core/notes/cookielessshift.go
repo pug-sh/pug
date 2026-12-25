@@ -188,8 +188,7 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 				return errors.Join(errs...)
 			}
 			res.Candidates++
-			span := coreannotations.Span{Start: days[sh.day], End: days[sh.day+1]}
-			if err := s.writeShift(ctx, Project{ID: id, Loc: z.loc}, sh, span, res); err != nil {
+			if err := s.writeShift(ctx, Project{ID: id, Loc: z.loc}, sh, days, res); err != nil {
 				errs = append(errs, err)
 				// The next pass looks for shifts after the project's last note only,
 				// so a later shift's note would hide this one from it.
@@ -200,17 +199,18 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 	return errors.Join(errs...)
 }
 
-// writeShift writes the note of a shift whose first day is span. It is always a
-// new note: the write leaves one that ended since that day started to the pass
-// that wrote it.
-func (s *Service) writeShift(ctx context.Context, p Project, sh shift, span coreannotations.Span, res *Result) error {
+// writeShift writes the note of a shift, which spans its first day. days are the
+// starts of the days the pass read. It is always a new note: the write leaves
+// one that ended since that day started to the pass that wrote it.
+func (s *Service) writeShift(ctx context.Context, p Project, sh shift, days []time.Time, res *Result) error {
+	span := coreannotations.Span{Start: days[sh.day], End: days[sh.day+1]}
 	details := annotationsv1.CookielessShiftDetails_builder{
 		VisitorCount:                   proto.Int64(sh.visitors),
 		CookielessVisitorCount:         proto.Int64(sh.cookieless),
 		PreviousVisitorCount:           proto.Int64(sh.visitorsBefore),
 		PreviousCookielessVisitorCount: proto.Int64(sh.cookielessBefore),
 		PreviousDayCount:               proto.Int32(int32(sh.daysBefore)),
-		LastRelease:                    s.lastRelease(ctx, p, span.Start.Add(-lastReleaseWithin), span.End),
+		LastRelease:                    s.lastRelease(ctx, p, days[sh.day-1], span.End),
 	}.Build()
 	return s.note(ctx, s.cfg.CookielessShifts, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
