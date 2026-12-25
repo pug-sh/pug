@@ -893,7 +893,8 @@ now holds fewer than its note keeps the note as it was. So a version can then be
 projects whose app has a new one that day, and one of the live note for each fresh note. It reads no
 visitors, but waits for the rollup as the whole pass does.
 
-Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. When only
+the second read fails, the notes about those projects' apps wait for the next pass, and no others do.
 
 ## Switches
 
