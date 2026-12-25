@@ -55,25 +55,39 @@ func seedEvent(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, p
 		map[string]string{}, map[string]string{}, at)
 }
 
-// walkList pages through the list one person at a time, seeking each page
-// from the previous row's key, and returns the ids in order. A walk longer
-// than limit fails rather than loop on a seek that never advances.
+// walkList pages through the list one person at a time and returns the ids in
+// order. See walkPages.
 func walkList(ctx context.Context, t *testing.T, service *profiles.Service, projectID string, order profiles.ListOrder, limit int) []string {
 	t.Helper()
-	var ids []string
-	params := profiles.ListParams{ProjectID: projectID, PageSize: 1, Order: order}
+	return listedIDs(walkPages(ctx, t, service, profiles.ListParams{ProjectID: projectID, PageSize: 1, Order: order}, limit))
+}
+
+// walkPages reads the list params asks for to its end, seeking each page from
+// the previous one's last key, and returns everyone on it in order. A walk
+// longer than limit fails rather than loop on a seek that never advances.
+func walkPages(ctx context.Context, t *testing.T, service *profiles.Service, params profiles.ListParams, limit int) []profiles.ListedProfile {
+	t.Helper()
+	var listed []profiles.ListedProfile
 	for {
-		if len(ids) > limit {
-			t.Fatalf("pagination did not terminate: %v", ids)
+		if len(listed) > limit {
+			t.Fatalf("pagination did not terminate: %v", listedIDs(listed))
 		}
-		got, err := service.List(ctx, params)
+		page, err := service.List(ctx, params)
 		if err != nil {
-			t.Fatalf("List after %v: %v", ids, err)
+			t.Fatalf("List after %v: %v", listedIDs(listed), err)
 		}
-		if len(got) == 0 {
-			return ids
+		if len(page) == 0 {
+			return listed
 		}
-		ids = append(ids, got[0].ID)
-		params.After = &got[0].Key
+		listed = append(listed, page...)
+		params.After = &page[len(page)-1].Key
 	}
+}
+
+func listedIDs(listed []profiles.ListedProfile) []string {
+	ids := make([]string, len(listed))
+	for i, p := range listed {
+		ids[i] = p.ID
+	}
+	return ids
 }

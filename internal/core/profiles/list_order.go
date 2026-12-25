@@ -20,6 +20,10 @@ const (
 	ListSortTotalEvents ListSort = "total_events"
 	ListSortSessions    ListSort = "sessions"
 	ListSortProperty    ListSort = "property"
+	// ListSortEventCount and ListSortEventValue order by EventSummary, so they
+	// need a ListParams.Event.
+	ListSortEventCount ListSort = "event_count"
+	ListSortEventValue ListSort = "event_value"
 )
 
 // PropertySource says where a ListSortProperty order reads its value.
@@ -102,9 +106,9 @@ const MaxListKeyTextBytes = 4 * listKeyTextChars
 // ListKey is a listed person's place in a ListOrder, which the next page seeks
 // past. HasValue is false for a person with no value in the column, whom only
 // the id orders. Int is the key of the time sorts (epoch milliseconds) and the
-// count sorts. A property key is IsText (the value does not read as a finite
-// number), Number (the value, when it does) and Text (its first
-// listKeyTextChars characters).
+// count sorts, and Number of ListSortEventValue. A property key is IsText (the
+// value does not read as a finite number), Number (the value, when it does) and
+// Text (its first listKeyTextChars characters).
 type ListKey struct {
 	ID       string
 	HasValue bool
@@ -115,11 +119,12 @@ type ListKey struct {
 }
 
 // listKeyExprs are the expressions an order sorts and seeks on, over
-// personsQuery's p alias. has is a UInt8 that is 1 when the person has a value
-// in the column, or empty when everyone does. A time or count order keys on
-// intKey, an Int64. A property order keys on isText (a UInt8), number (a
-// Float64, 0 for text) and text (the value's first listKeyTextChars
-// characters) instead, and leaves intKey empty.
+// personsQuery's p alias and withListEvent's ep. has is a UInt8 that is 1 when
+// the person has a value in the column, or empty when everyone does. A time or
+// count order keys on intKey alone, an Int64, and an order by a measure on
+// number alone, a Float64. A property order keys on isText (a UInt8), number (0
+// for text) and text (the value's first listKeyTextChars characters). The
+// expressions an order doesn't key on are empty.
 type listKeyExprs struct {
 	has    string
 	intKey string
@@ -155,6 +160,10 @@ func listKeyExprsFor(o ListOrder) (listKeyExprs, error) {
 		return listKeyExprs{intKey: "toInt64(coalesce(p.sessions, 0))"}, nil
 	case ListSortProperty:
 		return propertyKeyExprs(o.Property)
+	case ListSortEventCount:
+		return listKeyExprs{intKey: "toInt64(ep.times)"}, nil
+	case ListSortEventValue:
+		return listKeyExprs{has: "isNotNull(ep.value)", number: "ifNull(ep.value, 0)"}, nil
 	default:
 		return listKeyExprs{}, fmt.Errorf("%w: unknown sort %q", ErrInvalidListOrder, o.Sort)
 	}
@@ -196,10 +205,14 @@ func propertyKeyExprs(p ListProperty) (listKeyExprs, error) {
 // case-insensitively first, then exactly, so values that differ only in case
 // still have one order.
 func (e listKeyExprs) columns() []string {
-	if e.text == "" {
+	switch {
+	case e.intKey != "":
 		return []string{e.intKey}
+	case e.text == "":
+		return []string{e.number}
+	default:
+		return []string{e.isText, e.number, "lowerUTF8(" + e.text + ")", e.text}
 	}
-	return []string{e.isText, e.number, "lowerUTF8(" + e.text + ")", e.text}
 }
 
 // bound returns the cursor's side of the seek tuple, in columns' order with
@@ -207,8 +220,11 @@ func (e listKeyExprs) columns() []string {
 // the same function as its column, and its number is cast so it compares as a
 // Float64 however it was formatted.
 func (e listKeyExprs) bound(after ListKey) (string, []any) {
-	if e.text == "" {
+	switch {
+	case e.intKey != "":
 		return "(?, ?)", []any{after.Int, after.ID}
+	case e.text == "":
+		return "(toFloat64(?), ?)", []any{after.Number, after.ID}
 	}
 	var isText uint8
 	if after.IsText {
@@ -224,8 +240,11 @@ func (e listKeyExprs) selects() []string {
 	if has == "" {
 		has = "toUInt8(1)"
 	}
-	if e.text == "" {
+	switch {
+	case e.intKey != "":
 		return []string{has + " AS list_key_has", e.intKey + " AS list_key_int"}
+	case e.text == "":
+		return []string{has + " AS list_key_has", e.number + " AS list_key_number"}
 	}
 	return []string{
 		has + " AS list_key_has",
@@ -238,8 +257,11 @@ func (e listKeyExprs) selects() []string {
 // dests returns the scan destinations of selects' columns, in order. has and
 // isText receive the UInt8 columns, which the caller reads into key's bools.
 func (e listKeyExprs) dests(key *ListKey, has, isText *uint8) []any {
-	if e.text == "" {
+	switch {
+	case e.intKey != "":
 		return []any{has, &key.Int}
+	case e.text == "":
+		return []any{has, &key.Number}
 	}
 	return []any{has, isText, &key.Number, &key.Text}
 }

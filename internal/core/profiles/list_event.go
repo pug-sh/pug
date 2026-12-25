@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -16,11 +17,34 @@ import (
 type ListEvent struct {
 	Where    chq.Condition
 	From, To time.Time
+	Measure  *ListEventMeasure
+}
+
+// ListEventAggregation is how a ListEventMeasure puts a person's numbers
+// together.
+type ListEventAggregation string
+
+const (
+	ListEventSum ListEventAggregation = "sum"
+	ListEventAvg ListEventAggregation = "avg"
+	ListEventMin ListEventAggregation = "min"
+	ListEventMax ListEventAggregation = "max"
+)
+
+// ListEventMeasure is a number made from a person's matching events. Property
+// goes into the query as text, so the caller must have checked it as
+// chq.PropertyExpr asks.
+type ListEventMeasure struct {
+	Aggregation ListEventAggregation
+	Property    string
 }
 
 // EventSummary is what a listed person did of a ListEvent. Count is at least 1.
+// Value is the event's Measure, and nil when it has none or none of the
+// person's events holds a number.
 type EventSummary struct {
 	Count int64
+	Value *float64
 }
 
 // limitedReader runs a project's ClickHouse query within the limits every
@@ -32,10 +56,38 @@ type limitedReader interface {
 
 // WithLimitedReader gives s the reader its lists by event run through, and
 // returns s. Such a list reads events over any range, so unlike the others it
-// needs limits, and a service without the reader can't make one.
+// needs limits, and List refuses it without the reader.
 func (s *Service) WithLimitedReader(r limitedReader) *Service {
 	s.limited = r
 	return s
+}
+
+// columns returns what event_ids adds up for the measure, and the Float64 that
+// event_people makes of it, which is NULL for a person with no number. An
+// average keeps its sum and its count of numbers, since the average of two ids'
+// averages is not the person's.
+//
+// Numbers are added as decimals. A float sum depends on the order of its rows,
+// which changes from run to run, and the next page reads the list again and
+// seeks past the last sum it saw, so it would skip or repeat the people around
+// it. What a number is stays the float's answer, as in insights: read as a
+// decimal, "-" is 0. No sum of numbers under 1e40 can overflow, so one of 1e40
+// or more is no number. Digits past the eighteenth after the point are cut.
+//
+// The sum goes back to a float through its text. Straight from the decimal,
+// 590.31 comes back as 590.3100000000001.
+func (m ListEventMeasure) columns() (parts []string, value string, err error) {
+	number := fmt.Sprintf("if(abs(toFloat64OrNull(%[1]s)) < 1e40, toDecimal256OrNull(%[1]s, 18), NULL)", chq.PropertyExpr(m.Property))
+	switch m.Aggregation {
+	case ListEventSum, ListEventMin, ListEventMax:
+		f := string(m.Aggregation)
+		return []string{f + "(" + number + ") AS part"}, "toFloat64(toString(" + f + "(e.part)))", nil
+	case ListEventAvg:
+		return []string{"sum(" + number + ") AS part", "count(" + number + ") AS numbers"},
+			"toFloat64(toString(sum(e.part))) / sum(e.numbers)", nil
+	default:
+		return nil, "", fmt.Errorf("profiles: unknown event aggregation %q", m.Aggregation)
+	}
 }
 
 // withListEvent narrows personsQuery to the people who did e, and selects what
@@ -49,9 +101,18 @@ func (s *Service) WithLimitedReader(r limitedReader) *Service {
 //
 // The bots, cookieless visitors and crawlers left out are those that a ranking
 // of users in insights leaves out, or persons does.
-func withListEvent(q *chq.Query, projectID string, e ListEvent, includeBots bool) *chq.Query {
+func withListEvent(q *chq.Query, projectID string, e ListEvent, includeBots bool) (*chq.Query, error) {
+	var parts []string
+	value := "CAST(NULL AS Nullable(Float64))"
+	if e.Measure != nil {
+		var err error
+		if parts, value, err = e.Measure.columns(); err != nil {
+			return nil, err
+		}
+	}
 	ids := chq.NewQuery().
 		Select("project_id", "distinct_id", "count() AS times").
+		Select(parts...).
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
@@ -64,15 +125,15 @@ func withListEvent(q *chq.Query, projectID string, e ListEvent, includeBots bool
 		).
 		GroupBy("project_id", "distinct_id")
 	people := chq.NewQuery().
-		Select(IdentityUserKeyExpr()+" AS person_id", "sum(e.times) AS times").
+		Select(IdentityUserKeyExpr()+" AS person_id", "sum(e.times) AS times", value+" AS value").
 		From("event_ids e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id").
 		GroupBy("person_id")
 	return q.
 		With("event_ids", ids).
 		With("event_people", people).
 		From("persons p INNER JOIN event_people ep ON ep.person_id = p.id").
-		Select("toInt64(ep.times) AS event_count").
+		Select("toInt64(ep.times) AS event_count", "ep.value AS event_value").
 		// IdentityUserKeyExpr tells an id that nobody owns by its empty
 		// profile_id, which join_use_nulls would make NULL.
-		WithJoinDefaults()
+		WithJoinDefaults(), nil
 }

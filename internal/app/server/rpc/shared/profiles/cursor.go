@@ -119,7 +119,7 @@ func decodeProfileListCursorV1(w profileListCursorJSON) (profileListCursor, erro
 		sort = coreprofiles.ListSortCreateTime
 	case coreprofiles.ListSortCreateTime, coreprofiles.ListSortFirstSeen, coreprofiles.ListSortLastSeen:
 	case coreprofiles.ListSortPageviews, coreprofiles.ListSortTotalEvents, coreprofiles.ListSortSessions,
-		coreprofiles.ListSortProperty:
+		coreprofiles.ListSortProperty, coreprofiles.ListSortEventCount, coreprofiles.ListSortEventValue:
 		return profileListCursor{}, fmt.Errorf("invalid page token: version 1 never carried sort %q", sort)
 	default:
 		return profileListCursor{}, fmt.Errorf("invalid page token: unknown sort %q", sort)

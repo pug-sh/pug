@@ -158,11 +158,14 @@ func (s *Service) GetByExternalID(ctx context.Context, projectID, externalID str
 
 func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile, error) {
 	if s == nil || s.ch == nil {
-		return nil, errors.New("profiles: clickhouse conn is nil")
+		return nil, listNotSent(ctx, params, errors.New("profiles: clickhouse conn is nil"))
+	}
+	if params.Event != nil && s.limited == nil {
+		return nil, listNotSent(ctx, params, errors.New("profiles: limited reader is nil"))
 	}
 	keys, err := listKeyExprsFor(params.Order)
 	if err != nil {
-		return nil, err
+		return nil, listNotSent(ctx, params, err)
 	}
 	wheres := []chq.Condition{
 		chq.Eq("p.is_deleted", uint8(0)),
@@ -176,7 +179,9 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 
 	q := personsQuery(params.ProjectID, params.IncludeBots)
 	if params.Event != nil {
-		q = withListEvent(q, params.ProjectID, *params.Event, params.IncludeBots)
+		if q, err = withListEvent(q, params.ProjectID, *params.Event, params.IncludeBots); err != nil {
+			return nil, listNotSent(ctx, params, err)
+		}
 	}
 	sql, args, err := q.
 		Select(keys.selects()...).
@@ -185,7 +190,7 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		Limit(int64(params.PageSize)).
 		Build()
 	if err != nil {
-		return nil, err
+		return nil, listNotSent(ctx, params, err)
 	}
 
 	items := make([]ListedProfile, 0)
@@ -195,7 +200,7 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		var dests []any
 		if params.Event != nil {
 			item.Event = &EventSummary{}
-			dests = append(dests, &item.Event.Count)
+			dests = append(dests, &item.Event.Count, &item.Event.Value)
 		}
 		profile, err := scanProfile(ctx, rows, append(dests, keys.dests(&item.Key, &has, &isText)...)...)
 		if err != nil {
@@ -217,6 +222,17 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		return nil, err
 	}
 	return items, nil
+}
+
+// listNotSent logs and returns why List sent no query. For a list by event
+// nobody else does: its reader logs only the queries it gets. Any other list's
+// failures are logged by the caller.
+func listNotSent(ctx context.Context, params ListParams, err error) error {
+	if params.Event != nil {
+		slog.ErrorContext(ctx, "failed building a list by event", slogx.Error(err), slog.String("project_id", params.ProjectID))
+		telemetry.RecordError(ctx, err)
+	}
+	return err
 }
 
 // eachRow runs a query with no limits of its own and hands scan each row.
