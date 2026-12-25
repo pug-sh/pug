@@ -86,8 +86,8 @@ then how many it sent in all when its surge began before the week or went on aft
 
 What a visitor can choose, such as a source, a path or an event's name, is handled as in the traffic
 source email. The subject and the preview say less, because an inbox shows them right beside pug's own
-name: never a page's path, and an event's name only when it has at most 32 letters, digits, dashes and
-underscores. Otherwise they say "a new page" or "an event".
+name: never a page's path or a country that is none, and an event's name only when it has at most 32
+letters, digits, dashes and underscores. Otherwise they say "a new page", "one country" or "an event".
 
 ## Which surges
 

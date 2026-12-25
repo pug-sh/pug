@@ -381,7 +381,7 @@ func TestWeekPreviewOfWhatMoved(t *testing.T) {
 		{change("$referrerDomain", "IN", 310, 140), "IN sent 310, usually about 140."},
 		{change("$referrerDomain", "a\r\nb.example", 38, 126), "ab.example sent 38, usually about 126."},
 		// Not a country's code, so someone sent it.
-		{change("$country", "Atlantis", 310, 140), "Atlantis: 310, usually about 140."},
+		{change("$country", "Atlantis", 310, 140), "One country: 310, usually about 140."},
 	} {
 		if got := newWeek(usualWeek(findingsv1.WeekSummary_builder{Changes: []*findingsv1.WeekChange{tc.change}})); got.Preview != tc.want {
 			t.Errorf("Preview = %q, want %q", got.Preview, tc.want)

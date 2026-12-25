@@ -26,7 +26,8 @@ const maxWeekRows = 3
 var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 // weekItem is something that happened in a week: its row, and what the email's subject and preview say of it, both ""
-// for something that is never a reason to send one. Those two never name a page, whose path anyone can make up.
+// for something that is never a reason to send one. Those two never name a page, or a country that is none, since anyone
+// can make those up.
 type weekItem struct {
 	row              templates.WeekRow
 	subject, preview string
@@ -313,11 +314,13 @@ func change(c *findingsv1.WeekChange) weekItem {
 	name, fromVisitors := valueName(c.GetProperty(), c.GetValue())
 	now, usual := c.GetVisitorCount(), c.GetUsualVisitorCount()
 	inbox := name + ":"
-	switch c.GetProperty() {
-	case "$referrerDomain":
+	switch property := c.GetProperty(); {
+	case property == "$referrerDomain":
 		inbox = name + " sent"
-	case "$pathname":
+	case property == "$pathname":
 		inbox = "One page drew"
+	case property == "$country" && fromVisitors:
+		inbox = "One country:"
 	}
 	return weekItem{
 		row: templates.WeekRow{
