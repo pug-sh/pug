@@ -21,6 +21,107 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Where a session recording was made. Session replay's SDK upload, its chunks
+// waiting in NATS and the dashboard's reads all use it.
+type RecordingPlatform int32
+
+const (
+	RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED RecordingPlatform = 0
+	// A website, recorded as page changes by the browser SDK.
+	RecordingPlatform_RECORDING_PLATFORM_WEB RecordingPlatform = 1
+	// An app, recorded as masked screenshots by a mobile SDK.
+	RecordingPlatform_RECORDING_PLATFORM_APP RecordingPlatform = 2
+)
+
+// Enum value maps for RecordingPlatform.
+var (
+	RecordingPlatform_name = map[int32]string{
+		0: "RECORDING_PLATFORM_UNSPECIFIED",
+		1: "RECORDING_PLATFORM_WEB",
+		2: "RECORDING_PLATFORM_APP",
+	}
+	RecordingPlatform_value = map[string]int32{
+		"RECORDING_PLATFORM_UNSPECIFIED": 0,
+		"RECORDING_PLATFORM_WEB":         1,
+		"RECORDING_PLATFORM_APP":         2,
+	}
+)
+
+func (x RecordingPlatform) Enum() *RecordingPlatform {
+	p := new(RecordingPlatform)
+	*p = x
+	return p
+}
+
+func (x RecordingPlatform) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecordingPlatform) Descriptor() protoreflect.EnumDescriptor {
+	return file_common_v1_recording_proto_enumTypes[0].Descriptor()
+}
+
+func (RecordingPlatform) Type() protoreflect.EnumType {
+	return &file_common_v1_recording_proto_enumTypes[0]
+}
+
+func (x RecordingPlatform) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Why a session was recorded.
+type RecordingTrigger int32
+
+const (
+	RecordingTrigger_RECORDING_TRIGGER_UNSPECIFIED RecordingTrigger = 0
+	// The project's share of sessions picked it.
+	RecordingTrigger_RECORDING_TRIGGER_SHARE      RecordingTrigger = 1
+	RecordingTrigger_RECORDING_TRIGGER_RAGE_CLICK RecordingTrigger = 2
+	RecordingTrigger_RECORDING_TRIGGER_DEAD_CLICK RecordingTrigger = 3
+	// An event the project's admin named.
+	RecordingTrigger_RECORDING_TRIGGER_EVENT RecordingTrigger = 4
+)
+
+// Enum value maps for RecordingTrigger.
+var (
+	RecordingTrigger_name = map[int32]string{
+		0: "RECORDING_TRIGGER_UNSPECIFIED",
+		1: "RECORDING_TRIGGER_SHARE",
+		2: "RECORDING_TRIGGER_RAGE_CLICK",
+		3: "RECORDING_TRIGGER_DEAD_CLICK",
+		4: "RECORDING_TRIGGER_EVENT",
+	}
+	RecordingTrigger_value = map[string]int32{
+		"RECORDING_TRIGGER_UNSPECIFIED": 0,
+		"RECORDING_TRIGGER_SHARE":       1,
+		"RECORDING_TRIGGER_RAGE_CLICK":  2,
+		"RECORDING_TRIGGER_DEAD_CLICK":  3,
+		"RECORDING_TRIGGER_EVENT":       4,
+	}
+)
+
+func (x RecordingTrigger) Enum() *RecordingTrigger {
+	p := new(RecordingTrigger)
+	*p = x
+	return p
+}
+
+func (x RecordingTrigger) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecordingTrigger) Descriptor() protoreflect.EnumDescriptor {
+	return file_common_v1_recording_proto_enumTypes[1].Descriptor()
+}
+
+func (RecordingTrigger) Type() protoreflect.EnumType {
+	return &file_common_v1_recording_proto_enumTypes[1]
+}
+
+func (x RecordingTrigger) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // What records a session the share didn't pick.
 type RecordingTriggers struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
@@ -153,11 +254,24 @@ const file_common_v1_recording_proto_rawDesc = "" +
 	"\frage_clicked\x18\x01 \x01(\bR\vrageClicked\x12!\n" +
 	"\fdead_clicked\x18\x02 \x01(\bR\vdeadClicked\x12E\n" +
 	"\vevent_names\x18\x03 \x03(\tB$\xbaH!\x92\x01\x1e\x10\x14\"\x1ar\x18\x10\x01\x18\xff\x012\x11^[a-zA-Z0-9_.-]+$R\n" +
-	"eventNamesX\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"eventNamesX\x02*q\n" +
+	"\x11RecordingPlatform\x12\"\n" +
+	"\x1eRECORDING_PLATFORM_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16RECORDING_PLATFORM_WEB\x10\x01\x12\x1a\n" +
+	"\x16RECORDING_PLATFORM_APP\x10\x020\x02*\xb5\x01\n" +
+	"\x10RecordingTrigger\x12!\n" +
+	"\x1dRECORDING_TRIGGER_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17RECORDING_TRIGGER_SHARE\x10\x01\x12 \n" +
+	"\x1cRECORDING_TRIGGER_RAGE_CLICK\x10\x02\x12 \n" +
+	"\x1cRECORDING_TRIGGER_DEAD_CLICK\x10\x03\x12\x1b\n" +
+	"\x17RECORDING_TRIGGER_EVENT\x10\x040\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
+var file_common_v1_recording_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_v1_recording_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_v1_recording_proto_goTypes = []any{
-	(*RecordingTriggers)(nil), // 0: common.v1.RecordingTriggers
+	(RecordingPlatform)(0),    // 0: common.v1.RecordingPlatform
+	(RecordingTrigger)(0),     // 1: common.v1.RecordingTrigger
+	(*RecordingTriggers)(nil), // 2: common.v1.RecordingTriggers
 }
 var file_common_v1_recording_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -177,13 +291,14 @@ func file_common_v1_recording_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_v1_recording_proto_rawDesc), len(file_common_v1_recording_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      2,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_common_v1_recording_proto_goTypes,
 		DependencyIndexes: file_common_v1_recording_proto_depIdxs,
+		EnumInfos:         file_common_v1_recording_proto_enumTypes,
 		MessageInfos:      file_common_v1_recording_proto_msgTypes,
 	}.Build()
 	File_common_v1_recording_proto = out.File

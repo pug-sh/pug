@@ -31,6 +31,9 @@ type Config struct {
 	// by checkReplicaSupport, not by the server), and streams.yaml is baked into
 	// the image, so it cannot vary.
 	StreamReplicas int `env:"NATS_STREAM_REPLICAS,default=1"`
+	// RecordingsMaxBytes, when set, replaces streams.yaml's size limit of the recordings
+	// stream: how much disk a deployment can spare for it differs, as replicas do.
+	RecordingsMaxBytes int64 `env:"NATS_RECORDINGS_MAX_BYTES"`
 }
 
 type StreamConfig struct {

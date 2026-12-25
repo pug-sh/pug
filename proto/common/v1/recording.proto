@@ -11,6 +11,27 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
 
+// Where a session recording was made. Session replay's SDK upload, its chunks
+// waiting in NATS and the dashboard's reads all use it.
+export enum RecordingPlatform {
+  RECORDING_PLATFORM_UNSPECIFIED = 0;
+  // A website, recorded as page changes by the browser SDK.
+  RECORDING_PLATFORM_WEB = 1;
+  // An app, recorded as masked screenshots by a mobile SDK.
+  RECORDING_PLATFORM_APP = 2;
+}
+
+// Why a session was recorded.
+export enum RecordingTrigger {
+  RECORDING_TRIGGER_UNSPECIFIED = 0;
+  // The project's share of sessions picked it.
+  RECORDING_TRIGGER_SHARE = 1;
+  RECORDING_TRIGGER_RAGE_CLICK = 2;
+  RECORDING_TRIGGER_DEAD_CLICK = 3;
+  // An event the project's admin named.
+  RECORDING_TRIGGER_EVENT = 4;
+}
+
 // What records a session the share didn't pick.
 export message RecordingTriggers {
   // Record a session once a rage click happens in it.

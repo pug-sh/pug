@@ -118,6 +118,9 @@ func (n *initializer) createStreams(ctx context.Context, streams []natsdeps.Stre
 	replicas := n.client.GetConfig().StreamReplicas
 
 	for _, streamConfig := range streams {
+		if size := n.client.GetConfig().RecordingsMaxBytes; size > 0 && streamConfig.Name == natsdeps.RecordingsStream {
+			streamConfig.MaxBytes = size
+		}
 		slog.InfoContext(ctx, "Creating stream",
 			slog.String("name", streamConfig.Name),
 			slog.Any("subjects", streamConfig.Subjects),

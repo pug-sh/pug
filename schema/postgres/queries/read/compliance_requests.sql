@@ -23,3 +23,17 @@ where project_id = @project_id
   )
 order by requested_at desc
 limit 1;
+
+-- name: ListErasuresCoveringChunks :many
+-- The erasures that may cover session replay chunks of these projects, the oldest of
+-- which arrived at received_at. One covers a chunk of a person it names while it is
+-- open, or when it completed at or after the chunk arrived. A failed request covers
+-- nothing: its re-drive finds the chunks' rows. Nor does a pending one whose
+-- identifiers aren't frozen yet (distinct_ids null): it looks for rows after the freeze.
+select project_id, distinct_ids, completed_at, (status <> 'completed')::boolean as open
+from compliance_requests
+where project_id = any(@project_ids::text[])
+  and kind = 'erase'
+  and distinct_ids is not null
+  and (status in ('pending', 'processing')
+    or (status = 'completed' and completed_at >= @received_at::timestamptz));
