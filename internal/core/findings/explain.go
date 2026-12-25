@@ -93,12 +93,8 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	if err != nil {
 		return nil, err
 	}
-	loc, err := location(ctx, projectID, timezone)
-	if err != nil {
-		return nil, fmt.Errorf("explain: %w", err)
-	}
 	r := finding.GetTimeRange()
-	near, err := s.releasesNear(ctx, projectID, insights.TimeWindow{From: r.GetFrom().AsTime(), To: r.GetTo().AsTime()}, loc)
+	near, err := s.releasesNear(ctx, projectID, insights.TimeWindow{From: r.GetFrom().AsTime(), To: r.GetTo().AsTime()})
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}

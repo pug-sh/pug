@@ -677,6 +677,13 @@ func TestPugNotesByKey(t *testing.T) {
 			if n.Dismissed != (n.ID == dismissed) {
 				t.Errorf("%s: dismissed = %t", key, n.Dismissed)
 			}
+			start := at
+			if n.ID == later {
+				start = at.AddDate(0, 0, 30)
+			}
+			if !sameSpan(n.Span, Span{Start: start, End: start.Add(time.Hour)}) {
+				t.Errorf("%s: spans %v, want the hour from %s", key, n.Span, start)
+			}
 		}
 	}
 	want := map[string][]string{"app:2.4.0": {earlier, later}, "website:example.com:2026-07-03": {dismissed}}

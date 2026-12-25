@@ -136,7 +136,8 @@ func (s *Service) LivePugNotesByKey(ctx context.Context, origin annotationsv1.Or
 // KeyedNote is a note pug wrote, as PugNotesByKey finds it.
 type KeyedNote struct {
 	ID string
-	// Details is what PugNote's is.
+	// Span and Details are what PugNote's are.
+	Span    Span
 	Details proto.Message
 	// Dismissed is whether someone deleted the note.
 	Dismissed bool
@@ -161,7 +162,9 @@ func (s *Service) PugNotesByKey(ctx context.Context, projectID string, origin an
 		if err != nil {
 			return nil, err
 		}
-		notes[r.GroupKey] = append(notes[r.GroupKey], KeyedNote{ID: r.ID, Details: d, Dismissed: r.Dismissed})
+		notes[r.GroupKey] = append(notes[r.GroupKey], KeyedNote{
+			ID: r.ID, Span: Span{Start: r.StartTime.Time, End: r.EndTime.Time}, Details: d, Dismissed: r.Dismissed,
+		})
 	}
 	return notes, nil
 }

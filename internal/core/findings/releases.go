@@ -25,9 +25,8 @@ type releaseReader interface {
 }
 
 // releasesNear returns the new versions that pug first saw from nearbyBefore before w to its end, the nearest to w's start
-// first, each with the note pug wrote about it. It leaves out those whose note someone deleted. loc is the project's zone,
-// which says what day a version was seen on.
-func (s *Service) releasesNear(ctx context.Context, projectID string, w insights.TimeWindow, loc *time.Location) ([]*findingsv1.Release, error) {
+// first, each with the note pug wrote about it. It leaves out those whose note someone deleted.
+func (s *Service) releasesNear(ctx context.Context, projectID string, w insights.TimeWindow) ([]*findingsv1.Release, error) {
 	if s.releases == nil {
 		return nil, nil
 	}
@@ -39,11 +38,12 @@ func (s *Service) releasesNear(ctx context.Context, projectID string, w insights
 	if len(seen) == 0 {
 		return nil, nil
 	}
-	keys := make([]string, len(seen))
-	for i, v := range seen {
-		keys[i] = v.NoteKey(loc)
+	var keys []string
+	for _, v := range seen {
+		keys = append(keys, v.NoteKeys()...)
 	}
-	notes, err := s.notes.PugNotesByKey(ctx, projectID, annotationsv1.Origin_ORIGIN_RELEASE, keys)
+	slices.Sort(keys)
+	notes, err := s.notes.PugNotesByKey(ctx, projectID, annotationsv1.Origin_ORIGIN_RELEASE, slices.Compact(keys))
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (s *Service) releasesNear(ctx context.Context, projectID string, w insights
 	})
 	var near []*findingsv1.Release
 	for _, v := range seen {
-		note := noteAbout(v, notes[v.NoteKey(loc)])
+		note := noteAbout(v, notes)
 		if note.Dismissed {
 			continue
 		}
@@ -63,21 +63,30 @@ func (s *Service) releasesNear(ctx context.Context, projectID string, w insights
 	return near, nil
 }
 
-// noteAbout returns the one of its key's notes that v is in, and the zero KeyedNote for none. A website has one a day. An
-// app's version has a second when it reached a platform long after its first, so v's own names its platform and time.
-func noteAbout(v releases.Release, notes []annotations.KeyedNote) annotations.KeyedNote {
-	for _, n := range notes {
-		if v.Kind == releases.Website {
-			return n
-		}
-		details, _ := n.Details.(*annotationsv1.ReleaseDetails)
-		for _, p := range details.GetApp().GetPlatforms() {
-			if p.GetPlatform() == v.Target && p.GetReleaseTime().AsTime().Equal(v.Seen) {
-				return n
+// noteAbout returns the one of notes, which are by key, that v is in, and the zero KeyedNote for none. v can be in two once
+// the project's zone changed, and then one that is still on the charts counts.
+func noteAbout(v releases.Release, notes map[string][]annotations.KeyedNote) annotations.KeyedNote {
+	var about annotations.KeyedNote
+	for _, key := range v.NoteKeys() {
+		for _, n := range notes[key] {
+			if isIn(v, n) && (about.ID == "" || about.Dismissed) {
+				about = n
 			}
 		}
 	}
-	return annotations.KeyedNote{}
+	return about
+}
+
+// isIn reports whether v is in n, a note under one of its keys. A website's note spans its versions. An app's version has a
+// second note when it reached a platform long after its first, so its notes name each platform and time.
+func isIn(v releases.Release, n annotations.KeyedNote) bool {
+	if v.Kind == releases.Website {
+		return n.Span.Start.Before(v.Seen) && !n.Span.End.Before(v.Seen)
+	}
+	details, _ := n.Details.(*annotationsv1.ReleaseDetails)
+	return slices.ContainsFunc(details.GetApp().GetPlatforms(), func(p *annotationsv1.AppReleasePlatform) bool {
+		return p.GetPlatform() == v.Target && p.GetReleaseTime().AsTime().Equal(v.Seen)
+	})
 }
 
 func releaseMessage(v releases.Release, noteID string) *findingsv1.Release {

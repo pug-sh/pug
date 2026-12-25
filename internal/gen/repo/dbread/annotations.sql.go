@@ -476,7 +476,7 @@ func (q *Queries) ListLivePugAnnotationsByKey(ctx context.Context, arg ListLiveP
 }
 
 const listPugAnnotationsByKeys = `-- name: ListPugAnnotationsByKeys :many
-select id, group_key::text as group_key, details, (delete_time is not null)::boolean as dismissed
+select id, group_key::text as group_key, start_time, end_time, details, (delete_time is not null)::boolean as dismissed
 from annotations
 where project_id = $1
   and origin = $2
@@ -493,6 +493,8 @@ type ListPugAnnotationsByKeysParams struct {
 type ListPugAnnotationsByKeysRow struct {
 	ID        string
 	GroupKey  string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
 	Details   []byte
 	Dismissed bool
 }
@@ -510,6 +512,8 @@ func (q *Queries) ListPugAnnotationsByKeys(ctx context.Context, arg ListPugAnnot
 		if err := rows.Scan(
 			&i.ID,
 			&i.GroupKey,
+			&i.StartTime,
+			&i.EndTime,
 			&i.Details,
 			&i.Dismissed,
 		); err != nil {

@@ -44,6 +44,17 @@ func appVersion(platform, version string, seen time.Time) releases.Release {
 	return releases.Release{Kind: releases.App, Target: platform, Version: version, After: seen.Add(-15 * time.Minute), Seen: seen}
 }
 
+// siteNote is a note about a website's versions that pug saw from first to last.
+func siteNote(id string, first, last time.Time) annotations.KeyedNote {
+	return annotations.KeyedNote{ID: id, Span: annotations.Span{Start: first.Add(-15 * time.Minute), End: last}}
+}
+
+// deleted is n once someone deleted it.
+func deleted(n annotations.KeyedNote) annotations.KeyedNote {
+	n.Dismissed = true
+	return n
+}
+
 // appNote is a note about version on the platforms whose times pug saw it at are seen.
 func appNote(id, version string, seen map[string]time.Time) annotations.KeyedNote {
 	b := annotationsv1.AppRelease_builder{Version: proto.String(version)}
@@ -119,9 +130,9 @@ func TestExplainNamesNewVersions(t *testing.T) {
 				siteVersion("example.com", noon.Add(-2*time.Hour)), siteVersion("example.com", noon.Add(-23*time.Hour)),
 			},
 			notes: map[string][]annotations.KeyedNote{
-				"website:example.com:2026-12-15":     {{ID: "site"}},
-				"website:app.example.com:2026-12-15": {{ID: "app"}},
-				"website:example.com:2026-12-14":     {{ID: "daybefore"}},
+				"website:example.com:2026-12-15":     {siteNote("site", noon.Add(-16*time.Hour), noon.Add(-2*time.Hour))},
+				"website:app.example.com:2026-12-15": {siteNote("app", noon.Add(-15*time.Hour), noon.Add(-15*time.Hour))},
+				"website:example.com:2026-12-14":     {siteNote("daybefore", noon.Add(-23*time.Hour), noon.Add(-23*time.Hour))},
 			},
 			want: []string{
 				`example.com -2h0m0s note "site"`, `app.example.com -15h0m0s note "app"`,
@@ -132,14 +143,54 @@ func TestExplainNamesNewVersions(t *testing.T) {
 			name:     "not one whose note was deleted",
 			versions: []releases.Release{siteVersion("example.com", noon.Add(-2*time.Hour)), siteVersion("app.example.com", noon.Add(-time.Hour)), appVersion("ios", "2.4.0", noon.Add(-3*time.Hour))},
 			notes: map[string][]annotations.KeyedNote{
-				"website:app.example.com:2026-12-15": {{ID: "site", Dismissed: true}},
-				"app:2.4.0": {func() annotations.KeyedNote {
-					n := appNote("app", "2.4.0", map[string]time.Time{"ios": noon.Add(-3 * time.Hour)})
-					n.Dismissed = true
-					return n
-				}()},
+				"website:app.example.com:2026-12-15": {deleted(siteNote("site", noon.Add(-time.Hour), noon.Add(-time.Hour)))},
+				"app:2.4.0":                          {deleted(appNote("app", "2.4.0", map[string]time.Time{"ios": noon.Add(-3 * time.Hour)}))},
 			},
 			want: []string{`example.com -2h0m0s note ""`},
+		},
+		{
+			// 23:00 UTC on the 14th is the 15th in Kolkata, so today's zone puts these under other days than their notes' keys. The
+			// project was in UTC when pug wrote example.com's and app.example.com's, and in Los Angeles for shop.example.com's.
+			name: "by the notes of the zones the project had before",
+			tz:   "Asia/Kolkata",
+			versions: []releases.Release{
+				siteVersion("example.com", noon.Add(-13*time.Hour)), siteVersion("app.example.com", noon.Add(-13*time.Hour)),
+				siteVersion("app.example.com", noon.Add(-4*time.Hour)), siteVersion("shop.example.com", noon.Add(-7*time.Hour)),
+			},
+			notes: map[string][]annotations.KeyedNote{
+				"website:example.com:2026-12-14":      {deleted(siteNote("deleted", noon.Add(-13*time.Hour), noon.Add(-13*time.Hour)))},
+				"website:app.example.com:2026-12-14":  {siteNote("eve", noon.Add(-13*time.Hour), noon.Add(-13*time.Hour))},
+				"website:app.example.com:2026-12-15":  {siteNote("day", noon.Add(-4*time.Hour), noon.Add(-4*time.Hour))},
+				"website:shop.example.com:2026-12-14": {siteNote("west", noon.Add(-7*time.Hour), noon.Add(-7*time.Hour))},
+			},
+			want: []string{
+				`app.example.com -4h0m0s note "day"`, `shop.example.com -7h0m0s note "west"`, `app.example.com -13h0m0s note "eve"`,
+			},
+		},
+		{
+			// After the zone changed, pug wrote the versions of a day by the new one into its note too.
+			name:     "in two notes, by the one that is still there",
+			versions: []releases.Release{siteVersion("example.com", noon.Add(-13*time.Hour)), siteVersion("app.example.com", noon.Add(-13*time.Hour))},
+			notes: map[string][]annotations.KeyedNote{
+				"website:example.com:2026-12-14":     {deleted(siteNote("first", noon.Add(-13*time.Hour), noon.Add(-13*time.Hour)))},
+				"website:example.com:2026-12-15":     {siteNote("second", noon.Add(-13*time.Hour), noon.Add(-2*time.Hour))},
+				"website:app.example.com:2026-12-14": {siteNote("first", noon.Add(-13*time.Hour), noon.Add(-13*time.Hour))},
+				"website:app.example.com:2026-12-15": {deleted(siteNote("second", noon.Add(-13*time.Hour), noon.Add(-2*time.Hour)))},
+			},
+			want: []string{`example.com -13h0m0s note "second"`, `app.example.com -13h0m0s note "first"`},
+		},
+		{
+			// Pug saw one at 23:45 and one at midnight, when the next day's note starts. The last came out since the pass.
+			name: "not by a note that starts with it, nor by one that ended before",
+			versions: []releases.Release{
+				siteVersion("example.com", noon.Add(-12*time.Hour-15*time.Minute)), siteVersion("example.com", noon.Add(-12*time.Hour)),
+				siteVersion("example.com", noon.Add(-time.Hour)),
+			},
+			notes: map[string][]annotations.KeyedNote{
+				"website:example.com:2026-12-14": {deleted(siteNote("eve", noon.Add(-20*time.Hour), noon.Add(-12*time.Hour-15*time.Minute)))},
+				"website:example.com:2026-12-15": {siteNote("day", noon.Add(-12*time.Hour), noon.Add(-12*time.Hour))},
+			},
+			want: []string{`example.com -1h0m0s note ""`, `example.com -12h0m0s note "day"`},
 		},
 		{
 			// iOS got it 5 days after Android, in Android's note. macOS got it back 40 days later, in a note of its own, and

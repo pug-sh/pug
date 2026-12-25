@@ -82,7 +82,7 @@ order by project_id, group_key, end_time desc, id desc;
 
 -- name: ListPugAnnotationsByKeys :many
 -- A project's notes of an origin under any of group_keys, dismissed ones too, the earliest first.
-select id, group_key::text as group_key, details, (delete_time is not null)::boolean as dismissed
+select id, group_key::text as group_key, start_time, end_time, details, (delete_time is not null)::boolean as dismissed
 from annotations
 where project_id = @project_id
   and origin = @origin

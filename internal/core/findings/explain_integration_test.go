@@ -619,7 +619,7 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 }
 
 // The versions come from the reader's table, and their notes by the key that the notes pass writes them under, whose date
-// is the project's own.
+// is in the zone the project had then.
 func TestExplainNamesTheStoredVersions(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -658,14 +658,17 @@ func TestExplainNamesTheStoredVersions(t *testing.T) {
 
 	from := seen.Add(10 * time.Hour)
 	testutil.InsertEvents(ctx, t, ch.Conn, stored(project, "sign_up", from, nil))
+	want := []string{`android 2.4.0-beta.3 ""`, fmt.Sprintf("example.com %q", note)}
 	for name, c := range map[string]struct {
 		versions *releases.Service
+		zone     string
 		want     []string
 	}{
-		"on":  {releases.NewService(ch.Conn, pg), []string{`android 2.4.0-beta.3 ""`, fmt.Sprintf("example.com %q", note)}},
-		"off": {nil, nil},
+		"on":                  {releases.NewService(ch.Conn, pg), "Asia/Kolkata", want},
+		"on, in another zone": {releases.NewService(ch.Conn, pg), "UTC", want},
+		"off":                 {nil, "Asia/Kolkata", nil},
 	} {
-		got, err := findings.NewService(insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)), notes, c.versions).Explain(ctx, project, "Asia/Kolkata", findingsv1.ExplainRequest_builder{
+		got, err := findings.NewService(insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)), notes, c.versions).Explain(ctx, project, c.zone, findingsv1.ExplainRequest_builder{
 			Spec: chart{}.spec(""), Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
 			TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.Add(time.Hour))}.Build(),
 		}.Build(), from.AddDate(0, 0, 2))
