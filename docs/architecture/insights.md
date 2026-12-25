@@ -8,6 +8,8 @@ Planned: **User flow** (Sankey graph insight): implemented; see [User Flow](#use
 
 Breakdowns are supported for trends, funnel, and retention. Segmentation does not support breakdowns.
 
+A segmentation of several events is one number: the first event's aggregation over the rows of all of them, from raw events and from the rollup alike.
+
 - `QueryRequest.spec.breakdowns` (on the nested `InsightQuerySpec`) is `repeated Breakdown`: list of property keys to break down by (e.g. `[{property: "$country"}, {property: "$browser"}]`).
 - **Attribution:** first-touch. Each user is assigned the breakdown value(s) from their earliest matching event (`argMin(property, occur_time)`). This keeps funnel and retention per-user logic correct by not splitting a user across multiple groups.
 - **Top-N bucketing:** raw-events queries return all breakdown values from ClickHouse; top-N collapse into `'$others'` happens in Go via `GroupSeries` / `GroupFunnelSeries` / `GroupRetentionSeries` using `QueryRequest.spec.breakdown_limit` (default 10). Tie-breaking on equal totals uses breakdown value ascending so bucketing matches the rollup fast path. The rollup path (`buildTrendsFromRollup`) applies top-N in SQL instead; see [Rollup Fast Path](#rollup-fast-path) below.
