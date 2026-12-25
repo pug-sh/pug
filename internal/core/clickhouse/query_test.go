@@ -283,6 +283,25 @@ func TestQueryBuild(t *testing.T) {
 		}
 	})
 
+	t.Run("LimitBy comes before Limit", func(t *testing.T) {
+		sql, args := build(t,
+			chq.NewQuery().
+				Select("kind", "distinct_id").
+				From("events").
+				Where(chq.Eq("project_id", "p")).
+				OrderBy("occur_time").
+				Limit(50).
+				LimitBy(3, "kind", "session_id"),
+		)
+		want := "SELECT kind,\ndistinct_id\nFROM events\nWHERE project_id = ?\nORDER BY occur_time\nLIMIT ? BY kind, session_id\nLIMIT ?"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+		if diff := cmp.Diff([]any{"p", int64(3), int64(50)}, args); diff != "" {
+			t.Errorf("args: %s", diff)
+		}
+	})
+
 	t.Run("no WHERE clause omitted", func(t *testing.T) {
 		sql, args := build(t, chq.NewQuery().Select("1").From("events"))
 		if want := "SELECT 1\nFROM events"; sql != want {

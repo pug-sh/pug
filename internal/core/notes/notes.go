@@ -35,6 +35,7 @@ type Config struct {
 	TrafficGaps      bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
 	Milestones       bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
 	PageLaunches     bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
+	ContentLaunches  bool `env:"PUG_CONTENT_LAUNCH_NOTES_ENABLED,default=false"`
 	CookielessShifts bool `env:"PUG_COOKIELESS_SHIFT_NOTES_ENABLED,default=false"`
 	Releases         bool `env:"PUG_RELEASE_NOTES_ENABLED,default=false"`
 }
@@ -56,7 +57,8 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 // source is a part of the pass, which writes one kind of note.
 type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
-	// "milestone", "page_launch", "cookieless_shift", "release" or "older_traffic_source".
+	// "milestone", "page_launch", "cookieless_shift", "release", "content_launch" or
+	// "older_traffic_source".
 	name string
 	on   bool // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
@@ -88,6 +90,8 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
 		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
 		{name: "release", on: cfg.Releases, run: s.newVersions},
+		// Behind the others that write new notes, since its reads are the heaviest, also with its switch off.
+		{name: "content_launch", on: cfg.ContentLaunches, run: s.contentLaunches},
 		// Last, so its reads can't keep any source from a new note.
 		{name: "older_traffic_source", on: cfg.TrafficSources, run: s.olderSources},
 	}
@@ -187,9 +191,9 @@ const minSpan = time.Minute
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res: when on, as the writer answers, and off, as extended
 // when the caller found a live note of w's key, w.Live. A project deleted since
-// the pass read it is a skip, and so is a note of w's key that another write made
-// or changed since the pass read the key: the next pass reads the note again. So
-// is a new note under minSpan, whose first half hour has only begun: the next
+// the pass read it is a skip. So is a write that another got ahead of since the
+// pass read the notes, for w's key or in w.OnlyIn: the next pass reads them again.
+// So is a new note under minSpan, whose first half hour has only begun: the next
 // pass writes it. And so is every note once a rebuild of the rollup has begun.
 func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
 	extending := w.Live != nil
@@ -223,7 +227,7 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 		}
 		if errors.Is(err, coreannotations.ErrChanged) {
 			res.Skipped++
-			slog.InfoContext(ctx, "the note changed since the pass read it, so the next pass writes it", attrs...)
+			slog.InfoContext(ctx, "the project's notes changed since the pass read them, so the next pass looks again", attrs...)
 			return nil
 		}
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -26,8 +27,8 @@ const maxWeekRows = 3
 var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 // weekItem is something that happened in a week: its row, and what the email's subject and preview say of it, both ""
-// for something that is never a reason to send one. Those two never name a page, or a country that is none, since anyone
-// can make those up.
+// for something that is never a reason to send one. Those two never name a page, new content, or a country that is none,
+// since anyone can make those up.
 type weekItem struct {
 	row              templates.WeekRow
 	subject, preview string
@@ -178,12 +179,16 @@ func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
 		inWeek[s.GetAnnotationId()] = s
 	}
 	var items []weekItem
+	content := "New content"
 	for _, n := range w.GetWorked() {
 		switch {
 		case n.HasTrafficSource():
 			items = append(items, p.source(n, inWeek[n.GetId()]))
 		case n.HasPageLaunch():
 			items = append(items, p.newPage(n.GetPageLaunch()))
+		case n.HasContentLaunch():
+			items = append(items, p.newContent(n.GetContentLaunch(), content))
+			content = "Other new content" // the preview gets to a second one only after a subject about the first
 		case n.HasBestDay():
 			items = append(items, p.bestDay(n.GetBestDay()))
 		case n.HasFirstAiVisit():
@@ -237,6 +242,27 @@ func (p projectWeek) newPage(l *annotationsv1.PageLaunch) weekItem {
 		},
 		subject: fmt.Sprintf("A new page drew %s on %s", visitorsText(drew), p.project),
 		preview: fmt.Sprintf("A new page drew %s.", templates.Count(drew)),
+	}
+}
+
+// newContent words new content by its busiest day, and names it by its name, else by an id that people can read. inbox is
+// what a subject or a preview calls it. Its visitors are the app's, while the week's can be those of a website.
+func (p projectWeek) newContent(l *annotationsv1.ContentLaunch, inbox string) weekItem {
+	drew, id := l.GetPeakDayVisitorCount(), l.GetContentId()
+	name, about := sanitizeDisplay(l.GetDisplayName()), "New content in the app, on its busiest day, "
+	if name == "" && annotations.ReadableID(id) {
+		name = sanitizeDisplay(id)
+	}
+	if name == "" {
+		name, about = "New content", "In the app, on its busiest day, "
+	}
+	return weekItem{
+		row: templates.WeekRow{
+			Name: name, Number: visitorsText(drew), FromVisitors: true,
+			About: join(about+p.day(p.dayOf(l.GetPeakDayStartTime()))+".", goalReached(l.GetGoals(), "them")),
+		},
+		subject: fmt.Sprintf("%s drew %s on %s", inbox, visitorsText(drew), p.project),
+		preview: fmt.Sprintf("%s drew %s.", inbox, templates.Count(drew)),
 	}
 }
 
@@ -368,19 +394,8 @@ func valueName(property, value string) (name string, fromVisitors bool) {
 // outcome words what a source's visitors, called them, went on to do about the first of the project's goals that any of them
 // reached, or how many took a next step when it has no goals. It is "" where pug can't say, or where nobody ever takes one.
 func outcome(o *annotationsv1.TrafficSourceOutcome, them string) string {
-	var goal *annotationsv1.GoalOutcome
-	for _, g := range o.GetGoals() {
-		if g.HasVisitorCount() && (goal == nil || goal.GetVisitorCount() == 0 && g.GetVisitorCount() > 0) {
-			goal = g
-		}
-	}
-	if goal != nil {
-		reached, soFar := goal.GetVisitorCount(), ""
-		if goal.GetPendingVisitorCount() > 0 {
-			soFar = " so far"
-		}
-		return fmt.Sprintf("%s: %s of %s%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), them, soFar,
-			onTopOf(reached, goal.HasUsualVisitorsInSpan(), goal.GetUsualVisitorsInSpan()))
+	if goal := goalReached(o.GetGoals(), them); goal != "" {
+		return goal
 	}
 	took, usual := o.GetNextStepVisitorCount(), o.GetUsualNextStepVisitorsInSpan()
 	if !o.HasNextStepVisitorCount() || took == 0 && math.Round(usual) == 0 {
@@ -395,6 +410,26 @@ func outcome(o *annotationsv1.TrafficSourceOutcome, them string) string {
 		did = "has taken a next step so far"
 	}
 	return sentence(fmt.Sprintf("%s of %s %s%s", orNone(took), them, did, onTopOf(took, o.HasUsualNextStepVisitorsInSpan(), usual)))
+}
+
+// goalReached words how many visitors, called them, reached the first of goals that any of them did. It is "" where pug
+// counted none of the goals.
+func goalReached(goals []*annotationsv1.GoalOutcome, them string) string {
+	var goal *annotationsv1.GoalOutcome
+	for _, g := range goals {
+		if g.HasVisitorCount() && (goal == nil || goal.GetVisitorCount() == 0 && g.GetVisitorCount() > 0) {
+			goal = g
+		}
+	}
+	if goal == nil {
+		return ""
+	}
+	reached, soFar := goal.GetVisitorCount(), ""
+	if goal.GetPendingVisitorCount() > 0 {
+		soFar = " so far"
+	}
+	return fmt.Sprintf("%s: %s of %s%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), them, soFar,
+		onTopOf(reached, goal.HasUsualVisitorsInSpan(), goal.GetUsualVisitorsInSpan()))
 }
 
 // onTopOf ends a sentence on how many of a source's visitors did something with how many usually do, where that is known.

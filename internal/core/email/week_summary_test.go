@@ -112,6 +112,15 @@ func pageNote(path string, visitors int64, firstView *timestamppb.Timestamp) *an
 	}.Build()}.Build()
 }
 
+// contentNote is a note about new content, whose name can be "".
+func contentNote(name, id string, visitors int64, peakDay *timestamppb.Timestamp, goals ...*annotationsv1.GoalOutcome) *annotationsv1.Annotation {
+	b := annotationsv1.ContentLaunch_builder{ContentId: &id, PeakDayVisitorCount: &visitors, PeakDayStartTime: peakDay, Goals: goals}
+	if name != "" {
+		b.DisplayName = &name
+	}
+	return annotationsv1.Annotation_builder{StartTime: peakDay, ContentLaunch: b.Build()}.Build()
+}
+
 func bestDayNote(day *timestamppb.Timestamp, visitors int64, before *timestamppb.Timestamp, visitorsBefore int64) *annotationsv1.Annotation {
 	return annotationsv1.Annotation_builder{StartTime: day, BestDay: annotationsv1.BestDay_builder{
 		PeakDayStartTime: day, PeakDayVisitorCount: &visitors,
@@ -283,6 +292,7 @@ func TestWeekSubject(t *testing.T) {
 		source  = sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
 		sunday  = sourceNote("search.example", 340, at(time.March, 8, 20, 0), at(time.March, 9, 6, 0))
 		page    = pageNote("/launch", 371, at(time.March, 10, 13, 30))
+		content = contentNote("Harbour Lights", "harbour-lights", 1240, at(time.March, 10, 0, 0))
 		best    = bestDayNote(at(time.March, 10, 0, 0), 415, at(time.January, 14, 0, 0), 301)
 		fall    = fallNote(at(time.March, 12, 14, 30), 0, 3)
 		oldFall = fallNote(at(time.March, 5, 14, 30), 0, 3)
@@ -348,6 +358,14 @@ func TestWeekSubject(t *testing.T) {
 		}, "Sign up on Acme Web: 34 people last week, fewer than usual", visitors},
 		{"a new page", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{page, best}},
 			"A new page drew 371 visitors on Acme Web", "Best day yet: Tuesday."},
+		// Anyone with an app's public key can choose its name.
+		{"new content, which an inbox doesn't name", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{content, best}},
+			"New content drew 1,240 visitors on Acme Web", "Best day yet: Tuesday."},
+		{"a page before new content", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{page, content}},
+			"A new page drew 371 visitors on Acme Web", "New content drew 1,240."},
+		{"two pieces of new content", findingsv1.WeekSummary_builder{
+			Worked: []*annotationsv1.Annotation{content, contentNote("Salt Road", "salt-road", 1100, at(time.March, 11, 0, 0))},
+		}, "New content drew 1,240 visitors on Acme Web", "Other new content drew 1,100."},
 		{"a best day", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{best, firstAINote(18)}},
 			"Tuesday was the best day yet for Acme Web", "First visitors from AI assistants."},
 		{"a best day in over a year", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{bestCut}},
@@ -451,6 +469,9 @@ func TestWeekRows(t *testing.T) {
 	source := func(start, end *timestamppb.Timestamp, goals ...*annotationsv1.GoalOutcome) *annotationsv1.Annotation {
 		return sourceNote("news.example", 412, start, end, goals...)
 	}
+	newContent := func(name, about string) templates.WeekRow {
+		return templates.WeekRow{Name: name, Number: "1,240 visitors", About: about, FromVisitors: true}
+	}
 	uncounted := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Sign up")}.Build()
 	noRobots := bestDayNote(at(time.March, 10, 0, 0), 415, at(time.January, 14, 0, 0), 301)
 	noRobots.GetBestDay().SetBurstsLeftOut(true)
@@ -479,6 +500,20 @@ func TestWeekRows(t *testing.T) {
 
 		{"a page from before the week", pageNote("/launch", 1, at(time.March, 6, 9, 0)),
 			templates.WeekRow{Name: "/launch", Number: "1 visitor", About: "A new page, first seen on Mar 6.", FromVisitors: true}},
+		{"new content", contentNote("Harbour Lights", "harbour-lights", 1240, at(time.March, 10, 0, 0)),
+			newContent("Harbour Lights", "New content in the app, on its busiest day, Tuesday.")},
+		{"new content with no name", contentNote("", "10452", 1240, at(time.March, 10, 0, 0)),
+			newContent("10452", "New content in the app, on its busiest day, Tuesday.")},
+		{"with an id that nobody can read either", contentNote("", "7f9c24e5-2f31-4b07-9d3e-5a1c8b6f0e42", 1240, at(time.March, 10, 0, 0)),
+			newContent("New content", "In the app, on its busiest day, Tuesday.")},
+		{"with two goals reached, and one that pug saw nobody reach",
+			contentNote("Harbour Lights", "harbour-lights", 1240, at(time.March, 10, 0, 0), uncounted, goalOutcome("Book a call", 3, 0, -1), goalOutcome("Pay", 9, 0, -1)),
+			newContent("Harbour Lights", "New content in the app, on its busiest day, Tuesday. Book a call: 3 of them.")},
+		{"with a goal they can still reach", contentNote("Harbour Lights", "harbour-lights", 1240, at(time.March, 10, 0, 0), goalOutcome("Pay", 9, 5, -1)),
+			newContent("Harbour Lights", "New content in the app, on its busiest day, Tuesday. Pay: 9 of them so far.")},
+		{"with a goal that pug saw nobody reach", contentNote("Harbour Lights", "harbour-lights", 1240, at(time.March, 10, 0, 0), uncounted),
+			newContent("Harbour Lights", "New content in the app, on its busiest day, Tuesday.")},
+
 		{"a best day after one last year", annotationsv1.Annotation_builder{BestDay: annotationsv1.BestDay_builder{
 			PeakDayStartTime: at(time.March, 10, 0, 0), PeakDayVisitorCount: proto.Int64(1415), HistoryCut: proto.Bool(true),
 			PreviousBestDayStartTime:    timestamppb.New(time.Date(2025, time.December, 20, 0, 0, 0, 0, kolkata)),
@@ -574,12 +609,15 @@ func TestWeekDaysInKathmandu(t *testing.T) {
 	}
 	monday := time.Date(2026, time.March, 9, 0, 0, 0, 0, kathmandu)
 	got := coreemail.NewWeekSummary("Acme Web", findingsv1.WeekSummary_builder{
-		TimeRange:     commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
-		Worked:        []*annotationsv1.Annotation{sourceNote("news.example", 412, day(9), day(11)), bestDayNote(day(9), 415, day(2), 301)},
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
+		Worked: []*annotationsv1.Annotation{
+			sourceNote("news.example", 412, day(9), day(11)), contentNote("", "10452", 1240, day(10)), bestDayNote(day(9), 415, day(2), 301),
+		},
 		WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
 	}.Build(), kathmandu, weekChartURL, weekUnsubscribeURL)
 	want := []templates.WeekRow{
 		{Name: "news.example", Number: "412 visitors", About: "Monday and Tuesday.", FromVisitors: true},
+		{Name: "10452", Number: "1,240 visitors", About: "New content in the app, on its busiest day, Tuesday.", FromVisitors: true},
 		{Name: "Best day yet: Monday", Number: "415 visitors", About: "The best before was 301, on Mar 2."},
 	}
 	if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
@@ -753,6 +791,7 @@ func TestWeekSummaryNames(t *testing.T) {
 		Worked: []*annotationsv1.Annotation{
 			sourceNote("evil.example/<b>x</b>", 40, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0)),
 			pageNote(path, 40, at(time.March, 10, 14, 0)),
+			contentNote("Watch <b>now</b>\r\nBcc: films.example", "10452", 40, at(time.March, 10, 0, 0)),
 		},
 		StoppedEvents: []*trackinghealthv1.StoppedEvent{stoppedEvent("login.example.com", 40, at(time.March, 10, 14, 0))},
 		Changes: []*findingsv1.WeekChange{
@@ -766,8 +805,8 @@ func TestWeekSummaryNames(t *testing.T) {
 	if strings.Contains(got.HTMLBody, "<b>") || strings.ContainsAny(got.Subject, "\r\n") || strings.Contains(got.TextBody, "\nBcc:") {
 		t.Errorf("hostile names got through: %q %s\n%s", got.Subject, got.HTMLBody, got.TextBody)
 	}
-	if inbox := a.Subject + " " + a.Preview; strings.Contains(inbox, "/aaa") || strings.Contains(inbox, "login") {
-		t.Errorf("an inbox shows a page's or an event's name: %q", inbox)
+	if inbox := a.Subject + " " + a.Preview; strings.Contains(inbox, "/aaa") || strings.Contains(inbox, "login") || strings.Contains(inbox, "Watch") {
+		t.Errorf("an inbox shows a page's, an event's or new content's name: %q", inbox)
 	}
 	for _, m := range regexp.MustCompile(`href="([^"]*)"`).FindAllStringSubmatch(got.HTMLBody, -1) {
 		if link := html.UnescapeString(m[1]); link != weekChartURL && link != weekUnsubscribeURL {
@@ -775,7 +814,8 @@ func TestWeekSummaryNames(t *testing.T) {
 		}
 	}
 	for _, name := range []string{
-		"evil.example/&lt;b&gt;x&lt;/b&gt;", path[:120], "login.example.com has stopped", "geo.example", "moved.example", "steady.example", "still.example",
+		"evil.example/&lt;b&gt;x&lt;/b&gt;", path[:120], "Watch &lt;b&gt;now&lt;/b&gt;Bcc: films.example", "login.example.com has stopped",
+		"geo.example", "moved.example", "steady.example", "still.example",
 	} {
 		if !regexp.MustCompile(`<a [^>]*>` + regexp.QuoteMeta(name) + `</a>`).MatchString(got.HTMLBody) {
 			t.Errorf("%q isn't inside a link to the chart, so a mail app may make its own: %s", name, got.HTMLBody)

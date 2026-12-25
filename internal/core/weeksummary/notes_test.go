@@ -63,6 +63,12 @@ func page(id string, visitors int64, start, end, peak time.Time) annotationsv1.A
 	return b
 }
 
+func content(id string, visitors int64, start, end, peak time.Time) annotationsv1.Annotation_builder {
+	b := note(id, annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH, start, end)
+	b.ContentLaunch = annotationsv1.ContentLaunchDetails_builder{ContentId: &id, PeakDayVisitorCount: &visitors, PeakDayStartTime: timestamppb.New(peak)}.Build()
+	return b
+}
+
 // everyDay is a week with n visitors on each of its days.
 func everyDay(n int64) *findingsv1.WeekVisitors {
 	return findingsv1.WeekVisitors_builder{VisitorCount: proto.Int64(7 * n), DailyVisitorCounts: slices.Repeat([]int64{n}, 7)}.Build()
@@ -97,6 +103,8 @@ func TestSortNotes(t *testing.T) {
 		{"best days whose best was the Sunday before", bestDay("best", 90, on(3, 8, 0), on(3, 10, 0), on(3, 8, 0)), neither, false},
 		{"a page seen before the week, busiest in it", page("/a", 40, on(3, 7, 10), on(3, 12, 0), on(3, 11, 0)), worked, true},
 		{"a page seen in the week, busiest after it", page("/a", 40, on(3, 14, 10), on(3, 18, 0), on(3, 17, 0)), neither, false},
+		{"new content opened before the week, busiest in it", content("tin-whistle", 40, on(3, 7, 10), on(3, 12, 0), on(3, 11, 0)), worked, true},
+		{"new content opened in the week, busiest after it", content("tin-whistle", 40, on(3, 14, 10), on(3, 18, 0), on(3, 17, 0)), neither, false},
 		{"the first AI visitors", firstAI(on(3, 13, 10), on(3, 13, 11)), worked, true},
 		{"the first AI visitors, who came the week before", firstAI(on(3, 6, 10), on(3, 11, 0)), neither, false},
 		// Pug can write one 48 hours after it began.
@@ -140,10 +148,11 @@ func TestABusiestMondayInKathmandu(t *testing.T) {
 	notes := []*annotationsv1.Annotation{
 		bestDay("this Monday", 90, monday, monday.Add(24*time.Hour), monday).Build(),
 		page("/this-monday", 40, on(3, 9, 3), on(3, 10, 0), monday).Build(),
+		content("tin-whistle", 40, on(3, 9, 3), on(3, 10, 0), monday).Build(),
 		bestDay("next Monday", 100, next, next.Add(24*time.Hour), next).Build(),
 	}
 	good, _, _ := sortNotes(weekOf(kathmandu, on(3, 9, 0)), notes, nil, everyDay(100))
-	if want := []string{"/this-monday", "this Monday"}; !slices.Equal(ids(good), want) {
+	if want := []string{"/this-monday", "tin-whistle", "this Monday"}; !slices.Equal(ids(good), want) {
 		t.Errorf("worked = %v, want %v", ids(good), want)
 	}
 }
@@ -444,14 +453,16 @@ func TestPartsInOrder(t *testing.T) {
 	good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{
 		firstAI(on(3, 9, 10), on(3, 9, 11)).Build(),
 		person("an early incident", incident, on(3, 9, 14), time.Time{}).Build(),
+		content("harbour-lights", 30, on(3, 9, 10), on(3, 10, 0), on(3, 9, 0)).Build(),
 		page("/few", 20, on(3, 9, 10), on(3, 10, 0), on(3, 9, 0)).Build(),
 		fall("an early fall", on(3, 9, 15), on(3, 11, 15)).Build(),
 		page("/many", 90, on(3, 10, 10), on(3, 11, 0), on(3, 10, 0)).Build(),
 		person("a late incident", incident, on(3, 12, 14), time.Time{}).Build(),
+		content("salt-road", 80, on(3, 12, 10), on(3, 13, 0), on(3, 12, 0)).Build(),
 		bestDay("best", 90, on(3, 13, 0), on(3, 14, 0), on(3, 13, 0)).Build(),
 		fall("a late fall", on(3, 13, 0), on(3, 15, 0)).Build(),
 	}, []weekSource{{note: source(on(3, 14, 0), on(3, 15, 0)).Build(), stoodOut: true}, {note: left.Build()}}, everyDay(100))
-	if want := []string{"source", "/many", "/few", "best", "first AI", "what is left of a source"}; !slices.Equal(ids(good), want) || !reason {
+	if want := []string{"source", "/many", "/few", "salt-road", "harbour-lights", "best", "first AI", "what is left of a source"}; !slices.Equal(ids(good), want) || !reason {
 		t.Errorf("worked = %v, a reason = %t, want %v, and one", ids(good), reason, want)
 	}
 	if want := []string{"a late fall", "an early fall", "a late incident", "an early incident"}; !slices.Equal(ids(bad), want) {

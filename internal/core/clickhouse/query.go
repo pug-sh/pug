@@ -221,6 +221,8 @@ type Query struct {
 	havings    []string
 	havingArgs []any
 	orderBy    []string
+	limitBy    []string
+	limitByN   int64
 	limit      *int64
 	ctes       []cte
 	settings   []settingKV
@@ -285,6 +287,13 @@ func (q *Query) HavingExpr(expr string, args ...any) *Query {
 // OrderBy appends ORDER BY expressions.
 func (q *Query) OrderBy(exprs ...string) *Query {
 	q.orderBy = append(q.orderBy, exprs...)
+	return q
+}
+
+// LimitBy keeps the first n rows, in ORDER BY's order, for each value of cols.
+// Limit applies to what is left.
+func (q *Query) LimitBy(n int64, cols ...string) *Query {
+	q.limitBy, q.limitByN = cols, n
 	return q
 }
 
@@ -506,6 +515,14 @@ func (q *Query) Build() (string, []any, error) {
 		sb.WriteString("ORDER BY ")
 		sb.WriteString(strings.Join(q.orderBy, ", "))
 		sb.WriteString("\n")
+	}
+
+	// LIMIT BY
+	if len(q.limitBy) > 0 {
+		sb.WriteString("LIMIT ? BY ")
+		sb.WriteString(strings.Join(q.limitBy, ", "))
+		sb.WriteString("\n")
+		args = append(args, q.limitByN)
 	}
 
 	// LIMIT

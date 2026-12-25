@@ -29,8 +29,8 @@ const (
 	appShare    = 10
 )
 
-// appPlatforms are the values of $platform that are an app's.
-var appPlatforms = []string{"android", "fuchsia", "ios", "linux", "macos", "windows"}
+// AppPlatforms are the values of $platform that are an app's.
+var AppPlatforms = []string{"android", "fuchsia", "ios", "linux", "macos", "windows"}
 
 // versionShape bounds what counts as a version, with a digit in it: anyone with a project's public key can send one, and
 // people and assistants read it.
@@ -82,7 +82,7 @@ func (s *Service) versionsOut(ctx context.Context, out map[app][]appVersion, pro
 			Select(columns...).
 			SelectExpr("uniqExact(distinct_id) AS visitors").
 			From("events").
-			Where(chq.In("project_id", ids), appEvents(appPlatforms, now.Add(-appWindow), now)).
+			Where(chq.In("project_id", ids), appEvents(AppPlatforms, now.Add(-appWindow), now)).
 			GroupBy(columns...).
 			HavingExpr("visitors >= ?", appVisitors).
 			WithMaxMemoryUsage(readMaxMemory).

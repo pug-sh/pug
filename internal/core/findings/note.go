@@ -53,7 +53,8 @@ func aroundNote(n *annotationsv1.Annotation, count int, now time.Time, loc *time
 		}
 	case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_RELEASE:
 	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, annotationsv1.Origin_ORIGIN_MILESTONE,
-		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
+		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT,
+		annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH:
 		// A burst, a gap and a shift say that these counts can't be trusted, and a best day is above
 		// the week before it by definition.
 		return insights.TimeWindow{}, nil, &NoteError{"The days of a note like this one can't be compared with the weeks before. Send a time_range instead."}

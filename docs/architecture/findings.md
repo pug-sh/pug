@@ -213,7 +213,7 @@ only weeks that start after it count.
 
 **`EXCLUSION_NOTE`.** An incident note, or one pug wrote of a burst, a traffic
 source or a gap, that covers at least a tenth of a week's window leaves it out, with
-the note's `annotation_id`. A milestone or a page launch note never does: a project
+the note's `annotation_id`. A milestone, a page launch or a content launch note never does: a project
 that grows has one in most weeks, and would lose its baseline to them. Nor does a
 cookieless shift's: a shift lasts, so the weeks either side of its note differ as
 much as the note's own. Nor does a new version's, which says nothing about the
@@ -292,8 +292,9 @@ that, never what the pass saw, since API keys and assistants read findings too. 
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
 far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
-visitors" for a page launch, "Cookieless share shifted" for a cookieless shift, and
-"A new version went out" for a new version of a website or an app.
+visitors" for a page launch, "New content drew many visitors" for new content in an
+app, "Cookieless share shifted" for a cookieless shift, and "A new version went out"
+for a new version of a website or an app.
 Explain reads the notes from the oldest baseline window on, for the rule above, in
 one paged read beside the counts.
 
@@ -382,7 +383,9 @@ the Tracking health page, so whoever looks further finds the same numbers:
   out last before it ([releases.md](releases.md#the-version-before-a-fall)).
 - **Notes** are the ones on the project's charts. A source's counts all of its
   surge, which can go over the week's edge, so `worked_sources` has how many
-  visitors each sent in this week, counted as the note counts them.
+  visitors each sent in this week, counted as the note counts them. New content's
+  counts the app's visitors on one day. Where the week's number is a website's, they
+  aren't a part of it.
 
 ### What makes a week stand out
 
@@ -394,7 +397,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
 - A source stood out: its surge lies whole in the week, or the week's part of it is
   big enough for the surge email, at least a fifth of the project's usual day
   ([alerts.md](alerts.md#which-surges)). A smaller part is told last.
-- Pug wrote a note that week about a new page, a milestone or a fall.
+- Pug wrote a note that week about a new page, new content in an app, a milestone or
+  a fall.
 
 Of the week's best days only the best is told, and only when the chart agrees: when
 it had no more visitors than the week, and at most twice as many as the chart shows
@@ -450,7 +454,7 @@ app's screen views have no bursts.
 | Note | Its week |
 |---|---|
 | A source, a fall or an incident | every one that holds a part of it |
-| A new page or a best day | the one with its busiest day |
+| A new page, new content or a best day | the one with its busiest day |
 | The first visitors from AI assistants | the one they came in |
 
 So a fall that lasts is in `went_wrong` each week. It makes only one of them stand
