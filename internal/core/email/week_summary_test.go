@@ -226,8 +226,13 @@ func TestWeekHeadline(t *testing.T) {
 		{weekVisitors(60, -1, nil), "Acme Web had 60 visitors last week", dates},
 		{weekVisitors(0, 830, proto.Bool(false)), "Acme Web had no visitors last week", dates + " Usually about 830."},
 		{withRobots(weekVisitors(1600, 700, nil), 900), "Acme Web had 1,600 visitors last week",
-			dates + " Usually about 700. About 900 of last week's visitors look automated."},
-		{withRobots(weekVisitors(960, -1, nil), 900), "Acme Web had 960 visitors last week", dates + " About 900 of last week's visitors look automated."},
+			dates + " Usually about 700. About 900 of last week's visitors look automated, which leaves about 700."},
+		{withRobots(weekVisitors(960, -1, nil), 900), "Acme Web had 960 visitors last week",
+			dates + " About 900 of last week's visitors look automated, which leaves about 60."},
+		{fewerWithout(withRobots(weekVisitors(1600, 1700, nil), 900)), "Acme Web had 1,600 visitors last week",
+			dates + " Usually about 1,700. About 900 of last week's visitors look automated, which leaves about 700, fewer than usual."},
+		{fewerWithout(withRobots(weekVisitors(900, 700, nil), 900)), "Acme Web had 900 visitors last week",
+			dates + " Usually about 700. All of last week's visitors look automated."},
 		{nil, "Last week on Acme Web", dates},
 	} {
 		got := newWeek(findingsv1.WeekSummary_builder{TimeRange: weekOf(time.March, 9), Visitors: tc.visitors}.Build())
@@ -248,6 +253,11 @@ func weekVisitors(n int64, usual float64, isUsual *bool) *findingsv1.WeekVisitor
 
 func withRobots(v *findingsv1.WeekVisitors, n int64) *findingsv1.WeekVisitors {
 	v.SetAutomatedVisitorCount(n)
+	return v
+}
+
+func fewerWithout(v *findingsv1.WeekVisitors) *findingsv1.WeekVisitors {
+	v.SetFewerWithoutAutomated(true)
 	return v
 }
 
@@ -370,6 +380,42 @@ func TestWeekSubject(t *testing.T) {
 	})
 }
 
+// Wherever an inbox shows how many visitors came, it says how many of them look automated.
+func TestWeekInboxWithRobots(t *testing.T) {
+	const dates = "Monday, Mar 9 to Sunday, Mar 15. Usually about 210."
+	source := sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
+	page := pageNote("/launch", 371, at(time.March, 10, 13, 30))
+	hidden := fewerWithout(withRobots(weekVisitors(333, 210, nil), 270))
+	for _, tc := range []struct {
+		name             string
+		visitors         *findingsv1.WeekVisitors
+		worked           []*annotationsv1.Annotation
+		subject, preview string
+	}{
+		{"fewer people than usual", hidden, nil,
+			"Acme Web had 333 visitors last week", "About 270 of them look automated, which leaves about 63, fewer than usual. " + dates},
+		{"nobody else", fewerWithout(withRobots(weekVisitors(270, 210, nil), 270)), nil,
+			"Acme Web had 270 visitors last week", "All of them look automated. " + dates},
+		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source},
+			"Acme Web had 690 visitors last week, more than usual", "About 270 of them look automated, which leaves about 420. news.example sent 412."},
+		{"another subject", hidden, []*annotationsv1.Annotation{source},
+			"news.example sent 412 visitors to Acme Web",
+			"Acme Web had 333 visitors last week. About 270 of them look automated, which leaves about 63, fewer than usual."},
+		{"another subject, and more to tell", hidden, []*annotationsv1.Annotation{source, page},
+			"news.example sent 412 visitors to Acme Web", "A new page drew 371."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := newWeek(findingsv1.WeekSummary_builder{
+				TimeRange: weekOf(time.March, 9), Visitors: tc.visitors, Worked: tc.worked,
+				WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
+			}.Build())
+			if got.Subject != tc.subject || got.Preview != tc.preview {
+				t.Errorf("%q, %q; want %q, %q", got.Subject, got.Preview, tc.subject, tc.preview)
+			}
+		})
+	}
+}
+
 func TestWeekPreviewOfWhatMoved(t *testing.T) {
 	for _, tc := range []struct {
 		change *findingsv1.WeekChange
@@ -466,18 +512,36 @@ func TestWeekRows(t *testing.T) {
 	}
 }
 
-// A surge that the week holds a part of says what it sent in the week, and how much that was of it.
+// A surge that the week holds a part of says what it sent in the week, and how much that was of it. What its visitors did is
+// counted among all of them.
 func TestWeekRowOfASurgeOverItsEdge(t *testing.T) {
-	note := sourceNote("news.example", 1412, at(time.March, 6, 9, 0), at(time.March, 12, 23, 30), goalOutcome("Sign up", 34, 0, 7))
-	got := newWeek(usualWeek(findingsv1.WeekSummary_builder{
-		Worked: []*annotationsv1.Annotation{note}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 340, true)},
-	}))
-	want := []templates.WeekRow{{
-		Name: "news.example", Number: "340 visitors", FromVisitors: true,
-		About: "Mar 6 to Mar 12. 1,412 in all. Sign up: 34 of them, on top of the usual 7.",
-	}}
-	if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
-		t.Errorf("(-want +got):\n%s", diff)
+	surge := func(goals ...*annotationsv1.GoalOutcome) *annotationsv1.Annotation {
+		return sourceNote("news.example", 1412, at(time.March, 6, 9, 0), at(time.March, 12, 23, 30), goals...)
+	}
+	steps := surge()
+	steps.GetTrafficSource().GetOutcome().SetNextStepVisitorCount(34)
+	steps.GetTrafficSource().GetOutcome().SetUsualNextStepVisitorsInSpan(2.4)
+	for _, tc := range []struct {
+		name string
+		note *annotationsv1.Annotation
+		did  string
+	}{
+		{"with a goal", surge(goalOutcome("Sign up", 34, 0, 7)), " Sign up: 34 of the 1,412, on top of the usual 7."},
+		{"with a goal nobody reached", surge(goalOutcome("Sign up", 0, 0, 7)), " Sign up: none of the 1,412."},
+		{"with next steps", steps, " 34 of the 1,412 took a next step, on top of the usual 2."},
+		{"with neither", surge(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := newWeek(usualWeek(findingsv1.WeekSummary_builder{
+				Worked: []*annotationsv1.Annotation{tc.note}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 340, true)},
+			}))
+			want := []templates.WeekRow{{
+				Name: "news.example", Number: "340 visitors", FromVisitors: true, About: "Mar 6 to Mar 12. 1,412 in all." + tc.did,
+			}}
+			if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

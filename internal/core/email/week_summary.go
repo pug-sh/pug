@@ -21,8 +21,8 @@ import (
 // maxWeekRows is the most rows a part of the weekly email has.
 const maxWeekRows = 3
 
-// inboxKind is the shape of an event's name that a subject or a preview may show. Anyone can send an event, and an inbox
-// shows its name right beside the sender's, so it must be too short for a message and no address.
+// inboxKind is the shape of an event's name that a subject or a preview may show: no address, and nothing long. Anyone can
+// send an event, and an inbox shows its name right beside the sender's.
 var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 // weekItem is something that happened in a week: its row, and what the email's subject and preview say of it, both ""
@@ -68,25 +68,32 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 	}
 
 	visitors := w.GetVisitors()
-	headline, lead := p.headline(visitors), p.lead(visitors)
-	subject, rest := headline, lead
+	headline, dates := p.headline(visitors), p.dates(visitors)
+	subject := headline
 	if !visitors.HasUsual() || visitors.GetUsual() {
 		for _, it := range slices.Concat(wrong, worked, goals) {
 			if it.subject != "" {
-				subject, rest = it.subject, headline+"."
+				subject = it.subject
 				break
 			}
 		}
 	}
+	// It goes on from the subject: the first thing that worked and the first that went wrong, else what moved or a goal.
+	preview := cmp.Or(
+		join(previewOf(worked, subject), previewOf(wrong, subject)), previewOf(moved, subject), previewOf(goals, subject),
+	)
+	// The headline counts robots, so an inbox that shows it says so.
+	robots := automatedText(visitors, "them")
+	if subject == headline {
+		preview = join(robots, cmp.Or(preview, dates))
+	} else if preview == "" {
+		preview = join(headline+".", robots)
+	}
 	return WeekSummary{
-		Subject: subject,
-		// It goes on from the subject: the first thing that worked and the first that went wrong, else what moved or a goal.
-		Preview: cmp.Or(
-			strings.TrimSpace(previewOf(worked, subject)+" "+previewOf(wrong, subject)),
-			previewOf(moved, subject), previewOf(goals, subject), rest,
-		),
+		Subject:        subject,
+		Preview:        preview,
 		Headline:       headline,
-		Lead:           lead,
+		Lead:           join(dates, automatedText(visitors, "last week's visitors")),
 		Days:           visitors.GetDailyVisitorCounts(),
 		UsualDay:       int64(math.Round(visitors.GetUsualDailyVisitorCount())),
 		Parts:          slices.DeleteFunc(parts, func(part templates.WeekPart) bool { return len(part.Rows) == 0 }),
@@ -135,15 +142,30 @@ func (p projectWeek) headline(v *findingsv1.WeekVisitors) string {
 	return fmt.Sprintf("%s had %s last week%s", p.project, visitorsText(came), beside)
 }
 
-func (p projectWeek) lead(v *findingsv1.WeekVisitors) string {
-	lead := p.from.Format("Monday, Jan 2") + " to " + p.to.Add(-1).Format("Monday, Jan 2") + "."
+// dates says when the week was, and how many visitors usually come in one.
+func (p projectWeek) dates(v *findingsv1.WeekVisitors) string {
+	dates := p.from.Format("Monday, Jan 2") + " to " + p.to.Add(-1).Format("Monday, Jan 2") + "."
 	if v.HasUsualVisitorCount() {
-		lead += " " + sentence(usually(v.GetUsualVisitorCount()))
+		dates += " " + sentence(usually(v.GetUsualVisitorCount()))
 	}
-	if n := v.GetAutomatedVisitorCount(); n > 0 {
-		lead += fmt.Sprintf(" About %s of last week's visitors look automated.", templates.Count(n))
+	return dates
+}
+
+// automatedText says how many of the week's visitors, called them, look automated, and how many that leaves. It is "" for none.
+func automatedText(v *findingsv1.WeekVisitors, them string) string {
+	n := v.GetAutomatedVisitorCount()
+	left := v.GetVisitorCount() - n
+	switch {
+	case n == 0:
+		return ""
+	case left <= 0:
+		return "All of " + them + " look automated."
 	}
-	return lead
+	fewer := ""
+	if v.GetFewerWithoutAutomated() {
+		fewer = ", fewer than usual"
+	}
+	return fmt.Sprintf("About %s of %s look automated, which leaves about %s%s.", templates.Count(n), them, templates.Count(left), fewer)
 }
 
 func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
@@ -186,13 +208,13 @@ func (p projectWeek) wentWrong(w *findingsv1.WeekSummary) []weekItem {
 // source words a source's note by inWeek, what the source sent in the week.
 func (p projectWeek) source(n *annotationsv1.Annotation, inWeek *findingsv1.WeekSource) weekItem {
 	s, sent := n.GetTrafficSource(), inWeek.GetVisitorCount()
-	domain, about := sanitizeDisplay(s.GetReferrerDomain()), p.days(n)+"."
+	domain, about, them := sanitizeDisplay(s.GetReferrerDomain()), p.days(n)+".", "them"
 	if all := s.GetVisitorCount(); all > sent {
 		about += " " + templates.Count(all) + " in all."
+		them = "the " + templates.Count(all)
 	}
 	it := weekItem{row: templates.WeekRow{
-		Name: domain, Number: visitorsText(sent), FromVisitors: true,
-		About: strings.TrimSpace(about + " " + outcome(s.GetOutcome())),
+		Name: domain, Number: visitorsText(sent), FromVisitors: true, About: join(about, outcome(s.GetOutcome(), them)),
 	}}
 	if inWeek.GetStoodOut() {
 		it.subject = fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project)
@@ -338,9 +360,9 @@ func valueName(property, value string) (name string, fromVisitors bool) {
 	return sanitizeDisplay(value), true
 }
 
-// outcome words what a source's visitors went on to do about the first of the project's goals that any of them reached,
-// or how many took a next step when it has no goals. It is "" where pug can't say, or where nobody ever takes one.
-func outcome(o *annotationsv1.TrafficSourceOutcome) string {
+// outcome words what a source's visitors, called them, went on to do about the first of the project's goals that any of them
+// reached, or how many took a next step when it has no goals. It is "" where pug can't say, or where nobody ever takes one.
+func outcome(o *annotationsv1.TrafficSourceOutcome, them string) string {
 	var goal *annotationsv1.GoalOutcome
 	for _, g := range o.GetGoals() {
 		if g.HasVisitorCount() && (goal == nil || goal.GetVisitorCount() == 0 && g.GetVisitorCount() > 0) {
@@ -352,7 +374,7 @@ func outcome(o *annotationsv1.TrafficSourceOutcome) string {
 		if goal.GetPendingVisitorCount() > 0 {
 			soFar = " so far"
 		}
-		return fmt.Sprintf("%s: %s of them%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), soFar,
+		return fmt.Sprintf("%s: %s of %s%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), them, soFar,
 			onTopOf(reached, goal.HasUsualVisitorsInSpan(), goal.GetUsualVisitorsInSpan()))
 	}
 	took, usual := o.GetNextStepVisitorCount(), o.GetUsualNextStepVisitorsInSpan()
@@ -367,7 +389,7 @@ func outcome(o *annotationsv1.TrafficSourceOutcome) string {
 	default:
 		did = "has taken a next step so far"
 	}
-	return sentence(fmt.Sprintf("%s of them %s%s", orNone(took), did, onTopOf(took, o.HasUsualNextStepVisitorsInSpan(), usual)))
+	return sentence(fmt.Sprintf("%s of %s %s%s", orNone(took), them, did, onTopOf(took, o.HasUsualNextStepVisitorsInSpan(), usual)))
 }
 
 // onTopOf ends a sentence on how many of a source's visitors did something with how many usually do, where that is known.
@@ -448,6 +470,9 @@ func besideUsual(n int64, usual float64) string {
 	}
 	return ", more than usual"
 }
+
+// join puts two sentences beside each other, either of which can be "".
+func join(a, b string) string { return strings.TrimSpace(a + " " + b) }
 
 // sentence makes one of words that start with a plain letter or a digit.
 func sentence(words string) string { return strings.ToUpper(words[:1]) + words[1:] + "." }

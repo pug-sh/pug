@@ -9,6 +9,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 )
 
 // fallSeenAfter is how long after a fall begins pug can write its note.
@@ -21,38 +22,52 @@ type weekSource struct {
 	stoodOut bool
 }
 
-// robots are how many of a week's visitors look automated, how many of those came with a referrer, the domains of the
-// sources that sent mostly them, and the paths of the new pages that drew mostly them.
+// robots are how many of a week's visitors look automated, and the domains of the sources that sent mostly them and the
+// paths of the new pages that drew mostly them. A burst's note doesn't say how many came on each side of a week's edge, so
+// all are the most there can be, referred how many of those came with a referrer, and whole those of the bursts that lie
+// whole in the week.
 type robots struct {
-	all, referred  int64
-	sources, pages []string
+	all, whole, referred int64
+	sources, pages       []string
 }
 
 // among returns the robots that may be among the people who sent an event of kind. Pug notes only those who saw pages.
 func (r robots) among(kind string) robots {
 	if kind != pageView {
-		r.all, r.referred = 0, 0
+		r.all, r.whole, r.referred = 0, 0, 0
 	}
 	return r
 }
 
-// burstsIn returns the bursts among notes, and how many visitors came in them.
-func burstsIn(notes []*annotationsv1.Annotation) ([]annotations.BurstVisitors, robots) {
+// burstsIn returns the bursts among notes.
+func burstsIn(notes []*annotationsv1.Annotation) []annotations.BurstVisitors {
 	var bursts []annotations.BurstVisitors
-	var in robots
 	for _, n := range notes {
-		if n.GetOrigin() != annotationsv1.Origin_ORIGIN_BURST {
+		if n.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST {
+			bursts = append(bursts, annotations.BurstVisitors{
+				Span:  annotations.Span{Start: n.GetStartTime().AsTime(), End: n.GetEndTime().AsTime()},
+				Count: n.GetBurst().GetNewVisitorCount(), Referred: n.GetBurst().GetReferredVisitorCount(),
+			})
+		}
+	}
+	return bursts
+}
+
+// robotsIn returns how many visitors came in those of bursts that reach into w.
+func robotsIn(w week, bursts []annotations.BurstVisitors) robots {
+	var in robots
+	for _, b := range bursts {
+		// A burst ends when its last visitor came.
+		if b.Span.End.Before(w[0]) || !b.Span.Start.Before(w[7]) {
 			continue
 		}
-		b := annotations.BurstVisitors{
-			Span:  annotations.Span{Start: n.GetStartTime().AsTime(), End: n.GetEndTime().AsTime()},
-			Count: n.GetBurst().GetNewVisitorCount(), Referred: n.GetBurst().GetReferredVisitorCount(),
-		}
-		bursts = append(bursts, b)
 		in.all += b.Count
 		in.referred += b.Referred
+		if w.holds(b.Span.Start) && w.holds(b.Span.End) {
+			in.whole += b.Count
+		}
 	}
-	return bursts, in
+	return in
 }
 
 // withoutAutomatedPages returns notes less those about new pages that drew mostly robots, whose paths it returns.
@@ -126,13 +141,14 @@ func sortSources(sources []weekSource, firstGoal string) {
 }
 
 // sortNotes returns the notes that belong to w, in the summary's order, and whether one makes the week stand out. sources
-// are those that sourcesIn found, in their order, and came is how many visitors the week had, nil when nobody counted.
+// are those that sourcesIn found, in their order, and visitors what the summary says of the week's, nil when nobody came.
 //
 // A fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week of its busiest
 // day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one in which pug could
-// first write it. Of a week's best days only the best is told, and not even that one when it had more visitors than the
-// week, since a best day counts people who sent any event and a week those who saw a page.
-func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, came *int64) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
+// first write it. Of a week's best days only the best is told, and not even that one when visitors has fewer than it in the
+// whole week, or under half as many on the day itself. A best day counts people who sent any event, such as a server's, and
+// the week those who saw a page.
+func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, visitors *findingsv1.WeekVisitors) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
 	var pages, bestDays, firstAI, falls, incidents, left []*annotationsv1.Annotation
 	for _, n := range notes {
 		switch n.GetOrigin() {
@@ -176,8 +192,11 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, 
 	slices.SortStableFunc(bestDays, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Or(cmp.Compare(peak(b), peak(a)), newestFirst(a, b))
 	})
-	if len(bestDays) > 0 && came != nil && peak(bestDays[0]) > *came {
-		bestDays = nil
+	if len(bestDays) > 0 && visitors != nil {
+		day := w.day(bestDays[0].GetMilestone().GetBestDay().GetPeakDayStartTime().AsTime())
+		if peak(bestDays[0]) > min(visitors.GetVisitorCount(), 2*visitors.GetDailyVisitorCounts()[day]) {
+			bestDays = nil
+		}
 	}
 	for _, part := range [][]*annotationsv1.Annotation{falls, incidents} {
 		slices.SortStableFunc(part, newestFirst)

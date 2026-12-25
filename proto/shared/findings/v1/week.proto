@@ -23,9 +23,10 @@ export message WeekSummary {
   common.v1.TimeRange time_range = 2;
   // Whether the week ended under 3 hours before compute_time, so late events can still arrive.
   bool filling = 3;
-  // Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
-  // stopped, no source stood out, and Pug wrote no note that week about a new page, a milestone or
-  // a fall. Changes, notes that people wrote and goals that couldn't be counted make no difference.
+  // Nothing stood out: neither the visitors nor a goal's count is outside its usual range,
+  // fewer_without_automated is unset, no event stopped, no source stood out, and Pug wrote no note
+  // that week about a new page, a milestone or a fall. Changes, notes that people wrote and goals
+  // that couldn't be counted make no difference.
   bool quiet = 4;
   // Unset when nobody came in this week or the 4 before.
   WeekVisitors visitors = 5;
@@ -75,8 +76,8 @@ export message WeekVisitors {
   // than two are left.
   double usual_visitor_count = 2;
   // Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
-  // earlier weeks count, neither this week nor any of those had 50 visitors, or the answer would be
-  // another without the visitors who look automated.
+  // earlier weeks count, neither this week nor any of those had 50 visitors who don't look
+  // automated, or those who do make the difference, be it in this week or in the earlier ones.
   bool usual = 3;
   // Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
   // to more.
@@ -86,8 +87,12 @@ export message WeekVisitors {
   // The event that was counted, page_view or screen_view. A chart of its unique users with
   // include_cookieless set shows the same number.
   string event_kind = 6;
-  // How many of visitor_count came in bursts that Pug noted as likely automated. Unset for none.
+  // How many of visitor_count came in bursts that Pug noted as likely automated, and that began and
+  // ended in the week. Unset for none.
   int64 automated_visitor_count = 7;
+  // Set when automated visitors are why usual is unset, and those who are left were fewer than
+  // usual, also beside earlier weeks without theirs. Such a week isn't quiet.
+  bool fewer_without_automated = 8;
 }
 
 // WeekGoal is how many people reached one of the project's goals in the week.

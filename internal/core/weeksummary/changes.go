@@ -115,23 +115,21 @@ func steady(lead *findingsv1.Lead, automated int64) []string {
 	return out
 }
 
-// judgeValue judges how many people had v in the week.
+// judgeValue returns on which side of its usual range the number of people who had v in the week is, as sideOf does. It isn't
+// sure when that would change without the automated visitors, any of whom may have had it.
 func judgeValue(v *findingsv1.ValueChange, automated int64) (side int, sure bool) {
-	return judge(v.GetUserCount(), automated, []int64{int64(math.Round(v.GetBaseline()))})
+	usually := []int64{int64(math.Round(v.GetBaseline()))}
+	side = sideOf(v.GetUserCount(), usually)
+	return side, side == sideOf(max(v.GetUserCount()-automated, 0), usually)
 }
 
-// judge returns on which side of its usual range n is, by the counts of earlier weeks: -1 below, 0 in it and 1 above. It
-// isn't sure when that would change without the automated visitors, any of whom may be among the n.
-func judge(n, automated int64, weeks []int64) (side int, sure bool) {
-	of := func(n int64) int {
-		switch {
-		case findings.Usual(n, weeks):
-			return 0
-		case n < slices.Min(weeks):
-			return -1
-		}
-		return 1
+// sideOf returns on which side of its usual range n is, by the counts of earlier weeks: -1 below, 0 in it and 1 above.
+func sideOf(n int64, weeks []int64) int {
+	switch {
+	case findings.Usual(n, weeks):
+		return 0
+	case n < slices.Min(weeks):
+		return -1
 	}
-	side = of(n)
-	return side, side == of(max(n-automated, 0))
+	return 1
 }

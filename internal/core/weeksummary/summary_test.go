@@ -92,9 +92,9 @@ func (f *fixture) store() {
 	testutil.InsertEvents(f.t.Context(), f.t, f.ch.Conn, f.events...)
 }
 
-func (f *fixture) goal(p Project, name, kind string) goals.Goal {
+func (f *fixture) goal(p Project, name, kind string, filters ...*commonv1.PropertyFilter) goals.Goal {
 	f.t.Helper()
-	g, err := f.goals.Create(f.t.Context(), p.ID, name, commonv1.EventFilter_builder{Kind: &kind}.Build())
+	g, err := f.goals.Create(f.t.Context(), p.ID, name, commonv1.EventFilter_builder{Kind: &kind, Filters: filters}.Build())
 	if err != nil {
 		f.t.Fatalf("create a goal: %v", err)
 	}
@@ -131,10 +131,16 @@ func (f *fixture) source(p Project, referrer string, visitors int64, start, end 
 // burst is pug's note that n visitors, referred of whom a site sent, look automated. They came in the minute from at.
 func (f *fixture) burst(p Project, at time.Time, n, referred int64) {
 	f.t.Helper()
-	if _, _, err := f.notes.CreateBurstNote(f.t.Context(), p.ID, "a setup", "Likely automated",
-		annotations.Span{Start: at, End: at.Add(time.Minute)}, at, annotations.Live{EndedAfter: at},
-		annotationsv1.BurstDetails_builder{NewVisitorCount: &n, ReferredVisitorCount: &referred}.Build()); err != nil {
-		f.t.Fatalf("write a burst note: %v", err)
+	f.burstOver(p, annotations.Span{Start: at, End: at.Add(time.Minute)}, n, referred)
+}
+
+// burstOver is the same of those who came during span. A project's bursts are written in their order.
+func (f *fixture) burstOver(p Project, span annotations.Span, n, referred int64) {
+	f.t.Helper()
+	_, live, err := f.notes.CreateBurstNote(f.t.Context(), p.ID, "a setup", "Likely automated", span, span.Start,
+		annotations.Live{EndedAfter: span.Start}, annotationsv1.BurstDetails_builder{NewVisitorCount: &n, ReferredVisitorCount: &referred}.Build())
+	if err != nil || live != nil {
+		f.t.Fatalf("write a burst note: %v, beside %v, want one of its own", err, live)
 	}
 }
 
@@ -267,8 +273,8 @@ func TestSummarizeWhatStandsOut(t *testing.T) {
 			BestDay: annotationsv1.BestDay_builder{PeakDayVisitorCount: &visitors, PeakDayStartTime: timestamppb.New(on(3, 10, 0))}.Build(),
 		}.Build())
 	}
-	bestDay(best, 70)
-	bestDay(other, 71) // Its server sent some of them, who saw no page.
+	bestDay(best, 20)
+	bestDay(other, 21) // Its server sent most of them, who saw no page.
 	f.goal(reached, "Sign up", "sign_up")
 
 	for _, tc := range []struct {
@@ -279,7 +285,7 @@ func TestSummarizeWhatStandsOut(t *testing.T) {
 		{"nothing", plain, "70 beside 70, usual, quiet"},
 		{"a note of pug's", noted, "70 beside 70, usual"},
 		{"a best day", best, "70 beside 70, usual"},
-		{"a best day with more visitors than the week", other, "70 beside 70, usual, quiet"},
+		{"a best day with over twice the visitors of its chart", other, "70 beside 70, usual, quiet"},
 		{"a goal", reached, "70 beside 70, usual"},
 		{"an event that stopped", stopped, "70 beside 70, usual"},
 	} {
@@ -298,18 +304,35 @@ func TestSummarizeWithRobots(t *testing.T) {
 		name           string
 		kind           string
 		people, robots int   // in the week: so many people a day, 30 of whom are usual, and the robots at once
-		noted          int64 // how many robots pug's note counts, when more than those came in it
+		before         int   // robots in each of the weeks before, at once too
+		noted          int64 // how many robots pug's note counts, when more than those came
 		auto           map[string]string
 		want           string
 		project        Project
 	}{
 		{name: "that alone lift it", kind: "page_view", people: 30, robots: 270, want: "480 beside 210, 270 automated, quiet"},
-		{name: "that make a bad week look good", kind: "page_view", people: 9, robots: 270, want: "333 beside 210, 270 automated, quiet"},
-		{name: "that hide how few came", kind: "page_view", people: 18, robots: 84, want: "210 beside 210, 84 automated, quiet"},
+		{name: "that make a bad week look good", kind: "page_view", people: 9, robots: 270, want: "333 beside 210, 270 automated, fewer without them"},
+		{name: "that hide how few came", kind: "page_view", people: 18, robots: 84, want: "210 beside 210, 84 automated, fewer without them"},
 		{name: "in a good week", kind: "page_view", people: 60, robots: 270, want: "690 beside 210, 270 automated, unusual"},
 		{name: "in a bad week", kind: "page_view", people: 9, robots: 30, want: "93 beside 210, 30 automated, unusual"},
 		{name: "in an ordinary week", kind: "page_view", people: 30, robots: 6, want: "216 beside 210, 6 automated, usual, quiet"},
-		{name: "that came mostly before the week", kind: "page_view", people: 9, robots: 30, noted: 500, want: "93 beside 210, 93 automated, unusual"},
+		{
+			name: "in every week, beside as many people as always", kind: "page_view", people: 30, robots: 270, before: 270,
+			want: "480 beside 480, 270 automated, quiet",
+		},
+		{
+			name: "in every week, beside fewer people", kind: "page_view", people: 9, robots: 400, before: 270,
+			want: "463 beside 480, 400 automated, fewer without them",
+		},
+		{
+			name: "only in the weeks before, beside as many people as always", kind: "page_view", people: 30, before: 270,
+			want: "210 beside 480, quiet",
+		},
+		{
+			name: "only in the weeks before, beside fewer people", kind: "page_view", people: 9, before: 270,
+			want: "63 beside 480, unusual",
+		},
+		{name: "whom the chart has fewer of than the note", kind: "page_view", people: 9, robots: 30, noted: 500, want: "93 beside 210, 93 automated, unusual"},
 		{
 			name: "on the web site of an app", kind: "screen_view", people: 60, robots: 420, auto: map[string]string{"$country": "NP"},
 			want: "420 beside 210, unusual, NP 420 beside 0",
@@ -327,6 +350,9 @@ func TestSummarizeWithRobots(t *testing.T) {
 			}
 		}
 		f.visit(c.project, robotsCame, c.robots, nil, "page_view")
+		for back := 1; back <= weeksBefore; back++ {
+			f.visit(c.project, robotsCame.AddDate(0, 0, -7*back), c.before, nil, "page_view")
+		}
 	}
 	alone := cases[0].project
 	for n := -30; n < 7; n++ {
@@ -334,7 +360,12 @@ func TestSummarizeWithRobots(t *testing.T) {
 	}
 	f.store()
 	for _, c := range cases {
-		f.burst(c.project, robotsCame, max(c.noted, int64(c.robots)), 0)
+		for back := weeksBefore; back >= 1 && c.before > 0; back-- {
+			f.burst(c.project, robotsCame.AddDate(0, 0, -7*back), int64(c.before), 0)
+		}
+		if c.robots > 0 {
+			f.burst(c.project, robotsCame, max(c.noted, int64(c.robots)), 0)
+		}
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -356,6 +387,165 @@ func TestSummarizeWithRobots(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, f.summarize(t, alone, time.Time{}, on(3, 16, 8)).GetGoals(), protocmp.Transform()); diff != "" {
 		t.Errorf("goals beside robots (-want +got):\n%s", diff)
+	}
+}
+
+// A burst's note doesn't say how many of its visitors came before a midnight. So a week that one reaches into gives no number,
+// and compares itself with others only as far as they make no difference.
+func TestSummarizeRobotsOverAnEdge(t *testing.T) {
+	f := setup(t)
+	monday, next := on(3, 9, 0), on(3, 16, 0)
+	cases := []struct {
+		name           string
+		people, robots int       // in the week, as above
+		edge           time.Time // the midnight that they came around, the robots all within the week
+		want           string
+		project        Project
+	}{
+		{name: "into a good week", people: 30, robots: 60, edge: monday, want: "270 beside 210, quiet"},
+		{name: "out of a good week", people: 30, robots: 60, edge: next, want: "270 beside 210, quiet"},
+		{name: "that may hide how few came", people: 9, robots: 150, edge: next, want: "213 beside 210, quiet"},
+		{name: "into a bad week", people: 9, robots: 30, edge: monday, want: "93 beside 210, unusual"},
+	}
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("")
+		for n := -30; n < 7; n++ {
+			people := 30
+			if n >= 0 {
+				people = c.people
+			}
+			f.visit(c.project, on(3, 9+n, 12), people, nil, "page_view")
+		}
+		came := c.edge.Add(time.Minute)
+		if c.edge.Equal(next) {
+			came = c.edge.Add(-time.Minute)
+		}
+		f.visit(c.project, came, c.robots, nil, "page_view")
+	}
+	f.store()
+	for _, c := range cases {
+		f.burstOver(c.project, annotations.Span{Start: c.edge.Add(-2 * time.Minute), End: c.edge.Add(2 * time.Minute)}, int64(c.robots), 0)
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := outline(f.summarize(t, c.project, time.Time{}, on(3, 16, 8))); got != c.want {
+				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// Robots don't make a site busy, in the week or before it. Usually 40 people come in one, too few to judge whether fewer did.
+func TestSummarizeAFewPeopleBesideRobots(t *testing.T) {
+	f := setup(t)
+	tuesday, wednesday := on(3, 10, 14), on(3, 11, 12)
+	cases := []struct {
+		name                   string
+		people, robots, before int // people and robots in the week, and robots in each before it
+		want                   string
+		project                Project
+	}{
+		{name: "in the week", people: 10, robots: 70, want: "80 beside 40, 70 automated, quiet"},
+		{name: "in every week before", people: 40, before: 70, want: "40 beside 110, quiet"},
+	}
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("")
+		for back := range weeksBefore + 1 {
+			people, signedUp, robots := 40, 20, c.before
+			if back == 0 {
+				people, signedUp, robots = c.people, 3, c.robots
+			}
+			f.visit(c.project, wednesday.AddDate(0, 0, -7*back), signedUp, nil, "page_view", "sign_up")
+			f.visit(c.project, wednesday.AddDate(0, 0, -7*back), people-signedUp, nil, "page_view")
+			f.visit(c.project, tuesday.AddDate(0, 0, -7*back), robots, nil, "page_view")
+		}
+		// The week with the first day in it doesn't count.
+		f.visit(c.project, wednesday.AddDate(0, 0, -7*weeksBefore-3), 1, nil, "page_view", "sign_up")
+	}
+	f.store()
+	for _, c := range cases {
+		for back := weeksBefore; back >= 1 && c.before > 0; back-- {
+			f.burst(c.project, tuesday.AddDate(0, 0, -7*back), int64(c.before), 0)
+		}
+		if c.robots > 0 {
+			f.burst(c.project, tuesday, int64(c.robots), 0)
+		}
+		f.goal(c.project, "Sign up", "sign_up")
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := f.summarize(t, c.project, time.Time{}, on(3, 16, 8))
+			if got := outline(s); got != c.want {
+				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+			if g := s.GetGoals()[0]; g.GetVisitorCount() != 3 || g.GetUsualVisitorCount() != 20 || g.HasUsual() {
+				t.Errorf("the goal = %v, want 3 beside 20, and not judged where so few came", g)
+			}
+		})
+	}
+}
+
+// Nobody knows how many robots reached a goal about page views. An earlier week with some is left out beside two without any,
+// and otherwise all of them may have. They reached no goal about another event.
+func TestSummarizeAGoalAfterRobots(t *testing.T) {
+	f := setup(t)
+	tuesday, wednesday := on(3, 10, 14), on(3, 11, 12)
+	pricing := map[string]string{"$pathname": "/pricing"}
+	cases := []struct {
+		name    string
+		reached int               // how many of the week's 60 people reached both goals, where 40 usually do
+		weeks   int               // how many of the 4 weeks before had 270 robots
+		saw     map[string]string // the page that those saw
+		want    string
+		project Project
+	}{
+		{name: "that reached it each week", reached: 40, weeks: 4, saw: pricing, want: "prices 40 beside 310, sign up 40 beside 40 usual"},
+		{name: "in two weeks", reached: 10, weeks: 2, want: "prices 10 beside 40 unusual, sign up 10 beside 40 unusual"},
+		{name: "in three weeks", reached: 10, weeks: 3, want: "prices 10 beside 40, sign up 10 beside 40 unusual"},
+	}
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("")
+		for back := range weeksBefore + 1 {
+			reached, came := 40, wednesday.AddDate(0, 0, -7*back)
+			if back == 0 {
+				reached = c.reached
+			}
+			f.visit(c.project, came, reached, pricing, "page_view", "sign_up")
+			f.visit(c.project, came, 60-reached, nil, "page_view")
+			if back > 0 && back <= c.weeks {
+				f.visit(c.project, tuesday.AddDate(0, 0, -7*back), 270, c.saw, "page_view")
+			}
+		}
+		// The week with the first day in it doesn't count.
+		f.visit(c.project, wednesday.AddDate(0, 0, -7*weeksBefore-3), 1, pricing, "page_view", "sign_up")
+	}
+	f.store()
+	for _, c := range cases {
+		for back := c.weeks; back >= 1; back-- {
+			f.burst(c.project, tuesday.AddDate(0, 0, -7*back), 270, 0)
+		}
+		f.goal(c.project, "prices", "page_view", commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("/pricing"),
+		}.Build())
+		f.goal(c.project, "sign up", "sign_up")
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var parts []string
+			for _, g := range f.summarize(t, c.project, time.Time{}, on(3, 16, 8)).GetGoals() {
+				part := fmt.Sprintf("%s %d beside %v", g.GetDisplayName(), g.GetVisitorCount(), g.GetUsualVisitorCount())
+				if g.HasUsual() {
+					part += " " + usualOrNot[g.GetUsual()]
+				}
+				parts = append(parts, part)
+			}
+			if got := strings.Join(parts, ", "); got != c.want {
+				t.Errorf("the goals = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -401,28 +591,36 @@ func TestSummarizeRobotsWithAReferrer(t *testing.T) {
 // They all opened a page that nobody had before, so pug notes that too.
 func TestSummarizeRobotsOnANewPage(t *testing.T) {
 	f := setup(t)
-	came := on(3, 10, 14)
+	tuesday := on(3, 10, 14)
 	cases := []struct {
 		name    string
-		robots  int64 // of the page's 200 visitors
+		robots  int       // of the page's 200 visitors, the rest of whom came on the Tuesday
+		came    time.Time // when the robots did
 		want    string
 		worked  int
 		project Project
 	}{
-		{name: "all of its visitors", robots: 200, want: "410 beside 210, 200 automated, quiet"},
-		{name: "half of them", robots: 100, want: "410 beside 210, 100 automated, unusual"},
-		{name: "less than half", robots: 99, want: "410 beside 210, 99 automated, unusual", worked: 1},
+		{name: "all of its visitors", robots: 200, came: tuesday, want: "410 beside 210, 200 automated, quiet"},
+		{name: "half of them", robots: 100, came: tuesday, want: "410 beside 210, 100 automated, unusual"},
+		{name: "less than half", robots: 99, came: tuesday, want: "410 beside 210, 99 automated, unusual", worked: 1},
+		{name: "half of them, on the Sunday before", robots: 100, came: on(3, 8, 14), want: "310 beside 235, quiet"},
+		{name: "all of its visitors, a week before", robots: 200, came: tuesday.AddDate(0, 0, -7), want: "210 beside 260, usual, quiet"},
 	}
 	for i := range cases {
 		p := f.project("")
 		for n := -30; n < 7; n++ {
 			f.visit(p, on(3, 9+n, 12), 30, nil, "page_view")
 		}
-		f.visit(p, came, 200, map[string]string{"$pathname": "/new"}, "page_view")
-		f.burst(p, came, cases[i].robots, 0)
-		f.pugNote(p, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, came, came.Add(30*time.Minute), annotationsv1.PageLaunchDetails_builder{
+		page, came, robots, last := map[string]string{"$pathname": "/new"}, cases[i].came, cases[i].robots, tuesday
+		if robots == 200 {
+			last = came
+		}
+		f.visit(p, came, robots, page, "page_view")
+		f.visit(p, tuesday, 200-robots, page, "page_view")
+		f.burst(p, came, int64(robots), 0)
+		f.pugNote(p, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, came, last.Add(30*time.Minute), annotationsv1.PageLaunchDetails_builder{
 			Path: proto.String("/new"), VisitorCount: proto.Int64(200), PeakDayVisitorCount: proto.Int64(200),
-			FirstViewTime: timestamppb.New(came), PeakDayStartTime: timestamppb.New(on(3, 10, 0)),
+			FirstViewTime: timestamppb.New(came), PeakDayStartTime: timestamppb.New(last.Truncate(24 * time.Hour)),
 		}.Build())
 		cases[i].project = p
 	}
@@ -585,6 +783,8 @@ func TestSummarizeAWeekThatEndsLate(t *testing.T) {
 	}
 }
 
+var usualOrNot = map[bool]string{true: "usual", false: "unusual"}
+
 // outline is a summary's visitors, whether it was quiet and what else moved, in words.
 func outline(s *findingsv1.WeekSummary) string {
 	v := s.GetVisitors()
@@ -600,7 +800,10 @@ func outline(s *findingsv1.WeekSummary) string {
 		parts = append(parts, fmt.Sprintf("%d automated", v.GetAutomatedVisitorCount()))
 	}
 	if v.HasUsual() {
-		parts = append(parts, map[bool]string{true: "usual", false: "unusual"}[v.GetUsual()])
+		parts = append(parts, usualOrNot[v.GetUsual()])
+	}
+	if v.GetFewerWithoutAutomated() {
+		parts = append(parts, "fewer without them")
 	}
 	if s.GetQuiet() {
 		parts = append(parts, "quiet")

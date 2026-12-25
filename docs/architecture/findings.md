@@ -382,15 +382,17 @@ the Tracking health page, so whoever looks further finds the same numbers:
 `quiet` is false when one of these is true:
 
 - Visitors, or the people who reached a goal, are outside their usual range.
+- Fewer visitors than usual are left without those who look automated (below).
 - An event stopped while people kept visiting.
 - A source stood out: its surge lies whole in the week, or the week's part of it is
   big enough for the surge email, at least a fifth of the project's usual day
   ([alerts.md](alerts.md#which-surges)). A smaller part is told last.
 - Pug wrote a note that week about a new page, a milestone or a fall.
 
-Of the week's best days only the best is told, and none that had more visitors than
-the week: a best day counts everyone who sent an event, and a week those who saw a
-page.
+Of the week's best days only the best is told, and only when the chart agrees: when
+it had no more visitors than the week, and at most twice as many as the chart shows
+on that day. A best day counts everyone who sent an event, such as a server's, and
+the chart those who saw a page.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
@@ -398,23 +400,35 @@ they say that a count can't be trusted, not how the week went. So are notes abou
 a new version, which is only what someone did.
 
 A usual number needs two earlier weeks that count, and `usual` also needs 50
-visitors, in the week or in one of those. With fewer, a few people more or less
-would make a week stand out.
+visitors who don't look automated, in the week or in one of those. With fewer, a few
+people more or less would make a week stand out.
 
 ### Visitors who look automated
 
 A burst note says that a crowd of new visitors looked automated
 ([annotations.md](annotations.md)). The charts count them, so `visitor_count` does
-too, and `automated_visitor_count` says how many they are. But they must not make a
-week look good, or hide a bad one:
+too, and `automated_visitor_count` says how many they are. It leaves out a burst that
+goes over the week's edge, since the note doesn't say how many came on each side. But
+they must not make a week look good, or hide a bad one:
 
 - **`usual` is set only when they make no difference**: when the count is on the
-  same side of its usual range with them and without them. That holds for a goal
-  about page views too. An app's screen views have no bursts.
+  same side of its usual range without this week's, and beside earlier weeks without
+  theirs. A burst over a week's edge counts in full here, where it can only leave
+  `usual` unset. An app's screen views have no bursts.
+- **A goal about page views is judged like that too**, though pug can't tell how many
+  of them reached it. So an earlier week with some counts only when fewer than two
+  are left without. Otherwise one burst would hide a goal's fall for four weeks.
+- **A fall that they hide still makes the week stand out.** Where they are why `usual`
+  is unset, `fewer_without_automated` says that those who are left were fewer than
+  usual. It compares them with the earlier weeks without theirs, or a site that has
+  some every week would look bad in every ordinary one. A burst over an edge is taken
+  off the earlier weeks and not off this one, so the answer holds whichever side its
+  visitors came on.
 - **A source is left out** when at least half as many visitors as it sent in the
   week came with a referrer in the bursts of the same time, the surge email's rule.
 - **A new page is left out** by the same rule, against everyone in the bursts while
-  its note ran. The note stays on the chart.
+  its note ran. The note stays on the chart. What else moved doesn't name the page
+  either, in that week or the four after, when its usual number would be theirs.
 - **What else moved** names a value only when it is on the same side of its usual
   range without as many visitors as came in the bursts, or for a source, without
   those who came with a referrer. A note doesn't say what they saw or where they

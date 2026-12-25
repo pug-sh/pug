@@ -8,13 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 )
 
 // note is a note over [start, end), or at start when end is zero.
@@ -140,26 +143,42 @@ func TestABusiestMondayInKathmandu(t *testing.T) {
 	}
 }
 
-// The later of two best days passed the earlier. A server's events can make a day better than the whole week's visitors.
+// The later of two best days passed the earlier. A server's events can make a day better than the chart of its visitors shows.
 func TestTheBestDay(t *testing.T) {
 	monday := bestDay("Monday", 80, on(3, 9, 0), on(3, 10, 0), on(3, 9, 0)).Build()
 	thursday := bestDay("Thursday", 100, on(3, 12, 0), on(3, 13, 0), on(3, 12, 0)).Build()
+	came := func(all, onThursday int64) *findingsv1.WeekVisitors {
+		return findingsv1.WeekVisitors_builder{VisitorCount: &all, DailyVisitorCounts: []int64{80, 0, 0, onThursday, 0, 0, 0}}.Build()
+	}
 	for _, tc := range []struct {
-		name string
-		came *int64
-		want []string
+		name     string
+		visitors *findingsv1.WeekVisitors
+		want     []string
 	}{
-		{"of two", proto.Int64(430), []string{"Thursday"}},
-		{"with all of the week's visitors", proto.Int64(100), []string{"Thursday"}},
-		{"with more than came in the week", proto.Int64(99), []string{}},
+		{"of two", came(430, 90), []string{"Thursday"}},
+		{"with all of the week's visitors", came(100, 90), []string{"Thursday"}},
+		{"with more than came in the week", came(99, 90), []string{}},
+		{"with twice as many as its chart", came(430, 50), []string{"Thursday"}},
+		{"with over twice as many", came(430, 49), []string{}},
 		{"in a week whose visitors weren't counted", nil, []string{"Thursday"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			good, _, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{monday, thursday}, nil, tc.came)
+			good, _, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{monday, thursday}, nil, tc.visitors)
 			if !slices.Equal(ids(good), tc.want) || reason != (len(tc.want) > 0) {
 				t.Errorf("worked = %v, a reason = %t, want %v", ids(good), reason, tc.want)
 			}
 		})
+	}
+}
+
+// Tuesday starts 15 minutes after its note does, which is still on the Monday.
+func TestTheBestDayInKathmandu(t *testing.T) {
+	tuesday := on(3, 9, 18)
+	best := bestDay("Tuesday", 90, tuesday, tuesday.Add(24*time.Hour), tuesday).Build()
+	visitors := findingsv1.WeekVisitors_builder{VisitorCount: proto.Int64(120), DailyVisitorCounts: []int64{30, 90, 0, 0, 0, 0, 0}}.Build()
+	good, _, _ := sortNotes(weekOf(zone(t, "Asia/Kathmandu"), on(3, 9, 0)), []*annotationsv1.Annotation{best}, nil, visitors)
+	if len(good) != 1 {
+		t.Errorf("worked = %v, want the day, whose own chart has as many", ids(good))
 	}
 }
 
@@ -234,20 +253,78 @@ func TestSourcesIn(t *testing.T) {
 	}
 }
 
+// crowd is a burst of n visitors, 50 of whom came with a referrer.
+func crowd(n int64, start, end time.Time) annotations.BurstVisitors {
+	return annotations.BurstVisitors{Span: annotations.Span{Start: start, End: end}, Count: n, Referred: 50}
+}
+
 func TestBurstsIn(t *testing.T) {
-	burst := func(visitors, referred int64, start, end time.Time) *annotationsv1.Annotation {
+	burst := func(visitors int64, start, end time.Time) *annotationsv1.Annotation {
 		n := note("burst", annotationsv1.Origin_ORIGIN_BURST, start, end)
-		n.Burst = annotationsv1.BurstDetails_builder{NewVisitorCount: &visitors, ReferredVisitorCount: &referred}.Build()
+		n.Burst = annotationsv1.BurstDetails_builder{NewVisitorCount: &visitors, ReferredVisitorCount: proto.Int64(50)}.Build()
 		return n.Build()
 	}
-	bursts, in := burstsIn([]*annotationsv1.Annotation{
-		burst(70, 50, on(3, 10, 9), on(3, 10, 10)), source(on(3, 10, 9), on(3, 11, 0)).Build(), burst(200, 0, on(3, 12, 9), on(3, 12, 10)),
+	got := burstsIn([]*annotationsv1.Annotation{
+		burst(70, on(3, 10, 9), on(3, 10, 10)), source(on(3, 10, 9), on(3, 11, 0)).Build(), burst(200, on(3, 12, 9), on(3, 12, 10)),
 	})
-	if want := []annotations.BurstVisitors{
-		{Span: annotations.Span{Start: on(3, 10, 9), End: on(3, 10, 10)}, Count: 70, Referred: 50},
-		{Span: annotations.Span{Start: on(3, 12, 9), End: on(3, 12, 10)}, Count: 200},
-	}; !slices.Equal(bursts, want) || in.all != 270 || in.referred != 50 {
-		t.Errorf("burstsIn = %v, %+v, want %v, 270 and 50 of them referred", bursts, in, want)
+	if want := []annotations.BurstVisitors{crowd(70, on(3, 10, 9), on(3, 10, 10)), crowd(200, on(3, 12, 9), on(3, 12, 10))}; !slices.Equal(got, want) {
+		t.Errorf("burstsIn = %v, want %v", got, want)
+	}
+}
+
+// Both ends of a burst are a visitor's arrival.
+func TestRobotsIn(t *testing.T) {
+	inWeek := crowd(200, on(3, 12, 9), on(3, 12, 10))
+	for _, tc := range []struct {
+		name  string
+		burst annotations.BurstVisitors
+		want  robots
+	}{
+		{"in the week", crowd(70, on(3, 10, 9), on(3, 10, 10)), robots{all: 270, whole: 270, referred: 100}},
+		{"from its first moment", crowd(70, on(3, 9, 0), on(3, 9, 1)), robots{all: 270, whole: 270, referred: 100}},
+		{"since the day before", crowd(70, on(3, 8, 23), on(3, 9, 1)), robots{all: 270, whole: 200, referred: 100}},
+		{"until its first moment", crowd(70, on(3, 8, 23), on(3, 9, 0)), robots{all: 270, whole: 200, referred: 100}},
+		{"until the next week's first moment", crowd(70, on(3, 15, 23), on(3, 16, 0)), robots{all: 270, whole: 200, referred: 100}},
+		{"before the week", crowd(70, on(3, 8, 22), on(3, 8, 23)), robots{all: 200, whole: 200, referred: 50}},
+		{"from the next week's first moment", crowd(70, on(3, 16, 0), on(3, 16, 1)), robots{all: 200, whole: 200, referred: 50}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := robotsIn(weekOf(time.UTC, on(3, 11, 0)), []annotations.BurstVisitors{tc.burst, inWeek})
+			if diff := cmp.Diff(tc.want, got, cmp.AllowUnexported(robots{})); diff != "" {
+				t.Errorf("robotsIn (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestPeopleBefore(t *testing.T) {
+	earlier := func(monday time.Time, visitors int64) findingsv1.BaselineWindow_builder {
+		return findingsv1.BaselineWindow_builder{UserCount: &visitors, TimeRange: commonv1.TimeRange_builder{
+			From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7)),
+		}.Build()}
+	}
+	leftOut := earlier(on(2, 16, 0), 900)
+	leftOut.Exclusion = findingsv1.Exclusion_EXCLUSION_NOTE.Enum()
+	visitors := findingsv1.Finding_builder{BaselineWindows: []*findingsv1.BaselineWindow{
+		earlier(on(3, 2, 0), 480).Build(), earlier(on(2, 23, 0), 400).Build(), leftOut.Build(), earlier(on(2, 9, 0), 100).Build(),
+	}}.Build()
+	bursts := []annotations.BurstVisitors{
+		crowd(500, on(2, 10, 9), on(2, 10, 10)), // more than that week's chart has
+		crowd(60, on(3, 1, 23), on(3, 2, 1)),    // which reaches into two weeks
+		crowd(270, on(3, 3, 14), on(3, 3, 15)),
+	}
+	for _, c := range []struct {
+		kind          string
+		bursts        []annotations.BurstVisitors
+		people, clean []int64
+	}{
+		{"page_view", bursts, []int64{150, 340, 0}, nil},
+		{"page_view", bursts[:1], []int64{480, 400, 0}, []int64{480, 400}},
+		{"screen_view", bursts, []int64{480, 400, 100}, []int64{480, 400, 100}},
+	} {
+		if people, clean := peopleBefore(time.UTC, visitors, c.kind, c.bursts); !slices.Equal(people, c.people) || !slices.Equal(clean, c.clean) {
+			t.Errorf("peopleBefore by %s beside %d bursts = %v and %v, want %v and %v", c.kind, len(c.bursts), people, clean, c.people, c.clean)
+		}
 	}
 }
 
