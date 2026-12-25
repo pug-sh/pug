@@ -13,8 +13,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// insertRecording indexes one chunk of a new recorded session, as the recordings
-// index worker would.
+// insertRecording inserts the row of one chunk of a new recorded session.
 func insertRecording(t *testing.T, conn driver.Conn, projectID, platform string, at time.Time, counted bool) {
 	t.Helper()
 	var c uint8

@@ -36,13 +36,6 @@ consumers:
     durable_name: "events-writer-durable"
     max_deliver: 5
 
-  # Consumer for session replay index records -> ClickHouse
-  - name: "recordings-index-writer"
-    stream_name: "recordings"
-    durable_name: "recordings-index-writer-durable"
-    filter_subject: "recordings.index"
-    max_deliver: 5
-
   - name: "misc-email-processor"
     stream_name: "misc"
     durable_name: "misc-email-processor"

@@ -1,8 +1,8 @@
 package retention_test
 
 import (
-	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,33 +10,26 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/recordings"
-	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
 var recordingsNow = time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
 
-// seedRecordingDay indexes and stores one counted chunk of a session that started
-// daysAgo days before recordingsNow, and returns its object key.
-func (f *fixture) seedRecordingDay(t *testing.T, store recordings.Store, daysAgo int) string {
+// seedRecordingDay saves one counted chunk of a session that started daysAgo days
+// before recordingsNow, and returns its file's key.
+func (f *fixture) seedRecordingDay(t *testing.T, s3 *testutil.TestS3, daysAgo int) string {
 	t.Helper()
 	at := recordingsNow.AddDate(0, 0, -daysAgo)
-	session, stream := uuid.NewString(), uuid.NewString()
+	session := uuid.NewString()
 	if err := recordings.InsertChunks(t.Context(), f.ch.Conn, []recordings.ChunkRow{{
 		ProjectID: "proj-1", OrgID: "org-1", SessionDay: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
-		SessionID: session, StreamID: stream, DistinctID: "user-1",
+		SessionID: session, StreamID: uuid.NewString(), DistinctID: "user-1",
 		SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
 		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: at,
 	}}); err != nil {
 		t.Fatalf("insert chunk: %v", err)
 	}
-	key := recordings.ChunkKey(at, "proj-1", session, stream, 0)
-	if store != nil {
-		if err := store.Put(t.Context(), key, []byte("chunk")); err != nil {
-			t.Fatalf("put chunk: %v", err)
-		}
-	}
-	return key
+	return s3.PutRecording(t, "proj-1", session, at)
 }
 
 // recordingDays lists the session days a recordings table still holds rows for.
@@ -58,12 +51,12 @@ func TestRecordingsDeletedAt30DaysWhateverTheSwitch(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	f := newFixture(t)
-	store := testutil.SetupS3(t).Store
-	gone := f.seedRecordingDay(t, store, 31)
-	edge := f.seedRecordingDay(t, store, 30)
-	kept := f.seedRecordingDay(t, store, 29)
+	s3 := testutil.SetupS3(t)
+	gone := f.seedRecordingDay(t, s3, 31)
+	edge := f.seedRecordingDay(t, s3, 30)
+	kept := f.seedRecordingDay(t, s3, 29)
 
-	pass(t, f.service(t, billing.Config{}, false).WithRecordings(store), recordingsNow)
+	pass(t, f.service(t, billing.Config{}, false).WithRecordings(s3.Store), recordingsNow)
 
 	want := []string{"2026-11-08", "2026-11-09"}
 	for _, table := range []string{"recording_chunks", "recording_sessions"} {
@@ -71,28 +64,41 @@ func TestRecordingsDeletedAt30DaysWhateverTheSwitch(t *testing.T) {
 			t.Errorf("%s days = %v, want %v", table, got, want)
 		}
 	}
-	if _, err := store.Get(t.Context(), gone); !errors.Is(err, s3store.ErrNotFound) {
-		t.Errorf("the 31-day-old chunk: Get err = %v, want ErrNotFound", err)
+	if s3.Has(t, gone) {
+		t.Error("the 31-day-old file is still there")
 	}
 	for _, key := range []string{edge, kept} {
-		if _, err := store.Get(t.Context(), key); err != nil {
-			t.Errorf("chunk %s: %v, want kept", key, err)
+		if !s3.Has(t, key) {
+			t.Errorf("%s went, want kept", key)
 		}
 	}
 }
 
-// A server without file storage still has the index to expire.
-func TestRecordingsDeletedWithoutAStore(t *testing.T) {
+// Without file storage a due recording fails the pass and keeps its rows: dropped,
+// nothing would say that its file is still there. The orgs' own deletes still run.
+func TestRecordingsWithoutAStoreFailThePassOnceDue(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	f := newFixture(t)
-	f.seedRecordingDay(t, nil, 31)
-	f.seedRecordingDay(t, nil, 29)
+	s3 := testutil.SetupS3(t)
+	svc := f.service(t, billing.Config{}, false)
 
-	pass(t, f.service(t, billing.Config{}, false), recordingsNow)
+	f.seedRecordingDay(t, s3, 29)
+	pass(t, svc, recordingsNow)
 
-	if got, want := f.recordingDays(t, "recording_chunks"), []string{"2026-11-09"}; !slices.Equal(got, want) {
-		t.Errorf("recording_chunks days = %v, want %v", got, want)
+	f.seedRecordingDay(t, s3, 31)
+	org := f.org(t, 90)
+	if err := svc.Pass(t.Context(), recordingsNow); err == nil || !strings.Contains(err.Error(), "file storage") {
+		t.Fatalf("Pass = %v, want an error naming the missing file storage", err)
+	}
+	if got := f.state(t, org).pendingDays; got != 90 {
+		t.Errorf("the org's pending length is %d days, want 90: the pass skipped it", got)
+	}
+	want := []string{"2026-11-07", "2026-11-09"}
+	for _, table := range recordings.SessionTables {
+		if got := f.recordingDays(t, table); !slices.Equal(got, want) {
+			t.Errorf("%s days = %v, want %v", table, got, want)
+		}
 	}
 }

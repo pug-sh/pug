@@ -24,7 +24,7 @@ service RecordingsService {
   rpc GetRecordingSettings(GetRecordingSettingsRequest) returns (GetRecordingSettingsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // UploadRecordingChunk stores one chunk of a session's recording.
+  // UploadRecordingChunk takes one chunk of a session's recording.
   rpc UploadRecordingChunk(UploadRecordingChunkRequest) returns (UploadRecordingChunkResponse);
 }
 
@@ -61,12 +61,16 @@ export message UploadRecordingChunkRequest {
     (buf.validate.field).string.uuid = true
   ];
   // The chunk's number within its stream, from 0.
-  int32 sequence_number = 3 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 100000
-  }];
+  int32 sequence_number = 3 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).int32 = {
+      gte: 0
+      lte: 100000
+    }
+  ];
   string distinct_id = 4 [
     (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_bytes = 512,
     (buf.validate.field).cel = {
       id: "upload_recording_chunk.distinct_id_reserved_prefix"
@@ -94,16 +98,22 @@ export message UploadRecordingChunkRequest {
   google.protobuf.Timestamp last_event_time = 8 [(buf.validate.field).required = true];
   // The page's URL, already scrubbed. Sent with a stream's first chunk only.
   string page_url = 9 [(buf.validate.field).string.max_bytes = 2048];
-  common.v1.RecordingPlatform platform = 10 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  common.v1.RecordingPlatform platform = 10 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
   string sdk_version = 11 [(buf.validate.field).string.max_len = 64];
   // What started this session's recording.
-  common.v1.RecordingTrigger trigger = 12 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  common.v1.RecordingTrigger trigger = 12 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
   int32 rage_click_count = 13 [(buf.validate.field).int32 = {
     gte: 0
     lte: 10000
@@ -112,12 +122,12 @@ export message UploadRecordingChunkRequest {
     gte: 0
     lte: 10000
   }];
-  // The chunk, gzip-compressed.
+  // The chunk, gzip-compressed, at most 900 KiB: with its record it must fit in a NATS message, 1 MiB by default.
   bytes data = 15 [
     (buf.validate.field).required = true,
     (buf.validate.field).bytes = {
       min_len: 1
-      max_len: 1048576
+      max_len: 921600
     }
   ];
 }

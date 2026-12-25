@@ -315,9 +315,6 @@ func (r *Reader) GetProfileSessions(
 // recording. The marks are a convenience: when the lookup fails, it is logged and
 // the page goes out unmarked.
 func (r *Reader) markRecorded(ctx context.Context, projectID string, sessions []ProfileSession) {
-	if len(sessions) == 0 {
-		return
-	}
 	ids := make([]string, len(sessions))
 	for i, s := range sessions {
 		ids[i] = s.SessionID

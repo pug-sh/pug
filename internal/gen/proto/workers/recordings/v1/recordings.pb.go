@@ -7,6 +7,7 @@
 package workerrecordingsv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -22,10 +23,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ChunkIndexed is published to recordings.index by sdk.recordings.v1's UploadRecordingChunk
-// once a chunk's object is stored. The recordings index worker inserts it into
-// recording_chunks.
-type ChunkIndexed struct {
+// UploadedChunk is one chunk of a session replay recording. sdk.recordings.v1's UploadRecordingChunk
+// publishes it to recordings.chunks.<group>, where it waits for pug cron recordings to save it. The
+// job drops one that breaks a rule here.
+type UploadedChunk struct {
 	state                       protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_ProjectId        *string                `protobuf:"bytes,1,opt,name=project_id,json=projectId"`
 	xxx_hidden_OrgId            *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
@@ -43,7 +44,7 @@ type ChunkIndexed struct {
 	xxx_hidden_Trigger          v1.RecordingTrigger    `protobuf:"varint,14,opt,name=trigger,enum=common.v1.RecordingTrigger"`
 	xxx_hidden_RageClickCount   int32                  `protobuf:"varint,15,opt,name=rage_click_count,json=rageClickCount"`
 	xxx_hidden_DeadClickCount   int32                  `protobuf:"varint,16,opt,name=dead_click_count,json=deadClickCount"`
-	xxx_hidden_SizeBytes        int64                  `protobuf:"varint,17,opt,name=size_bytes,json=sizeBytes"`
+	xxx_hidden_Data             []byte                 `protobuf:"bytes,17,opt,name=data"`
 	xxx_hidden_Counted          bool                   `protobuf:"varint,18,opt,name=counted"`
 	xxx_hidden_Bot              bool                   `protobuf:"varint,19,opt,name=bot"`
 	xxx_hidden_ReceiveTime      *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=receive_time,json=receiveTime"`
@@ -53,20 +54,20 @@ type ChunkIndexed struct {
 	sizeCache                   protoimpl.SizeCache
 }
 
-func (x *ChunkIndexed) Reset() {
-	*x = ChunkIndexed{}
+func (x *UploadedChunk) Reset() {
+	*x = UploadedChunk{}
 	mi := &file_workers_recordings_v1_recordings_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ChunkIndexed) String() string {
+func (x *UploadedChunk) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ChunkIndexed) ProtoMessage() {}
+func (*UploadedChunk) ProtoMessage() {}
 
-func (x *ChunkIndexed) ProtoReflect() protoreflect.Message {
+func (x *UploadedChunk) ProtoReflect() protoreflect.Message {
 	mi := &file_workers_recordings_v1_recordings_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -78,7 +79,7 @@ func (x *ChunkIndexed) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *ChunkIndexed) GetProjectId() string {
+func (x *UploadedChunk) GetProjectId() string {
 	if x != nil {
 		if x.xxx_hidden_ProjectId != nil {
 			return *x.xxx_hidden_ProjectId
@@ -88,7 +89,7 @@ func (x *ChunkIndexed) GetProjectId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetOrgId() string {
+func (x *UploadedChunk) GetOrgId() string {
 	if x != nil {
 		if x.xxx_hidden_OrgId != nil {
 			return *x.xxx_hidden_OrgId
@@ -98,7 +99,7 @@ func (x *ChunkIndexed) GetOrgId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetSessionId() string {
+func (x *UploadedChunk) GetSessionId() string {
 	if x != nil {
 		if x.xxx_hidden_SessionId != nil {
 			return *x.xxx_hidden_SessionId
@@ -108,7 +109,7 @@ func (x *ChunkIndexed) GetSessionId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetStreamId() string {
+func (x *UploadedChunk) GetStreamId() string {
 	if x != nil {
 		if x.xxx_hidden_StreamId != nil {
 			return *x.xxx_hidden_StreamId
@@ -118,14 +119,14 @@ func (x *ChunkIndexed) GetStreamId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetSequenceNumber() int32 {
+func (x *UploadedChunk) GetSequenceNumber() int32 {
 	if x != nil {
 		return x.xxx_hidden_SequenceNumber
 	}
 	return 0
 }
 
-func (x *ChunkIndexed) GetDistinctId() string {
+func (x *UploadedChunk) GetDistinctId() string {
 	if x != nil {
 		if x.xxx_hidden_DistinctId != nil {
 			return *x.xxx_hidden_DistinctId
@@ -135,35 +136,35 @@ func (x *ChunkIndexed) GetDistinctId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetSessionStartTime() *timestamppb.Timestamp {
+func (x *UploadedChunk) GetSessionStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_SessionStartTime
 	}
 	return nil
 }
 
-func (x *ChunkIndexed) GetStreamStartTime() *timestamppb.Timestamp {
+func (x *UploadedChunk) GetStreamStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_StreamStartTime
 	}
 	return nil
 }
 
-func (x *ChunkIndexed) GetFirstEventTime() *timestamppb.Timestamp {
+func (x *UploadedChunk) GetFirstEventTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_FirstEventTime
 	}
 	return nil
 }
 
-func (x *ChunkIndexed) GetLastEventTime() *timestamppb.Timestamp {
+func (x *UploadedChunk) GetLastEventTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_LastEventTime
 	}
 	return nil
 }
 
-func (x *ChunkIndexed) GetPageUrl() string {
+func (x *UploadedChunk) GetPageUrl() string {
 	if x != nil {
 		if x.xxx_hidden_PageUrl != nil {
 			return *x.xxx_hidden_PageUrl
@@ -173,7 +174,7 @@ func (x *ChunkIndexed) GetPageUrl() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetPlatform() v1.RecordingPlatform {
+func (x *UploadedChunk) GetPlatform() v1.RecordingPlatform {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 11) {
 			return x.xxx_hidden_Platform
@@ -182,7 +183,7 @@ func (x *ChunkIndexed) GetPlatform() v1.RecordingPlatform {
 	return v1.RecordingPlatform(0)
 }
 
-func (x *ChunkIndexed) GetSdkVersion() string {
+func (x *UploadedChunk) GetSdkVersion() string {
 	if x != nil {
 		if x.xxx_hidden_SdkVersion != nil {
 			return *x.xxx_hidden_SdkVersion
@@ -192,7 +193,7 @@ func (x *ChunkIndexed) GetSdkVersion() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetTrigger() v1.RecordingTrigger {
+func (x *UploadedChunk) GetTrigger() v1.RecordingTrigger {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 13) {
 			return x.xxx_hidden_Trigger
@@ -201,386 +202,390 @@ func (x *ChunkIndexed) GetTrigger() v1.RecordingTrigger {
 	return v1.RecordingTrigger(0)
 }
 
-func (x *ChunkIndexed) GetRageClickCount() int32 {
+func (x *UploadedChunk) GetRageClickCount() int32 {
 	if x != nil {
 		return x.xxx_hidden_RageClickCount
 	}
 	return 0
 }
 
-func (x *ChunkIndexed) GetDeadClickCount() int32 {
+func (x *UploadedChunk) GetDeadClickCount() int32 {
 	if x != nil {
 		return x.xxx_hidden_DeadClickCount
 	}
 	return 0
 }
 
-func (x *ChunkIndexed) GetSizeBytes() int64 {
+func (x *UploadedChunk) GetData() []byte {
 	if x != nil {
-		return x.xxx_hidden_SizeBytes
+		return x.xxx_hidden_Data
 	}
-	return 0
+	return nil
 }
 
-func (x *ChunkIndexed) GetCounted() bool {
+func (x *UploadedChunk) GetCounted() bool {
 	if x != nil {
 		return x.xxx_hidden_Counted
 	}
 	return false
 }
 
-func (x *ChunkIndexed) GetBot() bool {
+func (x *UploadedChunk) GetBot() bool {
 	if x != nil {
 		return x.xxx_hidden_Bot
 	}
 	return false
 }
 
-func (x *ChunkIndexed) GetReceiveTime() *timestamppb.Timestamp {
+func (x *UploadedChunk) GetReceiveTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_ReceiveTime
 	}
 	return nil
 }
 
-func (x *ChunkIndexed) SetProjectId(v string) {
+func (x *UploadedChunk) SetProjectId(v string) {
 	x.xxx_hidden_ProjectId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 20)
 }
 
-func (x *ChunkIndexed) SetOrgId(v string) {
+func (x *UploadedChunk) SetOrgId(v string) {
 	x.xxx_hidden_OrgId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 20)
 }
 
-func (x *ChunkIndexed) SetSessionId(v string) {
+func (x *UploadedChunk) SetSessionId(v string) {
 	x.xxx_hidden_SessionId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 20)
 }
 
-func (x *ChunkIndexed) SetStreamId(v string) {
+func (x *UploadedChunk) SetStreamId(v string) {
 	x.xxx_hidden_StreamId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 20)
 }
 
-func (x *ChunkIndexed) SetSequenceNumber(v int32) {
+func (x *UploadedChunk) SetSequenceNumber(v int32) {
 	x.xxx_hidden_SequenceNumber = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 20)
 }
 
-func (x *ChunkIndexed) SetDistinctId(v string) {
+func (x *UploadedChunk) SetDistinctId(v string) {
 	x.xxx_hidden_DistinctId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 20)
 }
 
-func (x *ChunkIndexed) SetSessionStartTime(v *timestamppb.Timestamp) {
+func (x *UploadedChunk) SetSessionStartTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_SessionStartTime = v
 }
 
-func (x *ChunkIndexed) SetStreamStartTime(v *timestamppb.Timestamp) {
+func (x *UploadedChunk) SetStreamStartTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_StreamStartTime = v
 }
 
-func (x *ChunkIndexed) SetFirstEventTime(v *timestamppb.Timestamp) {
+func (x *UploadedChunk) SetFirstEventTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_FirstEventTime = v
 }
 
-func (x *ChunkIndexed) SetLastEventTime(v *timestamppb.Timestamp) {
+func (x *UploadedChunk) SetLastEventTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_LastEventTime = v
 }
 
-func (x *ChunkIndexed) SetPageUrl(v string) {
+func (x *UploadedChunk) SetPageUrl(v string) {
 	x.xxx_hidden_PageUrl = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 20)
 }
 
-func (x *ChunkIndexed) SetPlatform(v v1.RecordingPlatform) {
+func (x *UploadedChunk) SetPlatform(v v1.RecordingPlatform) {
 	x.xxx_hidden_Platform = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 20)
 }
 
-func (x *ChunkIndexed) SetSdkVersion(v string) {
+func (x *UploadedChunk) SetSdkVersion(v string) {
 	x.xxx_hidden_SdkVersion = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 20)
 }
 
-func (x *ChunkIndexed) SetTrigger(v v1.RecordingTrigger) {
+func (x *UploadedChunk) SetTrigger(v v1.RecordingTrigger) {
 	x.xxx_hidden_Trigger = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 20)
 }
 
-func (x *ChunkIndexed) SetRageClickCount(v int32) {
+func (x *UploadedChunk) SetRageClickCount(v int32) {
 	x.xxx_hidden_RageClickCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 20)
 }
 
-func (x *ChunkIndexed) SetDeadClickCount(v int32) {
+func (x *UploadedChunk) SetDeadClickCount(v int32) {
 	x.xxx_hidden_DeadClickCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 20)
 }
 
-func (x *ChunkIndexed) SetSizeBytes(v int64) {
-	x.xxx_hidden_SizeBytes = v
+func (x *UploadedChunk) SetData(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_Data = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 20)
 }
 
-func (x *ChunkIndexed) SetCounted(v bool) {
+func (x *UploadedChunk) SetCounted(v bool) {
 	x.xxx_hidden_Counted = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 20)
 }
 
-func (x *ChunkIndexed) SetBot(v bool) {
+func (x *UploadedChunk) SetBot(v bool) {
 	x.xxx_hidden_Bot = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 20)
 }
 
-func (x *ChunkIndexed) SetReceiveTime(v *timestamppb.Timestamp) {
+func (x *UploadedChunk) SetReceiveTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_ReceiveTime = v
 }
 
-func (x *ChunkIndexed) HasProjectId() bool {
+func (x *UploadedChunk) HasProjectId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *ChunkIndexed) HasOrgId() bool {
+func (x *UploadedChunk) HasOrgId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *ChunkIndexed) HasSessionId() bool {
+func (x *UploadedChunk) HasSessionId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *ChunkIndexed) HasStreamId() bool {
+func (x *UploadedChunk) HasStreamId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *ChunkIndexed) HasSequenceNumber() bool {
+func (x *UploadedChunk) HasSequenceNumber() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
-func (x *ChunkIndexed) HasDistinctId() bool {
+func (x *UploadedChunk) HasDistinctId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
-func (x *ChunkIndexed) HasSessionStartTime() bool {
+func (x *UploadedChunk) HasSessionStartTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_SessionStartTime != nil
 }
 
-func (x *ChunkIndexed) HasStreamStartTime() bool {
+func (x *UploadedChunk) HasStreamStartTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_StreamStartTime != nil
 }
 
-func (x *ChunkIndexed) HasFirstEventTime() bool {
+func (x *UploadedChunk) HasFirstEventTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_FirstEventTime != nil
 }
 
-func (x *ChunkIndexed) HasLastEventTime() bool {
+func (x *UploadedChunk) HasLastEventTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_LastEventTime != nil
 }
 
-func (x *ChunkIndexed) HasPageUrl() bool {
+func (x *UploadedChunk) HasPageUrl() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
 }
 
-func (x *ChunkIndexed) HasPlatform() bool {
+func (x *UploadedChunk) HasPlatform() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
 }
 
-func (x *ChunkIndexed) HasSdkVersion() bool {
+func (x *UploadedChunk) HasSdkVersion() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
 }
 
-func (x *ChunkIndexed) HasTrigger() bool {
+func (x *UploadedChunk) HasTrigger() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
 }
 
-func (x *ChunkIndexed) HasRageClickCount() bool {
+func (x *UploadedChunk) HasRageClickCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
 }
 
-func (x *ChunkIndexed) HasDeadClickCount() bool {
+func (x *UploadedChunk) HasDeadClickCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 15)
 }
 
-func (x *ChunkIndexed) HasSizeBytes() bool {
+func (x *UploadedChunk) HasData() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 16)
 }
 
-func (x *ChunkIndexed) HasCounted() bool {
+func (x *UploadedChunk) HasCounted() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 17)
 }
 
-func (x *ChunkIndexed) HasBot() bool {
+func (x *UploadedChunk) HasBot() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 18)
 }
 
-func (x *ChunkIndexed) HasReceiveTime() bool {
+func (x *UploadedChunk) HasReceiveTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_ReceiveTime != nil
 }
 
-func (x *ChunkIndexed) ClearProjectId() {
+func (x *UploadedChunk) ClearProjectId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_ProjectId = nil
 }
 
-func (x *ChunkIndexed) ClearOrgId() {
+func (x *UploadedChunk) ClearOrgId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_OrgId = nil
 }
 
-func (x *ChunkIndexed) ClearSessionId() {
+func (x *UploadedChunk) ClearSessionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
 	x.xxx_hidden_SessionId = nil
 }
 
-func (x *ChunkIndexed) ClearStreamId() {
+func (x *UploadedChunk) ClearStreamId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
 	x.xxx_hidden_StreamId = nil
 }
 
-func (x *ChunkIndexed) ClearSequenceNumber() {
+func (x *UploadedChunk) ClearSequenceNumber() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
 	x.xxx_hidden_SequenceNumber = 0
 }
 
-func (x *ChunkIndexed) ClearDistinctId() {
+func (x *UploadedChunk) ClearDistinctId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
 	x.xxx_hidden_DistinctId = nil
 }
 
-func (x *ChunkIndexed) ClearSessionStartTime() {
+func (x *UploadedChunk) ClearSessionStartTime() {
 	x.xxx_hidden_SessionStartTime = nil
 }
 
-func (x *ChunkIndexed) ClearStreamStartTime() {
+func (x *UploadedChunk) ClearStreamStartTime() {
 	x.xxx_hidden_StreamStartTime = nil
 }
 
-func (x *ChunkIndexed) ClearFirstEventTime() {
+func (x *UploadedChunk) ClearFirstEventTime() {
 	x.xxx_hidden_FirstEventTime = nil
 }
 
-func (x *ChunkIndexed) ClearLastEventTime() {
+func (x *UploadedChunk) ClearLastEventTime() {
 	x.xxx_hidden_LastEventTime = nil
 }
 
-func (x *ChunkIndexed) ClearPageUrl() {
+func (x *UploadedChunk) ClearPageUrl() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
 	x.xxx_hidden_PageUrl = nil
 }
 
-func (x *ChunkIndexed) ClearPlatform() {
+func (x *UploadedChunk) ClearPlatform() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
 	x.xxx_hidden_Platform = v1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED
 }
 
-func (x *ChunkIndexed) ClearSdkVersion() {
+func (x *UploadedChunk) ClearSdkVersion() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
 	x.xxx_hidden_SdkVersion = nil
 }
 
-func (x *ChunkIndexed) ClearTrigger() {
+func (x *UploadedChunk) ClearTrigger() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 13)
 	x.xxx_hidden_Trigger = v1.RecordingTrigger_RECORDING_TRIGGER_UNSPECIFIED
 }
 
-func (x *ChunkIndexed) ClearRageClickCount() {
+func (x *UploadedChunk) ClearRageClickCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 14)
 	x.xxx_hidden_RageClickCount = 0
 }
 
-func (x *ChunkIndexed) ClearDeadClickCount() {
+func (x *UploadedChunk) ClearDeadClickCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 15)
 	x.xxx_hidden_DeadClickCount = 0
 }
 
-func (x *ChunkIndexed) ClearSizeBytes() {
+func (x *UploadedChunk) ClearData() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 16)
-	x.xxx_hidden_SizeBytes = 0
+	x.xxx_hidden_Data = nil
 }
 
-func (x *ChunkIndexed) ClearCounted() {
+func (x *UploadedChunk) ClearCounted() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 17)
 	x.xxx_hidden_Counted = false
 }
 
-func (x *ChunkIndexed) ClearBot() {
+func (x *UploadedChunk) ClearBot() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 18)
 	x.xxx_hidden_Bot = false
 }
 
-func (x *ChunkIndexed) ClearReceiveTime() {
+func (x *UploadedChunk) ClearReceiveTime() {
 	x.xxx_hidden_ReceiveTime = nil
 }
 
-type ChunkIndexed_builder struct {
+type UploadedChunk_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	ProjectId        *string
-	OrgId            *string
-	SessionId        *string
-	StreamId         *string
-	SequenceNumber   *int32
+	ProjectId      *string
+	OrgId          *string
+	SessionId      *string
+	StreamId       *string
+	SequenceNumber *int32
+	// Erasure finds a recording by it.
 	DistinctId       *string
 	SessionStartTime *timestamppb.Timestamp
 	StreamStartTime  *timestamppb.Timestamp
@@ -592,8 +597,8 @@ type ChunkIndexed_builder struct {
 	Trigger          *v1.RecordingTrigger
 	RageClickCount   *int32
 	DeadClickCount   *int32
-	// The stored chunk's size, compressed.
-	SizeBytes *int64
+	// The chunk, gzip-compressed, as uploaded.
+	Data []byte
 	// This chunk made its session count toward caps and usage.
 	Counted *bool
 	// Uploaded from a datacenter network.
@@ -601,8 +606,8 @@ type ChunkIndexed_builder struct {
 	ReceiveTime *timestamppb.Timestamp
 }
 
-func (b0 ChunkIndexed_builder) Build() *ChunkIndexed {
-	m0 := &ChunkIndexed{}
+func (b0 UploadedChunk_builder) Build() *UploadedChunk {
+	m0 := &UploadedChunk{}
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.ProjectId != nil {
@@ -657,9 +662,9 @@ func (b0 ChunkIndexed_builder) Build() *ChunkIndexed {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 20)
 		x.xxx_hidden_DeadClickCount = *b.DeadClickCount
 	}
-	if b.SizeBytes != nil {
+	if b.Data != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 20)
-		x.xxx_hidden_SizeBytes = *b.SizeBytes
+		x.xxx_hidden_Data = b.Data
 	}
 	if b.Counted != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 20)
@@ -677,50 +682,52 @@ var File_workers_recordings_v1_recordings_proto protoreflect.FileDescriptor
 
 const file_workers_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
-	"&workers/recordings/v1/recordings.proto\x12\x15workers.recordings.v1\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf3\x06\n" +
-	"\fChunkIndexed\x12\x1d\n" +
+	"&workers/recordings/v1/recordings.proto\x12\x15workers.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xea\a\n" +
+	"\rUploadedChunk\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x15\n" +
-	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12!\n" +
+	"\x06org_id\x18\x02 \x01(\tB\n" +
+	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x05orgId\x12*\n" +
 	"\n" +
-	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x1b\n" +
-	"\tstream_id\x18\x04 \x01(\tR\bstreamId\x12'\n" +
-	"\x0fsequence_number\x18\x05 \x01(\x05R\x0esequenceNumber\x12\x1f\n" +
-	"\vdistinct_id\x18\x06 \x01(\tR\n" +
-	"distinctId\x12H\n" +
-	"\x12session_start_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionStartTime\x12F\n" +
-	"\x11stream_start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0fstreamStartTime\x12D\n" +
-	"\x10first_event_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0efirstEventTime\x12B\n" +
+	"session_id\x18\x03 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12(\n" +
+	"\tstream_id\x18\x04 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x120\n" +
+	"\x0fsequence_number\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0esequenceNumber\x12+\n" +
+	"\vdistinct_id\x18\x06 \x01(\tB\n" +
+	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\n" +
+	"distinctId\x12P\n" +
+	"\x12session_start_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x10sessionStartTime\x12N\n" +
+	"\x11stream_start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x0fstreamStartTime\x12L\n" +
+	"\x10first_event_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x0efirstEventTime\x12J\n" +
 	"\x0flast_event_time\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTime\x12\x19\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\rlastEventTime\x12\x19\n" +
 	"\bpage_url\x18\v \x01(\tR\apageUrl\x128\n" +
 	"\bplatform\x18\f \x01(\x0e2\x1c.common.v1.RecordingPlatformR\bplatform\x12\x1f\n" +
 	"\vsdk_version\x18\r \x01(\tR\n" +
 	"sdkVersion\x125\n" +
-	"\atrigger\x18\x0e \x01(\x0e2\x1b.common.v1.RecordingTriggerR\atrigger\x12(\n" +
-	"\x10rage_click_count\x18\x0f \x01(\x05R\x0erageClickCount\x12(\n" +
-	"\x10dead_click_count\x18\x10 \x01(\x05R\x0edeadClickCount\x12\x1d\n" +
-	"\n" +
-	"size_bytes\x18\x11 \x01(\x03R\tsizeBytes\x12\x18\n" +
+	"\atrigger\x18\x0e \x01(\x0e2\x1b.common.v1.RecordingTriggerR\atrigger\x121\n" +
+	"\x10rage_click_count\x18\x0f \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0erageClickCount\x121\n" +
+	"\x10dead_click_count\x18\x10 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0edeadClickCount\x12\x1e\n" +
+	"\x04data\x18\x11 \x01(\fB\n" +
+	"\xbaH\a\xc8\x01\x01z\x02\x10\x01R\x04data\x12\x18\n" +
 	"\acounted\x18\x12 \x01(\bR\acounted\x12\x10\n" +
-	"\x03bot\x18\x13 \x01(\bR\x03bot\x12=\n" +
-	"\freceive_time\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\vreceiveTimeX\x02B]ZQgithub.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1;workerrecordingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x03bot\x18\x13 \x01(\bR\x03bot\x12E\n" +
+	"\freceive_time\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vreceiveTimeX\x02B]ZQgithub.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1;workerrecordingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_recordings_v1_recordings_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_workers_recordings_v1_recordings_proto_goTypes = []any{
-	(*ChunkIndexed)(nil),          // 0: workers.recordings.v1.ChunkIndexed
+	(*UploadedChunk)(nil),         // 0: workers.recordings.v1.UploadedChunk
 	(*timestamppb.Timestamp)(nil), // 1: google.protobuf.Timestamp
 	(v1.RecordingPlatform)(0),     // 2: common.v1.RecordingPlatform
 	(v1.RecordingTrigger)(0),      // 3: common.v1.RecordingTrigger
 }
 var file_workers_recordings_v1_recordings_proto_depIdxs = []int32{
-	1, // 0: workers.recordings.v1.ChunkIndexed.session_start_time:type_name -> google.protobuf.Timestamp
-	1, // 1: workers.recordings.v1.ChunkIndexed.stream_start_time:type_name -> google.protobuf.Timestamp
-	1, // 2: workers.recordings.v1.ChunkIndexed.first_event_time:type_name -> google.protobuf.Timestamp
-	1, // 3: workers.recordings.v1.ChunkIndexed.last_event_time:type_name -> google.protobuf.Timestamp
-	2, // 4: workers.recordings.v1.ChunkIndexed.platform:type_name -> common.v1.RecordingPlatform
-	3, // 5: workers.recordings.v1.ChunkIndexed.trigger:type_name -> common.v1.RecordingTrigger
-	1, // 6: workers.recordings.v1.ChunkIndexed.receive_time:type_name -> google.protobuf.Timestamp
+	1, // 0: workers.recordings.v1.UploadedChunk.session_start_time:type_name -> google.protobuf.Timestamp
+	1, // 1: workers.recordings.v1.UploadedChunk.stream_start_time:type_name -> google.protobuf.Timestamp
+	1, // 2: workers.recordings.v1.UploadedChunk.first_event_time:type_name -> google.protobuf.Timestamp
+	1, // 3: workers.recordings.v1.UploadedChunk.last_event_time:type_name -> google.protobuf.Timestamp
+	2, // 4: workers.recordings.v1.UploadedChunk.platform:type_name -> common.v1.RecordingPlatform
+	3, // 5: workers.recordings.v1.UploadedChunk.trigger:type_name -> common.v1.RecordingTrigger
+	1, // 6: workers.recordings.v1.UploadedChunk.receive_time:type_name -> google.protobuf.Timestamp
 	7, // [7:7] is the sub-list for method output_type
 	7, // [7:7] is the sub-list for method input_type
 	7, // [7:7] is the sub-list for extension type_name

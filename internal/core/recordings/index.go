@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
-	chgo "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	"github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
-// ChunkRow is one recording_chunks row: one uploaded chunk's metadata.
+// ChunkRow is one recording_chunks row: one uploaded chunk's metadata, and where its
+// bytes are: Bytes of them in Object, from ObjectOffset.
 type ChunkRow struct {
 	ProjectID        string
 	OrgID            string
@@ -31,6 +31,8 @@ type ChunkRow struct {
 	RageClicks       uint32
 	DeadClicks       uint32
 	Bytes            uint32
+	Object           string
+	ObjectOffset     uint64
 	Counted          uint8
 	Bot              uint8
 	SDKVersion       string
@@ -58,20 +60,14 @@ type SessionSummary struct {
 const chunkInsert = `INSERT INTO recording_chunks (
 	project_id, org_id, session_day, session_id, stream_id, seq, distinct_id,
 	session_started_at, stream_started_at, first_event_at, last_event_at,
-	page_url, platform, trigger, rage_clicks, dead_clicks, bytes, counted, bot,
+	page_url, platform, trigger, rage_clicks, dead_clicks, bytes, object, object_offset, counted, bot,
 	sdk_version, received_at)`
 
-// InsertChunks writes rows to recording_chunks. Each upload is one small insert, so
-// it goes in as an async insert that ClickHouse batches, and waits for the flush
-// so a caller that acks afterwards never acks a row that isn't stored.
+// InsertChunks writes rows to recording_chunks in one insert.
 func InsertChunks(ctx context.Context, ch driver.Conn, rows []ChunkRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	ctx = chgo.Context(ctx, chgo.WithSettings(chgo.Settings{
-		"async_insert":          1,
-		"wait_for_async_insert": 1,
-	}))
 	batch, err := ch.PrepareBatch(ctx, chunkInsert)
 	if err != nil {
 		return fmt.Errorf("recordings: prepare chunk insert: %w", err)
@@ -81,7 +77,7 @@ func InsertChunks(ctx context.Context, ch driver.Conn, rows []ChunkRow) error {
 		if err := batch.Append(
 			r.ProjectID, r.OrgID, r.SessionDay, r.SessionID, r.StreamID, r.Seq, r.DistinctID,
 			r.SessionStartedAt, r.StreamStartedAt, r.FirstEventAt, r.LastEventAt,
-			r.PageURL, r.Platform, r.Trigger, r.RageClicks, r.DeadClicks, r.Bytes, r.Counted, r.Bot,
+			r.PageURL, r.Platform, r.Trigger, r.RageClicks, r.DeadClicks, r.Bytes, r.Object, r.ObjectOffset, r.Counted, r.Bot,
 			r.SDKVersion, r.ReceivedAt,
 		); err != nil {
 			return fmt.Errorf("recordings: append chunk %s/%s/%d: %w", r.SessionID, r.StreamID, r.Seq, err)

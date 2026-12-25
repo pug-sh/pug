@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -29,18 +31,14 @@ var tables = []Table{
 	{Name: "recording_sessions"},
 }
 
-// recordingTables index the project's recording objects. Without file storage
-// they are kept: once they went, nothing would say where the objects are.
-var recordingTables = map[string]bool{"recording_chunks": true, "recording_sessions": true}
-
 // ErrNoRecordingStore is why a deletion keeps a project's recordings: it has some,
 // and no file storage is configured to delete their objects.
 var ErrNoRecordingStore = errors.New("purge: the project has session recordings and no file storage is configured to delete them")
 
-// held is whether a deletion keeps t's rows for now: recording rows, while no
-// file storage is configured.
+// held is whether a deletion keeps t's rows for now: recording rows, while no file
+// storage is configured. Once they went, nothing would say that any files are left.
 func (s *Service) held(t Table) bool {
-	return s.recordings == nil && recordingTables[t.Name]
+	return s.recordings == nil && slices.Contains(recordings.SessionTables, t.Name)
 }
 
 // Filter selects the rows a delete removes.

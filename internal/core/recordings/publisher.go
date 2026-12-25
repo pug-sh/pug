@@ -2,10 +2,8 @@ package recordings
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
-	"encoding/hex"
 	"fmt"
+	"hash/crc32"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/protobuf/proto"
@@ -14,43 +12,35 @@ import (
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
 )
 
-// IndexPublisher sends each stored chunk's index record to the recordings index
-// worker over NATS.
-type IndexPublisher struct {
+// chunkGroups is how many subjects chunks are spread over by session. One job reads
+// them all; past what it can carry, the groups can be split between several.
+const chunkGroups = 16
+
+// ChunkPublisher sends uploaded chunks to NATS, where they wait for `pug cron recordings`.
+type ChunkPublisher struct {
 	js jetstream.JetStream
 }
 
-func NewIndexPublisher(js jetstream.JetStream) *IndexPublisher {
-	return &IndexPublisher{js: js}
+func NewChunkPublisher(js jetstream.JetStream) *ChunkPublisher {
+	return &ChunkPublisher{js: js}
 }
 
-// Publish sends rec. A resend of the same chunk inside JetStream's duplicate window
+// Publish sends c. A resend of the same chunk inside JetStream's duplicate window
 // is dropped there. The counted flag is part of the message id, so a retry that
 // now counts its session isn't dropped as a duplicate of the one that didn't.
-func (p *IndexPublisher) Publish(ctx context.Context, rec *workerrecordingsv1.ChunkIndexed) error {
-	data, err := proto.Marshal(rec)
+func (p *ChunkPublisher) Publish(ctx context.Context, c *workerrecordingsv1.UploadedChunk) error {
+	data, err := proto.Marshal(c)
 	if err != nil {
-		return fmt.Errorf("recordings: marshal index record: %w", err)
+		return fmt.Errorf("recordings: marshal chunk: %w", err)
 	}
-	if _, err := p.js.Publish(ctx, natsdeps.RecordingsIndexSubject, data, jetstream.WithMsgID(indexMsgID(rec))); err != nil {
-		return fmt.Errorf("recordings: publish index record: %w", err)
+	subject := fmt.Sprintf("%s.%d", natsdeps.RecordingsChunksSubject, crc32.ChecksumIEEE([]byte(c.GetSessionId()))%chunkGroups)
+	if _, err := p.js.Publish(ctx, subject, data, jetstream.WithMsgID(chunkMsgID(c))); err != nil {
+		return fmt.Errorf("recordings: publish chunk: %w", err)
 	}
 	return nil
 }
 
-func indexMsgID(rec *workerrecordingsv1.ChunkIndexed) string {
-	h := sha256.New()
-	for _, s := range []string{rec.GetProjectId(), rec.GetSessionId(), rec.GetStreamId()} {
-		h.Write([]byte(s))
-		h.Write([]byte{0})
-	}
-	var seq [4]byte
-	binary.BigEndian.PutUint32(seq[:], uint32(rec.GetSequenceNumber()))
-	h.Write(seq[:])
-	if rec.GetCounted() {
-		h.Write([]byte{1})
-	} else {
-		h.Write([]byte{0})
-	}
-	return hex.EncodeToString(h.Sum(nil))
+func chunkMsgID(c *workerrecordingsv1.UploadedChunk) string {
+	return fmt.Sprintf("%s/%s/%s/%d/%t",
+		c.GetProjectId(), c.GetSessionId(), c.GetStreamId(), c.GetSequenceNumber(), c.GetCounted())
 }

@@ -30,7 +30,11 @@ func newLimits(t *testing.T) *limitsFixture {
 	}
 }
 
-var period = mustPeriod(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+// Redis drops a counter once its period has ended, so the period has to hold now.
+var (
+	today  = time.Now().UTC().Truncate(24 * time.Hour)
+	period = mustPeriod(today.AddDate(0, 0, -10), today.AddDate(0, 0, 20))
+)
 
 func mustPeriod(start, end time.Time) recordings.Period {
 	p, err := recordings.NewPeriod(start, end)
@@ -192,10 +196,9 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 	if got, want := mustCount(t, f.limits, in), recordings.Counted; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	// What the index worker would have written for that chunk.
-	row := chunk("s1", "t1", 0)
+	// What `pug cron recordings` would have written for that chunk.
+	row := chunkAt("s1", "t1", 0, today)
 	row.Counted = 1
-	row.SessionDay = time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
 	if err := recordings.InsertChunks(ctx, f.ch.Conn, []recordings.ChunkRow{row}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

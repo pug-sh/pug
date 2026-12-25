@@ -9,8 +9,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 )
 
-// triggersJSON is projects.recording_triggers. The shape is shared with pug-0's
-// release check, which writes it through UpdateProjectMeta, so it only grows.
+// triggersJSON is projects.recording_triggers.
 type triggersJSON struct {
 	RageClicks bool     `json:"rage_clicks"`
 	DeadClicks bool     `json:"dead_clicks"`

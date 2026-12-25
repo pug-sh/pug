@@ -30,12 +30,13 @@ const (
 	LockAlerts
 	LockWeekly
 	LockReleases
+	LockRecordings
 
 	// Keep last: the count the test checks allLockKeys against.
 	lockKeyCount = iota
 )
 
-var allLockKeys = []LockKey{LockUsage, LockBillingReconcile, LockPurge, LockBillingMeter, LockRetention, LockExpiredTokens, LockAffiliates, LockErasure, LockTiles, LockBursts, LockNotes, LockAlerts, LockWeekly, LockReleases}
+var allLockKeys = []LockKey{LockUsage, LockBillingReconcile, LockPurge, LockBillingMeter, LockRetention, LockExpiredTokens, LockAffiliates, LockErasure, LockTiles, LockBursts, LockNotes, LockAlerts, LockWeekly, LockReleases, LockRecordings}
 
 // Task is one unit of work inside a job, held to its own cadence through
 // cron_state. A named type rather than a bare string because a mistyped task is
@@ -69,4 +70,5 @@ var (
 	JobAlerts           = Job{Key: LockAlerts, Name: "alerts"}
 	JobWeekly           = Job{Key: LockWeekly, Name: "weekly"}
 	JobReleases         = Job{Key: LockReleases, Name: "releases"}
+	JobRecordings       = Job{Key: LockRecordings, Name: "recordings"}
 )

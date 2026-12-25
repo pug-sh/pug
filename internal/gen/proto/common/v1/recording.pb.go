@@ -21,8 +21,8 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Where a session recording was made. Session replay's SDK upload, its index
-// records and the dashboard's reads all use it.
+// Where a session recording was made. Session replay's SDK upload, its chunks
+// waiting in NATS and the dashboard's reads all use it.
 type RecordingPlatform int32
 
 const (

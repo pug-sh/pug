@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
+
+	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
 // Filter narrows ListRecordings. Zero values filter nothing.
@@ -178,19 +181,19 @@ func ReadStreams(ctx context.Context, ch driver.Conn, projectID, sessionID strin
 	return out, counted, nil
 }
 
-// ChunkMeta is one stored chunk's index row, enough to fetch and describe it.
+// ChunkMeta is one saved chunk's row, enough to fetch and describe it.
 type ChunkMeta struct {
 	Seq                       uint32
 	FirstEventAt, LastEventAt time.Time
+	Object                    string
+	ObjectOffset              uint64
 	Bytes                     uint32
-	// SessionDay is the session's start day, which its object key is under.
-	SessionDay time.Time
 }
 
-// ReadChunkMeta reads a stream's chunks with seq in [from, to], in seq order.
+// ReadChunkMeta reads up to limit of a stream's chunks from seq from on, in seq order.
 func ReadChunkMeta(ctx context.Context, ch driver.Conn, projectID, sessionID, streamID string, from uint32, limit int) ([]ChunkMeta, error) {
 	rows, err := ch.Query(ctx, `
-		SELECT seq, first_event_at, last_event_at, bytes, session_day
+		SELECT seq, first_event_at, last_event_at, object, object_offset, bytes
 		FROM recording_chunks FINAL
 		WHERE project_id = ? AND session_id = toUUID(?) AND stream_id = toUUID(?) AND seq >= ?
 		ORDER BY seq
@@ -202,13 +205,43 @@ func ReadChunkMeta(ctx context.Context, ch driver.Conn, projectID, sessionID, st
 	var out []ChunkMeta
 	for rows.Next() {
 		var m ChunkMeta
-		if err := rows.Scan(&m.Seq, &m.FirstEventAt, &m.LastEventAt, &m.Bytes, &m.SessionDay); err != nil {
+		if err := rows.Scan(&m.Seq, &m.FirstEventAt, &m.LastEventAt, &m.Object, &m.ObjectOffset, &m.Bytes); err != nil {
 			return nil, fmt.Errorf("recordings: scan chunk: %w", err)
 		}
 		out = append(out, m)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("recordings: read chunks of stream %s: %w", streamID, err)
+	}
+	return out, nil
+}
+
+// ReadChunks reads the bytes of chunks, in their order, with one read for each run of
+// neighbours in a file. A chunk whose file is gone comes back nil.
+func ReadChunks(ctx context.Context, store Store, chunks []ChunkMeta) ([][]byte, error) {
+	out := make([][]byte, len(chunks))
+	for i := 0; i < len(chunks); {
+		first, end := chunks[i], chunks[i].ObjectOffset
+		n := i
+		for ; n < len(chunks) && chunks[n].Object == first.Object && chunks[n].ObjectOffset == end; n++ {
+			end += uint64(chunks[n].Bytes)
+		}
+		data, err := store.Get(ctx, first.Object, int64(first.ObjectOffset), int64(end-first.ObjectOffset))
+		switch {
+		case errors.Is(err, s3store.ErrNotFound):
+			// Deleted since its rows were read: an erasure, purge or retention between
+			// the two. Worth a look if it recurs, since the rows then outlive their file.
+			slog.WarnContext(ctx, "a recording file is gone; its chunks are skipped",
+				slog.String("object", first.Object), slog.Int("chunks", n-i))
+		case err != nil:
+			return nil, fmt.Errorf("recordings: read chunks: %w", err)
+		default:
+			for ; i < n; i++ {
+				size := chunks[i].Bytes
+				out[i], data = data[:size:size], data[size:]
+			}
+		}
+		i = n
 	}
 	return out, nil
 }
@@ -230,7 +263,7 @@ func ReadFlaggedSessions(ctx context.Context, ch driver.Conn, projectID string, 
 // EstimateSessions counts the project's sessions since then that replay could have
 // recorded: web sessions with tracking consent (not cookieless), not a bot's, and
 // at least minDuration long by their events. A bot tag on any event makes the whole
-// session a bot's, as the session rollups read it.
+// session a bot's, as the insights read it.
 func EstimateSessions(ctx context.Context, ch driver.Conn, projectID string, since time.Time, minDuration time.Duration) (int64, error) {
 	var n uint64
 	if err := ch.QueryRow(ctx, `

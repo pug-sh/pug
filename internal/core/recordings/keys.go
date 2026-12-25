@@ -1,10 +1,11 @@
-// Package recordings is session replay's core: where recording chunks are stored,
-// how they are indexed and counted, and who may record.
+// Package recordings is session replay's core: how chunks wait, are saved, counted,
+// read and erased. Package eligibility decides who may record.
 package recordings
 
 import (
 	"context"
-	"strconv"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/pug-sh/pug/internal/deps/s3store"
@@ -12,17 +13,15 @@ import (
 
 // Store is session replay's file storage, implemented by s3store.Store.
 type Store interface {
-	Put(ctx context.Context, key string, data []byte) error
-	Get(ctx context.Context, key string) ([]byte, error)
+	Put(ctx context.Context, key string, body io.ReadSeeker) error
+	Get(ctx context.Context, key string, offset, length int64) ([]byte, error)
 	ListDays(ctx context.Context) ([]time.Time, error)
 	DeletePrefix(ctx context.Context, prefix s3store.Prefix) (int, error)
 }
 
-// ChunkKey names one uploaded chunk's object:
-// recordings/<yyyy-mm-dd>/<project_id>/<session_id>/<stream_id>/<seq>.gz, inside
-// the folder s3store.SessionPrefix names. The day is the session's start in UTC,
-// so every chunk of a session shares it, even across midnight.
-func ChunkKey(sessionStart time.Time, projectID, sessionID, streamID string, seq uint32) string {
-	return "recordings/" + sessionStart.UTC().Format(time.DateOnly) + "/" + projectID + "/" + sessionID + "/" +
-		streamID + "/" + strconv.FormatUint(uint64(seq), 10) + ".gz"
+// objectName names the file of a session's chunks in one batch, inside the session's
+// folder: the NATS number and arrival time of the first of them. A repeat of the batch
+// gives the same name. The time is there because the numbers restart with the stream.
+func objectName(folder s3store.Prefix, first uint64, at time.Time) string {
+	return fmt.Sprintf("%s%d-%d.gz", folder, first, at.UnixMilli())
 }

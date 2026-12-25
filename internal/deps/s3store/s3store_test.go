@@ -3,7 +3,11 @@ package s3store_test
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,22 +55,31 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 	s := testutil.SetupS3(t).Store
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz", []byte("a")); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/1.gz", []byte("b")); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := s.Put(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz", []byte("c")); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	for key, body := range map[string]string{
+		"recordings/2026-12-01/p1/s1/1.gz": "abcdef",
+		"recordings/2026-12-01/p1/s1/2.gz": "b",
+		"recordings/2026-12-02/p1/s2/1.gz": "c",
+	} {
+		if err := s.Put(ctx, key, strings.NewReader(body)); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 
-	got, err := s.Get(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	for _, tc := range []struct {
+		offset, length int64
+		want           string
+	}{{0, 6, "abcdef"}, {0, 2, "ab"}, {2, 3, "cde"}, {5, 1, "f"}} {
+		got, err := s.Get(ctx, "recordings/2026-12-01/p1/s1/1.gz", tc.offset, tc.length)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if string(got) != tc.want {
+			t.Fatalf("%d bytes from %d = %q, want %q", tc.length, tc.offset, got, tc.want)
+		}
 	}
-	if got, want := got, []byte("a"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	// A file shorter than its rows say is an error, not a chunk cut short.
+	if got, err := s.Get(ctx, "recordings/2026-12-01/p1/s1/1.gz", 4, 3); err == nil {
+		t.Fatalf("3 bytes from 4 of a 6-byte file = %q, want an error", got)
 	}
 
 	days, err := s.ListDays(ctx)
@@ -92,14 +105,40 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	_, err = s.Get(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz")
+	_, err = s.Get(ctx, "recordings/2026-12-01/p1/s1/1.gz", 0, 1)
 	if !errors.Is(err, s3store.ErrNotFound) {
 		t.Fatalf("error = %v, want %v", err, s3store.ErrNotFound)
 	}
-	_, err = s.Get(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz")
+	_, err = s.Get(ctx, "recordings/2026-12-02/p1/s2/1.gz", 0, 1)
 	// the other day is untouched
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// A bulk delete answers 200 and lists the keys it failed on. Taken for a success, a
+// recording would outlive its erasure.
+func TestDeletePrefixFailsOnAKeyThatStayed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answer := `<DeleteResult><Error><Key>b</Key><Code>InternalError</Code><Message>try again</Message></Error></DeleteResult>`
+		if r.Method == http.MethodGet {
+			answer = `<ListBucketResult><Contents><Key>a</Key></Contents><Contents><Key>b</Key></Contents></ListBucketResult>`
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	s, err := s3store.New(t.Context(), s3store.Config{
+		Endpoint: srv.URL, Region: "auto", Bucket: "b", AccessKeyID: "k", SecretAccessKey: "s", PathStyle: true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	day, err := s3store.DayPrefix(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if n, err := s.DeletePrefix(t.Context(), day); n != 1 || err == nil || !strings.Contains(err.Error(), "try again") {
+		t.Fatalf("DeletePrefix = %d, %v; want 1 deleted and the failed key's error", n, err)
 	}
 }
 

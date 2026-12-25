@@ -1,6 +1,7 @@
 edition = "2024";
 package workers.recordings.v1;
 
+import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
@@ -12,31 +13,47 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1;workerrecordingsv1";
 
-// ChunkIndexed is published to recordings.index by sdk.recordings.v1's UploadRecordingChunk
-// once a chunk's object is stored. The recordings index worker inserts it into
-// recording_chunks.
-export message ChunkIndexed {
+// UploadedChunk is one chunk of a session replay recording. sdk.recordings.v1's UploadRecordingChunk
+// publishes it to recordings.chunks.<group>, where it waits for pug cron recordings to save it. The
+// job drops one that breaks a rule here.
+export message UploadedChunk {
   string project_id = 1;
-  string org_id = 2;
-  string session_id = 3;
-  string stream_id = 4;
-  int32 sequence_number = 5;
-  string distinct_id = 6;
-  google.protobuf.Timestamp session_start_time = 7;
-  google.protobuf.Timestamp stream_start_time = 8;
-  google.protobuf.Timestamp first_event_time = 9;
-  google.protobuf.Timestamp last_event_time = 10;
+  string org_id = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  string session_id = 3 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+  string stream_id = 4 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+  int32 sequence_number = 5 [(buf.validate.field).int32.gte = 0];
+  // Erasure finds a recording by it.
+  string distinct_id = 6 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  google.protobuf.Timestamp session_start_time = 7 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp stream_start_time = 8 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp first_event_time = 9 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp last_event_time = 10 [(buf.validate.field).required = true];
   string page_url = 11;
   common.v1.RecordingPlatform platform = 12;
   string sdk_version = 13;
   common.v1.RecordingTrigger trigger = 14;
-  int32 rage_click_count = 15;
-  int32 dead_click_count = 16;
-  // The stored chunk's size, compressed.
-  int64 size_bytes = 17;
+  int32 rage_click_count = 15 [(buf.validate.field).int32.gte = 0];
+  int32 dead_click_count = 16 [(buf.validate.field).int32.gte = 0];
+  // The chunk, gzip-compressed, as uploaded.
+  bytes data = 17 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).bytes.min_len = 1
+  ];
   // This chunk made its session count toward caps and usage.
   bool counted = 18;
   // Uploaded from a datacenter network.
   bool bot = 19;
-  google.protobuf.Timestamp receive_time = 20;
+  google.protobuf.Timestamp receive_time = 20 [(buf.validate.field).required = true];
 }

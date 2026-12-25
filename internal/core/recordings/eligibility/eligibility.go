@@ -1,4 +1,6 @@
-package recordings
+// Package eligibility decides who may record. It is apart from recordings because it reads the
+// org's entitlement, and the packages that take events in import recordings, never billing.
+package eligibility
 
 import (
 	"context"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -25,7 +28,6 @@ type entitlementGetter interface {
 
 // Settings is a project's session replay settings, from its row.
 type Settings struct {
-	Enabled     bool
 	Share       float64
 	MinDuration time.Duration
 	ProjectCap  int64
@@ -44,7 +46,7 @@ type Decision struct {
 	// OrgLimit is the org's limit across its projects; nil for none (billing off).
 	OrgLimit *int64
 	// Period is the org's usage period, which caps and limits count over.
-	Period Period
+	Period recordings.Period
 }
 
 type cachedEntitlement struct {
@@ -52,9 +54,9 @@ type cachedEntitlement struct {
 	fetched time.Time
 }
 
-// Eligibility decides whether a project's sessions may record. The project row
+// Checker decides whether a project's sessions may record. The project row
 // comes with the request (SDK auth caches it); the org's entitlement is cached here.
-type Eligibility struct {
+type Checker struct {
 	ents entitlementGetter
 	now  func() time.Time
 
@@ -62,17 +64,17 @@ type Eligibility struct {
 	cache map[string]cachedEntitlement
 }
 
-func NewEligibility(ents entitlementGetter, now func() time.Time) *Eligibility {
-	return &Eligibility{ents: ents, now: now, cache: make(map[string]cachedEntitlement)}
+func New(ents entitlementGetter, now func() time.Time) *Checker {
+	return &Checker{ents: ents, now: now, cache: make(map[string]cachedEntitlement)}
 }
 
 // For decides for project p.
-func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, error) {
-	ent, err := e.entitlement(ctx, p.OrgID)
+func (c *Checker) For(ctx context.Context, p dbread.Project) (Decision, error) {
+	ent, err := c.entitlement(ctx, p.OrgID)
 	if err != nil {
 		return Decision{}, err
 	}
-	triggers, err := DecodeTriggers(p.RecordingTriggers)
+	triggers, err := recordings.DecodeTriggers(p.RecordingTriggers)
 	if err != nil {
 		// Only EncodeTriggers writes the column, so this is a fault. Sessions still
 		// record by share, without triggers, rather than not at all.
@@ -80,44 +82,40 @@ func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, erro
 		telemetry.RecordError(ctx, err)
 		triggers = &commonv1.RecordingTriggers{}
 	}
-	period, err := NewPeriod(ent.PeriodStart, ent.PeriodEnd)
+	period, err := recordings.NewPeriod(ent.PeriodStart, ent.PeriodEnd)
 	if err != nil {
 		return Decision{}, err
 	}
 	orgAllowed := entitlement.RecordingsAllowed(ent)
-	d := Decision{
+	return Decision{
 		Allowed:    p.RecordingEnabled && orgAllowed,
 		OrgAllowed: orgAllowed,
 		Settings: Settings{
-			Enabled:     p.RecordingEnabled,
 			Share:       p.RecordingShare,
 			MinDuration: time.Duration(p.RecordingMinDurationMs) * time.Millisecond,
 			ProjectCap:  p.RecordingMonthlyCap,
 			MaskAllText: p.RecordingMaskAllText,
 			Triggers:    triggers,
 		},
-		Period: period,
-	}
-	if ent.BillingEnabled {
-		d.OrgLimit = ent.RecordingsLimit
-	}
-	return d, nil
+		OrgLimit: ent.RecordingsLimit,
+		Period:   period,
+	}, nil
 }
 
-func (e *Eligibility) entitlement(ctx context.Context, orgID string) (entitlement.Entitlement, error) {
-	now := e.now()
-	e.mu.Lock()
-	cached, ok := e.cache[orgID]
-	e.mu.Unlock()
+func (c *Checker) entitlement(ctx context.Context, orgID string) (entitlement.Entitlement, error) {
+	now := c.now()
+	c.mu.Lock()
+	cached, ok := c.cache[orgID]
+	c.mu.Unlock()
 	if ok && now.Sub(cached.fetched) < entitlementTTL {
 		return cached.ent, nil
 	}
-	ent, err := e.ents.GetEntitlement(ctx, orgID, now)
+	ent, err := c.ents.GetEntitlement(ctx, orgID, now)
 	if err != nil {
 		return entitlement.Entitlement{}, fmt.Errorf("recordings: entitlement of org %s: %w", orgID, err)
 	}
-	e.mu.Lock()
-	e.cache[orgID] = cachedEntitlement{ent: ent, fetched: now}
-	e.mu.Unlock()
+	c.mu.Lock()
+	c.cache[orgID] = cachedEntitlement{ent: ent, fetched: now}
+	c.mu.Unlock()
 	return ent, nil
 }

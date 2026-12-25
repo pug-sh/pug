@@ -2,7 +2,8 @@
 
 > **Status: phases 1 and 2 implemented** (2026-10-10): every org resolves a
 > length, and `pug cron retention` tracks it and logs the deletes it would make.
-> Nothing deletes until phase 3 turns on `PUG_RETENTION_ENABLED`.
+> No event history is deleted until phase 3 turns on `PUG_RETENTION_ENABLED`.
+> [Session replay recordings](#recordings) are deleted after 30 days either way.
 
 ## Summary
 
@@ -10,7 +11,7 @@ Every org has a retention: how long its event history is kept. Once a day, a
 new job, `pug cron retention`, deletes history older than that, a whole month at
 a time.
 
-Today nothing deletes: the job ships switched off and only logs. Every org
+Today that deletes nothing: it ships switched off and only logs. Every org
 resolves a length, which `GetBillingStatus` and `pug billing show` report.
 
 With billing on, free orgs keep 1 year and paying orgs 5 years, and these
@@ -151,11 +152,13 @@ shorter, since nothing reads an org's length for recordings. The switch guards e
 may count on keeping. A recording is more sensitive, replay promises 30 days,
 and nothing else bounds what file storage holds. The run drops the partitions
 of `recording_chunks` and `recording_sessions` for session days before the UTC
-date 30 days ago, then deletes those days' objects from file storage. Both
+date 30 days ago, then deletes those days' files from file storage. Both
 tables are partitioned by the day a session started, so a drop is instant and
-queues no mutation. The index goes first: a failed object delete leaves objects
-nothing lists, and the next run finds them again. A server with file storage
-checks once a day that no recording is older than 32 days. When one is, it logs
+queues no mutation. The rows go first: a failed file delete leaves files
+nothing lists, and the next run finds them again. Recordings go before event
+history, so slow orgs can't use up their time. Without file storage a run drops
+nothing, and fails once a recording is past 30 days. A server with file storage
+checks every hour that no recording is older than 32 days. When one is, it logs
 `recordings older than 32 days: is pug cron retention scheduled?` and counts
 `recordings.retention_overdue_total`, since a deployment that never schedules
 this job keeps every recording.
@@ -167,8 +170,8 @@ this job keeps every recording.
    lowered or cleared override, a typo, a lower `PUG_RETENTION_DAYS`, a shorter
    new plan, and billing being turned on. A drop because an org stopped paying
    waits for an operator's expire first.
-3. `PUG_RETENTION_ENABLED` is off by default. Off, the job only logs what it
-   would delete.
+3. `PUG_RETENTION_ENABLED` is off by default. Off, the job only logs the event
+   history it would delete.
 4. Every queued cut and every wait is logged, and so is every org waiting for an
    expire.
 

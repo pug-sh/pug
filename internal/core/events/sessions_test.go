@@ -670,8 +670,7 @@ func TestGetProfileSessions_TimeRange(t *testing.T) {
 	}
 }
 
-// seedRecording indexes one chunk of a recording of sessionID, as the recordings
-// index worker would.
+// seedRecording inserts the row of one chunk of a recording of sessionID.
 func seedRecording(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, projectID, sessionID string, at time.Time, counted bool) {
 	t.Helper()
 	var c uint8

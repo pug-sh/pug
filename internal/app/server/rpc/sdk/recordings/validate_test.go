@@ -13,6 +13,9 @@ import (
 	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
 )
 
+// maxChunkBytes is the most the proto lets one upload's data be.
+const maxChunkBytes = 900 << 10
+
 func validUpload() *sdkrecordingsv1.UploadRecordingChunkRequest {
 	now := time.Now()
 	return sdkrecordingsv1.UploadRecordingChunkRequest_builder{
@@ -42,7 +45,7 @@ func TestUploadRecordingChunkRequestRules(t *testing.T) {
 	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRecordingChunkRequest){
 		"session id not uuid": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSessionId("../x") },
 		"stream id not uuid":  func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetStreamId("a/b") },
-		"chunk over 1 MiB":    func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData(make([]byte, 1048577)) },
+		"chunk over 900 KiB":  func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData(make([]byte, maxChunkBytes+1)) },
 		"missing chunk":       func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.ClearData() },
 		"empty chunk":         func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData([]byte{}) },
 		"session older than 48h": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) {
@@ -54,6 +57,11 @@ func TestUploadRecordingChunkRequestRules(t *testing.T) {
 		"platform unspecified": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) {
 			r.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED)
 		},
+		"missing platform":            func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.ClearPlatform() },
+		"missing trigger":             func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.ClearTrigger() },
+		"missing sequence number":     func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.ClearSequenceNumber() },
+		"missing distinct id":         func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.ClearDistinctId() },
+		"empty distinct id":           func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("") },
 		"reserved cookieless id":      func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("cookieless-abc") },
 		"reserved crawler id":         func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("crawler-abc") },
 		"sequence number past 100000": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSequenceNumber(100001) },
@@ -91,7 +99,7 @@ func TestUploadRecordingChunkRequestLimitsAreInclusive(t *testing.T) {
 		"sequence number 100000":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSequenceNumber(100000) },
 		"distinct id of 512 bytes": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId(strings.Repeat("a", 512)) },
 		"page url of 2048 bytes":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetPageUrl(strings.Repeat("a", 2048)) },
-		"chunk of 1 MiB":           func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData(make([]byte, 1048576)) },
+		"chunk of 900 KiB":         func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData(make([]byte, maxChunkBytes)) },
 		"session 23h ahead": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) {
 			r.SetSessionStartTime(timestamppb.New(time.Now().Add(23 * time.Hour)))
 		},

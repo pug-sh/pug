@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/proto"
@@ -23,7 +23,8 @@ import (
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
-	"github.com/pug-sh/pug/internal/deps/s3store"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
+	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
@@ -83,7 +84,6 @@ func (c *clock) advance(d time.Duration) {
 type fixture struct {
 	srv   *Server
 	rd    *testutil.TestRedis
-	store *s3store.Store
 	js    jetstream.JetStream
 	ents  *fakeEntitlements
 	clock *clock
@@ -94,17 +94,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	rd := testutil.SetupRedis(t)
 	ch := testutil.SetupClickHouse(t)
-	s3 := testutil.SetupS3(t)
-	tn := testutil.SetupNATS(t)
-	nc, err := nats.Connect(tn.URL)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	t.Cleanup(nc.Close)
-	js, err := jetstream.New(nc)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	js := testutil.SetupNATS(t).JetStream(t)
 
 	start := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
 	c := &clock{t: time.Now()}
@@ -112,13 +102,12 @@ func newFixture(t *testing.T) *fixture {
 		PeriodStart: start.AddDate(0, 0, -1), PeriodEnd: start.AddDate(0, 1, 0),
 	}}
 	srv := NewServer(
-		s3.Store,
-		corerecordings.NewIndexPublisher(js),
-		corerecordings.NewEligibility(ents, c.Now),
+		corerecordings.NewChunkPublisher(js),
+		eligibility.New(ents, c.Now),
 		corerecordings.NewLimits(rd.Client, ch.Conn, cookieless.New(rd.Client), c.Now),
 	)
 	srv.now = c.Now
-	return &fixture{srv: srv, rd: rd, store: s3.Store, js: js, ents: ents, clock: c, start: start}
+	return &fixture{srv: srv, rd: rd, js: js, ents: ents, clock: c, start: start}
 }
 
 func project() *dbread.Project {
@@ -157,10 +146,10 @@ func (f *fixture) upload(session, stream string, seq uint32, span time.Duration)
 	return req
 }
 
-func (f *fixture) published(t *testing.T) []*workerrecordingsv1.ChunkIndexed {
+func (f *fixture) published(t *testing.T) []*workerrecordingsv1.UploadedChunk {
 	t.Helper()
 	ctx := context.Background()
-	s, err := f.js.Stream(ctx, "recordings")
+	s, err := f.js.Stream(ctx, natsdeps.RecordingsStream)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -172,9 +161,9 @@ func (f *fixture) published(t *testing.T) []*workerrecordingsv1.ChunkIndexed {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var out []*workerrecordingsv1.ChunkIndexed
+	var out []*workerrecordingsv1.UploadedChunk
 	for msg := range batch.Messages() {
-		var rec workerrecordingsv1.ChunkIndexed
+		var rec workerrecordingsv1.UploadedChunk
 		if err := proto.Unmarshal(msg.Data(), &rec); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -183,61 +172,79 @@ func (f *fixture) published(t *testing.T) []*workerrecordingsv1.ChunkIndexed {
 	return out
 }
 
-func TestUploadStoresObjectAndPublishesIndex(t *testing.T) {
+func TestUploadPublishesTheChunk(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t)
 
-	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	if err != nil {
+	req := f.upload("s1", "t1", 3, 12*time.Second)
+	req.Msg.SetStreamStartTime(timestamppb.New(f.start.Add(500 * time.Millisecond)))
+	req.Msg.SetFirstEventTime(timestamppb.New(f.start.Add(time.Second)))
+	req.Msg.SetSdkVersion("1.2.3")
+	req.Msg.SetRageClickCount(4)
+	req.Msg.SetDeadClickCount(2)
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), req); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	got, err := f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// stored byte for byte
-	if got, want := got, []byte("gzip bytes"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-
-	pub := f.published(t)
-	if got := len(pub); got != 1 {
-		t.Fatalf("len(pub) = %d, want %d", got, 1)
-	}
-	// 12 s reaches the 10 s minimum
-	if !(pub[0].GetCounted()) {
-		t.Fatalf("want true: pub[0].GetCounted()")
-	}
-	if pub[0].GetBot() {
-		t.Fatalf("want false: pub[0].GetBot()")
-	}
-	if got, want := pub[0].GetOrgId(), "org1"; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	if got, want := pub[0].GetSizeBytes(), int64(len("gzip bytes")); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	want := workerrecordingsv1.UploadedChunk_builder{
+		ProjectId:        proto.String("test-project"),
+		OrgId:            proto.String("org1"),
+		SessionId:        proto.String(uid("s1")),
+		StreamId:         proto.String(uid("t1")),
+		SequenceNumber:   proto.Int32(3),
+		DistinctId:       proto.String("user-1"),
+		SessionStartTime: timestamppb.New(f.start),
+		StreamStartTime:  timestamppb.New(f.start.Add(500 * time.Millisecond)),
+		FirstEventTime:   timestamppb.New(f.start.Add(time.Second)),
+		LastEventTime:    timestamppb.New(f.start.Add(12 * time.Second)),
+		PageUrl:          proto.String("https://shop.example/"),
+		Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
+		SdkVersion:       proto.String("1.2.3"),
+		Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_SHARE.Enum(),
+		RageClickCount:   proto.Int32(4),
+		DeadClickCount:   proto.Int32(2),
+		Data:             []byte("gzip bytes"),
+		Counted:          proto.Bool(true), // 11 s, past the 10 s minimum
+		Bot:              proto.Bool(false),
+		ReceiveTime:      timestamppb.New(f.clock.Now()),
+	}.Build()
+	if pub := f.published(t); len(pub) != 1 || !proto.Equal(pub[0], want) {
+		t.Fatalf("published %v, want %v", pub, want)
 	}
 }
 
-func TestUploadShorterThanTheMinimumIsStoredUncounted(t *testing.T) {
+// The largest upload the proto lets through fits in a NATS message, beside its record.
+func TestTheLargestChunkFitsInNATS(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t)
-
-	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 5*time.Second))
-	if err != nil {
+	req := f.upload("s1", "t1", 0, 12*time.Second)
+	req.Msg.SetData(make([]byte, maxChunkBytes))
+	req.Msg.SetPageUrl(strings.Repeat("p", 2048))
+	req.Msg.SetDistinctId(strings.Repeat("d", 512))
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), req); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	pub := f.published(t)
-	if got := len(pub); got != 1 {
-		t.Fatalf("len(pub) = %d, want %d", got, 1)
+}
+
+// A session counts once it is long enough as a whole, though each of its chunks is
+// far shorter than the minimum.
+func TestTheMinimumIsTheSessionsNotTheChunks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
 	}
-	if pub[0].GetCounted() {
-		t.Fatalf("want false: pub[0].GetCounted()")
+	f := newFixture(t)
+	for seq, end := range []time.Duration{5 * time.Second, 12 * time.Second} {
+		if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", uint32(seq), end)); err != nil {
+			t.Fatalf("chunk %d: %v", seq, err)
+		}
+	}
+	pub := f.published(t)
+	if len(pub) != 2 || pub[0].GetCounted() || !pub[1].GetCounted() {
+		t.Fatalf("published %v, want the second of two chunks counted", pub)
 	}
 }
 
@@ -246,7 +253,6 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t)
-	ctx := context.Background()
 
 	on, err := f.srv.GetRecordingSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
@@ -260,6 +266,22 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 	}
 	if got, want := on.Msg.GetMinDurationMs(), int32(10000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if on.Msg.GetMaskAllText() {
+		t.Fatal("mask_all_text is on, and the project's is off")
+	}
+	masked := project()
+	masked.RecordingMaskAllText = true
+	masked.RecordingTriggers = []byte(`{"rage_clicks":true}`)
+	on, err = f.srv.GetRecordingSettings(asProject(masked), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !on.Msg.GetMaskAllText() {
+		t.Fatal("mask_all_text is off, and the project's is on")
+	}
+	if !on.Msg.GetTriggers().GetRageClicked() {
+		t.Fatal("the project's rage-click trigger is missing")
 	}
 
 	off := sdkrecordingsv1.GetRecordingSettingsResponse_builder{Enabled: proto.Bool(false)}.Build()
@@ -293,7 +315,6 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 	if !proto.Equal(off, got.Msg) {
 		t.Fatalf("org not enabled: %v"+": want true: proto.Equal(off, got.Msg)", got.Msg)
 	}
-	_ = ctx
 }
 
 func TestCrawlerRefusedOnWebOnly(t *testing.T) {
@@ -311,7 +332,7 @@ func TestCrawlerRefusedOnWebOnly(t *testing.T) {
 
 	app := f.upload("s2", "t1", 0, 12*time.Second)
 	app.Msg.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_APP)
-	app.Header().Set("User-Agent", "Dart/3.5 (dart:io)")
+	app.Header().Set("User-Agent", "okhttp/4.12.0") // on the crawler list
 	_, err = f.srv.UploadRecordingChunk(asProject(project()), app)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -361,10 +382,8 @@ func TestUploadAfterSwitchOffIsRefused(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	_, err = f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), 0))
-	// the chunk stored before stays
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if pub := f.published(t); len(pub) != 1 || pub[0].GetSequenceNumber() != 0 {
+		t.Fatalf("published %v, want the first chunk alone", pub)
 	}
 }
 
@@ -403,11 +422,8 @@ func TestOutOfOrderSeqsAreAccepted(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}
-	for _, seq := range []uint32{0, 1, 2} {
-		_, err := f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), seq))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	if got := len(f.published(t)); got != 3 {
+		t.Fatalf("published %d chunks, want 3", got)
 	}
 }
 
@@ -442,14 +458,50 @@ func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 	}
 }
 
-type failingStore struct{ corerecordings.Store }
+// closingTab closes the visitor's tab while their chunk is checked.
+type closingTab struct {
+	*fakeEntitlements
+	close context.CancelFunc
+}
 
-func (failingStore) Put(context.Context, string, []byte) error { return errors.New("storage is down") }
+func (c closingTab) GetEntitlement(ctx context.Context, orgID string, now time.Time) (entitlement.Entitlement, error) {
+	c.close()
+	return c.fakeEntitlements.GetEntitlement(ctx, orgID, now)
+}
 
-type failingPublisher struct{}
+// A chunk sent as the tab closes is often the visitor's last, so it still goes through.
+func TestUploadOutlivesItsTab(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(asProject(project()))
+	defer cancel()
+	f.srv.elig = eligibility.New(closingTab{f.ents, cancel}, f.clock.Now)
 
-func (failingPublisher) Publish(context.Context, *workerrecordingsv1.ChunkIndexed) error {
-	return errors.New("NATS is down")
+	if _, err := f.srv.UploadRecordingChunk(ctx, f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if pub := f.published(t); len(pub) != 1 || !pub[0].GetCounted() {
+		t.Fatalf("published %v, want one counted chunk", pub)
+	}
+	if p, o := f.used(t); p != 1 || o != 1 {
+		t.Fatalf("used = %d, %d, want 1, 1", p, o)
+	}
+}
+
+// resizeStream leaves the stream room for spare bytes more than it holds.
+func (f *fixture) resizeStream(t *testing.T, spare int64) {
+	t.Helper()
+	s, err := f.js.Stream(t.Context(), natsdeps.RecordingsStream)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	cfg := s.CachedInfo().Config
+	cfg.MaxBytes = int64(s.CachedInfo().State.Bytes) + spare
+	if _, err := f.js.UpdateStream(t.Context(), cfg); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func (f *fixture) used(t *testing.T) (project, org int64) {
@@ -498,26 +550,21 @@ func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	if p, o := f.used(t); p != 0 || o != 0 {
 		t.Fatalf("used = %d, %d, want 0, 0", p, o)
 	}
-	f.storedNothing(t, "s1")
+	f.publishedNothing(t, "s1")
 }
 
-// storedNothing checks a refused upload of session's first chunk left no object
-// and published no index record.
-func (f *fixture) storedNothing(t *testing.T, session string) {
+// publishedNothing checks a refused upload left nothing of session waiting.
+func (f *fixture) publishedNothing(t *testing.T, session string) {
 	t.Helper()
-	key := corerecordings.ChunkKey(f.start, "test-project", uid(session), uid("t1"), 0)
-	if _, err := f.store.Get(context.Background(), key); !errors.Is(err, s3store.ErrNotFound) {
-		t.Errorf("refused upload's object: Get err = %v, want ErrNotFound", err)
-	}
 	for _, rec := range f.published(t) {
 		if rec.GetSessionId() == uid(session) {
-			t.Errorf("refused upload published an index record")
+			t.Errorf("a refused upload was published")
 		}
 	}
 }
 
-// A session past the project's cap is refused whole: nothing stored or indexed.
-func TestUploadPastTheCapStoresNothing(t *testing.T) {
+// A session past the project's cap is refused whole.
+func TestUploadPastTheCapPublishesNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
@@ -531,51 +578,47 @@ func TestUploadPastTheCapStoresNothing(t *testing.T) {
 	if got := codeOf(err); got != connect.CodeFailedPrecondition {
 		t.Fatalf("code = %v, want %v", got, connect.CodeFailedPrecondition)
 	}
-	f.storedNothing(t, "s2")
+	f.publishedNothing(t, "s2")
 	if n := f.bytesToday(t); n != int64(len("gzip bytes")) {
 		t.Fatalf("bytes today = %d, want only the first session's %d", n, len("gzip bytes"))
 	}
 }
 
-// A chunk counted and then not stored or not indexed gives back its count and
-// its bytes: the SDK retries it, and the retry must count it again.
-func TestFailedUploadGivesBackItsCountAndBytes(t *testing.T) {
+// A full stream refuses new chunks and keeps those it holds. The refused chunk gives
+// back its count and its bytes: the SDK retries it, and the retry must count it again.
+func TestAFullStreamRefusesAnUploadAndGivesItBack(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	for _, tc := range []struct {
-		name string
-		fail func(*Server)
-	}{
-		{"store", func(s *Server) { s.store = failingStore{s.store} }},
-		{"publish", func(s *Server) { s.pub = failingPublisher{} }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t)
-			healthy := *f.srv
-			tc.fail(f.srv)
+	f := newFixture(t)
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s0", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("before it is full: %v", err)
+	}
+	before := f.bytesToday(t)
+	f.resizeStream(t, 100)
 
-			_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-			if got := codeOf(err); got != connect.CodeUnavailable {
-				t.Fatalf("code = %v, want %v", got, connect.CodeUnavailable)
-			}
-			if p, o := f.used(t); p != 0 || o != 0 {
-				t.Fatalf("used = %d, %d after the failure, want 0, 0", p, o)
-			}
-			if n := f.bytesToday(t); n != 0 {
-				t.Fatalf("bytes today = %d after the failure, want 0", n)
-			}
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	if got := codeOf(err); got != connect.CodeUnavailable {
+		t.Fatalf("code = %v, want %v", got, connect.CodeUnavailable)
+	}
+	if pub := f.published(t); len(pub) != 1 || pub[0].GetSessionId() != uid("s0") {
+		t.Fatalf("the full stream holds %v, want the first session's chunk", pub)
+	}
+	if p, o := f.used(t); p != 1 || o != 1 {
+		t.Fatalf("used = %d, %d after the refusal, want 1, 1", p, o)
+	}
+	if n := f.bytesToday(t); n != before {
+		t.Fatalf("bytes today = %d after the refusal, want %d", n, before)
+	}
 
-			if _, err := healthy.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
-				t.Fatalf("retry: %v", err)
-			}
-			pub := f.published(t)
-			if len(pub) != 1 || !pub[0].GetCounted() {
-				t.Fatalf("retry published %d records, want one counted", len(pub))
-			}
-			if p, o := f.used(t); p != 1 || o != 1 {
-				t.Fatalf("used = %d, %d after the retry, want 1, 1", p, o)
-			}
-		})
+	f.resizeStream(t, 1<<20)
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if pub := f.published(t); len(pub) != 2 || !pub[1].GetCounted() {
+		t.Fatalf("after the retry: %v, want a second counted chunk", pub)
+	}
+	if p, o := f.used(t); p != 2 || o != 2 {
+		t.Fatalf("used = %d, %d after the retry, want 2, 2", p, o)
 	}
 }

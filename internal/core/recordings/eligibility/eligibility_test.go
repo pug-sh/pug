@@ -1,4 +1,4 @@
-package recordings_test
+package eligibility_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
-	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
@@ -80,7 +80,7 @@ func TestEligibilityAllowsOnlyAnEnabledProjectInAnOrgThatMayRecord(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			ents := &fakeEntitlements{ent: tc.ent}
 			c := &clock{t: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
-			got, err := recordings.NewEligibility(ents, c.Now).For(context.Background(), tc.project)
+			got, err := eligibility.New(ents, c.Now).For(context.Background(), tc.project)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -99,7 +99,7 @@ func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
 	}}
 	c := &clock{t: start.Add(48 * time.Hour)}
 
-	got, err := recordings.NewEligibility(ents, c.Now).For(context.Background(), recordingProject(true))
+	got, err := eligibility.New(ents, c.Now).For(context.Background(), recordingProject(true))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestEligibilityCachesTheEntitlementForAMinute(t *testing.T) {
 	limit := int64(10)
 	ents := &fakeEntitlements{ent: entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit}}
 	c := &clock{t: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
-	e := recordings.NewEligibility(ents, c.Now)
+	e := eligibility.New(ents, c.Now)
 	ctx := context.Background()
 
 	got, err := e.For(ctx, recordingProject(true))

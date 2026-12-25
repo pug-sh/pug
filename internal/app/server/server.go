@@ -61,6 +61,7 @@ import (
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	corereleases "github.com/pug-sh/pug/internal/core/releases"
 	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
@@ -214,11 +215,11 @@ func start(ctx context.Context, d *deps) error {
 
 	// Session replay. Mounted with or without file storage: without it, the status
 	// says so and only the chunk reads fail.
-	recordingsElig := corerecordings.NewEligibility(entitlementSvc, time.Now)
+	recordingsElig := eligibility.New(entitlementSvc, time.Now)
 	recordingsLimits := corerecordings.NewLimits(d.redis.Unwrap(), d.ch, cookieless.New(d.redis.Unwrap()), time.Now)
 	slog.InfoContext(ctx, "session replay", slog.Bool("storage", d.recordings != nil))
 	if d.recordings != nil {
-		go corerecordings.WatchRetention(ctx, d.ch, time.Now)
+		go corerecordings.Watch(ctx, d.ch, d.nats.GetJetStream(), time.Now)
 	}
 	recordingsPath, recordingsHandler := recordingsv1connect.NewRecordingsServiceHandler(
 		recordingsrpc.NewServer(d.ch, recordingsStore(d.recordings), recordingsElig, recordingsLimits), handlerOpts)

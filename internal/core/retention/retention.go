@@ -27,8 +27,8 @@ var (
 	ErrDeleteFailing  = errors.New("retention: a delete is failing")
 )
 
-// Config is the switch on the deletes. Off, a pass still moves every org's state
-// on, and logs what it would delete.
+// Config is the switch on the deletes of event history. Off, a pass still moves every
+// org's state on, logs what it would delete, and expires recordings.
 type Config struct {
 	Enabled bool `env:"PUG_RETENTION_ENABLED,default=false"`
 }

@@ -305,7 +305,7 @@ type GetRecordingStatusResponse_builder struct {
 	Available *bool
 	// Set when available is false.
 	Reason *UnavailableReason
-	// Recordings the org may make this usage period, across its projects. 0 when
+	// Recordings the org may make this usage period, across its projects. Absent when
 	// the org has no limit.
 	OrgMonthlyLimit *int64
 	// Recordings counted this usage period across the org's projects.
@@ -1805,7 +1805,7 @@ type ListRecordingChunksRequest_builder struct {
 
 	SessionId *string
 	StreamId  *string
-	// The most chunks to return. 0 returns as many as fit in 4 MiB.
+	// The most chunks to return, as long as they fit in 4 MiB. 0 means 1000.
 	PageSize *int32
 	// Opaque cursor from a previous response's next_page_token, for the same
 	// stream. Empty for the first page.

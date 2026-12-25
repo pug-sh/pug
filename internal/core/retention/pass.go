@@ -11,17 +11,18 @@ import (
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 )
 
-// Pass moves every org's retention state on a run, then deletes the history past
+// Pass expires recordings past 30 days, whatever the switch says
+// (docs/architecture/data-retention.md). It goes first, so slow orgs can't use up its
+// time.
+//
+// Then it moves every org's retention state on a run, and deletes the history past
 // each org's cut, or with the switch off logs what it would delete. An org that
 // fails is left uncut and fails the pass; the next day's run retries it.
-//
-// Then it expires recordings past 30 days, whatever the switch says and however
-// the orgs fared (docs/architecture/data-retention.md).
 func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	if s.ch == nil {
 		return ErrNoClickHouse
 	}
-	return errors.Join(s.passOrgs(ctx, now), DeleteRecordingsBefore(ctx, s.ch, s.recordings, recordingsCutoff(now)))
+	return errors.Join(DeleteRecordingsBefore(ctx, s.ch, s.recordings, recordingsCutoff(now)), s.passOrgs(ctx, now))
 }
 
 func (s *Service) passOrgs(ctx context.Context, now time.Time) error {

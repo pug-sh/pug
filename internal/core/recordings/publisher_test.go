@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -16,9 +15,9 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-func indexed(session, stream string, seq uint32, counted bool) *workerrecordingsv1.ChunkIndexed {
+func uploaded(session, stream string, seq uint32, counted bool) *workerrecordingsv1.UploadedChunk {
 	start := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	return workerrecordingsv1.ChunkIndexed_builder{
+	return workerrecordingsv1.UploadedChunk_builder{
 		ProjectId:        proto.String("proj1"),
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(uid(session)),
@@ -34,21 +33,6 @@ func indexed(session, stream string, seq uint32, counted bool) *workerrecordings
 	}.Build()
 }
 
-func jetStream(t *testing.T) jetstream.JetStream {
-	t.Helper()
-	tn := testutil.SetupNATS(t)
-	nc, err := nats.Connect(tn.URL)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	t.Cleanup(nc.Close)
-	js, err := jetstream.New(nc)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return js
-}
-
 func streamMsgs(t *testing.T, js jetstream.JetStream, name string) uint64 {
 	t.Helper()
 	s, err := js.Stream(context.Background(), name)
@@ -62,14 +46,14 @@ func streamMsgs(t *testing.T, js jetstream.JetStream, name string) uint64 {
 	return info.State.Msgs
 }
 
-func TestIndexRecordsLandOnlyInRecordingsStream(t *testing.T) {
+func TestChunksLandOnlyInRecordingsStream(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs NATS")
 	}
-	js := jetStream(t)
-	pub := recordings.NewIndexPublisher(js)
+	js := testutil.SetupNATS(t).JetStream(t)
+	pub := recordings.NewChunkPublisher(js)
 
-	if err := pub.Publish(context.Background(), indexed("s1", "t1", 0, false)); err != nil {
+	if err := pub.Publish(context.Background(), uploaded("s1", "t1", 0, false)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -86,19 +70,19 @@ func TestCountedRetryIsNotDroppedAsDuplicate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs NATS")
 	}
-	js := jetStream(t)
-	pub := recordings.NewIndexPublisher(js)
+	js := testutil.SetupNATS(t).JetStream(t)
+	pub := recordings.NewChunkPublisher(js)
 	ctx := context.Background()
 
-	if err := pub.Publish(ctx, indexed("s1", "t1", 4, false)); err != nil {
+	if err := pub.Publish(ctx, uploaded("s1", "t1", 4, false)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// the same chunk, now counting its session
-	if err := pub.Publish(ctx, indexed("s1", "t1", 4, true)); err != nil {
+	if err := pub.Publish(ctx, uploaded("s1", "t1", 4, true)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// an exact resend
-	if err := pub.Publish(ctx, indexed("s1", "t1", 4, true)); err != nil {
+	if err := pub.Publish(ctx, uploaded("s1", "t1", 4, true)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got, want := streamMsgs(t, js, "recordings"), uint64(2); !reflect.DeepEqual(got, want) {

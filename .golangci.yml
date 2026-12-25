@@ -50,6 +50,9 @@ linters:
             # stores a sign-up's affiliate referral, so both are on the ingestion path.
             - "**/internal/core/auth/**"
             - "**/internal/core/affiliates/**"
+            # Imported by core/events and the SDK handlers. Its eligibility package reads
+            # an org's recordings limit, for session replay alone.
+            - "**/internal/core/recordings/*.go"
             - "!$test"
           deny:
             - pkg: github.com/pug-sh/pug/internal/core/billing
@@ -199,6 +202,7 @@ linters:
         - github\.com/pug-sh/pug/internal/app/cron/alerts\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/weekly\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/releases\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/recordings\.setupFailed
         # recordError is the ClickHouse wrapper's RecordErrorOnSpan, minus cancels.
         - github\.com/pug-sh/pug/internal/deps/clickhouse\.recordError
     gosec:

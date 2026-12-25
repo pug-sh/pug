@@ -1,8 +1,9 @@
 -- +goose Up
 
--- One row per uploaded session replay chunk (sdk.recordings.v1 Upload), written by
--- the recordings index worker. The chunk itself is an object in file storage at
--- recordings/<session_day>/<project_id>/<session_id>/<stream_id>/<seq>.gz.
+-- One row per uploaded session replay chunk (sdk.recordings.v1), written by
+-- `pug cron recordings`. The chunk itself is `bytes` bytes of the file `object` in
+-- file storage, from `object_offset`. A file holds a session's chunks of one batch,
+-- under recordings/<session_day>/<project_id>/<session_id>/.
 --
 -- A retried chunk is inserted again. The version keeps a counted row over an
 -- uncounted one whatever the order they arrive in, then the latest: a retry that
@@ -29,6 +30,8 @@ CREATE TABLE IF NOT EXISTS recording_chunks (
     rage_clicks        UInt32,
     dead_clicks        UInt32,
     bytes              UInt32,
+    object             String,
+    object_offset      UInt64,
     counted            UInt8,
     bot                UInt8,
     sdk_version        LowCardinality(String),
@@ -42,8 +45,9 @@ ORDER BY (project_id, session_id, stream_id, seq);
 -- One row per recorded session, aggregated from recording_chunks for the
 -- dashboard's Recordings page. The view fires on every insert, while
 -- recording_chunks drops a duplicate only when parts merge, so a chunk re-sent
--- after NATS's duplicate window reaches it twice: per-chunk counts are kept per
--- (stream, seq) with maxMap and summed when read, so a re-send can't count twice.
+-- after NATS's duplicate window, or saved again after a failed run, reaches it
+-- twice: per-chunk counts are kept per (stream, seq) with maxMap and summed when
+-- read, so a repeat can't count twice.
 -- Read with the -Merge functions, grouped by (project_id, session_day, session_id).
 CREATE TABLE IF NOT EXISTS recording_sessions (
     project_id  LowCardinality(String),

@@ -153,8 +153,8 @@ func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) 
 		return NotYet, fmt.Errorf("recordings: read counted mark: %w", err)
 	}
 
-	// Redis doesn't know the session as counted. If it lost the mark, ClickHouse
-	// still has the counted chunk, and a counted session keeps recording uncounted.
+	// Redis doesn't know the session as counted. If it lost the mark, ClickHouse has the
+	// counted chunk once it is saved, and a counted session keeps recording uncounted.
 	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID)
 	if err != nil {
 		return NotYet, err

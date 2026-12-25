@@ -11,36 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const eraseRequestCoversChunk = `-- name: EraseRequestCoversChunk :one
-select exists (
-  select 1 from compliance_requests
-  where project_id = $1
-    and kind = 'erase'
-    and $2::text = any(distinct_ids)
-    and (status in ('pending', 'processing')
-      or (status = 'completed' and completed_at >= $3::timestamptz))
-) as covers
-`
-
-type EraseRequestCoversChunkParams struct {
-	ProjectID  string
-	DistinctID string
-	ReceivedAt pgtype.Timestamptz
-}
-
-// Whether an erasure covers a session replay chunk the index worker has just
-// indexed: one naming its distinct id that is still running, or that completed at
-// or after the chunk arrived. A failed request covers nothing: its re-drive runs
-// the recordings step again, which finds the row. Nor does a pending request whose
-// identifiers aren't frozen yet (distinct_ids null): its recordings step runs after
-// the freeze, and finds the row already there.
-func (q *Queries) EraseRequestCoversChunk(ctx context.Context, arg EraseRequestCoversChunkParams) (bool, error) {
-	row := q.db.QueryRow(ctx, eraseRequestCoversChunk, arg.ProjectID, arg.DistinctID, arg.ReceivedAt)
-	var covers bool
-	err := row.Scan(&covers)
-	return covers, err
-}
-
 const getEraseRequestByID = `-- name: GetEraseRequestByID :one
 select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where id = $1 and project_id = $2 and kind = 'erase'
@@ -136,4 +106,56 @@ func (q *Queries) GetReopenableComplianceRequest(ctx context.Context, arg GetReo
 		&i.DoneTables,
 	)
 	return i, err
+}
+
+const listErasuresCoveringChunks = `-- name: ListErasuresCoveringChunks :many
+select project_id, distinct_ids, completed_at, (status <> 'completed')::boolean as open
+from compliance_requests
+where project_id = any($1::text[])
+  and kind = 'erase'
+  and distinct_ids is not null
+  and (status in ('pending', 'processing')
+    or (status = 'completed' and completed_at >= $2::timestamptz))
+`
+
+type ListErasuresCoveringChunksParams struct {
+	ProjectIds []string
+	ReceivedAt pgtype.Timestamptz
+}
+
+type ListErasuresCoveringChunksRow struct {
+	ProjectID   string
+	DistinctIds []string
+	CompletedAt pgtype.Timestamptz
+	Open        bool
+}
+
+// The erasures that may cover session replay chunks of these projects, the oldest of
+// which arrived at received_at. One covers a chunk of a person it names while it is
+// open, or when it completed at or after the chunk arrived. A failed request covers
+// nothing: its re-drive finds the chunks' rows. Nor does a pending one whose
+// identifiers aren't frozen yet (distinct_ids null): it looks for rows after the freeze.
+func (q *Queries) ListErasuresCoveringChunks(ctx context.Context, arg ListErasuresCoveringChunksParams) ([]ListErasuresCoveringChunksRow, error) {
+	rows, err := q.db.Query(ctx, listErasuresCoveringChunks, arg.ProjectIds, arg.ReceivedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListErasuresCoveringChunksRow
+	for rows.Next() {
+		var i ListErasuresCoveringChunksRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.DistinctIds,
+			&i.CompletedAt,
+			&i.Open,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
