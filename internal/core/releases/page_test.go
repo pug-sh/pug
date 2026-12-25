@@ -13,6 +13,7 @@ func TestPageFiles(t *testing.T) {
 	for _, tt := range []struct {
 		name, body string
 		want       []string
+		styles     []string // those of them that are no scripts
 	}{
 		{
 			name: "the site's own scripts, stylesheets and preloads, each once",
@@ -28,6 +29,17 @@ func TestPageFiles(t *testing.T) {
 				"https://www.example.com/assets/lazy-D4.js",
 				"https://www.example.com/en/app-A0.js?v=3",
 			},
+			styles: []string{"https://www.example.com/assets/index-B1.css"},
+		},
+		{
+			name: "scripts and stylesheets by what loads them, whatever they are called",
+			body: `<link rel="stylesheet" href="/bundle?v=1"><link rel="preload" as="style" href="/late"><link rel="preload stylesheet" as="script" href="/odd.js">
+<link rel="preload" as="script" href="/theme.css"><script src="/app"></script>`,
+			want: []string{
+				"https://www.example.com/app", "https://www.example.com/bundle?v=1", "https://www.example.com/late",
+				"https://www.example.com/odd.js", "https://www.example.com/theme.css",
+			},
+			styles: []string{"https://www.example.com/bundle?v=1", "https://www.example.com/late", "https://www.example.com/odd.js"},
 		},
 		{
 			name: "from the page's base",
@@ -42,8 +54,12 @@ func TestPageFiles(t *testing.T) {
 		{name: "what a page cut short names", body: `<script src="/a.js"></script><script src="/b`, want: []string{"https://www.example.com/a.js"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := pageFiles(page, []byte(tt.body)); !slices.Equal(got, tt.want) {
-				t.Errorf("pageFiles = %q, want %q", got, tt.want)
+			files, scripts := pageFiles(page, []byte(tt.body))
+			if !slices.Equal(files, tt.want) {
+				t.Errorf("files = %q, want %q", files, tt.want)
+			}
+			if want := slices.DeleteFunc(slices.Clone(tt.want), func(file string) bool { return slices.Contains(tt.styles, file) }); !slices.Equal(scripts, want) {
+				t.Errorf("scripts = %q, want %q", scripts, want)
 			}
 		})
 	}
@@ -54,7 +70,7 @@ func TestPageFilesLimit(t *testing.T) {
 	for i := range maxFiles + 1 {
 		fmt.Fprintf(&body, `<script src="/s%04d.js"></script>`, i)
 	}
-	got := pageFiles(&url.URL{Scheme: "https", Host: "example.com", Path: "/"}, []byte(body.String()))
+	got, _ := pageFiles(&url.URL{Scheme: "https", Host: "example.com", Path: "/"}, []byte(body.String()))
 	if len(got) != maxFiles || !slices.Contains(got, "https://example.com/s0000.js") {
 		t.Errorf("%d files, want the first %d", len(got), maxFiles)
 	}

@@ -17,18 +17,18 @@ import (
 const maxFiles = 200
 
 // pageFiles returns the URLs of the scripts and stylesheets that page names and that are the site's own, preloaded ones
-// included, sorted, each once, the first maxFiles of them. A build puts a code made from a file's content into its name, so
-// a new version of the site names new ones. Another site's files change without the site, and so do those under /cdn-cgi/,
-// which Cloudflare adds.
-func pageFiles(page *url.URL, body []byte) []string {
-	var files []string
+// included, sorted, each once, the first maxFiles of them, and those of the scripts by themselves. A build puts a code made
+// from a file's content into its name, so a new version of the site names new ones. Another site's files change without the
+// site, and so do those under /cdn-cgi/, which Cloudflare adds.
+func pageFiles(page *url.URL, body []byte) (files, scripts []string) {
 	base, based := page, false
 	for z := html.NewTokenizer(bytes.NewReader(body)); ; {
 		switch z.Next() {
 		case html.ErrorToken: // the end, also of a page cut short
 			slices.Sort(files)
+			slices.Sort(scripts)
 			files = slices.Compact(files)
-			return files[:min(len(files), maxFiles)]
+			return files[:min(len(files), maxFiles)], slices.Compact(scripts)
 		case html.StartTagToken, html.SelfClosingTagToken:
 			tag := z.Token()
 			if href := attr(tag, "href"); tag.Data == "base" && href != "" && !based {
@@ -37,7 +37,7 @@ func pageFiles(page *url.URL, body []byte) []string {
 				}
 				continue
 			}
-			ref := fileRef(tag)
+			ref, script := fileRef(tag)
 			if ref == "" {
 				continue
 			}
@@ -47,24 +47,31 @@ func pageFiles(page *url.URL, body []byte) []string {
 			}
 			u.Fragment, u.RawFragment = "", ""
 			files = append(files, u.String())
+			if script {
+				scripts = append(scripts, u.String())
+			}
 		case html.TextToken, html.EndTagToken, html.CommentToken, html.DoctypeToken: // They load nothing.
 		}
 	}
 }
 
-// fileRef is the script or stylesheet a tag loads, or "".
-func fileRef(tag html.Token) string {
+// fileRef is the script or stylesheet a tag loads, or "", and whether it is a script. Its name doesn't say: a server can give a
+// stylesheet any.
+func fileRef(tag html.Token) (ref string, script bool) {
 	switch tag.Data {
 	case "script":
-		return attr(tag, "src")
+		return attr(tag, "src"), true
 	case "link":
 		rel, as := strings.Fields(strings.ToLower(attr(tag, "rel"))), strings.ToLower(attr(tag, "as"))
-		if slices.Contains(rel, "stylesheet") || slices.Contains(rel, "modulepreload") ||
-			(slices.Contains(rel, "preload") && (as == "script" || as == "style")) {
-			return attr(tag, "href")
+		preload := slices.Contains(rel, "preload")
+		switch {
+		case slices.Contains(rel, "stylesheet"), preload && as == "style":
+			return attr(tag, "href"), false
+		case slices.Contains(rel, "modulepreload"), preload && as == "script":
+			return attr(tag, "href"), true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func attr(tag html.Token, name string) string {

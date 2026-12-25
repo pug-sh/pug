@@ -48,12 +48,25 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) project(t *testing.T) (id, key string) {
 	t.Helper()
 	id = f.keylessProject(t)
-	key = "pub_" + id
+	return id, f.key(t, id)
+}
+
+// key gives a project one more public key.
+func (f *fixture) key(t *testing.T, project string) string {
+	t.Helper()
+	key := "pub_" + xid.New().String()
 	if _, err := f.pg.Exec(t.Context(),
-		"insert into api_keys (id, project_id, kind, masked, token) values ($1, $2, 'public', 'pub_...', $3)", xid.New().String(), id, key); err != nil {
+		"insert into api_keys (id, project_id, kind, masked, token) values ($1, $2, 'public', 'pub_...', $3)", xid.New().String(), project, key); err != nil {
 		t.Fatal(err)
 	}
-	return id, key
+	return key
+}
+
+func (f *fixture) deleteKeys(t *testing.T, keys ...string) {
+	t.Helper()
+	if _, err := f.pg.Exec(t.Context(), "delete from api_keys where token = any($1)", keys); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *fixture) keylessProject(t *testing.T) string {

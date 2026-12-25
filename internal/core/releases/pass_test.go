@@ -3,12 +3,20 @@ package releases
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 func captureLogs(t *testing.T) *bytes.Buffer {
@@ -93,6 +101,60 @@ func TestPassLogs(t *testing.T) {
 	// A count that Result gains has to reach the log too.
 	if n := reflect.TypeFor[Result]().NumField(); n != 9 {
 		t.Errorf("Result has %d counts, and this test knows 9: add the new one to the log line and here", n)
+	}
+}
+
+// failingConn answers a query with an error, or with rows that end in one.
+type failingConn struct {
+	driver.Conn
+	query error
+	rows  failingRows
+}
+
+func (c failingConn) Query(context.Context, string, ...any) (driver.Rows, error) {
+	return c.rows, c.query
+}
+
+// failingRows has one row, which can't be read, or none and an error at its end.
+type failingRows struct {
+	driver.Rows
+	scan, end error
+}
+
+func (r failingRows) Next() bool        { return r.scan != nil }
+func (r failingRows) Scan(...any) error { return r.scan }
+func (r failingRows) Err() error        { return r.end }
+func (r failingRows) Close() error      { return nil }
+
+// ClickHouse's own span has the error of a query that fails, so the pass's span gets only what goes wrong past it. The log has
+// every one, with the step it stopped.
+func TestScanRecordsAnErrorOnce(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tt := range []struct {
+		name string
+		conn failingConn
+		want int // errors on the pass's span
+	}{
+		{"the query fails", failingConn{query: boom}, 0},
+		{"its rows break off", failingConn{rows: failingRows{end: boom}}, 0},
+		{"a row can't be read", failingConn{rows: failingRows{scan: boom}}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			logs, spans := captureLogs(t), tracetest.NewSpanRecorder()
+			ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test").Start(t.Context(), "pass")
+			svc := &Service{ch: &chdb.Conn{Conn: tt.conn}}
+			err := svc.scan(ctx, "read hostnames", chq.NewQuery().Select("1").From("events").Where(chq.Eq("project_id", "p")), func(row scanner) error { return row.Scan() })
+			span.End()
+			if !errors.Is(err, boom) {
+				t.Errorf("scan = %v, want the error it met", err)
+			}
+			if got := len(spans.Ended()[0].Events()); got != tt.want {
+				t.Errorf("the pass's span has %d errors, want %d", got, tt.want)
+			}
+			if got := logs.String(); strings.Count(got, "releases step failed") != 1 || !strings.Contains(got, "read hostnames: boom") {
+				t.Errorf("the log is %q, want the step that failed once", got)
+			}
+		})
 	}
 }
 

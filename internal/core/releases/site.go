@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/pug-sh/pug/internal/httpx"
@@ -28,7 +27,7 @@ const (
 	maxBody = 1 << 20
 	// maxRedirects is how many times a page may move, within its site.
 	maxRedirects = 5
-	// maxLookScripts is how many of a page's scripts a look for the project's key goes through. One that a robots.txt keeps
+	// maxLookScripts is how many of a page's scripts a look for a project's keys goes through. One that a robots.txt keeps
 	// counts too, since each may sit on a host of its own.
 	maxLookScripts = 20
 )
@@ -58,10 +57,11 @@ func guardedClient() *http.Client { return httpx.NewGuardedClient(requestTimeout
 
 // sitePage is a site's front page: where it is, what it says, and which of the site's own files it names.
 type sitePage struct {
-	url    *url.URL
-	body   []byte
-	files  []string
-	robots map[string]robotsFile // by host
+	url     *url.URL
+	body    []byte
+	files   []string
+	scripts []string              // those of the files that are scripts
+	robots  map[string]robotsFile // by host
 }
 
 // robotsFile is what a host's robots.txt says, or why none of the host's pages can be asked for.
@@ -72,7 +72,7 @@ type robotsFile struct {
 
 // visit reads host's front page and looks for keys on it, as read and findKeys do, for visitFor at most. A page that takes
 // longer is unreachable, and a look that does finds what it had found by then.
-func (c *siteClient) visit(ctx context.Context, host string, keys map[string][]string) (sitePage, outcome, map[string]bool) {
+func (c *siteClient) visit(ctx context.Context, host string, keys map[string][]publicKey) (sitePage, outcome, map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, visitFor)
 	defer cancel()
 	p, got := c.read(ctx, host)
@@ -102,8 +102,8 @@ func (c *siteClient) read(ctx context.Context, host string) (sitePage, outcome) 
 		case a.status != http.StatusOK || !a.html:
 			return sitePage{}, outcomeUnreachable
 		}
-		p.body, p.files = a.body, pageFiles(p.url, a.body)
-		if len(p.files) == 0 {
+		p.body = a.body
+		if p.files, p.scripts = pageFiles(p.url, a.body); len(p.files) == 0 {
 			return sitePage{}, outcomeNoFiles
 		}
 		return p, outcomeRead
@@ -111,37 +111,40 @@ func (c *siteClient) read(ctx context.Context, host string) (sitePage, outcome) 
 	return sitePage{}, outcomeUnreachable
 }
 
-// findKeys returns the projects whose key p holds: in the page itself, or in one of the first maxLookScripts of the site's
-// own scripts that it names. It stops when the site says that it asks too much. keys lists what to look for, by project.
-func (c *siteClient) findKeys(ctx context.Context, p sitePage, keys map[string][]string) map[string]bool {
-	found, left := make(map[string]bool), maps.Clone(keys)
+// findKeys returns the id of a key that p holds for each project that has one there: in the page itself, or in one of the
+// first maxLookScripts of the site's own scripts that it names. It stops when a script's host turns PugBot away, but not at a
+// script that robots.txt keeps. keys lists what to look for, by project.
+func (c *siteClient) findKeys(ctx context.Context, p sitePage, keys map[string][]publicKey) map[string]string {
+	found, left := make(map[string]string), maps.Clone(keys)
 	search := func(body []byte) {
 		for project, all := range left {
-			if slices.ContainsFunc(all, func(key string) bool { return bytes.Contains(body, []byte(key)) }) {
-				found[project] = true
+			if i := slices.IndexFunc(all, func(k publicKey) bool { return bytes.Contains(body, []byte(k.token)) }); i >= 0 {
+				found[project] = all[i].id
 				delete(left, project)
 			}
 		}
 	}
 	search(p.body)
-	scripts := 0
-	for _, file := range p.files {
-		if len(left) == 0 || scripts == maxLookScripts {
+	for _, script := range p.scripts[:min(len(p.scripts), maxLookScripts)] {
+		if len(left) == 0 {
 			break
 		}
-		u, err := url.Parse(file)
-		if err != nil || strings.HasSuffix(u.Path, ".css") {
+		u, err := url.Parse(script)
+		if err != nil {
 			continue
 		}
-		scripts++
 		if c.mayAsk(ctx, p.robots, u) != outcomeRead {
+			if p.robots[u.Host].outcome == outcomeTurnedAway {
+				break
+			}
 			continue
 		}
-		switch a, _ := c.get(ctx, u); a.status { // 0 when no answer came
-		case http.StatusOK:
+		a, _ := c.get(ctx, u) // the zero answer when none came
+		if a.challenged || a.status == http.StatusTooManyRequests {
+			break
+		}
+		if a.status == http.StatusOK {
 			search(a.body)
-		case http.StatusTooManyRequests:
-			return found
 		}
 	}
 	return found

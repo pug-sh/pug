@@ -297,6 +297,64 @@ func TestTurnedAway(t *testing.T) {
 	}
 }
 
+// The pause is the site's, so it holds for a project that comes to the site after the no, and outlasts the one PugBot asked for.
+func TestTurnedAwayForLaterProjects(t *testing.T) {
+	f := newFixture(t)
+	first, key := f.project(t)
+	second, _ := f.project(t)
+	f.visitors(t, first, "example.com", siteVisitors, passNow.Add(-time.Hour))
+	f.web.sites[homeRobots] = reply{body: turnedAway}
+	f.pass(t, passNow)
+
+	f.deleteKeys(t, key)
+	f.visitors(t, second, "example.com", siteVisitors, passNow.Add(time.Hour))
+	if got := f.pass(t, passNow.Add(day-passEvery)); len(got) > 0 {
+		t.Errorf("within a day of the no, asked for %q, want nothing", got)
+	}
+	if got := f.pass(t, passNow.Add(day)); !slices.Equal(got, []string{homeRobots}) {
+		t.Errorf("a day after the no, asked for %q, want robots.txt", got)
+	}
+	if got := f.pass(t, passNow.Add(2*day-passEvery)); len(got) > 0 {
+		t.Errorf("within a day of the second no, asked for %q, want nothing", got)
+	}
+}
+
+// A key can be on a site that isn't the project's, and deleting it is how someone takes that site out. A site with another of
+// the project's keys stays its own, without a gap.
+func TestDeletedKey(t *testing.T) {
+	const org = "https://example.org/"
+	f := newFixture(t)
+	swapped, before := f.project(t)
+	after := f.key(t, swapped)
+	leaked, leak := f.project(t)
+	f.key(t, leaked)
+	f.visitors(t, swapped, "example.com", siteVisitors, passNow.Add(-time.Hour))
+	f.visitors(t, leaked, "example.org", siteVisitors, passNow.Add(-time.Hour))
+	page := func(file, key string) reply { return reply{body: `<script src="/` + file + `"></script>` + key} }
+	f.web.sites[home], f.web.sites[org] = page("a1.js", before), page("a1.js", leak)
+	f.pass(t, passNow)
+	f.pass(t, passNow.Add(passEvery))
+
+	f.deleteKeys(t, before, leak)
+	f.web.sites[home], f.web.sites[org] = page("a2.js", after), page("a2.js", leak)
+	if got := f.pass(t, passNow.Add(2*passEvery)); !slices.Contains(got, home) || !slices.Contains(got, "https://example.org/a2.js") {
+		t.Errorf("the pass after the keys were deleted asked for %q, want both sites, and a look at the scripts of the one without a key", got)
+	}
+	if got := f.pass(t, passNow.Add(3*passEvery)); !slices.Equal(got, []string{homeRobots, home}) {
+		t.Errorf("the pass after that asked for %q, want only the site with the project's other key", got)
+	}
+	got, err := f.svc.List(t.Context(), []string{swapped, leaked}, passNow, passNow.Add(day))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := got[swapped]; len(v) != 1 || !v[0].After.Equal(passNow.Add(passEvery)) || !v[0].Seen.Equal(passNow.Add(2*passEvery)) {
+		t.Errorf("new versions of the site with the other key = %+v, want the one that came with it", v)
+	}
+	if v := got[leaked]; len(v) > 0 {
+		t.Errorf("new versions of the site with the deleted key = %+v, want none", v)
+	}
+}
+
 // Two projects can count on one site, which is asked for each file once.
 func TestSharedSite(t *testing.T) {
 	f := newFixture(t)

@@ -155,33 +155,45 @@ func TestFindKeys(t *testing.T) {
 	many[home], kept[home] = reply{body: names.String()}, reply{body: hosts.String()}
 	many[fmt.Sprintf("https://example.com/s%02d.js", maxLookScripts)] = reply{body: "pub_2f9k"}
 	two := `<link rel="stylesheet" href="/a.css"><script src="/a.js"></script><script src="/b.js"></script><script src="https://cdn.example.net/c.js"></script>`
-	one := map[string][]string{"p1": {"pub_old", "pub_2f9k"}}
-	both := map[string][]string{"p1": {"pub_2f9k"}, "p2": {"pub_7c1d"}}
+	hostsAB := `<script src="https://a.example.com/a.js"></script><script src="https://b.example.com/b.js"></script>`
+	onB := reply{body: "pub_2f9k"}
+	challenge := reply{status: http.StatusForbidden, header: map[string]string{"Cf-Mitigated": "challenge"}}
+	var styles strings.Builder
+	for i := range maxLookScripts {
+		fmt.Fprintf(&styles, `<link rel="stylesheet" href="/css%02d?v=1">`, i)
+	}
+	one := map[string][]publicKey{"p1": {{"old", "pub_old"}, {"k1", "pub_2f9k"}}}
+	both := map[string][]publicKey{"p1": {{"k1", "pub_2f9k"}}, "p2": {{"k2", "pub_7c1d"}}}
 
 	for _, tt := range []struct {
 		name  string
 		sites map[string]reply
-		keys  map[string][]string
-		want  []string
-		asked int // past the page and its host's robots.txt
+		keys  map[string][]publicKey
+		want  map[string]string // the key found, by project
+		asked int               // past the page and its host's robots.txt
 	}{
-		{"in the page", map[string]reply{home: {body: `<script src="/a.js"></script><script>init("pub_2f9k")</script>`}}, one, []string{"p1"}, 0},
-		{"in its second script", map[string]reply{home: {body: two}, "https://example.com/b.js": {body: `x("pub_2f9k")`}}, one, []string{"p1"}, 2},
+		{"in the page", map[string]reply{home: {body: `<script src="/a.js"></script><script>init("pub_2f9k")</script>`}}, one, map[string]string{"p1": "k1"}, 0},
+		{"in its second script", map[string]reply{home: {body: two}, "https://example.com/b.js": {body: `x("pub_2f9k")`}}, one, map[string]string{"p1": "k1"}, 2},
 		{"in another site's script", map[string]reply{home: {body: two}, "https://cdn.example.net/c.js": {body: `x("pub_2f9k")`}}, one, nil, 2},
 		{"past the scripts pug looks at", many, one, nil, maxLookScripts},
 		{"on hosts whose robots.txt breaks", kept, one, nil, maxLookScripts},
 		{"past the first 1 MB of a script", map[string]reply{home: {body: two}, "https://example.com/a.js": {body: strings.Repeat(" ", maxBody) + "pub_2f9k"}}, one, nil, 2},
 		{"in a script robots.txt keeps", map[string]reply{homeRobots: {body: "User-agent: *\nDisallow: /b.js"}, home: {body: two}, "https://example.com/b.js": {body: "pub_2f9k"}}, one, nil, 1},
 		{"past a script that says too many requests", map[string]reply{home: {body: two}, "https://example.com/a.js": {status: 429}, "https://example.com/b.js": {body: "pub_2f9k"}}, one, nil, 1},
+		{"past a script that answers with a challenge", map[string]reply{home: {body: two}, "https://example.com/a.js": challenge, "https://example.com/b.js": {body: "pub_2f9k"}}, one, nil, 1},
+		{"past a host whose robots.txt says too many requests", map[string]reply{home: {body: hostsAB}, "https://a.example.com/robots.txt": {status: 429}, "https://b.example.com/b.js": onB}, one, nil, 1},
+		{"past a host whose robots.txt answers with a challenge", map[string]reply{home: {body: hostsAB}, "https://a.example.com/robots.txt": challenge, "https://b.example.com/b.js": onB}, one, nil, 1},
+		{"past a host whose robots.txt keeps its scripts", map[string]reply{home: {body: hostsAB}, "https://a.example.com/robots.txt": {body: turnedAway}, "https://b.example.com/b.js": onB}, one, map[string]string{"p1": "k1"}, 3},
+		{"past style sheets that aren't called .css", map[string]reply{home: {body: styles.String() + `<script src="/z.js"></script>`}, "https://example.com/z.js": {body: "pub_2f9k"}}, one, map[string]string{"p1": "k1"}, 1},
 		{"another project's", map[string]reply{home: {body: `<script src="/a.js"></script>pub_other`}}, one, nil, 1},
-		{"two projects', in the page and in a script", map[string]reply{home: {body: two + "pub_7c1d"}, "https://example.com/a.js": {body: "pub_2f9k"}}, both, []string{"p1", "p2"}, 1},
+		{"two projects', in the page and in a script", map[string]reply{home: {body: two + "pub_7c1d"}, "https://example.com/a.js": {body: "pub_2f9k"}}, both, map[string]string{"p1": "k1", "p2": "k2"}, 1},
 		{"nobody's to look for", map[string]reply{home: {body: two}}, nil, nil, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w, c := newWeb(t, tt.sites)
 			page, _ := c.read(t.Context(), "example.com")
 			before := len(w.asked)
-			if got := slices.Sorted(maps.Keys(c.findKeys(t.Context(), page, tt.keys))); !slices.Equal(got, tt.want) {
+			if got := c.findKeys(t.Context(), page, tt.keys); !maps.Equal(got, tt.want) {
 				t.Errorf("findKeys = %q, want %q", got, tt.want)
 			}
 			if got := len(w.asked) - before; got != tt.asked {
@@ -194,7 +206,7 @@ func TestFindKeys(t *testing.T) {
 // A site that is slow with every answer would hold one of a pass's few places for as long as it likes. The client of this test
 // has no limit for a single request.
 func TestVisitTakesAMinute(t *testing.T) {
-	keys := map[string][]string{"p1": {"pub_2f9k"}, "p2": {"pub_7c1d"}}
+	keys := map[string][]publicKey{"p1": {{"k1", "pub_2f9k"}}, "p2": {{"k2", "pub_7c1d"}}}
 	slow := map[string]reply{home: {body: `<script src="/a.js"></script><script src="/b.js"></script>`},
 		"https://example.com/a.js": {body: "pub_2f9k", takes: 40 * time.Second}, "https://example.com/b.js": {body: "pub_7c1d", takes: 40 * time.Second}}
 	for _, tt := range []struct {

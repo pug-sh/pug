@@ -51,12 +51,13 @@ func (q *Queries) CreateRelease(ctx context.Context, arg CreateReleaseParams) er
 }
 
 const saveReleaseSite = `-- name: SaveReleaseSite :exec
-insert into release_sites (project_id, hostname, look_time, key_found_time, read_time, read_version, turned_away_time)
-select p.id, $1, $2, $3, $4, $5, $6
-from projects p where p.id = $7
+insert into release_sites (project_id, hostname, look_time, key_found_time, found_key_id, read_time, read_version, turned_away_time)
+select p.id, $1, $2, $3, $4, $5, $6, $7
+from projects p where p.id = $8
 on conflict (project_id, hostname) do update set
   look_time = excluded.look_time,
   key_found_time = excluded.key_found_time,
+  found_key_id = excluded.found_key_id,
   read_time = excluded.read_time,
   read_version = excluded.read_version,
   turned_away_time = excluded.turned_away_time
@@ -66,6 +67,7 @@ type SaveReleaseSiteParams struct {
 	Hostname       string
 	LookTime       pgtype.Timestamptz
 	KeyFoundTime   pgtype.Timestamptz
+	FoundKeyID     pgtype.Text
 	ReadTime       pgtype.Timestamptz
 	ReadVersion    string
 	TurnedAwayTime pgtype.Timestamptz
@@ -78,6 +80,7 @@ func (q *Queries) SaveReleaseSite(ctx context.Context, arg SaveReleaseSiteParams
 		arg.Hostname,
 		arg.LookTime,
 		arg.KeyFoundTime,
+		arg.FoundKeyID,
 		arg.ReadTime,
 		arg.ReadVersion,
 		arg.TurnedAwayTime,
