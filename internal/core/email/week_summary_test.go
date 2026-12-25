@@ -385,29 +385,34 @@ func TestWeekInboxWithRobots(t *testing.T) {
 	const dates = "Monday, Mar 9 to Sunday, Mar 15. Usually about 210."
 	source := sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
 	page := pageNote("/launch", 371, at(time.March, 10, 13, 30))
+	fall := fallNote(at(time.March, 11, 0, 0), 0, 0)
 	hidden, lifted := fewerWithout(withRobots(weekVisitors(333, 210, nil), 270)), withRobots(weekVisitors(480, 210, nil), 270)
 	for _, tc := range []struct {
 		name             string
 		visitors         *findingsv1.WeekVisitors
-		worked           []*annotationsv1.Annotation
+		worked, wrong    []*annotationsv1.Annotation
 		subject, preview string
 	}{
-		{"fewer people than usual", hidden, nil,
+		{"fewer people than usual", hidden, nil, nil,
 			"Acme Web had 333 visitors last week", "About 270 of them look automated, which leaves about 63, fewer than usual. " + dates},
-		{"nobody else", fewerWithout(withRobots(weekVisitors(270, 210, nil), 270)), nil,
+		{"nobody else", fewerWithout(withRobots(weekVisitors(270, 210, nil), 270)), nil, nil,
 			"Acme Web had 270 visitors last week", "All of them look automated. " + dates},
-		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source},
+		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source}, nil,
 			"Acme Web had 690 visitors last week, more than usual", "About 270 of them look automated, which leaves about 420. news.example sent 412."},
-		{"fewer people than usual, and more to tell", hidden, []*annotationsv1.Annotation{source}, "Acme Web had 333 visitors last week",
+		{"fewer people than usual, and more to tell", hidden, []*annotationsv1.Annotation{source}, nil, "Acme Web had 333 visitors last week",
 			"About 270 of them look automated, which leaves about 63, fewer than usual. news.example sent 412."},
-		{"another subject", lifted, []*annotationsv1.Annotation{source}, "news.example sent 412 visitors to Acme Web",
+		{"a fall that pug noted", hidden, nil, []*annotationsv1.Annotation{fall}, "Visitors to Acme Web fell far below usual last week",
+			"Acme Web had 333 visitors last week. About 270 of them look automated, which leaves about 63, fewer than usual."},
+		{"a fall that pug noted, and more to tell", hidden, []*annotationsv1.Annotation{source}, []*annotationsv1.Annotation{fall},
+			"Visitors to Acme Web fell far below usual last week", "news.example sent 412."},
+		{"another subject", lifted, []*annotationsv1.Annotation{source}, nil, "news.example sent 412 visitors to Acme Web",
 			"Acme Web had 480 visitors last week. About 270 of them look automated, which leaves about 210."},
-		{"another subject, and more to tell", lifted, []*annotationsv1.Annotation{source, page},
+		{"another subject, and more to tell", lifted, []*annotationsv1.Annotation{source, page}, nil,
 			"news.example sent 412 visitors to Acme Web", "A new page drew 371."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := newWeek(findingsv1.WeekSummary_builder{
-				TimeRange: weekOf(time.March, 9), Visitors: tc.visitors, Worked: tc.worked,
+				TimeRange: weekOf(time.March, 9), Visitors: tc.visitors, Worked: tc.worked, WentWrong: tc.wrong,
 				WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
 			}.Build())
 			if got.Subject != tc.subject || got.Preview != tc.preview {

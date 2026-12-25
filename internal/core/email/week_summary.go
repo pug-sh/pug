@@ -31,6 +31,7 @@ var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 type weekItem struct {
 	row              templates.WeekRow
 	subject, preview string
+	fall             bool // whether it is a fall in visitors that pug noted
 }
 
 // NewWeekSummary words how a project's week went. loc is the week's zone.
@@ -70,9 +71,10 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 	visitors := w.GetVisitors()
 	headline, dates := p.headline(visitors), p.dates(visitors)
 	subject := headline
-	if unusual := visitors.HasUsual() && !visitors.GetUsual(); !unusual && !visitors.GetFewerWithoutAutomated() {
+	// The number of visitors comes first when it is unusual. One that hides a fall does too, unless pug noted that fall.
+	if unusual := visitors.HasUsual() && !visitors.GetUsual(); !unusual {
 		for _, it := range slices.Concat(wrong, worked, goals) {
-			if it.subject != "" {
+			if it.subject != "" && (it.fall || !visitors.GetFewerWithoutAutomated()) {
 				subject = it.subject
 				break
 			}
@@ -273,7 +275,7 @@ func (p projectWeek) firstAI(n *annotationsv1.Annotation) weekItem {
 
 func (p projectWeek) fall(n *annotationsv1.Annotation) weekItem {
 	g, start := n.GetTrafficGap(), p.local(n.GetStartTime())
-	it := weekItem{row: templates.WeekRow{
+	it := weekItem{fall: true, row: templates.WeekRow{
 		Name: "Visitors fell far below usual",
 		About: sentence(fmt.Sprintf("%s in the 24 hours from %s, and %s in the next", orNone(g.GetFirstDayVisitorCount()), p.time(start), orNone(g.GetSecondDayVisitorCount()))) +
 			fmt.Sprintf(" Usually about %s a day.", templates.Count(g.GetUsualDailyVisitorCount())),
