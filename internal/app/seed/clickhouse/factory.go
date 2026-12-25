@@ -507,16 +507,20 @@ func (f *sessionFactory) sampleStart(ctx context.Context, geo geoEntry, mobile b
 // u on prof, unless it is one of the visits that a blog's post adds to its day.
 // Those are drawn whatever the device, so that the others stay a usual day's.
 func (f *sessionFactory) visitAt(u *userProfile, prof deviceProfile, t time.Time) (*userProfile, deviceProfile, journeyDef) {
-	fromBlog := blogActive(t) && rand.Float64() < 1-1/blogTrafficMult
-	for fromBlog && prof.platform != "web" {
-		u, _, _ = f.pickActiveUser(t, t.Add(time.Minute))
-		prof = u.devices[rand.IntN(len(u.devices))]
+	if blogActive(t) && rand.Float64() < 1-1/blogTrafficMult {
+		reader, on := u, prof
+		for on.platform != "web" && !reader.join.After(t) {
+			reader, _, _ = f.pickActiveUser(t, t.Add(time.Minute))
+			on = reader.devices[rand.IntN(len(reader.devices))]
+		}
+		// While few have joined, the draw can return somebody who hasn't. Then the visit stays a usual one.
+		if !reader.join.After(t) {
+			jd := f.journeyFor(reader, on, t)
+			jd.referrer = blogReferrer
+			return reader, on, jd
+		}
 	}
-	jd := f.journeyFor(u, prof, t)
-	if fromBlog {
-		jd.referrer = blogReferrer
-	}
-	return u, prof, jd
+	return u, prof, f.journeyFor(u, prof, t)
 }
 
 // journeyFor selects a journey. Forced selections, in priority order: the
