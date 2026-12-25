@@ -299,18 +299,19 @@ type WeekSummary_builder struct {
 	TimeRange *v1.TimeRange
 	// Whether the week ended under 3 hours before compute_time, so late events can still arrive.
 	Filling *bool
-	// Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
-	// stopped, no source stood out, and Pug wrote no note that week about a new page, a milestone or
-	// a fall. Changes, notes that people wrote and goals that couldn't be counted make no difference.
+	// Nothing stood out: neither the visitors nor a goal's count is outside its usual range,
+	// fewer_without_automated is unset, no event stopped, no source stood out, and Pug wrote no note
+	// that week about a new page, a milestone or a fall. Changes, notes that people wrote and goals
+	// that couldn't be counted make no difference.
 	Quiet *bool
 	// Unset when nobody came in this week or the 4 before.
 	Visitors *WeekVisitors
 	// What worked: sources that sent far more visitors than usual, new pages that drew many, the
 	// project's best day yet, and the first visitors from AI assistants. Sources come first, by how
 	// many of their visitors reached the first of the project's goals, or took a next step when it
-	// has none, but one that didn't stand out comes last of all. A source whose visitors mostly look
-	// automated isn't here. A note can start before the week or end after it, and its counts are
-	// about all of it: worked_sources has what a source sent in the week.
+	// has none, but one that didn't stand out comes last of all. A source or a new page whose
+	// visitors mostly look automated isn't here. A note can start before the week or end after it,
+	// and its counts are about all of it: worked_sources has what a source sent in the week.
 	Worked []*v11.Annotation
 	// What went wrong: visitors that fell far below usual, then incidents that people wrote down,
 	// each the newest first.
@@ -322,9 +323,9 @@ type WeekSummary_builder struct {
 	// The project's goals, in the order they were added.
 	Goals []*WeekGoal
 	// The source, the page and the country whose visitors moved furthest, the largest move first.
-	// Each is here only when it is outside its usual range, also without visitors who look automated,
-	// at least 15 visitors shared it in the week or usually do, and worked doesn't name it. Empty
-	// without a usual number of visitors.
+	// Each is here only when it is outside its usual range, also without visitors who look automated
+	// in this week or in those before, at least 15 visitors shared it in the week or usually do, and
+	// worked doesn't name it. Empty without a usual number of visitors.
 	Changes     []*WeekChange
 	ComputeTime *timestamppb.Timestamp
 	// What each source in worked sent in this week alone, in the same order.
@@ -513,6 +514,7 @@ type WeekVisitors struct {
 	xxx_hidden_UsualDailyVisitorCount float64                `protobuf:"fixed64,5,opt,name=usual_daily_visitor_count,json=usualDailyVisitorCount"`
 	xxx_hidden_EventKind              *string                `protobuf:"bytes,6,opt,name=event_kind,json=eventKind"`
 	xxx_hidden_AutomatedVisitorCount  int64                  `protobuf:"varint,7,opt,name=automated_visitor_count,json=automatedVisitorCount"`
+	xxx_hidden_FewerWithoutAutomated  bool                   `protobuf:"varint,8,opt,name=fewer_without_automated,json=fewerWithoutAutomated"`
 	XXX_raceDetectHookData            protoimpl.RaceDetectHookData
 	XXX_presence                      [1]uint32
 	unknownFields                     protoimpl.UnknownFields
@@ -596,19 +598,26 @@ func (x *WeekVisitors) GetAutomatedVisitorCount() int64 {
 	return 0
 }
 
+func (x *WeekVisitors) GetFewerWithoutAutomated() bool {
+	if x != nil {
+		return x.xxx_hidden_FewerWithoutAutomated
+	}
+	return false
+}
+
 func (x *WeekVisitors) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *WeekVisitors) SetUsualVisitorCount(v float64) {
 	x.xxx_hidden_UsualVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *WeekVisitors) SetUsual(v bool) {
 	x.xxx_hidden_Usual = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *WeekVisitors) SetDailyVisitorCounts(v []int64) {
@@ -617,17 +626,22 @@ func (x *WeekVisitors) SetDailyVisitorCounts(v []int64) {
 
 func (x *WeekVisitors) SetUsualDailyVisitorCount(v float64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *WeekVisitors) SetEventKind(v string) {
 	x.xxx_hidden_EventKind = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
 }
 
 func (x *WeekVisitors) SetAutomatedVisitorCount(v int64) {
 	x.xxx_hidden_AutomatedVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *WeekVisitors) SetFewerWithoutAutomated(v bool) {
+	x.xxx_hidden_FewerWithoutAutomated = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *WeekVisitors) HasVisitorCount() bool {
@@ -672,6 +686,13 @@ func (x *WeekVisitors) HasAutomatedVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *WeekVisitors) HasFewerWithoutAutomated() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *WeekVisitors) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -702,28 +723,39 @@ func (x *WeekVisitors) ClearAutomatedVisitorCount() {
 	x.xxx_hidden_AutomatedVisitorCount = 0
 }
 
+func (x *WeekVisitors) ClearFewerWithoutAutomated() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_FewerWithoutAutomated = false
+}
+
 type WeekVisitors_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Each person once.
 	VisitorCount *int64
-	// The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
-	// than two are left.
+	// The mean of the 4 weeks before, without their visitors who looked automated. It leaves out the
+	// weeks that explain_change does, and one in which Pug can't tell how many looked automated, as
+	// when a burst of them went over its edge. Unset when fewer than two are left.
 	UsualVisitorCount *float64
 	// Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
-	// earlier weeks count, neither this week nor any of those had 50 visitors, or only visitors who
-	// look automated take it out of that range.
+	// earlier weeks count, neither this week nor any of those had 50 visitors who don't look
+	// automated, or the answer would be another without this week's automated visitors.
 	Usual *bool
 	// Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
 	// to more.
 	DailyVisitorCounts []int64
-	// The average day of the weeks that count. Unset with usual_visitor_count.
+	// The average day of the same weeks, without those visitors either. Unset with
+	// usual_visitor_count.
 	UsualDailyVisitorCount *float64
 	// The event that was counted, page_view or screen_view. A chart of its unique users with
 	// include_cookieless set shows the same number.
 	EventKind *string
-	// How many of visitor_count came in bursts that Pug noted as likely automated. Unset for none.
+	// How many of visitor_count came in bursts that Pug noted as likely automated, and that began and
+	// ended in the week. Unset for none.
 	AutomatedVisitorCount *int64
+	// Set when automated visitors are why usual is unset, and those who are left were fewer than
+	// usual. Such a week isn't quiet.
+	FewerWithoutAutomated *bool
 }
 
 func (b0 WeekVisitors_builder) Build() *WeekVisitors {
@@ -731,29 +763,33 @@ func (b0 WeekVisitors_builder) Build() *WeekVisitors {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.UsualVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_UsualVisitorCount = *b.UsualVisitorCount
 	}
 	if b.Usual != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_Usual = *b.Usual
 	}
 	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
 	if b.EventKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_EventKind = b.EventKind
 	}
 	if b.AutomatedVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_AutomatedVisitorCount = *b.AutomatedVisitorCount
+	}
+	if b.FewerWithoutAutomated != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_FewerWithoutAutomated = *b.FewerWithoutAutomated
 	}
 	return m0
 }
@@ -932,9 +968,12 @@ type WeekGoal_builder struct {
 	// Each person once. Unset when Pug couldn't count them, because the goal's event has too many
 	// rows to read.
 	VisitorCount *int64
-	// Both as in WeekVisitors.
+	// The mean of the 4 weeks before, without those that explain_change leaves out. For a goal about
+	// page views, a week with visitors who looked automated doesn't count either, since Pug can't
+	// tell how many of them reached it. Unset when fewer than two are left.
 	UsualVisitorCount *float64
-	Usual             *bool
+	// As in WeekVisitors.
+	Usual *bool
 }
 
 func (b0 WeekGoal_builder) Build() *WeekGoal {
@@ -1122,8 +1161,9 @@ type WeekChange_builder struct {
 	// $referrerDomain, $pathname or $country.
 	Property *string
 	// Such as google.com, /pricing or IN.
-	Value             *string
-	VisitorCount      *int64
+	Value        *string
+	VisitorCount *int64
+	// As explain_change gives it, visitors who looked automated included.
 	UsualVisitorCount *float64
 	// Up to two other large values of the property whose visitors stayed within their usual range.
 	// At least 15 visitors shared each in the week, or usually do.
@@ -1179,7 +1219,7 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"WeekSource\x12#\n" +
 	"\rannotation_id\x18\x01 \x01(\tR\fannotationId\x12#\n" +
 	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x12\x1b\n" +
-	"\tstood_out\x18\x03 \x01(\bR\bstoodOutX\x02\"\xbf\x02\n" +
+	"\tstood_out\x18\x03 \x01(\bR\bstoodOutX\x02\"\xf7\x02\n" +
 	"\fWeekVisitors\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x02 \x01(\x01R\x11usualVisitorCount\x12\x14\n" +
@@ -1188,7 +1228,8 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\x19usual_daily_visitor_count\x18\x05 \x01(\x01R\x16usualDailyVisitorCount\x12\x1d\n" +
 	"\n" +
 	"event_kind\x18\x06 \x01(\tR\teventKind\x126\n" +
-	"\x17automated_visitor_count\x18\a \x01(\x03R\x15automatedVisitorCountX\x02\"\xb3\x01\n" +
+	"\x17automated_visitor_count\x18\a \x01(\x03R\x15automatedVisitorCount\x126\n" +
+	"\x17fewer_without_automated\x18\b \x01(\bR\x15fewerWithoutAutomatedX\x02\"\xb3\x01\n" +
 	"\bWeekGoal\x12\x17\n" +
 	"\agoal_id\x18\x01 \x01(\tR\x06goalId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12#\n" +
