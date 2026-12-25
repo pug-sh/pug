@@ -160,6 +160,8 @@ func automatedText(v *findingsv1.WeekVisitors, them string) string {
 	switch {
 	case n == 0:
 		return ""
+	case left <= 0 && v.GetFewerWithoutAutomated():
+		return "All of " + them + " look automated, so fewer people came than usual."
 	case left <= 0:
 		return "All of " + them + " look automated."
 	}

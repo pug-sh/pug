@@ -232,7 +232,9 @@ func TestWeekHeadline(t *testing.T) {
 		{fewerWithout(withRobots(weekVisitors(1600, 1700, nil), 900)), "Acme Web had 1,600 visitors last week",
 			dates + " Usually about 1,700. About 900 of last week's visitors look automated, which leaves about 700, fewer than usual."},
 		{fewerWithout(withRobots(weekVisitors(900, 700, nil), 900)), "Acme Web had 900 visitors last week",
-			dates + " Usually about 700. All of last week's visitors look automated."},
+			dates + " Usually about 700. All of last week's visitors look automated, so fewer people came than usual."},
+		{withRobots(weekVisitors(900, -1, nil), 900), "Acme Web had 900 visitors last week",
+			dates + " All of last week's visitors look automated."},
 		{nil, "Last week on Acme Web", dates},
 	} {
 		got := newWeek(findingsv1.WeekSummary_builder{TimeRange: weekOf(time.March, 9), Visitors: tc.visitors}.Build())
@@ -396,7 +398,7 @@ func TestWeekInboxWithRobots(t *testing.T) {
 		{"fewer people than usual", hidden, nil, nil,
 			"Acme Web had 333 visitors last week", "About 270 of them look automated, which leaves about 63, fewer than usual. " + dates},
 		{"nobody else", fewerWithout(withRobots(weekVisitors(270, 210, nil), 270)), nil, nil,
-			"Acme Web had 270 visitors last week", "All of them look automated. " + dates},
+			"Acme Web had 270 visitors last week", "All of them look automated, so fewer people came than usual. " + dates},
 		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source}, nil,
 			"Acme Web had 690 visitors last week, more than usual", "About 270 of them look automated, which leaves about 420. news.example sent 412."},
 		{"fewer people than usual, and more to tell", hidden, []*annotationsv1.Annotation{source}, nil, "Acme Web had 333 visitors last week",
