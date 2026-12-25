@@ -49,12 +49,11 @@ const (
 
 // InsightsServiceClient is a client for the shared.insights.v1.InsightsService service.
 type InsightsServiceClient interface {
-	// Query runs a product-analytics insight over the project's events and returns
-	// the computed result. A single call covers every insight type, chosen by the
-	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
-	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
-	// session stats and usual range (is this count normal for the time of day?).
+	// Query runs one product-analytics insight over the project's events, for any
+	// project-wide or over-time question. spec.insight_type chooses it: trends,
+	// segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per
+	// country, returned as top_k rows keyed by ISO alpha-2), session stats and usual
+	// range (is this count normal for the time of day?).
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
@@ -62,10 +61,11 @@ type InsightsServiceClient interface {
 	// stats) take no events either, and only trends takes breakdowns:
 	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
 	// metrics take any number.
-	// The request also carries the time range and granularity, and it is the
-	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Leave max_age out for live numbers: with it, the answer can come
-	// from an earlier run, at computed_at, over the window as it stood then.
+	// Per-granularity range caps apply. Leave max_age out for live numbers: with it,
+	// the answer can come from an earlier run, at computed_at, over the window as it
+	// stood then.
+	// A segmentation is one number, so it takes several events together, by the first
+	// one's aggregation: ask for each on its own to tell them apart.
 	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
@@ -95,9 +95,9 @@ type InsightsServiceClient interface {
 	// hours, and no breakdowns. The answer is usual_range: total is the count over
 	// time_range, usual_total the median of the same count on similar past days, and
 	// points the lowest and highest count of each hour on them, leaving out a day that
-	// was far from usual in that hour. With too little history or under about 500
-	// visitors a day, usual_total and points are absent: nothing can then be said about
-	// what is usual.
+	// was far from usual in that hour, unless fewer than 5 days would be left or that
+	// hour's median is 0. With too little history or under about 500 visitors a day,
+	// usual_total and points are absent: nothing can then be said about what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
@@ -197,12 +197,11 @@ func (c *insightsServiceClient) GetPropertyValues(ctx context.Context, req *conn
 
 // InsightsServiceHandler is an implementation of the shared.insights.v1.InsightsService service.
 type InsightsServiceHandler interface {
-	// Query runs a product-analytics insight over the project's events and returns
-	// the computed result. A single call covers every insight type, chosen by the
-	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
-	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
-	// session stats and usual range (is this count normal for the time of day?).
+	// Query runs one product-analytics insight over the project's events, for any
+	// project-wide or over-time question. spec.insight_type chooses it: trends,
+	// segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per
+	// country, returned as top_k rows keyed by ISO alpha-2), session stats and usual
+	// range (is this count normal for the time of day?).
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
@@ -210,10 +209,11 @@ type InsightsServiceHandler interface {
 	// stats) take no events either, and only trends takes breakdowns:
 	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
 	// metrics take any number.
-	// The request also carries the time range and granularity, and it is the
-	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Leave max_age out for live numbers: with it, the answer can come
-	// from an earlier run, at computed_at, over the window as it stood then.
+	// Per-granularity range caps apply. Leave max_age out for live numbers: with it,
+	// the answer can come from an earlier run, at computed_at, over the window as it
+	// stood then.
+	// A segmentation is one number, so it takes several events together, by the first
+	// one's aggregation: ask for each on its own to tell them apart.
 	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
@@ -243,9 +243,9 @@ type InsightsServiceHandler interface {
 	// hours, and no breakdowns. The answer is usual_range: total is the count over
 	// time_range, usual_total the median of the same count on similar past days, and
 	// points the lowest and highest count of each hour on them, leaving out a day that
-	// was far from usual in that hour. With too little history or under about 500
-	// visitors a day, usual_total and points are absent: nothing can then be said about
-	// what is usual.
+	// was far from usual in that hour, unless fewer than 5 days would be left or that
+	// hour's median is 0. With too little history or under about 500 visitors a day,
+	// usual_total and points are absent: nothing can then be said about what is usual.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
