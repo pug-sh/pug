@@ -1,0 +1,282 @@
+edition = "2024";
+
+package dashboard.ideas.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/filters.proto";
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1;ideasv1";
+
+// IdeasService keeps a project's ideas about why people come back or reach a goal, such as "people who invite a friend
+// on their first day come back in the second week more often", and tests them on what people did. The project comes
+// from the x-project-id header.
+service IdeasService {
+  // List returns the project's ideas, newest first, each with its last test.
+  rpc List(ListRequest) returns (ListResponse);
+  // Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
+  // returns that one. A deleted one comes back with its date, its name and its last test. It gets IDEA_LIMIT_REACHED in
+  // a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the outcome's too.
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  // Delete takes an idea off the list. It still counts as tried: the more ideas a project has tried for an outcome, the
+  // more it takes for the next one to hold up.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
+  // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and pug tries again that night.
+  rpc Test(TestRequest) returns (TestResponse);
+}
+
+export message ListRequest {}
+
+export message ListResponse {
+  repeated Idea ideas = 1;
+  // When pug last finished testing everybody's ideas by itself, which it does every night. Unset when this server never
+  // has, and old when nobody runs its nightly job any more.
+  google.protobuf.Timestamp nightly_test_time = 2;
+}
+
+export message CreateRequest {
+  // Under the rules of a goal's event: a kind, and at most 8 KiB of filters, none by a profile property.
+  common.v1.EventFilter event = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "idea_event_kind"
+      message: "an idea needs an event kind"
+      expression: "this.kind != ''"
+    },
+    (buf.validate.field).cel = {
+      id: "idea_event_not_profile"
+      message: "an idea is about something people do, so its event can't be filtered by a profile property"
+      expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+    }
+  ];
+  Outcome outcome = 2 [(buf.validate.field).required = true];
+}
+
+export message CreateResponse {
+  Idea idea = 1;
+}
+
+export message UpdateRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // At most 40 characters, on one line, as a goal's name. An empty one takes the name away.
+  string display_name = 2 [(buf.validate.field) = {
+    required: true
+    string: {max_len: 40}
+    cel: {
+      id: "idea_display_name"
+      message: "an idea's name is empty, or one line with something other than spaces in it"
+      expression: "this == '' || this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
+    }
+  }];
+}
+
+export message UpdateResponse {
+  Idea idea = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message DeleteResponse {}
+
+export message TestRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message TestResponse {
+  // The idea with its new test.
+  Idea idea = 1;
+}
+
+// An idea says that people who do something reach an outcome more often than others like them.
+export message Idea {
+  string id = 1;
+  // Empty until somebody names it.
+  string display_name = 2;
+  // What people do: on their first day when the outcome is coming back, and earlier on the same day when it is an
+  // event. A goal can have it as it is. As with goals, who lands on a page hasn't opened it by that.
+  common.v1.EventFilter event = 3;
+  // Ideas about the same outcome have equal ones, whatever order their filters were sent in.
+  Outcome outcome = 4;
+  // When it was first written down, also for one that was deleted and then written again.
+  google.protobuf.Timestamp create_time = 5;
+  // The project's goal with this event, so the idea is a goal already. Empty when there is none.
+  string goal_id = 6;
+  // The project's goal with the outcome's event. Empty when there is none, and when the outcome is coming back.
+  string outcome_goal_id = 7;
+  // Its last test. Unset until one has run.
+  IdeaTest test = 8;
+}
+
+// What an idea says that people do more often.
+export message Outcome {
+  oneof kind {
+    option (buf.validate.oneof).required = true;
+
+    // They come back in the second week.
+    SecondWeekReturn second_week_return = 1;
+    // They do an event later on the same day.
+    SameDayEvent same_day_event = 2;
+  }
+}
+
+// Coming back 7 to 14 days after the first visit. It is tested on new people. Visitors without cookies are left out,
+// since pug can't recognize them the next day, and so is who came in a project's first 28 days, when everybody looks
+// new.
+export message SecondWeekReturn {}
+
+// Doing an event later on the same day, in UTC. It is tested on visits: one visitor on one day, new or not, with or
+// without cookies. Visits of people who had done it on an earlier day are left out.
+export message SameDayEvent {
+  // A goal's event or any other, but not the idea's own. Under the rules of CreateRequest.event. As with goals, who
+  // lands on a page hasn't opened it by that.
+  common.v1.EventFilter event = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "idea_outcome_event_kind"
+      message: "an outcome needs an event kind"
+      expression: "this.kind != ''"
+    },
+    (buf.validate.field).cel = {
+      id: "idea_outcome_event_not_profile"
+      message: "an outcome is something people do, so its event can't be filtered by a profile property"
+      expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+    }
+  ];
+}
+
+// What a test found. "Others like them" is explained at Comparison.
+export enum Verdict {
+  VERDICT_UNSPECIFIED = 0;
+  // Those who do it reach the outcome more often than others like them, clearly so and in each third of the time.
+  VERDICT_HOLDS_UP = 1;
+  // They reach it more often at first sight, but not than others like them.
+  VERDICT_ONLY_KEEN = 2;
+  // They don't reach it more often, not even at first sight.
+  VERDICT_NO_DIFFERENCE = 3;
+  // They reach it less often than others like them.
+  VERDICT_OTHER_WAY = 4;
+  // They are ahead over the whole time, but not in each third of it.
+  VERDICT_NOT_THROUGHOUT = 5;
+  // Almost everybody does it, so too few others are left to compare with.
+  VERDICT_ALMOST_EVERYBODY = 6;
+  // Too few did it, or too few reached the outcome, to say.
+  VERDICT_NEEDS_MORE_PEOPLE = 7;
+  // It held up before, and doesn't for those who came since.
+  VERDICT_STOPPED_HOLDING_UP = 8;
+}
+
+// What pug found when it last tested an idea.
+export message IdeaTest {
+  google.protobuf.Timestamp test_time = 1;
+  // It stays until a test says otherwise just as clearly, so it doesn't go back and forth from night to night.
+  Verdict verdict = 2;
+  // The numbers behind the verdict, from the last test that clearly found it. They are about everybody, until those
+  // who came after the idea was written down are enough for an answer. From then on they are about those alone, since
+  // nobody can have looked at them before.
+  Comparison comparison = 3;
+  // When that test ran. It is before test_time while the tests since then weren't clear.
+  google.protobuf.Timestamp comparison_time = 4;
+  // Those who came after the idea was written down, while they aren't enough for an answer: how many did it, and how
+  // many it takes. Unset once they are, and while none of them counts yet.
+  Comparison later_comparison = 5;
+  // Those who came before the idea was written down, once comparison is about those who came after. Unset until then.
+  Comparison earlier_comparison = 6;
+  // How many came in the time that the test looks at, whatever they did: visits when the outcome is an event, and new
+  // people when it is coming back, without those of the last 14 days, whose second week isn't over. That time is the
+  // last 90 days, or up to a year for an idea that needs more people. The number is exact, except in a project with so
+  // many that the test looks at a sample. There it is worked out from the sample.
+  int64 arrival_count = 7;
+  // How many of them reached the outcome. As exact as arrival_count.
+  int64 reached_count = 8;
+  // When the first of them came.
+  google.protobuf.Timestamp first_arrival_time = 9;
+  // From when on new people count, when the outcome is coming back: 28 days after the project's first ones came, since
+  // everybody looks new at first. Nobody counts while it is still to come, or less than 14 days ago. Unset when the
+  // outcome is an event, and in a project where nobody has come yet.
+  google.protobuf.Timestamp counting_start_time = 10;
+  // Visitors without cookies in that time, counted once a day. When the outcome is coming back, they aren't among the
+  // arrivals. When it is an event they are, though pug can't tell whether they had done it on an earlier day.
+  int64 cookieless_count = 11;
+  // At least 8 in 10 of those who did the outcome's event had done the idea's before it, as with opening the sign-up
+  // page before signing up. That makes it a step on the way there, whatever the verdict. Never set when the outcome is
+  // coming back.
+  bool usual_step = 12;
+}
+
+// Those who did something beside others like them: people on the same system who came in the same month, and on a
+// website from the same source, and who had been as active until then without doing it. The three shares are all set or
+// all unset.
+export message Comparison {
+  // How many did it. What few do is counted in full, also in a project so big that the test looks at a sample of the
+  // others.
+  int64 did_count = 1;
+  // How many of them reached the outcome afterwards, from 0 to 1. Unset while there are too few to say.
+  double reached_share = 2;
+  // How many of the others like them did.
+  double others_reached_share = 3;
+  // How many of all who didn't do it reached the outcome, however active they were: what one sees at first sight.
+  double rest_reached_share = 4;
+  // About how many have to do it for an answer. Unset once there is one, and while too few reached the outcome to tell
+  // how many it takes.
+  int64 needed_count = 5;
+  // About when that many will have done it, at the present pace. Unset when a year of them isn't enough, since the test
+  // never looks further back.
+  google.protobuf.Timestamp expected_time = 6;
+  // Month by month, the oldest first, without the months in which too few did it.
+  repeated MonthComparison months = 7;
+  // The thirds that a verdict looks at, the oldest first: those who did it in three equal parts, in the order they
+  // came, each beside the others of its own time. Empty while there are too few to say.
+  repeated ThirdComparison thirds = 8;
+  // System by system, first the one on which most did it.
+  repeated SystemComparison systems = 9;
+}
+
+// One month of a comparison, by when people came.
+export message MonthComparison {
+  // The month in UTC, as YYYY-MM.
+  string month = 1;
+  // As in Comparison.
+  double reached_share = 2;
+  // As in Comparison.
+  double others_reached_share = 3;
+}
+
+// One third of a comparison.
+export message ThirdComparison {
+  // When the first and the last of those who did it came.
+  google.protobuf.Timestamp start_time = 1;
+  google.protobuf.Timestamp end_time = 2;
+  // As in Comparison. They were ahead in this third when it is above others_reached_share.
+  double reached_share = 3;
+  // As in Comparison.
+  double others_reached_share = 4;
+}
+
+// One system of a comparison.
+export message SystemComparison {
+  // A value of the $os property, such as "Android".
+  string system = 1;
+  // What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY or
+  // VERDICT_NEEDS_MORE_PEOPLE.
+  Verdict verdict = 2;
+}
