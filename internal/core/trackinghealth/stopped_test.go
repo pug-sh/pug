@@ -349,6 +349,12 @@ func TestStoppedIn(t *testing.T) {
 		}
 		f.insert(events...)
 	}
+	// These had stopped by the 9th, and more visitors sent each than any that stopped since.
+	for i := range maxStopped {
+		for _, day := range []int{ago(2025, 12, 1), ago(2026, 1, 5)} {
+			insert(projectID, daily{kind: fmt.Sprintf("old-%d", i), n: 30, pool: 30, first: day, last: day, auto: web})
+		}
+	}
 	insert(projectID,
 		daily{kind: "page_view", n: 40, pool: 40, first: january, last: friday, auto: web},
 		every("signup", thursday),
@@ -357,6 +363,9 @@ func TestStoppedIn(t *testing.T) {
 		every("invite", ago(2026, 3, 15)),     // the next week's
 		every("share", thursday),
 		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // which the 16th can't know
+		// Had stopped by the 9th, came back that day and stopped again.
+		every("import", ago(2026, 3, 6)),
+		daily{kind: "import", n: 20, pool: 20, first: ago(2026, 3, 9), last: ago(2026, 3, 9)},
 		// The check reads 118 days, and only the last three of these are in them.
 		renew("november", ago(2025, 11, 1)), renew("january", ago(2026, 1, 23)),
 		renew("february", ago(2026, 2, 2)), renew("mid-february", ago(2026, 2, 12)),
@@ -374,6 +383,7 @@ func TestStoppedIn(t *testing.T) {
 	}
 	want := []Stopped{
 		{Kind: "form_submit", Visitors: 20, LastSeen: on(8, 12), AutoCaptured: true},
+		{Kind: "import", Visitors: 20, LastSeen: on(9, 12)},
 		{Kind: "share", Visitors: 20, LastSeen: on(12, 12)},
 		{Kind: "signup", Visitors: 20, LastSeen: on(12, 12)},
 		{Kind: "renew", Visitors: 15, LastSeen: time.Date(2026, 2, 12, 12, 0, 0, 0, time.UTC)},

@@ -188,9 +188,10 @@ type Stopped struct {
 }
 
 // StoppedIn returns the events that stopped between from and to, each the start
-// of one of the project's days: those the stopped events check lists at to and
-// didn't at from, in its order. It takes checkTimeout at most, and logs and
-// records its failure.
+// of one of the project's days: those that count as stopped at to and didn't yet
+// at from, maxStopped at most, those that the most visitors sent first. One that
+// had stopped before from, came back and stopped again is among them. It takes
+// checkTimeout at most, and logs and records its failure.
 func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) ([]Stopped, error) {
 	limited, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
@@ -218,9 +219,9 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 }
 
 // stoppedSince reads the events that had stopped by r.to while people kept
-// visiting the project, less those that already had by since, and how many could
-// be judged. By the zero time none had. It counts the project's visitors only
-// once an event is overdue.
+// visiting the project, less those that already had by since and didn't come
+// back, and how many could be judged. By the zero time none had. It counts the
+// project's visitors only once an event is overdue.
 func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []sentKind, judged int, err error) {
 	loc, err := tzx.Load(r.project.Timezone)
 	if err != nil {
