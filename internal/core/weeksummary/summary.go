@@ -34,6 +34,8 @@ const (
 	// busyWeek is the fewest visitors a project needs, in the week or in one it is compared with, for any of its counts
 	// to be judged.
 	busyWeek = 50
+	// pageView is the event that sources and bursts are about.
+	pageView = "page_view"
 )
 
 // ErrNotOver is a week that isn't over.
@@ -82,11 +84,23 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 		return nil, ErrNotOver
 	}
 
-	finding, visitors, err := s.visitors(ctx, p, loc, date, now)
+	notes, err := annotations.ListAll(ctx, s.notes, p.ID, w[0], w[7])
+	if err != nil {
+		return nil, fmt.Errorf("sum up a week: %w", err)
+	}
+	bursts, automated := burstsIn(notes)
+	finding, visitors, err := s.visitors(ctx, p, loc, date, now, automated)
 	if err != nil {
 		return nil, fmt.Errorf("sum up a week: visitors: %w", err)
 	}
-	weekGoals, firstGoal, err := s.goalCounts(ctx, p, w, busy(finding), now)
+	var sources []weekSource
+	sources, automated.sources, err = sourcesIn(w, notes, bursts, p.CreateTime, func(referrer string, part insights.TimeWindow) (int64, error) {
+		return s.sent(ctx, p, referrer, part, now)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sum up a week: sources: %w", err)
+	}
+	weekGoals, firstGoal, err := s.goalCounts(ctx, p, w, busy(finding), automated, now)
 	if err != nil {
 		return nil, fmt.Errorf("sum up a week: goals: %w", err)
 	}
@@ -94,12 +108,13 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 	if err != nil {
 		return nil, fmt.Errorf("sum up a week: %w", err)
 	}
-	notes, err := annotations.ListAll(ctx, s.notes, p.ID, w[0], w[7])
-	if err != nil {
-		return nil, fmt.Errorf("sum up a week: %w", err)
-	}
 
-	worked, wentWrong, stoodOut := sortNotes(w, notes, firstGoal)
+	sortSources(sources, firstGoal)
+	var came *int64
+	if visitors != nil {
+		came = proto.Int64(visitors.GetVisitorCount())
+	}
+	worked, wentWrong, stoodOut := sortNotes(w, notes, sources, came)
 	stoodOut = stoodOut || len(stopped) > 0 || visitors.HasUsual() && !visitors.GetUsual()
 	for _, g := range weekGoals {
 		stoodOut = stoodOut || g.HasUsual() && !g.GetUsual()
@@ -111,20 +126,21 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 		Quiet:         proto.Bool(!stoodOut),
 		Visitors:      visitors,
 		Worked:        toShared(worked),
+		WorkedSources: toWeekSources(sources),
 		WentWrong:     toShared(wentWrong),
 		StoppedEvents: toStoppedEvents(stopped),
 		Goals:         weekGoals,
 		ComputeTime:   timestamppb.New(now),
 	}
 	if visitors.HasUsualVisitorCount() {
-		out.Changes = changes(finding, worked)
+		out.Changes = changes(finding, worked, automated.among(visitors.GetEventKind()))
 	}
 	return out.Build(), nil
 }
 
 // visitors returns the finding about how many people came in the week that holds date, and what a summary says of it,
 // nil when nobody came in that week or the ones before.
-func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, date, now time.Time) (*findingsv1.Finding, *findingsv1.WeekVisitors, error) {
+func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, date, now time.Time, automated robots) (*findingsv1.Finding, *findingsv1.WeekVisitors, error) {
 	// back is the week so many weeks before this one.
 	back := func(weeks int) week { return weekOf(loc, date.AddDate(0, 0, -7*weeks)) }
 	w := back(0)
@@ -151,12 +167,17 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, d
 	if err != nil {
 		return nil, nil, err
 	}
+	kind := spec.GetEvents()[0].GetEvent().GetKind()
+	automated = automated.among(kind)
 	b := findingsv1.WeekVisitors_builder{
 		VisitorCount:       proto.Int64(finding.GetObserved().GetUserCount()),
 		DailyVisitorCounts: counts[:7],
-		EventKind:          proto.String(spec.GetEvents()[0].GetEvent().GetKind()),
+		EventKind:          &kind,
 	}
-	b.UsualVisitorCount, b.Usual = compared(finding, busy(finding))
+	if n := min(automated.all, *b.VisitorCount); n > 0 {
+		b.AutomatedVisitorCount = &n
+	}
+	b.UsualVisitorCount, b.Usual = compared(finding, busy(finding), automated.all)
 	if b.UsualVisitorCount != nil {
 		var sum int64
 		for _, n := range counts[7:] {
@@ -167,31 +188,36 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, d
 	return finding, b.Build(), nil
 }
 
+// sent returns how many visitors referrer sent in part, each once, as pug's note about it counts them.
+func (s *Service) sent(ctx context.Context, p Project, referrer string, part insights.TimeWindow, now time.Time) (int64, error) {
+	chart := insightsv1.QueryRequest_builder{
+		Spec:        peopleWho(commonv1.EventFilter_builder{Kind: proto.String(pageView)}.Build()),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(), Timezone: &p.Timezone,
+	}.Build()
+	counts, err := s.counts.CountWindows(ctx, p.ID, chart, &insights.SeriesValue{Property: referrerProperty, Value: referrer}, []insights.TimeWindow{part}, now)
+	if err != nil {
+		return 0, err
+	}
+	return counts[0], nil
+}
+
 // goalCounts returns how many people reached each of the project's goals in w, and the id of the first goal, "" for
 // none. judged is whether enough people came for a goal's count to be judged.
-func (s *Service) goalCounts(ctx context.Context, p Project, w week, judged bool, now time.Time) (counts []*findingsv1.WeekGoal, first string, err error) {
+func (s *Service) goalCounts(ctx context.Context, p Project, w week, judged bool, automated robots, now time.Time) (counts []*findingsv1.WeekGoal, first string, err error) {
 	all, err := s.goals.List(ctx, p.ID)
 	if err != nil {
 		return nil, "", err
 	}
 	for _, g := range all {
 		b := findingsv1.WeekGoal_builder{GoalId: &g.ID, DisplayName: &g.DisplayName}
-		people := insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
-				Event:       g.Event,
-				Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-			}.Build()},
-			IncludeCookieless: proto.Bool(true),
-		}.Build()
-		finding, err := s.findings.Count(ctx, p.ID, p.Timezone, about(people, w), now, 0)
+		finding, err := s.findings.Count(ctx, p.ID, p.Timezone, about(peopleWho(g.Event), w), now, 0)
 		switch {
 		case errors.Is(err, insights.ErrTooManyRows): // it stays uncounted
 		case err != nil:
 			return nil, "", err
 		default:
 			b.VisitorCount = proto.Int64(finding.GetObserved().GetUserCount())
-			b.UsualVisitorCount, b.Usual = compared(finding, judged)
+			b.UsualVisitorCount, b.Usual = compared(finding, judged, automated.among(g.Event.GetKind()).all)
 		}
 		counts = append(counts, b.Build())
 	}
@@ -199,6 +225,18 @@ func (s *Service) goalCounts(ctx context.Context, p Project, w week, judged bool
 		first = all[0].ID
 	}
 	return counts, first, nil
+}
+
+// peopleWho counts the people who sent event, each once.
+func peopleWho(event *commonv1.EventFilter) *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event:       event,
+			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
+		}.Build()},
+		IncludeCookieless: proto.Bool(true),
+	}.Build()
 }
 
 // about asks for spec's count in w beside the weeks before.
@@ -209,19 +247,20 @@ func about(spec *insightsv1.InsightQuerySpec, w week) *findingsv1.ExplainRequest
 }
 
 // compared returns the usual number of the people f counts and, when judged, whether the week's is within its usual
-// range. Both are nil when fewer than minWeeks of the weeks before count.
-func compared(f *findingsv1.Finding, judged bool) (usualCount *float64, isUsual *bool) {
-	weeks := 0
+// range. Both are nil when fewer than minWeeks of the weeks before count, and the second also when the automated ones among
+// them make the difference.
+func compared(f *findingsv1.Finding, judged bool, automated int64) (usualCount *float64, isUsual *bool) {
+	var weeks []int64
 	for _, b := range f.GetBaselineWindows() {
 		if !b.HasExclusion() {
-			weeks++
+			weeks = append(weeks, b.GetUserCount())
 		}
 	}
-	if weeks < minWeeks {
+	if len(weeks) < minWeeks {
 		return nil, nil
 	}
-	if judged {
-		isUsual = proto.Bool(f.GetObserved().GetUsual())
+	if side, sure := judge(f.GetObserved().GetUserCount(), automated, weeks); judged && sure {
+		isUsual = proto.Bool(side == 0)
 	}
 	return proto.Float64(f.GetObserved().GetBaseline()), isUsual
 }
@@ -243,6 +282,16 @@ func toShared(notes []*annotationsv1.Annotation) []*sharedannotationsv1.Annotati
 	var out []*sharedannotationsv1.Annotation
 	for _, n := range notes {
 		out = append(out, annotations.ToShared(n))
+	}
+	return out
+}
+
+func toWeekSources(sources []weekSource) []*findingsv1.WeekSource {
+	var out []*findingsv1.WeekSource
+	for _, s := range sources {
+		out = append(out, findingsv1.WeekSource_builder{
+			AnnotationId: proto.String(s.note.GetId()), VisitorCount: &s.visitors, StoodOut: &s.stoodOut,
+		}.Build())
 	}
 	return out
 }

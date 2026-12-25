@@ -1,6 +1,7 @@
 package trackinghealth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -334,6 +335,7 @@ func TestStoppedIn(t *testing.T) {
 		return int(nextMonday.Sub(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) / day24)
 	}
 	january, thursday, friday := ago(2026, 1, 1), ago(2026, 3, 12), ago(2026, 3, 20)
+	february, nextTuesday := ago(2026, 2, 9), ago(2026, 3, 17)
 	web := map[string]string{"$platform": "web"}
 	every := func(kind string, last int) daily {
 		return daily{kind: kind, n: 20, pool: 20, first: january, last: last, auto: web}
@@ -355,6 +357,12 @@ func TestStoppedIn(t *testing.T) {
 			insert(projectID, daily{kind: fmt.Sprintf("old-%d", i), n: 30, pool: 30, first: day, last: day, auto: web})
 		}
 	}
+	// These were back on the 17th, and more visitors sent each than any that didn't come back.
+	for i := range maxStopped {
+		back := fmt.Sprintf("back-%d", i)
+		insert(projectID, daily{kind: back, n: 21, pool: 21, first: february, last: thursday},
+			daily{kind: back, n: 1, pool: 1, first: nextTuesday, last: nextTuesday})
+	}
 	insert(projectID,
 		daily{kind: "page_view", n: 40, pool: 40, first: january, last: friday, auto: web},
 		every("signup", thursday),
@@ -362,7 +370,9 @@ func TestStoppedIn(t *testing.T) {
 		every("export", ago(2026, 3, 4)),      // had stopped by the 9th
 		every("invite", ago(2026, 3, 15)),     // the next week's
 		every("share", thursday),
-		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // which the 16th can't know
+		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // over two days after the 16th began
+		every("upload", thursday), // which a bot and another project's visitor sent since
+		daily{kind: "upload", n: 1, pool: 1, first: nextTuesday, last: nextTuesday, auto: map[string]string{"$bot": "true"}},
 		// Had stopped by the 9th, came back that day and stopped again.
 		every("import", ago(2026, 3, 6)),
 		daily{kind: "import", n: 20, pool: 20, first: ago(2026, 3, 9), last: ago(2026, 3, 9)},
@@ -370,6 +380,7 @@ func TestStoppedIn(t *testing.T) {
 		renew("november", ago(2025, 11, 1)), renew("january", ago(2026, 1, 23)),
 		renew("february", ago(2026, 2, 2)), renew("mid-february", ago(2026, 2, 12)),
 	)
+	insert("p_other", daily{kind: "upload", n: 1, pool: 1, first: nextTuesday, last: nextTuesday})
 	insert("p_left", every("signup", thursday), daily{kind: "page_view", n: 40, pool: 40, first: january, last: thursday})
 	// Nobody came in the week before, so on the 9th nothing could tell that its sign-ups had stopped.
 	march1 := ago(2026, 3, 1)
@@ -386,6 +397,7 @@ func TestStoppedIn(t *testing.T) {
 		{Kind: "import", Visitors: 20, LastSeen: on(9, 12)},
 		{Kind: "share", Visitors: 20, LastSeen: on(12, 12)},
 		{Kind: "signup", Visitors: 20, LastSeen: on(12, 12)},
+		{Kind: "upload", Visitors: 20, LastSeen: on(12, 12)},
 		{Kind: "renew", Visitors: 15, LastSeen: time.Date(2026, 2, 12, 12, 0, 0, 0, time.UTC)},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -414,17 +426,27 @@ func TestStoppedInFails(t *testing.T) {
 	}
 }
 
-// Only an overdue event makes the check count visitors, which no read of an
-// empty project reaches.
-func TestVisitorsByDayIsLimitedAndCanFail(t *testing.T) {
-	for _, partway := range []bool{false, true} {
-		fake := &fakeClickHouse{partway: partway}
-		r := reader{ch: &chdb.Conn{Conn: fake}, to: on(10, 0)}
-		if got, err := r.visitorsByDay(t.Context(), time.UTC); !errors.Is(err, errRead) {
-			t.Errorf("partway %t: visitorsByDay = %v, %v, want the read's error", partway, got, err)
-		}
-		if len(fake.queries) != 1 || !strings.Contains(fake.queries[0], "max_memory_usage = 2147483648") {
-			t.Errorf("queries = %v, want one with a 2 GiB limit", fake.queries)
+// Only an overdue event makes the check count visitors, and only one that stopped
+// makes StoppedIn look for it later, which no read of an empty project reaches.
+func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
+	for name, read := range map[string]func(context.Context, reader) error{
+		"visitorsByDay": func(ctx context.Context, r reader) error {
+			_, err := r.visitorsByDay(ctx, time.UTC)
+			return err
+		},
+		"stillSilent": func(ctx context.Context, r reader) error {
+			_, err := r.stillSilent(ctx, []sentKind{{kind: "signup"}})
+			return err
+		},
+	} {
+		for _, partway := range []bool{false, true} {
+			fake := &fakeClickHouse{partway: partway}
+			if err := read(t.Context(), reader{ch: &chdb.Conn{Conn: fake}, to: on(10, 0)}); !errors.Is(err, errRead) {
+				t.Errorf("partway %t: %s = %v, want the read's error", partway, name, err)
+			}
+			if len(fake.queries) != 1 || !strings.Contains(fake.queries[0], "max_memory_usage = 2147483648") {
+				t.Errorf("%s: queries = %v, want one with a 2 GiB limit", name, fake.queries)
+			}
 		}
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/alerts"
 	"github.com/pug-sh/pug/internal/core/annotations"
@@ -46,20 +45,30 @@ func TestDue(t *testing.T) {
 	}
 }
 
-// Anyone can send a source or a page with a NUL in its name, which jsonb refuses.
-func TestForStorage(t *testing.T) {
-	c := findingsv1.WeekChange_builder{Value: proto.String("a\x00.example"), SteadyValues: []string{"b.example", "c\x00.example"}}.Build()
-	forStorage(findingsv1.WeekSummary_builder{Changes: []*findingsv1.WeekChange{c}}.Build())
-	if c.GetValue() != "a.example" || !slices.Equal(c.GetSteadyValues(), []string{"b.example", "c.example"}) {
-		t.Errorf("stored %v, want it without the NULs", c)
-	}
+// losses fails to say that pug kept the events of a span while err is set, or when it could take forever, and keeps which
+// spans it was asked about.
+type losses struct {
+	err   error
+	mu    sync.Mutex // Two passes can ask at once.
+	asked []insights.TimeWindow
 }
 
-// job returns a Job over f, once Ada is in the org.
-func (f *fixture) job() *Job {
+func (l *losses) LostEvents(ctx context.Context, from, to time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.asked = append(l.asked, insights.TimeWindow{From: from.UTC(), To: to.UTC()})
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("asked without a time limit")
+	}
+	return l.err
+}
+
+// job returns a Job over f, once Ada is in the org, and what tells it whether pug lost events.
+func (f *fixture) job() (*Job, *losses) {
 	f.t.Helper()
 	f.exec("insert into org_members (org_id, customer_id, role) values ($1, $2, 'ORG_ROLE_VIEWER')", f.org, f.ada)
-	return NewJob(f.pg, f.Service)
+	l := &losses{}
+	return NewJob(f.pg, f.Service, l), l
 }
 
 // wants turns the weekly email about p on for customer.
@@ -95,7 +104,7 @@ func (f *fixture) wantWeeks(want ...string) {
 
 func TestPassStoresEachWeekOnce(t *testing.T) {
 	f := setup(t)
-	job := f.job()
+	job, _ := f.job()
 	busy, quiet := f.project("Asia/Kolkata"), f.project("")
 	f.wants(f.ada, busy)
 	f.wants(f.ada, quiet)
@@ -158,7 +167,7 @@ func TestPassStoresEachWeekOnce(t *testing.T) {
 
 func TestPassGoesOn(t *testing.T) {
 	f := setup(t)
-	job := f.job()
+	job, _ := f.job()
 	nowhere, broken, fine := f.project("Nowhere/Land"), f.project(""), f.project("")
 	for _, p := range []Project{nowhere, broken, fine} {
 		f.wants(f.ada, p)
@@ -177,6 +186,41 @@ func TestPassGoesOn(t *testing.T) {
 	f.findings = whole
 	if res, _ := job.Pass(t.Context(), now.Add(15*time.Minute)); res != (Result{Due: 1, Stored: 1, Quiet: 1, Failed: 1}) {
 		t.Errorf("the next pass = %+v, want the week that failed", res)
+	}
+}
+
+// Pug lost events in the week, or can't tell, and nobody may get an email that calls its own loss theirs.
+func TestPassHoldsAWeekBack(t *testing.T) {
+	f := setup(t)
+	job, lost := f.job()
+	one, two, kolkata := f.project(""), f.project(""), f.project("Asia/Kolkata")
+	for _, p := range []Project{one, two, kolkata} {
+		f.wants(f.ada, p)
+	}
+	lost.err = errors.New("everyone fell on Wednesday")
+	now := on(3, 16, 8)
+	res, err := job.Pass(t.Context(), now)
+	if want := (Result{Due: 3, Held: 3}); res != want || !errors.Is(err, lost.err) {
+		t.Fatalf("Pass = %+v, %v, want %+v and why", res, err, want)
+	}
+	// One error for each span, and not for each project.
+	if n := strings.Count(err.Error(), lost.err.Error()); n != 2 {
+		t.Errorf("Pass gives the reason %d times, want once for each time zone's week: %v", n, err)
+	}
+	f.wantWeeks()
+	early := 5*time.Hour + 30*time.Minute
+	utc, ist := insights.TimeWindow{From: on(3, 9, 0), To: on(3, 16, 0)}, insights.TimeWindow{From: on(3, 9, 0).Add(-early), To: on(3, 16, 0).Add(-early)}
+	if len(lost.asked) != 2 || !slices.Contains(lost.asked, utc) || !slices.Contains(lost.asked, ist) {
+		t.Errorf("asked about %v, want %v and %v once each", lost.asked, utc, ist)
+	}
+
+	lost.err, lost.asked = nil, nil
+	if res, err := job.Pass(t.Context(), now.Add(15*time.Minute)); err != nil || res != (Result{Due: 3, Stored: 3, Quiet: 3}) {
+		t.Fatalf("the next pass = %+v, %v, want the three stored", res, err)
+	}
+	lost.asked = nil
+	if _, err := job.Pass(t.Context(), now.Add(30*time.Minute)); err != nil || len(lost.asked) > 0 {
+		t.Errorf("with every week stored, Pass asks about %v, %v, want nothing", lost.asked, err)
 	}
 }
 
@@ -199,7 +243,7 @@ func (s stopping) Visitors(ctx context.Context, projectID string, span insights.
 
 func TestPassCutShort(t *testing.T) {
 	f := setup(t)
-	job := f.job()
+	job, _ := f.job()
 	one, other := f.project(""), f.project("")
 	f.wants(f.ada, one)
 	f.wants(f.ada, other)
@@ -217,7 +261,7 @@ func TestPassCutShort(t *testing.T) {
 // A project that uses up every pass that gets to it doesn't keep another from its week.
 func TestPassReachesEveryProject(t *testing.T) {
 	f := setup(t)
-	job := f.job()
+	job, _ := f.job()
 	slow, fine := f.project(""), f.project("")
 	f.wants(f.ada, slow)
 	f.wants(f.ada, fine)
@@ -237,7 +281,7 @@ func TestPassReachesEveryProject(t *testing.T) {
 
 func TestPassEmptiesOldWeeks(t *testing.T) {
 	f := setup(t)
-	job := f.job()
+	job, _ := f.job()
 	p, now := f.project(""), on(3, 16, 8)
 	old, recent := xid.New().String(), xid.New().String()
 	const insert = `insert into week_summaries (id, project_id, week, quiet, details, create_time) values ($1, $2, $3, false, '{"quiet": false}', $4)`
@@ -274,7 +318,8 @@ func (m *mailbox) SendWeekSummary(_ context.Context, to string, a email.WeekSumm
 
 func TestWeekFromEventsToEmail(t *testing.T) {
 	f := setup(t)
-	job, emails := f.job(), alerts.NewService(f.pg)
+	job, _ := f.job()
+	emails := alerts.NewService(f.pg)
 	p := f.project("Asia/Kolkata")
 	f.wants(f.ada, p)
 	f.exec("update customers set email_verified_at = now() where id = $1", f.ada)

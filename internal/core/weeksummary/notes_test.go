@@ -1,13 +1,18 @@
 package weeksummary
 
 import (
+	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
@@ -35,10 +40,10 @@ func fall(id string, start, end time.Time) annotationsv1.Annotation_builder {
 	return note(id, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, start, end)
 }
 
-func bestDay(id string, start, end, peak time.Time) annotationsv1.Annotation_builder {
+func bestDay(id string, visitors int64, start, end, peak time.Time) annotationsv1.Annotation_builder {
 	b := note(id, annotationsv1.Origin_ORIGIN_MILESTONE, start, end)
 	b.Milestone = annotationsv1.MilestoneDetails_builder{
-		BestDay: annotationsv1.BestDay_builder{PeakDayStartTime: timestamppb.New(peak)}.Build(),
+		BestDay: annotationsv1.BestDay_builder{PeakDayVisitorCount: &visitors, PeakDayStartTime: timestamppb.New(peak)}.Build(),
 	}.Build()
 	return b
 }
@@ -78,13 +83,10 @@ func TestSortNotes(t *testing.T) {
 		part   string
 		reason bool
 	}{
-		{"a source from the day before", source(on(3, 8, 9), on(3, 10, 15)), worked, true},
-		{"a source that goes on after the week", source(on(3, 15, 23), on(3, 18, 0)), worked, true},
-		{"a source that ended as the week began", source(on(3, 7, 9), on(3, 9, 0)), neither, false},
-		{"a source from the next Monday", source(on(3, 16, 0), on(3, 17, 0)), neither, false},
-		{"best days whose best is in the week", bestDay("best", on(3, 8, 0), on(3, 11, 0), on(3, 10, 0)), worked, true},
-		{"best days whose best is the next Monday", bestDay("best", on(3, 15, 0), on(3, 17, 0), on(3, 16, 0)), neither, false},
-		{"best days whose best was the Sunday before", bestDay("best", on(3, 8, 0), on(3, 10, 0), on(3, 8, 0)), neither, false},
+		{"a source, which sourcesIn picks", source(on(3, 10, 9), on(3, 11, 0)), neither, false},
+		{"best days whose best is in the week", bestDay("best", 90, on(3, 8, 0), on(3, 11, 0), on(3, 10, 0)), worked, true},
+		{"best days whose best is the next Monday", bestDay("best", 90, on(3, 15, 0), on(3, 17, 0), on(3, 16, 0)), neither, false},
+		{"best days whose best was the Sunday before", bestDay("best", 90, on(3, 8, 0), on(3, 10, 0), on(3, 8, 0)), neither, false},
 		{"a page seen before the week, busiest in it", page("/a", 40, on(3, 7, 10), on(3, 12, 0), on(3, 11, 0)), worked, true},
 		{"a page seen in the week, busiest after it", page("/a", 40, on(3, 14, 10), on(3, 18, 0), on(3, 17, 0)), neither, false},
 		{"the first AI visitors", firstAI(on(3, 13, 10), on(3, 13, 11)), worked, true},
@@ -106,7 +108,7 @@ func TestSortNotes(t *testing.T) {
 		{"a new version", note("version", annotationsv1.Origin_ORIGIN_RELEASE, on(3, 11, 14), on(3, 11, 15)), neither, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{tc.note.Build()}, "")
+			good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{tc.note.Build()}, nil, nil)
 			part := neither
 			switch {
 			case len(good) == 1 && len(bad) == 0:
@@ -128,59 +130,191 @@ func TestABusiestMondayInKathmandu(t *testing.T) {
 	kathmandu := zone(t, "Asia/Kathmandu")
 	monday, next := on(3, 8, 18), on(3, 15, 18)
 	notes := []*annotationsv1.Annotation{
-		bestDay("this Monday", monday, monday.Add(24*time.Hour), monday).Build(),
+		bestDay("this Monday", 90, monday, monday.Add(24*time.Hour), monday).Build(),
 		page("/this-monday", 40, on(3, 9, 3), on(3, 10, 0), monday).Build(),
-		bestDay("next Monday", next, next.Add(24*time.Hour), next).Build(),
+		bestDay("next Monday", 100, next, next.Add(24*time.Hour), next).Build(),
 	}
-	good, _, _ := sortNotes(weekOf(kathmandu, on(3, 9, 0)), notes, "")
+	good, _, _ := sortNotes(weekOf(kathmandu, on(3, 9, 0)), notes, nil, nil)
 	if want := []string{"/this-monday", "this Monday"}; !slices.Equal(ids(good), want) {
 		t.Errorf("worked = %v, want %v", ids(good), want)
 	}
 }
 
-func TestSourcesInOrder(t *testing.T) {
-	outcome := func(id string, visitors int64, o annotationsv1.TrafficSourceOutcome_builder) *annotationsv1.Annotation {
+// The later of two best days passed the earlier. A server's events can make a day better than the whole week's visitors.
+func TestTheBestDay(t *testing.T) {
+	monday := bestDay("Monday", 80, on(3, 9, 0), on(3, 10, 0), on(3, 9, 0)).Build()
+	thursday := bestDay("Thursday", 100, on(3, 12, 0), on(3, 13, 0), on(3, 12, 0)).Build()
+	for _, tc := range []struct {
+		name string
+		came *int64
+		want []string
+	}{
+		{"of two", proto.Int64(430), []string{"Thursday"}},
+		{"with all of the week's visitors", proto.Int64(100), []string{"Thursday"}},
+		{"with more than came in the week", proto.Int64(99), []string{}},
+		{"in a week whose visitors weren't counted", nil, []string{"Thursday"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			good, _, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{monday, thursday}, nil, tc.came)
+			if !slices.Equal(ids(good), tc.want) || reason != (len(tc.want) > 0) {
+				t.Errorf("worked = %v, a reason = %t, want %v", ids(good), reason, tc.want)
+			}
+		})
+	}
+}
+
+func TestSourcesIn(t *testing.T) {
+	w := weekOf(time.UTC, on(3, 11, 0))
+	burst := func(referred int64, at time.Time) []annotations.BurstVisitors {
+		return []annotations.BurstVisitors{{Span: annotations.Span{Start: at, End: at.Add(time.Minute)}, Count: 500, Referred: referred}}
+	}
+	for _, tc := range []struct {
+		name       string
+		start, end time.Time // of a surge of 300 visitors, in a project with 100 on a usual day
+		bursts     []annotations.BurstVisitors
+		sent       int64  // in the part of it that the week holds
+		want       string // what it sent in the week, and whether it stood out
+	}{
+		{"all in the week", on(3, 9, 0), on(3, 16, 0), nil, -1, "300 stood out"},
+		{"since the day before", on(3, 8, 20), on(3, 10, 15), nil, 20, "20 stood out"},
+		{"since the day before, with less than a fifth of a usual day", on(3, 8, 20), on(3, 10, 15), nil, 19, "19"},
+		{"since the day before, and nobody in the week", on(3, 8, 20), on(3, 10, 15), nil, 0, ""},
+		{"into the week after", on(3, 15, 23), on(3, 18, 0), nil, 20, "20 stood out"},
+		{"since before the week and past it", on(3, 8, 20), on(3, 18, 0), nil, 280, "280 stood out"},
+		{"over as the week began", on(3, 7, 9), on(3, 9, 0), nil, -1, ""},
+		{"from the next Monday", on(3, 16, 0), on(3, 17, 0), nil, -1, ""},
+		{"half of it robots", on(3, 10, 9), on(3, 11, 0), burst(150, on(3, 10, 10)), -1, "robots"},
+		{"less than half of it robots", on(3, 10, 9), on(3, 11, 0), burst(149, on(3, 10, 10)), -1, "300 stood out"},
+		{"half of its part in the week robots", on(3, 8, 20), on(3, 10, 15), burst(10, on(3, 9, 10)), 20, "robots"},
+		{"its other part robots", on(3, 8, 20), on(3, 10, 15), burst(280, on(3, 8, 21)), 20, "20 stood out"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := source(tc.start, tc.end)
+			n.TrafficSource = annotationsv1.TrafficSourceDetails_builder{
+				ReferrerDomain: proto.String("news.example"), VisitorCount: proto.Int64(300),
+				Outcome: annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(28 * 100)}.Build(),
+			}.Build()
+			notes := []*annotationsv1.Annotation{fall("fall", on(3, 10, 0), on(3, 12, 0)).Build(), n.Build()}
+			sources, robots, err := sourcesIn(w, notes, tc.bursts, on(1, 1, 0), func(referrer string, part insights.TimeWindow) (int64, error) {
+				want := insights.TimeWindow{From: tc.start, To: tc.end}
+				if want.From.Before(w[0]) {
+					want.From = w[0]
+				}
+				if want.To.After(w[7]) {
+					want.To = w[7]
+				}
+				if tc.sent < 0 || referrer != "news.example" || part != want {
+					t.Errorf("counts %s in %v, want %v, or nothing for all of a surge", referrer, part, want)
+				}
+				return tc.sent, nil
+			})
+			if err != nil {
+				t.Fatalf("sourcesIn: %v", err)
+			}
+			var got []string
+			for _, s := range sources {
+				got = append(got, strconv.FormatInt(s.visitors, 10))
+				if s.stoodOut {
+					got = append(got, "stood out")
+				}
+			}
+			if slices.Equal(robots, []string{"news.example"}) {
+				got = append(got, "robots")
+			}
+			if strings.Join(got, " ") != tc.want {
+				t.Errorf("the source = %q, want %q", strings.Join(got, " "), tc.want)
+			}
+		})
+	}
+	broken := errors.New("broken")
+	_, _, err := sourcesIn(w, []*annotationsv1.Annotation{source(on(3, 8, 20), on(3, 10, 0)).Build()}, nil, on(1, 1, 0),
+		func(string, insights.TimeWindow) (int64, error) { return 0, broken })
+	if !errors.Is(err, broken) {
+		t.Errorf("sourcesIn = %v, want the count's error", err)
+	}
+}
+
+func TestBurstsIn(t *testing.T) {
+	burst := func(visitors, referred int64, start, end time.Time) *annotationsv1.Annotation {
+		n := note("burst", annotationsv1.Origin_ORIGIN_BURST, start, end)
+		n.Burst = annotationsv1.BurstDetails_builder{NewVisitorCount: &visitors, ReferredVisitorCount: &referred}.Build()
+		return n.Build()
+	}
+	bursts, in := burstsIn([]*annotationsv1.Annotation{
+		burst(70, 50, on(3, 10, 9), on(3, 10, 10)), source(on(3, 10, 9), on(3, 11, 0)).Build(), burst(200, 0, on(3, 12, 9), on(3, 12, 10)),
+	})
+	if want := []annotations.BurstVisitors{
+		{Span: annotations.Span{Start: on(3, 10, 9), End: on(3, 10, 10)}, Count: 70, Referred: 50},
+		{Span: annotations.Span{Start: on(3, 12, 9), End: on(3, 12, 10)}, Count: 200},
+	}; !slices.Equal(bursts, want) || in.all != 270 || in.referred != 50 {
+		t.Errorf("burstsIn = %v, %+v, want %v, 270 and 50 of them referred", bursts, in, want)
+	}
+}
+
+func TestSortSources(t *testing.T) {
+	// sent has all of its surge in the week, and most of its visitors reached a second goal.
+	sent := func(id string, visitors int64, o annotationsv1.TrafficSourceOutcome_builder) weekSource {
 		b := source(on(3, 10, 0), on(3, 11, 0))
 		b.Id = &id
 		b.TrafficSource = annotationsv1.TrafficSourceDetails_builder{VisitorCount: &visitors, Outcome: o.Build()}.Build()
-		return b.Build()
+		return weekSource{note: b.Build(), visitors: visitors, stoodOut: true}
 	}
 	goal := func(id string, reached *int64) *annotationsv1.GoalOutcome {
 		return annotationsv1.GoalOutcome_builder{GoalId: &id, VisitorCount: reached}.Build()
 	}
-	byGoal := func(id string, visitors int64, reached *int64) *annotationsv1.Annotation {
-		return outcome(id, visitors, annotationsv1.TrafficSourceOutcome_builder{
+	byGoal := func(id string, visitors int64, reached *int64) weekSource {
+		return sent(id, visitors, annotationsv1.TrafficSourceOutcome_builder{
 			VisitorCount: &visitors, Goals: []*annotationsv1.GoalOutcome{goal("second", proto.Int64(1000-visitors)), goal("first", reached)},
 		})
 	}
-	byStep := func(id string, visitors int64, took *int64) *annotationsv1.Annotation {
-		return outcome(id, visitors, annotationsv1.TrafficSourceOutcome_builder{VisitorCount: &visitors, NextStepVisitorCount: took})
+	byStep := func(id string, visitors int64, took *int64) weekSource {
+		return sent(id, visitors, annotationsv1.TrafficSourceOutcome_builder{VisitorCount: &visitors, NextStepVisitorCount: took})
+	}
+	// part has only so many of a surge's visitors in the week.
+	part := func(s weekSource, visitors int64, stoodOut bool) weekSource {
+		s.visitors, s.stoodOut = visitors, stoodOut
+		return s
 	}
 	for _, tc := range []struct {
 		name, firstGoal string
-		notes           []*annotationsv1.Annotation
+		sources         []weekSource
 		want            []string
 	}{
-		{"by the first goal", "first", []*annotationsv1.Annotation{
+		{"by the first goal", "first", []weekSource{
 			byGoal("A", 100, proto.Int64(2)), byGoal("B", 300, proto.Int64(12)), byGoal("C", 500, nil), byGoal("D", 900, proto.Int64(2)), byGoal("E", 90, proto.Int64(0)),
 		}, []string{"B", "D", "A", "E", "C"}},
-		{"by next steps", "", []*annotationsv1.Annotation{
+		{"by next steps", "", []weekSource{
 			byStep("A", 100, proto.Int64(2)), byStep("B", 300, proto.Int64(12)), byStep("C", 500, nil), byStep("D", 900, proto.Int64(2)), byStep("E", 90, proto.Int64(0)),
 		}, []string{"B", "D", "A", "E", "C"}},
 		// Next steps aren't the goal, and a note from before the goal has nothing else.
-		{"from before the goal", "first", []*annotationsv1.Annotation{
+		{"from before the goal", "first", []weekSource{
 			byStep("A", 900, proto.Int64(50)), byGoal("B", 300, proto.Int64(0)),
 		}, []string{"B", "A"}},
 		// The notes pass leaves both counts at 0 when it can't count them.
-		{"where the count failed", "", []*annotationsv1.Annotation{
-			outcome("A", 900, annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(0), NextStepVisitorCount: proto.Int64(0)}),
+		{"where the count failed", "", []weekSource{
+			sent("A", 900, annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(0), NextStepVisitorCount: proto.Int64(0)}),
 			byStep("B", 300, proto.Int64(0)),
+		}, []string{"B", "A"}},
+		// A tenth of A's visitors came in the week, so about 4 of the 40 who reached the goal.
+		{"by the week's part of a surge", "first", []weekSource{
+			part(byGoal("A", 1000, proto.Int64(40)), 100, true), byGoal("B", 200, proto.Int64(5)), byGoal("C", 200, proto.Int64(3)),
+		}, []string{"B", "A", "C"}},
+		{"by the week's visitors, where none reached it", "first", []weekSource{
+			part(byGoal("A", 1000, proto.Int64(0)), 100, true), byGoal("B", 200, proto.Int64(0)),
+			part(byGoal("C", 1000, nil), 100, true), byGoal("D", 200, nil),
+		}, []string{"B", "A", "D", "C"}},
+		{"one that didn't stand out last", "first", []weekSource{
+			part(byGoal("A", 1000, proto.Int64(900)), 900, false), byGoal("B", 20, nil),
 		}, []string{"B", "A"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			good, _, _ := sortNotes(weekOf(time.UTC, on(3, 11, 0)), tc.notes, tc.firstGoal)
-			if !slices.Equal(ids(good), tc.want) {
-				t.Errorf("worked = %v, want %v", ids(good), tc.want)
+			sortSources(tc.sources, tc.firstGoal)
+			var got []string
+			for _, s := range tc.sources {
+				got = append(got, s.note.GetId())
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("sources = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -188,22 +322,32 @@ func TestSourcesInOrder(t *testing.T) {
 
 func TestPartsInOrder(t *testing.T) {
 	incident := commonannotationsv1.Category_CATEGORY_INCIDENT
-	good, bad, _ := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{
+	left := source(on(3, 8, 20), on(3, 9, 6))
+	left.Id = proto.String("what is left of a source")
+	good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{
 		firstAI(on(3, 9, 10), on(3, 9, 11)).Build(),
-		bestDay("an early best", on(3, 9, 0), on(3, 10, 0), on(3, 9, 0)).Build(),
 		person("an early incident", incident, on(3, 9, 14), time.Time{}).Build(),
 		page("/few", 20, on(3, 9, 10), on(3, 10, 0), on(3, 9, 0)).Build(),
 		fall("an early fall", on(3, 9, 15), on(3, 11, 15)).Build(),
 		page("/many", 90, on(3, 10, 10), on(3, 11, 0), on(3, 10, 0)).Build(),
 		person("a late incident", incident, on(3, 12, 14), time.Time{}).Build(),
-		bestDay("a late best", on(3, 13, 0), on(3, 14, 0), on(3, 13, 0)).Build(),
+		bestDay("best", 90, on(3, 13, 0), on(3, 14, 0), on(3, 13, 0)).Build(),
 		fall("a late fall", on(3, 13, 0), on(3, 15, 0)).Build(),
-		source(on(3, 14, 0), on(3, 15, 0)).Build(),
-	}, "")
-	if want := []string{"source", "/many", "/few", "a late best", "an early best", "first AI"}; !slices.Equal(ids(good), want) {
-		t.Errorf("worked = %v, want %v", ids(good), want)
+	}, []weekSource{{note: source(on(3, 14, 0), on(3, 15, 0)).Build(), stoodOut: true}, {note: left.Build()}}, nil)
+	if want := []string{"source", "/many", "/few", "best", "first AI", "what is left of a source"}; !slices.Equal(ids(good), want) || !reason {
+		t.Errorf("worked = %v, a reason = %t, want %v, and one", ids(good), reason, want)
 	}
 	if want := []string{"a late fall", "an early fall", "a late incident", "an early incident"}; !slices.Equal(ids(bad), want) {
 		t.Errorf("went wrong = %v, want %v", ids(bad), want)
+	}
+}
+
+func TestWhatIsLeftOfASourceIsNoReason(t *testing.T) {
+	w, left := weekOf(time.UTC, on(3, 11, 0)), source(on(3, 8, 20), on(3, 9, 6)).Build()
+	if good, _, reason := sortNotes(w, nil, []weekSource{{note: left, visitors: 4}}, nil); len(good) != 1 || reason {
+		t.Errorf("worked = %v, a reason = %t, want it told and no reason", ids(good), reason)
+	}
+	if _, _, reason := sortNotes(w, nil, []weekSource{{note: left, visitors: 40, stoodOut: true}}, nil); !reason {
+		t.Error("a source that stood out is no reason")
 	}
 }

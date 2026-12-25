@@ -190,12 +190,17 @@ type Stopped struct {
 // StoppedIn returns the events that stopped between from and to, each the start
 // of one of the project's days: those that count as stopped at to and didn't yet
 // at from, maxStopped at most, those that the most visitors sent first. One that
-// had stopped before from, came back and stopped again is among them. It takes
-// checkTimeout at most, and logs and records its failure.
+// had stopped before from, came back and stopped again is among them, and one that
+// people sent again soon after to is not. It takes checkTimeout at most, and logs
+// and records its failure.
 func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) ([]Stopped, error) {
 	limited, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	kinds, _, err := reader{ch: s.ch, project: p, to: to}.stoppedSince(limited, from)
+	r := reader{ch: s.ch, project: p, to: to}
+	kinds, _, err := r.stoppedSince(limited, from)
+	if err == nil {
+		kinds, err = r.stillSilent(limited, kinds)
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "read the events that stopped in a span", slogx.Error(err))
 		telemetry.RecordError(ctx, err)

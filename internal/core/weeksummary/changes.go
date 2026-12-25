@@ -8,7 +8,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/core/findings"
+	"github.com/pug-sh/pug/internal/core/notes"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 )
@@ -28,10 +30,14 @@ const (
 	maxSteady = 2
 )
 
-// changes returns the source, the page and the country of visitors that moved furthest, less those that worked names.
-func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) []*findingsv1.WeekChange {
+// changes returns the source, the page and the country of visitors that moved furthest, less those that worked names, the
+// sources of automated, and what only automated visitors may have moved.
+func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, automated robots) []*findingsv1.WeekChange {
 	type named struct{ property, value string }
 	told := map[named]bool{}
+	for _, domain := range automated.sources {
+		told[named{referrerProperty, domain}] = true
+	}
 	for _, n := range worked {
 		switch {
 		case n.HasTrafficSource():
@@ -43,25 +49,34 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) [
 	observed := visitors.GetObserved()
 	var out []*findingsv1.WeekChange
 	for _, d := range observed.GetDimensions() {
-		property := d.GetProperty()
-		if property != referrerProperty && property != pathProperty && property != countryProperty {
+		property, inBursts := d.GetProperty(), automated.all
+		switch property {
+		case referrerProperty:
+			inBursts = automated.referred
+		case pathProperty, countryProperty:
+		default:
 			continue
 		}
 		// A finding lists the largest moves first.
 		i := slices.IndexFunc(d.GetValues(), func(v *findingsv1.ValueChange) bool {
-			return !usual(v) && nameable(v) && !told[named{property, bare(v.GetValue())}]
+			name := nameOf(property, v)
+			side, sure := judgeValue(v, inBursts)
+			return name != "" && side != 0 && sure && !told[named{property, bare(name)}]
 		})
 		if i < 0 {
 			continue
 		}
 		v := d.GetValues()[i]
-		out = append(out, findingsv1.WeekChange_builder{
+		c := findingsv1.WeekChange_builder{
 			Property:          &property,
-			Value:             proto.String(v.GetValue()),
+			Value:             proto.String(nameOf(property, v)),
 			VisitorCount:      proto.Int64(v.GetUserCount()),
 			UsualVisitorCount: proto.Float64(v.GetBaseline()),
-			SteadyValues:      steady(observed.GetLead(), property, v.GetValue()),
-		}.Build())
+		}
+		if lead := observed.GetLead(); lead.GetProperty() == property && lead.GetValue().GetValue() == v.GetValue() {
+			c.SteadyValues = steady(lead, inBursts)
+		}
+		out = append(out, c.Build())
 	}
 	slices.SortStableFunc(out, func(a, b *findingsv1.WeekChange) int { return cmp.Compare(distance(b), distance(a)) })
 	return out
@@ -71,30 +86,49 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) [
 // country ends with one.
 func bare(value string) string { return strings.TrimRight(value, "/") }
 
-// nameable reports whether a summary may name v: enough visitors shared it in the week, or usually do.
-func nameable(v *findingsv1.ValueChange) bool {
-	return v.GetValue() != "" && max(float64(v.GetUserCount()), v.GetBaseline()) >= changeMinVisitors
+// nameOf returns what a summary calls v, "" where it may not name it: too few visitors shared it in the week and usually do,
+// or it is no name. Anyone can send any page, source or country, so it is cleaned as pug's notes clean it.
+func nameOf(property string, v *findingsv1.ValueChange) string {
+	name := notes.CleanValue(v.GetValue())
+	if max(float64(v.GetUserCount()), v.GetBaseline()) < changeMinVisitors || property == referrerProperty && !attribution.ValidHostname(name) {
+		return ""
+	}
+	return name
 }
 
 func distance(c *findingsv1.WeekChange) float64 {
 	return math.Abs(float64(c.GetVisitorCount()) - c.GetUsualVisitorCount())
 }
 
-// steady returns the large values that held steady beside value, which a finding looks for only beside its lead.
-func steady(lead *findingsv1.Lead, property, value string) []string {
-	if lead.GetProperty() != property || lead.GetValue().GetValue() != value {
-		return nil
-	}
+// steady returns the large values that held steady beside lead's value, as judgeValue judges them.
+func steady(lead *findingsv1.Lead, automated int64) []string {
 	var out []string
 	for _, c := range lead.GetControls() {
-		if nameable(c) && usual(c) && len(out) < maxSteady {
-			out = append(out, c.GetValue())
+		name := nameOf(lead.GetProperty(), c)
+		if side, sure := judgeValue(c, automated); name != "" && side == 0 && sure && len(out) < maxSteady {
+			out = append(out, name)
 		}
 	}
 	return out
 }
 
-// usual reports whether as many people had v in the week as usually do.
-func usual(v *findingsv1.ValueChange) bool {
-	return findings.Usual(v.GetUserCount(), []int64{int64(math.Round(v.GetBaseline()))})
+// judgeValue judges how many people had v in the week.
+func judgeValue(v *findingsv1.ValueChange, automated int64) (side int, sure bool) {
+	return judge(v.GetUserCount(), automated, []int64{int64(math.Round(v.GetBaseline()))})
+}
+
+// judge returns on which side of its usual range n is, by the counts of earlier weeks: -1 below, 0 in it and 1 above. It
+// isn't sure when that would change without the automated visitors, any of whom may be among the n.
+func judge(n, automated int64, weeks []int64) (side int, sure bool) {
+	of := func(n int64) int {
+		switch {
+		case findings.Usual(n, weeks):
+			return 0
+		case n < slices.Min(weeks):
+			return -1
+		}
+		return 1
+	}
+	side = of(n)
+	return side, side == of(max(n-automated, 0))
 }

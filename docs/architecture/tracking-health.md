@@ -132,7 +132,8 @@ as several.
 `StoppedIn` answers the same for a past week, or any span of the project's days: the events that
 counted as stopped when the span ended and not yet when it began, 20 at most, those that the most
 visitors sent first. An event that had stopped before the span, came back in it and stopped again is
-among them: that stop is the span's.
+among them: that stop is the span's. One that people sent again within 2 days after the span isn't,
+since it only took a break.
 
 Two more were considered and left out, because events rarely carry them: property names a filter
 can't name (the filter's name pattern is stricter than what ingest stores), and a property that

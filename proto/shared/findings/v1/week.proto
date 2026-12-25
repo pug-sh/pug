@@ -75,8 +75,8 @@ export message WeekVisitors {
   // than two are left.
   double usual_visitor_count = 2;
   // Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
-  // earlier weeks count, neither this week nor any of those had 50 visitors, or only visitors who
-  // look automated take it out of that range.
+  // earlier weeks count, neither this week nor any of those had 50 visitors, or the answer would be
+  // another without the visitors who look automated.
   bool usual = 3;
   // Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
   // to more.

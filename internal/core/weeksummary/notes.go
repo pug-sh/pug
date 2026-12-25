@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
@@ -12,20 +14,115 @@ import (
 // fallSeenAfter is how long after a fall begins pug can write its note.
 const fallSeenAfter = 48 * time.Hour
 
-// sortNotes returns the notes that belong to w, in the summary's order, and whether pug wrote one that makes the week
-// stand out. firstGoal is the id of the project's first goal, "" for none.
+// weekSource is a source's note, with the part of its surge that a week holds.
+type weekSource struct {
+	note     *annotationsv1.Annotation
+	visitors int64 // in the week
+	stoodOut bool
+}
+
+// robots are how many of a week's visitors look automated, how many of those came with a referrer, and the domains of the
+// sources that sent mostly them.
+type robots struct {
+	all, referred int64
+	sources       []string
+}
+
+// among returns the robots that may be among the people who sent an event of kind. Pug notes only those who saw pages.
+func (r robots) among(kind string) robots {
+	if kind != pageView {
+		r.all, r.referred = 0, 0
+	}
+	return r
+}
+
+// burstsIn returns the bursts among notes, and how many visitors came in them.
+func burstsIn(notes []*annotationsv1.Annotation) ([]annotations.BurstVisitors, robots) {
+	var bursts []annotations.BurstVisitors
+	var in robots
+	for _, n := range notes {
+		if n.GetOrigin() != annotationsv1.Origin_ORIGIN_BURST {
+			continue
+		}
+		b := annotations.BurstVisitors{
+			Span:  annotations.Span{Start: n.GetStartTime().AsTime(), End: n.GetEndTime().AsTime()},
+			Count: n.GetBurst().GetNewVisitorCount(), Referred: n.GetBurst().GetReferredVisitorCount(),
+		}
+		bursts = append(bursts, b)
+		in.all += b.Count
+		in.referred += b.Referred
+	}
+	return bursts, in
+}
+
+// sourcesIn returns the sources with a surge in w, less those that sent mostly robots, which it returns by their domains.
+// A surge that lies whole in the week stood out. Of one that goes over its edge, count counts the visitors in the week, and
+// they must be enough to email people about.
+func sourcesIn(w week, notes []*annotationsv1.Annotation, bursts []annotations.BurstVisitors, projectCreated time.Time,
+	count func(referrer string, part insights.TimeWindow) (int64, error),
+) (sources []weekSource, automated []string, err error) {
+	for _, n := range notes {
+		if n.GetOrigin() != annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE || !w.overlaps(n) {
+			continue
+		}
+		d, start, end := n.GetTrafficSource(), n.GetStartTime().AsTime(), n.GetEndTime().AsTime()
+		part, whole := insights.TimeWindow{From: start, To: end}, true
+		if start.Before(w[0]) {
+			part.From, whole = w[0], false
+		}
+		if end.After(w[7]) {
+			part.To, whole = w[7], false
+		}
+		s := weekSource{note: n, visitors: d.GetVisitorCount(), stoodOut: true}
+		if !whole {
+			if s.visitors, err = count(d.GetReferrerDomain(), part); err != nil {
+				return nil, nil, err
+			}
+			s.stoodOut = annotations.BigSurge(s.visitors, d, start, projectCreated)
+		}
+		switch {
+		case s.visitors == 0:
+		case annotations.MostlyAutomated(s.visitors, annotations.Span{Start: part.From, End: part.To}, bursts):
+			automated = append(automated, d.GetReferrerDomain())
+		default:
+			sources = append(sources, s)
+		}
+	}
+	return sources, automated, nil
+}
+
+// sortSources puts the sources that stood out first, then those with the most visitors in the week who reached firstGoal,
+// the id of a goal, or took a next step when it is "". Notes count those of a whole surge, so a part of one has its share.
+func sortSources(sources []weekSource, firstGoal string) {
+	did := func(s weekSource) float64 {
+		n := float64(reached(s.note, firstGoal))
+		if n <= 0 {
+			return n
+		}
+		return n * float64(s.visitors) / float64(s.note.GetTrafficSource().GetVisitorCount())
+	}
+	slices.SortStableFunc(sources, func(a, b weekSource) int {
+		if a.stoodOut != b.stoodOut {
+			if a.stoodOut {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(did(b), did(a)), cmp.Compare(b.visitors, a.visitors))
+	})
+}
+
+// sortNotes returns the notes that belong to w, in the summary's order, and whether one makes the week stand out. sources
+// are those that sourcesIn found, in their order, and came is how many visitors the week had, nil when nobody counted.
 //
-// A source, a fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week
-// of its busiest day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one
-// in which pug could first write it.
-func sortNotes(w week, notes []*annotationsv1.Annotation, firstGoal string) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
-	var sources, pages, bestDays, firstAI, falls, incidents []*annotationsv1.Annotation
+// A fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week of its busiest
+// day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one in which pug could
+// first write it. Of a week's best days only the best is told, and not even that one when it had more visitors than the
+// week, since a best day counts people who sent any event and a week those who saw a page.
+func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, came *int64) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
+	var pages, bestDays, firstAI, falls, incidents, left []*annotationsv1.Annotation
 	for _, n := range notes {
 		switch n.GetOrigin() {
-		case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:
-			if w.overlaps(n) {
-				sources = append(sources, n)
-			}
 		case annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
 			if w.holdsDay(n.GetPageLaunch().GetPeakDayStartTime().AsTime()) {
 				pages = append(pages, n)
@@ -48,23 +145,33 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, firstGoal string) (wor
 			if n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT && w.overlaps(n) {
 				incidents = append(incidents, n)
 			}
-		case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE:
+		case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_BURST,
+			annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE:
 		}
 	}
-	slices.SortStableFunc(sources, func(a, b *annotationsv1.Annotation) int {
-		return cmp.Or(
-			cmp.Compare(reached(b, firstGoal), reached(a, firstGoal)),
-			cmp.Compare(b.GetTrafficSource().GetVisitorCount(), a.GetTrafficSource().GetVisitorCount()),
-		)
-	})
+	for _, s := range sources {
+		if s.stoodOut {
+			worked = append(worked, s.note)
+		} else {
+			left = append(left, s.note)
+		}
+	}
 	slices.SortStableFunc(pages, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Compare(b.GetPageLaunch().GetVisitorCount(), a.GetPageLaunch().GetVisitorCount())
 	})
-	for _, part := range [][]*annotationsv1.Annotation{bestDays, falls, incidents} {
+	peak := func(n *annotationsv1.Annotation) int64 { return n.GetMilestone().GetBestDay().GetPeakDayVisitorCount() }
+	slices.SortStableFunc(bestDays, func(a, b *annotationsv1.Annotation) int {
+		return cmp.Or(cmp.Compare(peak(b), peak(a)), newestFirst(a, b))
+	})
+	if len(bestDays) > 0 && came != nil && peak(bestDays[0]) > *came {
+		bestDays = nil
+	}
+	for _, part := range [][]*annotationsv1.Annotation{falls, incidents} {
 		slices.SortStableFunc(part, newestFirst)
 	}
-	worked = slices.Concat(sources, pages, bestDays, firstAI)
-	return worked, slices.Concat(falls, incidents), reason || len(worked) > 0
+	worked = slices.Concat(worked, pages, bestDays[:min(len(bestDays), 1)], firstAI)
+	reason = reason || len(worked) > 0
+	return append(worked, left...), slices.Concat(falls, incidents), reason
 }
 
 func newestFirst(a, b *annotationsv1.Annotation) int {

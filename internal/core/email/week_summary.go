@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -20,8 +21,12 @@ import (
 // maxWeekRows is the most rows a part of the weekly email has.
 const maxWeekRows = 3
 
+// inboxKind is the shape of an event's name that a subject or a preview may show. Anyone can send an event, and an inbox
+// shows its name right beside the sender's, so it must be too short for a message and no address.
+var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+
 // weekItem is something that happened in a week: its row, and what the email's subject and preview say of it, both ""
-// for something that is never a reason to send one.
+// for something that is never a reason to send one. Those two never name a page, whose path anyone can make up.
 type weekItem struct {
 	row              templates.WeekRow
 	subject, preview string
@@ -34,7 +39,7 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 		from:    w.GetTimeRange().GetFrom().AsTime().In(loc),
 		to:      w.GetTimeRange().GetTo().AsTime().In(loc),
 	}
-	worked, wrong := p.worked(w.GetWorked()), p.wentWrong(w)
+	worked, wrong := p.worked(w), p.wentWrong(w)
 	var goals, moved []weekItem
 	for _, g := range w.GetGoals() {
 		if g.HasVisitorCount() {
@@ -130,19 +135,26 @@ func (p projectWeek) headline(v *findingsv1.WeekVisitors) string {
 }
 
 func (p projectWeek) lead(v *findingsv1.WeekVisitors) string {
-	dates := p.from.Format("Monday, Jan 2") + " to " + p.to.Add(-1).Format("Monday, Jan 2") + "."
-	if !v.HasUsualVisitorCount() {
-		return dates
+	lead := p.from.Format("Monday, Jan 2") + " to " + p.to.Add(-1).Format("Monday, Jan 2") + "."
+	if v.HasUsualVisitorCount() {
+		lead += " " + sentence(usually(v.GetUsualVisitorCount()))
 	}
-	return dates + " " + sentence(usually(v.GetUsualVisitorCount()))
+	if n := v.GetAutomatedVisitorCount(); n > 0 {
+		lead += fmt.Sprintf(" About %s of last week's visitors look automated.", templates.Count(n))
+	}
+	return lead
 }
 
-func (p projectWeek) worked(notes []*annotationsv1.Annotation) []weekItem {
+func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
+	inWeek := map[string]*findingsv1.WeekSource{}
+	for _, s := range w.GetWorkedSources() {
+		inWeek[s.GetAnnotationId()] = s
+	}
 	var items []weekItem
-	for _, n := range notes {
+	for _, n := range w.GetWorked() {
 		switch {
 		case n.HasTrafficSource():
-			items = append(items, p.source(n))
+			items = append(items, p.source(n, inWeek[n.GetId()]))
 		case n.HasPageLaunch():
 			items = append(items, p.newPage(n.GetPageLaunch()))
 		case n.HasBestDay():
@@ -170,28 +182,33 @@ func (p projectWeek) wentWrong(w *findingsv1.WeekSummary) []weekItem {
 	return items[:min(len(items), maxWeekRows)]
 }
 
-func (p projectWeek) source(n *annotationsv1.Annotation) weekItem {
-	s := n.GetTrafficSource()
-	domain, sent := sanitizeDisplay(s.GetReferrerDomain()), s.GetVisitorCount()
-	return weekItem{
-		row: templates.WeekRow{
-			Name: domain, Number: visitorsText(sent), FromVisitors: true,
-			About: strings.TrimSpace(p.days(n) + ". " + outcome(s.GetOutcome())),
-		},
-		subject: fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project),
-		preview: fmt.Sprintf("%s sent %s.", domain, templates.Count(sent)),
+// source words a source's note by inWeek, what the source sent in the week.
+func (p projectWeek) source(n *annotationsv1.Annotation, inWeek *findingsv1.WeekSource) weekItem {
+	s, sent := n.GetTrafficSource(), inWeek.GetVisitorCount()
+	domain, about := sanitizeDisplay(s.GetReferrerDomain()), p.days(n)+"."
+	if all := s.GetVisitorCount(); all > sent {
+		about += " " + templates.Count(all) + " in all."
 	}
+	it := weekItem{row: templates.WeekRow{
+		Name: domain, Number: visitorsText(sent), FromVisitors: true,
+		About: strings.TrimSpace(about + " " + outcome(s.GetOutcome())),
+	}}
+	if inWeek.GetStoodOut() {
+		it.subject = fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project)
+		it.preview = fmt.Sprintf("%s sent %s.", domain, templates.Count(sent))
+	}
+	return it
 }
 
 func (p projectWeek) newPage(l *annotationsv1.PageLaunch) weekItem {
-	path, drew := sanitizeDisplay(l.GetPath()), l.GetVisitorCount()
+	drew := l.GetVisitorCount()
 	return weekItem{
 		row: templates.WeekRow{
-			Name: path, Number: visitorsText(drew), FromVisitors: true,
+			Name: sanitizeDisplay(l.GetPath()), Number: visitorsText(drew), FromVisitors: true,
 			About: fmt.Sprintf("A new page, first seen on %s.", p.day(p.dayOf(l.GetFirstViewTime()))),
 		},
-		subject: fmt.Sprintf("%s drew %s on %s", path, visitorsText(drew), p.project),
-		preview: fmt.Sprintf("%s drew %s.", path, templates.Count(drew)),
+		subject: fmt.Sprintf("A new page drew %s on %s", visitorsText(drew), p.project),
+		preview: fmt.Sprintf("A new page drew %s.", templates.Count(drew)),
 	}
 }
 
@@ -205,11 +222,12 @@ func (p projectWeek) bestDay(b *annotationsv1.BestDay) weekItem {
 		layout = "Jan 2, 2006"
 	}
 	name := fmt.Sprintf("Best day %s: %s", since, p.day(peak))
+	about := fmt.Sprintf("The best before was %s, on %s.", templates.Count(b.GetPreviousBestDayVisitorCount()), before.Format(layout))
+	if b.GetBurstsLeftOut() {
+		about += " Visitors who look automated aren't counted."
+	}
 	return weekItem{
-		row: templates.WeekRow{
-			Name: name, Number: visitorsText(b.GetPeakDayVisitorCount()),
-			About: fmt.Sprintf("The best before was %s, on %s.", templates.Count(b.GetPreviousBestDayVisitorCount()), before.Format(layout)),
-		},
+		row:     templates.WeekRow{Name: name, Number: visitorsText(b.GetPeakDayVisitorCount()), About: about},
 		subject: fmt.Sprintf("%s was the best day %s for %s", p.day(peak), since, p.project),
 		preview: name + ".",
 	}
@@ -246,14 +264,17 @@ func (p projectWeek) fall(n *annotationsv1.Annotation) weekItem {
 }
 
 func (p projectWeek) stopped(e *trackinghealthv1.StoppedEvent) weekItem {
-	name := sanitizeDisplay(e.GetEventKind()) + " has stopped"
+	inbox := "An event has stopped"
+	if kind := e.GetEventKind(); inboxKind.MatchString(kind) {
+		inbox = kind + " has stopped"
+	}
 	return weekItem{
 		row: templates.WeekRow{
-			Name: name, FromVisitors: true,
+			Name: sanitizeDisplay(e.GetEventKind()) + " has stopped", FromVisitors: true,
 			About: fmt.Sprintf("Last seen on %s. %s sent it in the 4 weeks before.", p.day(p.local(e.GetLastEventTime())), visitorsText(e.GetVisitorCount())),
 		},
-		subject: fmt.Sprintf("%s on %s", name, p.project),
-		preview: name + ".",
+		subject: fmt.Sprintf("%s on %s", inbox, p.project),
+		preview: inbox + ".",
 	}
 }
 
@@ -291,18 +312,18 @@ func (p projectWeek) goal(g *findingsv1.WeekGoal) weekItem {
 func change(c *findingsv1.WeekChange) weekItem {
 	name, fromVisitors := valueName(c.GetProperty(), c.GetValue())
 	now, usual := c.GetVisitorCount(), c.GetUsualVisitorCount()
-	did := ":"
+	inbox := name + ":"
 	switch c.GetProperty() {
 	case "$referrerDomain":
-		did = " sent"
+		inbox = name + " sent"
 	case "$pathname":
-		did = " drew"
+		inbox = "One page drew"
 	}
 	return weekItem{
 		row: templates.WeekRow{
 			Name: name, Number: templates.Count(now), Usual: templates.Count(int64(math.Round(usual))), FromVisitors: fromVisitors,
 		},
-		preview: fmt.Sprintf("%s%s %s, %s.", name, did, orNone(now), usually(usual)),
+		preview: fmt.Sprintf("%s %s, %s.", inbox, orNone(now), usually(usual)),
 	}
 }
 

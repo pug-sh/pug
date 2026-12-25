@@ -362,7 +362,7 @@ holds `date`. It refuses one that isn't over.
 the Tracking health page, so whoever looks further finds the same numbers:
 
 - **Visitors** are Explain's finding about the project's visitors over the week,
-  with each day's count beside it.
+  with each day's count beside it, and how many of them look automated (below).
 - **Goals** are the same finding about the people who reached each one. It leaves
   out the read of which values moved, which takes longest and which a goal doesn't
   show. A goal whose event has too many rows to read has no count, and can't make
@@ -371,8 +371,11 @@ the Tracking health page, so whoever looks further finds the same numbers:
   week ended and not yet when it began, at most 20. An event that few people send
   has to be silent for longer to count, so it can have been last sent before the
   week. One that had stopped before, came back and stopped again counts too, since
-  that stop is the week's.
-- **Notes** are the ones on the project's charts.
+  that stop is the week's. One that people sent again within two days after the
+  week doesn't, since it only took a break.
+- **Notes** are the ones on the project's charts. A source's counts all of its
+  surge, which can go over the week's edge, so `worked_sources` has how many
+  visitors each sent in this week, counted as the note counts them.
 
 ### What makes a week stand out
 
@@ -380,7 +383,14 @@ the Tracking health page, so whoever looks further finds the same numbers:
 
 - Visitors, or the people who reached a goal, are outside their usual range.
 - An event stopped while people kept visiting.
-- Pug wrote a note that week about a source, a new page, a milestone or a fall.
+- A source stood out: its surge lies whole in the week, or the week's part of it is
+  big enough for the surge email, at least a fifth of the project's usual day
+  ([alerts.md](alerts.md#which-surges)). A smaller part is told last.
+- Pug wrote a note that week about a new page, a milestone or a fall.
+
+Of the week's best days only the best is told, and none that had more visitors than
+the week: a best day counts everyone who sent an event, and a week those who saw a
+page.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
@@ -390,6 +400,23 @@ a new version, which is only what someone did.
 A usual number needs two earlier weeks that count, and `usual` also needs 50
 visitors, in the week or in one of those. With fewer, a few people more or less
 would make a week stand out.
+
+### Visitors who look automated
+
+A burst note says that a crowd of new visitors looked automated
+([annotations.md](annotations.md)). The charts count them, so `visitor_count` does
+too, and `automated_visitor_count` says how many they are. But they must not make a
+week look good, or hide a bad one:
+
+- **`usual` is set only when they make no difference**: when the count is on the
+  same side of its usual range with them and without them. That holds for a goal
+  about page views too. An app's screen views have no bursts.
+- **A source is left out** when at least half as many visitors as it sent in the
+  week came with a referrer in the bursts of the same time, the surge email's rule.
+- **What else moved** names a value only when it is on the same side of its usual
+  range without as many visitors as came in the bursts, or for a source, without
+  those who came with a referrer. A note doesn't say what they saw or where they
+  came from, so a real move beside a large burst goes untold.
 
 ### Which week a note belongs to
 
@@ -415,7 +442,10 @@ ordinary week. A value isn't named when:
 - fewer than 15 visitors share it, in the week and usually, so that a summary
   never tells of one person. `steady_values` leaves those out too;
 - a note in `worked` already names it, for a page with or without a last slash;
-- it is empty, which says only that the property wasn't sent.
+- it isn't a name. An empty one says only that the property wasn't sent. Anyone can
+  send any other, so each is cleaned as the notes clean theirs
+  (`notes.CleanValue`), which leaves nothing of one with an address in it, and a
+  source has to be a domain.
 
 ## What counts can't tell
 

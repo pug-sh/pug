@@ -110,16 +110,31 @@ func (f *fixture) incident(p Project, text string, start, end time.Time) {
 	}
 }
 
+// pugNote is a note of pug's about [start, end).
+func (f *fixture) pugNote(p Project, origin annotationsv1.Origin, start, end time.Time, details proto.Message) {
+	f.t.Helper()
+	if _, _, err := f.notes.WritePugNote(f.t.Context(), annotations.PugNoteWrite{
+		ProjectID: p.ID, Origin: origin, GroupKey: "a key", EndedAfter: end, Span: annotations.Span{Start: start, End: end}, Text: "a note",
+		Details: details, Emoji: string(rune(0x1F4E3)), Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	}); err != nil {
+		f.t.Fatalf("write pug's note: %v", err)
+	}
+}
+
 // source is pug's note that referrer sent visitors over [start, end).
 func (f *fixture) source(p Project, referrer string, visitors int64, start, end time.Time, outcome *annotationsv1.TrafficSourceOutcome) {
 	f.t.Helper()
-	if _, _, err := f.notes.WritePugNote(f.t.Context(), annotations.PugNoteWrite{
-		ProjectID: p.ID, Origin: annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, GroupKey: "referrer:" + referrer,
-		EndedAfter: start, Span: annotations.Span{Start: start, End: end}, Text: referrer,
-		Details: annotationsv1.TrafficSourceDetails_builder{ReferrerDomain: &referrer, VisitorCount: &visitors, Outcome: outcome}.Build(),
-		Emoji:   string(rune(0x1F4E3)), Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
-	}); err != nil {
-		f.t.Fatalf("write pug's note: %v", err)
+	f.pugNote(p, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, start, end,
+		annotationsv1.TrafficSourceDetails_builder{ReferrerDomain: &referrer, VisitorCount: &visitors, Outcome: outcome}.Build())
+}
+
+// burst is pug's note that n visitors, referred of whom a site sent, look automated. They came in the minute from at.
+func (f *fixture) burst(p Project, at time.Time, n, referred int64) {
+	f.t.Helper()
+	if _, _, err := f.notes.CreateBurstNote(f.t.Context(), p.ID, "a setup", "Likely automated",
+		annotations.Span{Start: at, End: at.Add(time.Minute)}, at, annotations.Live{EndedAfter: at},
+		annotationsv1.BurstDetails_builder{NewVisitorCount: &n, ReferredVisitorCount: &referred}.Build()); err != nil {
+		f.t.Fatalf("write a burst note: %v", err)
 	}
 }
 
@@ -185,7 +200,11 @@ func TestSummarize(t *testing.T) {
 			DailyVisitorCounts: []int64{10, 100, 10, 10, 10, 10, 10}, UsualDailyVisitorCount: proto.Float64(10),
 			EventKind: proto.String("page_view"),
 		}.Build(),
-		Worked:    []*sharedannotationsv1.Annotation{annotations.ToShared(notes[0]), annotations.ToShared(notes[1])},
+		Worked: []*sharedannotationsv1.Annotation{annotations.ToShared(notes[0]), annotations.ToShared(notes[1])},
+		WorkedSources: []*findingsv1.WeekSource{
+			findingsv1.WeekSource_builder{AnnotationId: proto.String(notes[0].GetId()), VisitorCount: proto.Int64(90), StoodOut: proto.Bool(true)}.Build(),
+			findingsv1.WeekSource_builder{AnnotationId: proto.String(notes[1].GetId()), VisitorCount: proto.Int64(400), StoodOut: proto.Bool(true)}.Build(),
+		},
 		WentWrong: []*sharedannotationsv1.Annotation{annotations.ToShared(notes[2])},
 		StoppedEvents: []*sharedtrackinghealthv1.StoppedEvent{sharedtrackinghealthv1.StoppedEvent_builder{
 			EventKind: proto.String("checkout_started"), VisitorCount: proto.Int64(370),
@@ -238,11 +257,18 @@ func TestSummarizeWhatStandsOut(t *testing.T) {
 		}
 		return p
 	}
-	plain, noted := regular("click", -30, 6), regular("click", -30, 6)
+	plain, noted, best, other := regular("click", -30, 6), regular("click", -30, 6), regular("click", -30, 6), regular("click", -30, 6)
 	reached, stopped := regular("sign_up", 2, 2), regular("checkout_started", -30, 2)
 	f.visit(reached, on(3, 9-30, 13), 1, nil, "sign_up") // without an earlier one, no week would count for it
 	f.store()
 	f.source(noted, "news.example", 40, on(3, 10, 9), on(3, 11, 0), nil)
+	bestDay := func(p Project, visitors int64) {
+		f.pugNote(p, annotationsv1.Origin_ORIGIN_MILESTONE, on(3, 10, 0), on(3, 11, 0), annotationsv1.MilestoneDetails_builder{
+			BestDay: annotationsv1.BestDay_builder{PeakDayVisitorCount: &visitors, PeakDayStartTime: timestamppb.New(on(3, 10, 0))}.Build(),
+		}.Build())
+	}
+	bestDay(best, 70)
+	bestDay(other, 71) // Its server sent some of them, who saw no page.
 	f.goal(reached, "Sign up", "sign_up")
 
 	for _, tc := range []struct {
@@ -252,12 +278,169 @@ func TestSummarizeWhatStandsOut(t *testing.T) {
 	}{
 		{"nothing", plain, "70 beside 70, usual, quiet"},
 		{"a note of pug's", noted, "70 beside 70, usual"},
+		{"a best day", best, "70 beside 70, usual"},
+		{"a best day with more visitors than the week", other, "70 beside 70, usual, quiet"},
 		{"a goal", reached, "70 beside 70, usual"},
 		{"an event that stopped", stopped, "70 beside 70, usual"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := outline(f.summarize(t, tc.project, time.Time{}, on(3, 16, 8))); got != tc.want {
 				t.Errorf("the week = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Robots alone neither make a week stand out nor an ordinary one of a bad one.
+func TestSummarizeWithRobots(t *testing.T) {
+	f := setup(t)
+	cases := []struct {
+		name           string
+		kind           string
+		people, robots int   // in the week: so many people a day, 30 of whom are usual, and the robots at once
+		noted          int64 // how many robots pug's note counts, when more than those came in it
+		auto           map[string]string
+		want           string
+		project        Project
+	}{
+		{name: "that alone lift it", kind: "page_view", people: 30, robots: 270, want: "480 beside 210, 270 automated, quiet"},
+		{name: "that make a bad week look good", kind: "page_view", people: 9, robots: 270, want: "333 beside 210, 270 automated, quiet"},
+		{name: "that hide how few came", kind: "page_view", people: 18, robots: 84, want: "210 beside 210, 84 automated, quiet"},
+		{name: "in a good week", kind: "page_view", people: 60, robots: 270, want: "690 beside 210, 270 automated, unusual"},
+		{name: "in a bad week", kind: "page_view", people: 9, robots: 30, want: "93 beside 210, 30 automated, unusual"},
+		{name: "in an ordinary week", kind: "page_view", people: 30, robots: 6, want: "216 beside 210, 6 automated, usual, quiet"},
+		{name: "that came mostly before the week", kind: "page_view", people: 9, robots: 30, noted: 500, want: "93 beside 210, 93 automated, unusual"},
+		{
+			name: "on the web site of an app", kind: "screen_view", people: 60, robots: 420, auto: map[string]string{"$country": "NP"},
+			want: "420 beside 210, unusual, NP 420 beside 0",
+		},
+	}
+	robotsCame := on(3, 10, 14)
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("")
+		for n := -30; n < 7; n++ {
+			if n < 0 {
+				f.visit(c.project, on(3, 9+n, 12), 30, nil, c.kind)
+			} else {
+				f.visit(c.project, on(3, 9+n, 12), c.people, c.auto, c.kind)
+			}
+		}
+		f.visit(c.project, robotsCame, c.robots, nil, "page_view")
+	}
+	alone := cases[0].project
+	for n := -30; n < 7; n++ {
+		f.visit(alone, on(3, 9+n, 13), 1, nil, "sign_up")
+	}
+	f.store()
+	for _, c := range cases {
+		f.burst(c.project, robotsCame, max(c.noted, int64(c.robots)), 0)
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := outline(f.summarize(t, c.project, time.Time{}, on(3, 16, 8))); got != c.want {
+				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+		})
+	}
+
+	// They saw pages, and signed up for nothing.
+	seen, signUp := f.goal(alone, "See a page", "page_view"), f.goal(alone, "Sign up", "sign_up")
+	want := []*findingsv1.WeekGoal{
+		findingsv1.WeekGoal_builder{
+			GoalId: &seen.ID, DisplayName: proto.String("See a page"), VisitorCount: proto.Int64(480), UsualVisitorCount: proto.Float64(210),
+		}.Build(),
+		findingsv1.WeekGoal_builder{
+			GoalId: &signUp.ID, DisplayName: proto.String("Sign up"), VisitorCount: proto.Int64(7), UsualVisitorCount: proto.Float64(7), Usual: proto.Bool(true),
+		}.Build(),
+	}
+	if diff := cmp.Diff(want, f.summarize(t, alone, time.Time{}, on(3, 16, 8)).GetGoals(), protocmp.Transform()); diff != "" {
+		t.Errorf("goals beside robots (-want +got):\n%s", diff)
+	}
+}
+
+// A site sent them, or so they say. Pug notes them as robots, and where they are many also as a surge from it.
+func TestSummarizeRobotsWithAReferrer(t *testing.T) {
+	f := setup(t)
+	came := on(3, 10, 14)
+	cases := []struct {
+		name    string
+		robots  int64 // of the 200 that the site sent
+		surge   bool  // whether pug noted the site too
+		want    string
+		project Project
+	}{
+		{name: "all of a surge", robots: 200, surge: true, want: "410 beside 210, 200 automated, quiet"},
+		{name: "no surge", robots: 200, want: "410 beside 210, 200 automated, quiet"},
+		{name: "half of a surge", robots: 100, surge: true, want: "410 beside 210, 100 automated, unusual"},
+		{name: "half, and no surge", robots: 100, want: "410 beside 210, 100 automated, unusual, robots.example 200 beside 0"},
+	}
+	for i := range cases {
+		p := f.project("")
+		for n := -30; n < 7; n++ {
+			f.visit(p, on(3, 9+n, 12), 30, nil, "page_view")
+		}
+		f.visit(p, came, 200, map[string]string{"$referrerDomain": "robots.example"}, "page_view")
+		f.burst(p, came, cases[i].robots, cases[i].robots)
+		if cases[i].surge {
+			f.source(p, "robots.example", 200, came, came.Add(30*time.Minute), nil)
+		}
+		cases[i].project = p
+	}
+	f.store()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := f.summarize(t, c.project, time.Time{}, on(3, 16, 8))
+			if got := outline(s); got != c.want || len(s.GetWorked()) > 0 {
+				t.Errorf("the week = %q, and %d notes about what worked, want %q and none", got, len(s.GetWorked()), c.want)
+			}
+		})
+	}
+}
+
+// Sunday's surge went on into Monday, and each week tells its own part of it.
+func TestSummarizeASurgeOverMidnight(t *testing.T) {
+	f := setup(t)
+	sunday, monday := on(3, 8, 20), on(3, 9, 1)
+	surge := func(left int) Project {
+		p := f.project("")
+		for n := -37; n < 7; n++ {
+			f.visit(p, on(3, 9+n, 12), 50, nil, "page_view")
+		}
+		news := map[string]string{"$referrerDomain": "news.example"}
+		f.visit(p, sunday, 300, news, "page_view")
+		f.visit(p, monday, left, news, "page_view")
+		f.source(p, "news.example", int64(300+left), sunday, monday.Add(30*time.Minute),
+			annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(28 * 50)}.Build())
+		return p
+	}
+	long, short := surge(40), surge(4)
+	f.store()
+	for _, tc := range []struct {
+		name    string
+		project Project
+		date    time.Time
+		want    string
+	}{
+		{"the week it began in", long, on(3, 2, 0), "300, stood out"},
+		{"the week it ended in", long, on(3, 9, 0), "40, stood out"},
+		{"a week with little of it", short, on(3, 9, 0), "4, quiet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := f.summarize(t, tc.project, tc.date, on(3, 16, 8))
+			if len(s.GetWorked()) != 1 || len(s.GetWorkedSources()) != 1 {
+				t.Fatalf("the week has %v and %v, want the surge", s.GetWorked(), s.GetWorkedSources())
+			}
+			source := s.GetWorkedSources()[0]
+			got := strconv.FormatInt(source.GetVisitorCount(), 10)
+			if source.GetStoodOut() {
+				got += ", stood out"
+			}
+			if s.GetQuiet() {
+				got += ", quiet"
+			}
+			if got != tc.want || source.GetAnnotationId() != s.GetWorked()[0].GetId() {
+				t.Errorf("the surge = %q of note %s, want %q of %s", got, source.GetAnnotationId(), tc.want, s.GetWorked()[0].GetId())
 			}
 		})
 	}
@@ -374,6 +557,9 @@ func outline(s *findingsv1.WeekSummary) string {
 		visitors += fmt.Sprintf(" beside %v", v.GetUsualVisitorCount())
 	}
 	parts := []string{visitors}
+	if v.HasAutomatedVisitorCount() {
+		parts = append(parts, fmt.Sprintf("%d automated", v.GetAutomatedVisitorCount()))
+	}
 	if v.HasUsual() {
 		parts = append(parts, map[bool]string{true: "usual", false: "unusual"}[v.GetUsual()])
 	}
