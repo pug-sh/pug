@@ -196,7 +196,7 @@ func TestTakenOver(t *testing.T) {
 		// A server's 10 and a browser's 40, which alone come often enough for three quarters of both.
 		{"the server's few stop, and their ids go", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{40, 0, 40, 40, 40}), false},
 		{"few, and nobody sends anything else", twoNames{50, 10, 40, 50, 0}, days(3, twoNames{40, 0, 40, 40, 0}), false},
-		{"six of the ten come under pug's name", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{46, 0, 46, 46, 40}), true},
+		{"half of the ten come under pug's name", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{45, 0, 45, 45, 40}), true},
 		{"four of them", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{44, 0, 44, 44, 40}), false},
 
 		// On a weekend, when four in ten come and nobody sends anything else.
@@ -212,20 +212,23 @@ func TestTakenOver(t *testing.T) {
 	}
 }
 
-// Whatever part of the two came under pug's own name, that name has taken over when most of what came under the other
-// goes on, and not when little of it does.
+// Whatever part of the two came under pug's own name, that name has taken over once it comes three quarters as often as
+// both did and at least half of what came under the other goes on, and not with one less.
 func TestTakenOverAtAnyShare(t *testing.T) {
 	for own := int64(10); own < 1000; own += 10 {
 		// A thousand a day under the two, for a visitor id each, and a thousand other visitors.
-		before := twoNames{1000, 1000 - own, own, 2000, 1000}
-		for tenths, want := range map[int64]bool{0: false, 4: false, 6: true, 10: true} {
-			if tenths == 6 && own < 500 {
-				continue // then both would come less than three quarters as often
-			}
-			n := own + (1000-own)*tenths/10
-			since := twoNames{n, 0, n, 1000 + n, 1000}
+		old := 1000 - own
+		before := twoNames{1000, old, own, 2000, 1000}
+		enough := max(750-own, old/2)
+		goesOn := map[int64]bool{0: false, enough - 1: false, enough: true, old: true}
+		if own <= 250 {
+			// No break can pass for a rename then, and fewer visitors count in full.
+			goesOn = map[int64]bool{0: false, old: true}
+		}
+		for n, want := range goesOn {
+			since := twoNames{own + n, 0, own + n, 1000 + own + n, 1000}
 			if got := sentBy(1).takenOver(daysOf(before, since, since), on(16, 0), time.UTC); got != want {
-				t.Errorf("%d in 1000 under pug's name, and %d tenths of the rest go on: takenOver = %t, want %t", own, tenths, got, want)
+				t.Errorf("%d in 1000 under pug's name, and %d of the others go on: takenOver = %t, want %t", own, n, got, want)
 			}
 		}
 	}

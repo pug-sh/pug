@@ -167,12 +167,10 @@ func (k sentKind) takenOver(days map[int32]twoNames, now time.Time, loc *time.Lo
 	if since.own == 0 {
 		return false
 	}
-	// change is how many times as many a day now is since first as was is in the four
-	// weeks.
-	change := func(is, was int64) float64 {
-		return float64(is) / daysSince(first, now, loc) * fourWeeks / float64(was)
-	}
-	visitors := change(since.visitors, before.visitors)
+	// inFourWeeks is how many would come in four weeks at the rate of the n since first.
+	// It is exact for whole days, so that what is just enough counts.
+	inFourWeeks := func(n int64) float64 { return float64(n) * fourWeeks / daysSince(first, now, loc) }
+	visitors := inFourWeeks(since.visitors) / float64(before.visitors)
 	// When a server's event breaks, the visitor ids that sent nothing else go too, and
 	// for the fewer visitors left a browser's events under pug's own name can look like
 	// enough. So where that name already brought a good part of the two, fewer visitors
@@ -182,13 +180,13 @@ func (k sentKind) takenOver(days map[int32]twoNames, now time.Time, loc *time.Lo
 	if own > (1-takeOverShare)*either && either-own > (1-takeOverShare)*old {
 		others := 1.0
 		if before.others > 0 {
-			others = min(change(since.others, before.others), 1)
+			others = min(inFourWeeks(since.others)/float64(before.others), 1)
 		}
 		visitors = max(visitors, others)
 	}
 	// Where pug's name already brought most of the two, it comes often enough by itself.
 	// So at least half of what came under k has to go on too.
-	return change(since.either, before.either) >= max(takeOverShare, 1-old/either/2)*visitors
+	return inFourWeeks(since.either) >= max(takeOverShare*either, either-old/2)*visitors
 }
 
 // usual is how many visitors a day are usual in the four weeks up to the day
