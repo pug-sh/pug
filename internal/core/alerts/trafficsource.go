@@ -143,7 +143,7 @@ func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotes
 	picked := map[string]bool{}
 	res.Held = emailSources(sources, heard, now, func(n sourceNote) bool {
 		picked[n.id] = true
-		added, err := s.queue(ctx, n.row, sent, now, res)
+		added, err := s.queue(ctx, noteNews(n.row), sent, now, res)
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -178,7 +178,7 @@ func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg Pass
 		UsualDailyVisitors:  d.GetUsualDailyVisitors(),
 		LandingPath:         d.GetLandingPage().GetPath(),
 		LandingVisitorCount: d.GetLandingPage().GetPeakDayVisitorCount(),
-		ChartURL:            cfg.chartURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
+		ChartURL:            cfg.noteURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
 		UnsubscribeURL:      cfg.unsubscribeURL(e),
 	}, nil
 }

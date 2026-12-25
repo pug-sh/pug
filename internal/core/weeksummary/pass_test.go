@@ -16,6 +16,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/alerts"
 	"github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -67,6 +68,18 @@ func (f *fixture) wants(customer string, p Project) {
 	f.exec("insert into alert_subscriptions (customer_id, project_id, week_summary_subscribed) values ($1, $2, true)", customer, p.ID)
 }
 
+// busyWeek stores 200 visitors of p from referrer in the week of March 9, and 70 in each of the four weeks before it.
+func (f *fixture) busyWeek(p Project, referrer string) {
+	f.t.Helper()
+	wednesday := on(3, 11, 12)
+	f.visit(p, wednesday, 200, map[string]string{"$referrerDomain": referrer}, "page_view")
+	for week := range 4 {
+		f.visit(p, wednesday.AddDate(0, 0, -7*(week+1)), 70, nil, "page_view")
+	}
+	f.visit(p, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "page_view") // The oldest of the four is a whole one.
+	f.store()
+}
+
 // wantWeeks checks each stored week as "project week quiet", in the order the projects were added.
 func (f *fixture) wantWeeks(want ...string) {
 	f.t.Helper()
@@ -83,7 +96,7 @@ func (f *fixture) wantWeeks(want ...string) {
 func TestPassStoresEachWeekOnce(t *testing.T) {
 	f := setup(t)
 	job := f.job()
-	busy, quiet := f.project(""), f.project("")
+	busy, quiet := f.project("Asia/Kolkata"), f.project("")
 	f.wants(f.ada, busy)
 	f.wants(f.ada, quiet)
 	other := f.project("") // Ada chose another email about it
@@ -97,15 +110,9 @@ func TestPassStoresEachWeekOnce(t *testing.T) {
 	f.wants(f.ada, deleted)
 	f.exec("update projects set deletion_time = now() where id = $1", deleted.ID)
 
-	wednesday := on(3, 11, 12)
-	f.visit(busy, wednesday, 200, map[string]string{"$referrerDomain": "news\x00.example"}, "page_view")
-	for week := range 4 {
-		f.visit(busy, wednesday.AddDate(0, 0, -7*(week+1)), 70, nil, "page_view")
-	}
-	f.visit(busy, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "page_view")
-	f.store()
+	f.busyWeek(busy, "news\x00.example")
 	if _, err := f.notes.Create(t.Context(), busy.ID, f.ada, annotations.PersonNote{
-		Text: "Card payments failed", Start: wednesday, Category: commonannotationsv1.Category_CATEGORY_INCIDENT, ClientHost: "assistant.example",
+		Text: "Card payments failed", Start: on(3, 11, 12), Category: commonannotationsv1.Category_CATEGORY_INCIDENT, ClientHost: "assistant.example",
 	}); err != nil {
 		t.Fatalf("create a note: %v", err)
 	}
@@ -227,5 +234,42 @@ func TestPassEmptiesOldWeeks(t *testing.T) {
 	want := alerts.Alert{Kind: alerts.WeekSummary, ProjectID: p.ID, ProjectName: p.ID}
 	if got, err := alerts.NewService(f.pg).AlertByToken(t.Context(), "token"); err != nil || got != want {
 		t.Errorf("the old email's unsubscribe link = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// mailbox keeps who is sent a weekly email, and its headline.
+type mailbox struct {
+	alerts.Mailer // Nil, since no other kind is sent.
+	got           []string
+}
+
+func (m *mailbox) SendWeekSummary(_ context.Context, to string, a email.WeekSummary, _ string) error {
+	m.got = append(m.got, to+": "+a.Headline)
+	return nil
+}
+
+func TestWeekFromEventsToEmail(t *testing.T) {
+	f := setup(t)
+	job, emails := f.job(), alerts.NewService(f.pg)
+	p := f.project("Asia/Kolkata")
+	f.wants(f.ada, p)
+	f.exec("update customers set email_verified_at = now() where id = $1", f.ada)
+	f.busyWeek(p, "news.example")
+
+	var m mailbox
+	cfg := alerts.PassConfig{
+		Sends: alerts.Kinds{WeekSummary: true}, APIBaseURL: "https://api.example.com", DashboardBaseURL: "https://app.example.com",
+	}
+	monday := on(3, 16, 2).Add(30 * time.Minute) // 8:00 AM in Kolkata
+	for _, now := range []time.Time{monday, monday.Add(15 * time.Minute)} {
+		if _, err := job.Pass(t.Context(), now); err != nil {
+			t.Fatalf("work out the week: %v", err)
+		}
+		if _, err := emails.Pass(t.Context(), &m, cfg, now); err != nil {
+			t.Fatalf("send it: %v", err)
+		}
+	}
+	if want := []string{"ada@example.com: " + p.ID + " had 200 visitors last week, more than usual"}; !slices.Equal(m.got, want) {
+		t.Errorf("emails = %q, want %q", m.got, want)
 	}
 }
