@@ -468,6 +468,55 @@ func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 	}
 }
 
+// A robot that stayed over a midnight is in two of the chart's days, and its burst's note doesn't say how many did. So an
+// earlier week with such a burst leaves the usual day unknown. The project's days are Kolkata's.
+func TestSummarizeRobotsOverAMidnight(t *testing.T) {
+	f := setup(t)
+	kolkata := zone(t, "Asia/Kolkata")
+	march := func(d, hh, mm int) time.Time { return time.Date(2026, 3, d, hh, mm, 0, 0, kolkata) }
+	cases := []struct {
+		name     string
+		kind     string    // what the people send
+		at       time.Time // the robots see a page a minute before it, and one at it
+		want     string
+		usualDay float64 // 0 for unknown
+		project  Project
+	}{
+		{name: "in a week before", kind: "page_view", at: march(4, 0, 0), want: "210 beside 210, usual, quiet"},
+		{name: "in the week", kind: "page_view", at: march(11, 0, 0), want: "310 beside 210, 100 automated, quiet", usualDay: 30},
+		{name: "only by UTC", kind: "page_view", at: march(4, 5, 30), want: "210 beside 210, usual, quiet", usualDay: 30},
+		{name: "on the web site of an app", kind: "screen_view", at: march(4, 0, 0), want: "210 beside 210, usual, quiet", usualDay: 30},
+	}
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("Asia/Kolkata")
+		for d := 9 - 30; d < 16; d++ {
+			f.visit(c.project, march(d, 12, 0), 30, nil, c.kind)
+		}
+		came := len(f.events)
+		f.visit(c.project, c.at.Add(-time.Minute), 100, nil, "page_view")
+		for _, e := range f.events[came:] {
+			e.EventID, e.OccurTime = uuid.NewString(), c.at
+			f.events = append(f.events, e)
+		}
+	}
+	f.store()
+	for _, c := range cases {
+		f.burstOver(c.project, annotations.Span{Start: c.at.Add(-time.Minute), End: c.at}, 100, 0)
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := f.summarize(t, c.project, time.Time{}, march(16, 8, 0))
+			if got := outline(s); got != c.want {
+				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+			if v := s.GetVisitors(); v.GetUsualDailyVisitorCount() != c.usualDay || v.HasUsualDailyVisitorCount() != (c.usualDay > 0) {
+				t.Errorf("a usual day = %v, want %v", v.GetUsualDailyVisitorCount(), c.usualDay)
+			}
+		})
+	}
+}
+
 // Robots don't make a site busy, in the week or before it. Usually 40 people come in one, too few to judge whether fewer did.
 func TestSummarizeAFewPeopleBesideRobots(t *testing.T) {
 	f := setup(t)
@@ -682,6 +731,9 @@ func TestSummarizeASurgeOverMidnight(t *testing.T) {
 		news := map[string]string{"$referrerDomain": "news.example"}
 		f.visit(p, sunday, 300, news, "page_view")
 		f.visit(p, monday, left, news, "page_view")
+		// Others came in those hours too, by themselves and from another site.
+		f.visit(p, sunday, 3, nil, "page_view")
+		f.visit(p, monday, 3, map[string]string{"$referrerDomain": "blog.example"}, "page_view")
 		f.source(p, "news.example", int64(300+left), sunday, monday.Add(30*time.Minute),
 			annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(28 * 50)}.Build())
 		return p

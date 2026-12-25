@@ -289,6 +289,55 @@ func TestPassCountsWhatPeopleHeard(t *testing.T) {
 	}
 }
 
+// An email may have arrived when a try left no result. Whatever ends it later, its
+// surge counts as one that people heard of, and holds back a smaller one that day.
+func TestPassCountsWhatMayHaveArrived(t *testing.T) {
+	down, blocked := errors.New("provider is down"), coreemail.NewPermanentError(errors.New("blocked"))
+	const automated = "most of its visitors look automated"
+	for _, tc := range []struct {
+		name  string
+		tries []error // how each of the first surge's failed, or nil for one that left no result
+		want  []string
+	}{
+		{"no result", []error{nil}, []string{hackerNews + " sent 1 " + automated}},
+		{"no result after a failure", []error{down, nil}, []string{hackerNews + " sent 2 " + automated}},
+		{"a failure after no result", []error{nil, down}, []string{hackerNews + " sent 2 " + automated}},
+		{"refused for good after no result", []error{nil, blocked}, []string{hackerNews + " sent 2 blocked"}},
+		{"failures alone", []error{down, down}, []string{hackerNews + " canceled 2 " + automated, reddit + " sent 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			began := start.Add(-time.Hour)
+			f.surge(t, hackerNews, 60, began, start)
+			var m fakeMailer
+			var after time.Duration
+			for i, fail := range tc.tries {
+				if fail == nil {
+					f.crash(t, &m, after)
+				} else {
+					m.fail = always(fail)
+					_, _ = f.pass(t, &m, after)
+				}
+				after += retryWaits[i]
+			}
+
+			// Its visitors look automated by now, and people have begun to come from elsewhere.
+			f.burst(t, f.project, 60, began)
+			f.surge(t, reddit, 30, start, start.Add(after))
+			m.fail = nil
+			for range 2 { // The first pass ends the one email, and the second can send the other.
+				if _, err := f.pass(t, &m, after); err != nil {
+					t.Fatal(err)
+				}
+				after += 5 * time.Minute
+			}
+			f.wantRows(t, `select concat_ws(' ', a.details->>'referrerDomain', e.state, e.attempt_count, e.error)
+				from alert_emails e join annotations a on a.id = e.annotation_id order by e.create_time`, tc.want...)
+		})
+	}
+}
+
 func TestPassKindsAreApart(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
@@ -400,34 +449,117 @@ func TestPassUsualDay(t *testing.T) {
 	}
 }
 
+// burst is pug's note that 60 visitors, referred of whom came with a referrer, look automated. They came soon after began.
+func (f *fixture) burst(t *testing.T, project string, referred int64, began time.Time) string {
+	t.Helper()
+	span := coreannotations.Span{Start: began.Add(10 * time.Minute), End: began.Add(12 * time.Minute)}
+	id, _, err := coreannotations.NewService(f.pg).CreateBurstNote(t.Context(), project, "setup", "Likely automated", span, span.Start,
+		coreannotations.Live{EndedAfter: span.Start}, annotationsv1.BurstDetails_builder{
+			NewVisitorCount: proto.Int64(60), ReferredVisitorCount: &referred,
+		}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // Pug notes a burst of likely automated visitors apart from the source they came from.
 func TestPassLeavesOutAnAutomatedSurge(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
 	began := start.Add(-2 * time.Hour)
-	burst := func(project string, referred int64) string {
-		t.Helper()
-		span := coreannotations.Span{Start: began.Add(10 * time.Minute), End: began.Add(12 * time.Minute)}
-		id, _, err := coreannotations.NewService(f.pg).CreateBurstNote(t.Context(), project, "setup", "Likely automated", span, span.Start,
-			coreannotations.Live{EndedAfter: span.Start}, annotationsv1.BurstDetails_builder{
-				NewVisitorCount: proto.Int64(60), ReferredVisitorCount: &referred,
-			}.Build())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	burst(f.newProject(t, "Another"), 60)
-	robots := burst(f.project, 30)
+	f.burst(t, f.newProject(t, "Another"), 60, began)
+	robots := f.burst(t, f.project, 30, began)
 	var m fakeMailer
 	f.surge(t, hackerNews, 60, began, start)
-	if res, err := f.pass(t, &m, 0); err != nil || res != (Result{Notes: 1}) {
-		t.Fatalf("Pass = %+v, %v, want no email about a surge that is half robots", res, err)
+	f.surge(t, reddit, 20, began.Add(time.Hour), start) // of people, who came after the robots
+	if res, err := f.pass(t, &m, 0); err != nil || res != (Result{Notes: 2, Queued: 1, Sent: 1}) || m.mails[0].surge.Domain != reddit {
+		t.Fatalf("Pass = %+v, %v, want one email, and none about the surge that is half robots", res, err)
 	}
 	// Ann says that they are people.
 	f.exec(t, "update annotations set delete_time = now() where id = $1", robots)
 	if res, err := f.pass(t, &m, 5*time.Minute); err != nil || res.Sent != 1 {
 		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
+	}
+}
+
+// Pug may note the burst only while the email waits for another try. The surge is then judged as it is by now, and an email
+// that still goes says what it said before.
+func TestPassJudgesAWaitingSurgeAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		visitors int64 // from the source by the second try, 60 of them robots
+		want     Result
+		email    string
+	}{
+		{"half robots by now", 120, Result{Notes: 1, Canceled: 1}, "ann canceled 1"},
+		{"mostly people by now", 121, Result{Notes: 1, Sent: 1}, "ann sent 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			began := start.Add(-time.Hour)
+			f.surge(t, hackerNews, 27, began, start)
+			m := fakeMailer{fail: always(errors.New("provider is down"))}
+			if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 1 {
+				t.Fatalf("the first pass: %+v, %v, want one to try again", res, err)
+			}
+			first := m.mails[0]
+
+			f.surge(t, hackerNews, tc.visitors, began, start.Add(5*time.Minute))
+			f.burst(t, f.newProject(t, "Another"), 60, began)
+			f.burst(t, f.project, 60, began)
+			m = fakeMailer{}
+			if res, err := f.pass(t, &m, 5*time.Minute); err != nil || res != tc.want {
+				t.Fatalf("Pass = %+v, %v, want %+v", res, err, tc.want)
+			}
+			f.wantEmails(t, tc.email)
+			for _, sent := range m.mails {
+				if diff := cmp.Diff(first, sent, cmp.AllowUnexported(mail{})); diff != "" {
+					t.Errorf("the second try says something else (-first +second):\n%s", diff)
+				}
+			}
+			if got := f.reason(t); tc.want.Canceled > 0 && got != "most of its visitors look automated" {
+				t.Errorf("reason %q", got)
+			}
+		})
+	}
+}
+
+// A burst that can't be read holds back the waiting emails of its own project, and of no other.
+func TestPassUnreadableBurst(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		own   bool // whether the burst is of the surge's project
+		sent  int
+		email string
+	}{
+		{"of another project", false, 1, "ann sent 2"},
+		{"of the surge's project", true, 0, "ann pending 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			began := start.Add(-time.Hour)
+			f.surge(t, hackerNews, 27, began, start)
+			m := fakeMailer{fail: always(errors.New("provider is down"))}
+			if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 1 {
+				t.Fatalf("the first pass: %+v, %v, want one to try again", res, err)
+			}
+
+			project := f.project
+			if !tc.own {
+				project = f.newProject(t, "Another")
+			}
+			broken := f.burst(t, project, 60, began)
+			f.exec(t, `update annotations set burst = '{"newVisitorCount": "many"}' where id = $1`, broken)
+			m = fakeMailer{}
+			res, err := f.pass(t, &m, 5*time.Minute)
+			if err == nil || !strings.Contains(err.Error(), broken) || res != (Result{Notes: 1, Sent: tc.sent}) {
+				t.Errorf("Pass = %+v, %v, want %d sent, and an error that names the burst", res, err, tc.sent)
+			}
+			f.wantEmails(t, tc.email)
+		})
 	}
 }
 

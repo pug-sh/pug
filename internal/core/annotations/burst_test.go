@@ -150,6 +150,16 @@ func TestBurstVisitors(t *testing.T) {
 	if len(got) != len(want) || !slices.EqualFunc(got[f.project], want[f.project], same) || !slices.EqualFunc(got[f.other], want[f.other], same) {
 		t.Errorf("BurstVisitors = %v, want %v", got, want)
 	}
+
+	if _, err := f.pg.Exec(ctx, `update annotations set burst = '{"newVisitorCount": "many"}' where project_id = $1`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.BurstVisitors(ctx, t0); err == nil {
+		t.Errorf("BurstVisitors = %v, want an error about the note it can't read", got)
+	}
+	if one, err := f.svc.ProjectBurstVisitors(ctx, f.project, t0); err != nil || !slices.EqualFunc(one, want[f.project], same) {
+		t.Errorf("ProjectBurstVisitors = %v, %v, want %v", one, err, want[f.project])
+	}
 }
 
 // TestBurstNoteSpansAtMostADay pins the check List's lower bound relies on: a

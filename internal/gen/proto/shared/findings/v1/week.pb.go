@@ -746,7 +746,8 @@ type WeekVisitors_builder struct {
 	// to more.
 	DailyVisitorCounts []int64
 	// The average day of the same weeks, without those visitors either. Unset with
-	// usual_visitor_count.
+	// usual_visitor_count, and when a burst of them went over a midnight, since Pug can't tell how
+	// many of them came on both days.
 	UsualDailyVisitorCount *float64
 	// The event that was counted, page_view or screen_view. A chart of its unique users with
 	// include_cookieless set shows the same number.

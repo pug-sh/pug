@@ -293,6 +293,29 @@ func TestBlogAddsToTheDay(t *testing.T) {
 	}
 }
 
+// On the first of its days few people have joined yet. The blog sends only those, and a visit that it can find nobody for
+// stays the usual one it was.
+func TestBlogSendsOnlyPeopleWhoJoined(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2025, 2, 5, 12, 0, 0, 0, time.UTC)
+	fromBlog := 0
+	for range 20_000 {
+		u, _, _ := f.pickActiveUser(day, day.Add(time.Minute))
+		prof := u.devices[rand.IntN(len(u.devices))]
+		who, on, jd := f.visitAt(u, prof, day)
+		switch {
+		case jd.referrer != "" && who.join.After(day):
+			t.Fatalf("%s comes from the blog and joins only on %s", who.id, who.join.Format(time.DateOnly))
+		case jd.referrer != "":
+			fromBlog++
+		case who != u || on.platform != prof.platform:
+			t.Fatalf("%s visits on %s, want %s on %s as usual", who.id, on.platform, u.id, prof.platform)
+		}
+	}
+	if fromBlog == 0 {
+		t.Error("none of 20,000 visits came from the blog")
+	}
+}
+
 // Someone whose browser is busy with another visit still comes from the blog in it. For any other visit they open the app.
 func TestBlogVisitStaysInTheBrowser(t *testing.T) {
 	f, day := newSessionFactory(), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)

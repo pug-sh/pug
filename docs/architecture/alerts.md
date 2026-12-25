@@ -116,13 +116,16 @@ One gets an email when all of this holds:
 - **Most of its visitors look like people.** They don't when at least half as many came with a referrer
   in the bursts that pug noted over the same time ([annotations.md](annotations.md)). A burst's note
   doesn't say which referrer. So a real surge gets no email either when a burst of at least half its
-  size comes with one at the same time, which is rare. A burst that is noted only after the email was
-  queued can't stop it, even while the email waits for another try. The weekly email leaves a surge out
-  by the same rule, and a new page too. For a page everyone in the bursts counts, since their notes
-  don't say which pages they saw.
+  size comes with one at the same time, which is rare. Pug can note a burst while the email waits for
+  another try, so before each try the surge is judged again, by what its note and the bursts say then.
+  While the project's bursts can't be read, the email waits. The weekly email leaves a surge out by the
+  same rule, and a new page too. For a page everyone in the bursts counts, since their notes don't say
+  which pages they saw.
 - **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
   second does only if it has brought more visitors than the first has by now, and a third doesn't. One
-  whose emails all failed or were canceled doesn't count, since nobody heard of it.
+  whose emails all failed or were canceled doesn't count, since nobody heard of it. One whose email may
+  have arrived, because a try left no result ([below](#the-pass)), does count. If it didn't arrive, a
+  smaller surge that day gets no email either.
 
 The 24 hours count back from when the note was written. Counted from now, a surge that was held back
 would go out a day late. When one pass finds two, the bigger goes first. A surge that gets big only
@@ -197,14 +200,21 @@ Of a kind that is off, a pass only logs what it would email, and leaves its wait
 | State | An email in it |
 |---|---|
 | `pending` | hasn't been sent, and is tried at `next_attempt_time` |
-| `sent` | was taken by the provider |
+| `sent` | was taken by the provider, or may have been: a try left no result, and then it wasn't wanted any more or was refused for good |
 | `failed` | was refused for good, or had its five tries |
-| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was too old: 3 hours for a traffic source, a day for the others |
+| `canceled` | wasn't wanted any more: the note was dismissed, most of a surge's visitors look automated by now, the project was deleted, the person unsubscribed or left, or it was too old: 3 hours for a traffic source, a day for the others |
 
 `error` says why for the last two, and why the last try failed for a pending one. The provider's
 words go in with the recipient's address taken out: both tables hold ids, and the address is read when
-the email is sent. When the job dies during a fifth try, or can't store how it went, the next pass
-stores `failed` and an `error` that says so, though the email may have arrived.
+the email is sent.
+
+A try leaves no result when the job dies during it, or can't store how it went. The email may then have
+arrived. While it is pending, it has no `error`, even when a later try fails: that reason is only in
+the job's log. When it ends as `sent`, its `error` says why it wasn't tried again. When the fifth try
+left no result, the next pass stores `failed` and an `error` that says so.
+
+A try that got no answer in time counts as failed, though the provider may have taken the email.
+Otherwise an outage of the provider would hold back the next surge.
 
 The pass exits 0 when another holds the lock, and non-zero when a read or a write failed or a send
 failed that could have worked. A send refused for good is logged and stored, and the pass succeeds.

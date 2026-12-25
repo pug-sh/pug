@@ -862,7 +862,10 @@ whole rollup buckets.
 
 **The rule**, for each project:
 
-1. **Read:** the new versions of the last 87 days.
+1. **Read:** the new versions of the last 31 days. Where an app's version reached a platform today or
+   yesterday, all of the project's versions are read, however old. Which platforms share a note
+   depends on when the version reached the first of them, and a read that begins later would split
+   them up in another way.
 2. **Versions for testers:** an app's version with one of the words alpha, beta, rc, preview, dev,
    canary and nightly in it, such as 2.4.0-beta.3, gets no note, and doesn't count in step 4.
 3. **Fresh:** a note is judged when a version joined it today or yesterday.
@@ -886,10 +889,12 @@ now holds fewer than its note keeps the note as it was. So a version can then be
 
 **What it doesn't say:** what is new in a version, and whether it moved anything.
 
-**Cost.** One Postgres read of every project's new versions, and one of the live note for each fresh
-note. It reads no visitors, but waits for the rollup as the whole pass does.
+**Cost.** One Postgres read of every project's new versions, one more of all the versions of those
+projects whose app has a new one that day, and one of the live note for each fresh note. It reads no
+visitors, but waits for the rollup as the whole pass does.
 
-Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. When only
+the second read fails, the notes about those projects' apps wait for the next pass, and no others do.
 
 ## Switches
 

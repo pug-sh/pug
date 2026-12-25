@@ -361,8 +361,14 @@ from annotations
 where origin = 'ORIGIN_BURST'
   and delete_time is null
   and end_time >= $1
+  and ($2::char(20) is null or project_id = $2::char(20))
 order by project_id, start_time, id
 `
+
+type ListBurstAnnotationsParams struct {
+	EndedAfter pgtype.Timestamptz
+	ProjectID  pgtype.Text
+}
 
 type ListBurstAnnotationsRow struct {
 	ID        string
@@ -372,9 +378,9 @@ type ListBurstAnnotationsRow struct {
 	Burst     []byte
 }
 
-// Every project's burst notes that ended at or after ended_after, but the dismissed ones.
-func (q *Queries) ListBurstAnnotations(ctx context.Context, endedAfter pgtype.Timestamptz) ([]ListBurstAnnotationsRow, error) {
-	rows, err := q.db.Query(ctx, listBurstAnnotations, endedAfter)
+// The burst notes of every project, or of project_id alone, that ended at or after ended_after, but the dismissed ones.
+func (q *Queries) ListBurstAnnotations(ctx context.Context, arg ListBurstAnnotationsParams) ([]ListBurstAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, listBurstAnnotations, arg.EndedAfter, arg.ProjectID)
 	if err != nil {
 		return nil, err
 	}

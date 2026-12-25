@@ -217,7 +217,8 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 	}
 	tries := int(e.AttemptCount)
 	if tries >= maxTries {
-		// Only a last try whose result was never stored leaves it so.
+		// Only a last try whose result was never stored leaves it so. The email may have
+		// arrived, but only a surge's has to say so, and that is too old by then.
 		err := fmt.Errorf("no result from the last of %d tries", maxTries)
 		res.Failed++
 		return errors.Join(recorded(ctx, err), s.store(ctx, id, stateFailed, err.Error()))
@@ -227,9 +228,10 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 		return err
 	}
 	if unwanted != "" {
-		slog.InfoContext(ctx, "alert canceled", slog.String("alert_email_id", id), slog.String("reason", unwanted))
+		slog.InfoContext(ctx, "alert canceled", slog.String("alert_email_id", id), slog.String("reason", unwanted),
+			slog.Bool("may_have_arrived", e.MayHaveArrived))
 		res.Canceled++
-		return s.store(ctx, id, stateCanceled, unwanted)
+		return s.store(ctx, id, ended(e, stateCanceled), unwanted)
 	}
 	send, err := sender(ctx, m, cfg, id, e)
 	if err != nil {
@@ -269,14 +271,26 @@ func (s *Service) deliver(ctx context.Context, m Mailer, cfg PassConfig, id stri
 	switch {
 	case coreemail.IsPermanentError(sendErr):
 		res.Failed++
-		return s.store(ctx, id, stateFailed, reason)
+		return s.store(ctx, id, ended(e, stateFailed), reason)
 	case tries+1 == maxTries:
 		res.Failed++
 		return errors.Join(sendErr, s.store(ctx, id, stateFailed, reason))
 	default:
 		res.Retried++
+		if e.MayHaveArrived {
+			reason = "" // Stored, it would hide that an earlier try left no result. The log has it.
+		}
 		return errors.Join(sendErr, s.store(ctx, id, statePending, reason))
 	}
+}
+
+// ended returns the state of an email that won't be tried again: state, or sent if
+// it may have arrived, so that its surge counts as one that people heard of.
+func ended(e dbread.GetPendingAlertEmailRow, state string) string {
+	if e.MayHaveArrived {
+		return stateSent
+	}
+	return state
 }
 
 // recipient returns the address an email goes to, or why it is no longer wanted.
@@ -290,6 +304,15 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 		return "", "the note was dismissed", nil
 	case now.Sub(e.CreateTime.Time) > maxWait:
 		return "", "no longer news", nil
+	}
+	if kind == TrafficSource {
+		automated, err := s.nowAutomated(ctx, e)
+		if err != nil {
+			return "", "", err
+		}
+		if automated {
+			return "", "most of its visitors look automated", nil
+		}
 	}
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{
 		ProjectID:  e.ProjectID,

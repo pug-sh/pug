@@ -403,8 +403,7 @@ the Tracking health page, so whoever looks further finds the same numbers:
 Of the week's best days only the best is told, and only when the chart agrees: when
 it had no more visitors than the week, and at most twice as many as the chart shows
 on that day. A best day counts everyone who sent an event, such as a server's, and
-the chart those who saw a page. Where nobody saw one in the week or the 4 before,
-there is no chart to disagree, and the day is told.
+the chart those who saw a page. So none is told where nobody saw one in the week.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
@@ -428,6 +427,10 @@ app's screen views have no bursts.
   count, such as one whose edge a burst goes over. For a goal about page views that is
   one with any burst, since nobody knows how many of them reached it. A burst makes no
   difference to any other goal, since its note only says that they saw pages.
+- **The usual day is left out** when a burst of one of those weeks went over a
+  midnight. The chart counts a visitor on each day they came, and the burst's note
+  counts them once, so pug can't tell how many to take off. The weekly email's chart
+  then has no line for a usual day.
 - **`usual` is set only when this week's make no difference**: when the count is on
   the same side of its usual range without them. A burst over the week's edge counts
   in full here, where it can only leave `usual` unset.

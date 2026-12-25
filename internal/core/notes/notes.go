@@ -73,7 +73,7 @@ type Service struct {
 	read     *dbread.Queries
 	notes    *coreannotations.Service
 	goals    *goals.Service
-	releases *releases.Service
+	releases releaseReader
 	cfg      Config
 	sources  []source
 	// build is the 30-minute rollup's build the running pass reads, by its id.

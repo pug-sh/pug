@@ -69,6 +69,11 @@ func content(id string, visitors int64, start, end, peak time.Time) annotationsv
 	return b
 }
 
+// everyDay is a week with n visitors on each of its days.
+func everyDay(n int64) *findingsv1.WeekVisitors {
+	return findingsv1.WeekVisitors_builder{VisitorCount: proto.Int64(7 * n), DailyVisitorCounts: slices.Repeat([]int64{n}, 7)}.Build()
+}
+
 func ids(notes []*annotationsv1.Annotation) []string {
 	out := []string{}
 	for _, n := range notes {
@@ -119,7 +124,7 @@ func TestSortNotes(t *testing.T) {
 		{"a new version", note("version", annotationsv1.Origin_ORIGIN_RELEASE, on(3, 11, 14), on(3, 11, 15)), neither, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{tc.note.Build()}, nil, nil)
+			good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{tc.note.Build()}, nil, everyDay(100))
 			part := neither
 			switch {
 			case len(good) == 1 && len(bad) == 0:
@@ -146,7 +151,7 @@ func TestABusiestMondayInKathmandu(t *testing.T) {
 		content("tin-whistle", 40, on(3, 9, 3), on(3, 10, 0), monday).Build(),
 		bestDay("next Monday", 100, next, next.Add(24*time.Hour), next).Build(),
 	}
-	good, _, _ := sortNotes(weekOf(kathmandu, on(3, 9, 0)), notes, nil, nil)
+	good, _, _ := sortNotes(weekOf(kathmandu, on(3, 9, 0)), notes, nil, everyDay(100))
 	if want := []string{"/this-monday", "tin-whistle", "this Monday"}; !slices.Equal(ids(good), want) {
 		t.Errorf("worked = %v, want %v", ids(good), want)
 	}
@@ -169,7 +174,7 @@ func TestTheBestDay(t *testing.T) {
 		{"with more than came in the week", came(99, 90), []string{}},
 		{"with twice as many as its chart", came(430, 50), []string{"Thursday"}},
 		{"with over twice as many", came(430, 49), []string{}},
-		{"where nobody saw a page in five weeks", nil, []string{"Thursday"}},
+		{"where nobody saw a page in five weeks", nil, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			good, _, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{monday, thursday}, nil, tc.visitors)
@@ -291,9 +296,12 @@ func TestRobotsIn(t *testing.T) {
 	}{
 		{"in the week", crowd(70, on(3, 10, 9), on(3, 10, 10)), robots{all: 270, whole: 270, referred: 100}},
 		{"from its first moment", crowd(70, on(3, 9, 0), on(3, 9, 1)), robots{all: 270, whole: 270, referred: 100}},
-		{"since the day before", crowd(70, on(3, 8, 23), on(3, 9, 1)), robots{all: 270, whole: 200, referred: 100}},
-		{"until its first moment", crowd(70, on(3, 8, 23), on(3, 9, 0)), robots{all: 270, whole: 200, referred: 100}},
-		{"until the next week's first moment", crowd(70, on(3, 15, 23), on(3, 16, 0)), robots{all: 270, whole: 200, referred: 100}},
+		{"over a midnight", crowd(70, on(3, 10, 23), on(3, 11, 1)), robots{all: 270, whole: 270, referred: 100, overnight: true}},
+		{"until a midnight", crowd(70, on(3, 10, 23), on(3, 11, 0)), robots{all: 270, whole: 270, referred: 100, overnight: true}},
+		{"since a midnight", crowd(70, on(3, 11, 0), on(3, 11, 1)), robots{all: 270, whole: 270, referred: 100}},
+		{"since the day before", crowd(70, on(3, 8, 23), on(3, 9, 1)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
+		{"until its first moment", crowd(70, on(3, 8, 23), on(3, 9, 0)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
+		{"until the next week's first moment", crowd(70, on(3, 15, 23), on(3, 16, 0)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
 		{"before the week", crowd(70, on(3, 8, 22), on(3, 8, 23)), robots{all: 200, whole: 200, referred: 50}},
 		{"from the next week's first moment", crowd(70, on(3, 16, 0), on(3, 16, 1)), robots{all: 200, whole: 200, referred: 50}},
 	} {
@@ -453,7 +461,7 @@ func TestPartsInOrder(t *testing.T) {
 		content("salt-road", 80, on(3, 12, 10), on(3, 13, 0), on(3, 12, 0)).Build(),
 		bestDay("best", 90, on(3, 13, 0), on(3, 14, 0), on(3, 13, 0)).Build(),
 		fall("a late fall", on(3, 13, 0), on(3, 15, 0)).Build(),
-	}, []weekSource{{note: source(on(3, 14, 0), on(3, 15, 0)).Build(), stoodOut: true}, {note: left.Build()}}, nil)
+	}, []weekSource{{note: source(on(3, 14, 0), on(3, 15, 0)).Build(), stoodOut: true}, {note: left.Build()}}, everyDay(100))
 	if want := []string{"source", "/many", "/few", "salt-road", "harbour-lights", "best", "first AI", "what is left of a source"}; !slices.Equal(ids(good), want) || !reason {
 		t.Errorf("worked = %v, a reason = %t, want %v, and one", ids(good), reason, want)
 	}

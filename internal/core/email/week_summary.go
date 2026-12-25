@@ -161,6 +161,8 @@ func automatedText(v *findingsv1.WeekVisitors, them string) string {
 	switch {
 	case n == 0:
 		return ""
+	case left <= 0 && v.GetFewerWithoutAutomated():
+		return "All of " + them + " look automated, so fewer people came than usual."
 	case left <= 0:
 		return "All of " + them + " look automated."
 	}
@@ -212,7 +214,7 @@ func (p projectWeek) wentWrong(w *findingsv1.WeekSummary) []weekItem {
 	return items[:min(len(items), maxWeekRows)]
 }
 
-// source words a source's note by inWeek, what the source sent in the week.
+// source words a source's note by inWeek, what the source sent in the week. That is nil in a week stored before pug counted it.
 func (p projectWeek) source(n *annotationsv1.Annotation, inWeek *findingsv1.WeekSource) weekItem {
 	s, sent := n.GetTrafficSource(), inWeek.GetVisitorCount()
 	domain, about, them := sanitizeDisplay(s.GetReferrerDomain()), p.days(n)+".", "them"
@@ -220,9 +222,10 @@ func (p projectWeek) source(n *annotationsv1.Annotation, inWeek *findingsv1.Week
 		about += " " + templates.Count(all) + " in all."
 		them = "the " + templates.Count(all)
 	}
-	it := weekItem{row: templates.WeekRow{
-		Name: domain, Number: visitorsText(sent), FromVisitors: true, About: join(about, outcome(s.GetOutcome(), them)),
-	}}
+	it := weekItem{row: templates.WeekRow{Name: domain, FromVisitors: true, About: join(about, outcome(s.GetOutcome(), them))}}
+	if inWeek != nil {
+		it.row.Number = visitorsText(sent)
+	}
 	if inWeek.GetStoodOut() {
 		it.subject = fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project)
 		it.preview = fmt.Sprintf("%s sent %s.", domain, templates.Count(sent))
