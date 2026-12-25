@@ -65,6 +65,25 @@ func apiKeyCtx() context.Context {
 	})
 }
 
+// connectionCtx is an app connected over MCP: approved on a page that asked for everything, or on the first one.
+func connectionCtx(fullAccess bool) context.Context {
+	return authn.SetInfo(context.Background(), &Principal{
+		AuthType:   AuthTypeMCPToken,
+		Customer:   &dbread.Customer{ID: "cust-1"},
+		Project:    &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+		GrantID:    "grant-1",
+		FullAccess: fullAccess,
+	})
+}
+
+// procReq is a request to procedure, which connect sets only on a request it received.
+type procReq struct {
+	connect.AnyRequest
+	procedure string
+}
+
+func (r procReq) Spec() connect.Spec { return connect.Spec{Procedure: r.procedure} }
+
 // msgReq builds an org-control request whose message carries org_id, for the
 // orgFromMessage path (any such message works; the interceptor only reads
 // GetOrgId()).
@@ -98,6 +117,8 @@ func TestAuthorizeRoleGated(t *testing.T) {
 		spec       authzspec.Spec
 		wantCode   connect.Code // 0 means expect no error
 		wantReason apperr.Reason
+		// wantMessage is checked when set: an assistant passes some refusals on to its person.
+		wantMessage string
 	}{
 		{
 			name:   "api-key path skips the role gate even for a write",
@@ -105,6 +126,47 @@ func TestAuthorizeRoleGated(t *testing.T) {
 			lookup: fakeRoleLookup{err: errors.New("lookup must not be called on the api-key path")},
 			req:    emptyReq(),
 			spec:   authzspec.ProjGated(authz.ResourceProfile, authz.ActionDelete),
+		},
+		{
+			name:     "api-key path is denied a change recorded under a person's name",
+			ctx:      apiKeyCtx(),
+			lookup:   fakeRoleLookup{err: errors.New("lookup must not be called on the api-key path")},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonPersonRequired,
+			wantMessage: "This connection uses a private key, which can read this but not change it, because the change would be " +
+				"recorded under a person's name. Connect by signing in to Pug instead.",
+		},
+		{
+			name:   "member may make a change recorded under their name",
+			ctx:    jwtProjectCtx(),
+			lookup: fakeRoleLookup{role: coreorgs.RoleMember},
+			req:    emptyReq(),
+			spec:   authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+		},
+		{
+			name:     "viewer is denied a change recorded under their name",
+			ctx:      jwtProjectCtx(),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
+		},
+		{
+			name:   "member's app may write what its approval covers",
+			ctx:    connectionCtx(true),
+			lookup: fakeRoleLookup{role: coreorgs.RoleMember},
+			req:    emptyReq(),
+			spec:   authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+		},
+		{
+			// Connecting again wouldn't help a viewer.
+			name:     "viewer's app on the first approval is told of their role, not of the approval",
+			ctx:      connectionCtx(false),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
 		},
 		{
 			// The coarse no-customer bypass is project-scoped only: an org-control
@@ -214,6 +276,9 @@ func TestAuthorizeRoleGated(t *testing.T) {
 			}
 			if tc.wantReason != "" && ae.Reason() != tc.wantReason {
 				t.Errorf("reason = %q, want %q", ae.Reason(), tc.wantReason)
+			}
+			if tc.wantMessage != "" && ae.Message() != tc.wantMessage {
+				t.Errorf("message = %q, want %q", ae.Message(), tc.wantMessage)
 			}
 		})
 	}
@@ -387,84 +452,102 @@ func TestAuthzInterceptorRegistryEntriesEnforced(t *testing.T) {
 // a newly role-gated RPC missing from the list fails too.
 func TestRoleGatedRPCsAreGated(t *testing.T) {
 	roleGated := map[string]bool{
-		"/dashboard.appverification.v1.AppVerificationService/Create":       true,
-		"/dashboard.appverification.v1.AppVerificationService/Get":          true,
-		"/dashboard.appverification.v1.AppVerificationService/List":         true,
-		"/dashboard.appverification.v1.AppVerificationService/Revoke":       true,
-		"/dashboard.orgs.v1.OrgsService/Get":                                true,
-		"/dashboard.orgs.v1.OrgsService/ListMembers":                        true,
-		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":                  true,
-		"/dashboard.orgs.v1.OrgsService/InviteMember":                       true,
-		"/dashboard.orgs.v1.OrgsService/ResendInvite":                       true,
-		"/dashboard.orgs.v1.OrgsService/RevokeInvite":                       true,
-		"/dashboard.orgs.v1.OrgsService/ListInvitations":                    true,
-		"/dashboard.orgs.v1.OrgsService/RemoveMember":                       true,
-		"/dashboard.orgs.v1.OrgsService/UpdateMemberRole":                   true,
-		"/dashboard.orgs.v1.OrgsService/ListDomains":                        true,
-		"/dashboard.orgs.v1.OrgsService/SetDomainSettings":                  true,
-		"/dashboard.orgs.v1.OrgsService/AddDomain":                          true,
-		"/dashboard.orgs.v1.OrgsService/VerifyDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/RemoveDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/UpdateDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/ListSSOConnections":                 true,
-		"/dashboard.orgs.v1.OrgsService/SetSSOConnection":                   true,
-		"/dashboard.orgs.v1.OrgsService/DeleteSSOConnection":                true,
-		"/dashboard.projects.v1.ProjectsService/BatchGet":                   true,
-		"/dashboard.projects.v1.ProjectsService/Create":                     true,
-		"/dashboard.projects.v1.ProjectsService/Delete":                     true,
-		"/dashboard.projects.v1.ProjectsService/UpdateMeta":                 true,
-		"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON":       true,
-		"/dashboard.projects.v1.ProjectsService/ListApiKeys":                true,
-		"/dashboard.projects.v1.ProjectsService/CreateApiKey":               true,
-		"/dashboard.projects.v1.ProjectsService/DeleteApiKey":               true,
-		"/dashboard.audiences.v1.AudiencesService/Create":                   true,
-		"/dashboard.audiences.v1.AudiencesService/Get":                      true,
-		"/dashboard.audiences.v1.AudiencesService/List":                     true,
-		"/dashboard.audiences.v1.AudiencesService/Update":                   true,
-		"/dashboard.audiences.v1.AudiencesService/Delete":                   true,
-		"/dashboard.audiences.v1.AudiencesService/Preview":                  true,
-		"/dashboard.dashboards.v1.DashboardsService/Get":                    true,
-		"/dashboard.dashboards.v1.DashboardsService/List":                   true,
-		"/dashboard.dashboards.v1.DashboardsService/QueryDashboard":         true,
-		"/dashboard.dashboards.v1.DashboardsService/Create":                 true,
-		"/dashboard.dashboards.v1.DashboardsService/Update":                 true,
-		"/dashboard.dashboards.v1.DashboardsService/Delete":                 true,
-		"/dashboard.dashboards.v1.DashboardsService/Upsert":                 true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Get":      true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Set":      true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Remove":   true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/SendTest": true,
-		"/dashboard.usage.v1.UsageService/GetUsage":                         true,
-		"/dashboard.billing.v1.BillingService/GetBillingStatus":             true,
-		"/dashboard.billing.v1.BillingService/ConfirmCheckout":              true,
-		"/dashboard.billing.v1.BillingService/CreateCheckoutSession":        true,
-		"/dashboard.billing.v1.BillingService/CreatePortalSession":          true,
-		"/dashboard.billing.v1.BillingService/ListPlans":                    true,
-		"/dashboard.recordings.v1.RecordingsService/GetRecordingStatus":     true,
-		"/dashboard.recordings.v1.RecordingsService/ListRecordings":         true,
-		"/dashboard.recordings.v1.RecordingsService/GetRecording":           true,
-		"/dashboard.recordings.v1.RecordingsService/ListRecordingChunks":    true,
-		"/dashboard.recordings.v1.RecordingsService/EstimateRecordings":     true,
-		"/shared.dashboards.v1.DashboardsService/List":                      true,
-		"/shared.dashboards.v1.DashboardsService/Get":                       true,
-		"/shared.dashboards.v1.DashboardsService/Upsert":                    true,
-		"/shared.insights.v1.InsightsService/Query":                         true,
-		"/shared.insights.v1.InsightsService/SegmentUsers":                  true,
-		"/shared.insights.v1.InsightsService/GetFilterSchema":               true,
-		"/shared.insights.v1.InsightsService/GetPropertyValues":             true,
-		"/shared.activity.v1.ActivityService/GetActivityFeed":               true,
-		"/shared.activity.v1.ActivityService/GetEventExplorer":              true,
-		"/shared.activity.v1.ActivityService/GetFilterSchema":               true,
-		"/shared.activity.v1.ActivityService/GetPropertyValues":             true,
-		"/shared.activity.v1.ActivityService/GetActivityHeatmap":            true,
-		"/shared.activity.v1.ActivityService/GetProfileSessions":            true,
-		"/shared.activity.v1.ActivityService/GetProfileStats":               true,
-		"/shared.profiles.v1.ProfilesService/Get":                           true,
-		"/shared.profiles.v1.ProfilesService/GetByExternalId":               true,
-		"/shared.profiles.v1.ProfilesService/List":                          true,
-		"/shared.profiles.v1.ProfilesService/GetDeletionRequest":            true,
-		"/shared.profiles.v1.ProfilesService/Delete":                        true,
-		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":             true,
+		"/dashboard.appverification.v1.AppVerificationService/Create": true,
+		"/dashboard.appverification.v1.AppVerificationService/Get":    true,
+		"/dashboard.appverification.v1.AppVerificationService/List":   true,
+		"/dashboard.appverification.v1.AppVerificationService/Revoke": true,
+		"/dashboard.orgs.v1.OrgsService/Get":                          true,
+		"/dashboard.orgs.v1.OrgsService/ListMembers":                  true,
+		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":            true,
+		"/dashboard.orgs.v1.OrgsService/InviteMember":                 true,
+		"/dashboard.orgs.v1.OrgsService/ResendInvite":                 true,
+		"/dashboard.orgs.v1.OrgsService/RevokeInvite":                 true,
+		"/dashboard.orgs.v1.OrgsService/ListInvitations":              true,
+		"/dashboard.orgs.v1.OrgsService/RemoveMember":                 true,
+		"/dashboard.orgs.v1.OrgsService/UpdateMemberRole":             true,
+		"/dashboard.orgs.v1.OrgsService/ListDomains":                  true,
+		"/dashboard.orgs.v1.OrgsService/SetDomainSettings":            true,
+		"/dashboard.orgs.v1.OrgsService/AddDomain":                    true,
+		"/dashboard.orgs.v1.OrgsService/VerifyDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/RemoveDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/UpdateDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/ListSSOConnections":           true,
+		"/dashboard.orgs.v1.OrgsService/SetSSOConnection":             true,
+		"/dashboard.orgs.v1.OrgsService/DeleteSSOConnection":          true,
+		"/dashboard.projects.v1.ProjectsService/BatchGet":             true,
+		"/dashboard.projects.v1.ProjectsService/Create":               true,
+		"/dashboard.projects.v1.ProjectsService/Delete":               true,
+		"/dashboard.projects.v1.ProjectsService/UpdateMeta":           true,
+		"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON": true,
+		"/dashboard.projects.v1.ProjectsService/ListApiKeys":          true,
+		"/dashboard.projects.v1.ProjectsService/CreateApiKey":         true,
+		"/dashboard.projects.v1.ProjectsService/DeleteApiKey":         true,
+		"/dashboard.annotations.v1.AnnotationsService/List":           true,
+		"/dashboard.annotations.v1.AnnotationsService/Create":         true,
+		"/dashboard.annotations.v1.AnnotationsService/Update":         true,
+		"/dashboard.annotations.v1.AnnotationsService/Delete":         true,
+		"/dashboard.annotations.v1.AnnotationsService/Compare":        true,
+		"/dashboard.audiences.v1.AudiencesService/Create":             true,
+		"/dashboard.audiences.v1.AudiencesService/Get":                true,
+		"/dashboard.audiences.v1.AudiencesService/List":               true,
+		"/dashboard.audiences.v1.AudiencesService/Update":             true,
+		"/dashboard.audiences.v1.AudiencesService/Delete":             true,
+		"/dashboard.audiences.v1.AudiencesService/Preview":            true,
+		"/dashboard.dashboards.v1.DashboardsService/Get":              true,
+		"/dashboard.dashboards.v1.DashboardsService/List":             true,
+		"/dashboard.dashboards.v1.DashboardsService/QueryDashboard":   true,
+		"/dashboard.dashboards.v1.DashboardsService/Create":           true,
+		"/dashboard.dashboards.v1.DashboardsService/Update":           true,
+		"/dashboard.dashboards.v1.DashboardsService/Delete":           true,
+		"/dashboard.dashboards.v1.DashboardsService/Upsert":           true,
+		"/dashboard.dashboards.v1.DashboardsService/AddTiles":         true,
+		"/dashboard.usage.v1.UsageService/GetUsage":                   true,
+		"/dashboard.billing.v1.BillingService/GetBillingStatus":       true,
+		"/dashboard.billing.v1.BillingService/ConfirmCheckout":        true,
+		"/dashboard.billing.v1.BillingService/CreateCheckoutSession":  true,
+		"/dashboard.billing.v1.BillingService/CreatePortalSession":    true,
+		"/dashboard.billing.v1.BillingService/ListPlans":              true,
+		"/shared.annotations.v1.AnnotationsService/List":              true,
+		"/shared.annotations.v1.AnnotationsService/Create":            true,
+		"/shared.annotations.v1.AnnotationsService/Update":            true,
+		"/shared.annotations.v1.AnnotationsService/Delete":            true,
+		"/shared.goals.v1.GoalsService/List":                          true,
+		"/shared.goals.v1.GoalsService/Suggest":                       true,
+		"/shared.goals.v1.GoalsService/Preview":                       true,
+		"/shared.goals.v1.GoalsService/Create":                        true,
+		"/shared.goals.v1.GoalsService/Update":                        true,
+		"/shared.goals.v1.GoalsService/Delete":                        true,
+		"/shared.dashboards.v1.DashboardsService/List":                true,
+		"/shared.dashboards.v1.DashboardsService/Get":                 true,
+		"/shared.dashboards.v1.DashboardsService/Upsert":              true,
+		"/shared.insights.v1.InsightsService/Query":                   true,
+		"/shared.insights.v1.InsightsService/SegmentUsers":            true,
+		"/shared.insights.v1.InsightsService/GetFilterSchema":         true,
+		"/shared.insights.v1.InsightsService/GetPropertyValues":       true,
+		"/shared.findings.v1.FindingsService/Explain":                 true,
+		"/shared.findings.v1.FindingsService/SummarizeWeek":           true,
+		"/shared.activity.v1.ActivityService/GetActivityFeed":         true,
+		"/shared.activity.v1.ActivityService/GetEventExplorer":        true,
+		"/shared.activity.v1.ActivityService/GetFilterSchema":         true,
+		"/shared.activity.v1.ActivityService/GetPropertyValues":       true,
+		"/shared.activity.v1.ActivityService/GetActivityHeatmap":      true,
+		"/shared.activity.v1.ActivityService/GetProfileSessions":      true,
+		"/shared.activity.v1.ActivityService/GetProfileStats":         true,
+		"/shared.profiles.v1.ProfilesService/Get":                     true,
+		"/shared.profiles.v1.ProfilesService/GetByExternalId":         true,
+		"/shared.profiles.v1.ProfilesService/List":                    true,
+		"/shared.profiles.v1.ProfilesService/GetDeletionRequest":      true,
+		"/shared.profiles.v1.ProfilesService/Delete":                  true,
+		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":       true,
+
+		"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": true,
+		"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth":    true,
+
+		"/dashboard.recordings.v1.RecordingsService/GetRecordingStatus":  true,
+		"/dashboard.recordings.v1.RecordingsService/ListRecordings":      true,
+		"/dashboard.recordings.v1.RecordingsService/GetRecording":        true,
+		"/dashboard.recordings.v1.RecordingsService/ListRecordingChunks": true,
+		"/dashboard.recordings.v1.RecordingsService/EstimateRecordings":  true,
 	}
 
 	for proc := range roleGated {
@@ -526,36 +609,32 @@ func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 	authorizer := mustAuthorizer(t)
 
 	adminOnly := map[string]bool{
-		"/dashboard.appverification.v1.AppVerificationService/Create":       true,
-		"/dashboard.appverification.v1.AppVerificationService/Get":          true,
-		"/dashboard.appverification.v1.AppVerificationService/List":         true,
-		"/dashboard.appverification.v1.AppVerificationService/Revoke":       true,
-		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":                  true,
-		"/dashboard.orgs.v1.OrgsService/InviteMember":                       true,
-		"/dashboard.orgs.v1.OrgsService/ResendInvite":                       true,
-		"/dashboard.orgs.v1.OrgsService/RevokeInvite":                       true,
-		"/dashboard.orgs.v1.OrgsService/ListInvitations":                    true,
-		"/dashboard.orgs.v1.OrgsService/RemoveMember":                       true,
-		"/dashboard.orgs.v1.OrgsService/UpdateMemberRole":                   true,
-		"/dashboard.orgs.v1.OrgsService/ListDomains":                        true,
-		"/dashboard.orgs.v1.OrgsService/SetDomainSettings":                  true,
-		"/dashboard.orgs.v1.OrgsService/AddDomain":                          true,
-		"/dashboard.orgs.v1.OrgsService/VerifyDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/RemoveDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/UpdateDomain":                       true,
-		"/dashboard.orgs.v1.OrgsService/ListSSOConnections":                 true,
-		"/dashboard.orgs.v1.OrgsService/SetSSOConnection":                   true,
-		"/dashboard.orgs.v1.OrgsService/DeleteSSOConnection":                true,
-		"/dashboard.projects.v1.ProjectsService/Create":                     true,
-		"/dashboard.projects.v1.ProjectsService/Delete":                     true,
-		"/dashboard.projects.v1.ProjectsService/UpdateMeta":                 true,
-		"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON":       true,
-		"/dashboard.projects.v1.ProjectsService/CreateApiKey":               true,
-		"/dashboard.projects.v1.ProjectsService/DeleteApiKey":               true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Get":      true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Set":      true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Remove":   true,
-		"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/SendTest": true,
+		"/dashboard.appverification.v1.AppVerificationService/Create": true,
+		"/dashboard.appverification.v1.AppVerificationService/Get":    true,
+		"/dashboard.appverification.v1.AppVerificationService/List":   true,
+		"/dashboard.appverification.v1.AppVerificationService/Revoke": true,
+		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":            true,
+		"/dashboard.orgs.v1.OrgsService/InviteMember":                 true,
+		"/dashboard.orgs.v1.OrgsService/ResendInvite":                 true,
+		"/dashboard.orgs.v1.OrgsService/RevokeInvite":                 true,
+		"/dashboard.orgs.v1.OrgsService/ListInvitations":              true,
+		"/dashboard.orgs.v1.OrgsService/RemoveMember":                 true,
+		"/dashboard.orgs.v1.OrgsService/UpdateMemberRole":             true,
+		"/dashboard.orgs.v1.OrgsService/ListDomains":                  true,
+		"/dashboard.orgs.v1.OrgsService/SetDomainSettings":            true,
+		"/dashboard.orgs.v1.OrgsService/AddDomain":                    true,
+		"/dashboard.orgs.v1.OrgsService/VerifyDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/RemoveDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/UpdateDomain":                 true,
+		"/dashboard.orgs.v1.OrgsService/ListSSOConnections":           true,
+		"/dashboard.orgs.v1.OrgsService/SetSSOConnection":             true,
+		"/dashboard.orgs.v1.OrgsService/DeleteSSOConnection":          true,
+		"/dashboard.projects.v1.ProjectsService/Create":               true,
+		"/dashboard.projects.v1.ProjectsService/Delete":               true,
+		"/dashboard.projects.v1.ProjectsService/UpdateMeta":           true,
+		"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON": true,
+		"/dashboard.projects.v1.ProjectsService/CreateApiKey":         true,
+		"/dashboard.projects.v1.ProjectsService/DeleteApiKey":         true,
 		// The quota banner stays on the viewer floor; starting a checkout is
 		// spending money, and the portal reaches invoices.
 		"/dashboard.billing.v1.BillingService/ConfirmCheckout":       true,
@@ -598,9 +677,9 @@ func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 	}
 }
 
-// A connection acts with its person's role: a viewer reads dashboards, and a
+// Over a connection or in the app, a viewer reads dashboards, and a
 // member also creates and edits them.
-func TestSharedDashboardsRoles(t *testing.T) {
+func TestDashboardsRoles(t *testing.T) {
 	authorizer := mustAuthorizer(t)
 	for _, tc := range []struct {
 		proc string
@@ -611,6 +690,8 @@ func TestSharedDashboardsRoles(t *testing.T) {
 		{"/shared.dashboards.v1.DashboardsService/Get", coreorgs.RoleViewer, true},
 		{"/shared.dashboards.v1.DashboardsService/Upsert", coreorgs.RoleViewer, false},
 		{"/shared.dashboards.v1.DashboardsService/Upsert", coreorgs.RoleMember, true},
+		{"/dashboard.dashboards.v1.DashboardsService/AddTiles", coreorgs.RoleViewer, false},
+		{"/dashboard.dashboards.v1.DashboardsService/AddTiles", coreorgs.RoleMember, true},
 	} {
 		spec := permissionRegistry[tc.proc]
 		err := authorizeRoleGated(jwtProjectCtx(), authorizer, fakeRoleLookup{role: tc.role}, reqFor(spec), spec)
@@ -655,6 +736,42 @@ func TestAuthzInterceptorFailsClosedOnUnknownProcedure(t *testing.T) {
 	}
 }
 
+// The first consent page said an app could read, and create and edit dashboards, and couldn't change anything else. An
+// app approved there stays at that, whatever pug adds, until its person approves a page that asks for more.
+func TestFirstApprovalCovers(t *testing.T) {
+	const dashboards = "/shared.dashboards.v1.DashboardsService/Upsert"
+	next := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+		return connect.NewResponse(&emptypb.Empty{}), nil
+	})
+	call := AuthzInterceptor(mustAuthorizer(t), fakeRoleLookup{role: coreorgs.RoleAdmin})(next)
+	refused := 0
+	for proc, spec := range permissionRegistry {
+		if spec.IsJWTOnly() {
+			continue
+		}
+		req := procReq{reqFor(spec), proc}
+		if _, err := call(connectionCtx(true), req); err != nil {
+			t.Errorf("%s with full access: %v, want it allowed", proc, err)
+		}
+		_, err := call(connectionCtx(false), req)
+		if read := !spec.IsSelfWrite() && (!spec.IsRoleGated() || spec.Action() == authz.ActionRead); read || proc == dashboards {
+			if err != nil {
+				t.Errorf("%s on the first approval: %v, want it allowed", proc, err)
+			}
+			continue
+		}
+		refused++
+		ae, ok := errors.AsType[*apperr.Error](err)
+		if !ok || ae.Code() != connect.CodePermissionDenied || ae.Reason() != apperr.ReasonMCPApprovalOutdated ||
+			ae.Message() != "This connection was approved before Pug let apps do this. Ask the person to disconnect Pug in this app and connect it again." {
+			t.Errorf("%s on the first approval: %v, want %s and how to approve it", proc, err, apperr.ReasonMCPApprovalOutdated)
+		}
+	}
+	if refused == 0 {
+		t.Fatal("the registry has no write the first approval left out")
+	}
+}
+
 // TestSelfWriteRPCs names every RPC that is not role-gated and whether it is a
 // self-write, which AuthzInterceptor refuses for the demo account. A new
 // self-service write registered as SelfRead would otherwise skip that refusal.
@@ -681,6 +798,8 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/dashboard.mcpgrants.v1.MCPGrantsService/ApproveAuthorization":  true,
 		"/dashboard.mcpgrants.v1.MCPGrantsService/ListGrants":            false,
 		"/dashboard.mcpgrants.v1.MCPGrantsService/RevokeGrant":           true,
+		"/dashboard.alerts.v1.AlertsService/GetSubscription":             false,
+		"/dashboard.alerts.v1.AlertsService/UpdateSubscription":          true,
 		"/shared.projects.v1.ProjectsService/List":                       false,
 		"/sdk.profiles.v1.ProfilesSDKService/Identify":                   false,
 		"/sdk.profiles.v1.ProfilesSDKService/BatchIdentify":              false,

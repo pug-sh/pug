@@ -1584,6 +1584,7 @@ type InviteMemberRequest struct {
 	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
 	xxx_hidden_OrgId       *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
 	xxx_hidden_Role        OrgRole                `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	xxx_hidden_Language    *string                `protobuf:"bytes,4,opt,name=language"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1644,19 +1645,34 @@ func (x *InviteMemberRequest) GetRole() OrgRole {
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *InviteMemberRequest) GetLanguage() string {
+	if x != nil {
+		if x.xxx_hidden_Language != nil {
+			return *x.xxx_hidden_Language
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *InviteMemberRequest) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *InviteMemberRequest) SetOrgId(v string) {
 	x.xxx_hidden_OrgId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *InviteMemberRequest) SetRole(v OrgRole) {
 	x.xxx_hidden_Role = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *InviteMemberRequest) SetLanguage(v string) {
+	x.xxx_hidden_Language = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *InviteMemberRequest) HasEmail() bool {
@@ -1680,6 +1696,13 @@ func (x *InviteMemberRequest) HasRole() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *InviteMemberRequest) HasLanguage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *InviteMemberRequest) ClearEmail() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Email = nil
@@ -1695,6 +1718,11 @@ func (x *InviteMemberRequest) ClearRole() {
 	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *InviteMemberRequest) ClearLanguage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Language = nil
+}
+
 type InviteMemberRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1702,6 +1730,9 @@ type InviteMemberRequest_builder struct {
 	OrgId *string
 	// Optional; when omitted/UNSPECIFIED the invite is issued for ORG_ROLE_MEMBER.
 	Role *OrgRole
+	// Optional. The language of the inviter's page as browsers write it, such as pt-BR.
+	// The email is in it, or in English when the server doesn't have that language.
+	Language *string
 }
 
 func (b0 InviteMemberRequest_builder) Build() *InviteMemberRequest {
@@ -1709,16 +1740,20 @@ func (b0 InviteMemberRequest_builder) Build() *InviteMemberRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.OrgId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_OrgId = b.OrgId
 	}
 	if b.Role != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Role = *b.Role
+	}
+	if b.Language != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Language = b.Language
 	}
 	return m0
 }
@@ -1795,6 +1830,7 @@ type ResendInviteRequest struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_InvitationId *string                `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId"`
 	xxx_hidden_OrgId        *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	xxx_hidden_Language     *string                `protobuf:"bytes,3,opt,name=language"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
 	unknownFields           protoimpl.UnknownFields
@@ -1846,14 +1882,29 @@ func (x *ResendInviteRequest) GetOrgId() string {
 	return ""
 }
 
+func (x *ResendInviteRequest) GetLanguage() string {
+	if x != nil {
+		if x.xxx_hidden_Language != nil {
+			return *x.xxx_hidden_Language
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *ResendInviteRequest) SetInvitationId(v string) {
 	x.xxx_hidden_InvitationId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *ResendInviteRequest) SetOrgId(v string) {
 	x.xxx_hidden_OrgId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ResendInviteRequest) SetLanguage(v string) {
+	x.xxx_hidden_Language = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *ResendInviteRequest) HasInvitationId() bool {
@@ -1870,6 +1921,13 @@ func (x *ResendInviteRequest) HasOrgId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *ResendInviteRequest) HasLanguage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *ResendInviteRequest) ClearInvitationId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_InvitationId = nil
@@ -1880,11 +1938,18 @@ func (x *ResendInviteRequest) ClearOrgId() {
 	x.xxx_hidden_OrgId = nil
 }
 
+func (x *ResendInviteRequest) ClearLanguage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Language = nil
+}
+
 type ResendInviteRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	InvitationId *string
 	OrgId        *string
+	// Optional, as on InviteMemberRequest.
+	Language *string
 }
 
 func (b0 ResendInviteRequest_builder) Build() *ResendInviteRequest {
@@ -1892,12 +1957,16 @@ func (b0 ResendInviteRequest_builder) Build() *ResendInviteRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.InvitationId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_InvitationId = b.InvitationId
 	}
 	if b.OrgId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Language != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Language = b.Language
 	}
 	return m0
 }
@@ -5420,19 +5489,21 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\vcustomer_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"customerId\x12\x1d\n" +
 	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"\x18\n" +
-	"\x14RemoveMemberResponseX\x02\"\x92\x01\n" +
+	"\x14RemoveMemberResponseX\x02\"\xb7\x01\n" +
 	"\x13InviteMemberRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1d\n" +
 	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x128\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04roleX\x02\"Z\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role\x12#\n" +
+	"\blanguage\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18@R\blanguageX\x02\"Z\n" +
 	"\x14InviteMemberResponse\x12@\n" +
 	"\n" +
 	"invitation\x18\x01 \x01(\v2 .dashboard.orgs.v1.OrgInvitationR\n" +
-	"invitationX\x02\"c\n" +
+	"invitationX\x02\"\x88\x01\n" +
 	"\x13ResendInviteRequest\x12+\n" +
 	"\rinvitation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\finvitationId\x12\x1d\n" +
-	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"Z\n" +
+	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12#\n" +
+	"\blanguage\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\blanguageX\x02\"Z\n" +
 	"\x14ResendInviteResponse\x12@\n" +
 	"\n" +
 	"invitation\x18\x01 \x01(\v2 .dashboard.orgs.v1.OrgInvitationR\n" +

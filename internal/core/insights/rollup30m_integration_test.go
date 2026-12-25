@@ -91,7 +91,7 @@ func flattenTrendsAt(series []*insightsv1.TrendSeries) map[string]float64 {
 	for _, s := range series {
 		bd := fmt.Sprint(s.GetBreakdown())
 		for _, p := range s.GetPoints() {
-			out[s.GetEventKind()+"|"+bd+"|"+p.GetTime().AsTime().UTC().Format(time.RFC3339)] = p.GetValue()
+			out[fmt.Sprintf("%d:%s|%s|%s", s.GetEventIndex(), s.GetEventKind(), bd, p.GetTime().AsTime().UTC().Format(time.RFC3339))] = p.GetValue()
 		}
 	}
 	return out
@@ -172,7 +172,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 					if err != nil {
 						t.Fatalf("QueryTrends: %v", err)
 					}
-					rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+					rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit(), rawQ.Events(), rawQ.RankZeros())
 					if err != nil {
 						t.Fatalf("GroupSeries: %v", err)
 					}
@@ -287,7 +287,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 		if err != nil {
 			t.Fatalf("QueryTrends: %v", err)
 		}
-		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit(), rawQ.Events(), rawQ.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}
@@ -324,7 +324,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 		if mresp.GetSegmentation().GetTotal() != 1 {
 			t.Errorf("a window ending 23:59:59.999 went raw; want it read from the 30-minute rollup")
 		}
-		lastDay := "page_view|map[]|" + time.Date(z.to.Year(), z.to.Month(), z.to.Day()-1, 0, 0, 0, 0, z.loc).UTC().Format(time.RFC3339)
+		lastDay := "0:page_view|map[]|" + time.Date(z.to.Year(), z.to.Month(), z.to.Day()-1, 0, 0, 0, 0, z.loc).UTC().Format(time.RFC3339)
 		// The minute before the end and its last millisecond.
 		if got[lastDay] != 2 || want[lastDay] != 2 {
 			t.Errorf("last day: rollup %v, raw %v, want 2 each", got[lastDay], want[lastDay])
@@ -363,7 +363,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 		if err != nil {
 			t.Fatalf("QueryTrends: %v", err)
 		}
-		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit(), rawQ.Events(), rawQ.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}
@@ -430,7 +430,7 @@ func TestIntegration_Rollup30mEdgesMatchRaw(t *testing.T) {
 		if err != nil {
 			t.Fatalf("QueryTrends: %v", err)
 		}
-		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+		rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit(), rawQ.Events(), rawQ.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}

@@ -1408,6 +1408,69 @@ func TestNumericAggOnlyTrendsSegmentation(t *testing.T) {
 	}
 }
 
+func TestFormulaValidation(t *testing.T) {
+	formula := func(expression string) *insightsv1.Formula {
+		return insightsv1.Formula_builder{Expression: proto.String(expression)}.Build()
+	}
+	tests := []struct {
+		name     string
+		change   func(*insightsv1.InsightQuerySpec)
+		wantRule string
+	}{
+		{name: "trends_accepted", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("A * 100")})
+			s.GetEvents()[0].SetHidden(true)
+		}},
+		{name: "funnel_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+			s.SetFormulas([]*insightsv1.Formula{formula("A")})
+		}, wantRule: "formulas_only_trends"},
+		{name: "no_events_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetEvents(nil)
+			s.SetFormulas([]*insightsv1.Formula{formula("1")})
+		}, wantRule: "formulas_only_trends"},
+		{name: "hidden_without_formula_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.GetEvents()[0].SetHidden(true)
+		}, wantRule: "hidden_needs_formula"},
+		{name: "eleven_formulas_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			for range 11 {
+				s.SetFormulas(append(s.GetFormulas(), formula("A")))
+			}
+		}, wantRule: "repeated.max_items"},
+		{name: "unset_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Name: proto.String("Rate")}.Build()})
+		}, wantRule: "required"},
+		{name: "empty_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("")})
+		}, wantRule: "string.pattern"},
+		{name: "caret_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("A ^ 2")})
+		}, wantRule: "string.pattern"},
+		{name: "long_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula(strings.Repeat("A+", 100) + "A")})
+		}, wantRule: "string.max_len"},
+		{name: "long_name_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A"), Name: proto.String(strings.Repeat("n", 101))}.Build()})
+		}, wantRule: "string.max_len"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validQueryRequest()
+			tt.change(req.GetSpec())
+			err := protovalidate.Validate(req)
+			if tt.wantRule == "" {
+				if err != nil {
+					t.Errorf("expected valid, got error: %v", err)
+				}
+				return
+			}
+			if !hasRule(err, tt.wantRule) {
+				t.Errorf("expected rule %q in violations, got: %v", tt.wantRule, err)
+			}
+		})
+	}
+}
+
 func TestSessionQueryValidation(t *testing.T) {
 	validSessionReq := func() *insightsv1.QueryRequest {
 		req := validQueryRequest()
@@ -1596,6 +1659,94 @@ func TestSessionStatsValidation(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req := sessionStatsReq()
+			c.mutate(req)
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got %v", err)
+				}
+				return
+			}
+			if !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}
+
+func TestUsualRangeValidation(t *testing.T) {
+	a := validQueryAnchor
+	usual := func() *insightsv1.QueryRequest {
+		req := validQueryRequest()
+		req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE)
+		req.SetTimeRange(statsRange(a, a.Add(15*time.Hour+20*time.Minute)))
+		req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
+		return req
+	}
+	counts := func(agg insightsv1.AggregationType) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetEvents()[0].SetAggregation(agg)
+			req.GetSpec().GetEvents()[0].SetAggregationProperty("price")
+		}
+	}
+	session := func(metric insightsv1.SessionMetric) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents(nil)
+			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
+				Metric: metric.Enum(),
+				Scope:  commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+			}.Build())
+		}
+	}
+	long := func(d time.Duration) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.SetTimeRange(statsRange(a, a.Add(d))) }
+	}
+
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"an event with no aggregation", func(*insightsv1.QueryRequest) {}, ""},
+		{"an event's total", counts(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), ""},
+		{"an event's visitors", counts(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), ""},
+		{"sessions", session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), ""},
+		{"filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"25 hours, a day the clocks go back", long(25 * time.Hour), ""},
+
+		{"per user average", counts(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG), "usual_range_one_count"},
+		{"a sum", counts(insightsv1.AggregationType_AGGREGATION_TYPE_SUM), "numeric_agg_only_trends_segmentation"},
+		{"no event", func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(nil) }, "usual_range_one_count"},
+		{"two events", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), req.GetSpec().GetEvents()[0]))
+		}, "usual_range_one_count"},
+		{"bounce rate", session(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE), "usual_range_one_count"},
+		{"a session with no metric", func(req *insightsv1.QueryRequest) {
+			session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)(req)
+			req.GetSpec().GetSession().ClearMetric()
+		}, "session_metric_required"},
+		{"a breakdown", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+		}, "usual_range_no_breakdowns"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a second over 25 hours", long(25*time.Hour + time.Second), "usual_range_hourly"},
+		{"minutes", func(req *insightsv1.QueryRequest) {
+			long(time.Hour)(req)
+			req.SetGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
+		}, "usual_range_hourly"},
+		{"days", func(req *insightsv1.QueryRequest) {
+			req.SetGranularity(insightsv1.Granularity_GRANULARITY_DAY)
+		}, "usual_range_hourly"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(a.Add(-24*time.Hour), a))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := usual()
 			c.mutate(req)
 			err := protovalidate.Validate(req)
 			if c.wantRule == "" {

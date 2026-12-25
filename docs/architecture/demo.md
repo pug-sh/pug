@@ -434,6 +434,7 @@ Six months of history, then live. A visitor should be able to read these:
 | A promo every six weeks, about 1.6x revenue | recurring | Revenue by category, Visitors by channel, Revenue by campaign, Newsletter signups |
 | An app release every three weeks. One ships a crash and slower cold starts, and a hotfix follows two days later. | recurring | App version adoption, Crashes per day, App cold start |
 | A push blast day each cycle | recurring | Push opens, Push to purchase |
+| A dog blog's post sends about 200 visitors in a day, a week after the push blast | recurring | The note pug writes about them by itself, where `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` is on. Older posts in the backfilled history have none, since pug judges only today and yesterday |
 | Email converts best, paid social worst | always | Which channels convert |
 | Apps convert better than web | always | Average order by platform |
 | Senior dogs buy beds and food | always | What senior dogs buy |
@@ -441,6 +442,14 @@ Six months of history, then live. A visitor should be able to read these:
 | Paid campaigns run in four countries; organic traffic is global | always | Where paid visitors come from |
 | The apps are biggest in India, Brazil and Indonesia | always | Where the app is used |
 | Club members order about twice as often | always | Orders: members vs everyone else |
+
+**Notes.** The demo's owner, Biscuit, notes the story on the charts, as a team running the shop would: one
+note for each promo, push blast day and app update that crashes. `seed.Notes` reads them off the calendar the
+traffic follows (`episodes.go`), so the two always agree. An update that comes out as a promo or a push blast
+begins shares its note. When the worker starts it writes the notes the project doesn't have yet, and later a
+new one within the hour once something begins. `pug seed` writes them too. Promos and push blasts are in the
+Campaign category and crashes in Incident, so `explain_change` can offer them as a possible cause. It leaves
+the days of a crash with a note of its own out of its comparison ([findings.md](findings.md)).
 
 ### Generator changes
 
@@ -461,7 +470,7 @@ Six months of history, then live. A visitor should be able to read these:
 | `cold_start_ms` on `app_open`, slower on the crashing release (done, slower after every release until that release exists) | App cold start | must |
 | Errors on iOS and Android too (done) | Top errors | must |
 | Push blasts with a 4 to 10% click rate. Clicks lead to purchases within an hour. | Push to purchase | must |
-| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `planName`; `planName` done). | From Club page to paid plan, Club revenue by plan | must |
+| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. When the worker starts, it reads back from the stored events who has signed up, who has subscribed and who has tried the Club. A trial's id decides whether it converts, so a restart changes no trial's outcome, and nobody signs up twice. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `planName`; `planName` done). | From Club page to paid plan, Club revenue by plan | must |
 | `paymentMethod` on `purchase` (done) | How they pay | must |
 | Scroll depth by page type: guides read deepest, carts barely scroll (done) | How far shoppers scroll | must |
 | `productName` on `purchase` (done) | Best sellers | must |

@@ -8,6 +8,7 @@ package dashboardsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v12 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -240,28 +241,67 @@ func (x ThresholdRule_Tone) Number() protoreflect.EnumNumber {
 type VisualizationOptions_YAxisFormat int32
 
 const (
-	VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED VisualizationOptions_YAxisFormat = 0 // client default: NUMBER
+	VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED VisualizationOptions_YAxisFormat = 0 // client default: plain, 27.4K where room is short and 27,412 in full
 	VisualizationOptions_Y_AXIS_FORMAT_NUMBER      VisualizationOptions_YAxisFormat = 1
-	VisualizationOptions_Y_AXIS_FORMAT_PERCENT     VisualizationOptions_YAxisFormat = 2
-	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS VisualizationOptions_YAxisFormat = 3
+	VisualizationOptions_Y_AXIS_FORMAT_PERCENT     VisualizationOptions_YAxisFormat = 2 // a fraction: 0.256 prints 25.6%
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS VisualizationOptions_YAxisFormat = 3 // a duration whose values are milliseconds
 	VisualizationOptions_Y_AXIS_FORMAT_COMPACT     VisualizationOptions_YAxisFormat = 4 // abbreviated, e.g. 27K / 1.5M
+	// A duration whose values are seconds: the unit a duration_value property
+	// and a session's length are stored in.
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_SECONDS VisualizationOptions_YAxisFormat = 5
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MINUTES VisualizationOptions_YAxisFormat = 6 // a duration whose values are minutes
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_HOURS   VisualizationOptions_YAxisFormat = 7 // a duration whose values are hours
+	// A percent whose values are out of 100, as a session's bounce rate is: 25.6
+	// prints 25.6%.
+	VisualizationOptions_Y_AXIS_FORMAT_PERCENT_OF_HUNDRED VisualizationOptions_YAxisFormat = 8
+	// A size whose values are bytes, as a file event's size_bytes is, printed in
+	// KB, MB, GB or TB of 1,000 each.
+	VisualizationOptions_Y_AXIS_FORMAT_SIZE_BYTES VisualizationOptions_YAxisFormat = 9
+	// An amount of money in one currency, printed with its symbol at the
+	// currency's own decimals: 34.578 prints $34.58, and 27,412 prints $27.4K
+	// where room is short.
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_USD VisualizationOptions_YAxisFormat = 10
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_EUR VisualizationOptions_YAxisFormat = 11
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_GBP VisualizationOptions_YAxisFormat = 12
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_INR VisualizationOptions_YAxisFormat = 13
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_JPY VisualizationOptions_YAxisFormat = 14
 )
 
 // Enum value maps for VisualizationOptions_YAxisFormat.
 var (
 	VisualizationOptions_YAxisFormat_name = map[int32]string{
-		0: "Y_AXIS_FORMAT_UNSPECIFIED",
-		1: "Y_AXIS_FORMAT_NUMBER",
-		2: "Y_AXIS_FORMAT_PERCENT",
-		3: "Y_AXIS_FORMAT_DURATION_MS",
-		4: "Y_AXIS_FORMAT_COMPACT",
+		0:  "Y_AXIS_FORMAT_UNSPECIFIED",
+		1:  "Y_AXIS_FORMAT_NUMBER",
+		2:  "Y_AXIS_FORMAT_PERCENT",
+		3:  "Y_AXIS_FORMAT_DURATION_MS",
+		4:  "Y_AXIS_FORMAT_COMPACT",
+		5:  "Y_AXIS_FORMAT_DURATION_SECONDS",
+		6:  "Y_AXIS_FORMAT_DURATION_MINUTES",
+		7:  "Y_AXIS_FORMAT_DURATION_HOURS",
+		8:  "Y_AXIS_FORMAT_PERCENT_OF_HUNDRED",
+		9:  "Y_AXIS_FORMAT_SIZE_BYTES",
+		10: "Y_AXIS_FORMAT_CURRENCY_USD",
+		11: "Y_AXIS_FORMAT_CURRENCY_EUR",
+		12: "Y_AXIS_FORMAT_CURRENCY_GBP",
+		13: "Y_AXIS_FORMAT_CURRENCY_INR",
+		14: "Y_AXIS_FORMAT_CURRENCY_JPY",
 	}
 	VisualizationOptions_YAxisFormat_value = map[string]int32{
-		"Y_AXIS_FORMAT_UNSPECIFIED": 0,
-		"Y_AXIS_FORMAT_NUMBER":      1,
-		"Y_AXIS_FORMAT_PERCENT":     2,
-		"Y_AXIS_FORMAT_DURATION_MS": 3,
-		"Y_AXIS_FORMAT_COMPACT":     4,
+		"Y_AXIS_FORMAT_UNSPECIFIED":        0,
+		"Y_AXIS_FORMAT_NUMBER":             1,
+		"Y_AXIS_FORMAT_PERCENT":            2,
+		"Y_AXIS_FORMAT_DURATION_MS":        3,
+		"Y_AXIS_FORMAT_COMPACT":            4,
+		"Y_AXIS_FORMAT_DURATION_SECONDS":   5,
+		"Y_AXIS_FORMAT_DURATION_MINUTES":   6,
+		"Y_AXIS_FORMAT_DURATION_HOURS":     7,
+		"Y_AXIS_FORMAT_PERCENT_OF_HUNDRED": 8,
+		"Y_AXIS_FORMAT_SIZE_BYTES":         9,
+		"Y_AXIS_FORMAT_CURRENCY_USD":       10,
+		"Y_AXIS_FORMAT_CURRENCY_EUR":       11,
+		"Y_AXIS_FORMAT_CURRENCY_GBP":       12,
+		"Y_AXIS_FORMAT_CURRENCY_INR":       13,
+		"Y_AXIS_FORMAT_CURRENCY_JPY":       14,
 	}
 )
 
@@ -1247,8 +1287,8 @@ func (x *InsightTileContent) ClearSpec() {
 type InsightTileContent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// No tile view draws session stats, and a server without the enum value can't
-	// decode a stored one, which fails the whole dashboard's Get.
+	// No tile view draws session stats or a usual range, and a server without the
+	// enum value can't decode a stored one, which fails the whole dashboard's Get.
 	Spec *v11.InsightQuerySpec
 }
 
@@ -1671,6 +1711,13 @@ type VisualizationOptions struct {
 	xxx_hidden_HideSparkline  bool                                `protobuf:"varint,5,opt,name=hide_sparkline,json=hideSparkline"`
 	xxx_hidden_LegendPosition VisualizationOptions_LegendPosition `protobuf:"varint,6,opt,name=legend_position,json=legendPosition,enum=dashboard.dashboards.v1.VisualizationOptions_LegendPosition"`
 	xxx_hidden_HidePieLabels  bool                                `protobuf:"varint,7,opt,name=hide_pie_labels,json=hidePieLabels"`
+	xxx_hidden_Decimals       int32                               `protobuf:"varint,8,opt,name=decimals"`
+	xxx_hidden_Prefix         *string                             `protobuf:"bytes,9,opt,name=prefix"`
+	xxx_hidden_Suffix         *string                             `protobuf:"bytes,10,opt,name=suffix"`
+	xxx_hidden_RollingWindow  int32                               `protobuf:"varint,12,opt,name=rolling_window,json=rollingWindow"`
+	xxx_hidden_RunningTotal   bool                                `protobuf:"varint,13,opt,name=running_total,json=runningTotal"`
+	xxx_hidden_PercentStack   bool                                `protobuf:"varint,14,opt,name=percent_stack,json=percentStack"`
+	xxx_hidden_GoalLines      *[]*GoalLine                        `protobuf:"bytes,15,rep,name=goal_lines,json=goalLines"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -1755,39 +1802,130 @@ func (x *VisualizationOptions) GetHidePieLabels() bool {
 	return false
 }
 
+func (x *VisualizationOptions) GetDecimals() int32 {
+	if x != nil {
+		return x.xxx_hidden_Decimals
+	}
+	return 0
+}
+
+func (x *VisualizationOptions) GetPrefix() string {
+	if x != nil {
+		if x.xxx_hidden_Prefix != nil {
+			return *x.xxx_hidden_Prefix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *VisualizationOptions) GetSuffix() string {
+	if x != nil {
+		if x.xxx_hidden_Suffix != nil {
+			return *x.xxx_hidden_Suffix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *VisualizationOptions) GetRollingWindow() int32 {
+	if x != nil {
+		return x.xxx_hidden_RollingWindow
+	}
+	return 0
+}
+
+func (x *VisualizationOptions) GetRunningTotal() bool {
+	if x != nil {
+		return x.xxx_hidden_RunningTotal
+	}
+	return false
+}
+
+func (x *VisualizationOptions) GetPercentStack() bool {
+	if x != nil {
+		return x.xxx_hidden_PercentStack
+	}
+	return false
+}
+
+func (x *VisualizationOptions) GetGoalLines() []*GoalLine {
+	if x != nil {
+		if x.xxx_hidden_GoalLines != nil {
+			return *x.xxx_hidden_GoalLines
+		}
+	}
+	return nil
+}
+
 func (x *VisualizationOptions) SetYAxisFormat(v VisualizationOptions_YAxisFormat) {
 	x.xxx_hidden_YAxisFormat = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 14)
 }
 
 func (x *VisualizationOptions) SetLogScale(v bool) {
 	x.xxx_hidden_LogScale = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 14)
 }
 
 func (x *VisualizationOptions) SetHideLegend(v bool) {
 	x.xxx_hidden_HideLegend = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 14)
 }
 
 func (x *VisualizationOptions) SetZeroBaseline(v bool) {
 	x.xxx_hidden_ZeroBaseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 14)
 }
 
 func (x *VisualizationOptions) SetHideSparkline(v bool) {
 	x.xxx_hidden_HideSparkline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 14)
 }
 
 func (x *VisualizationOptions) SetLegendPosition(v VisualizationOptions_LegendPosition) {
 	x.xxx_hidden_LegendPosition = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 14)
 }
 
 func (x *VisualizationOptions) SetHidePieLabels(v bool) {
 	x.xxx_hidden_HidePieLabels = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 14)
+}
+
+func (x *VisualizationOptions) SetDecimals(v int32) {
+	x.xxx_hidden_Decimals = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 14)
+}
+
+func (x *VisualizationOptions) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 14)
+}
+
+func (x *VisualizationOptions) SetSuffix(v string) {
+	x.xxx_hidden_Suffix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 14)
+}
+
+func (x *VisualizationOptions) SetRollingWindow(v int32) {
+	x.xxx_hidden_RollingWindow = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 14)
+}
+
+func (x *VisualizationOptions) SetRunningTotal(v bool) {
+	x.xxx_hidden_RunningTotal = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 14)
+}
+
+func (x *VisualizationOptions) SetPercentStack(v bool) {
+	x.xxx_hidden_PercentStack = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 14)
+}
+
+func (x *VisualizationOptions) SetGoalLines(v []*GoalLine) {
+	x.xxx_hidden_GoalLines = &v
 }
 
 func (x *VisualizationOptions) HasYAxisFormat() bool {
@@ -1839,6 +1977,48 @@ func (x *VisualizationOptions) HasHidePieLabels() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *VisualizationOptions) HasDecimals() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *VisualizationOptions) HasPrefix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *VisualizationOptions) HasSuffix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *VisualizationOptions) HasRollingWindow() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
+func (x *VisualizationOptions) HasRunningTotal() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
+func (x *VisualizationOptions) HasPercentStack() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
+}
+
 func (x *VisualizationOptions) ClearYAxisFormat() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_YAxisFormat = VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED
@@ -1874,6 +2054,36 @@ func (x *VisualizationOptions) ClearHidePieLabels() {
 	x.xxx_hidden_HidePieLabels = false
 }
 
+func (x *VisualizationOptions) ClearDecimals() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Decimals = 0
+}
+
+func (x *VisualizationOptions) ClearPrefix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Prefix = nil
+}
+
+func (x *VisualizationOptions) ClearSuffix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Suffix = nil
+}
+
+func (x *VisualizationOptions) ClearRollingWindow() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_RollingWindow = 0
+}
+
+func (x *VisualizationOptions) ClearRunningTotal() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_RunningTotal = false
+}
+
+func (x *VisualizationOptions) ClearPercentStack() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
+	x.xxx_hidden_PercentStack = false
+}
+
 type VisualizationOptions_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1887,6 +2097,25 @@ type VisualizationOptions_builder struct {
 	LegendPosition *VisualizationOptions_LegendPosition
 	// Pie tiles only: hide labels drawn inside sufficiently large slices.
 	HidePieLabels *bool
+	// Fixed decimal places for Number, Compact, Percent and Currency; unset is
+	// the client's automatic precision, which differs from 0.
+	Decimals *int32
+	// Printed before and after every formatted value, such as "~" or " users".
+	Prefix *string
+	Suffix *string
+	// Trends charts and tables only: draw each bucket as the average of itself and
+	// the buckets before it, this many in all or as many as the range holds. Taken
+	// of the events, before formulas; a last bucket still filling has none.
+	RollingWindow *int32
+	// Trends charts and tables only: draw each bucket as the sum of itself and every
+	// bucket before it in the range, before formulas. No effect unless every event
+	// is a total or a sum.
+	RunningTotal *bool
+	// Stacked bars only: draw each series as its share of its bucket, a fraction
+	// printed as PERCENT whatever y_axis_format, prefix and suffix say.
+	PercentStack *bool
+	// Trends line, area and bar charts only.
+	GoalLines []*GoalLine
 }
 
 func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
@@ -1894,32 +2123,168 @@ func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.YAxisFormat != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 14)
 		x.xxx_hidden_YAxisFormat = *b.YAxisFormat
 	}
 	if b.LogScale != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 14)
 		x.xxx_hidden_LogScale = *b.LogScale
 	}
 	if b.HideLegend != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 14)
 		x.xxx_hidden_HideLegend = *b.HideLegend
 	}
 	if b.ZeroBaseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 14)
 		x.xxx_hidden_ZeroBaseline = *b.ZeroBaseline
 	}
 	if b.HideSparkline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 14)
 		x.xxx_hidden_HideSparkline = *b.HideSparkline
 	}
 	if b.LegendPosition != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 14)
 		x.xxx_hidden_LegendPosition = *b.LegendPosition
 	}
 	if b.HidePieLabels != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 14)
 		x.xxx_hidden_HidePieLabels = *b.HidePieLabels
+	}
+	if b.Decimals != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 14)
+		x.xxx_hidden_Decimals = *b.Decimals
+	}
+	if b.Prefix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 14)
+		x.xxx_hidden_Prefix = b.Prefix
+	}
+	if b.Suffix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 14)
+		x.xxx_hidden_Suffix = b.Suffix
+	}
+	if b.RollingWindow != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 14)
+		x.xxx_hidden_RollingWindow = *b.RollingWindow
+	}
+	if b.RunningTotal != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 14)
+		x.xxx_hidden_RunningTotal = *b.RunningTotal
+	}
+	if b.PercentStack != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 14)
+		x.xxx_hidden_PercentStack = *b.PercentStack
+	}
+	x.xxx_hidden_GoalLines = &b.GoalLines
+	return m0
+}
+
+// GoalLine is a value drawn straight across a chart.
+type GoalLine struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Value       float64                `protobuf:"fixed64,1,opt,name=value"`
+	xxx_hidden_Label       *string                `protobuf:"bytes,2,opt,name=label"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *GoalLine) Reset() {
+	*x = GoalLine{}
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GoalLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GoalLine) ProtoMessage() {}
+
+func (x *GoalLine) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GoalLine) GetValue() float64 {
+	if x != nil {
+		return x.xxx_hidden_Value
+	}
+	return 0
+}
+
+func (x *GoalLine) GetLabel() string {
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *GoalLine) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *GoalLine) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GoalLine) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GoalLine) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GoalLine) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Value = 0
+}
+
+func (x *GoalLine) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Label = nil
+}
+
+type GoalLine_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// In the unit the chart draws, before its format: the 25% line is 0.25 under
+	// PERCENT or a percent_stack, and 25 under PERCENT_OF_HUNDRED.
+	Value *float64
+	Label *string
+}
+
+func (b0 GoalLine_builder) Build() *GoalLine {
+	m0 := &GoalLine{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Value = *b.Value
+	}
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Label = b.Label
 	}
 	return m0
 }
@@ -1942,7 +2307,7 @@ type GridPosition struct {
 
 func (x *GridPosition) Reset() {
 	*x = GridPosition{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[7]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1954,7 +2319,7 @@ func (x *GridPosition) String() string {
 func (*GridPosition) ProtoMessage() {}
 
 func (x *GridPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[7]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2107,7 +2472,7 @@ type DashboardsServiceCreateRequest struct {
 
 func (x *DashboardsServiceCreateRequest) Reset() {
 	*x = DashboardsServiceCreateRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[8]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2119,7 +2484,7 @@ func (x *DashboardsServiceCreateRequest) String() string {
 func (*DashboardsServiceCreateRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceCreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[8]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2277,7 +2642,7 @@ type DashboardsServiceCreateResponse struct {
 
 func (x *DashboardsServiceCreateResponse) Reset() {
 	*x = DashboardsServiceCreateResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[9]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2289,7 +2654,7 @@ func (x *DashboardsServiceCreateResponse) String() string {
 func (*DashboardsServiceCreateResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceCreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[9]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2347,7 +2712,7 @@ type DashboardsServiceDeleteRequest struct {
 
 func (x *DashboardsServiceDeleteRequest) Reset() {
 	*x = DashboardsServiceDeleteRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[10]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2359,7 +2724,7 @@ func (x *DashboardsServiceDeleteRequest) String() string {
 func (*DashboardsServiceDeleteRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[10]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,7 +2787,7 @@ type DashboardsServiceDeleteResponse struct {
 
 func (x *DashboardsServiceDeleteResponse) Reset() {
 	*x = DashboardsServiceDeleteResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[11]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2434,7 +2799,7 @@ func (x *DashboardsServiceDeleteResponse) String() string {
 func (*DashboardsServiceDeleteResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[11]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2468,7 +2833,7 @@ type DashboardsServiceGetRequest struct {
 
 func (x *DashboardsServiceGetRequest) Reset() {
 	*x = DashboardsServiceGetRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[12]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2480,7 +2845,7 @@ func (x *DashboardsServiceGetRequest) String() string {
 func (*DashboardsServiceGetRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[12]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2544,7 +2909,7 @@ type DashboardsServiceGetResponse struct {
 
 func (x *DashboardsServiceGetResponse) Reset() {
 	*x = DashboardsServiceGetResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[13]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2556,7 +2921,7 @@ func (x *DashboardsServiceGetResponse) String() string {
 func (*DashboardsServiceGetResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceGetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[13]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2611,7 +2976,7 @@ type DashboardsServiceListRequest struct {
 
 func (x *DashboardsServiceListRequest) Reset() {
 	*x = DashboardsServiceListRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[14]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2623,7 +2988,7 @@ func (x *DashboardsServiceListRequest) String() string {
 func (*DashboardsServiceListRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[14]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2655,7 +3020,7 @@ type DashboardsServiceListResponse struct {
 
 func (x *DashboardsServiceListResponse) Reset() {
 	*x = DashboardsServiceListResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[15]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2667,7 +3032,7 @@ func (x *DashboardsServiceListResponse) String() string {
 func (*DashboardsServiceListResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[15]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2721,7 +3086,7 @@ type DashboardsServiceUpdateRequest struct {
 
 func (x *DashboardsServiceUpdateRequest) Reset() {
 	*x = DashboardsServiceUpdateRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[16]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2733,7 +3098,7 @@ func (x *DashboardsServiceUpdateRequest) String() string {
 func (*DashboardsServiceUpdateRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[16]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2957,7 +3322,7 @@ type DashboardsServiceUpdateResponse struct {
 
 func (x *DashboardsServiceUpdateResponse) Reset() {
 	*x = DashboardsServiceUpdateResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[17]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2969,7 +3334,7 @@ func (x *DashboardsServiceUpdateResponse) String() string {
 func (*DashboardsServiceUpdateResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[17]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,6 +3389,7 @@ type DashboardsServiceUpsertRequest struct {
 	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
 	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_Tiles              *[]*DashboardTileInput `protobuf:"bytes,6,rep,name=tiles"`
+	xxx_hidden_ExpectedUpdateTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expected_update_time,json=expectedUpdateTime"`
 	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
 	XXX_presence                  [1]uint32
 	unknownFields                 protoimpl.UnknownFields
@@ -3032,7 +3398,7 @@ type DashboardsServiceUpsertRequest struct {
 
 func (x *DashboardsServiceUpsertRequest) Reset() {
 	*x = DashboardsServiceUpsertRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[18]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3044,7 +3410,7 @@ func (x *DashboardsServiceUpsertRequest) String() string {
 func (*DashboardsServiceUpsertRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceUpsertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[18]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3112,33 +3478,44 @@ func (x *DashboardsServiceUpsertRequest) GetTiles() []*DashboardTileInput {
 	return nil
 }
 
+func (x *DashboardsServiceUpsertRequest) GetExpectedUpdateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpectedUpdateTime
+	}
+	return nil
+}
+
 func (x *DashboardsServiceUpsertRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *DashboardsServiceUpsertRequest) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *DashboardsServiceUpsertRequest) SetDescription(v string) {
 	x.xxx_hidden_Description = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *DashboardsServiceUpsertRequest) SetDefaultTimeRange(v v1.TimeRangePreset) {
 	x.xxx_hidden_DefaultTimeRange = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *DashboardsServiceUpsertRequest) SetDefaultGranularity(v v11.Granularity) {
 	x.xxx_hidden_DefaultGranularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
 }
 
 func (x *DashboardsServiceUpsertRequest) SetTiles(v []*DashboardTileInput) {
 	x.xxx_hidden_Tiles = &v
+}
+
+func (x *DashboardsServiceUpsertRequest) SetExpectedUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpectedUpdateTime = v
 }
 
 func (x *DashboardsServiceUpsertRequest) HasId() bool {
@@ -3176,6 +3553,13 @@ func (x *DashboardsServiceUpsertRequest) HasDefaultGranularity() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *DashboardsServiceUpsertRequest) HasExpectedUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpectedUpdateTime != nil
+}
+
 func (x *DashboardsServiceUpsertRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -3201,6 +3585,10 @@ func (x *DashboardsServiceUpsertRequest) ClearDefaultGranularity() {
 	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
 }
 
+func (x *DashboardsServiceUpsertRequest) ClearExpectedUpdateTime() {
+	x.xxx_hidden_ExpectedUpdateTime = nil
+}
+
 type DashboardsServiceUpsertRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3210,6 +3598,11 @@ type DashboardsServiceUpsertRequest_builder struct {
 	DefaultTimeRange   *v1.TimeRangePreset
 	DefaultGranularity *v11.Granularity
 	Tiles              []*DashboardTileInput
+	// The dashboard's update_time when the editor read it, sent back exactly as
+	// Get or Upsert returned it, to the microsecond. When set, a dashboard that
+	// changed since is refused with FailedPrecondition and DASHBOARD_CHANGED, and
+	// nothing is saved. Unset saves over any change.
+	ExpectedUpdateTime *timestamppb.Timestamp
 }
 
 func (b0 DashboardsServiceUpsertRequest_builder) Build() *DashboardsServiceUpsertRequest {
@@ -3217,26 +3610,27 @@ func (b0 DashboardsServiceUpsertRequest_builder) Build() *DashboardsServiceUpser
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.Description != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_Description = b.Description
 	}
 	if b.DefaultTimeRange != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
 	}
 	if b.DefaultGranularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
 		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
 	}
 	x.xxx_hidden_Tiles = &b.Tiles
+	x.xxx_hidden_ExpectedUpdateTime = b.ExpectedUpdateTime
 	return m0
 }
 
@@ -3268,7 +3662,7 @@ type DashboardTileInput struct {
 
 func (x *DashboardTileInput) Reset() {
 	*x = DashboardTileInput{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3280,7 +3674,7 @@ func (x *DashboardTileInput) String() string {
 func (*DashboardTileInput) ProtoMessage() {}
 
 func (x *DashboardTileInput) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3653,7 +4047,7 @@ func (b0 DashboardTileInput_builder) Build() *DashboardTileInput {
 type case_DashboardTileInput_Content protoreflect.FieldNumber
 
 func (x case_DashboardTileInput_Content) String() string {
-	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19].Descriptor()
+	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -3685,7 +4079,7 @@ type DashboardsServiceUpsertResponse struct {
 
 func (x *DashboardsServiceUpsertResponse) Reset() {
 	*x = DashboardsServiceUpsertResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3697,7 +4091,7 @@ func (x *DashboardsServiceUpsertResponse) String() string {
 func (*DashboardsServiceUpsertResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceUpsertResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3744,6 +4138,166 @@ func (b0 DashboardsServiceUpsertResponse_builder) Build() *DashboardsServiceUpse
 	return m0
 }
 
+type DashboardsServiceAddTilesRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DashboardId *string                `protobuf:"bytes,1,opt,name=dashboard_id,json=dashboardId"`
+	xxx_hidden_Tiles       *[]*DashboardTileInput `protobuf:"bytes,2,rep,name=tiles"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DashboardsServiceAddTilesRequest) Reset() {
+	*x = DashboardsServiceAddTilesRequest{}
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DashboardsServiceAddTilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DashboardsServiceAddTilesRequest) ProtoMessage() {}
+
+func (x *DashboardsServiceAddTilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DashboardsServiceAddTilesRequest) GetDashboardId() string {
+	if x != nil {
+		if x.xxx_hidden_DashboardId != nil {
+			return *x.xxx_hidden_DashboardId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DashboardsServiceAddTilesRequest) GetTiles() []*DashboardTileInput {
+	if x != nil {
+		if x.xxx_hidden_Tiles != nil {
+			return *x.xxx_hidden_Tiles
+		}
+	}
+	return nil
+}
+
+func (x *DashboardsServiceAddTilesRequest) SetDashboardId(v string) {
+	x.xxx_hidden_DashboardId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DashboardsServiceAddTilesRequest) SetTiles(v []*DashboardTileInput) {
+	x.xxx_hidden_Tiles = &v
+}
+
+func (x *DashboardsServiceAddTilesRequest) HasDashboardId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceAddTilesRequest) ClearDashboardId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DashboardId = nil
+}
+
+type DashboardsServiceAddTilesRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DashboardId *string
+	// Saved as sent, but for position and display_name. The server picks where a
+	// tile goes and keeps the size its position is drawn at: whole columns of 6
+	// units, at least 2, cut at the grid's right edge, and at least 15 rows (9 for
+	// a KPI or markdown). x affects that width, so send a copied position whole.
+	// Without a position a tile takes its kind's width and its row's height. A
+	// display_name already in use, ignoring case, takes a number: "Signups (2)".
+	Tiles []*DashboardTileInput
+}
+
+func (b0 DashboardsServiceAddTilesRequest_builder) Build() *DashboardsServiceAddTilesRequest {
+	m0 := &DashboardsServiceAddTilesRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DashboardId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_DashboardId = b.DashboardId
+	}
+	x.xxx_hidden_Tiles = &b.Tiles
+	return m0
+}
+
+type DashboardsServiceAddTilesResponse struct {
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Tiles *[]*DashboardTile      `protobuf:"bytes,1,rep,name=tiles"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *DashboardsServiceAddTilesResponse) Reset() {
+	*x = DashboardsServiceAddTilesResponse{}
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DashboardsServiceAddTilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DashboardsServiceAddTilesResponse) ProtoMessage() {}
+
+func (x *DashboardsServiceAddTilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DashboardsServiceAddTilesResponse) GetTiles() []*DashboardTile {
+	if x != nil {
+		if x.xxx_hidden_Tiles != nil {
+			return *x.xxx_hidden_Tiles
+		}
+	}
+	return nil
+}
+
+func (x *DashboardsServiceAddTilesResponse) SetTiles(v []*DashboardTile) {
+	x.xxx_hidden_Tiles = &v
+}
+
+type DashboardsServiceAddTilesResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The new tiles as saved, in request order.
+	Tiles []*DashboardTile
+}
+
+func (b0 DashboardsServiceAddTilesResponse_builder) Build() *DashboardsServiceAddTilesResponse {
+	m0 := &DashboardsServiceAddTilesResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Tiles = &b.Tiles
+	return m0
+}
+
 type DashboardsServiceQueryDashboardRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_DashboardId *string                `protobuf:"bytes,1,opt,name=dashboard_id,json=dashboardId"`
@@ -3757,7 +4311,7 @@ type DashboardsServiceQueryDashboardRequest struct {
 
 func (x *DashboardsServiceQueryDashboardRequest) Reset() {
 	*x = DashboardsServiceQueryDashboardRequest{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[21]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3769,7 +4323,7 @@ func (x *DashboardsServiceQueryDashboardRequest) String() string {
 func (*DashboardsServiceQueryDashboardRequest) ProtoMessage() {}
 
 func (x *DashboardsServiceQueryDashboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[21]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3882,16 +4436,19 @@ func (b0 DashboardsServiceQueryDashboardRequest_builder) Build() *DashboardsServ
 }
 
 type RenderedTile struct {
-	state              protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Tile    *DashboardTile         `protobuf:"bytes,1,opt,name=tile"`
-	xxx_hidden_Outcome isRenderedTile_Outcome `protobuf_oneof:"outcome"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Tile        *DashboardTile         `protobuf:"bytes,1,opt,name=tile"`
+	xxx_hidden_Outcome     isRenderedTile_Outcome `protobuf_oneof:"outcome"`
+	xxx_hidden_ErrorReason v12.ErrorReason        `protobuf:"varint,4,opt,name=error_reason,json=errorReason,enum=common.errors.v1.ErrorReason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RenderedTile) Reset() {
 	*x = RenderedTile{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3903,7 +4460,7 @@ func (x *RenderedTile) String() string {
 func (*RenderedTile) ProtoMessage() {}
 
 func (x *RenderedTile) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3939,6 +4496,15 @@ func (x *RenderedTile) GetErrorMessage() string {
 	return ""
 }
 
+func (x *RenderedTile) GetErrorReason() v12.ErrorReason {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_ErrorReason
+		}
+	}
+	return v12.ErrorReason(0)
+}
+
 func (x *RenderedTile) SetTile(v *DashboardTile) {
 	x.xxx_hidden_Tile = v
 }
@@ -3953,6 +4519,11 @@ func (x *RenderedTile) SetResult(v *v11.QueryResponse) {
 
 func (x *RenderedTile) SetErrorMessage(v string) {
 	x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{v}
+}
+
+func (x *RenderedTile) SetErrorReason(v v12.ErrorReason) {
+	x.xxx_hidden_ErrorReason = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *RenderedTile) HasTile() bool {
@@ -3985,6 +4556,13 @@ func (x *RenderedTile) HasErrorMessage() bool {
 	return ok
 }
 
+func (x *RenderedTile) HasErrorReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *RenderedTile) ClearTile() {
 	x.xxx_hidden_Tile = nil
 }
@@ -4003,6 +4581,11 @@ func (x *RenderedTile) ClearErrorMessage() {
 	if _, ok := x.xxx_hidden_Outcome.(*renderedTile_ErrorMessage); ok {
 		x.xxx_hidden_Outcome = nil
 	}
+}
+
+func (x *RenderedTile) ClearErrorReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ErrorReason = v12.ErrorReason_ERROR_REASON_UNSPECIFIED
 }
 
 const RenderedTile_Outcome_not_set_case case_RenderedTile_Outcome = 0
@@ -4031,6 +4614,9 @@ type RenderedTile_builder struct {
 	Result       *v11.QueryResponse
 	ErrorMessage *string
 	// -- end of xxx_hidden_Outcome
+	// Why the tile has no result, for a client that words errors itself:
+	// error_message is in English. Set whenever error_message is.
+	ErrorReason *v12.ErrorReason
 }
 
 func (b0 RenderedTile_builder) Build() *RenderedTile {
@@ -4044,13 +4630,17 @@ func (b0 RenderedTile_builder) Build() *RenderedTile {
 	if b.ErrorMessage != nil {
 		x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{*b.ErrorMessage}
 	}
+	if b.ErrorReason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ErrorReason = *b.ErrorReason
+	}
 	return m0
 }
 
 type case_RenderedTile_Outcome protoreflect.FieldNumber
 
 func (x case_RenderedTile_Outcome) String() string {
-	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22].Descriptor()
+	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[25].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -4091,7 +4681,7 @@ type RenderedDashboard struct {
 
 func (x *RenderedDashboard) Reset() {
 	*x = RenderedDashboard{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[23]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4103,7 +4693,7 @@ func (x *RenderedDashboard) String() string {
 func (*RenderedDashboard) ProtoMessage() {}
 
 func (x *RenderedDashboard) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[23]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4356,7 +4946,7 @@ type DashboardsServiceQueryDashboardResponse struct {
 
 func (x *DashboardsServiceQueryDashboardResponse) Reset() {
 	*x = DashboardsServiceQueryDashboardResponse{}
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[24]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4368,7 +4958,7 @@ func (x *DashboardsServiceQueryDashboardResponse) String() string {
 func (*DashboardsServiceQueryDashboardResponse) ProtoMessage() {}
 
 func (x *DashboardsServiceQueryDashboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[24]
+	mi := &file_dashboard_dashboards_v1_dashboards_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4419,7 +5009,7 @@ var File_dashboard_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x82\x04\n" +
+	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/errors/v1/errors.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x82\x04\n" +
 	"\tDashboard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -4455,10 +5045,11 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"thresholds\x12;\n" +
 	"\x06header\x18\r \x01(\v2#.dashboard.dashboards.v1.TileHeaderR\x06header\x12S\n" +
 	"\rvisualization\x18\x0e \x01(\v2-.dashboard.dashboards.v1.VisualizationOptionsR\rvisualizationB\x10\n" +
-	"\acontent\x12\x05\xbaH\x02\b\x01\"\xab\x02\n" +
-	"\x12InsightTileContent\x12\x94\x02\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xd9\x01\xbaH\xd5\x01\xba\x01\xce\x01\n" +
-	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xc8\x01\x01R\x04spec\"6\n" +
+	"\acontent\x12\x05\xbaH\x02\b\x01\"\xc5\x03\n" +
+	"\x12InsightTileContent\x12\xae\x03\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xf3\x02\xbaH\xef\x02\xba\x01\xce\x01\n" +
+	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xba\x01\x96\x01\n" +
+	"\x1binsight_tile.no_usual_range\x12)a dashboard tile can't show a usual range\x1aLthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE\xc8\x01\x01R\x04spec\"6\n" +
 	"\x13MarkdownTileContent\x12\x1f\n" +
 	"\x04body\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x01\x18\xa0\x8d\x06R\x04body\"\x99\x03\n" +
 	"\rThresholdRule\x12Z\n" +
@@ -4487,7 +5078,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\xe0\x06\n" +
+	"borderless\"\x88\r\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -4496,19 +5087,44 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rzero_baseline\x18\x04 \x01(\bR\fzeroBaseline\x12%\n" +
 	"\x0ehide_sparkline\x18\x05 \x01(\bR\rhideSparkline\x12o\n" +
 	"\x0flegend_position\x18\x06 \x01(\x0e2<.dashboard.dashboards.v1.VisualizationOptions.LegendPositionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0elegendPosition\x12&\n" +
-	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\x9b\x01\n" +
+	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\x12%\n" +
+	"\bdecimals\x18\b \x01(\x05B\t\xbaH\x06\x1a\x04\x18\b(\x00R\bdecimals\x12\x1f\n" +
+	"\x06prefix\x18\t \x01(\tB\a\xbaH\x04r\x02\x18\fR\x06prefix\x12\x1f\n" +
+	"\x06suffix\x18\n" +
+	" \x01(\tB\a\xbaH\x04r\x02\x18\fR\x06suffix\x120\n" +
+	"\x0erolling_window\x18\f \x01(\x05B\t\xbaH\x06\x1a\x04\x18Z(\x02R\rrollingWindow\x12#\n" +
+	"\rrunning_total\x18\r \x01(\bR\frunningTotal\x12#\n" +
+	"\rpercent_stack\x18\x0e \x01(\bR\fpercentStack\x12J\n" +
+	"\n" +
+	"goal_lines\x18\x0f \x03(\v2!.dashboard.dashboards.v1.GoalLineB\b\xbaH\x05\x92\x01\x02\x10\x05R\tgoalLines\"\xe9\x03\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
 	"\x15Y_AXIS_FORMAT_PERCENT\x10\x02\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_DURATION_MS\x10\x03\x12\x19\n" +
-	"\x15Y_AXIS_FORMAT_COMPACT\x10\x04\"\x81\x01\n" +
+	"\x15Y_AXIS_FORMAT_COMPACT\x10\x04\x12\"\n" +
+	"\x1eY_AXIS_FORMAT_DURATION_SECONDS\x10\x05\x12\"\n" +
+	"\x1eY_AXIS_FORMAT_DURATION_MINUTES\x10\x06\x12 \n" +
+	"\x1cY_AXIS_FORMAT_DURATION_HOURS\x10\a\x12$\n" +
+	" Y_AXIS_FORMAT_PERCENT_OF_HUNDRED\x10\b\x12\x1c\n" +
+	"\x18Y_AXIS_FORMAT_SIZE_BYTES\x10\t\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_USD\x10\n" +
+	"\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_EUR\x10\v\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_GBP\x10\f\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_INR\x10\r\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_JPY\x10\x0e\"\x81\x01\n" +
 	"\x0eLegendPosition\x12\x1f\n" +
 	"\x1bLEGEND_POSITION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LEGEND_POSITION_BOTTOM\x10\x01\x12\x19\n" +
 	"\x15LEGEND_POSITION_RIGHT\x10\x02\x12\x17\n" +
-	"\x13LEGEND_POSITION_TOP\x10\x03:\x99\x01\xbaH\x95\x01\x1a\x92\x01\n" +
-	"6visualization_options.log_scale_excludes_zero_baseline\x12/log_scale cannot be combined with zero_baseline\x1a'!(this.log_scale && this.zero_baseline)\"\xdb\x01\n" +
+	"\x13LEGEND_POSITION_TOP\x10\x03:\xc2\x02\xbaH\xbe\x02\x1a\x92\x01\n" +
+	"6visualization_options.log_scale_excludes_zero_baseline\x12/log_scale cannot be combined with zero_baseline\x1a'!(this.log_scale && this.zero_baseline)\x1a\xa6\x01\n" +
+	";visualization_options.rolling_window_excludes_running_total\x124rolling_window cannot be combined with running_total\x1a1!(has(this.rolling_window) && this.running_total)\"K\n" +
+	"\bGoalLine\x12 \n" +
+	"\x05value\x18\x01 \x01(\x01B\n" +
+	"\xbaH\a\xc8\x01\x01\x12\x02@\x01R\x05value\x12\x1d\n" +
+	"\x05label\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18(R\x05label\"\xdb\x01\n" +
 	"\fGridPosition\x12\x15\n" +
 	"\x01x\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x01x\x12\x15\n" +
 	"\x01y\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x01y\x12\x17\n" +
@@ -4543,14 +5159,15 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x13default_granularity\x18\x05 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12\x1b\n" +
 	"\tis_public\x18\x06 \x01(\bR\bisPublic\"c\n" +
 	"\x1fDashboardsServiceUpdateResponse\x12@\n" +
-	"\tdashboard\x18\x01 \x01(\v2\".dashboard.dashboards.v1.DashboardR\tdashboard\"\x91\x03\n" +
+	"\tdashboard\x18\x01 \x01(\v2\".dashboard.dashboards.v1.DashboardR\tdashboard\"\xdf\x03\n" +
 	"\x1eDashboardsServiceUpsertRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12.\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
 	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12R\n" +
 	"\x12default_time_range\x18\x04 \x01(\x0e2\x1a.common.v1.TimeRangePresetB\b\xbaH\x05\x82\x01\x02\x10\x01R\x10defaultTimeRange\x12Z\n" +
 	"\x13default_granularity\x18\x05 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12K\n" +
-	"\x05tiles\x18\x06 \x03(\v2+.dashboard.dashboards.v1.DashboardTileInputB\b\xbaH\x05\x92\x01\x02\x10dR\x05tiles\"\xee\x05\n" +
+	"\x05tiles\x18\x06 \x03(\v2+.dashboard.dashboards.v1.DashboardTileInputB\b\xbaH\x05\x92\x01\x02\x10dR\x05tiles\x12L\n" +
+	"\x14expected_update_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x12expectedUpdateTime\"\xee\x05\n" +
 	"\x12DashboardTileInput\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
@@ -4568,17 +5185,24 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rvisualization\x18\v \x01(\v2-.dashboard.dashboards.v1.VisualizationOptionsR\rvisualizationB\x10\n" +
 	"\acontent\x12\x05\xbaH\x02\b\x01\"c\n" +
 	"\x1fDashboardsServiceUpsertResponse\x12@\n" +
-	"\tdashboard\x18\x01 \x01(\v2\".dashboard.dashboards.v1.DashboardR\tdashboard\"\x8f\x03\n" +
+	"\tdashboard\x18\x01 \x01(\v2\".dashboard.dashboards.v1.DashboardR\tdashboard\"\xec\x01\n" +
+	" DashboardsServiceAddTilesRequest\x12)\n" +
+	"\fdashboard_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\vdashboardId\x12\x9c\x01\n" +
+	"\x05tiles\x18\x02 \x03(\v2+.dashboard.dashboards.v1.DashboardTileInputBY\xbaHV\x92\x01S\b\x01\x10d\"M\xba\x01J\n" +
+	"!add_tiles_request.tile_without_id\x12\x16a new tile takes no id\x1a\rthis.id == ''R\x05tiles\"a\n" +
+	"!DashboardsServiceAddTilesResponse\x12<\n" +
+	"\x05tiles\x18\x01 \x03(\v2&.dashboard.dashboards.v1.DashboardTileR\x05tiles\"\x8f\x03\n" +
 	"&DashboardsServiceQueryDashboardRequest\x12)\n" +
 	"\fdashboard_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\vdashboardId\x123\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12K\n" +
 	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity:\xa7\x01\xbaH\xa3\x01\x1a\xa0\x01\n" +
-	"1query_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toJ\x04\b\x04\x10\x05R\btimezone\"\xa0\x04\n" +
+	"1query_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toJ\x04\b\x04\x10\x05R\btimezone\"\xe2\x04\n" +
 	"\fRenderedTile\x12B\n" +
 	"\x04tile\x18\x01 \x01(\v2&.dashboard.dashboards.v1.DashboardTileB\x06\xbaH\x03\xc8\x01\x01R\x04tile\x12;\n" +
 	"\x06result\x18\x02 \x01(\v2!.shared.insights.v1.QueryResponseH\x00R\x06result\x12.\n" +
-	"\rerror_message\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\ferrorMessage:\xd3\x02\xbaH\xcf\x02\x1a\xa2\x01\n" +
+	"\rerror_message\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\ferrorMessage\x12@\n" +
+	"\ferror_reason\x18\x04 \x01(\x0e2\x1d.common.errors.v1.ErrorReasonR\verrorReason:\xd3\x02\xbaH\xcf\x02\x1a\xa2\x01\n" +
 	"&rendered_tile.insight_requires_outcome\x120insight tile must have a result or error_message\x1aF!has(this.tile.insight) || has(this.result) || has(this.error_message)\x1a\xa7\x01\n" +
 	"!rendered_tile.markdown_no_outcome\x125markdown tile must not have a result or error_message\x1aK!has(this.tile.markdown) || (!has(this.result) && !has(this.error_message))B\t\n" +
 	"\aoutcome\"\xbb\x03\n" +
@@ -4608,18 +5232,19 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1cDASHBOARD_TILE_VIEW_MODE_MAP\x10\t*I\n" +
 	"\rComparePeriod\x12\x1e\n" +
 	"\x1aCOMPARE_PERIOD_UNSPECIFIED\x10\x00\x12\x18\n" +
-	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x96\a\n" +
+	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x9c\b\n" +
 	"\x11DashboardsService\x12}\n" +
 	"\x06Create\x127.dashboard.dashboards.v1.DashboardsServiceCreateRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceCreateResponse\"\x00\x12}\n" +
 	"\x06Delete\x127.dashboard.dashboards.v1.DashboardsServiceDeleteRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceDeleteResponse\"\x00\x12t\n" +
 	"\x03Get\x124.dashboard.dashboards.v1.DashboardsServiceGetRequest\x1a5.dashboard.dashboards.v1.DashboardsServiceGetResponse\"\x00\x12w\n" +
 	"\x04List\x125.dashboard.dashboards.v1.DashboardsServiceListRequest\x1a6.dashboard.dashboards.v1.DashboardsServiceListResponse\"\x00\x12}\n" +
 	"\x06Update\x127.dashboard.dashboards.v1.DashboardsServiceUpdateRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceUpdateResponse\"\x00\x12}\n" +
-	"\x06Upsert\x127.dashboard.dashboards.v1.DashboardsServiceUpsertRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceUpsertResponse\"\x00\x12\x95\x01\n" +
+	"\x06Upsert\x127.dashboard.dashboards.v1.DashboardsServiceUpsertRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceUpsertResponse\"\x00\x12\x83\x01\n" +
+	"\bAddTiles\x129.dashboard.dashboards.v1.DashboardsServiceAddTilesRequest\x1a:.dashboard.dashboards.v1.DashboardsServiceAddTilesResponse\"\x00\x12\x95\x01\n" +
 	"\x0eQueryDashboard\x12?.dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest\x1a@.dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse\"\x00BYZMgithub.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1;dashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_dashboards_v1_dashboards_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_dashboard_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_dashboard_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_dashboard_dashboards_v1_dashboards_proto_goTypes = []any{
 	(DashboardTileViewMode)(0),                      // 0: dashboard.dashboards.v1.DashboardTileViewMode
 	(ComparePeriod)(0),                              // 1: dashboard.dashboards.v1.ComparePeriod
@@ -4634,101 +5259,112 @@ var file_dashboard_dashboards_v1_dashboards_proto_goTypes = []any{
 	(*ThresholdRule)(nil),                           // 10: dashboard.dashboards.v1.ThresholdRule
 	(*TileHeader)(nil),                              // 11: dashboard.dashboards.v1.TileHeader
 	(*VisualizationOptions)(nil),                    // 12: dashboard.dashboards.v1.VisualizationOptions
-	(*GridPosition)(nil),                            // 13: dashboard.dashboards.v1.GridPosition
-	(*DashboardsServiceCreateRequest)(nil),          // 14: dashboard.dashboards.v1.DashboardsServiceCreateRequest
-	(*DashboardsServiceCreateResponse)(nil),         // 15: dashboard.dashboards.v1.DashboardsServiceCreateResponse
-	(*DashboardsServiceDeleteRequest)(nil),          // 16: dashboard.dashboards.v1.DashboardsServiceDeleteRequest
-	(*DashboardsServiceDeleteResponse)(nil),         // 17: dashboard.dashboards.v1.DashboardsServiceDeleteResponse
-	(*DashboardsServiceGetRequest)(nil),             // 18: dashboard.dashboards.v1.DashboardsServiceGetRequest
-	(*DashboardsServiceGetResponse)(nil),            // 19: dashboard.dashboards.v1.DashboardsServiceGetResponse
-	(*DashboardsServiceListRequest)(nil),            // 20: dashboard.dashboards.v1.DashboardsServiceListRequest
-	(*DashboardsServiceListResponse)(nil),           // 21: dashboard.dashboards.v1.DashboardsServiceListResponse
-	(*DashboardsServiceUpdateRequest)(nil),          // 22: dashboard.dashboards.v1.DashboardsServiceUpdateRequest
-	(*DashboardsServiceUpdateResponse)(nil),         // 23: dashboard.dashboards.v1.DashboardsServiceUpdateResponse
-	(*DashboardsServiceUpsertRequest)(nil),          // 24: dashboard.dashboards.v1.DashboardsServiceUpsertRequest
-	(*DashboardTileInput)(nil),                      // 25: dashboard.dashboards.v1.DashboardTileInput
-	(*DashboardsServiceUpsertResponse)(nil),         // 26: dashboard.dashboards.v1.DashboardsServiceUpsertResponse
-	(*DashboardsServiceQueryDashboardRequest)(nil),  // 27: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
-	(*RenderedTile)(nil),                            // 28: dashboard.dashboards.v1.RenderedTile
-	(*RenderedDashboard)(nil),                       // 29: dashboard.dashboards.v1.RenderedDashboard
-	(*DashboardsServiceQueryDashboardResponse)(nil), // 30: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
-	(*timestamppb.Timestamp)(nil),                   // 31: google.protobuf.Timestamp
-	(v1.TimeRangePreset)(0),                         // 32: common.v1.TimeRangePreset
-	(v11.Granularity)(0),                            // 33: shared.insights.v1.Granularity
-	(*v11.InsightQuerySpec)(nil),                    // 34: shared.insights.v1.InsightQuerySpec
-	(*v1.TimeRange)(nil),                            // 35: common.v1.TimeRange
-	(*v11.QueryResponse)(nil),                       // 36: shared.insights.v1.QueryResponse
+	(*GoalLine)(nil),                                // 13: dashboard.dashboards.v1.GoalLine
+	(*GridPosition)(nil),                            // 14: dashboard.dashboards.v1.GridPosition
+	(*DashboardsServiceCreateRequest)(nil),          // 15: dashboard.dashboards.v1.DashboardsServiceCreateRequest
+	(*DashboardsServiceCreateResponse)(nil),         // 16: dashboard.dashboards.v1.DashboardsServiceCreateResponse
+	(*DashboardsServiceDeleteRequest)(nil),          // 17: dashboard.dashboards.v1.DashboardsServiceDeleteRequest
+	(*DashboardsServiceDeleteResponse)(nil),         // 18: dashboard.dashboards.v1.DashboardsServiceDeleteResponse
+	(*DashboardsServiceGetRequest)(nil),             // 19: dashboard.dashboards.v1.DashboardsServiceGetRequest
+	(*DashboardsServiceGetResponse)(nil),            // 20: dashboard.dashboards.v1.DashboardsServiceGetResponse
+	(*DashboardsServiceListRequest)(nil),            // 21: dashboard.dashboards.v1.DashboardsServiceListRequest
+	(*DashboardsServiceListResponse)(nil),           // 22: dashboard.dashboards.v1.DashboardsServiceListResponse
+	(*DashboardsServiceUpdateRequest)(nil),          // 23: dashboard.dashboards.v1.DashboardsServiceUpdateRequest
+	(*DashboardsServiceUpdateResponse)(nil),         // 24: dashboard.dashboards.v1.DashboardsServiceUpdateResponse
+	(*DashboardsServiceUpsertRequest)(nil),          // 25: dashboard.dashboards.v1.DashboardsServiceUpsertRequest
+	(*DashboardTileInput)(nil),                      // 26: dashboard.dashboards.v1.DashboardTileInput
+	(*DashboardsServiceUpsertResponse)(nil),         // 27: dashboard.dashboards.v1.DashboardsServiceUpsertResponse
+	(*DashboardsServiceAddTilesRequest)(nil),        // 28: dashboard.dashboards.v1.DashboardsServiceAddTilesRequest
+	(*DashboardsServiceAddTilesResponse)(nil),       // 29: dashboard.dashboards.v1.DashboardsServiceAddTilesResponse
+	(*DashboardsServiceQueryDashboardRequest)(nil),  // 30: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
+	(*RenderedTile)(nil),                            // 31: dashboard.dashboards.v1.RenderedTile
+	(*RenderedDashboard)(nil),                       // 32: dashboard.dashboards.v1.RenderedDashboard
+	(*DashboardsServiceQueryDashboardResponse)(nil), // 33: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
+	(*timestamppb.Timestamp)(nil),                   // 34: google.protobuf.Timestamp
+	(v1.TimeRangePreset)(0),                         // 35: common.v1.TimeRangePreset
+	(v11.Granularity)(0),                            // 36: shared.insights.v1.Granularity
+	(*v11.InsightQuerySpec)(nil),                    // 37: shared.insights.v1.InsightQuerySpec
+	(*v1.TimeRange)(nil),                            // 38: common.v1.TimeRange
+	(*v11.QueryResponse)(nil),                       // 39: shared.insights.v1.QueryResponse
+	(v12.ErrorReason)(0),                            // 40: common.errors.v1.ErrorReason
 }
 var file_dashboard_dashboards_v1_dashboards_proto_depIdxs = []int32{
-	31, // 0: dashboard.dashboards.v1.Dashboard.create_time:type_name -> google.protobuf.Timestamp
-	31, // 1: dashboard.dashboards.v1.Dashboard.update_time:type_name -> google.protobuf.Timestamp
+	34, // 0: dashboard.dashboards.v1.Dashboard.create_time:type_name -> google.protobuf.Timestamp
+	34, // 1: dashboard.dashboards.v1.Dashboard.update_time:type_name -> google.protobuf.Timestamp
 	7,  // 2: dashboard.dashboards.v1.Dashboard.tiles:type_name -> dashboard.dashboards.v1.DashboardTile
-	32, // 3: dashboard.dashboards.v1.Dashboard.default_time_range:type_name -> common.v1.TimeRangePreset
-	33, // 4: dashboard.dashboards.v1.Dashboard.default_granularity:type_name -> shared.insights.v1.Granularity
+	35, // 3: dashboard.dashboards.v1.Dashboard.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 4: dashboard.dashboards.v1.Dashboard.default_granularity:type_name -> shared.insights.v1.Granularity
 	8,  // 5: dashboard.dashboards.v1.DashboardTile.insight:type_name -> dashboard.dashboards.v1.InsightTileContent
 	9,  // 6: dashboard.dashboards.v1.DashboardTile.markdown:type_name -> dashboard.dashboards.v1.MarkdownTileContent
-	13, // 7: dashboard.dashboards.v1.DashboardTile.position:type_name -> dashboard.dashboards.v1.GridPosition
-	31, // 8: dashboard.dashboards.v1.DashboardTile.create_time:type_name -> google.protobuf.Timestamp
-	31, // 9: dashboard.dashboards.v1.DashboardTile.update_time:type_name -> google.protobuf.Timestamp
+	14, // 7: dashboard.dashboards.v1.DashboardTile.position:type_name -> dashboard.dashboards.v1.GridPosition
+	34, // 8: dashboard.dashboards.v1.DashboardTile.create_time:type_name -> google.protobuf.Timestamp
+	34, // 9: dashboard.dashboards.v1.DashboardTile.update_time:type_name -> google.protobuf.Timestamp
 	0,  // 10: dashboard.dashboards.v1.DashboardTile.view_mode:type_name -> dashboard.dashboards.v1.DashboardTileViewMode
 	1,  // 11: dashboard.dashboards.v1.DashboardTile.compare:type_name -> dashboard.dashboards.v1.ComparePeriod
 	10, // 12: dashboard.dashboards.v1.DashboardTile.thresholds:type_name -> dashboard.dashboards.v1.ThresholdRule
 	11, // 13: dashboard.dashboards.v1.DashboardTile.header:type_name -> dashboard.dashboards.v1.TileHeader
 	12, // 14: dashboard.dashboards.v1.DashboardTile.visualization:type_name -> dashboard.dashboards.v1.VisualizationOptions
-	34, // 15: dashboard.dashboards.v1.InsightTileContent.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	37, // 15: dashboard.dashboards.v1.InsightTileContent.spec:type_name -> shared.insights.v1.InsightQuerySpec
 	2,  // 16: dashboard.dashboards.v1.ThresholdRule.operator:type_name -> dashboard.dashboards.v1.ThresholdRule.Operator
 	3,  // 17: dashboard.dashboards.v1.ThresholdRule.tone:type_name -> dashboard.dashboards.v1.ThresholdRule.Tone
 	4,  // 18: dashboard.dashboards.v1.VisualizationOptions.y_axis_format:type_name -> dashboard.dashboards.v1.VisualizationOptions.YAxisFormat
 	5,  // 19: dashboard.dashboards.v1.VisualizationOptions.legend_position:type_name -> dashboard.dashboards.v1.VisualizationOptions.LegendPosition
-	32, // 20: dashboard.dashboards.v1.DashboardsServiceCreateRequest.default_time_range:type_name -> common.v1.TimeRangePreset
-	33, // 21: dashboard.dashboards.v1.DashboardsServiceCreateRequest.default_granularity:type_name -> shared.insights.v1.Granularity
-	6,  // 22: dashboard.dashboards.v1.DashboardsServiceCreateResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
-	6,  // 23: dashboard.dashboards.v1.DashboardsServiceGetResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
-	6,  // 24: dashboard.dashboards.v1.DashboardsServiceListResponse.dashboards:type_name -> dashboard.dashboards.v1.Dashboard
-	32, // 25: dashboard.dashboards.v1.DashboardsServiceUpdateRequest.default_time_range:type_name -> common.v1.TimeRangePreset
-	33, // 26: dashboard.dashboards.v1.DashboardsServiceUpdateRequest.default_granularity:type_name -> shared.insights.v1.Granularity
-	6,  // 27: dashboard.dashboards.v1.DashboardsServiceUpdateResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
-	32, // 28: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.default_time_range:type_name -> common.v1.TimeRangePreset
-	33, // 29: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.default_granularity:type_name -> shared.insights.v1.Granularity
-	25, // 30: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.tiles:type_name -> dashboard.dashboards.v1.DashboardTileInput
-	8,  // 31: dashboard.dashboards.v1.DashboardTileInput.insight:type_name -> dashboard.dashboards.v1.InsightTileContent
-	9,  // 32: dashboard.dashboards.v1.DashboardTileInput.markdown:type_name -> dashboard.dashboards.v1.MarkdownTileContent
-	13, // 33: dashboard.dashboards.v1.DashboardTileInput.position:type_name -> dashboard.dashboards.v1.GridPosition
-	0,  // 34: dashboard.dashboards.v1.DashboardTileInput.view_mode:type_name -> dashboard.dashboards.v1.DashboardTileViewMode
-	1,  // 35: dashboard.dashboards.v1.DashboardTileInput.compare:type_name -> dashboard.dashboards.v1.ComparePeriod
-	10, // 36: dashboard.dashboards.v1.DashboardTileInput.thresholds:type_name -> dashboard.dashboards.v1.ThresholdRule
-	11, // 37: dashboard.dashboards.v1.DashboardTileInput.header:type_name -> dashboard.dashboards.v1.TileHeader
-	12, // 38: dashboard.dashboards.v1.DashboardTileInput.visualization:type_name -> dashboard.dashboards.v1.VisualizationOptions
-	6,  // 39: dashboard.dashboards.v1.DashboardsServiceUpsertResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
-	35, // 40: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest.time_range:type_name -> common.v1.TimeRange
-	33, // 41: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest.granularity:type_name -> shared.insights.v1.Granularity
-	7,  // 42: dashboard.dashboards.v1.RenderedTile.tile:type_name -> dashboard.dashboards.v1.DashboardTile
-	36, // 43: dashboard.dashboards.v1.RenderedTile.result:type_name -> shared.insights.v1.QueryResponse
-	32, // 44: dashboard.dashboards.v1.RenderedDashboard.default_time_range:type_name -> common.v1.TimeRangePreset
-	33, // 45: dashboard.dashboards.v1.RenderedDashboard.default_granularity:type_name -> shared.insights.v1.Granularity
-	31, // 46: dashboard.dashboards.v1.RenderedDashboard.create_time:type_name -> google.protobuf.Timestamp
-	31, // 47: dashboard.dashboards.v1.RenderedDashboard.update_time:type_name -> google.protobuf.Timestamp
-	28, // 48: dashboard.dashboards.v1.RenderedDashboard.tiles:type_name -> dashboard.dashboards.v1.RenderedTile
-	29, // 49: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
-	14, // 50: dashboard.dashboards.v1.DashboardsService.Create:input_type -> dashboard.dashboards.v1.DashboardsServiceCreateRequest
-	16, // 51: dashboard.dashboards.v1.DashboardsService.Delete:input_type -> dashboard.dashboards.v1.DashboardsServiceDeleteRequest
-	18, // 52: dashboard.dashboards.v1.DashboardsService.Get:input_type -> dashboard.dashboards.v1.DashboardsServiceGetRequest
-	20, // 53: dashboard.dashboards.v1.DashboardsService.List:input_type -> dashboard.dashboards.v1.DashboardsServiceListRequest
-	22, // 54: dashboard.dashboards.v1.DashboardsService.Update:input_type -> dashboard.dashboards.v1.DashboardsServiceUpdateRequest
-	24, // 55: dashboard.dashboards.v1.DashboardsService.Upsert:input_type -> dashboard.dashboards.v1.DashboardsServiceUpsertRequest
-	27, // 56: dashboard.dashboards.v1.DashboardsService.QueryDashboard:input_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
-	15, // 57: dashboard.dashboards.v1.DashboardsService.Create:output_type -> dashboard.dashboards.v1.DashboardsServiceCreateResponse
-	17, // 58: dashboard.dashboards.v1.DashboardsService.Delete:output_type -> dashboard.dashboards.v1.DashboardsServiceDeleteResponse
-	19, // 59: dashboard.dashboards.v1.DashboardsService.Get:output_type -> dashboard.dashboards.v1.DashboardsServiceGetResponse
-	21, // 60: dashboard.dashboards.v1.DashboardsService.List:output_type -> dashboard.dashboards.v1.DashboardsServiceListResponse
-	23, // 61: dashboard.dashboards.v1.DashboardsService.Update:output_type -> dashboard.dashboards.v1.DashboardsServiceUpdateResponse
-	26, // 62: dashboard.dashboards.v1.DashboardsService.Upsert:output_type -> dashboard.dashboards.v1.DashboardsServiceUpsertResponse
-	30, // 63: dashboard.dashboards.v1.DashboardsService.QueryDashboard:output_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
-	57, // [57:64] is the sub-list for method output_type
-	50, // [50:57] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	13, // 20: dashboard.dashboards.v1.VisualizationOptions.goal_lines:type_name -> dashboard.dashboards.v1.GoalLine
+	35, // 21: dashboard.dashboards.v1.DashboardsServiceCreateRequest.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 22: dashboard.dashboards.v1.DashboardsServiceCreateRequest.default_granularity:type_name -> shared.insights.v1.Granularity
+	6,  // 23: dashboard.dashboards.v1.DashboardsServiceCreateResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
+	6,  // 24: dashboard.dashboards.v1.DashboardsServiceGetResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
+	6,  // 25: dashboard.dashboards.v1.DashboardsServiceListResponse.dashboards:type_name -> dashboard.dashboards.v1.Dashboard
+	35, // 26: dashboard.dashboards.v1.DashboardsServiceUpdateRequest.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 27: dashboard.dashboards.v1.DashboardsServiceUpdateRequest.default_granularity:type_name -> shared.insights.v1.Granularity
+	6,  // 28: dashboard.dashboards.v1.DashboardsServiceUpdateResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
+	35, // 29: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 30: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.default_granularity:type_name -> shared.insights.v1.Granularity
+	26, // 31: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.tiles:type_name -> dashboard.dashboards.v1.DashboardTileInput
+	34, // 32: dashboard.dashboards.v1.DashboardsServiceUpsertRequest.expected_update_time:type_name -> google.protobuf.Timestamp
+	8,  // 33: dashboard.dashboards.v1.DashboardTileInput.insight:type_name -> dashboard.dashboards.v1.InsightTileContent
+	9,  // 34: dashboard.dashboards.v1.DashboardTileInput.markdown:type_name -> dashboard.dashboards.v1.MarkdownTileContent
+	14, // 35: dashboard.dashboards.v1.DashboardTileInput.position:type_name -> dashboard.dashboards.v1.GridPosition
+	0,  // 36: dashboard.dashboards.v1.DashboardTileInput.view_mode:type_name -> dashboard.dashboards.v1.DashboardTileViewMode
+	1,  // 37: dashboard.dashboards.v1.DashboardTileInput.compare:type_name -> dashboard.dashboards.v1.ComparePeriod
+	10, // 38: dashboard.dashboards.v1.DashboardTileInput.thresholds:type_name -> dashboard.dashboards.v1.ThresholdRule
+	11, // 39: dashboard.dashboards.v1.DashboardTileInput.header:type_name -> dashboard.dashboards.v1.TileHeader
+	12, // 40: dashboard.dashboards.v1.DashboardTileInput.visualization:type_name -> dashboard.dashboards.v1.VisualizationOptions
+	6,  // 41: dashboard.dashboards.v1.DashboardsServiceUpsertResponse.dashboard:type_name -> dashboard.dashboards.v1.Dashboard
+	26, // 42: dashboard.dashboards.v1.DashboardsServiceAddTilesRequest.tiles:type_name -> dashboard.dashboards.v1.DashboardTileInput
+	7,  // 43: dashboard.dashboards.v1.DashboardsServiceAddTilesResponse.tiles:type_name -> dashboard.dashboards.v1.DashboardTile
+	38, // 44: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest.time_range:type_name -> common.v1.TimeRange
+	36, // 45: dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest.granularity:type_name -> shared.insights.v1.Granularity
+	7,  // 46: dashboard.dashboards.v1.RenderedTile.tile:type_name -> dashboard.dashboards.v1.DashboardTile
+	39, // 47: dashboard.dashboards.v1.RenderedTile.result:type_name -> shared.insights.v1.QueryResponse
+	40, // 48: dashboard.dashboards.v1.RenderedTile.error_reason:type_name -> common.errors.v1.ErrorReason
+	35, // 49: dashboard.dashboards.v1.RenderedDashboard.default_time_range:type_name -> common.v1.TimeRangePreset
+	36, // 50: dashboard.dashboards.v1.RenderedDashboard.default_granularity:type_name -> shared.insights.v1.Granularity
+	34, // 51: dashboard.dashboards.v1.RenderedDashboard.create_time:type_name -> google.protobuf.Timestamp
+	34, // 52: dashboard.dashboards.v1.RenderedDashboard.update_time:type_name -> google.protobuf.Timestamp
+	31, // 53: dashboard.dashboards.v1.RenderedDashboard.tiles:type_name -> dashboard.dashboards.v1.RenderedTile
+	32, // 54: dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
+	15, // 55: dashboard.dashboards.v1.DashboardsService.Create:input_type -> dashboard.dashboards.v1.DashboardsServiceCreateRequest
+	17, // 56: dashboard.dashboards.v1.DashboardsService.Delete:input_type -> dashboard.dashboards.v1.DashboardsServiceDeleteRequest
+	19, // 57: dashboard.dashboards.v1.DashboardsService.Get:input_type -> dashboard.dashboards.v1.DashboardsServiceGetRequest
+	21, // 58: dashboard.dashboards.v1.DashboardsService.List:input_type -> dashboard.dashboards.v1.DashboardsServiceListRequest
+	23, // 59: dashboard.dashboards.v1.DashboardsService.Update:input_type -> dashboard.dashboards.v1.DashboardsServiceUpdateRequest
+	25, // 60: dashboard.dashboards.v1.DashboardsService.Upsert:input_type -> dashboard.dashboards.v1.DashboardsServiceUpsertRequest
+	28, // 61: dashboard.dashboards.v1.DashboardsService.AddTiles:input_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesRequest
+	30, // 62: dashboard.dashboards.v1.DashboardsService.QueryDashboard:input_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest
+	16, // 63: dashboard.dashboards.v1.DashboardsService.Create:output_type -> dashboard.dashboards.v1.DashboardsServiceCreateResponse
+	18, // 64: dashboard.dashboards.v1.DashboardsService.Delete:output_type -> dashboard.dashboards.v1.DashboardsServiceDeleteResponse
+	20, // 65: dashboard.dashboards.v1.DashboardsService.Get:output_type -> dashboard.dashboards.v1.DashboardsServiceGetResponse
+	22, // 66: dashboard.dashboards.v1.DashboardsService.List:output_type -> dashboard.dashboards.v1.DashboardsServiceListResponse
+	24, // 67: dashboard.dashboards.v1.DashboardsService.Update:output_type -> dashboard.dashboards.v1.DashboardsServiceUpdateResponse
+	27, // 68: dashboard.dashboards.v1.DashboardsService.Upsert:output_type -> dashboard.dashboards.v1.DashboardsServiceUpsertResponse
+	29, // 69: dashboard.dashboards.v1.DashboardsService.AddTiles:output_type -> dashboard.dashboards.v1.DashboardsServiceAddTilesResponse
+	33, // 70: dashboard.dashboards.v1.DashboardsService.QueryDashboard:output_type -> dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse
+	63, // [63:71] is the sub-list for method output_type
+	55, // [55:63] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_dashboards_v1_dashboards_proto_init() }
@@ -4740,11 +5376,11 @@ func file_dashboard_dashboards_v1_dashboards_proto_init() {
 		(*dashboardTile_Insight)(nil),
 		(*dashboardTile_Markdown)(nil),
 	}
-	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19].OneofWrappers = []any{
+	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[20].OneofWrappers = []any{
 		(*dashboardTileInput_Insight)(nil),
 		(*dashboardTileInput_Markdown)(nil),
 	}
-	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22].OneofWrappers = []any{
+	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[25].OneofWrappers = []any{
 		(*renderedTile_Result)(nil),
 		(*renderedTile_ErrorMessage)(nil),
 	}
@@ -4754,7 +5390,7 @@ func file_dashboard_dashboards_v1_dashboards_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_dashboards_v1_dashboards_proto_rawDesc), len(file_dashboard_dashboards_v1_dashboards_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   25,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -3,6 +3,7 @@ package dashboards
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"connectrpc.com/connect"
@@ -20,20 +21,20 @@ import (
 
 type Server struct {
 	service  *coredashboards.Service
-	executor *coreinsights.Executor
+	insights *coreinsights.Service
 	dashboardsv1connect.UnimplementedDashboardsServiceHandler
 }
 
-func NewServer(service *coredashboards.Service, executor *coreinsights.Executor) *Server {
+func NewServer(service *coredashboards.Service, insights *coreinsights.Service) *Server {
 	if service == nil {
 		panic("dashboards: service is nil")
 	}
-	if executor == nil {
-		panic("dashboards: executor is nil")
+	if insights == nil {
+		panic("dashboards: insights service is nil")
 	}
 	return &Server{
 		service:  service,
-		executor: executor,
+		insights: insights,
 	}
 }
 
@@ -202,34 +203,27 @@ func (s *Server) Upsert(
 		return nil, err
 	}
 
-	tiles := make([]coredashboards.UpsertTileInput, 0, len(req.Msg.GetTiles()))
-	for i, t := range req.Msg.GetTiles() {
-		converted, err := upsertTileInputFromRPC(t)
-		if err != nil {
-			// protovalidate has already enforced oneof.required on the input;
-			// reaching this branch means a proto change added a new content
-			// kind without updating upsertTileInputFromRPC (schema drift), not
-			// a client input bug. Map to CodeInternal so the alarm fires.
-			slog.ErrorContext(ctx, "schema drift: unrecognized tile content in upsert",
-				slogx.Error(err),
-				slog.String("dashboard_id", req.Msg.GetId()),
-				slog.Int("tile_index", i),
-			)
-			telemetry.RecordError(ctx, err)
-			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-		}
-		tiles = append(tiles, converted)
+	tiles, err := tileInputsFromRPC(ctx, req.Msg.GetId(), req.Msg.GetTiles())
+	if err != nil {
+		return nil, err
 	}
 
-	dashboard, err := s.service.UpsertDashboard(ctx, principal.Project.ID, req.Msg.GetId(), coredashboards.UpsertDashboardInput{
+	in := coredashboards.UpsertDashboardInput{
 		DisplayName:        req.Msg.GetDisplayName(),
 		Description:        req.Msg.GetDescription(),
 		DefaultTimeRange:   req.Msg.GetDefaultTimeRange(),
 		DefaultGranularity: req.Msg.GetDefaultGranularity(),
 		Tiles:              tiles,
-	})
+	}
+	if req.Msg.HasExpectedUpdateTime() {
+		expected := req.Msg.GetExpectedUpdateTime().AsTime()
+		in.ExpectedUpdateTime = &expected
+	}
+	dashboard, err := s.service.UpsertDashboard(ctx, principal.Project.ID, req.Msg.GetId(), in)
 	if err != nil {
 		switch {
+		case errors.Is(err, coredashboards.ErrDashboardChanged):
+			return nil, apperr.FailedPrecondition(apperr.ReasonDashboardChanged, "the dashboard changed since you read it; read it again")
 		case errors.Is(err, coredashboards.ErrDashboardNotFound):
 			return nil, apperr.NotFound(apperr.ReasonDashboardNotFound, "dashboard not found", apperr.Resource("dashboard", req.Msg.GetId()))
 		case errors.Is(err, coredashboards.ErrDashboardTileNotFound):
@@ -238,6 +232,9 @@ func (s *Server) Upsert(
 			return nil, apperr.AlreadyExists(apperr.ReasonDashboardTileNameConflict, "tile display name already in use")
 		case errors.Is(err, coredashboards.ErrDuplicateUpsertTileID):
 			return nil, apperr.Invalid(apperr.ReasonInvalidTileContent, "duplicate tile id in request")
+		}
+		if query, ok := errors.AsType[*coredashboards.TileQueryError](err); ok {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, query.Message)
 		}
 		return nil, serviceErrToConnect(err)
 	}
@@ -253,6 +250,62 @@ func (s *Server) Upsert(
 	}
 
 	return connect.NewResponse(dashboardsv1.DashboardsServiceUpsertResponse_builder{Dashboard: msg}.Build()), nil
+}
+
+func (s *Server) AddTiles(
+	ctx context.Context,
+	req *connect.Request[dashboardsv1.DashboardsServiceAddTilesRequest],
+) (*connect.Response[dashboardsv1.DashboardsServiceAddTilesResponse], error) {
+	if err := ctx.Err(); err != nil {
+		return nil, rpc.ConnectCtxErr(err)
+	}
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	dashboardID := req.Msg.GetDashboardId()
+	tiles, err := tileInputsFromRPC(ctx, dashboardID, req.Msg.GetTiles())
+	if err != nil {
+		return nil, err
+	}
+	payloads := make([]coredashboards.TilePayload, len(tiles))
+	for i, t := range tiles {
+		payloads[i] = t.Payload
+	}
+
+	added, err := s.service.AddTiles(ctx, principal.Project.ID, dashboardID, payloads)
+	if err != nil {
+		switch {
+		case errors.Is(err, coredashboards.ErrDashboardNotFound):
+			return nil, apperr.NotFound(apperr.ReasonDashboardNotFound, "dashboard not found", apperr.Resource("dashboard", dashboardID))
+		case errors.Is(err, coredashboards.ErrDashboardTileLimit):
+			return nil, apperr.Invalid(apperr.ReasonDashboardTileLimit,
+				fmt.Sprintf("a dashboard holds at most %d tiles", coredashboards.MaxDashboardTiles))
+		case errors.Is(err, coredashboards.ErrDashboardTileDisplayNameConflict):
+			return nil, apperr.AlreadyExists(apperr.ReasonDashboardTileNameConflict, "tile display name already in use")
+		}
+		if query, ok := errors.AsType[*coredashboards.TileQueryError](err); ok {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, query.Message)
+		}
+		return nil, serviceErrToConnect(err)
+	}
+
+	result := make([]*dashboardsv1.DashboardTile, len(added))
+	for i, tile := range added {
+		msg, err := coredashboards.TileToRPC(ctx, tile)
+		if err != nil {
+			slog.ErrorContext(ctx, "failed to encode added tile",
+				slogx.Error(err),
+				slog.String("dashboard_id", dashboardID),
+				slog.String("tile_id", tile.ID),
+			)
+			telemetry.RecordError(ctx, err)
+			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		}
+		result[i] = msg
+	}
+	return connect.NewResponse(dashboardsv1.DashboardsServiceAddTilesResponse_builder{Tiles: result}.Build()), nil
 }
 
 func (s *Server) QueryDashboard(
@@ -282,7 +335,7 @@ func (s *Server) QueryDashboard(
 		// resolved preset window and every tile's bucket boundaries; not a client knob.
 		Timezone: principal.Project.ReportingTimezone,
 	}
-	rendered, err := coredashboards.RenderDashboard(ctx, s.executor, dashboard, overrides)
+	rendered, err := coredashboards.RenderDashboard(ctx, s.insights, dashboard, overrides)
 	if err != nil {
 		// Only a request-level context cancellation/deadline reaches here; per-tile
 		// failures are carried in each tile's outcome. Already recorded at source.

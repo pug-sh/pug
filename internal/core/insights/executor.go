@@ -10,21 +10,26 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// TrendRow is a single time-bucketed aggregate value with event kind and optional breakdowns.
-// All trends queries (single-event, multi-event, with/without breakdowns) produce this row type.
+// TrendRow is a single time-bucketed aggregate value of one of the request's events, with its
+// kind and optional breakdowns. All trends queries (single-event, multi-event, with/without
+// breakdowns) produce this row type.
 type TrendRow struct {
 	Time       time.Time
+	EventIndex int32
 	EventKind  string
 	Breakdowns []string
 	Value      float64
@@ -97,19 +102,31 @@ func recordQueryError(ctx context.Context, msg, projectID, sql string, argCount 
 
 // Executor runs pre-built ClickHouse queries and scans the results.
 type Executor struct {
-	ch driver.Conn
+	ch limitedConn
 	// rollup says which event rollup ExecuteQuery may serve from.
 	rollup rollupChoice
+	// serial runs a request's queries one after the other, not side by side.
+	serial bool
+	// partial is set when a result goes out without the names a second query should have added.
+	partial *atomic.Bool
 }
 
 // ExecutorOption configures an Executor.
 type ExecutorOption func(*Executor)
 
 // WithRollup30m serves every rollup-eligible query from the 30-minute table, and
-// none from the daily one, when on. The server turns it on when
-// PUG_ROLLUP_30M_ENABLED is on and Rollup30mBuilt finds the rebuild's MV.
+// none from the daily one, when on: see Rollup30mUsable.
 func WithRollup30m(on bool) ExecutorOption {
 	return func(e *Executor) { e.rollup = rollupChoice(on) }
+}
+
+// WithMaxMemoryUsage lets each query use at most bytes of memory. 0 keeps the default.
+func WithMaxMemoryUsage(bytes uint64) ExecutorOption {
+	return func(e *Executor) {
+		if bytes > 0 {
+			e.ch = e.ch.with(memorySettings(bytes))
+		}
+	}
 }
 
 // NewExecutor creates an Executor backed by the given ClickHouse connection.
@@ -117,30 +134,54 @@ func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	if ch == nil {
 		panic("insights: ch is nil")
 	}
-	e := &Executor{ch: ch}
+	e := &Executor{ch: limitedConn{conn: ch, timeout: queryTimeout, patience: maxSilence, settings: memorySettings(defaultMaxMemory)}}
 	for _, opt := range opts {
 		opt(e)
 	}
 	return e
 }
 
+// with returns an executor like e whose queries also send settings.
+func (e *Executor) with(settings clickhouse.Settings) *Executor {
+	c := *e
+	c.ch = e.ch.with(settings)
+	return &c
+}
+
+// forCron returns an executor like e for pug cron tiles. It runs a request's queries one after the
+// other, each on at most threads threads and for as long as the cron gives it. None uses
+// ClickHouse's query cache, so the time they take is what the tile really costs.
+func (e *Executor) forCron(threads int) *Executor {
+	c := e.with(clickhouse.Settings{
+		"max_threads":                   threads,
+		"enable_reads_from_query_cache": 0,
+		// Its window ends at this very moment, so no one could read the entry.
+		"enable_writes_to_query_cache": 0,
+	})
+	c.serial = true
+	c.ch.timeout = 0
+	return c
+}
+
+// group is an errgroup for the queries of one request.
+func (e *Executor) group(ctx context.Context) (*errgroup.Group, context.Context) {
+	eg, ctx := errgroup.WithContext(ctx)
+	if e.serial {
+		eg.SetLimit(1)
+	}
+	return eg, ctx
+}
+
+// EachRow runs a query that another package built, for a project, within the limits of every query here. It hands scan each
+// row of the answer; what names the query in the logs.
+func (e *Executor) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
+	return e.ch.eachRow(ctx, what, projectID, sql, args, scan)
+}
+
 // QuerySessionStats runs one query of a session stats request.
 func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q SessionStatsQuery) ([]SessionStatsRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query session stats failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QuerySessionStats: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []SessionStatsRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query session stats", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var total uint8
 		row := SessionStatsRow{Values: make([]float64, q.NumMetrics())}
 		dest := make([]any, 0, 3+q.NumMetrics())
@@ -149,55 +190,35 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 			dest = append(dest, &row.Values[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query session stats scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QuerySessionStats: scan: %w", err)
+			return err
 		}
 		row.Total = total == 1
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query session stats iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QuerySessionStats: %w", err)
 	}
 	return result, nil
 }
 
-// QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).
+// QueryTrends executes a trends query and returns rows of (time, event_index, event_kind,
+// [breakdown_0..N], value).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query trends failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTrends: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []TrendRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query trends", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := TrendRow{Breakdowns: make([]string, q.NumBreakdowns())}
-		dest := make([]any, 0, 3+q.NumBreakdowns())
-		dest = append(dest, &row.Time, &row.EventKind)
+		dest := make([]any, 0, 4+q.NumBreakdowns())
+		dest = append(dest, &row.Time, &row.EventIndex, &row.EventKind)
 		for i := range row.Breakdowns {
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		dest = append(dest, &row.Value)
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query trends scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTrends: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query trends iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTrends: %w", err)
 	}
 	return result, nil
@@ -205,30 +226,10 @@ func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQu
 
 // QueryScalar executes a query that returns a single float64 value.
 func (e *Executor) QueryScalar(ctx context.Context, projectID string, q ScalarQuery) (float64, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query scalar failed", projectID, sql, len(args), err)
-		return 0, fmt.Errorf("QueryScalar: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var value float64
-	if rows.Next() {
-		if err := rows.Scan(&value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query scalar scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return 0, fmt.Errorf("QueryScalar: scan: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query scalar iteration failed", projectID, sql, len(args), err)
+	if err := e.ch.eachRow(ctx, "query scalar", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
+		return rows.Scan(&value)
+	}); err != nil {
 		return 0, fmt.Errorf("QueryScalar: %w", err)
 	}
 	return value, nil
@@ -248,40 +249,21 @@ type AggregateKeyMeta struct {
 // (kind/key[, value_type], count, last_seen). The value_type column is optional: property_keys
 // queries emit 4 columns; event_names queries emit 3. Column count is detected via rows.Columns().
 func (e *Executor) QueryAggregateKeys(ctx context.Context, projectID string, sql string, args []any) ([]AggregateKeyMeta, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query aggregate keys failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryAggregateKeys: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
-	// Dispatch on the presence of the value_type column rather than column count:
-	// less brittle if either query ever adds an unrelated projection.
-	hasValueType := slices.Contains(rows.Columns(), "value_type")
-
 	var result []AggregateKeyMeta
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query aggregate keys", projectID, sql, args, func(rows driver.Rows) error {
 		var row AggregateKeyMeta
-		var scanErr error
-		if hasValueType {
-			scanErr = rows.Scan(&row.Key, &row.ValueType, &row.Count, &row.LastSeen)
-		} else {
-			scanErr = rows.Scan(&row.Key, &row.Count, &row.LastSeen)
+		dest := []any{&row.Key, &row.Count, &row.LastSeen}
+		// Dispatch on the presence of the value_type column rather than column count:
+		// less brittle if either query ever adds an unrelated projection.
+		if slices.Contains(rows.Columns(), "value_type") {
+			dest = []any{&row.Key, &row.ValueType, &row.Count, &row.LastSeen}
 		}
-		if scanErr != nil {
-			slog.ErrorContext(ctx, "clickhouse: query aggregate keys scan failed", slogx.Error(scanErr),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, scanErr)
-			return nil, fmt.Errorf("QueryAggregateKeys: scan: %w", scanErr)
+		if err := rows.Scan(dest...); err != nil {
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query aggregate keys iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryAggregateKeys: %w", err)
 	}
 	return result, nil
@@ -289,30 +271,15 @@ func (e *Executor) QueryAggregateKeys(ctx context.Context, projectID string, sql
 
 // QueryStringColumn executes a query and returns a list of string values from the first column.
 func (e *Executor) QueryStringColumn(ctx context.Context, projectID string, sql string, args []any) ([]string, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query string column failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryStringColumn: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []string
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query string column", projectID, sql, args, func(rows driver.Rows) error {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query string column scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryStringColumn: scan: %w", err)
+			return err
 		}
 		result = append(result, id)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query string column iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryStringColumn: %w", err)
 	}
 	return result, nil
@@ -321,21 +288,8 @@ func (e *Executor) QueryStringColumn(ctx context.Context, projectID string, sql 
 // QueryFunnel executes a funnel query and returns rows of
 // (step_index, event_kind[, breakdown_0..N], value).
 func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQuery) ([]FunnelRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryFunnel: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []FunnelRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query funnel", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := FunnelRow{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 3+q.NumBreakdowns())
 		dest = append(dest, &row.StepIndex, &row.EventKind)
@@ -344,20 +298,16 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 		}
 		dest = append(dest, &row.Value)
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query funnel scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryFunnel: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryFunnel: %w", err)
 	}
-	// ClickHouse UNION ALL does not reliably apply a trailing ORDER BY across
-	// all branches in every version. Sort client-side to guarantee step order
-	// and stable breakdown series ordering.
+	// GroupFunnelSeries adds each row's step to its series in row order: sort by
+	// breakdown, then step, so each series' steps are in order whatever order the
+	// statement returns its rows in.
 	slices.SortFunc(result, func(a, b FunnelRow) int {
 		for i := range a.Breakdowns {
 			if i >= len(b.Breakdowns) {
@@ -377,39 +327,22 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 
 // QueryUserFlow executes a user-flow query and returns rows of (source, target, value).
 func (e *Executor) QueryUserFlow(ctx context.Context, projectID string, q UserFlowQuery) ([]UserFlowRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query user flow failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryUserFlow: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []UserFlowRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query user flow", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var row UserFlowRow
-		// step is emitted as Int32 (toInt32(idx-1)); count(DISTINCT group_key) is
-		// UInt64 in ClickHouse, so scan into uint64 then narrow to int64. A
-		// distinct-session count for a single edge cannot approach math.MaxInt64, so
-		// the conversion never wraps; UserFlowLink.value is int64 (proto, gte=1) and
-		// GroupUserFlowResult drops value<=0 as a backstop.
+		// step is emitted as Int32 (toInt32(idx-1)); count() is UInt64 in ClickHouse,
+		// so scan into uint64 then narrow to int64. A session count for a single edge
+		// cannot approach math.MaxInt64, so the conversion never wraps;
+		// UserFlowLink.value is int64 (proto, gte=1) and GroupUserFlowResult drops
+		// value<=0 as a backstop.
 		var value uint64
 		if err := rows.Scan(&row.Step, &row.Source, &row.Target, &value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query user flow scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryUserFlow: scan: %w", err)
+			return err
 		}
 		row.Value = int64(value)
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query user flow iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryUserFlow: %w", err)
 	}
 	return result, nil
@@ -425,41 +358,24 @@ type TopKRow struct {
 // QueryTopK executes a top-K query and returns rows of (dim_value, is_others, value)
 // in SQL order: top rows metric-descending, the $others bucket (if any) last.
 func (e *Executor) QueryTopK(ctx context.Context, projectID string, q TopKQuery) ([]TopKRow, error) {
-	sql := q.SQL()
-	if sql == "" {
+	if q.SQL() == "" {
 		// Defensive: a zero-value TopKQuery means a builder's (TopKQuery, error)
 		// error went unchecked. Fail locally rather than send empty SQL to CH.
 		return nil, errors.New("QueryTopK: empty SQL (unchecked zero-value TopKQuery)")
 	}
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query top k failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTopK: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []TopKRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query top k", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var row TopKRow
 		// is_others is a UInt8 in ClickHouse: if(..., 0, 1) on the default
 		// path, a constant 0 on the omit_others fast path.
 		var isOthers uint8
 		if err := rows.Scan(&row.DimensionValue, &isOthers, &row.Value); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query top k scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTopK: scan: %w", err)
+			return err
 		}
 		row.IsOthers = isOthers != 0
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query top k iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTopK: %w", err)
 	}
 	return result, nil
@@ -476,39 +392,21 @@ type TopKProfileRow struct {
 // rows keyed by profile id. The properties column arrives as a JSON string
 // (toJSONString) and is decoded into a plain map.
 func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql string, args []any) (map[string]TopKProfileRow, error) {
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query top k profiles failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryTopKProfiles: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	result := make(map[string]TopKProfileRow)
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query top k profiles", projectID, sql, args, func(rows driver.Rows) error {
 		var row TopKProfileRow
 		var propertiesJSON string
 		if err := rows.Scan(&row.ID, &row.ExternalID, &propertiesJSON); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query top k profiles scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryTopKProfiles: scan: %w", err)
+			return err
 		}
 		if propertiesJSON != "" && propertiesJSON != "{}" {
 			if err := json.Unmarshal([]byte(propertiesJSON), &row.Properties); err != nil {
-				slog.ErrorContext(ctx, "clickhouse: query top k profiles properties decode failed", slogx.Error(err),
-					slog.String("project_id", projectID), slog.String("profile_id", row.ID))
-				telemetry.RecordError(ctx, err)
-				return nil, fmt.Errorf("QueryTopKProfiles: decode properties: %w", err)
+				return fmt.Errorf("decode the properties of profile %s: %w", row.ID, err)
 			}
 		}
 		result[row.ID] = row
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query top k profiles iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryTopKProfiles: %w", err)
 	}
 	return result, nil
@@ -518,21 +416,8 @@ func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql 
 // event arrays for Go-side step matching and timing computation.
 // Columns: (user_key, times, step_matches[, breakdown_0..N]).
 func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelUserEvents, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel user events failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryFunnelUserEvents: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []FunnelUserEvents
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query funnel user events", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := FunnelUserEvents{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 3+q.NumBreakdowns())
 		dest = append(dest, &row.UserKey, &row.Times, &row.StepMatches)
@@ -540,15 +425,11 @@ func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, 
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query funnel user events scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryFunnelUserEvents: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query funnel user events iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryFunnelUserEvents: %w", err)
 	}
 	return result, nil
@@ -557,21 +438,8 @@ func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, 
 // QueryRetention executes a retention query and returns rows of
 // (cohort_time, time, value, cohort_size[, breakdown_0..N]).
 func (e *Executor) QueryRetention(ctx context.Context, projectID string, q RetentionQuery) ([]RetentionRow, error) {
-	sql := q.SQL()
-	args := q.Args()
-	rows, err := e.ch.Query(ctx, sql, args...)
-	if err != nil {
-		recordQueryError(ctx, "clickhouse: query retention failed", projectID, sql, len(args), err)
-		return nil, fmt.Errorf("QueryRetention: %w", err)
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
-		}
-	}()
-
 	var result []RetentionRow
-	for rows.Next() {
+	if err := e.ch.eachRow(ctx, "query retention", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := RetentionRow{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 4+q.NumBreakdowns())
 		dest = append(dest, &row.CohortTime, &row.Time, &row.Value, &row.CohortSize)
@@ -579,15 +447,11 @@ func (e *Executor) QueryRetention(ctx context.Context, projectID string, q Reten
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			slog.ErrorContext(ctx, "clickhouse: query retention scan failed", slogx.Error(err),
-				slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, err)
-			return nil, fmt.Errorf("QueryRetention: scan: %w", err)
+			return err
 		}
 		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		recordQueryError(ctx, "clickhouse: query retention iteration failed", projectID, sql, len(args), err)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("QueryRetention: %w", err)
 	}
 	return result, nil
@@ -599,14 +463,17 @@ func breakdownKey(vals []string) string {
 	return strings.Join(vals, "\x00")
 }
 
-// GroupSeries groups TrendRow results into TrendSeries, keyed by (event_kind, breakdown_tuple).
-// The properties slice provides the property name for each breakdown dimension.
+// GroupSeries groups TrendRow results into TrendSeries, keyed by (event_index, event_kind,
+// breakdown_tuple). The properties slice provides the property name for each breakdown
+// dimension, and events is how many events the request has.
 //
 // When breakdownLimit > 0 and breakdowns are present, only the top N breakdown combinations
-// (by total value) are kept per event kind; the rest are merged into a "$others" series.
+// (by total value) are kept; the rest are merged into a "$others" series. One event keeps
+// its top N per kind. Two or more all keep the first event's top N, ranking a value it
+// totals 0 only with rankZeros (see firstEventTopN).
 //
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
-func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, breakdownLimit int) ([]*insightsv1.TrendSeries, error) {
+func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, breakdownLimit, events int, rankZeros bool) ([]*insightsv1.TrendSeries, error) {
 	var orderedKeys []trendSeriesKey
 	entriesByKey := map[trendSeriesKey]*trendSeriesEntry{}
 
@@ -617,14 +484,14 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 			telemetry.RecordError(ctx, err)
 			return nil, err
 		}
-		key := trendSeriesKey{eventKind: r.EventKind, breakdown: breakdownKey(r.Breakdowns)}
+		key := trendSeriesKey{eventIndex: r.EventIndex, eventKind: r.EventKind, breakdown: breakdownKey(r.Breakdowns)}
 		if _, ok := entriesByKey[key]; !ok {
 			orderedKeys = append(orderedKeys, key)
 			bd := make(map[string]string, len(properties))
 			for i, prop := range properties {
 				bd[prop] = r.Breakdowns[i]
 			}
-			entriesByKey[key] = &trendSeriesEntry{eventKind: r.EventKind, breakdown: bd}
+			entriesByKey[key] = &trendSeriesEntry{breakdown: bd}
 		}
 		entriesByKey[key].total += r.Value
 		entriesByKey[key].points = append(entriesByKey[key].points, insightsv1.DataPoint_builder{
@@ -634,7 +501,7 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 	}
 
 	if breakdownLimit > 0 && len(properties) > 0 {
-		orderedKeys, entriesByKey = applyTrendsTopN(orderedKeys, entriesByKey, properties, breakdownLimit)
+		orderedKeys, entriesByKey = applyTrendsTopN(orderedKeys, entriesByKey, properties, breakdownLimit, events > 1, rankZeros)
 	}
 
 	series := make([]*insightsv1.TrendSeries, 0, len(orderedKeys))
@@ -644,8 +511,9 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 			return a.GetTime().AsTime().Compare(b.GetTime().AsTime())
 		})
 		s := insightsv1.TrendSeries_builder{
-			EventKind: proto.String(e.eventKind),
-			Points:    e.points,
+			EventKind:  proto.String(k.eventKind),
+			EventIndex: proto.Int32(k.eventIndex),
+			Points:     e.points,
 		}.Build()
 		if len(e.breakdown) > 0 {
 			s.SetBreakdown(e.breakdown)
@@ -656,28 +524,41 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 }
 
 type trendSeriesKey struct {
-	eventKind string
-	breakdown string
+	eventIndex int32
+	eventKind  string
+	breakdown  string
+}
+
+// trendSeriesGroup is the series of one kind of one event.
+type trendSeriesGroup struct {
+	eventIndex int32
+	eventKind  string
 }
 
 type trendSeriesEntry struct {
-	eventKind string
 	breakdown map[string]string
 	points    []*insightsv1.DataPoint
 	total     float64
 }
 
-// applyTrendsTopN keeps the top N breakdown combinations per event kind (by total value)
-// and merges the rest into a "$others" series, summing points by time bucket.
+// applyTrendsTopN keeps each (event, kind) group's top N breakdown combinations by total,
+// or with shared the first event's top N in every group, and merges the rest into a
+// "$others" series, summing points by time bucket.
 func applyTrendsTopN(
 	orderedKeys []trendSeriesKey,
 	entriesByKey map[trendSeriesKey]*trendSeriesEntry,
 	properties []string,
 	limit int,
+	shared, rankZeros bool,
 ) ([]trendSeriesKey, map[trendSeriesKey]*trendSeriesEntry) {
-	byEventKind := map[string][]trendSeriesKey{}
+	byGroup := map[trendSeriesGroup][]trendSeriesKey{}
 	for _, k := range orderedKeys {
-		byEventKind[k.eventKind] = append(byEventKind[k.eventKind], k)
+		g := trendSeriesGroup{eventIndex: k.eventIndex, eventKind: k.eventKind}
+		byGroup[g] = append(byGroup[g], k)
+	}
+	var rank map[string]int
+	if shared {
+		rank = firstEventTopN(orderedKeys, entriesByKey, limit, rankZeros)
 	}
 
 	othersBreakdown := make(map[string]string, len(properties))
@@ -691,39 +572,46 @@ func applyTrendsTopN(
 	othersBreakdownKey := breakdownKey(othersBreakdownVals)
 
 	var newKeys []trendSeriesKey
-	eventKinds := make([]string, 0, len(byEventKind))
-	for ek := range byEventKind {
-		eventKinds = append(eventKinds, ek)
-	}
-	slices.Sort(eventKinds)
+	groups := slices.Collect(maps.Keys(byGroup))
+	slices.SortFunc(groups, func(a, b trendSeriesGroup) int {
+		return cmp.Or(cmp.Compare(a.eventKind, b.eventKind), cmp.Compare(a.eventIndex, b.eventIndex))
+	})
 
-	for _, eventKind := range eventKinds {
-		keys := byEventKind[eventKind]
-		slices.SortFunc(keys, func(a, b trendSeriesKey) int {
-			if c := cmp.Compare(entriesByKey[b].total, entriesByKey[a].total); c != 0 {
-				return c
+	for _, g := range groups {
+		keys := byGroup[g]
+		var topKeys, restKeys []trendSeriesKey
+		if shared {
+			for _, k := range keys {
+				if _, ok := rank[k.breakdown]; ok {
+					topKeys = append(topKeys, k)
+				} else {
+					restKeys = append(restKeys, k)
+				}
 			}
-			// Tie-break on breakdown value ascending: matches rollup SQL
-			// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
-			return cmp.Compare(a.breakdown, b.breakdown)
-		})
+			slices.SortFunc(topKeys, func(a, b trendSeriesKey) int {
+				return cmp.Compare(rank[a.breakdown], rank[b.breakdown])
+			})
+		} else {
+			slices.SortFunc(keys, func(a, b trendSeriesKey) int {
+				if c := cmp.Compare(entriesByKey[b].total, entriesByKey[a].total); c != 0 {
+					return c
+				}
+				// Tie-break on breakdown value ascending: matches rollup SQL
+				// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
+				return cmp.Compare(a.breakdown, b.breakdown)
+			})
+			topKeys, restKeys = keys[:min(limit, len(keys))], keys[min(limit, len(keys)):]
+		}
 
-		if len(keys) <= limit {
-			newKeys = append(newKeys, keys...)
+		newKeys = append(newKeys, topKeys...)
+		if len(restKeys) == 0 {
 			continue
 		}
 
-		topKeys := keys[:limit]
-		restKeys := keys[limit:]
-		newKeys = append(newKeys, topKeys...)
-
-		othersKey := trendSeriesKey{eventKind: eventKind, breakdown: othersBreakdownKey}
+		othersKey := trendSeriesKey{eventIndex: g.eventIndex, eventKind: g.eventKind, breakdown: othersBreakdownKey}
 		othersEntry := entriesByKey[othersKey]
 		if othersEntry == nil {
-			othersEntry = &trendSeriesEntry{
-				eventKind: eventKind,
-				breakdown: othersBreakdown,
-			}
+			othersEntry = &trendSeriesEntry{breakdown: othersBreakdown}
 			entriesByKey[othersKey] = othersEntry
 		}
 
@@ -744,6 +632,30 @@ func applyTrendsTopN(
 	}
 
 	return newKeys, entriesByKey
+}
+
+// firstEventTopN ranks the breakdown combinations by the first event's totals, over all its
+// kinds, and returns the top limit with their rank. Without rankZeros a 0 total means no
+// rows, as the multi-event scan pads every event with 0s and the rollup ranks only rows.
+func firstEventTopN(orderedKeys []trendSeriesKey, entriesByKey map[trendSeriesKey]*trendSeriesEntry, limit int, rankZeros bool) map[string]int {
+	totals := map[string]float64{}
+	for _, k := range orderedKeys {
+		if k.eventIndex == 0 {
+			totals[k.breakdown] += entriesByKey[k].total
+		}
+	}
+	ranked := slices.Collect(maps.Keys(totals))
+	if !rankZeros {
+		ranked = slices.DeleteFunc(ranked, func(b string) bool { return totals[b] == 0 })
+	}
+	slices.SortFunc(ranked, func(a, b string) int {
+		return cmp.Or(cmp.Compare(totals[b], totals[a]), cmp.Compare(a, b))
+	})
+	rank := make(map[string]int, min(limit, len(ranked)))
+	for i, b := range ranked[:min(limit, len(ranked))] {
+		rank[b] = i
+	}
+	return rank
 }
 
 func mergeTrendPoints(dst *trendSeriesEntry, points []*insightsv1.DataPoint) {

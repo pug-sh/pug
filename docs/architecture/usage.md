@@ -89,7 +89,7 @@ Two tables (migration `018_create_usage.sql`):
   `period_end` and `usage_computed_at`. A pre-summed total so the dashboard's
   per-page-load read is one row rather than a sum over daily rows.
 
-Migration 036 adds `web_recording_count` and `app_recording_count` to both: the
+Migration 053 adds `web_recording_count` and `app_recording_count` to both: the
 recordings counted beside the events (section 2.1).
 
 `period_end` is stored but never read back: `GetUsage` recomputes both bounds from

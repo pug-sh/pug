@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
@@ -172,6 +173,16 @@ func TestInvalidRulesAreRejectedBeforeEvaluation(t *testing.T) {
 	_, err := NewService(nil, nil).Preview(t.Context(), "shop", ruleSet(bad), time.Now())
 	if !errors.Is(err, ErrInvalidRules) {
 		t.Fatalf("rule without a window: %v", err)
+	}
+}
+
+// A rule set that breaks several rules is refused naming the first.
+func TestInvalidRulesNameTheFirstBrokenRule(t *testing.T) {
+	empty := &audiencesv1.AudienceRule{}
+	_, err := NewService(nil, nil).Preview(t.Context(), "shop", ruleSet(empty, empty), time.Now())
+	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
+	if !errors.Is(err, ErrInvalidRules) || !ok || len(vErr.Violations) != 1 {
+		t.Fatalf("err = %v, want ErrInvalidRules naming one broken rule", err)
 	}
 }
 

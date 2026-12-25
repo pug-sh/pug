@@ -14,6 +14,15 @@ import (
 // importing the templates package (mirrors `type Message = spec.Message`).
 type Brand = templates.Brand
 
+// TrafficGapAlert re-exports what the traffic gap email says, as Brand does.
+type TrafficGapAlert = templates.TrafficGapAlert
+
+// TrafficSourceAlert re-exports what the traffic source email says.
+type TrafficSourceAlert = templates.TrafficSourceAlert
+
+// WeekSummary re-exports what the weekly email says.
+type WeekSummary = templates.WeekSummary
+
 // Renderer turns typed templ components into email-safe HTML (CSS inlined by
 // go-premailer) plus a hand-written plaintext twin.
 type Renderer struct {
@@ -43,31 +52,59 @@ func (r *Renderer) inline(ctx context.Context, c templ.Component) (string, error
 	return html, nil
 }
 
-// MagicLink renders the sign-in email (HTML + plaintext).
-func (r *Renderer) MagicLink(ctx context.Context, link string) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.MagicLink(r.brand, link))
+// MagicLink renders the sign-in email in a language (HTML + plaintext).
+func (r *Renderer) MagicLink(ctx context.Context, language, link string) (subject, html, text string, err error) {
+	t := templates.TextsFor(language, "{product}", r.brand.ProductName)
+	html, err = r.inline(ctx, templates.MagicLink(r.brand, t, link))
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return html, magicLinkText(r.brand, link), nil
+	return t.SignInSubject, html, magicLinkText(t, link), nil
 }
 
-// Invite renders the org-member invite email. orgName and inviterName must be
-// pre-sanitized by the caller (control chars stripped); templ handles HTML
-// escaping.
-func (r *Renderer) Invite(ctx context.Context, orgName, inviterName, link string) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.Invite(r.brand, orgName, inviterName, link))
-	if err != nil {
-		return "", "", err
+// Invite renders the org-member invite email in a language. orgName and
+// inviterName must be pre-sanitized by the caller (control chars stripped); templ
+// handles HTML escaping.
+func (r *Renderer) Invite(ctx context.Context, language, orgName, inviterName, link string) (subject, html, text string, err error) {
+	t := templates.TextsFor(language, "{product}", r.brand.ProductName, "{org}", orgName, "{inviter}", inviterName)
+	if inviterName == "" {
+		t.InviteSubject, t.InvitePreview = t.UnnamedInviteSubject, t.UnnamedInvitePreview
+		t.InviteBody, t.InvitePlainBody = t.UnnamedInviteBody, t.UnnamedInvitePlainBody
 	}
-	return html, inviteText(r.brand, orgName, inviterName, link), nil
+	html, err = r.inline(ctx, templates.Invite(r.brand, t, link))
+	if err != nil {
+		return "", "", "", err
+	}
+	return t.InviteSubject, html, inviteText(t, link), nil
 }
 
-// ProviderTest renders the provider verification email.
-func (r *Renderer) ProviderTest(ctx context.Context) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.ProviderTest(r.brand))
+// TrafficGap renders the alert that a project's visitors fell far below usual.
+// Its ProjectName must be pre-sanitized by the caller, as Invite's names are.
+func (r *Renderer) TrafficGap(ctx context.Context, a TrafficGapAlert) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.TrafficGap(r.brand, a))
 	if err != nil {
 		return "", "", err
 	}
-	return html, providerTestText(r.brand), nil
+	return html, trafficGapText(a), nil
+}
+
+// TrafficSource renders the alert that a source sends a project far more visitors
+// than usual. Its names and its path must be pre-sanitized by the caller, as
+// Invite's names are.
+func (r *Renderer) TrafficSource(ctx context.Context, a TrafficSourceAlert) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.TrafficSource(r.brand, a))
+	if err != nil {
+		return "", "", err
+	}
+	return html, trafficSourceText(a), nil
+}
+
+// WeekSummary renders how a project's week went, whose names NewWeekSummary has
+// sanitized.
+func (r *Renderer) WeekSummary(ctx context.Context, a WeekSummary) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.Week(r.brand, a))
+	if err != nil {
+		return "", "", err
+	}
+	return html, weekSummaryText(a), nil
 }

@@ -94,8 +94,10 @@ func buildPolicyRules() [][]string {
 	// viewer: the read-only floor member and admin inherit, covering every
 	// project-scoped resource plus the org-level entities any member can see.
 	rules = append(rules, read(roleViewer,
+		ResourceAnnotation,
 		ResourceAudience,
 		ResourceDashboard,
+		ResourceGoal,
 		ResourceInsight,
 		ResourceActivity,
 		ResourceProfile,
@@ -105,13 +107,16 @@ func buildPolicyRules() [][]string {
 		ResourceAPIKey,
 		ResourceUsage,
 		ResourceBilling,
+		ResourceTrackingHealth,
 	)...)
 
 	// member: full CRUD on all project-scoped resources. The read half overlaps
 	// the viewer floor member inherits; the overlap is inert.
 	rules = append(rules, manage(roleMember,
+		ResourceAnnotation,
 		ResourceAudience,
 		ResourceDashboard,
+		ResourceGoal,
 		ResourceInsight,
 		ResourceActivity,
 		ResourceProfile,
@@ -122,7 +127,6 @@ func buildPolicyRules() [][]string {
 		ResourceOrg,
 		ResourceMember,
 		ResourceInvitation,
-		ResourceEmailProvider,
 		ResourceProject,
 		ResourceDomain,
 	)...)

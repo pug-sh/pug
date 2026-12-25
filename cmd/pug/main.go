@@ -9,18 +9,25 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
+	alertscron "github.com/pug-sh/pug/internal/app/cron/alerts"
+	burstscron "github.com/pug-sh/pug/internal/app/cron/bursts"
+	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
+	notescron "github.com/pug-sh/pug/internal/app/cron/notes"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
+	releasescron "github.com/pug-sh/pug/internal/app/cron/releases"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
+	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
+	weeklycron "github.com/pug-sh/pug/internal/app/cron/weekly"
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
 	"github.com/pug-sh/pug/internal/app/migrate/postgres"
 	"github.com/pug-sh/pug/internal/app/seed"
 	"github.com/pug-sh/pug/internal/app/server"
-	"github.com/pug-sh/pug/internal/app/workers/compliance"
 	demoworker "github.com/pug-sh/pug/internal/app/workers/demo"
 	emailworker "github.com/pug-sh/pug/internal/app/workers/email"
 	eventsworker "github.com/pug-sh/pug/internal/app/workers/events"
@@ -29,12 +36,15 @@ import (
 	"github.com/pug-sh/pug/internal/app/workers/profiles/upsert"
 	recordingsworker "github.com/pug-sh/pug/internal/app/workers/recordings"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/email/fallback"
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/dotenv"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 var (
@@ -115,7 +125,7 @@ func runMigrateSteps(ctx context.Context, steps []migrateStep) error {
 	return nil
 }
 
-func emailDevStatus() (bool, string) {
+func emailDevStatus(ctx context.Context) (bool, string) {
 	if os.Getenv("PUG_DASHBOARD_BASE_URL") == "" {
 		return false, "disabled (missing PUG_DASHBOARD_BASE_URL)"
 	}
@@ -123,18 +133,33 @@ func emailDevStatus() (bool, string) {
 		return false, "disabled (missing PUG_EMAIL_FROM)"
 	}
 
-	provider := strings.TrimSpace(strings.ToLower(os.Getenv("PUG_EMAIL_PROVIDER")))
-	if provider == "" {
-		provider = "resend"
+	// Read as the worker reads it: a value the worker refuses stops it at
+	// startup, and with it the rest of pug dev.
+	provider, err := fallback.SelectedProvider(ctx)
+	if err != nil {
+		return false, fmt.Sprintf("disabled (%v)", err)
 	}
 
 	switch provider {
-	case "resend":
+	case fallback.ProviderResend:
 		if os.Getenv("PUG_RESEND_API_KEY") == "" {
 			return false, "disabled (missing PUG_RESEND_API_KEY for resend)"
 		}
 		return true, "email"
-	case "ses":
+	case fallback.ProviderSES:
+		// The provider needs this one even when AWS_REGION is set.
+		if os.Getenv("PUG_SES_REGION") == "" {
+			return false, "disabled (missing PUG_SES_REGION for ses)"
+		}
+		return true, "email"
+	case fallback.ProviderCloudflare:
+		// Blank counts as missing, as the provider reads it.
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID for cloudflare)"
+		}
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_API_TOKEN for cloudflare)"
+		}
 		return true, "email"
 	default:
 		return false, fmt.Sprintf("disabled (unsupported provider %q)", provider)
@@ -180,12 +205,6 @@ var profileUpsertCmd = &cobra.Command{
 	Run:   run(upsert.Run),
 }
 
-var complianceCmd = &cobra.Command{
-	Use:   "compliance",
-	Short: "Start the compliance worker (GDPR/DPDP erasure)",
-	Run:   run(compliance.Run),
-}
-
 var eventsCmd = &cobra.Command{
 	Use:   "events",
 	Short: "Start the events worker",
@@ -229,6 +248,13 @@ var cronPurgeCmd = &cobra.Command{
 	Run:   run(purgecron.Run),
 }
 
+var cronErasureCmd = &cobra.Command{
+	Use:   "erasure",
+	Short: "Run a pass carrying out data erasure requests",
+	Args:  cobra.NoArgs,
+	Run:   run(erasurecron.Run),
+}
+
 var cronExpiredTokensCmd = &cobra.Command{
 	Use:   "expired-tokens",
 	Short: "Delete expired refresh and email-action tokens",
@@ -243,10 +269,52 @@ var cronAffiliatesCmd = &cobra.Command{
 	Run:   run(affiliatescron.Run),
 }
 
+var cronBurstsCmd = &cobra.Command{
+	Use:   "bursts",
+	Short: "Run a burst-notes pass; with PUG_BURST_NOTES_ENABLED off it only logs what it would note",
+	Args:  cobra.NoArgs,
+	Run:   run(burstscron.Run),
+}
+
+var cronNotesCmd = &cobra.Command{
+	Use:   "notes",
+	Short: "Run a notes pass; each source of notes switched off only logs what it would note",
+	Args:  cobra.NoArgs,
+	Run:   run(notescron.Run),
+}
+
+var cronAlertsCmd = &cobra.Command{
+	Use:   "alerts",
+	Short: "Run a pass of alert emails; of a kind whose setting is off it only logs what it would email",
+	Args:  cobra.NoArgs,
+	Run:   run(alertscron.Run),
+}
+
+var cronWeeklyCmd = &cobra.Command{
+	Use:   "weekly",
+	Short: "Work out last week for the weekly email; with PUG_WEEKLY_EMAILS_ENABLED off it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(weeklycron.Run),
+}
+
+var cronReleasesCmd = &cobra.Command{
+	Use:   "releases",
+	Short: "Run a pass that looks for new versions of projects' websites and apps; with PUG_RELEASE_READER_ENABLED off it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(releasescron.Run),
+}
+
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
 	Short: "Run a retention pass; with PUG_RETENTION_ENABLED off it only logs what it would delete",
 	Run:   run(retentioncron.Run),
+}
+
+var cronTilesCmd = &cobra.Command{
+	Use:   "tiles",
+	Short: "Run a pass keeping slow dashboard tiles' stored answers recent",
+	Args:  cobra.NoArgs,
+	Run:   run(tilescron.Run),
 }
 
 var (
@@ -261,8 +329,8 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|provider_test>",
-	Short: "Render a transactional email to HTML (or --text) for preview",
+	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer>",
+	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dotenv.LoadOrExit(cmd.Context())
@@ -302,13 +370,49 @@ var emailPreviewCmd = &cobra.Command{
 func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sampleLink string) (html, text string, err error) {
 	switch kind {
 	case "magic_link":
-		return r.MagicLink(ctx, sampleLink)
+		_, html, text, err = r.MagicLink(ctx, "", sampleLink)
+		return html, text, err
 	case "invite":
-		return r.Invite(ctx, "Acme Inc", "Alice", sampleLink)
-	case "provider_test":
-		return r.ProviderTest(ctx)
+		_, html, text, err = r.Invite(ctx, "", "Acme Inc", "Alice", sampleLink)
+		return html, text, err
+	case "traffic_gap":
+		return r.TrafficGap(ctx, coreemail.TrafficGapAlert{
+			ProjectName:             "Acme Web",
+			UsualDailyVisitorCount:  60,
+			FirstWindowVisitorCount: 3,
+			DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
+			FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+			LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
+			ReleaseName:             "example.com",
+			ReleaseTime:             time.Date(2026, time.March, 14, 13, 45, 0, 0, time.UTC),
+			ChartURL:                sampleLink,
+			UnsubscribeURL:          sampleLink,
+		})
+	case "traffic_source":
+		since := time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC)
+		return r.TrafficSource(ctx, coreemail.TrafficSourceAlert{
+			ProjectName:         "Acme Web",
+			Domain:              "news.ycombinator.com",
+			VisitorCount:        27,
+			Since:               since,
+			AsOf:                since.Add(2 * time.Hour),
+			LandingPath:         "/launch",
+			LandingVisitorCount: 20,
+			ChartURL:            sampleLink,
+			UnsubscribeURL:      sampleLink,
+		})
+	case "week_summary", "week_summary_fewer":
+		sample := sampleWeek
+		if kind == "week_summary_fewer" {
+			sample = sampleFewerWeek
+		}
+		var week findingsv1.WeekSummary
+		if err := protojson.Unmarshal([]byte(sample), &week); err != nil {
+			return "", "", fmt.Errorf("read the sample week: %w", err)
+		}
+		return r.WeekSummary(ctx, coreemail.NewWeekSummary("Acme Web", &week, time.UTC, sampleLink, sampleLink))
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|provider_test)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer)", kind)
 	}
 }
 
@@ -356,10 +460,9 @@ var devCmd = &cobra.Command{
 
 		fmt.Println(bold + "Workers:" + reset)
 		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
-		fmt.Println("  "+yellow+"Compliance:"+reset, "erase")
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
 		fmt.Println("  "+yellow+"Recordings:"+reset, "index")
-		emailEnabled, emailStatus := emailDevStatus()
+		emailEnabled, emailStatus := emailDevStatus(sigCtx)
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
 		demoEnabled := demoworker.Enabled(sigCtx)
 		if demoEnabled {
@@ -370,12 +473,19 @@ var devCmd = &cobra.Command{
 		fmt.Println()
 
 		// Listed but not started: all are CronJobs in deploys, so dev has to say so,
-		// or usage reads back as "never metered" and deleted projects keep their data.
+		// or usage reads back as "never metered", deleted projects keep their data
+		// and erasure requests stay pending.
 		fmt.Println(bold + "Jobs:" + reset)
 		fmt.Println("  "+yellow+"Usage metering:"+reset, "not scheduled; run", cyan+"pug cron usage"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Project purge:"+reset, "not scheduled; run", cyan+"pug cron purge"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Expired tokens:"+reset, "not scheduled; run", cyan+"pug cron expired-tokens"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Dashboard tiles:"+reset, "not scheduled; run", cyan+"pug cron tiles"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Burst notes:"+reset, "not scheduled; run", cyan+"pug cron bursts"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Traffic notes:"+reset, "not scheduled; run", cyan+"pug cron notes"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Alert emails:"+reset, "not scheduled; run", cyan+"pug cron alerts"+reset, "for one pass")
+		fmt.Println("  "+yellow+"New versions:"+reset, "not scheduled; run", cyan+"pug cron releases"+reset, "for one pass")
 		fmt.Println()
 
 		fmt.Println(green + "  Press Ctrl+C to stop" + reset)
@@ -393,7 +503,6 @@ var devCmd = &cobra.Command{
 		g.Go(func() error { return identify.Run(ctx) })
 		g.Go(func() error { return alias.Run(ctx) })
 		g.Go(func() error { return upsert.Run(ctx) })
-		g.Go(func() error { return compliance.Run(ctx) })
 		g.Go(func() error { return server.Run(ctx) })
 
 		if err := g.Wait(); err != nil {
@@ -465,13 +574,19 @@ func init() {
 	workerCmd.AddCommand(recordingsCmd)
 	workerCmd.AddCommand(emailCmd)
 	workerCmd.AddCommand(demoWorkerCmd)
-	workerCmd.AddCommand(complianceCmd)
 
 	cronCmd.AddCommand(cronUsageCmd)
 	cronCmd.AddCommand(cronPurgeCmd)
+	cronCmd.AddCommand(cronErasureCmd)
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
 	cronCmd.AddCommand(cronAffiliatesCmd)
+	cronCmd.AddCommand(cronTilesCmd)
+	cronCmd.AddCommand(cronBurstsCmd)
+	cronCmd.AddCommand(cronNotesCmd)
+	cronCmd.AddCommand(cronAlertsCmd)
+	cronCmd.AddCommand(cronWeeklyCmd)
+	cronCmd.AddCommand(cronReleasesCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)

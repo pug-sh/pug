@@ -1,10 +1,10 @@
 # Session replay
 
 > **Status: THE BACKEND IS BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
-> `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested but not mounted:
-> serving it waits for `protocol.json` (pug#259), which lets a registered service stay
-> unmounted on a server without file storage. Until then no SDK can record. Everything else below runs once
-> file storage is configured.
+> `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested
+> but not mounted, so no SDK can record yet. When it is, `protocol.json` lists it as
+> `configurable`, since a server without file storage leaves it out. Everything else below runs
+> once file storage is configured.
 
 Session replay lets a project watch a visitor's session back. The SDK records the page,
 compresses it into chunks of about ten seconds, and uploads them. pug stores each chunk as an
@@ -26,7 +26,7 @@ A session records only when all three switches are on:
 - **The project admin's.** `RecordingSettings` on `dashboard.projects.v1` (`Get`, and the
   admin-only `UpdateMeta`): on or off, the share of sessions to record (default 0.1), the minimum
   length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off), as
-  migration 034's column defaults. A present message replaces all six columns, and an absent one
+  migration 051's column defaults. A present message replaces all six columns, and an absent one
   leaves them.
 
 The SDK applies the share, picking sessions at random. Triggers record a session the share
@@ -66,7 +66,7 @@ store either way.
      fails here gives back its bytes and, if it counted its session, the count, so the retry
      counts it again.
 
-The four reasons are 112 to 115 in `proto/common/errors/v1/errors.proto`.
+The recording reasons are 131 to 135 in `proto/common/errors/v1/errors.proto`.
 
 ## Storage
 
@@ -159,7 +159,7 @@ recording.
 
 `pug cron usage` counts recordings beside events: sessions whose recording counted, per project
 and per day the session started, split by platform, in `web_recording_count` and
-`app_recording_count` on `usage_daily` and `usage_periods` (migration 036). `GetUsage` returns
+`app_recording_count` on `usage_daily` and `usage_periods` (migration 053). `GetUsage` returns
 them, and nothing bills on them. [`usage.md`](usage.md) section 2.1 has how they merge with the
 events' counts.
 
@@ -170,27 +170,26 @@ events' counts.
   [`data-retention.md`](data-retention.md#recordings).
 - **Purge**: a deleted project's objects go last, on every stored day; see
   [`project-deletion.md`](project-deletion.md).
-- **Erasure**: the subject's sessions go whole, objects first, then rows; see
-  [`profiles.md`](profiles.md). It finds them through their rows and, for chunks stored but not
-  yet indexed, through the subject's events. An SDK that records must therefore send, as a
-  recording's `session_id`, the session id its events carry.
+- **Erasure**: `pug cron erasure` takes every session the person recorded in, whole, objects
+  first, then rows; see [`erasure.md`](erasure.md), "Recordings". It finds them through their
+  rows, so a chunk stored but not yet indexed is the index worker's to erase, as below.
 - **A chunk indexed during or after an erasure**: the index worker checks every chunk it has just
   indexed against the erasure requests. One naming the chunk's distinct id that is pending or
   processing, or that completed at or after the chunk arrived, covers it, and the worker erases
   the chunk's whole session (`recordings.EraseSession`), since `recording_sessions` folds every
   chunk's person into one row. The check follows the insert, so an erasure that starts after it
   finds the row, and one that ran whole before the insert landed shows in the check. A failed
-  request covers nothing, since its re-drive runs the recordings step again; nor does a pending
-  one with no frozen ids yet, since its recordings step comes after the freeze.
+  request covers nothing, since reopening it erases its recordings again; nor does a pending one
+  with no frozen ids yet, since its recordings go after the freeze.
 - **Without file storage** retention drops the index only and warns at startup. Purge and
   erasure keep the recordings instead, since the rows are all that lead to the objects: a purge
-  waits, naming the missing storage, and an erasure of a subject with recordings erases
-  everything else and fails, so the worker retries it.
+  waits, naming the missing storage, and so does the erasure of a person with recordings, once
+  everything else of theirs is gone.
 
 ## Running it
 
 - **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, `pug cron retention`,
-  `pug cron purge`, the compliance worker and the index worker: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
+  `pug cron purge`, `pug cron erasure` and the index worker: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
   `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and `PATH_STYLE` (default false). Setting
   some but not all fails startup. Setting none turns replay off, and `GetRecordingStatus` answers
   `NO_STORAGE`.

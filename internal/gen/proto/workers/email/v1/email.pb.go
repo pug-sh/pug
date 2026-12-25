@@ -234,6 +234,7 @@ type OrgMemberInvitePayload struct {
 	xxx_hidden_Email        *string                `protobuf:"bytes,1,opt,name=email"`
 	xxx_hidden_InvitationId *string                `protobuf:"bytes,2,opt,name=invitation_id,json=invitationId"`
 	xxx_hidden_Token        *string                `protobuf:"bytes,3,opt,name=token"`
+	xxx_hidden_Language     *string                `protobuf:"bytes,4,opt,name=language"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
 	unknownFields           protoimpl.UnknownFields
@@ -295,19 +296,34 @@ func (x *OrgMemberInvitePayload) GetToken() string {
 	return ""
 }
 
+func (x *OrgMemberInvitePayload) GetLanguage() string {
+	if x != nil {
+		if x.xxx_hidden_Language != nil {
+			return *x.xxx_hidden_Language
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *OrgMemberInvitePayload) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *OrgMemberInvitePayload) SetInvitationId(v string) {
 	x.xxx_hidden_InvitationId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *OrgMemberInvitePayload) SetToken(v string) {
 	x.xxx_hidden_Token = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *OrgMemberInvitePayload) SetLanguage(v string) {
+	x.xxx_hidden_Language = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *OrgMemberInvitePayload) HasEmail() bool {
@@ -331,6 +347,13 @@ func (x *OrgMemberInvitePayload) HasToken() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *OrgMemberInvitePayload) HasLanguage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *OrgMemberInvitePayload) ClearEmail() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Email = nil
@@ -346,12 +369,20 @@ func (x *OrgMemberInvitePayload) ClearToken() {
 	x.xxx_hidden_Token = nil
 }
 
+func (x *OrgMemberInvitePayload) ClearLanguage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Language = nil
+}
+
 type OrgMemberInvitePayload_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Email        *string
 	InvitationId *string
 	Token        *string
+	// The language of the page that asked for the email. It has no rule, since a job
+	// that fails one is never sent; an unknown language means English.
+	Language *string
 }
 
 func (b0 OrgMemberInvitePayload_builder) Build() *OrgMemberInvitePayload {
@@ -359,16 +390,20 @@ func (b0 OrgMemberInvitePayload_builder) Build() *OrgMemberInvitePayload {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.InvitationId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_InvitationId = b.InvitationId
 	}
 	if b.Token != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Token = b.Token
+	}
+	if b.Language != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Language = b.Language
 	}
 	return m0
 }
@@ -377,6 +412,7 @@ type MagicLinkPayload struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
 	xxx_hidden_Token       *string                `protobuf:"bytes,2,opt,name=token"`
+	xxx_hidden_Language    *string                `protobuf:"bytes,3,opt,name=language"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -428,14 +464,29 @@ func (x *MagicLinkPayload) GetToken() string {
 	return ""
 }
 
+func (x *MagicLinkPayload) GetLanguage() string {
+	if x != nil {
+		if x.xxx_hidden_Language != nil {
+			return *x.xxx_hidden_Language
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *MagicLinkPayload) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *MagicLinkPayload) SetToken(v string) {
 	x.xxx_hidden_Token = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *MagicLinkPayload) SetLanguage(v string) {
+	x.xxx_hidden_Language = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *MagicLinkPayload) HasEmail() bool {
@@ -452,6 +503,13 @@ func (x *MagicLinkPayload) HasToken() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *MagicLinkPayload) HasLanguage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *MagicLinkPayload) ClearEmail() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Email = nil
@@ -462,11 +520,18 @@ func (x *MagicLinkPayload) ClearToken() {
 	x.xxx_hidden_Token = nil
 }
 
+func (x *MagicLinkPayload) ClearLanguage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Language = nil
+}
+
 type MagicLinkPayload_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Email *string
 	Token *string
+	// As on OrgMemberInvitePayload.
+	Language *string
 }
 
 func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
@@ -474,12 +539,16 @@ func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.Token != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_Token = b.Token
+	}
+	if b.Language != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Language = b.Language
 	}
 	return m0
 }
@@ -496,16 +565,18 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\vdispatch_id\x18\x06 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\n" +
 	"dispatchIdB\x10\n" +
-	"\apayload\x12\x05\xbaH\x02\b\x01J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\x15signup_verify_welcomeR\x0epassword_resetR\x13verification_resendX\x02\"\x87\x01\n" +
+	"\apayload\x12\x05\xbaH\x02\b\x01J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\x15signup_verify_welcomeR\x0epassword_resetR\x13verification_resendX\x02\"\xa3\x01\n" +
 	"\x16OrgMemberInvitePayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12+\n" +
 	"\rinvitation_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\finvitationId\x12\x1c\n" +
-	"\x05token\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"T\n" +
+	"\x05token\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x12\x1a\n" +
+	"\blanguage\x18\x04 \x01(\tR\blanguageX\x02\"p\n" +
 	"\x10MagicLinkPayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1c\n" +
-	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x12\x1a\n" +
+	"\blanguage\x18\x03 \x01(\tR\blanguageX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_email_v1_email_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_workers_email_v1_email_proto_goTypes = []any{

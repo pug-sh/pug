@@ -64,6 +64,9 @@ export message RequestMagicLinkRequest {
   ];
   // Required when GetAuthConfig returns a turnstile_site_key.
   string turnstile_token = 2 [(buf.validate.field).string.max_len = 2048];
+  // Optional. The page's language as browsers write it, such as pt-BR. The email is in
+  // it, or in English when the server doesn't have that language.
+  string language = 3 [(buf.validate.field).string.max_len = 64];
 }
 
 export message RequestMagicLinkResponse {}

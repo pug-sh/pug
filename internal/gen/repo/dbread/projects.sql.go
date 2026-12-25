@@ -7,6 +7,8 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getProjectByID = `-- name: GetProjectByID :one
@@ -192,7 +194,8 @@ select
   o.display_name as org_display_name,
   p.display_name,
   p.id,
-  p.org_id
+  p.org_id,
+  p.reporting_timezone
 from projects p
 join orgs o on o.id = p.org_id
 join org_members om on om.org_id = p.org_id
@@ -202,10 +205,11 @@ order by o.create_time asc, o.id asc, p.create_time asc, p.id asc
 `
 
 type GetProjectsWithOrgByCustomerIDRow struct {
-	OrgDisplayName string
-	DisplayName    string
-	ID             string
-	OrgID          string
+	OrgDisplayName    string
+	DisplayName       string
+	ID                string
+	OrgID             string
+	ReportingTimezone string
 }
 
 // Every live project in every org the customer belongs to, with any role.
@@ -223,7 +227,40 @@ func (q *Queries) GetProjectsWithOrgByCustomerID(ctx context.Context, customerID
 			&i.DisplayName,
 			&i.ID,
 			&i.OrgID,
+			&i.ReportingTimezone,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveProjectTimezones = `-- name: ListLiveProjectTimezones :many
+select id, reporting_timezone, create_time from projects where deletion_time is null order by id
+`
+
+type ListLiveProjectTimezonesRow struct {
+	ID                string
+	ReportingTimezone string
+	CreateTime        pgtype.Timestamptz
+}
+
+// Every project the notes pass judges, with the zone its days are in and when
+// it was created.
+func (q *Queries) ListLiveProjectTimezones(ctx context.Context) ([]ListLiveProjectTimezonesRow, error) {
+	rows, err := q.db.Query(ctx, listLiveProjectTimezones)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveProjectTimezonesRow
+	for rows.Next() {
+		var i ListLiveProjectTimezonesRow
+		if err := rows.Scan(&i.ID, &i.ReportingTimezone, &i.CreateTime); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

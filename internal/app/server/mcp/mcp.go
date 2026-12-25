@@ -18,14 +18,22 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
+	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
 )
 
@@ -41,17 +49,16 @@ const (
 
 // instructions is the MCP server's guidance to agents, returned during
 // initialization. It points them at the schema-discovery tools before querying,
-// and — critically — separates the project-wide tools from the per-profile ones,
+// and, critically, separates the project-wide tools from the per-profile ones,
 // because reaching for a per-profile tool to answer a project-wide question is the
 // most likely way for an agent to go wrong here.
 //
 // Every exposed tool must be named here and no hidden one may be:
 // TestInstructionsMatchToolPolicy pins this against toolPolicy, since prose has no
 // compile-time link to the tool table.
-const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards.
+const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts, and create_goal, update_goal and delete_goal, which set what the project wants visitors to do.
 
-Every tool but list_projects works in one project, named by its project_id argument:
-- list_projects lists the projects you can read, each with its org. Call it first, and pass the id of the project the question is about as project_id to every other tool. When more than one project could fit and the question doesn't say which, ask.
+Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one project could fit the question, ask which.
 
 Start by discovering what data exists:
 - get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types available to filter and break down by.
@@ -59,24 +66,35 @@ Start by discovering what data exists:
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
+- summarize_week says how one week went. Call it first when someone asks about a week.
+- When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
+- When someone asks what a release or a campaign changed, call explain_change with the annotation_id of its note. For a session figure, an average or a sum, ask query_insights about the windows it answers with.
 - explore_events browses the raw event stream across all users.
+- check_tracking_health says what is wrong with a project's events, like one that stopped.
 
 Individual users:
-- get_profile (by pug profile id) and get_profile_by_external_id (by the id your application assigned) look up one user.
-- get_activity_feed, get_activity_heatmap, get_profile_sessions and get_profile_stats each describe a SINGLE user and require that user's distinct_id, which a profile lookup gives you. They cannot answer project-wide questions — use query_insights for those.
+- get_profile looks up one user by any id: a pug profile id, the id your application assigned, or an anonymous id. get_profile_by_external_id matches only the id your application assigned.
+- get_activity_feed, get_activity_heatmap, get_profile_sessions and get_profile_stats each describe a SINGLE user and require that user's distinct_id, which a profile lookup gives you. They cannot answer project-wide questions: use query_insights for those.
 
 Dashboards:
 - list_dashboards lists the project's dashboards. get_dashboard returns one with its tiles and its update_time.
 - upsert_dashboard creates a dashboard, or edits one given its id and the update_time from get_dashboard or your last upsert_dashboard. Get each insight tile right with query_insights first. Tiles you leave out stay as they are. Remove a tile only when the person asks.
 
-Compliance:
-- get_deletion_request reports the status of a previously submitted data-erasure request.
+Chart notes:
+- list_annotations returns the notes that people and pug put on the project's charts in a window.
+- create_annotation adds one in the person's name. When to add notes, and what goes in them, is up to the person. If they haven't said, offer a note instead of adding one.
+- update_annotation changes a note, such as ending one that was ongoing. delete_annotation removes one for everyone. Touch a note you didn't add only when the person asks.
 
-Time windows and granularity are arguments on the query tools; call the schema tools first so you use valid event kinds and property keys.`
+Goals:
+- list_goals returns what the project's team wants visitors to do, which pug's notes about a surge count.
+- When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them for the whole project, so call them only when the person asks or agrees.
+
+Compliance:
+- get_deletion_request reports the status of a previously submitted data-erasure request.`
 
 // newHandler builds the /mcp streamable-HTTP handler. loopback is the server mux
 // that each tool call is replayed through in-process. It is unexported so Mount
-// stays the only way to obtain a /mcp handler — the handler is useless (and
+// stays the only way to obtain a /mcp handler: the handler is useless (and
 // unauthenticated) without the middleware sandwich Mount wraps around it.
 //
 // It returns an error if the generated tool set has drifted from the curated
@@ -109,9 +127,11 @@ func newHandler(loopback http.Handler) (http.Handler, error) {
 
 // projectArg is the argument every tool but list_projects takes. The loopback sends
 // it on as x-project-id, where auth checks the credential reads that project.
+// Required though a key names its own project: a token call without it fails.
 var projectArg = mcpruntime.ExtraProperty{
 	Name:        "project_id",
 	Description: "The id of the project, from list_projects.",
+	Required:    true,
 	ContextKey:  projectIDKey{},
 }
 
@@ -127,10 +147,18 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 
 	sharedprojectsv1mcp.ForwardToConnectProjectsServiceClient(srv,
 		sharedprojectsv1connect.NewProjectsServiceClient(client, loopbackBaseURL), filter)
+	sharedannotationsv1mcp.ForwardToConnectAnnotationsServiceClient(srv,
+		sharedannotationsv1connect.NewAnnotationsServiceClient(client, loopbackBaseURL), filter, project)
+	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
+		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
+	sharedtrackinghealthv1mcp.ForwardToConnectTrackingHealthServiceClient(srv,
+		sharedtrackinghealthv1connect.NewTrackingHealthServiceClient(client, loopbackBaseURL), filter, project)
 	shareddashboardsv1mcp.ForwardToConnectDashboardsServiceClient(srv,
 		shareddashboardsv1connect.NewDashboardsServiceClient(client, loopbackBaseURL), filter, project)
 	insightsv1mcp.ForwardToConnectInsightsServiceClient(srv,
 		insightsv1connect.NewInsightsServiceClient(client, loopbackBaseURL), filter, project)
+	findingsv1mcp.ForwardToConnectFindingsServiceClient(srv,
+		findingsv1connect.NewFindingsServiceClient(client, loopbackBaseURL), filter, project)
 	activityv1mcp.ForwardToConnectActivityServiceClient(srv,
 		activityv1connect.NewActivityServiceClient(client, loopbackBaseURL), filter, project)
 	profilesv1mcp.ForwardToConnectProfilesServiceClient(srv,

@@ -3,7 +3,9 @@ package dashboards
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
@@ -24,6 +26,9 @@ type UpsertDashboardInput struct {
 	DefaultTimeRange   commonv1.TimeRangePreset
 	DefaultGranularity insightsv1.Granularity
 	Tiles              []UpsertTileInput
+	// ExpectedUpdateTime is the dashboard's update_time when the editor read it, and
+	// nil saves over any change.
+	ExpectedUpdateTime *time.Time
 }
 
 // UpsertTileInput is one tile within an Upsert call. An empty ID means
@@ -37,22 +42,28 @@ type UpsertTileInput struct {
 
 // UpsertDashboard reconciles a dashboard's metadata and the full tile set
 // (reconcileTilesInTx) in a single transaction with a row lock on the
-// dashboard (true last-write-wins under concurrent edits). Duplicate non-empty
-// ids within one request are rejected with ErrDuplicateUpsertTileID.
+// dashboard (true last-write-wins under concurrent edits, unless
+// in.ExpectedUpdateTime refuses a dashboard changed since with
+// ErrDashboardChanged). Duplicate non-empty ids within one request are
+// rejected with ErrDuplicateUpsertTileID, and a formula that doesn't parse or
+// reads an event the spec doesn't have with a *TileQueryError.
 //
 // Returns the post-state dashboard with tiles in **request order** so the
-// client can map server-assigned ids back to its draft. The reload happens
-// after commit (not inside the tx) — a concurrent DeleteDashboard between
-// commit and reload is observable as ErrDashboardNotFound and is logged
-// distinctly so operators can tell it apart from a never-existed 404.
+// client can map server-assigned ids back to its draft. It is read inside the
+// tx, so its update_time is this save's and never a later writer's.
 func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID string, in UpsertDashboardInput) (result DashboardWithTiles, retErr error) {
-	// Reject duplicate non-empty tile ids in one request. Without this the loop
-	// would run UPDATE twice for the same row (last-write-wins silently) and
-	// the response would include the same tile twice. protovalidate can't
-	// express batch-level cross-element checks on a repeated field, hence the
-	// Go-side check.
+	// Refuse a bad formula, and reject duplicate non-empty tile ids in one
+	// request. Without the id check the loop would run UPDATE twice for the same
+	// row (last-write-wins silently) and the response would include the same
+	// tile twice. protovalidate can't express batch-level cross-element checks
+	// on a repeated field, hence the Go-side check.
 	seenIDs := make(map[string]struct{}, len(in.Tiles))
 	for i, t := range in.Tiles {
+		if insight, ok := t.Payload.Content.(InsightTile); ok {
+			if err := checkFormulas(insight.Spec, fmt.Sprintf("tiles[%d]", i)); err != nil {
+				return DashboardWithTiles{}, err
+			}
+		}
 		if t.ID == "" {
 			continue
 		}
@@ -118,10 +129,11 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	// tile (each sees an empty existing set) and the test's last-write-wins
 	// contract becomes timing-dependent. The lock also verifies existence so
 	// every subsequent statement's WHERE clause has something to match.
-	if _, err := readTx.LockDashboardByIDAndProjectID(ctx, dbread.LockDashboardByIDAndProjectIDParams{
+	locked, err := readTx.LockDashboardByIDAndProjectID(ctx, dbread.LockDashboardByIDAndProjectIDParams{
 		ID:        dashboardID,
 		ProjectID: projectID,
-	}); err != nil {
+	})
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			slog.DebugContext(ctx, "upsert dashboard: not found",
 				slog.String("project_id", projectID),
@@ -132,10 +144,36 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 		return DashboardWithTiles{}, recordServiceError(ctx, "failed to load dashboard for upsert", err,
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
+	if in.ExpectedUpdateTime != nil && !locked.UpdateTime.Time.Equal(*in.ExpectedUpdateTime) {
+		slog.DebugContext(ctx, "upsert dashboard: changed since read",
+			slog.String("project_id", projectID),
+			slog.String("dashboard_id", dashboardID),
+			slog.Time("expected_update_time", *in.ExpectedUpdateTime),
+			slog.Time("update_time", locked.UpdateTime.Time),
+		)
+		return DashboardWithTiles{}, ErrDashboardChanged
+	}
 
 	finalIDs, err := reconcileTilesInTx(ctx, readTx, writeTx, projectID, dashboardID, in, encoded)
 	if err != nil {
 		return DashboardWithTiles{}, err
+	}
+
+	saved, err := readTx.GetDashboardByIDAndProjectID(ctx, dbread.GetDashboardByIDAndProjectIDParams{
+		ID:        dashboardID,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return DashboardWithTiles{}, recordServiceError(ctx, "failed to read dashboard after upsert", err,
+			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
+	}
+	tiles, err := readTx.ListDashboardTilesByDashboardIDAndProjectID(ctx, dbread.ListDashboardTilesByDashboardIDAndProjectIDParams{
+		DashboardID: dashboardID,
+		ProjectID:   projectID,
+	})
+	if err != nil {
+		return DashboardWithTiles{}, recordServiceError(ctx, "failed to list dashboard tiles after upsert", err,
+			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -143,27 +181,10 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
 
-	fresh, err := s.GetDashboard(ctx, projectID, dashboardID)
-	if err != nil {
-		// GetDashboard already records / classifies the error. ErrDashboardNotFound
-		// shouldn't happen here (we just upserted into the same dashboard) but a
-		// concurrent DeleteDashboard could race. The write is already committed,
-		// so the client will see 404 for a write that did succeed — log a
-		// distinct WARN so operators can tell this apart from a genuine "never
-		// existed" 404 in incident triage.
-		if errors.Is(err, ErrDashboardNotFound) {
-			slog.WarnContext(ctx, "upsert committed but post-reload missed dashboard (concurrent delete)",
-				slog.String("project_id", projectID),
-				slog.String("dashboard_id", dashboardID),
-			)
-		}
-		return DashboardWithTiles{}, err
-	}
-
 	// Reorder tiles to match request order so the client can map newly-assigned
 	// ids back to its draft.
-	tilesByID := make(map[string]dbread.DashboardTile, len(fresh.Tiles))
-	for _, t := range fresh.Tiles {
+	tilesByID := make(map[string]dbread.DashboardTile, len(tiles))
+	for _, t := range tiles {
 		tilesByID[t.ID] = t
 	}
 	ordered := make([]dbread.DashboardTile, 0, len(finalIDs))
@@ -173,7 +194,7 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 		}
 	}
 	return DashboardWithTiles{
-		Dashboard: fresh.Dashboard,
+		Dashboard: saved,
 		Tiles:     ordered,
 	}, nil
 }
@@ -248,37 +269,8 @@ func reconcileTilesInTx(ctx context.Context, r *dbread.Queries, w *dbwrite.Queri
 		enc := encoded[i]
 		switch tile.ID {
 		case "":
-			if _, err := w.CreateDashboardTile(ctx, dbwrite.CreateDashboardTileParams{
-				ID:            finalIDs[i],
-				DashboardID:   dashboardID,
-				ProjectID:     projectID,
-				Kind:          int16(enc.Kind),
-				ViewMode:      enc.ViewMode,
-				DisplayName:   tile.Payload.DisplayName,
-				Description:   tile.Payload.Description,
-				InsightQuery:  enc.InsightQuery,
-				MarkdownBody:  enc.MarkdownBody,
-				Position:      enc.Position,
-				Compare:       enc.Compare,
-				Thresholds:    enc.Thresholds,
-				Header:        enc.Header,
-				Visualization: enc.Visualization,
-				PayloadHash:   enc.PayloadHash,
-			}); err != nil {
-				// CreateDashboardTile is `INSERT ... SELECT ... FROM dashboards d
-				// WHERE d.id = $X AND d.project_id = $Y`: zero rows when the
-				// dashboard row was deleted concurrent with this tx. Surface as
-				// 404 rather than CodeInternal. The row lock acquired upfront
-				// makes this very unlikely but not impossible (lock acquired
-				// AFTER a sibling tx's DELETE commits).
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, ErrDashboardNotFound
-				}
-				if conflict := translateUniqueViolation(err); conflict != nil {
-					return nil, conflict
-				}
-				return nil, recordServiceError(ctx, "failed to insert tile during upsert", err,
-					slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID), slog.Int("tile_index", i))
+			if _, err := insertTileInTx(ctx, w, projectID, dashboardID, finalIDs[i], i, tile.Payload, enc); err != nil {
+				return nil, err
 			}
 			tilesChanged = true
 
@@ -329,4 +321,43 @@ func reconcileTilesInTx(ctx context.Context, r *dbread.Queries, w *dbwrite.Queri
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
 	return finalIDs, nil
+}
+
+// insertTileInTx saves a new tile, the call's index-th, as id. enc is payload
+// encoded.
+func insertTileInTx(ctx context.Context, w *dbwrite.Queries, projectID, dashboardID, id string, index int, payload TilePayload, enc EncodedTilePayload) (dbwrite.DashboardTile, error) {
+	row, err := w.CreateDashboardTile(ctx, dbwrite.CreateDashboardTileParams{
+		ID:            id,
+		DashboardID:   dashboardID,
+		ProjectID:     projectID,
+		Kind:          int16(enc.Kind),
+		ViewMode:      enc.ViewMode,
+		DisplayName:   payload.DisplayName,
+		Description:   payload.Description,
+		InsightQuery:  enc.InsightQuery,
+		MarkdownBody:  enc.MarkdownBody,
+		Position:      enc.Position,
+		Compare:       enc.Compare,
+		Thresholds:    enc.Thresholds,
+		Header:        enc.Header,
+		Visualization: enc.Visualization,
+		PayloadHash:   enc.PayloadHash,
+	})
+	if err == nil {
+		return row, nil
+	}
+	// CreateDashboardTile is `INSERT ... SELECT ... FROM dashboards d
+	// WHERE d.id = $X AND d.project_id = $Y`: zero rows when the
+	// dashboard row was deleted concurrent with this tx. Surface as
+	// 404 rather than CodeInternal. The row lock acquired upfront
+	// makes this very unlikely but not impossible (lock acquired
+	// AFTER a sibling tx's DELETE commits).
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbwrite.DashboardTile{}, ErrDashboardNotFound
+	}
+	if conflict := translateUniqueViolation(err); conflict != nil {
+		return dbwrite.DashboardTile{}, conflict
+	}
+	return dbwrite.DashboardTile{}, recordServiceError(ctx, "failed to insert tile", err,
+		slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID), slog.Int("tile_index", index))
 }

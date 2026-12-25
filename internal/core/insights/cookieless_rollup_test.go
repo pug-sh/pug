@@ -49,15 +49,12 @@ func TestCookielessExclusion_RollupBuilders(t *testing.T) {
 		}
 	})
 
-	t.Run("mixed_agg_breakdown_ranking_is_order_independent", func(t *testing.T) {
-		// The ranking CTE once keyed its cookieless predicate off aggregationType(req),
-		// events[0] ONLY, while each branch keyed off its own aggregation. With one
-		// TOTAL and one UNIQUE_USERS event, swapping the `events` order flipped whether
-		// the ranking population excluded cookieless traffic, so two dashboard tiles
-		// differing only in event order named different breakdown values. Nothing in
-		// InsightQuerySpec's CEL rules requires uniform aggregation across events, and
-		// the raw path supports mixed explicitly (builder.go: sibling TOTAL branches
-		// must keep counting all traffic), so this shape is reachable and valid.
+	t.Run("mixed_agg_breakdown_ranks_over_the_first_events_population", func(t *testing.T) {
+		// Every branch keeps the values events[0] ranks, so every branch's ranking
+		// CTE counts events[0]'s rows over the population events[0]'s metric
+		// counts: all traffic for TOTAL, consented only for UNIQUE_USERS. A
+		// branch ranking over its own metric's population would name values the
+		// first event's series fold into $others.
 		pv := rollupEventSpec{"page_view", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL}
 		su := rollupEventSpec{"signup", uu}
 
@@ -70,26 +67,20 @@ func TestCookielessExclusion_RollupBuilders(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// The predicate must follow the AGGREGATION, never the position: the
-		// UNIQUE_USERS event's ranking CTE restricts, the TOTAL event's does not,
-		// in both orderings. Counting occurrences alone cannot catch this.
-		//
 		// Asserted on top_grain_<i>, which is where the scan (and therefore the
 		// population predicate) lives; top_vals_<i> only sums that CTE's output.
 		for _, c := range []struct {
 			order      string
 			sql        string
-			restricted string // grain CTE of the UNIQUE_USERS event
-			open       string // grain CTE of the TOTAL event
+			restricted bool // events[0] is the UNIQUE_USERS event
 		}{
-			{"forward", forward.SQL(), "top_grain_1", "top_grain_0"},
-			{"reversed", reversed.SQL(), "top_grain_0", "top_grain_1"},
+			{"forward", forward.SQL(), false},
+			{"reversed", reversed.SQL(), true},
 		} {
-			if !strings.Contains(cteBody(t, c.sql, c.restricted), rollupCookielessPred) {
-				t.Errorf("%s: UNIQUE_USERS event's ranking CTE (%s) must exclude cookieless:\n%s", c.order, c.restricted, c.sql)
-			}
-			if strings.Contains(cteBody(t, c.sql, c.open), rollupCookielessPred) {
-				t.Errorf("%s: TOTAL event's ranking CTE (%s) must rank over all traffic:\n%s", c.order, c.open, c.sql)
+			for _, name := range []string{"top_grain_0", "top_grain_1"} {
+				if got := strings.Contains(cteBody(t, c.sql, name), rollupCookielessPred); got != c.restricted {
+					t.Errorf("%s: %s excludes cookieless = %v, want %v:\n%s", c.order, name, got, c.restricted, c.sql)
+				}
 			}
 		}
 	})

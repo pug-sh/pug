@@ -101,6 +101,37 @@ func (f *fixture) approve(session string) (url.Values, string) {
 	return u.Query(), verifier
 }
 
+// A connection stays at what its person approved, through every refresh.
+func TestApprovalCoversLaterFeatures(t *testing.T) {
+	f := newFixture(t, "bob@acme.com")
+	for _, full := range []bool{true, false} {
+		verifier := oauth2.GenerateVerifier()
+		approval := f.approval(f.signIn(f.customer, ""), verifier)
+		approval.FullAccess = full
+		redirect, err := f.svc.Approve(t.Context(), approval)
+		if err != nil {
+			t.Fatalf("Approve: %v", err)
+		}
+		u, err := url.Parse(redirect)
+		if err != nil {
+			t.Fatalf("redirect %s: %v", redirect, err)
+		}
+		first, err := f.exchange(u.Query().Get("code"), verifier)
+		if err != nil {
+			t.Fatalf("ExchangeCode: %v", err)
+		}
+		refreshed, err := f.refresh(first.RefreshToken)
+		if err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		for name, tokens := range map[string]Tokens{"first": first, "refreshed": refreshed} {
+			if access, err := f.svc.ResolveAccessToken(t.Context(), tokens.AccessToken); err != nil || access.FullAccess != full {
+				t.Errorf("approved with full access %t, the %s token reads %t, %v", full, name, access.FullAccess, err)
+			}
+		}
+	}
+}
+
 func (f *fixture) exchange(code, verifier string) (Tokens, error) {
 	return f.svc.ExchangeCode(f.t.Context(), CodeExchange{
 		ClientID: claudeID, Code: code, CodeVerifier: verifier, RedirectURI: claudeRedirect, Resource: testIssuer + "/mcp",
@@ -192,6 +223,9 @@ func TestConnectAndRefresh(t *testing.T) {
 	access, err := f.svc.ResolveAccessToken(ctx, tokens.AccessToken)
 	if err != nil || access.Customer.ID != f.customer || access.GrantID == "" {
 		t.Fatalf("ResolveAccessToken = %+v, %v; want the person who approved", access, err)
+	}
+	if want := host(claudeID); access.ClientHost != want {
+		t.Errorf("client host = %q, want %q, the host of the app they approved", access.ClientHost, want)
 	}
 	if project, err := f.svc.ResolveProject(ctx, access.GrantID, f.project); err != nil || project.ID != f.project {
 		t.Fatalf("ResolveProject = %+v, %v; want the person's project", project, err)

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -50,9 +49,7 @@ func ExecuteQuery(
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
 	}
 
-	if executor.rollup == use30mRollup {
-		req = normalizeInclusiveEnd(req)
-	}
+	req = executor.rollup.queryWindow(req)
 
 	resp := &insightsv1.QueryResponse{}
 
@@ -76,7 +73,7 @@ func ExecuteQuery(
 			}
 			rows = fillMultiEventTrendZeros(rows, kinds)
 		}
-		series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 		if err != nil {
 			return nil, queryFailed(err)
 		}
@@ -117,7 +114,7 @@ func ExecuteQuery(
 
 			var countRows []FunnelRow
 			var timingRows []FunnelRow
-			eg, egCtx := errgroup.WithContext(ctx)
+			eg, egCtx := executor.group(ctx)
 
 			eg.Go(func() error {
 				rows, err := executor.QueryFunnel(egCtx, projectID, countsQ)
@@ -129,7 +126,13 @@ func ExecuteQuery(
 			})
 
 			eg.Go(func() error {
-				users, err := executor.QueryFunnelUserEvents(egCtx, projectID, timingQ)
+				if egCtx.Err() != nil {
+					return egCtx.Err() // one at a time, the counts can have failed already
+				}
+				// The counts can still be waiting for their turn while this computes.
+				timed, end := executor.asOneQuery()
+				defer end()
+				users, err := timed.QueryFunnelUserEvents(egCtx, projectID, timingQ)
 				if err != nil {
 					return err
 				}
@@ -211,11 +214,14 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, insight, usedRollup, err)
 		}
-		rows, err := executor.QueryTopK(ctx, projectID, q)
+		// A ranking of users that is ready doesn't go back in line for their names.
+		ranking, end := executor.inOneTurn()
+		defer end()
+		rows, err := ranking.QueryTopK(ctx, projectID, q)
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		result, err := buildTopKResult(ctx, executor, projectID, q, rows)
+		result, err := buildTopKResult(ctx, ranking, projectID, q, rows)
 		if err != nil {
 			return nil, queryFailed(err)
 		}
@@ -231,7 +237,7 @@ func ExecuteQuery(
 		}
 		// One query, or the window's and the comparison's side by side.
 		results := make([][]SessionStatsRow, len(queries))
-		eg, egCtx := errgroup.WithContext(ctx)
+		eg, egCtx := executor.group(ctx)
 		for i, q := range queries {
 			eg.Go(func() error {
 				rows, err := executor.QuerySessionStats(egCtx, projectID, q)
@@ -244,6 +250,13 @@ func ExecuteQuery(
 		}
 		metrics := req.GetSpec().GetSession().GetMetrics()
 		resp.SetSessionStats(sessionStatsResult(metrics, slices.Concat(results...), req.HasComparisonTimeRange()))
+
+	case insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		result, err := executor.usualRange(ctx, projectID, req, now)
+		if err != nil {
+			return nil, err
+		}
+		resp.SetUsualRange(result)
 
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())
@@ -289,10 +302,13 @@ func buildQueryError(ctx context.Context, projectID, insight string, usedRollup 
 // the generic message: the executor preserves its identity via %w, and callers
 // such as dashboards.renderInsightTile rely on errors.Is(err, context.Canceled)
 // to propagate it as a request-level failure instead of masking it as a per-tile
-// error.
+// error. A *LimitError keeps its message, which is written for whoever asked.
 func queryFailed(err error) error {
 	if isContextError(err) {
 		return err
+	}
+	if limit, ok := errors.AsType[*LimitError](err); ok {
+		return limit
 	}
 	return errors.New("query failed")
 }

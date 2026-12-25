@@ -13,6 +13,7 @@ import (
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
 	unsafe "unsafe"
 )
@@ -29,6 +30,7 @@ type SharedDashboardsServiceQueryRequest struct {
 	xxx_hidden_ShareId     *string                `protobuf:"bytes,1,opt,name=share_id,json=shareId"`
 	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
 	xxx_hidden_Granularity v11.Granularity        `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_MaxAge      *durationpb.Duration   `protobuf:"bytes,4,opt,name=max_age,json=maxAge"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -86,9 +88,16 @@ func (x *SharedDashboardsServiceQueryRequest) GetGranularity() v11.Granularity {
 	return v11.Granularity(0)
 }
 
+func (x *SharedDashboardsServiceQueryRequest) GetMaxAge() *durationpb.Duration {
+	if x != nil {
+		return x.xxx_hidden_MaxAge
+	}
+	return nil
+}
+
 func (x *SharedDashboardsServiceQueryRequest) SetShareId(v string) {
 	x.xxx_hidden_ShareId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *SharedDashboardsServiceQueryRequest) SetTimeRange(v *v1.TimeRange) {
@@ -97,7 +106,11 @@ func (x *SharedDashboardsServiceQueryRequest) SetTimeRange(v *v1.TimeRange) {
 
 func (x *SharedDashboardsServiceQueryRequest) SetGranularity(v v11.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SharedDashboardsServiceQueryRequest) SetMaxAge(v *durationpb.Duration) {
+	x.xxx_hidden_MaxAge = v
 }
 
 func (x *SharedDashboardsServiceQueryRequest) HasShareId() bool {
@@ -121,6 +134,13 @@ func (x *SharedDashboardsServiceQueryRequest) HasGranularity() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SharedDashboardsServiceQueryRequest) HasMaxAge() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_MaxAge != nil
+}
+
 func (x *SharedDashboardsServiceQueryRequest) ClearShareId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_ShareId = nil
@@ -135,12 +155,22 @@ func (x *SharedDashboardsServiceQueryRequest) ClearGranularity() {
 	x.xxx_hidden_Granularity = v11.Granularity_GRANULARITY_UNSPECIFIED
 }
 
+func (x *SharedDashboardsServiceQueryRequest) ClearMaxAge() {
+	x.xxx_hidden_MaxAge = nil
+}
+
 type SharedDashboardsServiceQueryRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	ShareId     *string
 	TimeRange   *v1.TimeRange
 	Granularity *v11.Granularity
+	// How old each tile's answer may be, as QueryRequest.max_age, 0 when left out, with
+	// one difference: anyone can open a public link, so an answer that isn't old yet is
+	// used even when this asks for a newer one. An answer is old after 15 minutes on a
+	// board by hour, an hour by day, and 6 hours by week or month, and once the project's
+	// day is over if its window moves on with the day.
+	MaxAge *durationpb.Duration
 }
 
 func (b0 SharedDashboardsServiceQueryRequest_builder) Build() *SharedDashboardsServiceQueryRequest {
@@ -148,14 +178,15 @@ func (b0 SharedDashboardsServiceQueryRequest_builder) Build() *SharedDashboardsS
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.ShareId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_ShareId = b.ShareId
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
+	x.xxx_hidden_MaxAge = b.MaxAge
 	return m0
 }
 
@@ -269,12 +300,13 @@ var File_public_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_public_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a!shared/insights/v1/insights.proto\"\xfd\x02\n" +
+	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!shared/insights/v1/insights.proto\"\xc1\x03\n" +
 	"#SharedDashboardsServiceQueryRequest\x12!\n" +
 	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x123\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12K\n" +
-	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity:\xae\x01\xbaH\xaa\x01\x1a\xa7\x01\n" +
+	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity\x12B\n" +
+	"\amax_age\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x06maxAge:\xae\x01\xbaH\xaa\x01\x1a\xa7\x01\n" +
 	"8query_shared_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toX\x02\"\xa1\x01\n" +
 	"$SharedDashboardsServiceQueryResponse\x12H\n" +
 	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard\x12-\n" +
@@ -288,19 +320,21 @@ var file_public_dashboards_v1_dashboards_proto_goTypes = []any{
 	(*SharedDashboardsServiceQueryResponse)(nil), // 1: public.dashboards.v1.SharedDashboardsServiceQueryResponse
 	(*v1.TimeRange)(nil),                         // 2: common.v1.TimeRange
 	(v11.Granularity)(0),                         // 3: shared.insights.v1.Granularity
-	(*v12.RenderedDashboard)(nil),                // 4: dashboard.dashboards.v1.RenderedDashboard
+	(*durationpb.Duration)(nil),                  // 4: google.protobuf.Duration
+	(*v12.RenderedDashboard)(nil),                // 5: dashboard.dashboards.v1.RenderedDashboard
 }
 var file_public_dashboards_v1_dashboards_proto_depIdxs = []int32{
 	2, // 0: public.dashboards.v1.SharedDashboardsServiceQueryRequest.time_range:type_name -> common.v1.TimeRange
 	3, // 1: public.dashboards.v1.SharedDashboardsServiceQueryRequest.granularity:type_name -> shared.insights.v1.Granularity
-	4, // 2: public.dashboards.v1.SharedDashboardsServiceQueryResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
-	0, // 3: public.dashboards.v1.SharedDashboardsService.Query:input_type -> public.dashboards.v1.SharedDashboardsServiceQueryRequest
-	1, // 4: public.dashboards.v1.SharedDashboardsService.Query:output_type -> public.dashboards.v1.SharedDashboardsServiceQueryResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 2: public.dashboards.v1.SharedDashboardsServiceQueryRequest.max_age:type_name -> google.protobuf.Duration
+	5, // 3: public.dashboards.v1.SharedDashboardsServiceQueryResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
+	0, // 4: public.dashboards.v1.SharedDashboardsService.Query:input_type -> public.dashboards.v1.SharedDashboardsServiceQueryRequest
+	1, // 5: public.dashboards.v1.SharedDashboardsService.Query:output_type -> public.dashboards.v1.SharedDashboardsServiceQueryResponse
+	5, // [5:6] is the sub-list for method output_type
+	4, // [4:5] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_public_dashboards_v1_dashboards_proto_init() }

@@ -35,16 +35,18 @@ row's Sessions/Bounce/Duration/Pages-per-session and Entry/Exit/Referrers/Channe
 any background or custom event would silently un-bounce) and computes entry states over pageviews
 only, so a URL-less first event can't claim a session's first-touch attribution.
 
-Every panel maps onto the insights machinery, with no new query engine. The session stat tiles
-alone have a type of their own, added later: one SESSION_STATS query answers all four, with the
-previous period's totals (see [Session stats](insights.md#session-stats)). The selected stat's
-chart keeps its single-metric TRENDS query:
+Every panel maps onto the insights machinery, with no new query engine. Two insight types were
+added for it later: one SESSION_STATS query answers all four session stat tiles, with the
+previous period's totals (see [Session stats](insights.md#session-stats)), and USUAL_RANGE says
+what is usual at this time of day (see [Usual range](insights.md#usual-range)). The selected
+stat's chart keeps its single-metric TRENDS query:
 
 | Panel | Query | Serving path |
 |---|---|---|
 | Users / Pageviews (+timeseries) | trends `kind=page_view`, UNIQUE_USERS / TOTAL | event rollup `$__total__` |
 | Sessions / Pages/session / Bounce / Duration tiles | SESSION_STATS over SESSIONS, **AVG_EVENTS_PER_SESSION** (new), BOUNCE_RATE and AVG_DURATION, scope `kind=page_view`, with the previous period | raw `events`, in one scan or two |
 | The selected session stat's chart | session TRENDS of that metric, same scope | raw `events` |
+| What is usual for users, pageviews or sessions, over up to a day | USUAL_RANGE of the same event or of SESSIONS | 30-minute event rollup where it serves the chart, else raw `events` |
 | Pages, Countries, Regions, Cities, Languages, Browsers, OS, Devices, Versions, Screens, UTM x5 | top K over the dimension | event rollup |
 | Entry / Exit pages | session ENTRY / EXIT, breakdown `$pathname` | raw `events` |
 | Referrers / Channels | session SESSIONS, breakdown `$referrerDomain` / `$channel` | raw `events` (first-touch; see [Channel semantics](#channel-semantics-session-grain-not-event-grain)) |
@@ -313,7 +315,7 @@ a different pattern because each has a different merge hazard:
    benefit.
 2. **009: event rollup.** `ALTER TABLE dashboard_event_rollup_daily_mv MODIFY QUERY` with the
    21-tuple ARRAY JOIN, **never DROP then CREATE**, which would lose *all* dims (including
-   `$__total__`) for events inserted in the gap; ClickHouse 26.5 (pinned in dev and CI) supports
+   `$__total__`) for events inserted in the gap; ClickHouse 26.8 (pinned in dev and CI) supports
    MODIFY QUERY on TO-table MVs (exercised in CI: the parity suites run the real migrations).
    Carries **no derivation mutation of its own**: 008's already ran in the same PreSync job, so
    009's backfill reads an already-derived `events` and a second copy would be a no-op full-table

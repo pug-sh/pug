@@ -1,0 +1,33 @@
+edition = "2024";
+package common.annotations.v1;
+
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1;commonannotationsv1";
+
+// Types shared by every API that serves chart notes.
+
+// What a note is about.
+export enum Category {
+  CATEGORY_UNSPECIFIED = 0;
+  // A release or a deploy.
+  CATEGORY_RELEASE = 1;
+  // A marketing campaign.
+  CATEGORY_CAMPAIGN = 2;
+  // An outage or another incident.
+  CATEGORY_INCIDENT = 3;
+  // An experiment, such as an A/B test.
+  CATEGORY_EXPERIMENT = 4;
+  // A change in traffic. Every burst note is in this category.
+  CATEGORY_TRAFFIC = 5;
+  // A problem with the data, such as a gap in tracking.
+  CATEGORY_DATA = 6;
+  // A change in an audience.
+  CATEGORY_AUDIENCE = 7;
+  CATEGORY_OTHER = 8;
+}

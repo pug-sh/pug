@@ -66,6 +66,9 @@ export enum ErrorReason {
   // The verification service could not be reached or used. Connect code is
   // UNAVAILABLE.
   ERROR_REASON_TURNSTILE_UNAVAILABLE = 26;
+  // The change would be recorded under a person's name, and the caller is a
+  // private key, which is no one's. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_PERSON_REQUIRED = 124;
 
   // Organizations, domains and SSO connections.
   // The requested organization could not be found. Connect code is NOT_FOUND.
@@ -153,8 +156,8 @@ export enum ErrorReason {
   // The organization reached its SSO connection limit. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_SSO_CONNECTION_LIMIT_REACHED = 54;
-  // The issuer URL is invalid or unsuitable for a custom SSO connection.
-  // Connect code is INVALID_ARGUMENT.
+  // The issuer isn't an HTTPS URL, or isn't exactly the one its discovery
+  // configuration names. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_SSO_CONNECTION_ISSUER_INVALID = 55;
   // The issuer's discovery configuration could not be used. Connect code is
   // FAILED_PRECONDITION.
@@ -165,6 +168,9 @@ export enum ErrorReason {
   // A domain that requires SSO depends on this connection. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_SSO_CONNECTION_IN_USE = 58;
+  // The issuer is Google's, which needs no SSO connection: people on a verified
+  // domain sign in with Google. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_SSO_CONNECTION_GOOGLE_ISSUER = 123;
   // A different SSO connection already serves the domain. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN = 59;
@@ -210,25 +216,25 @@ export enum ErrorReason {
   // is FAILED_PRECONDITION.
   ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE = 72;
 
-  // Organization email providers.
+  // Organization email providers, which were removed. Nothing emits these.
   // The organization has no configured email provider. Connect code is
   // NOT_FOUND.
-  ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND = 73;
+  ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND = 73 [deprecated = true];
   // The server has no encryption key for the email provider credentials.
   // Connect code is FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING = 74;
+  ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING = 74 [deprecated = true];
   // The saved email provider secret cannot be decrypted. Connect code is
   // FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED = 75;
+  ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED = 75 [deprecated = true];
   // The supplied email provider configuration is invalid. Connect code is
   // INVALID_ARGUMENT.
-  ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG = 76;
+  ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG = 76 [deprecated = true];
   // The current email provider setup cannot send a test email. Connect code is
   // FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE = 77;
+  ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE = 77 [deprecated = true];
   // The test recipient differs from the signed-in account's email address.
   // Connect code is PERMISSION_DENIED.
-  ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH = 78;
+  ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH = 78 [deprecated = true];
 
   // Dashboards.
   // The requested dashboard or dashboard share could not be found. Connect
@@ -258,6 +264,20 @@ export enum ErrorReason {
   // Insights.
   // An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_INVALID_INSIGHT_QUERY = 87;
+  // The query ran longer than one may. A shorter time range or fewer breakdowns
+  // would take less time. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_TOO_SLOW = 119;
+  // The query needs more memory than one may use. A shorter time range or fewer
+  // breakdowns would need less, in a request that has them. Connect code is
+  // RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_TOO_MUCH_MEMORY = 120;
+  // The query didn't finish before its request's time was up, it stalled, or it
+  // ran longer than one may in a request without a time range or breakdowns. It
+  // may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_QUERY_OUT_OF_TIME = 121;
+  // The project already runs as many queries as it may at once, and this one got
+  // no turn. It may succeed when sent again. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_TOO_MANY_QUERIES = 122;
 
   // Profiles.
   // The requested profile could not be found. Connect code is NOT_FOUND.
@@ -314,6 +334,10 @@ export enum ErrorReason {
   // The account has no organization to connect to the MCP client. Connect code
   // is FAILED_PRECONDITION.
   ERROR_REASON_MCP_NO_ORG = 104;
+  // The person approved this MCP client on a consent page that didn't ask for the
+  // change it wants to make. Connecting it again asks. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_MCP_APPROVAL_OUTDATED = 125;
 
   // Audiences.
   // The audience's name or rules are invalid. A request that fails field
@@ -339,23 +363,64 @@ export enum ErrorReason {
   // FAILED_PRECONDITION.
   ERROR_REASON_APP_CLAIM_INVALID_STATE = 111;
 
+  // Annotations.
+  // The requested annotation could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_ANNOTATION_NOT_FOUND = 112;
+  // Pug wrote the annotation, so it can be dismissed but not edited.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_ANNOTATION_NOT_EDITABLE = 113;
+  // The emoji isn't one Twemoji draws, so the dashboard can't show it.
+  // Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED = 114;
+  // The note's end isn't 1 minute to 400 days after its start, or an ongoing
+  // note has an end, counting the fields an Update keeps. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_ANNOTATION_RANGE_INVALID = 115;
+  // The note changed since the caller read it: the etag sent is stale, and
+  // nothing changed. Connect code is ABORTED.
+  ERROR_REASON_ANNOTATION_CHANGED = 116;
+  // The note's chart query holds a NUL, which can't be stored. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID = 118;
+
+  // Goals.
+  // The project has no goal with that id. Connect code is NOT_FOUND.
+  ERROR_REASON_GOAL_NOT_FOUND = 126;
+  // The goal changed since the caller read it: the etag sent is stale, and
+  // nothing changed. Connect code is ABORTED.
+  ERROR_REASON_GOAL_CHANGED = 127;
+  // The project has as many goals as it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_GOAL_LIMIT_REACHED = 128;
+  // Another of the project's goals has the name. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_GOAL_NAME_TAKEN = 129;
+  // The goal's event can't be stored. The message says what to change. Connect
+  // code is INVALID_ARGUMENT.
+  ERROR_REASON_GOAL_EVENT_INVALID = 130;
+
+  // Findings.
+  // The windows to compare hold too many events to count. The message says what
+  // to change. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_FINDING_TOO_LARGE = 117;
+
   // Recordings.
   // Recording isn't available for the session, because the project's switch is
   // off, the org may not record, a cap or limit is reached, or the client's IP
   // started too many sessions this hour, and the reason doesn't say which.
   // Connect code is FAILED_PRECONDITION.
-  ERROR_REASON_RECORDING_UNAVAILABLE = 112;
+  ERROR_REASON_RECORDING_UNAVAILABLE = 131;
   // The upload came from a known crawler's user agent. Connect code is
   // PERMISSION_DENIED.
-  ERROR_REASON_RECORDING_REFUSED = 113;
+  ERROR_REASON_RECORDING_REFUSED = 132;
   // The project's recording uploads for the day passed its byte budget. Connect
   // code is RESOURCE_EXHAUSTED.
-  ERROR_REASON_RECORDING_BUDGET_EXHAUSTED = 114;
+  ERROR_REASON_RECORDING_BUDGET_EXHAUSTED = 133;
   // The server has no file storage for recordings, so it has no chunks to read.
   // Connect code is FAILED_PRECONDITION.
-  ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED = 115;
+  ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED = 134;
   // The project has no counted recording of that session: it was never recorded,
   // or it is still shorter than the project's minimum length. Connect code is
   // NOT_FOUND.
-  ERROR_REASON_RECORDING_NOT_FOUND = 116;
+  ERROR_REASON_RECORDING_NOT_FOUND = 135;
 }

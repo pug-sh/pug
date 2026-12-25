@@ -65,6 +65,34 @@ func (q *Queries) AdvanceBillingMeterPeriod(ctx context.Context, arg AdvanceBill
 	return err
 }
 
+const deleteBillingProductPrice = `-- name: DeleteBillingProductPrice :exec
+delete from billing_product_prices where provider_product_id = $1
+`
+
+func (q *Queries) DeleteBillingProductPrice(ctx context.Context, providerProductID string) error {
+	_, err := q.db.Exec(ctx, deleteBillingProductPrice, providerProductID)
+	return err
+}
+
+const upsertBillingProductPrice = `-- name: UpsertBillingProductPrice :exec
+insert into billing_product_prices (fixed_fee_cents, provider_product_id, tier_rates)
+values ($1, $2, cast($3::text[] as numeric[]))
+on conflict (provider_product_id) do update
+set fixed_fee_cents = excluded.fixed_fee_cents,
+    tier_rates = excluded.tier_rates
+`
+
+type UpsertBillingProductPriceParams struct {
+	FixedFeeCents     int64
+	ProviderProductID string
+	TierRates         []string
+}
+
+func (q *Queries) UpsertBillingProductPrice(ctx context.Context, arg UpsertBillingProductPriceParams) error {
+	_, err := q.db.Exec(ctx, upsertBillingProductPrice, arg.FixedFeeCents, arg.ProviderProductID, arg.TierRates)
+	return err
+}
+
 const writeAheadBillingMeterPeriod = `-- name: WriteAheadBillingMeterPeriod :exec
 insert into billing_meter_periods (
   acked, allowance, carry_events, org_id, own_events, period_start, plan_slug,

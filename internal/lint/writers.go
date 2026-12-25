@@ -17,13 +17,19 @@ import (
 var tableOwners = map[string]string{
 	"affiliate_payments":          "internal/core/affiliates",
 	"affiliate_referrals":         "internal/core/affiliates",
+	"alert_emails":                "internal/core/alerts",
+	"alert_subscriptions":         "internal/core/alerts",
 	"billing_entitlements":        "internal/core/billing/entitlement",
 	"billing_entitlement_history": "internal/core/billing/entitlement",
 	"billing_subscriptions":       "internal/core/billing/subscription",
 	"billing_webhook_deliveries":  "internal/core/billing/subscription",
 	"billing_checkout_sessions":   "internal/core/billing/subscription",
 	"billing_meter_periods":       "internal/core/billing/meter",
+	"billing_product_prices":      "internal/core/billing/meter",
+	"release_sites":               "internal/core/releases",
+	"releases":                    "internal/core/releases",
 	"retention_state":             "internal/core/retention",
+	"week_summaries":              "internal/core/weeksummary",
 }
 
 // mutatedTable captures the table a mutating statement targets, schema prefix

@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -323,6 +326,58 @@ func TestPatchDashboard_ChangeSpec(t *testing.T) {
 	})
 	if _, ok := errors.AsType[*InvalidTileError](err); !ok {
 		t.Errorf("a chart on a tile retyped to funnel: err = %v, want InvalidTileError", err)
+	}
+}
+
+// twoBadKinds is a trends spec whose two events each break the kind pattern.
+func twoBadKinds() *insightsv1.InsightQuerySpec {
+	event := func() *insightsv1.EventQuery {
+		return insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: proto.String("a b")}.Build(),
+			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+		}.Build()
+	}
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events:      []*insightsv1.EventQuery{event(), event()},
+	}.Build()
+}
+
+// A tile's query that breaks several rules is refused naming the first.
+func TestCheckQueriesNamesTheFirstBrokenRule(t *testing.T) {
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	window := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
+	tiles := []patchTile{{payload: TilePayload{Content: InsightTile{Spec: twoBadKinds()}}, label: "tiles[0]", queried: true}}
+
+	err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", false)
+	tileErr, ok := errors.AsType[*TileQueryError](err)
+	if !ok {
+		t.Fatalf("err = %v, want a TileQueryError", err)
+	}
+	const want = "tiles[0] doesn't fit the dashboard's window: validation error: spec.events[0].event.kind: "
+	if !strings.HasPrefix(tileErr.Message, want) {
+		t.Errorf("message = %q, want one violation, starting %q", tileErr.Message, want)
+	}
+}
+
+// A window change checks the size of every tile's query, the tiles the call
+// leaves out included; a call that keeps the window checks only those it sets.
+func TestCheckQueriesChecksEveryTilesSizeOnAWindowChange(t *testing.T) {
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	window := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
+	tiles := []patchTile{{id: "plans", payload: TilePayload{Content: InsightTile{Spec: insightstest.OverMaxSize()}}, label: "tile plans"}}
+
+	if err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", false); err != nil {
+		t.Fatalf("keeping the window: err = %v, want nil", err)
+	}
+	err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", true)
+	tileErr, ok := errors.AsType[*TileQueryError](err)
+	if !ok {
+		t.Fatalf("changing the window: err = %v, want a TileQueryError", err)
+	}
+	const want = "tile plans: the query is larger than 256 KiB; use fewer events, filters or values"
+	if tileErr.Message != want {
+		t.Errorf("message = %q, want %q", tileErr.Message, want)
 	}
 }
 

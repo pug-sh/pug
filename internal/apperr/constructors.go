@@ -17,6 +17,9 @@ func PermissionDenied(reason Reason, msg string, opts ...Option) error {
 func FailedPrecondition(reason Reason, msg string, opts ...Option) error {
 	return Err(connect.CodeFailedPrecondition, reason, msg, opts...)
 }
+func Aborted(reason Reason, msg string, opts ...Option) error {
+	return Err(connect.CodeAborted, reason, msg, opts...)
+}
 func Unauthenticated(reason Reason, msg string, opts ...Option) error {
 	return Err(connect.CodeUnauthenticated, reason, msg, opts...)
 }

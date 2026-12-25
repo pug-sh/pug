@@ -1104,9 +1104,10 @@ type Tile_builder struct {
 	Id          *string
 	DisplayName *string
 	Description *string
-	// The dashboard page can't draw segmentation or session metrics yet. Session
-	// stats is refused by type too, so admitting session metrics later still refuses
-	// it: no tile view draws it, and an older server can't decode a stored one.
+	// The dashboard page can't draw segmentation, session metrics or a usual range
+	// yet. Session stats is refused by type too, so admitting session metrics later
+	// still refuses it: no tile view draws it, and an older server can't decode a
+	// stored one.
 	Spec *v11.InsightQuerySpec
 	// An image would load as the dashboard opens, so its URL could carry data out.
 	Markdown *string
@@ -1764,13 +1765,13 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x10\n" +
 	"\x03url\x18\b \x01(\tR\x03url\x120\n" +
-	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\xb4\x05\n" +
+	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\x91\x06\n" +
 	"\x04Tile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
-	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xcd\x02\n" +
-	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x92\x02\xbaH\x8e\x02\xba\x01\x8a\x02\n" +
-	"\x12tile.spec_drawable\x12>dashboards can't show segmentation insights or session metrics\x1a\xb3\x01this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS&& !has(this.session)R\x04spec\x12x\n" +
+	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xaa\x03\n" +
+	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xef\x02\xbaH\xeb\x02\xba\x01\xe7\x02\n" +
+	"\x12tile.spec_drawable\x12Ldashboards can't show segmentation insights, session metrics or usual ranges\x1a\x82\x02this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE&& !has(this.session)R\x04spec\x12x\n" +
 	"\bmarkdown\x18\x05 \x01(\tB\\\xbaHY\xba\x01N\n" +
 	"\x17tile.markdown_no_images\x12\x1dmarkdown can't contain images\x1a\x14!this.contains('![')r\x06\x10\x01\x18\xa0\x8d\x06R\bmarkdown\x12;\n" +
 	"\x05chart\x18\x06 \x01(\x0e2\x1b.shared.dashboards.v1.ChartB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05chart\x12:\n" +
@@ -1783,7 +1784,8 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x01h\x18\x04 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xa0\x06(\x01R\x01h:\xb3\x01\xbaH\xaf\x01\x1ak\n" +
 	"\x11position.complete\x12\x1cposition needs x, y, w and h\x1a8has(this.x) && has(this.y) && has(this.w) && has(this.h)\x1a@\n" +
-	"\rposition.fits\x12\x18x + w must be at most 12\x1a\x15this.x + this.w <= 12X\x02\"\xd1\t\n" +
+	"\rposition.fits\x12\x18x + w must be at most 12\x1a\x15this.x + this.w <= 12X\x02\"\xbc\n" +
+	"\n" +
 	"\rUpsertRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1794,12 +1796,12 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x12default_time_range\x18\x05 \x01(\x0e2\x1a.common.v1.TimeRangePresetB\b\xbaH\x05\x82\x01\x02\x10\x01R\x10defaultTimeRange\x12Z\n" +
 	"\x13default_granularity\x18\x06 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12:\n" +
 	"\x05tiles\x18\a \x03(\v2\x1a.shared.dashboards.v1.TileB\b\xbaH\x05\x92\x01\x02\x10dR\x05tiles\x12&\n" +
-	"\x06remove\x18\b \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\x06remove:\x81\x06\xbaH\xfd\x05\x1at\n" +
-	" upsert_request.create_needs_name\x12'creating a dashboard needs display_name\x1a'this.id != '' || has(this.display_name)\x1a\xc3\x01\n" +
-	"\x1cupsert_request.create_is_new\x12=creating a dashboard takes no update_time, remove or tile ids\x1adthis.id != ''|| (!has(this.update_time) && this.remove.size() == 0 && this.tiles.all(t, t.id == ''))\x1a\x83\x01\n" +
-	"%upsert_request.edit_needs_update_time\x122editing a dashboard needs the update_time you read\x1a&this.id == '' || has(this.update_time)\x1a\x95\x01\n" +
-	"\x1fupsert_request.new_tile_content\x121a new tile needs exactly one of spec and markdown\x1a?this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))\x1a\xa0\x01\n" +
-	"\x1eupsert_request.tile_ids_unique\x126a tile id appears at most once across tiles and remove\x1aF(this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()X\x02\"\x8c\x01\n" +
+	"\x06remove\x18\b \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\x06remove:\xec\x06\xbaH\xe8\x06\x1at\n" +
+	" upsert_request.create_needs_name\x12'creating a dashboard needs display_name\x1a'this.id != '' || has(this.display_name)\x1a\xdd\x01\n" +
+	"\x1cupsert_request.create_is_new\x12=creating a dashboard takes no update_time, remove or tile ids\x1a~this.tiles.size() > 100|| this.id != ''|| (!has(this.update_time) && this.remove.size() == 0 && this.tiles.all(t, t.id == ''))\x1a\x83\x01\n" +
+	"%upsert_request.edit_needs_update_time\x122editing a dashboard needs the update_time you read\x1a&this.id == '' || has(this.update_time)\x1a\xb0\x01\n" +
+	"\x1fupsert_request.new_tile_content\x121a new tile needs exactly one of spec and markdown\x1aZthis.tiles.size() > 100 || this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))\x1a\xd6\x01\n" +
+	"\x1eupsert_request.tile_ids_unique\x126a tile id appears at most once across tiles and remove\x1a|this.tiles.size() > 100 || this.remove.size() > 100|| (this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()X\x02\"\x8c\x01\n" +
 	"\x0eUpsertResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +

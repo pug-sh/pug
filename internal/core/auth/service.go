@@ -189,7 +189,7 @@ func (s *Service) SignInWithEmail(ctx context.Context, email, password string) (
 // RequestMagicLink issues and emails a single-use magic link for the given
 // email. Whether an account exists never changes its result (no
 // account-existence oracle); CompleteMagicLink creates the account on first use.
-func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
+func (s *Service) RequestMagicLink(ctx context.Context, email, language string) error {
 	if err := coreorgs.CheckSignInInTx(ctx, dbread.New(s.pgW), email, ""); err != nil {
 		return err
 	}
@@ -218,8 +218,9 @@ func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
 		RawToken:   rawToken,
 		Job: emailworkerv1.EmailJob_builder{
 			MagicLink: emailworkerv1.MagicLinkPayload_builder{
-				Email: proto.String(tokenEmail),
-				Token: proto.String(rawToken),
+				Email:    proto.String(tokenEmail),
+				Token:    proto.String(rawToken),
+				Language: proto.String(language),
 			}.Build(),
 		}.Build(),
 	})

@@ -27,11 +27,10 @@ type Action string
 const (
 	// Org-scoped resources, each gating on its own resource. project's Create
 	// additionally gates race-safe in SQL.
-	ResourceOrg           Resource = "org"
-	ResourceMember        Resource = "member"
-	ResourceInvitation    Resource = "invitation"
-	ResourceEmailProvider Resource = "email_provider"
-	ResourceProject       Resource = "project"
+	ResourceOrg        Resource = "org"
+	ResourceMember     Resource = "member"
+	ResourceInvitation Resource = "invitation"
+	ResourceProject    Resource = "project"
 	// ResourceDomain is an org's domains and domain settings. Admin-only, reads included.
 	ResourceDomain Resource = "domain"
 
@@ -57,11 +56,18 @@ const (
 	// Project-data resources, their org resolved from the x-project-id project.
 	// viewer holds read on each, member full CRUD. The API-key path is a deliberate
 	// no-op (coarse project scope).
-	ResourceAudience  Resource = "audience"
-	ResourceDashboard Resource = "dashboard"
-	ResourceInsight   Resource = "insight"
-	ResourceActivity  Resource = "activity"
-	ResourceProfile   Resource = "profile"
+	ResourceAnnotation Resource = "annotation"
+	ResourceAudience   Resource = "audience"
+	ResourceDashboard  Resource = "dashboard"
+	ResourceGoal       Resource = "goal"
+	ResourceInsight    Resource = "insight"
+	ResourceActivity   Resource = "activity"
+	ResourceProfile    Resource = "profile"
+
+	// ResourceTrackingHealth is a project's tracking checks, its org resolved from
+	// the x-project-id project. They only read what the project's events carry, so
+	// every role reads and there is nothing to write.
+	ResourceTrackingHealth Resource = "tracking_health"
 )
 
 const (
@@ -76,9 +82,10 @@ const (
 // would make every check against it fail closed but SILENTLY, since Casbin simply
 // never matches. Keep these in sync when adding a const.
 var allResources = []Resource{
-	ResourceOrg, ResourceMember, ResourceInvitation, ResourceEmailProvider,
+	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceAppClaim, ResourceAudience, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceTrackingHealth,
 }
 
 var allActions = []Action{ActionCreate, ActionRead, ActionUpdate, ActionDelete}

@@ -197,14 +197,16 @@ is worse than rendering nothing.
 
 **Decided: pug stores no money at all.** The columns below were dropped from
 migration 019 before it merged; what follows is why, kept because the question
-comes back every time somebody wants a price on a page.
+comes back every time somebody wants a price on a page. Amended 2026-12-13: the
+meter pass keeps a read-back copy of each product's price, which no person writes
+and every pass overwrites, to price a subscriber's bill so far (section 4.2).
 
 | Question | Answer | Source |
 |---|---|---|
 | How much of what it sends is free? | `included_events` | pug: the catalog's allowance, or the org's override |
 | How is the rest split into tiers? | `TierUpTo` | pug: the catalog; a deal splits over its pinned base plan's |
 | How long is its history kept? | `retention_days` | pug: the org's override, else its plan's or free's ([`data-retention.md`](data-retention.md)) |
-| What does each tier cost, and the fee? | the rates | Dodo: the product's meters and fixed price (section 4.1) |
+| What does each tier cost, and the fee? | the rates | Dodo: the product's meters and fixed price (section 4.1), read back every pass (section 4.2) |
 | What does this org pay? | the amount | Dodo: the subscription, mirrored read-only |
 
 Concretely (**done**): `price_cents_override` and `currency_override` are gone
@@ -218,7 +220,11 @@ Usage billing (2026-09-27) went the rest of the way: the catalog's list prices
 went too, and `price_cents` and `currency` are reserved on the wire. A usage plan
 has no single price to list (what a month costs depends on the month), and a
 copy of the product's rates in pug would go stale the first time one is repriced
-in Dodo's dashboard. What an org is actually charged lives in the provider;
+in Dodo's dashboard. The read-back copy of 2026-12-13 follows an edit within the
+hour, since every pass overwrites it, but then shows the new price to a subscriber
+still paying the old: Dodo never reprices an existing subscription (section 4.2).
+What an org is actually
+charged lives in the provider;
 `billing_subscriptions.price_cents` mirrors the subscription's recurring amount
 for the operator, and no read path copies it onto the entitlement.
 
@@ -253,7 +259,8 @@ the first three.
 4. **A subscription term of years**, never equal to the payment frequency: equal
    values expire the subscription after one cycle instead of renewing it.
 5. **Rates per event, in cents**: $11 per million is `0.0011`. The tier bounds
-   are pug's ([`billing.md`](billing.md) section 4); the rates exist only here.
+   are pug's ([`billing.md`](billing.md) section 4); the rates are set only here,
+   and pug reads them back (section 4.2).
 
 ### 4.2 Reporting usage
 
@@ -360,8 +367,24 @@ ledger row of the live subscription's current period (each tier's count, carry
 included, between the bounds of the plan and allowance it was split by), and
 `tier_usage_as_of` says when. A running figure, not an invoice: Dodo bills each
 tier the most it was told by the period's end, and the row can hold a statement
-not yet acknowledged. Quantities only: the rates live on the product, so pug
-never shows a price that can go stale.
+not yet acknowledged.
+
+**And priced.** Every pass reads the price of each product a live subscription can
+be on, the catalog's (which it verifies anyway) and each live deal's, into
+`billing_product_prices`. `GetBillingStatus` prices the stated tiers at the
+subscription's product: each tier's `amount_cents`, the `fixed_fee_cents` and their
+sum, `current_period_amount_cents`, in cents before tax. Each tier rounds half up
+on its own, and Dodo's rounding can differ by a cent a tier. Every pass overwrites
+the copy, so an edit to a product shows within the hour. But Dodo never reprices an
+existing subscription when its product is edited ("each keeps the price it was
+created with", docs.dodopayments.com/features/products), so the copy matches what a
+subscriber pays only while nobody edits a product someone holds: a reprice is a new
+product. A deal's product the pass cannot read keeps its last price, and one found
+misconfigured loses it; a catalog product either way stops the pass. Left
+unpriced, showing counts alone: a product whose list price is not its charge (a
+discount, purchasing power parity, a tax-inclusive price, another currency, a tier
+billed in credits), a rate pug cannot parse, which the pass logs as an error, and a
+period split by another plan than the org's current one (a deal's base plan).
 
 **Accepted limits.** A cancelled subscription loses the usage since its last
 statement: about an hour, plus however far the usage pass lagged, which the
@@ -875,7 +898,9 @@ work is worse than no button. A retired plan is kept off sale there
 (`TestARetiredPlanIsNeverOffered`). Tested both
 configured and unconfigured. It keeps the viewer floor. Plan changes and cancellation go through Dodo's customer
 portal; no `ChangePlan` RPC in this slice. Usage billing added `tier_usage` and
-`tier_usage_as_of` to it: what was last stated to the provider (section 4.2). Dunning
+`tier_usage_as_of` to it: what was last stated to the provider (section 4.2). The bill
+so far added each tier's `amount_cents`, the `fixed_fee_cents` and the
+`current_period_amount_cents`, absent wherever pug cannot price it (section 4.2). Dunning
 added `grace_period_ends_at`: set only beside `PAST_DUE` inside a grace window, and
 absent otherwise, a hold that follows one included (section 11). The dashboard's billing-month
 usage chart added `current_period_start`, the period's other end, absent alongside
@@ -1017,7 +1042,7 @@ likely to be wrong in a way nothing else catches, and it is per provider.
    an org to hold a dead and a live row at once, and both the inbox and the
    subscription row name their provider.
 2. **Section 4: pug stores no money.** DECIDED yes, and already applied to migration
-   019 and the CLI.
+   019 and the CLI. Amended 2026-12-13 by the read-back price copy (section 4.2).
 3. **Section 3: USD only**, enforced by the apply every subscription write goes
    through. DECIDED.
 4. **Section 5.1: custom products are created by hand in Dodo**, not over the API.

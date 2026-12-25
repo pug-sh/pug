@@ -3,6 +3,7 @@ package seed
 import (
 	"context"
 	"fmt"
+	"hash/crc32"
 	"log/slog"
 	"math"
 	"math/rand/v2"
@@ -151,7 +152,7 @@ type userMemory struct {
 	// emits several signup events. Set the first time a signup journey is
 	// built and read by journeyFor to suppress later forces. Because the
 	// backfill generates sessions out of order, "first" means first-generated,
-	// not strictly-earliest — but every forced signup still lands inside the
+	// not strictly-earliest, but every forced signup still lands inside the
 	// join window, so the single retained signup is always near cohort entry.
 	signedUp bool
 }
@@ -203,12 +204,13 @@ func (m *userMemory) takeAbandonedCartBefore(t time.Time) ([]cartLine, bool) {
 	return cart, true
 }
 
-// trialConversion is the chance a trial converts once a session settles it.
-const trialConversion = 0.45
+// trialConversion is the percentage of trials that convert once a session settles them.
+const trialConversion = 45
 
 // decideTrial settles an open trial when a session lands 3 to 14 days after it
 // started. True means the session runs the conversion journey, which consumes
-// the trial; a trial that doesn't convert lapses, so each is rolled once.
+// the trial; any other trial lapses. The trial's id picks which, so one that
+// Recall brings back ends the way it already has, or would have.
 func (m *userMemory) decideTrial(t time.Time) bool {
 	if m.trialID == "" {
 		return false
@@ -217,7 +219,7 @@ func (m *userMemory) decideTrial(t time.Time) bool {
 	if age < 3*24*time.Hour || age > 14*24*time.Hour {
 		return false
 	}
-	if rand.Float64() < trialConversion {
+	if crc32.ChecksumIEEE([]byte(m.trialID))%100 < trialConversion {
 		m.subscribed = true
 		return true
 	}
@@ -240,7 +242,7 @@ func (m *userMemory) takeTrialBefore(t time.Time) (string, int, bool) {
 // in every factory instance.
 type sessionFactory struct {
 	users    []userProfile
-	userPick []int32 // user indices repeated ∝ activity, for O(1) weighted picks
+	userPick []int32 // user indices repeated in proportion to activity, for O(1) weighted picks
 	memories map[string]*userMemory
 	tracker  *userSessionTracker
 	locs     map[string]*time.Location
@@ -392,7 +394,7 @@ func (f *sessionFactory) location(ctx context.Context, name string) *time.Locati
 
 // Diurnal traffic shapes, applied in the user's local timezone. Desktop
 // leans into work hours, mobile into evenings, and weekends have no commute
-// ramp — late mornings are already busy.
+// ramp: late mornings are already busy.
 var hourWeights = [24]float64{ // aggregate (used by the live worker's rate)
 	0.45, 0.35, 0.25, 0.22, 0.22, 0.28, // 00-05
 	0.40, 0.55, 0.70, 0.85, 0.95, 1.00, // 06-11
@@ -422,15 +424,15 @@ var weekendHourWeights = [24]float64{
 }
 
 // Pronounced weekend lift so weekly humps are clearly visible on a
-// day-granularity trends chart (Saturday ≈ 1.7x Tuesday).
+// day-granularity trends chart (Saturday about 1.7x Tuesday).
 var dayWeights = [7]float64{1.35, 0.85, 0.85, 0.90, 0.95, 1.10, 1.45} // Sun..Sat
 
 // startTimeWeight combines diurnal/weekly curves with episode multipliers.
-// Long-term growth is not synthesized here — it emerges from loyal users
+// Long-term growth is not synthesized here: it emerges from loyal users
 // accumulating as join dates spread across the window. Max possible value:
 // Sat/Sun force weekendHourWeights (peak 1.50) rather than the mobile table
-// (1.65), so the weekend ceiling dominates — 1.50 (weekend hour peak) * 1.45
-// (Saturday) * 1.45 (promo) ≈ 3.15; 3.5 is a safe over-estimate for the
+// (1.65), so the weekend ceiling dominates: 1.50 (weekend hour peak) * 1.45
+// (Saturday) * 1.45 (promo), about 3.15; 3.5 is a safe over-estimate for the
 // rejection sampler (an over-estimated denominator only costs sampling
 // efficiency, never correctness).
 const maxStartWeight = 3.5
@@ -460,13 +462,13 @@ func (f *sessionFactory) session(ctx context.Context, start, end time.Time) []ev
 	prof := u.devices[rand.IntN(len(u.devices))]
 
 	sessionStart := f.sampleStart(ctx, u.geo, prof.mobile, activeStart, activeEnd)
-	jd := f.journeyFor(u, prof, sessionStart)
+	u, prof, jd := f.visitAt(u, prof, sessionStart)
 
 	// If this user already has an overlapping session on this platform, try
-	// another of their devices; if all platforms are busy, tolerate overlap
-	// (rare with a 10k user pool).
+	// another of their devices; if all platforms are busy, or the visit comes
+	// from a given site, tolerate overlap (rare with a 10k user pool).
 	approxEnd := sessionStart.Add(time.Duration(len(jd.steps)) * 90 * time.Second)
-	if occupied := f.tracker.overlappingPlatforms(u.id, sessionStart, approxEnd); occupied[prof.platform] {
+	if occupied := f.tracker.overlappingPlatforms(u.id, sessionStart, approxEnd); occupied[prof.platform] && jd.referrer == "" {
 		for _, d := range u.devices {
 			if !occupied[d.platform] {
 				prof = d
@@ -499,6 +501,22 @@ func (f *sessionFactory) sampleStart(ctx context.Context, geo geoEntry, mobile b
 		}
 	}
 	return candidate
+}
+
+// visitAt returns who starts a session at t, on which device and to do what:
+// u on prof, unless it is one of the visits that a blog's post adds to its day.
+// Those are drawn whatever the device, so that the others stay a usual day's.
+func (f *sessionFactory) visitAt(u *userProfile, prof deviceProfile, t time.Time) (*userProfile, deviceProfile, journeyDef) {
+	fromBlog := blogActive(t) && rand.Float64() < 1-1/blogTrafficMult
+	for fromBlog && prof.platform != "web" {
+		u, _, _ = f.pickActiveUser(t, t.Add(time.Minute))
+		prof = u.devices[rand.IntN(len(u.devices))]
+	}
+	jd := f.journeyFor(u, prof, t)
+	if fromBlog {
+		jd.referrer = blogReferrer
+	}
+	return u, prof, jd
 }
 
 // journeyFor selects a journey. Forced selections, in priority order: the

@@ -337,6 +337,25 @@ func (q *Query) WithStandardGrouping() *Query {
 	return q
 }
 
+// WithJoinDefaults pins join_use_nulls = 0, under which the unmatched side of
+// an outer join reads as its columns' defaults: an empty string, a zero, an
+// empty JSON object. That is ClickHouse's default; pinning it keeps a server
+// profile that sets join_use_nulls from making those columns NULL, which
+// clickhouse-go refuses to scan into a JSON destination.
+func (q *Query) WithJoinDefaults() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("join_use_nulls", 0))
+	return q
+}
+
+// WithAnalyzer pins enable_analyzer = 1. That is ClickHouse's default; pinning
+// it keeps a server profile that turns the analyzer off from running the query
+// on the old planner, which runs a LEFT JOIN on a constant condition as a cross
+// join and so drops a row joined to an empty side.
+func (q *Query) WithAnalyzer() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("enable_analyzer", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).
@@ -357,6 +376,37 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 	// At its default 0.5, a sort ignores its byte threshold until the query has
 	// used half the memory available to it.
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_ratio_before_external_sort", 0))
+	return q
+}
+
+// WithMaxMemoryUsage caps the memory the query may use at bytes
+// (max_memory_usage). Past it ClickHouse stops the query with
+// MEMORY_LIMIT_EXCEEDED, where without a cap of its own it would take what the
+// server's other queries need. Apply only to the outermost query, same SETTINGS
+// placement rule as WithQueryCache.
+//
+// Panics if bytes is 0, which ClickHouse reads as no cap: the opposite of the
+// caller's intent.
+func (q *Query) WithMaxMemoryUsage(bytes uint64) *Query {
+	if bytes == 0 {
+		panic("clickhouse: Query.WithMaxMemoryUsage: bytes must be positive, got 0")
+	}
+	q.settings = upsertSetting(q.settings, settingKV{key: "max_memory_usage", value: strconv.FormatUint(bytes, 10)})
+	return q
+}
+
+// WithMaxRowsToRead fails a query that would read more than rows rows, over all its tables
+// together, with ClickHouse's code 158 (TOO_MANY_ROWS). It sets read_overflow_mode too, since
+// under a profile's "break" the query would return what it had read by then, and no error.
+// Apply only to the outermost query, same SETTINGS placement rule as WithQueryCache.
+//
+// Panics if rows is not positive: 0 is ClickHouse's word for no limit.
+func (q *Query) WithMaxRowsToRead(rows int) *Query {
+	if rows <= 0 {
+		panic(fmt.Sprintf("clickhouse: Query.WithMaxRowsToRead: rows must be positive, got %d", rows))
+	}
+	q.settings = upsertSetting(q.settings, intSetting("max_rows_to_read", rows))
+	q.settings = upsertSetting(q.settings, settingKV{key: "read_overflow_mode", value: "'throw'"})
 	return q
 }
 
@@ -503,7 +553,9 @@ func UnionAll(queries ...*Query) *UnionQuery {
 	return &UnionQuery{queries: queries}
 }
 
-// OrderBy sets the ORDER BY for the outer UNION ALL query.
+// OrderBy sorts every row of the union. ClickHouse applies an ORDER BY written
+// after a union's last SELECT to that SELECT alone, so Build puts a union that
+// has one in a subquery and sorts the subquery's rows.
 func (u *UnionQuery) OrderBy(exprs ...string) *UnionQuery {
 	u.orderBy = append(u.orderBy, exprs...)
 	return u
@@ -547,11 +599,14 @@ func (u *UnionQuery) Build() (string, []any, error) {
 	}
 
 	var sb strings.Builder
-	sb.WriteString(strings.Join(parts, "\nUNION ALL\n"))
-
+	union := strings.Join(parts, "\nUNION ALL\n")
 	if len(u.orderBy) > 0 {
-		sb.WriteString("\nORDER BY ")
+		sb.WriteString("SELECT *\nFROM (\n")
+		sb.WriteString(union)
+		sb.WriteString("\n)\nORDER BY ")
 		sb.WriteString(strings.Join(u.orderBy, ", "))
+	} else {
+		sb.WriteString(union)
 	}
 
 	if len(u.settings) > 0 {

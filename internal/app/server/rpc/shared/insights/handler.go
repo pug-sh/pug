@@ -2,11 +2,11 @@ package insights
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -50,18 +50,18 @@ func (s *server) Query(
 	if err != nil {
 		return nil, err
 	}
+	if err := coreinsights.CheckSpecSize(req.Msg.GetSpec()); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
+	}
 
 	// Bucketing timezone is server-authoritative: inject the project's stored
 	// reporting_timezone, ignoring any client-supplied value, so day/week/month
 	// buckets align to the project's calendar consistently for every viewer.
 	req.Msg.SetTimezone(principal.Project.ReportingTimezone)
 
-	resp, err := coreinsights.ExecuteQuery(ctx, s.executor, principal.Project.ID, req.Msg, time.Now())
+	resp, err := s.service.Query(ctx, principal.Project.ID, req.Msg, time.Now())
 	if err != nil {
-		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
-			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+invalid.Message)
-		}
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -80,6 +80,9 @@ func (s *server) SegmentUsers(
 	if err != nil {
 		return nil, err
 	}
+	if err := coreinsights.CheckSpecSize(segmentSelection(req.Msg)); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
+	}
 
 	sql, args, err := coreinsights.BuildSegmentUsersQuery(req.Msg, principal.Project.ID)
 	if err != nil {
@@ -90,7 +93,7 @@ func (s *server) SegmentUsers(
 
 	ids, err := s.executor.QueryStringColumn(ctx, principal.Project.ID, sql, args)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	pageSize := req.Msg.GetPageSize()
@@ -114,6 +117,16 @@ func (s *server) SegmentUsers(
 	return connect.NewResponse(resp), nil
 }
 
+// segmentSelection is the request without its paging fields, so that every page
+// of one selection measures the same, at any page size. page_token's max_len and
+// page_size's lte bound them.
+func segmentSelection(req *insightsv1.SegmentUsersRequest) *insightsv1.SegmentUsersRequest {
+	selection := proto.CloneOf(req)
+	selection.ClearPageToken()
+	selection.ClearPageSize()
+	return selection
+}
+
 func (s *server) GetFilterSchema(
 	ctx context.Context,
 	req *connect.Request[commonv1.GetFilterSchemaRequest],
@@ -131,7 +144,7 @@ func (s *server) GetFilterSchema(
 
 	schema, err := s.service.GetFilterSchema(ctx, projectID, req.Msg.GetEventKind(), req.Msg.GetAllowedTypes())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(schema), nil
@@ -154,7 +167,7 @@ func (s *server) GetPropertyValues(
 
 	values, err := s.service.GetPropertyValues(ctx, projectID, req.Msg.GetPropertyKey(), req.Msg.GetEventKind(), req.Msg.GetSource())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, rpc.InsightErr(err)
 	}
 
 	return connect.NewResponse(insightsv1.GetPropertyValuesResponse_builder{Values: values}.Build()), nil

@@ -12,7 +12,7 @@ func TestSessionPropsNameTheSDK(t *testing.T) {
 	f := newSessionFactory()
 	u := f.users[0]
 	for _, prof := range deviceProfiles {
-		props := buildSessionProps(&u, prof, testNow, 0)
+		props := buildSessionProps(&u, prof, testNow, 0, "")
 		lib, _ := props["$lib"].(string)
 		if !sdkname.Known(lib) || lib != want[prof.platform] {
 			t.Errorf("%s session on %s: $lib = %v, want %q", prof.platform, prof.device, props["$lib"], want[prof.platform])

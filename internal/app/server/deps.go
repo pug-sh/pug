@@ -10,8 +10,10 @@ import (
 
 	"connectrpc.com/otelconnect"
 	"github.com/jackc/pgx/v5/pgxpool"
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/nats"
@@ -41,8 +43,10 @@ type deps struct {
 	demoEnabled     bool
 	billing         corebilling.Config
 	dashboardURL    string
+	alertEmails     corealerts.Kinds
+	releaseNotes    bool
 	crawlerRanges   bool
-	rollup30m       bool
+	insights        coreinsights.Config
 }
 
 // close shuts down all deps. OTel must shut down last: it owns the slog backend,
@@ -215,8 +219,10 @@ func newDeps(ctx context.Context) (*deps, error) {
 		demoEnabled:     serverCfg.DemoEnabled,
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
+		alertEmails:     serverCfg.AlertEmails,
+		releaseNotes:    serverCfg.ReleaseNotesEnabled,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
-		rollup30m:       serverCfg.Rollup30mEnabled,
+		insights:        serverCfg.Insights,
 	}, nil
 }
 

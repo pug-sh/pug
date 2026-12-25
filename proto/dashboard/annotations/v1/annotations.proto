@@ -1,0 +1,707 @@
+edition = "2024";
+package dashboard.annotations.v1;
+
+import "buf/validate/validate.proto";
+import "common/annotations/v1/annotations.proto";
+import "common/releases/v1/releases.proto";
+import "common/v1/time.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "shared/findings/v1/findings.proto";
+import "shared/insights/v1/insights.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1";
+
+// Annotations are notes pinned to a time on a project's charts: notes that
+// people write, and notes that pug writes about the project's web traffic: an
+// automated burst, a traffic source that brought far more visitors than usual,
+// visitors falling far below usual, a milestone such as a best day, or a new
+// page that drew many visitors. The project comes from the x-project-id
+// header.
+service AnnotationsService {
+  // Lists the notes that overlap [start_time, end_time), by start time and then
+  // id. Soft-deleted notes pug wrote are left out, and so is a note of an
+  // origin this server doesn't know. A page_size of 0 means 100; a page may
+  // hold fewer notes and still have a next_page_token.
+  rpc List(ListRequest) returns (ListResponse);
+  // Adds a note at a moment, over a range, or ongoing from a moment, written
+  // by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
+  // ANNOTATION_EMOJI_UNSUPPORTED.
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // Changes a person's note, as AIP-134 describes. With no update_mask it
+  // replaces the fields the request sets, and the rest keep their values.
+  // With one it replaces exactly the fields the mask names, and clears a
+  // named field the request leaves unset; an empty mask changes nothing.
+  // Without an etag the last write wins. When etag is set and the note
+  // changed since, it gets ABORTED with ANNOTATION_CHANGED and nothing
+  // changes. A note pug wrote can't be edited: it gets
+  // FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
+  // Create checks it. A change that leaves the note's range invalid together
+  // with the fields it keeps, such as ongoing on a note that keeps its end,
+  // gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  // Deletes a note. A person's note is deleted. A note pug wrote is
+  // soft-deleted, as in AIP-164: it gets a delete time, List leaves it out,
+  // and its row stays, so that later passes extend it instead of writing it
+  // again. There is
+  // no Undelete. A note already deleted is NOT_FOUND. When etag is set and
+  // the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
+  // nothing changes.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // Compares a chart's figure after a note with the same span of the weeks
+  // before it. The span is the 7 days after a moment, or the whole hours since
+  // it when fewer have passed, at least 24; a range that is over, of at most 35
+  // days; or the days after a traffic source's surge ended or a new version
+  // went out, counted like a moment's. The comparison is unset when there is
+  // nothing to compare: at any other time, on the other notes pug writes, and
+  // when the chart has nothing after the note and no figure before it to set
+  // that against. A note that doesn't exist is NOT_FOUND.
+  rpc Compare(CompareRequest) returns (CompareResponse);
+}
+
+// Who wrote a note.
+export enum Origin {
+  ORIGIN_UNSPECIFIED = 0;
+  // A member wrote it.
+  ORIGIN_PERSON = 1;
+  // Pug wrote it for an automated burst it found.
+  ORIGIN_BURST = 2;
+  // Pug wrote it for a traffic source that brought far more visitors than
+  // usual.
+  ORIGIN_TRAFFIC_SOURCE = 3;
+  // Pug wrote it when the project's visitors fell far below usual.
+  ORIGIN_TRAFFIC_GAP = 4;
+  // Pug wrote it for a milestone of the project's own: its best day yet, or
+  // its first visitors from AI assistants.
+  ORIGIN_MILESTONE = 5;
+  // Pug wrote it for a page that was new and drew many visitors soon after.
+  ORIGIN_PAGE_LAUNCH = 6;
+  // Pug wrote it when the share of the project's visitors that are cookieless
+  // moved far, two days running.
+  ORIGIN_COOKIELESS_SHIFT = 7;
+  // Pug wrote it when a new version of one of the project's websites or apps
+  // went out.
+  ORIGIN_RELEASE = 8;
+}
+
+// A note pinned to a moment, or to a span, on the project's charts.
+export message Annotation {
+  string id = 1;
+  // When the note starts: the moment of a point, or the start of a range.
+  google.protobuf.Timestamp start_time = 2;
+  // When the note ends: inclusive on a burst note, where it is the last new
+  // visitor's arrival, and exclusive on every other range. Unset on a point
+  // and on an ongoing note.
+  google.protobuf.Timestamp end_time = 3;
+  string text = 4;
+  Origin origin = 5;
+  // The author's display name, or the part of their email before the @ when
+  // they never set one. Empty on a note pug wrote, and once the author's
+  // account is deleted.
+  string author_display_name = 6;
+  // What pug saw, by the kind of note. Only a note pug wrote has details.
+  oneof details {
+    // What pug saw in the burst.
+    BurstDetails burst = 7;
+    // What pug saw from the traffic source.
+    TrafficSourceDetails traffic_source = 16;
+    // What pug saw when the visitors fell.
+    TrafficGapDetails traffic_gap = 17;
+    // What pug saw at the milestone.
+    MilestoneDetails milestone = 18;
+    // What pug saw of the new page.
+    PageLaunchDetails page_launch = 19;
+    // What pug saw when the cookieless share moved.
+    CookielessShiftDetails cookieless_shift = 20;
+    // What pug saw of the new version.
+    ReleaseDetails release = 23;
+  }
+  google.protobuf.Timestamp create_time = 8;
+  google.protobuf.Timestamp update_time = 9;
+  // One emoji, which the dashboard draws as Twemoji. Empty for the category's
+  // default.
+  string emoji = 10;
+  common.annotations.v1.Category category = 11;
+  // A link the note is about. https only.
+  string uri = 12;
+  // A person's range that hasn't ended. It has no end_time, and the dashboard
+  // draws it to now.
+  bool ongoing = 13;
+  // The query of the chart the note was written on, or unset. The dashboard
+  // draws the note in full on charts like it and muted on others; it never
+  // limits where the note shows.
+  shared.insights.v1.InsightQuerySpec chart_query = 14;
+  // Output only. Changes on every write to the note, per AIP-154.
+  string etag = 15;
+  // Output only. The host of the MCP client that added the note for its
+  // author, such as "assistant.example.com". Unset on a note written in the
+  // dashboard. An edit keeps it.
+  string client_host = 21;
+  // Output only. An MCP client chose uri, so the dashboard doesn't ask for
+  // that site's icon: the request alone could carry data out. False again once
+  // a person sets another uri.
+  bool uri_set_by_client = 22;
+}
+
+// What pug saw in a burst: who arrived, from which browser setup, and the
+// baselines the burst was judged against.
+export message BurstDetails {
+  // Visitors first seen in the burst.
+  int64 new_visitor_count = 1;
+  // Those visitors' page views in the burst.
+  int64 page_view_count = 2;
+  // How many of those visitors came with a referrer.
+  int64 referred_visitor_count = 3;
+  // The setup's busiest UTC half hour in the 7 days before the burst.
+  int64 setup_peak_visitor_count = 4;
+  // The project's median half hour over the same 7 days.
+  int64 project_median_visitor_count = 5;
+  // The page's hostname. This field and the ones after it are the setup the
+  // visitors shared; one is empty when their events carried no value.
+  string hostname = 6;
+  string browser = 7;
+  string browser_version = 8;
+  string os = 9;
+  string os_version = 10;
+  string screen_size = 11;
+  string time_zone = 12;
+}
+
+// What pug saw from a traffic source that brought far more visitors than
+// usual.
+export message TrafficSourceDetails {
+  // The referrer's domain, without a leading www.
+  string referrer_domain = 1;
+  // Distinct visitors from it over the note's span.
+  int64 visitor_count = 2;
+  // Its busiest day's distinct visitors.
+  int64 peak_day_visitor_count = 3;
+  // The days it brought far more visitors than usual, in the project's time
+  // zone.
+  int32 day_count = 4;
+  // Its average day over the 28 days before the first of them.
+  double usual_daily_visitors = 5;
+  // The path that the most of its visitors landed on, on one day of the note,
+  // when 15 or more did. Unset until 15 did.
+  TrafficSourcePage landing_page = 6;
+  // The campaign that the most of its visitors arrived with on one day of the
+  // note, when 15 or more did. Unset until 15 did.
+  TrafficSourceCampaign campaign = 7;
+  // How many of its visitors took a next step after arriving, and how many of
+  // the project's visitors usually do. Unset on a note written before pug
+  // counted them, and when the count failed as pug last wrote the note.
+  TrafficSourceOutcome outcome = 8;
+}
+
+// What a traffic source's visitors did after arriving. A next step is an event,
+// not tagged as a bot's, that pug counts by fixed rules: a signup, a purchase
+// or another conversion of pug's event catalog; an event of the site's own
+// whose name reads as one that went through; a click on a short text that reads
+// as a call to action, or on a link that contacts somebody or books a time; or a
+// form that isn't for signing in or out or for searching. A visitor took one when
+// it came within a day of their first page view of the period counted, under any
+// id that identify() gave them.
+export message TrafficSourceOutcome {
+  // The referrer's distinct visitors over the note's span, by their page views.
+  int64 visitor_count = 1;
+  // How many of them took a next step.
+  int64 next_step_visitor_count = 2;
+  // The project's distinct visitors, from any source, over the 28 days before
+  // the note started, or since the project was created when that is later.
+  int64 usual_visitor_count = 3;
+  // How many of them took a next step. That is over far more time than the note
+  // covers: compare the note with usual_next_step_visitors_in_span.
+  int64 usual_next_step_visitor_count = 4;
+  // How many of the note's visitors had taken none when pug last wrote it but
+  // still had time to, so next_step_visitor_count may still grow by as many.
+  int64 pending_visitor_count = 5;
+  // How many of the project's visitors, from any source, usually take a next
+  // step in as much time as the note covers: the average over the same hours of
+  // the days before it, up to 28 days back. The note's next_step_visitor_count
+  // came on top of these. Unset with no such hours to count since the site's
+  // first page view, and on a note written before pug counted it.
+  double usual_next_step_visitors_in_span = 7;
+  // How they did on each of the project's goals, in the order the goals were
+  // added. A goal takes the place of pug's guess at a next step, so with any
+  // here next_step_visitor_count, usual_next_step_visitor_count,
+  // pending_visitor_count and usual_next_step_visitors_in_span are unset.
+  repeated GoalOutcome goals = 8;
+
+  // How the two shares compared, before pug counted the above.
+  reserved 6;
+  reserved usual_comparison;
+}
+
+// How a traffic source's visitors did on one of the project's goals, as the goal
+// was when pug last counted it.
+export message GoalOutcome {
+  // The goal's id and etag, as shared.goals.v1 has them. The goal has another
+  // etag once it changes.
+  string goal_id = 1;
+  string goal_etag = 2;
+  string display_name = 3;
+  // How many of the note's visitors reached it within a day of their first page
+  // view of the note, and after it: landing on a goal's page isn't reaching it.
+  // Unset when pug can't tell, and the note's text then says nothing of the goal:
+  // none of them did, and neither did any visitor of the project's of their kind,
+  // cookieless or not, in the 28 days before the note. People who sign in on
+  // another site get another id there, for one.
+  int64 visitor_count = 4;
+  // How many of the note's visitors hadn't when pug last wrote it but still had
+  // time to. Unset with visitor_count.
+  int64 pending_visitor_count = 5;
+  // How many of the project's visitors, from any source, usually reach it in as
+  // much time as the note covers: the average over the same hours of the days
+  // before it, up to 28 days back. The note's visitor_count came on top of these.
+  // Unset with no such hours to count since the site's first page view.
+  double usual_visitors_in_span = 6;
+}
+
+// Not used any more: usual_next_step_visitors_in_span took its place.
+export enum UsualComparison {
+  USUAL_COMPARISON_UNSPECIFIED = 0;
+  USUAL_COMPARISON_TOO_FEW_VISITORS = 1;
+  USUAL_COMPARISON_PENDING = 2;
+  USUAL_COMPARISON_WELL_UNDER = 3;
+  USUAL_COMPARISON_WELL_OVER = 4;
+  USUAL_COMPARISON_NO_CLEAR_DIFFERENCE = 5;
+}
+
+// A page that a traffic source's visitors landed on.
+export message TrafficSourcePage {
+  // The path, cut to 100 characters.
+  string path = 1;
+  // Distinct visitors from the referrer that landed on it on its busiest day
+  // of the note.
+  int64 peak_day_visitor_count = 2;
+}
+
+// The campaign that a traffic source's visitors arrived with: the UTM values
+// of their links, counted together.
+export message TrafficSourceCampaign {
+  // The links' utm_campaign, cut to 100 characters.
+  string utm_campaign = 1;
+  // Their utm_source, cut to 100 characters; empty when they had none.
+  string utm_source = 2;
+  // Their utm_medium, cut to 100 characters; empty when they had none.
+  string utm_medium = 3;
+  // Distinct visitors from the referrer that arrived with it on its busiest
+  // day of the note.
+  int64 peak_day_visitor_count = 4;
+}
+
+// What pug saw when the project's visitors fell far below usual.
+export message TrafficGapDetails {
+  // The usual day's distinct visitors that the fall was judged against.
+  int64 usual_daily_visitor_count = 1;
+  // Distinct visitors in the note's first 24 hours, as counted when pug first
+  // wrote it. Extending the note doesn't change it.
+  int64 first_window_visitor_count = 2;
+  // The same for the 24 hours after those.
+  int64 second_window_visitor_count = 3;
+  // Distinct visitors over the note's span.
+  int64 visitor_count = 4;
+  // Distinct visitors in each 24 hours up to the end of the second window, the
+  // earliest first: 14 counts, or fewer for a project whose first events are more
+  // recent. Kept as pug first counted them, as the two windows are. Empty on a
+  // note written before pug kept them.
+  repeated int64 daily_visitor_counts = 5;
+  // When the last half hour with a visitor before the end of the second window
+  // starts, kept in the same way. Unset on a note written before pug kept it.
+  google.protobuf.Timestamp last_visitor_time = 6;
+  // The average of the distinct visitors in each whole 24 hours of the note's
+  // span. 0 is a real average, so check whether it is set: a note written before
+  // pug kept it has none.
+  double average_daily_visitors = 7;
+  // The new version of the project's websites and apps that went out last before
+  // the fall, kept as when pug first wrote the note. Unset when pug knew of none
+  // in the 24 hours before it.
+  common.releases.v1.Release last_release = 8;
+}
+
+// What pug saw at a milestone of the project's own.
+export message MilestoneDetails {
+  oneof milestone {
+    // A day, or days running, each the project's best yet.
+    BestDay best_day = 1;
+    // The project's first visitors from AI assistants.
+    FirstAiVisit first_ai_visit = 2;
+  }
+}
+
+// A day, or days running, each the project's best yet, in its time zone.
+export message BestDay {
+  // Distinct visitors on the best of the note's days.
+  int64 peak_day_visitor_count = 1;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 2;
+  // Distinct visitors on the best day before the note's first, or on the best
+  // of the 400 days before it when history_cut is set.
+  int64 previous_best_day_visitor_count = 3;
+  // When that day starts.
+  google.protobuf.Timestamp previous_best_day_start_time = 4;
+  // The highest round number of visitors (100, 500, 1,000, 5,000, 10,000,
+  // 50,000 or 100,000) that one of the note's days reached and no day before
+  // them did, or 0 for none.
+  int64 mark_visitor_count = 5;
+  // The days from the note's first to its last.
+  int32 day_count = 6;
+  // Whether a day before those 400 days had at least as many visitors as the
+  // best of the note's days, so that they are only the best in over a year.
+  bool history_cut = 7;
+  // Whether a chart shows more visitors than the best day's on one of the
+  // note's days, or than the previous best day's on a day before them, because
+  // it counts those of a burst pug noted as likely automated. The counts here
+  // leave them out. When pug can't tell how many of a day's visitors were a
+  // burst's, the best day's count is the fewest people it can have had, and the
+  // previous best day's the most. It stays true when the burst's note is
+  // dismissed later, though the best day's count may then take them in.
+  bool bursts_left_out = 8;
+}
+
+// The project's first visitors from AI assistants, as the channel taxonomy
+// tells them by their referrer and utm_source.
+export message FirstAiVisit {
+  // Distinct visitors from AI assistants over the note's span.
+  int64 visitor_count = 1;
+}
+
+// What pug saw of a page that was new and drew many visitors soon after.
+export message PageLaunchDetails {
+  // The page's path, cut to 100 characters. A path with a trailing slash and
+  // the same one without are one page, shown without if any view had it so.
+  string path = 1;
+  // The start of the half hour of the page's first view.
+  google.protobuf.Timestamp first_view_time = 2;
+  // Distinct visitors that viewed it from its first view to the note's end, as
+  // counted when pug last wrote it. Views that come in after the day following a
+  // busy one count only once another busy day grows the note.
+  int64 visitor_count = 3;
+  // Its busiest day's distinct visitors, of the days a pass saw it draw at
+  // least 15.
+  int64 peak_day_visitor_count = 4;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 5;
+}
+
+// What pug saw when the share of the project's visitors that are cookieless
+// moved: the visitors of the note's day and the day after it, against those of
+// the days before. Each day's visitors are counted on their own, then summed, as
+// they were when pug wrote the note: it never counts them again.
+export message CookielessShiftDetails {
+  // Visitors over the two days, cookieless ones included.
+  int64 visitor_count = 1;
+  // The cookieless ones among them.
+  int64 cookieless_visitor_count = 2;
+  // Visitors over the days before, cookieless ones included.
+  int64 previous_visitor_count = 3;
+  // The cookieless ones among them.
+  int64 previous_cookieless_visitor_count = 4;
+  // How many days before were counted, 14 at most.
+  int32 previous_day_count = 5;
+  // The new version of the project's websites and apps that went out last before
+  // the end of the note's day. Unset when pug knew of none on that day or the
+  // one before it.
+  common.releases.v1.Release last_release = 6;
+}
+
+// What pug saw of a new version.
+export message ReleaseDetails {
+  oneof target {
+    WebsiteRelease website = 1;
+    AppRelease app = 2;
+  }
+}
+
+// The new versions of one of the project's websites on one of its days. Pug
+// noticed them when the script files that the site's front page names changed.
+export message WebsiteRelease {
+  // Without a leading www.
+  string hostname = 1;
+  // How many versions went out in the note's time.
+  int64 version_count = 2;
+}
+
+// A new version of the project's app. The note is at its start on the first
+// system it came out on.
+export message AppRelease {
+  // As the app sends it.
+  string version = 1;
+  // The systems it is out on, the first one first. One that gets it more than
+  // 28 days after the first has a note of its own.
+  repeated AppReleasePlatform platforms = 2;
+}
+
+// A new version on one system.
+export message AppReleasePlatform {
+  // The system, as events name it in $platform, such as "android".
+  string platform = 1;
+  // When pug first saw it out: at least 15 people, and a tenth of all on the
+  // system, had it within a day.
+  google.protobuf.Timestamp release_time = 2;
+  // Distinct visitors on the system who had it in the 24 hours after that, and
+  // until those are over in the last 24.
+  int64 visitor_count = 3;
+  // The same for every version.
+  int64 platform_visitor_count = 4;
+}
+
+export message ListRequest {
+  option (buf.validate.message).cel = {
+    id: "end_time_after_start_time"
+    message: "end_time must be after start_time"
+    expression: "this.end_time > this.start_time"
+  };
+
+  // The window's start, inclusive.
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  // The window's end, exclusive.
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
+  // At most 500. 0 means 100.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // Opaque: the previous response's next_page_token, sent with the same
+  // start_time and end_time.
+  string page_token = 4 [(buf.validate.field).string.pattern = "^$|^[0-9]{1,18}_[0-9a-v]{20}$"];
+}
+
+export message ListResponse {
+  repeated Annotation annotations = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+export message CreateRequest {
+  option (buf.validate.message).cel = {
+    id: "range_length"
+    message: "end_time must be 1 minute to 400 days after start_time"
+    expression: "!has(this.end_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
+  };
+  option (buf.validate.message).cel = {
+    id: "ongoing_without_end"
+    message: "an ongoing note has no end_time"
+    expression: "!(this.ongoing && has(this.end_time))"
+  };
+
+  // 1 to 500 characters, with no NUL.
+  string text = 1 [(buf.validate.field) = {
+    required: true
+    string: {
+      min_len: 1
+      max_len: 500
+      not_contains: "\x00"
+    }
+  }];
+  // The note's moment, after 2000-01-01.
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field) = {
+    required: true
+    timestamp: {
+      gt: {seconds: 946684800}
+    }
+  }];
+  // One emoji, which the dashboard draws as Twemoji. Empty for the category's
+  // default.
+  string emoji = 3 [(buf.validate.field).string.max_bytes = 64];
+  common.annotations.v1.Category category = 4 [(buf.validate.field).enum.defined_only = true];
+  // A link the note is about. https only. Empty for none.
+  string uri = 5 [(buf.validate.field) = {
+    string: {max_len: 2048}
+    cel: {
+      id: "uri_https"
+      message: "uri must be empty or an https URI"
+      expression: "this == '' || (this.startsWith('https://') && this.isUri())"
+    }
+  }];
+  // When a range ends, exclusive: 1 minute to 400 days after start_time.
+  // Unset on a point and on an ongoing note.
+  google.protobuf.Timestamp end_time = 6 [(buf.validate.field).timestamp = {
+    gt: {seconds: 946684800}
+  }];
+  // A range that hasn't ended yet, which has no end_time.
+  bool ongoing = 7;
+  // The query of the chart the note is written on, or unset for none. It is
+  // checked under InsightQuerySpec's own rules, and one holding a NUL, which
+  // can't be stored, gets INVALID_ARGUMENT with ANNOTATION_CHART_QUERY_INVALID.
+  shared.insights.v1.InsightQuerySpec chart_query = 8;
+}
+
+export message CreateResponse {
+  Annotation annotation = 1;
+}
+
+export message UpdateRequest {
+  // A rule here that walks update_mask's paths passes a mask over its cap of 20,
+  // which the field's own first rule then refuses: message rules run first.
+  option (buf.validate.message).cel = {
+    id: "text_required"
+    message: "text is required unless update_mask leaves it out"
+    expression: "this.update_mask.paths.size() > 20 || has(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))"
+  };
+  option (buf.validate.message).cel = {
+    id: "start_time_required"
+    message: "start_time is required unless update_mask leaves it out"
+    expression: "this.update_mask.paths.size() > 20 || has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))"
+  };
+  // CreateRequest's two rules, checked only on the fields the update writes:
+  // all it sets with no update_mask, or those the mask names. A field the mask
+  // leaves out isn't written, whatever the request holds there, and the note's
+  // stored value then decides, in the database's checks. A range's 400 days
+  // are the database's to check too, since it sees the stored note: ending an
+  // ongoing note may make a longer range, and so may an update that leaves
+  // both ends as they were.
+  option (buf.validate.message).cel = {
+    id: "range_length"
+    message: "end_time must be at least 1 minute after start_time"
+    expression: "this.update_mask.paths.size() > 20 || !has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')"
+  };
+  option (buf.validate.message).cel = {
+    id: "ongoing_without_end"
+    message: "an ongoing note has no end_time"
+    expression: "this.update_mask.paths.size() > 20 || !(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))"
+  };
+
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The new text, under CreateRequest.text's rules. Required unless
+  // update_mask leaves it out.
+  string text = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+    not_contains: "\x00"
+  }];
+  // The new moment, under CreateRequest.start_time's rules. Required unless
+  // update_mask leaves it out.
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).timestamp = {
+    gt: {seconds: 946684800}
+  }];
+  // Under CreateRequest.emoji's rules.
+  string emoji = 4 [(buf.validate.field).string.max_bytes = 64];
+  common.annotations.v1.Category category = 5 [(buf.validate.field).enum.defined_only = true];
+  // Under CreateRequest.uri's rules.
+  string uri = 6 [(buf.validate.field) = {
+    string: {max_len: 2048}
+    cel: {
+      id: "uri_https"
+      message: "uri must be empty or an https URI"
+      expression: "this == '' || (this.startsWith('https://') && this.isUri())"
+    }
+  }];
+  // The fields to replace, named as in Annotation: text, start_time, emoji,
+  // category, uri, end_time, ongoing and chart_query, or * for all of them.
+  // At most 20 paths, room for each field to come; the cap is the first rule,
+  // so a longer mask is refused before any rule walks it.
+  google.protobuf.FieldMask update_mask = 7 [
+    (buf.validate.field).cel = {
+      id: "update_mask_paths_max"
+      message: "update_mask can name at most 20 paths"
+      expression: "this.paths.size() <= 20"
+    },
+    (buf.validate.field).cel = {
+      id: "update_mask_paths"
+      message: "update_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *"
+      expression: "this.paths.size() > 20 || this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])"
+    }
+  ];
+  // Under CreateRequest.end_time's rules, but for its 400 days, which the
+  // database checks: an ongoing note may end however long it ran, and an
+  // update may leave a longer range's ends as they were. With no update_mask,
+  // leaving it out keeps the note's end; a mask naming end_time, with end_time
+  // unset, makes the note a point.
+  google.protobuf.Timestamp end_time = 8 [(buf.validate.field).timestamp = {
+    gt: {seconds: 946684800}
+  }];
+  // Under CreateRequest.ongoing's rules. To end an ongoing note, send end_time
+  // and ongoing = false together.
+  bool ongoing = 9;
+  // Under CreateRequest.chart_query's rules. With no update_mask, leaving it
+  // out keeps the note's chart query; a mask naming chart_query, with it
+  // unset, clears it.
+  shared.insights.v1.InsightQuerySpec chart_query = 10;
+  // The note's etag as read. Unset, the last write wins.
+  string etag = 11 [(buf.validate.field).string.pattern = "^[0-9]{1,20}$"];
+}
+
+export message UpdateResponse {
+  Annotation annotation = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The note's etag as read. Unset, the note is deleted whatever changed.
+  string etag = 2 [(buf.validate.field).string.pattern = "^[0-9]{1,20}$"];
+}
+
+export message DeleteResponse {}
+
+export message CompareRequest {
+  option (buf.validate.message).cel = {
+    id: "compare_request.one_figure"
+    message: "Compare takes a trends or segmentation chart of one event or one session metric, with no formula."
+    expression:
+      "!has(this.chart_query) || (this.chart_query.insight_type in ["
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "] && this.chart_query.formulas.size() == 0 && (has(this.chart_query.session)"
+      "  ? !(this.chart_query.session.metric in ["
+      "    shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,"
+      "    shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT"
+      "  ])"
+      "  : this.chart_query.events.size() == 1))"
+  };
+
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The chart to compare: its one event or session metric, with its filters and
+  // its bot and cookieless settings. Its breakdowns are ignored, so all their
+  // values count together.
+  shared.insights.v1.InsightQuerySpec chart_query = 2 [(buf.validate.field).required = true];
+}
+
+export message CompareResponse {
+  // Unset when there is nothing to compare.
+  Comparison comparison = 1;
+}
+
+// A chart's figure after a note and in the weeks before it.
+export message Comparison {
+  ComparedWindow after = 1;
+  // The 4 windows like it before the note, nearest first, with the ones that
+  // don't count and why.
+  repeated ComparedWindow earlier = 2;
+  // Whether after's value is within the usual range of the earlier ones that
+  // count. Unset when none does, and for a figure that isn't a count, such as a
+  // bounce rate.
+  bool usual = 3;
+  // The other notes that start up to 24 hours before after's time_range or
+  // overlap it, the nearest to its start first. At most 20: when more are near,
+  // notes people wrote are kept before those pug wrote.
+  repeated Annotation annotations = 4;
+}
+
+// A chart's figure over one span.
+export message ComparedWindow {
+  common.v1.TimeRange time_range = 1;
+  // The figure as a segmentation of the chart answers it: a count, a sum, an
+  // average or a percentage. Unset for an average or a percentage of nothing,
+  // such as the bounce rate of a day without sessions.
+  double value = 2;
+  // Why the window doesn't count. Unset when it does.
+  shared.findings.v1.Exclusion exclusion = 3;
+  // The note that left it out, with EXCLUSION_NOTE.
+  string annotation_id = 4;
+}

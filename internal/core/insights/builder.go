@@ -58,7 +58,8 @@ const analyticsCacheTTL = 60
 // project degrades to a slower spilling query rather than OOMing:
 // BuildTopKQuery, BuildFunnelCountsQuery, BuildFunnelTimingQuery,
 // BuildRetentionQuery. Fixed-cardinality builders (trends/segmentation over
-// materialized dims) and rollup-served paths do not need it.
+// materialized dims) and rollup-served paths do not need it. They and every other
+// query spill from three quarters of their memory limit (memorySettings).
 //
 // Because max_bytes_before_external_group_by / _sort are query-global settings,
 // attaching this to the outermost builder also governs the per-user GROUP BY
@@ -77,6 +78,8 @@ type TrendsQuery struct {
 	args           []any
 	properties     []string // breakdown property names for GroupSeries
 	breakdownLimit int
+	events         int
+	rankZeros      bool
 }
 
 func (q TrendsQuery) SQL() string          { return q.sql }
@@ -84,6 +87,8 @@ func (q TrendsQuery) Args() []any          { return q.args }
 func (q TrendsQuery) NumBreakdowns() int   { return len(q.properties) }
 func (q TrendsQuery) Properties() []string { return q.properties }
 func (q TrendsQuery) BreakdownLimit() int  { return q.breakdownLimit }
+func (q TrendsQuery) Events() int          { return q.events }
+func (q TrendsQuery) RankZeros() bool      { return q.rankZeros }
 
 // ScalarQuery is the compiled SQL for a single-value query (segmentation).
 type ScalarQuery struct {
@@ -173,23 +178,17 @@ func BuildUserFlowQuery(req *insightsv1.QueryRequest, projectID string) (UserFlo
 
 func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
-	var sql string
-	var args []any
+	var q *chq.Query
 	var err error
-
 	if len(events) > 1 && trendsNeedsUnionFallback(events) {
-		uq, uerr := buildTrendsUnion(req, projectID, events)
-		if uerr != nil {
-			return TrendsQuery{}, uerr
-		}
-		sql, args, err = uq.WithQueryCache(analyticsCacheTTL).Build()
+		q, err = buildTrendsUnion(req, projectID, events)
 	} else {
-		q, qerr := buildTrends(req, projectID)
-		if qerr != nil {
-			return TrendsQuery{}, qerr
-		}
-		sql, args, err = q.WithQueryCache(analyticsCacheTTL).Build()
+		q, err = buildTrends(req, projectID)
 	}
+	if err != nil {
+		return TrendsQuery{}, err
+	}
+	sql, args, err := q.WithQueryCache(analyticsCacheTTL).Build()
 	if err != nil {
 		return TrendsQuery{}, fmt.Errorf("trends: %w", err)
 	}
@@ -198,6 +197,14 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
 		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		events:         len(events),
+		// A sum, average, min or max can be 0 where the event has rows.
+		rankZeros: slices.Contains([]insightsv1.AggregationType{
+			insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+			insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+		}, events[0].GetAggregation()),
 	}, nil
 }
 
@@ -227,6 +234,7 @@ func BuildSessionTrendsQuery(req *insightsv1.QueryRequest, projectID string) (Tr
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
 		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		events:         1,
 	}, nil
 }
 
@@ -362,23 +370,53 @@ func trendsNeedsUnionFallback(events []*insightsv1.EventQuery) bool {
 	return false
 }
 
-func buildTrendsUnion(req *insightsv1.QueryRequest, projectID string, events []*insightsv1.EventQuery) (*chq.UnionQuery, error) {
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "")
+// buildTrendsUnion reads one branch per event, for a chart with an event of any kind. Every
+// branch reads the same rows, filtered once in the CTE filtered: the project's events in the
+// window, past the bot exclusion and the top-level filter. So the filter's SQL and arguments
+// appear once, however many events the chart has. ClickHouse still reads events once per branch,
+// selecting granules by the branch's kind, and passes on only the columns the branch uses. The
+// outer query's ORDER BY sorts the rows of every branch.
+func buildTrendsUnion(req *insightsv1.QueryRequest, projectID string, events []*insightsv1.EventQuery) (*chq.Query, error) {
+	spec := req.GetSpec()
+	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
+	filtered := chq.NewQuery().
+		Select(chq.EventColumns()...).
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
+			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
+			botExclusionCond(excludeBots(spec), ""),
+			topLevelFilterCond,
+		)
 
-	queries := make([]*chq.Query, 0, len(events))
+	branches := make([]*chq.Query, 0, len(events))
 	for i, ev := range events {
-		q, err := buildTrendsBranchQuery(req, projectID, ev, i, topLevelFilterCond)
+		b, err := newTrendsBranch(req, projectID, ev, i)
 		if err != nil {
 			return nil, err
 		}
-		queries = append(queries, q)
+		branches = append(branches, chq.NewQuery().
+			Select(b.selects...).
+			From("filtered").
+			Where(b.kind, b.cookieless).
+			Where(b.filters...).
+			GroupBy(b.groupBy...))
 	}
 
-	orderBy := trendsOrderBy(req.GetSpec().GetBreakdowns())
-	return chq.UnionAll(queries...).OrderBy(orderBy...), nil
+	columns := []string{"t", "event_index", "event_kind"}
+	for j := range spec.GetBreakdowns() {
+		columns = append(columns, fmt.Sprintf("breakdown_%d", j))
+	}
+	return chq.NewQuery().
+		With("filtered", filtered).
+		WithUnion("branches", chq.UnionAll(branches...)).
+		Select(append(columns, "value")...).
+		From("branches").
+		OrderBy(trendsOrderBy(spec.GetBreakdowns())...), nil
 }
 
 func buildTrendsSingleBranch(req *insightsv1.QueryRequest, projectID string, ev *insightsv1.EventQuery, idx int) (*chq.Query, error) {
@@ -386,71 +424,69 @@ func buildTrendsSingleBranch(req *insightsv1.QueryRequest, projectID string, ev 
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
-	q, err := buildTrendsBranchQuery(req, projectID, ev, idx, topLevelFilterCond)
+	b, err := newTrendsBranch(req, projectID, ev, idx)
 	if err != nil {
 		return nil, err
 	}
-	return q.OrderBy(trendsOrderBy(req.GetSpec().GetBreakdowns())...), nil
-}
-
-func buildTrendsBranchQuery(
-	req *insightsv1.QueryRequest,
-	projectID string,
-	ev *insightsv1.EventQuery,
-	idx int,
-	topLevelFilterCond chq.Condition,
-) (*chq.Query, error) {
-	bucket, err := bucketExpr(req.GetGranularity(), "occur_time", req.GetTimezone())
-	if err != nil {
-		return nil, fmt.Errorf("trends: %w", err)
-	}
-	breakdowns := req.GetSpec().GetBreakdowns()
-
-	agg := ev.GetAggregation()
-	if agg == insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED {
-		agg = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
-	}
-
-	selectExprs := []string{
-		bucket + " AS t",
-		"kind AS event_kind",
-	}
-	for j, bd := range breakdowns {
-		selectExprs = append(selectExprs,
-			fmt.Sprintf("%s AS breakdown_%d", chq.PropertyExpr(bd.GetProperty()), j))
-	}
-
-	aggExpr, err := aggregationExpr(agg, ev.GetAggregationProperty())
-	if err != nil {
-		return nil, fmt.Errorf("trends: events[%d]: %w", idx, err)
-	}
-
-	query := chq.NewQuery().
-		Select(append(selectExprs, aggExpr+" AS value")...).
+	return chq.NewQuery().
+		Select(b.selects...).
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
 			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
-			chq.When(ev.GetEvent().GetKind() != "", chq.Eq("kind", ev.GetEvent().GetKind())),
-			cookielessExclusionCond(excludeCookielessForAgg(req.GetSpec(), agg), ""),
+			b.kind,
+			b.cookieless,
 			botExclusionCond(excludeBots(req.GetSpec()), ""),
 			topLevelFilterCond,
-		)
+		).
+		Where(b.filters...).
+		GroupBy(b.groupBy...).
+		OrderBy(trendsOrderBy(req.GetSpec().GetBreakdowns())...), nil
+}
 
+// trendsBranch is one event's part of a trends statement: the columns it selects and groups by,
+// and its own conditions on the rows it reads, which are its kind, the cookieless exclusion its
+// aggregation asks for, and its filters.
+type trendsBranch struct {
+	selects, groupBy []string
+	kind, cookieless chq.Condition
+	filters          []chq.Condition
+}
+
+func newTrendsBranch(req *insightsv1.QueryRequest, projectID string, ev *insightsv1.EventQuery, idx int) (trendsBranch, error) {
+	bucket, err := bucketExpr(req.GetGranularity(), "occur_time", req.GetTimezone())
+	if err != nil {
+		return trendsBranch{}, fmt.Errorf("trends: %w", err)
+	}
+	agg := ev.GetAggregation()
+	if agg == insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED {
+		agg = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+	}
+	aggExpr, err := aggregationExpr(agg, ev.GetAggregationProperty())
+	if err != nil {
+		return trendsBranch{}, fmt.Errorf("trends: events[%d]: %w", idx, err)
+	}
+
+	b := trendsBranch{
+		selects:    []string{bucket + " AS t", eventIndexExpr(idx), "kind AS event_kind"},
+		groupBy:    []string{"t", "event_kind"},
+		kind:       chq.When(ev.GetEvent().GetKind() != "", chq.Eq("kind", ev.GetEvent().GetKind())),
+		cookieless: cookielessExclusionCond(excludeCookielessForAgg(req.GetSpec(), agg), ""),
+	}
+	for j, bd := range req.GetSpec().GetBreakdowns() {
+		b.selects = append(b.selects, fmt.Sprintf("%s AS breakdown_%d", chq.PropertyExpr(bd.GetProperty()), j))
+		b.groupBy = append(b.groupBy, fmt.Sprintf("breakdown_%d", j))
+	}
+	b.selects = append(b.selects, aggExpr+" AS value")
 	for _, f := range ev.GetEvent().GetFilters() {
 		cond, err := chq.PropertyCondition(f, projectID)
 		if err != nil {
-			return nil, fmt.Errorf("trends: events[%d]: %w", idx, err)
+			return trendsBranch{}, fmt.Errorf("trends: events[%d]: %w", idx, err)
 		}
-		query.Where(cond)
+		b.filters = append(b.filters, cond)
 	}
-
-	groupByCols := []string{"t", "event_kind"}
-	for j := range breakdowns {
-		groupByCols = append(groupByCols, fmt.Sprintf("breakdown_%d", j))
-	}
-	return query.GroupBy(groupByCols...), nil
+	return b, nil
 }
 
 // buildTrendsMultiEvent compiles a multi-event trends query as a single events scan
@@ -506,8 +542,8 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 
 		kind := ev.GetEvent().GetKind()
 		eventMetaParts = append(eventMetaParts, fmt.Sprintf(
-			"SELECT CAST(%d AS Int64) AS event_index, %s AS event_kind",
-			i, sqlStringLiteral(kind),
+			"SELECT %s, %s AS event_kind",
+			eventIndexExpr(i), sqlStringLiteral(kind),
 		))
 		valueCases = append(valueCases, fmt.Sprintf("WHEN %d THEN a.val_%d", i, i))
 	}
@@ -531,7 +567,7 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 	eventsMetaExpr := strings.Join(eventMetaParts, " UNION ALL ")
 	valueExpr := fmt.Sprintf("CASE s.event_index %s END AS value", strings.Join(valueCases, " "))
 
-	finalSelect := []string{"a.t", "s.event_kind"}
+	finalSelect := []string{"a.t", "s.event_index", "s.event_kind"}
 	for j := range breakdowns {
 		finalSelect = append(finalSelect, fmt.Sprintf("a.breakdown_%d", j))
 	}
@@ -546,8 +582,13 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 		OrderBy(orderBy...), nil
 }
 
+// eventIndexExpr projects a trends row's event_index, which QueryTrends scans as an int32.
+func eventIndexExpr(i int) string {
+	return fmt.Sprintf("CAST(%d AS Int32) AS event_index", i)
+}
+
 func trendsOrderBy(breakdowns []*insightsv1.Breakdown) []string {
-	orderBy := []string{"t ASC", "event_kind ASC"}
+	orderBy := []string{"t ASC", "event_kind ASC", "event_index ASC"}
 	for j := range breakdowns {
 		orderBy = append(orderBy, fmt.Sprintf("breakdown_%d ASC", j))
 	}
@@ -570,12 +611,7 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
 
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "")
-	if err != nil {
-		return nil, fmt.Errorf("segmentation: %w", err)
-	}
-
-	eventCond, err := buildEventCondition(req.GetSpec().GetEvents(), projectID)
+	conds, err := eventConditions(req, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
@@ -587,11 +623,28 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 			chq.Eq("project_id", projectID),
 			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
-			cookielessExclusionCond(excludeCookielessForAgg(req.GetSpec(), aggregationType(req)), ""),
-			botExclusionCond(excludeBots(req.GetSpec()), ""),
-			topLevelFilterCond,
-			eventCond,
-		), nil
+		).
+		Where(conds...), nil
+}
+
+// eventConditions are what a raw read keeps of a project's events in a window: the request's
+// events and filters, and its cookieless and bot settings.
+func eventConditions(req *insightsv1.QueryRequest, projectID string) ([]chq.Condition, error) {
+	spec := req.GetSpec()
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	events, err := buildEventCondition(spec.GetEvents(), projectID)
+	if err != nil {
+		return nil, err
+	}
+	return []chq.Condition{
+		cookielessExclusionCond(excludeCookielessForAgg(spec, aggregationType(req)), ""),
+		botExclusionCond(excludeBots(spec), ""),
+		filters,
+		events,
+	}, nil
 }
 
 // buildSessionTrends builds the raw-events session trends query: the per-session
@@ -620,6 +673,7 @@ func buildSessionTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Qu
 	breakdowns := req.GetSpec().GetBreakdowns()
 	selectExprs := []string{
 		bucket + " AS t",
+		eventIndexExpr(0),
 		sqlStringLiteral(sessionEventKind(session)) + " AS event_kind",
 	}
 	groupByCols := []string{"t"}
@@ -1450,7 +1504,7 @@ func BuildProfilePropertyKeysQuery(projectID string) (string, []any, error) {
 // which projects any underlying type into a Nullable(String) coalesced to the empty string
 // for missing paths.
 //
-// Reads raw `profiles`, not the `latest_profiles` CTE that `getSingle`/`List`
+// Reads raw `profiles`, not the `latest_profiles` CTE that the profile reads
 // use, to match event-side typeahead semantics (BuildPropertyValuesQuery for
 // events also reads raw `events`). Typeahead surfaces historical values: a
 // property whose value changed over time appears as multiple distinct entries

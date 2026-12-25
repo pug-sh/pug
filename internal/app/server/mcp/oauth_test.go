@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	jwt "github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -28,17 +29,24 @@ import (
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
+	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
+	goalsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/goals"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
 	"github.com/pug-sh/pug/internal/cimd"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/authz"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	mcpgrantsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -321,6 +329,35 @@ type oauthBackend struct {
 	project  string
 	jwt      string
 	profiles *stubProfiles
+	// oldPage has the person approve on the first consent page, which didn't say the app gets later features too.
+	oldPage bool
+}
+
+// goalRows is ClickHouse with one thing that visitors did: 12 of them started a trial, 9 of those after arriving.
+type goalRows struct{}
+
+func (goalRows) EachRow(_ context.Context, what, _, _ string, _ []any, scan func(driver.Rows) error) error {
+	row := []any{uint64(1), uint64(12), uint64(9)}
+	if what == "goal suggestions" {
+		row = []any{"trial_started", "trial_started", uint64(12), uint64(9), uint8(1)}
+	}
+	return scan(goalRow{row: row})
+}
+
+// goalRow is a result's current row.
+type goalRow struct {
+	driver.Rows
+	row []any
+}
+
+func (r goalRow) Scan(dest ...any) error {
+	if len(dest) != len(r.row) {
+		return fmt.Errorf("scan of %d columns into %d", len(r.row), len(dest))
+	}
+	for i, d := range dest {
+		reflect.ValueOf(d).Elem().Set(reflect.ValueOf(r.row[i]))
+	}
+	return nil
 }
 
 func newOAuthBackend(t *testing.T) *oauthBackend {
@@ -383,12 +420,17 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	// A token acts as its person, so the role gate needs the real role lookup.
 	opts := pogrpc.HandlerOptions(otelInterceptor, authorizer, orgs)
 	queries := dbread.New(db.PgW)
-	repo := &stubKeyLookup{}
+	repo := &stubKeyLookup{keys: map[string]dbread.Project{testPrivateKey: {ID: b.project, OrgID: org.ID}}}
 	sharedMW := authn.NewMiddleware(pogrpc.WithDualAuth(testJWTKey, queries, repo, grants))
 	pp, ph := profilesv1connect.NewProfilesServiceHandler(b.profiles, opts)
 	mux.Handle(pp, sharedMW.Wrap(ph))
 	sp, sh := sharedprojectsv1connect.NewProjectsServiceHandler(sharedprojectsrpc.NewServer(queries, grants), opts)
 	mux.Handle(sp, sharedMW.Wrap(sh))
+	ap, ah := sharedannotationsv1connect.NewAnnotationsServiceHandler(
+		sharedannotationsrpc.NewServer(coreannotations.NewService(db.PgW)), opts)
+	mux.Handle(ap, sharedMW.Wrap(ah))
+	gp, gh := goalsv1connect.NewGoalsServiceHandler(goalsrpc.NewServer(coregoals.NewService(db.PgW, goalRows{})), opts)
+	mux.Handle(gp, sharedMW.Wrap(gh))
 	dp, dh := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(coredashboards.NewService(db.PgRO, db.PgW), testDashboardBaseURL), opts)
 	mux.Handle(dp, sharedMW.Wrap(dh))
@@ -421,6 +463,7 @@ func (b *oauthBackend) approve(ctx context.Context, args *auth.AuthorizationArgs
 			ResponseType:        proto.String(q.Get("response_type")),
 			State:               proto.String(q.Get("state")),
 		}.Build(),
+		FullAccess: proto.Bool(!b.oldPage),
 	}.Build())
 	req.Header().Set("Authorization", "Bearer "+b.jwt)
 	resp, err := mcpgrantsv1connect.NewMCPGrantsServiceClient(http.DefaultClient, b.url).ApproveAuthorization(ctx, req)
@@ -733,5 +776,252 @@ func TestE2E_OAuthDashboards(t *testing.T) {
 	res := call("upsert_dashboard", map[string]any{"project_id": viewed, "display_name": "Viewer's"})
 	if !res.IsError || !strings.Contains(toolText(res), "ORG_ROLE_FORBIDDEN") {
 		t.Errorf("a viewer's upsert_dashboard = %s, want ORG_ROLE_FORBIDDEN", toolText(res))
+	}
+}
+
+// note is a chart note as the model reads it.
+type note struct {
+	ID                string `json:"id"`
+	Etag              string `json:"etag"`
+	Text              string `json:"text"`
+	StartTime         string `json:"start_time"`
+	Category          string `json:"category"`
+	AuthorDisplayName string `json:"author_display_name"`
+	ClientHost        string `json:"client_host"`
+	Automatic         bool   `json:"automatic"`
+	Details           struct {
+		TrafficSource struct {
+			ReferrerDomain string `json:"referrer_domain"`
+		} `json:"traffic_source"`
+	} `json:"details"`
+}
+
+// A connection works with chart notes as its person: a member's app adds, changes and deletes one, a viewer's only
+// reads, and so does a private key, which is nobody. One approved on the first consent page only reads too, until its
+// person connects it again.
+func TestE2E_OAuthAnnotations(t *testing.T) {
+	b := newOAuthBackend(t)
+	viewed := b.joinOrg("Globex")
+	b.exec(`update org_members set role = 'ORG_ROLE_MEMBER'
+		where customer_id = $1 and org_id = (select org_id from projects where id = $2)`, b.customer, b.project)
+	noon := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	if _, _, err := coreannotations.NewService(b.db.PgW).WritePugNote(t.Context(), coreannotations.PugNoteWrite{
+		ProjectID: b.project, Origin: annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, GroupKey: "referrer:sent.example",
+		Span: coreannotations.Span{Start: noon, End: noon.Add(time.Hour)}, Text: "Traffic from sent.example",
+		Details: annotationsv1.TrafficSourceDetails_builder{ReferrerDomain: proto.String("sent.example"), VisitorCount: proto.Int64(240)}.Build(),
+	}); err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
+	session, _, _ := b.connect()
+	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	call := func(session *gomcp.ClientSession, project, name string, args map[string]any) *gomcp.CallToolResult {
+		t.Helper()
+		args["project_id"] = project
+		res, err := session.CallTool(t.Context(), &gomcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("CallTool %s: %v", name, err)
+		}
+		return res
+	}
+	list := func(session *gomcp.ClientSession, project string) (string, []note) {
+		t.Helper()
+		res := call(session, project, "list_annotations", map[string]any{"start_time": "2026-12-24T00:00:00Z", "end_time": "2026-12-25T00:00:00Z"})
+		var out struct {
+			Annotations []note `json:"annotations"`
+		}
+		if res.IsError || json.Unmarshal([]byte(toolText(res)), &out) != nil {
+			t.Fatalf("list_annotations = %s", toolText(res))
+		}
+		return toolText(res), out.Annotations
+	}
+	write := func(name string, args map[string]any) note {
+		t.Helper()
+		res := call(session, b.project, name, args)
+		var out struct {
+			Annotation note `json:"annotation"`
+		}
+		if res.IsError || json.Unmarshal([]byte(toolText(res)), &out) != nil {
+			t.Fatalf("%s = %s", name, toolText(res))
+		}
+		return out.Annotation
+	}
+	client, err := url.Parse(b.clientID)
+	if err != nil {
+		t.Fatalf("parse the client's id: %v", err)
+	}
+
+	created := write("create_annotation", map[string]any{
+		"text": "New pricing page is live", "start_time": "2026-12-24T15:00:00+05:30", "category": "CATEGORY_RELEASE",
+	})
+	want := note{
+		ID: created.ID, Etag: created.Etag, Text: "New pricing page is live", StartTime: "2026-12-24T09:30:00Z",
+		Category: "CATEGORY_RELEASE", AuthorDisplayName: "ada", ClientHost: client.Host,
+	}
+	if created != want || created.ID == "" || created.Etag == "" {
+		t.Errorf("create_annotation = %+v, want %+v with an id and an etag", created, want)
+	}
+
+	raw, notes := list(session, b.project)
+	if len(notes) != 2 || notes[0] != created {
+		t.Fatalf("list_annotations = %+v, want the note added and Pug's", notes)
+	}
+	pug := notes[1]
+	if pug.Text != "Traffic from one source" || !pug.Automatic || pug.Details.TrafficSource.ReferrerDomain != "sent.example" ||
+		strings.Count(raw, "sent.example") != 1 {
+		t.Errorf("Pug's note = %s, want its fixed title, and the visitors' words only in its details", raw)
+	}
+
+	updated := write("update_annotation", map[string]any{"id": created.ID, "etag": created.Etag, "text": "New pricing page, second try"})
+	want.Text, want.Etag = "New pricing page, second try", updated.Etag
+	if updated != want || updated.Etag == created.Etag {
+		t.Errorf("update_annotation = %+v, want %+v with a new etag", updated, want)
+	}
+
+	for _, c := range []struct {
+		name    string
+		session *gomcp.ClientSession
+		project string
+		want    []string
+	}{
+		{"a viewer", session, viewed, []string{"ORG_ROLE_FORBIDDEN"}},
+		{"a private key", keyed, b.project, []string{"PERSON_REQUIRED", "Connect by signing in to Pug instead."}},
+		{"an app approved on the first page", early, b.project, []string{
+			"MCP_APPROVAL_OUTDATED", "Ask the person to disconnect Pug in this app and connect it again.",
+		}},
+	} {
+		list(c.session, c.project)
+		for name, args := range map[string]map[string]any{
+			"create_annotation": {"text": "Launch", "start_time": "2026-12-24T10:00:00Z"},
+			"update_annotation": {"id": updated.ID, "etag": updated.Etag, "text": "Launch"},
+			"delete_annotation": {"id": updated.ID, "etag": updated.Etag},
+		} {
+			res := call(c.session, c.project, name, args)
+			for _, want := range c.want {
+				if !res.IsError || !strings.Contains(toolText(res), want) {
+					t.Errorf("%s's %s = %s, want %q", c.name, name, toolText(res), want)
+				}
+			}
+		}
+	}
+
+	if res := call(session, b.project, "delete_annotation", map[string]any{"id": updated.ID, "etag": updated.Etag}); res.IsError {
+		t.Errorf("delete_annotation = %s", toolText(res))
+	}
+	if _, notes := list(session, b.project); len(notes) != 1 || notes[0] != pug {
+		t.Errorf("list_annotations after deleting = %+v, want Pug's note alone", notes)
+	}
+}
+
+// goalCounts are a goal's visitors as the model reads them.
+type goalCounts struct {
+	VisitorCount              string `json:"visitor_count"`
+	AfterArrivingVisitorCount string `json:"after_arriving_visitor_count"`
+}
+
+// goal is a goal as the model reads it.
+type goal struct {
+	ID          string `json:"id"`
+	Etag        string `json:"etag"`
+	DisplayName string `json:"display_name"`
+	Event       struct {
+		Kind string `json:"kind"`
+	} `json:"event"`
+	Counts goalCounts `json:"counts"`
+}
+
+// A connection sets goals as its person: a member's app does, a viewer's doesn't, and one approved on the first consent
+// page doesn't until its person connects it again. A goal shows no author, so a private key may set one.
+func TestE2E_OAuthGoals(t *testing.T) {
+	b := newOAuthBackend(t)
+	viewed := b.joinOrg("Globex")
+	b.exec(`update org_members set role = 'ORG_ROLE_MEMBER'
+		where customer_id = $1 and org_id = (select org_id from projects where id = $2)`, b.customer, b.project)
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
+	session, _, _ := b.connect()
+	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	call := func(session *gomcp.ClientSession, project, name string, args map[string]any) *gomcp.CallToolResult {
+		t.Helper()
+		args["project_id"] = project
+		res, err := session.CallTool(t.Context(), &gomcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("CallTool %s: %v", name, err)
+		}
+		return res
+	}
+	read := func(session *gomcp.ClientSession, project, name string, args map[string]any, out any) {
+		t.Helper()
+		if res := call(session, project, name, args); res.IsError || json.Unmarshal([]byte(toolText(res)), out) != nil {
+			t.Fatalf("%s = %s", name, toolText(res))
+		}
+	}
+	var suggested struct {
+		Suggestions []goal `json:"suggestions"`
+	}
+	read(session, b.project, "suggest_goals", map[string]any{}, &suggested)
+	if len(suggested.Suggestions) != 1 || suggested.Suggestions[0].DisplayName != "Trial started" {
+		t.Fatalf("suggest_goals = %+v, want the trial started", suggested)
+	}
+	var saved struct {
+		Goal goal `json:"goal"`
+	}
+	read(session, b.project, "create_goal", map[string]any{
+		"display_name": suggested.Suggestions[0].DisplayName, "event": map[string]any{"kind": suggested.Suggestions[0].Event.Kind},
+	}, &saved)
+	created := saved.Goal
+	read(session, b.project, "update_goal", map[string]any{"id": created.ID, "etag": created.Etag, "display_name": "Started a trial"}, &saved)
+	want := saved.Goal
+	if want.ID != created.ID || want.Etag == created.Etag || want.DisplayName != "Started a trial" || want.Event.Kind != "trial_started" {
+		t.Errorf("update_goal of %+v = %+v, want its name alone changed, and a new etag", created, want)
+	}
+	want.Counts = goalCounts{VisitorCount: "12", AfterArrivingVisitorCount: "9"}
+	list := func(session *gomcp.ClientSession, project string) []goal {
+		t.Helper()
+		var out struct {
+			Goals []goal `json:"goals"`
+		}
+		read(session, project, "list_goals", map[string]any{}, &out)
+		return out.Goals
+	}
+	if got := list(session, b.project); !slices.Equal(got, []goal{want}) {
+		t.Errorf("list_goals = %+v, want %+v", got, want)
+	}
+	var previewed struct {
+		Counts goalCounts `json:"counts"`
+	}
+	read(session, b.project, "preview_goal", map[string]any{"event": map[string]any{"kind": "signup"}}, &previewed)
+	if previewed.Counts != want.Counts {
+		t.Errorf("preview_goal = %+v, want %+v", previewed.Counts, want.Counts)
+	}
+
+	for _, c := range []struct {
+		name    string
+		session *gomcp.ClientSession
+		project string
+		want    string
+	}{
+		{"a viewer", session, viewed, "ORG_ROLE_FORBIDDEN"},
+		{"an app approved on the first page", early, b.project, "MCP_APPROVAL_OUTDATED"},
+	} {
+		list(c.session, c.project)
+		for name, args := range map[string]map[string]any{
+			"create_goal": {"display_name": "Signed up", "event": map[string]any{"kind": "signup"}},
+			"update_goal": {"id": want.ID, "etag": want.Etag, "display_name": "Signed up"},
+			"delete_goal": {"id": want.ID, "etag": want.Etag},
+		} {
+			if res := call(c.session, c.project, name, args); !res.IsError || !strings.Contains(toolText(res), c.want) {
+				t.Errorf("%s's %s = %s, want %s", c.name, name, toolText(res), c.want)
+			}
+		}
+	}
+
+	read(session, b.project, "delete_goal", map[string]any{"id": want.ID, "etag": want.Etag}, &saved)
+	read(keyed, b.project, "create_goal", map[string]any{"display_name": "Signed up", "event": map[string]any{"kind": "signup"}}, &saved)
+	if got := list(session, b.project); len(got) != 1 || got[0].DisplayName != "Signed up" {
+		t.Errorf("list_goals after removing one and setting one with a key = %+v, want the key's alone", got)
 	}
 }

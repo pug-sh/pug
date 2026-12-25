@@ -1,0 +1,447 @@
+package trackinghealth
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
+	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+const stoppedEvents = healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS
+
+// dayNumber is the day that starts at t, midnight UTC, as sentDay counts days.
+func dayNumber(t time.Time) int32 { return int32(t.Unix() / (24 * 60 * 60)) }
+
+// sentBy is an event that counts[i] visitors sent on each day in turn, from 9:00
+// to 18:00 UTC. The last of its days is March 13, a Friday, and the first is no
+// more than four weeks before.
+func sentBy(counts ...int64) sentKind {
+	var k sentKind
+	for i, n := range counts {
+		if n == 0 {
+			continue
+		}
+		day := on(13-(len(counts)-1-i), 0)
+		k.days = append(k.days, sentDay{day: dayNumber(day), visitors: n, first: day.Add(9 * time.Hour), last: day.Add(18 * time.Hour)})
+	}
+	return k
+}
+
+// weeks is four weeks of counts, each week's from Saturday to Friday.
+func weeks(week ...int64) []int64 { return slices.Repeat(week, 4) }
+
+func TestOverdue(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		counts []int64
+		// after is the silence from which the event is overdue.
+		after time.Duration
+	}{
+		{"8 a day", weeks(8, 8, 8, 8, 8, 8, 8), 2 * day24},
+		{"3 a day", weeks(3, 3, 3, 3, 3, 3, 3), 5 * day24},
+		{"1 a day", weeks(1, 1, 1, 1, 1, 1, 1), 15 * day24},
+		// Silent from Friday 18:00 to Monday 9:00, each week.
+		{"8 a day, but not at the weekend", weeks(0, 0, 8, 8, 8, 8, 8), 2 * 63 * time.Hour},
+		// The launch counts for 2, twice the median, so 29 in four weeks are usual.
+		{"1 a day, then a launch", append(slices.Repeat([]int64{1}, 27), 40), 15 * 28 * day24 / 29},
+		{"10 a day, fading to 1", append(slices.Repeat([]int64{10}, 21), 1, 1, 1, 1, 1, 1, 1), 15 * day24},
+		// The 26 days and the morning before it came back are a silence too.
+		{"back for 2 busy days", append(make([]int64, 26), 100, 100), 2 * (26*day24 + 9*time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k, last := sentBy(tc.counts...), on(13, 18)
+			if k.overdue(last.Add(tc.after-time.Minute), time.UTC) {
+				t.Errorf("overdue a minute before %v of silence", tc.after)
+			}
+			if !k.overdue(last.Add(tc.after+time.Minute), time.UTC) {
+				t.Errorf("not overdue after %v of silence", tc.after)
+			}
+		})
+	}
+}
+
+func TestDueAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		counts []int64
+		want   time.Duration
+	}{
+		{"8 a day", weeks(8, 8, 8, 8, 8, 8, 8), 3 * time.Hour},
+		{"100 a day, as long as pug takes to see a version", weeks(100, 100, 100, 100, 100, 100, 100), 30 * time.Minute},
+		{"1 a day", weeks(1, 1, 1, 1, 1, 1, 1), day24},
+		{"1 a week, a day at most", weeks(0, 0, 0, 0, 0, 0, 1), day24},
+	} {
+		if got := sentBy(tc.counts...).dueAgain().Sub(on(13, 18)); got != tc.want {
+			t.Errorf("%s: due again after %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestOverdueCountsFromTheProjectsMidnight(t *testing.T) {
+	k, last, kolkata := sentBy(append(make([]int64, 26), 100, 100)...), on(13, 18), zone(t, "Asia/Kolkata")
+	// Midnight in Kolkata is 5.5 hours before UTC's.
+	after := 2 * (26*day24 + 14*time.Hour + 30*time.Minute)
+	if k.overdue(last.Add(after-time.Minute), kolkata) || !k.overdue(last.Add(after+time.Minute), kolkata) {
+		t.Errorf("want it overdue from %v of silence on", after)
+	}
+}
+
+func zone(t *testing.T, name string) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatalf("load the zone: %v", err)
+	}
+	return loc
+}
+
+func TestVisitedSince(t *testing.T) {
+	tenADay := weeks(10, 10, 10, 10, 10, 10, 10)
+	weekdays := weeks(0, 0, 10, 10, 10, 10, 10)
+	hundredADay := weeks(100, 100, 100, 100, 100, 100, 100)
+	kolkata, london := zone(t, "Asia/Kolkata"), zone(t, "Europe/London")
+	for _, tc := range []struct {
+		name string
+		// before is the project's visitors on each of the four weeks' days, and
+		// since on each day from March 14 on.
+		before, since []int64
+		now           time.Time
+		loc           *time.Location
+		want          bool
+	}{
+		{"as many as before", tenADay, []int64{10, 10, 10}, on(17, 0), time.UTC, true},
+		{"half as many", tenADay, []int64{5, 5, 5}, on(17, 0), time.UTC, true},
+		{"under half", tenADay, []int64{5, 5, 4}, on(17, 0), time.UTC, false},
+		{"nobody", tenADay, nil, on(17, 0), time.UTC, false},
+		{"an hour into a day", tenADay, []int64{6, 6}, on(16, 1), time.UTC, true},
+		{"only on a day that starts now", tenADay, []int64{0, 0, 11}, on(16, 0), time.UTC, false},
+		{"the same, a minute into that day", tenADay, []int64{0, 0, 11}, on(16, 0).Add(time.Minute), time.UTC, true},
+		{"a day that began earlier in the project's zone", tenADay, []int64{6}, on(15, 0), kolkata, false},
+		{"the same day in UTC", tenADay, []int64{6}, on(15, 0), time.UTC, true},
+		{"weekdays only, on Sunday evening", weekdays, []int64{0, 0}, on(15, 18), time.UTC, false},
+		{"weekdays only, on Tuesday evening", weekdays, []int64{0, 0, 10, 10}, on(17, 18), time.UTC, true},
+		// In London, March 29 has 23 hours.
+		{"under half of 16 days, one of them short", hundredADay, append(slices.Repeat([]int64{50}, 15), 49), on(29, 23), london, false},
+		{"under half of 15 days and 11 of 23 hours", hundredADay, append(slices.Repeat([]int64{50}, 15), 23), on(29, 11), london, false},
+		{"half of them", hundredADay, append(slices.Repeat([]int64{50}, 15), 24), on(29, 11), london, true},
+		// Most days had nobody, so the median day is 0.
+		{"few before and nobody since", weeks(0, 0, 0, 0, 0, 0, 3), nil, on(17, 0), time.UTC, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			visitors := map[int32]int64{}
+			for i, n := range slices.Concat(tc.before, tc.since) {
+				if n > 0 {
+					visitors[dayNumber(on(13-27+i, 0))] = n
+				}
+			}
+			if got := sentBy(1).visitedSince(visitors, tc.now, tc.loc); got != tc.want {
+				t.Errorf("visitedSince = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// listed is one event of a check's answer.
+type listed struct {
+	kind     string
+	visitors int64
+	last     time.Time
+	auto     bool
+}
+
+// stoppedIn returns the events c lists.
+func stoppedIn(c *healthv1.TrackingCheck) []listed {
+	var out []listed
+	for _, e := range c.GetStoppedEvents().GetEvents() {
+		out = append(out, listed{e.GetEventKind(), e.GetVisitorCount(), e.GetLastEventTime().AsTime(), e.GetAutoCaptured()})
+	}
+	return out
+}
+
+func TestStoppedEventsCheck(t *testing.T) {
+	stopped := func(kind string, visitors int64, web bool) sentKind {
+		k := sentBy(1)
+		k.kind, k.visitors, k.web = kind, visitors, web
+		return k
+	}
+	for _, tc := range []struct {
+		name    string
+		stopped []sentKind
+		judged  int
+		want    healthv1.TrackingCheckState
+		events  []listed
+	}{
+		{"none could be judged", nil, 0, ok, nil},
+		{"none stopped", nil, 3, ok, nil},
+		{"some stopped", []sentKind{
+			stopped("form_submit", 20, true),
+			stopped("signup", 60, true),
+			stopped("scroll", 500, true),
+			stopped("form_start", 60, false),
+		}, 6, info, []listed{
+			{"scroll", 500, on(13, 18), true},
+			// From an app, so its browser SDK isn't what sent it.
+			{"form_start", 60, on(13, 18), false},
+			{"signup", 60, on(13, 18), false},
+			{"form_submit", 20, on(13, 18), true},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := stoppedEventsCheck(tc.stopped, tc.judged)
+			if c.GetState() != tc.want || !slices.Equal(stoppedIn(c), tc.events) {
+				t.Errorf("state = %v, events = %v, want %v, %v", c.GetState(), stoppedIn(c), tc.want, tc.events)
+			}
+			d := c.GetStoppedEvents()
+			if d.GetStoppedEventKindCount() != int64(len(tc.stopped)) || d.GetJudgedEventKindCount() != int64(tc.judged) {
+				t.Errorf("stopped = %d, judged = %d, want %d, %d", d.GetStoppedEventKindCount(), d.GetJudgedEventKindCount(), len(tc.stopped), tc.judged)
+			}
+			if c.HasEventCount() || c.HasOldestEventTime() || c.HasNewestEventTime() {
+				t.Errorf("check = %v, want no count or times of its own", c)
+			}
+		})
+	}
+
+	// As when a release renames them all.
+	var renamed []sentKind
+	for i := range 40 {
+		renamed = append(renamed, stopped(fmt.Sprintf("old_name_%02d", i), int64(20+i), false))
+	}
+	c := stoppedEventsCheck(renamed, 40)
+	events := stoppedIn(c)
+	if len(events) != 20 || events[0].kind != "old_name_39" || events[19].kind != "old_name_20" {
+		t.Errorf("events = %v, want the 20 that the most visitors sent", events)
+	}
+	if got := c.GetStoppedEvents().GetStoppedEventKindCount(); got != 40 {
+		t.Errorf("stopped = %d, want all 40", got)
+	}
+}
+
+// daily is an event that n visitors, the next ones out of a pool each day, sent
+// every day from first to last days ago, an hour before the time of now.
+type daily struct {
+	kind        string
+	n, pool     int
+	first, last int
+	who         string
+	auto        map[string]string
+}
+
+func (d daily) events(project string, now time.Time) []testutil.Event {
+	var out []testutil.Event
+	for ago := d.first; ago >= d.last; ago-- {
+		for i := range d.n {
+			out = append(out, testutil.Event{
+				ProjectID:  project,
+				Kind:       d.kind,
+				DistinctID: fmt.Sprintf("%s%d", d.who, ((d.first-ago)*d.n+i)%d.pool),
+				Auto:       maps.Clone(d.auto),
+				OccurTime:  now.Add(-time.Hour - time.Duration(ago)*day24),
+			})
+		}
+	}
+	return out
+}
+
+func TestStoppedEventsFindsWhatStopped(t *testing.T) {
+	f := setup(t)
+	now := on(10, 12)
+	web := map[string]string{"$platform": "web"}
+	f.insert(slices.Concat(
+		daily{kind: "page_view", n: 8, pool: 20, first: 60, auto: web}.events("", now),
+		daily{kind: "signup", n: 3, pool: 20, first: 60, auto: web}.events("", now),
+		daily{kind: "scroll", n: 4, pool: 18, first: 60, last: 10, auto: web}.events("", now),
+		// Fewer rage clicks are no problem.
+		daily{kind: "rage_click", n: 4, pool: 20, first: 60, last: 10, auto: web}.events("", now),
+		// Neither a bot nor another project keeps an event going.
+		daily{kind: "scroll", n: 4, pool: 20, first: 60, auto: map[string]string{"$platform": "web", "$bot": "true"}}.events("", now),
+		daily{kind: "scroll", n: 4, pool: 20, first: 60, auto: web}.events("p_other", now),
+	)...)
+	c := f.check(Project{}, now, stoppedEvents)
+	want := []listed{{"scroll", 18, now.Add(-time.Hour - 10*day24), true}}
+	if got := stoppedIn(c); c.GetState() != info || !slices.Equal(got, want) {
+		t.Errorf("state = %v, events = %v, want INFO, %v", c.GetState(), got, want)
+	}
+	if got := c.GetStoppedEvents().GetJudgedEventKindCount(); got != 3 {
+		t.Errorf("judged = %d, want page_view, signup and scroll", got)
+	}
+}
+
+func TestStoppedEventsJudges(t *testing.T) {
+	f := setup(t)
+	now := on(10, 12)
+	visits := daily{kind: "page_view", n: 8, pool: 20, first: 117}
+	stopped := daily{kind: "a", n: 4, pool: 20, first: 60, last: 10}
+	// Sent every 10 days, by 5 others each time. The check reads 118 days, so 20
+	// days lie between the first and the last it sees.
+	rare := []daily{visits}
+	for _, ago := range []int{109, 99, 89} {
+		rare = append(rare, daily{kind: "a", n: 5, pool: 5, first: ago, last: ago, who: fmt.Sprintf("%d days ago ", ago)})
+	}
+	rareAnd := func(ago int, auto map[string]string) []daily {
+		return append(slices.Clone(rare), daily{kind: "a", n: 1, pool: 1, first: ago, last: ago, auto: auto})
+	}
+	for i, tc := range []struct {
+		name   string
+		sent   []daily
+		judged int64
+		listed bool
+	}{
+		{"one that stopped", []daily{visits, stopped}, 2, true},
+		{"one that came back", []daily{visits, stopped, {kind: "a", n: 1, pool: 1}}, 2, false},
+		{"silent for 3 days, when 15 visitors take almost 4", []daily{visits, {kind: "a", n: 4, pool: 20, first: 60, last: 3}}, 2, false},
+		{"one that stopped with the visits", []daily{stopped, {kind: "page_view", n: 8, pool: 20, first: 117, last: 10}}, 2, false},
+		{"last seen 89 days ago", []daily{visits, {kind: "a", n: 4, pool: 20, first: 117, last: 89}}, 2, true},
+		{"last seen 90 days ago", []daily{visits, {kind: "a", n: 4, pool: 20, first: 117, last: 90}}, 1, false},
+		{"four weeks of history", []daily{visits, {kind: "a", n: 4, pool: 20, first: 37, last: 10}}, 2, true},
+		{"a day less", []daily{visits, {kind: "a", n: 4, pool: 20, first: 36, last: 10}}, 1, false},
+		{"15 visitors", []daily{visits, {kind: "a", n: 1, pool: 15, first: 60, last: 20}}, 2, true},
+		{"14 visitors", []daily{visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}}, 1, false},
+		{"14 visitors, and one the day before the four weeks", []daily{
+			visits, {kind: "a", n: 1, pool: 14, first: 60, last: 20}, {kind: "a", n: 1, pool: 1, first: 48, last: 48, who: "early"},
+		}, 1, false},
+		{"a rare one, seen before the events it reads", rareAnd(119, nil), 2, true},
+		{"a rare one, seen an hour before them", rareAnd(118, nil), 2, true},
+		{"a rare one, sent before them by a bot", rareAnd(119, map[string]string{"$bot": "true"}), 1, false},
+		{"a rare one, dated before the project was created", rareAnd(1001, nil), 1, false},
+		{"a rare one, not seen before", rare, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("p_%d", i)
+			for _, d := range tc.sent {
+				f.insert(d.events(project, now)...)
+			}
+			c := f.check(Project{ID: project}, now, stoppedEvents)
+			if got := stoppedIn(c); (len(got) == 1 && got[0].kind == "a") != tc.listed || len(got) > 1 {
+				t.Errorf("events = %v, want the stopped one listed: %t", got, tc.listed)
+			}
+			if got := c.GetStoppedEvents().GetJudgedEventKindCount(); got != tc.judged {
+				t.Errorf("judged = %d, want %d", got, tc.judged)
+			}
+		})
+	}
+}
+
+func TestStoppedEventsCountsDaysInTheProjectZone(t *testing.T) {
+	f := setup(t)
+	now := on(10, 12)
+	f.insert(daily{kind: "a", n: 4, pool: 20, first: 36, last: 10}.events("", now)...)
+	// 20:00 UTC on its last day is past midnight in Kolkata, a 28th day.
+	f.insert(testutil.Event{Kind: "a", OccurTime: on(0, 20)})
+	for zone, want := range map[string]int64{"UTC": 0, "Asia/Kolkata": 1} {
+		c := f.check(Project{Timezone: zone}, now, stoppedEvents)
+		if got := c.GetStoppedEvents().GetJudgedEventKindCount(); got != want {
+			t.Errorf("in %s: judged = %d, want %d", zone, got, want)
+		}
+	}
+}
+
+func TestStoppedIn(t *testing.T) {
+	f := setup(t)
+	monday, nextMonday := on(9, 0), on(16, 0)
+	ago := func(y int, m time.Month, d int) int {
+		return int(nextMonday.Sub(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) / day24)
+	}
+	january, thursday, friday := ago(2026, 1, 1), ago(2026, 3, 12), ago(2026, 3, 20)
+	web := map[string]string{"$platform": "web"}
+	every := func(kind string, last int) daily {
+		return daily{kind: kind, n: 20, pool: 20, first: january, last: last, auto: web}
+	}
+	// renew is sent by 5 others each time, so it can be silent for 28 days.
+	renew := func(who string, day int) daily {
+		return daily{kind: "renew", n: 5, pool: 5, first: day, last: day, who: who}
+	}
+	insert := func(project string, sent ...daily) {
+		var events []testutil.Event
+		for _, d := range sent {
+			events = append(events, d.events(project, nextMonday.Add(13*time.Hour))...) // each day's at noon
+		}
+		f.insert(events...)
+	}
+	// These had stopped by the 9th, and more visitors sent each than any that stopped since.
+	for i := range maxStopped {
+		for _, day := range []int{ago(2025, 12, 1), ago(2026, 1, 5)} {
+			insert(projectID, daily{kind: fmt.Sprintf("old-%d", i), n: 30, pool: 30, first: day, last: day, auto: web})
+		}
+	}
+	insert(projectID,
+		daily{kind: "page_view", n: 40, pool: 40, first: january, last: friday, auto: web},
+		every("signup", thursday),
+		every("form_submit", ago(2026, 3, 8)), // silent for half a day on the 9th
+		every("export", ago(2026, 3, 4)),      // had stopped by the 9th
+		every("invite", ago(2026, 3, 15)),     // the next week's
+		every("share", thursday),
+		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // which the 16th can't know
+		// Had stopped by the 9th, came back that day and stopped again.
+		every("import", ago(2026, 3, 6)),
+		daily{kind: "import", n: 20, pool: 20, first: ago(2026, 3, 9), last: ago(2026, 3, 9)},
+		// The check reads 118 days, and only the last three of these are in them.
+		renew("november", ago(2025, 11, 1)), renew("january", ago(2026, 1, 23)),
+		renew("february", ago(2026, 2, 2)), renew("mid-february", ago(2026, 2, 12)),
+	)
+	insert("p_left", every("signup", thursday), daily{kind: "page_view", n: 40, pool: 40, first: january, last: thursday})
+	// Nobody came in the week before, so on the 9th nothing could tell that its sign-ups had stopped.
+	march1 := ago(2026, 3, 1)
+	insert("p_back", every("signup", march1), daily{kind: "page_view", n: 40, pool: 40, first: january, last: march1},
+		daily{kind: "page_view", n: 60, pool: 60, first: ago(2026, 3, 9), last: ago(2026, 3, 15)})
+
+	project := Project{ID: projectID, CreateTime: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC), Timezone: "UTC"}
+	got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	if err != nil {
+		t.Fatalf("StoppedIn: %v", err)
+	}
+	want := []Stopped{
+		{Kind: "form_submit", Visitors: 20, LastSeen: on(8, 12), AutoCaptured: true},
+		{Kind: "import", Visitors: 20, LastSeen: on(9, 12)},
+		{Kind: "share", Visitors: 20, LastSeen: on(12, 12)},
+		{Kind: "signup", Visitors: 20, LastSeen: on(12, 12)},
+		{Kind: "renew", Visitors: 15, LastSeen: time.Date(2026, 2, 12, 12, 0, 0, 0, time.UTC)},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("StoppedIn (-want +got):\n%s", diff)
+	}
+
+	project.ID = "p_left"
+	if got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday); err != nil || len(got) > 0 {
+		t.Errorf("StoppedIn of a project whose visitors left = %v, %v, want none", got, err)
+	}
+	project.ID = "p_back"
+	got, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	want = []Stopped{{Kind: "signup", Visitors: 20, LastSeen: on(1, 12)}}
+	if diff := cmp.Diff(want, got); err != nil || diff != "" {
+		t.Errorf("StoppedIn of a project whose visitors came back: %v (-want +got):\n%s", err, diff)
+	}
+}
+
+func TestStoppedInFails(t *testing.T) {
+	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}}, nil)
+	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
+		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
+	}
+	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "Mars/Olympus"}, on(9, 0), on(16, 0)); err == nil {
+		t.Errorf("StoppedIn in an unknown zone = %v, want an error", got)
+	}
+}
+
+// Only an overdue event makes the check count visitors, which no read of an
+// empty project reaches.
+func TestVisitorsByDayIsLimitedAndCanFail(t *testing.T) {
+	for _, partway := range []bool{false, true} {
+		fake := &fakeClickHouse{partway: partway}
+		r := reader{ch: &chdb.Conn{Conn: fake}, to: on(10, 0)}
+		if got, err := r.visitorsByDay(t.Context(), time.UTC); !errors.Is(err, errRead) {
+			t.Errorf("partway %t: visitorsByDay = %v, %v, want the read's error", partway, got, err)
+		}
+		if len(fake.queries) != 1 || !strings.Contains(fake.queries[0], "max_memory_usage = 2147483648") {
+			t.Errorf("queries = %v, want one with a 2 GiB limit", fake.queries)
+		}
+	}
+}

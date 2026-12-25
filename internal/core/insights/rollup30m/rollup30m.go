@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/pug-sh/pug/internal/slogx"
@@ -35,6 +36,12 @@ const (
 // finished, 0 before one has and while one runs. Built runs it here, and the
 // server runs it on its own connection at start.
 const BuiltQuery = "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
+
+// BuildIDQuery returns View's UUID in the connection's database, or "" before a
+// build has finished and while one runs. A build drops View before it empties
+// Table, and creates another, with a UUID of its own. So a reader that gets the
+// same UUID before and after its reads knows that no build emptied Table between.
+const BuildIDQuery = "SELECT any(toString(uuid)) FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
 
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
@@ -120,6 +127,16 @@ func DimColumns(name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// DimTuples is Select's array of an event's dimensions, a (name, value) tuple each. Insights
+// joins events with it to count the events no rollup serves by every dimension at once.
+func DimTuples() string {
+	tuples := make([]string, len(dims))
+	for i, d := range dims {
+		tuples[i] = "('" + d.name + "', " + d.value + ")"
+	}
+	return "[" + strings.Join(tuples, ", ") + "]"
 }
 
 // Select is what the view and the backfill both run over events, before their
@@ -257,7 +274,7 @@ func refuseInUse(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("look up %s: %w", View, err)
 	}
 	if rows > 0 || views > 0 {
-		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and make sure no other build runs, then rebuild with truncate",
+		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles` and `pug cron weekly`, make sure no other build runs, then rebuild with truncate",
 			ErrInUse, rows)
 	}
 	return nil

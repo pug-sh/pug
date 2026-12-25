@@ -84,7 +84,8 @@ CheckCompatibility versions seven, all at minor 1: `sdk.events.v1`, `sdk.profile
 `shared.profiles.v1` and `shared.projects.v1`. Three more are compiled in but
 not served (`sdk.devices.v1`, `shared.campaigns.v1`, `shared.delivery.v1`):
 `protocol.json` lists them as `unserved`, and each gets a version, starting at
-1, in the release that serves it.
+1, in the release that serves it. `shared.findings.v1`, `shared.annotations.v1`,
+`shared.goals.v1` and `shared.trackinghealth.v1` have joined since, each at minor 1.
 
 A package's major is the version in its name, `v1` in `sdk.events.v1`. A new
 major is a new package, with minors of its own.
@@ -120,11 +121,13 @@ So, with today's imports:
 - a new value type in `common/v1/property_value.proto` raises `sdk.events.v1`,
   which imports it, and nothing else;
 - a new filter in `common/v1/filters.proto` raises `shared.activity.v1`,
-  `shared.insights.v1` and `shared.profiles.v1`, which import it, and
-  `shared.dashboards.v1`, which imports insights, but not `sdk.events.v1`;
-- `shared.dashboards.v1` imports `shared/insights/v1/insights.proto`, because a
-  dashboard's tiles hold insight queries, so every raise of `shared.insights.v1`
-  raises `shared.dashboards.v1` too. That is by design;
+  `shared.goals.v1`, `shared.insights.v1` and `shared.profiles.v1`, which import
+  it, and `shared.dashboards.v1` and `shared.findings.v1`, which import insights,
+  but not `sdk.events.v1`;
+- `shared.dashboards.v1` and `shared.findings.v1` import
+  `shared/insights/v1/insights.proto`, because a dashboard's tiles and a finding
+  hold insight queries, so every raise of `shared.insights.v1` raises both too.
+  That is by design;
 - a typed event added to `common/events/v1` raises nothing, since no versioned
   package imports it;
 - tightening or loosening a validation rule raises the minor (section 5 says
@@ -286,6 +289,12 @@ refuse something it used to accept, such as a tighter validation rule, breaks
 older SDKs of the same major, even though buf's breaking check lets it through.
 It goes into a new major. The digest raises a minor for it, but a minor promises
 only additions.
+
+**Except a size limit that no real value reaches.** A maximum length added to stop
+abuse stays in the same major, where the digest raises the minor as usual. Check
+everything hosted stores first and leave a wide margin, since self-hosted servers
+can't be checked. The pull request gives the length of the longest real value, never
+the value, and the release notes name the limit.
 
 ## 6. Startup checks
 

@@ -18,7 +18,25 @@ sql:
           - column: "audiences.rule_set"
             go_type:
               type: "[]byte"
+          - column: "alert_emails.details"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.burst"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.chart_query"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.details"
+            go_type:
+              type: "[]byte"
           - column: "dashboard_tiles.thresholds"
+            go_type:
+              type: "[]byte"
+          - column: "goals.event"
+            go_type:
+              type: "[]byte"
+          - column: "week_summaries.details"
             go_type:
               type: "[]byte"
           # Raw bytes: jsonb sorts keys, so a re-serialized payload never
@@ -49,7 +67,25 @@ sql:
           - column: "audiences.rule_set"
             go_type:
               type: "[]byte"
+          - column: "alert_emails.details"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.burst"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.chart_query"
+            go_type:
+              type: "[]byte"
+          - column: "annotations.details"
+            go_type:
+              type: "[]byte"
           - column: "dashboard_tiles.thresholds"
+            go_type:
+              type: "[]byte"
+          - column: "goals.event"
+            go_type:
+              type: "[]byte"
+          - column: "week_summaries.details"
             go_type:
               type: "[]byte"
           # Raw bytes: jsonb sorts keys, so a re-serialized payload never

@@ -44,3 +44,13 @@ where org_id = @org_id and period_start = @period_start
 -- followed.
 update billing_meter_periods set acked = true
 where org_id = @org_id and period_start = @period_start and stated_at = @stated_at;
+
+-- name: UpsertBillingProductPrice :exec
+insert into billing_product_prices (fixed_fee_cents, provider_product_id, tier_rates)
+values (@fixed_fee_cents, @provider_product_id, cast(sqlc.arg(tier_rates)::text[] as numeric[]))
+on conflict (provider_product_id) do update
+set fixed_fee_cents = excluded.fixed_fee_cents,
+    tier_rates = excluded.tier_rates;
+
+-- name: DeleteBillingProductPrice :exec
+delete from billing_product_prices where provider_product_id = @provider_product_id;

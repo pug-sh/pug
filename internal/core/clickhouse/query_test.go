@@ -1,6 +1,7 @@
 package clickhouse_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -455,16 +456,6 @@ func TestUnionAll(t *testing.T) {
 		}
 	})
 
-	t.Run("OrderBy appended after union", func(t *testing.T) {
-		sql, _, err := chq.UnionAll(q1, q2).OrderBy("t ASC").Build()
-		if err != nil {
-			t.Fatalf("Build() error: %v", err)
-		}
-		if !containsStr(sql, "ORDER BY t ASC") {
-			t.Errorf("expected ORDER BY t ASC in SQL, got: %s", sql)
-		}
-	})
-
 	t.Run("empty queries error", func(t *testing.T) {
 		if _, _, err := chq.UnionAll().Build(); err == nil {
 			t.Fatal("expected error for empty UnionAll")
@@ -477,6 +468,51 @@ func TestUnionAll(t *testing.T) {
 			t.Fatal("expected error from bad sub-query")
 		}
 	})
+}
+
+// TestUnionAllOrderBy pins where a union's ORDER BY goes. ClickHouse applies an
+// ORDER BY written after the last branch to that branch alone, so a union with
+// one sorts its rows in an outer query, and a union without one is unchanged.
+func TestUnionAllOrderBy(t *testing.T) {
+	q1 := chq.NewQuery().Select("1 AS x").From("events").Where(chq.Eq("project_id", "p1"))
+	q2 := chq.NewQuery().Select("2 AS x").From("events").Where(chq.Eq("project_id", "p2"))
+	for _, tc := range []struct {
+		name  string
+		union *chq.UnionQuery
+		want  string
+	}{
+		{
+			name:  "without ORDER BY",
+			union: chq.UnionAll(q1, q2).WithQueryCache(60),
+			want: "SELECT 1 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"UNION ALL\n" +
+				"SELECT 2 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"SETTINGS use_query_cache = 1, query_cache_ttl = 60",
+		},
+		{
+			name:  "with ORDER BY",
+			union: chq.UnionAll(q1, q2).OrderBy("x ASC").WithQueryCache(60),
+			want: "SELECT *\nFROM (\n" +
+				"SELECT 1 AS x\nFROM events\nWHERE project_id = ?\n" +
+				"UNION ALL\n" +
+				"SELECT 2 AS x\nFROM events\nWHERE project_id = ?\n" +
+				")\nORDER BY x ASC\n" +
+				"SETTINGS use_query_cache = 1, query_cache_ttl = 60",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sql, args, err := tc.union.Build()
+			if err != nil {
+				t.Fatalf("Build() error: %v", err)
+			}
+			if sql != tc.want {
+				t.Errorf("SQL:\n%s\nwant:\n%s", sql, tc.want)
+			}
+			if diff := cmp.Diff([]any{"p1", "p2"}, args); diff != "" {
+				t.Errorf("args mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 // --- SETTINGS helpers ---
@@ -559,6 +595,55 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithJoinDefaults reads an outer join's unmatched side as defaults", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x", "b.y").
+				From("a LEFT JOIN b ON 1 = 1").
+				WithJoinDefaults(),
+		)
+		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithAnalyzer pins the analyzer on", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x", "b.y").
+				From("a LEFT JOIN b ON 1 = 1").
+				WithJoinDefaults().
+				WithAnalyzer(),
+		)
+		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0, enable_analyzer = 1"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxRowsToRead fails past the limit, whatever the profile says", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithMaxRowsToRead(1000),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS max_rows_to_read = 1000, read_overflow_mode = 'throw'"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxRowsToRead panics on zero, which is no limit", func(t *testing.T) {
+		defer func() {
+			if msg := fmt.Sprint(recover()); !strings.Contains(msg, "rows must be positive") {
+				t.Errorf("recovered %q, want a refusal of 0", msg)
+			}
+		}()
+		chq.NewQuery().WithMaxRowsToRead(0)
+	})
+
 	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().
@@ -570,6 +655,31 @@ func TestSettingsHelpers(t *testing.T) {
 		if sql != want {
 			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
 		}
+	})
+
+	t.Run("WithMaxMemoryUsage caps the query's memory", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithStandardGrouping().
+				WithMaxMemoryUsage(1<<30).
+				WithMaxMemoryUsage(4<<30),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS force_grouping_standard_compatibility = 1, max_memory_usage = 4294967296"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxMemoryUsage panics on zero", func(t *testing.T) {
+		defer func() {
+			msg, ok := recover().(string)
+			if !ok || !containsStr(msg, "Query.WithMaxMemoryUsage") {
+				t.Fatalf("recovered %q, want a panic naming Query.WithMaxMemoryUsage", msg)
+			}
+		}()
+		chq.NewQuery().WithMaxMemoryUsage(0)
 	})
 
 	t.Run("repeated WithQueryCache calls dedup by key: last TTL wins", func(t *testing.T) {

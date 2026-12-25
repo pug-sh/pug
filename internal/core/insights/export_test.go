@@ -3,6 +3,7 @@ package insights
 import (
 	"fmt"
 	"strings"
+	"testing"
 	"time"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -14,6 +15,13 @@ import (
 func Rollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
 	sql, used, err := route(normalizeInclusiveEnd(req), now, use30mRollup)
 	return err == nil && used && strings.Contains(sql, "FROM "+rollup30mTable)
+}
+
+// DailyRollupServes reports whether ExecuteQuery, with the 30-minute rollup off,
+// serves req from the daily rollup.
+func DailyRollupServes(req *insightsv1.QueryRequest, now time.Time) bool {
+	sql, used, err := route(req, now, useDailyRollup)
+	return err == nil && used && strings.Contains(sql, "FROM "+rollupTable)
 }
 
 // route runs req through its insight type's router, as ExecuteQuery does, and
@@ -34,7 +42,19 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 		return q.SQL(), used, err
 	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
-		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
 	}
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
+}
+
+// WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
+func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {
+	return e.windowCountsQuery(projectID, req, nil, windows, now)
+}
+
+// SetMaxRawRows holds one test's counts to n rows read from events.
+func SetMaxRawRows(t *testing.T, n int) {
+	old := maxRawRows
+	maxRawRows = n
+	t.Cleanup(func() { maxRawRows = old })
 }

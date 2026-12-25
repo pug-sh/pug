@@ -87,23 +87,34 @@ type checkRecorder struct {
 
 func (*checkRecorder) IngestUsage(context.Context, corebilling.UsageStatement) error { return nil }
 
-func (c *checkRecorder) VerifyMetering(_ context.Context, tiers int, _ []string) error {
+func (c *checkRecorder) VerifyMetering(_ context.Context, tiers int, products []string) ([]corebilling.ProductPrice, error) {
 	c.tiers = append(c.tiers, tiers)
-	return c.fail
+	if c.fail != nil {
+		return nil, c.fail
+	}
+	prices := make([]corebilling.ProductPrice, len(products))
+	for i, id := range products {
+		prices[i] = corebilling.ProductPrice{ProductID: id, FixedFeeCents: 900, TierRates: slices.Repeat([]string{"0.001"}, tiers)}
+	}
+	return prices, nil
 }
 
 func TestVerifyCatalogHoldsEachProductToItsPlan(t *testing.T) {
 	plan := entitlement.CurrentPlan()
 	check := &checkRecorder{}
 	pay := &corebilling.Payments{Usage: check, ProductBySlug: map[string]string{plan.Slug: "prod_u"}}
-	if err := verifyCatalog(t.Context(), pay); err != nil {
+	prices, err := verifyCatalog(t.Context(), pay)
+	if err != nil {
 		t.Fatalf("verifyCatalog: %v", err)
 	}
 	if !slices.Equal(check.tiers, []int{plan.Tiers()}) {
 		t.Fatalf("checked with tier counts %v, want [%d]", check.tiers, plan.Tiers())
 	}
+	if len(prices) != 1 || prices[0].ProductID != "prod_u" {
+		t.Fatalf("prices = %+v, want prod_u's, for the pass to record", prices)
+	}
 	check.fail = fmt.Errorf("%w: no max meter on pug.usage.t6", corebilling.ErrMeteringMisconfigured)
-	if err := verifyCatalog(t.Context(), pay); !errors.Is(err, corebilling.ErrMeteringMisconfigured) {
+	if _, err := verifyCatalog(t.Context(), pay); !errors.Is(err, corebilling.ErrMeteringMisconfigured) {
 		t.Fatalf("err = %v, want the finding returned", err)
 	}
 }
@@ -132,7 +143,7 @@ func TestMeterUnderLockSkipsWhileTheLockIsHeld(t *testing.T) {
 		})
 	}()
 	<-held
-	outcome, err := meterUnderLock(t.Context(), pg.PgW, newService(t, pg), time.Now())
+	outcome, err := meterUnderLock(t.Context(), pg.PgW, newService(t, pg), nil, time.Now())
 	close(release)
 	if lockErr := <-done; lockErr != nil {
 		t.Fatalf("holding the lock: %v", lockErr)
@@ -148,14 +159,32 @@ func TestMeterUnderLockNamesItsOutcome(t *testing.T) {
 	}
 	pg := testutil.SetupPostgres(t)
 	svc := newService(t, pg)
-	if outcome, err := meterUnderLock(t.Context(), pg.PgW, svc, time.Now()); err != nil || outcome != outcomeIdle {
+	if outcome, err := meterUnderLock(t.Context(), pg.PgW, svc, nil, time.Now()); err != nil || outcome != outcomeIdle {
 		t.Fatalf("with nothing to meter: outcome = %q, err = %v; want idle", outcome, err)
 	}
 	// A subscriber, and no usage pass has ever run: nothing is stated, and the
 	// CronJob goes red under its own label.
 	seedLive(t, pg)
-	outcome, err := meterUnderLock(t.Context(), pg.PgW, svc, time.Now())
+	outcome, err := meterUnderLock(t.Context(), pg.PgW, svc, nil, time.Now())
 	if !errors.Is(err, coremeter.ErrUsageStale) || outcome != outcomeStaleUsage {
 		t.Fatalf("outcome = %q, err = %v; want stale_usage", outcome, err)
+	}
+}
+
+// Prices only price the dashboard's bill, so a pass that states nothing still records them.
+func TestMeterUnderLockRecordsTheCatalogsPrices(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	seedLive(t, pg)
+	catalog := []corebilling.ProductPrice{{ProductID: "prod_u", FixedFeeCents: 900, TierRates: []string{"0.0011"}}}
+	if _, err := meterUnderLock(t.Context(), pg.PgW, newService(t, pg), catalog, time.Now()); !errors.Is(err, coremeter.ErrUsageStale) {
+		t.Fatalf("err = %v, want the stale usage refusal", err)
+	}
+	var fee int64
+	if err := pg.PgW.QueryRow(t.Context(),
+		`select fixed_fee_cents from billing_product_prices where provider_product_id = 'prod_u'`).Scan(&fee); err != nil || fee != 900 {
+		t.Fatalf("recorded fee = %d, err = %v; want the catalog's 900 cents", fee, err)
 	}
 }

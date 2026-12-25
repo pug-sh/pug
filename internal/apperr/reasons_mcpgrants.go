@@ -11,4 +11,5 @@ var (
 	ReasonMCPAuthorizationInvalid = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_MCP_AUTHORIZATION_INVALID)
 	ReasonMCPGrantNotFound        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_MCP_GRANT_NOT_FOUND)
 	ReasonMCPNoOrg                = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_MCP_NO_ORG)
+	ReasonMCPApprovalOutdated     = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_MCP_APPROVAL_OUTDATED)
 )

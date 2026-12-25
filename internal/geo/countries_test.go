@@ -23,3 +23,19 @@ func TestCountryCodeSetSize(t *testing.T) {
 		t.Errorf("country set has %d codes, want 250", len(countrySet))
 	}
 }
+
+func TestCountryNames(t *testing.T) {
+	for code := range countrySet {
+		if CountryName(code) == "" {
+			t.Errorf("%s has no name", code)
+		}
+	}
+	if len(countryNames) != len(countrySet) {
+		t.Errorf("%d names for %d codes", len(countryNames), len(countrySet))
+	}
+	for code, want := range map[string]string{"IN": "India", "MK": "North Macedonia", "XK": "Kosovo", "XX": "", "Atlantis": "", "": ""} {
+		if got := CountryName(code); got != want {
+			t.Errorf("CountryName(%q) = %q, want %q", code, got, want)
+		}
+	}
+}

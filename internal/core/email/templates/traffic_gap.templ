@@ -1,0 +1,37 @@
+package templates
+
+templ TrafficGap(b Brand, a TrafficGapAlert) {
+	@Layout(b, english, a.Headline(), a.Summary(), a.Footer(), a.UnsubscribeURL) {
+		@Heading() {
+			{ a.Headline() }
+		}
+		@Paragraph() {
+			{ a.Summary() }
+		}
+		if len(a.DailyVisitorCounts) > 0 {
+			@GapChart(a)
+		}
+		if a.LastVisitor() != "" {
+			@Paragraph() {
+				Last visitor: { a.LastVisitor() }
+			}
+		}
+		if a.ReleaseName != "" {
+			@Paragraph() {
+				{ "Last new version: " }
+				@ChartLink(a.ReleaseName, a.ChartURL, a.Released())
+			}
+		}
+		@Paragraph() {
+			If you didn't expect this, look at what changed around then:
+		}
+		@List(GapChecks)
+		@Paragraph() {
+			If a campaign or launch just ended, this is normal and there's nothing to do.
+		}
+		@Button("Open the chart", a.ChartURL)
+		@Muted() {
+			<a class="muted" href={ InstallGuideURL } target="_blank" rel="noopener noreferrer">Check your setup with the install guide</a>
+		}
+	}
+}

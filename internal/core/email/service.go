@@ -22,10 +22,8 @@ type Config struct {
 	LogoURL          string `env:"PUG_EMAIL_LOGO_URL"`
 }
 
-// Message, Provider, PermanentError, and the permanent-error helpers are
-// re-exported from spec so internal/deps/email/* can implement the Provider
-// contract without importing core/email — core/email constructs per-tenant
-// providers from these types, which would otherwise create an import cycle.
+// Message, Provider, PermanentError, and the permanent-error helpers live in
+// spec so the provider packages in internal/deps/email need not import core/email.
 type Message = spec.Message
 
 type Provider = spec.Provider
@@ -40,27 +38,13 @@ type Service struct {
 	baseURL         string
 	operatorFrom    string
 	operatorReplyTo string
-	resolver        ProviderResolver
+	provider        Provider
 	renderer        *Renderer
 }
 
-// NewService wraps a single Provider in an OperatorOnlyResolver. Use this
-// when callers don't need per-tenant routing; callers that do need it should
-// use NewServiceWithResolver directly.
 func NewService(cfg Config, provider Provider) (*Service, error) {
 	if provider == nil {
 		return nil, errors.New("email: provider is required")
-	}
-	return NewServiceWithResolver(cfg, &OperatorOnlyResolver{
-		Provider: provider,
-		From:     cfg.From,
-		ReplyTo:  cfg.ReplyTo,
-	})
-}
-
-func NewServiceWithResolver(cfg Config, resolver ProviderResolver) (*Service, error) {
-	if resolver == nil {
-		return nil, errors.New("email: resolver is required")
 	}
 	baseURL := strings.TrimRight(cfg.DashboardBaseURL, "/")
 	if baseURL == "" {
@@ -73,7 +57,7 @@ func NewServiceWithResolver(cfg Config, resolver ProviderResolver) (*Service, er
 		baseURL:         baseURL,
 		operatorFrom:    cfg.From,
 		operatorReplyTo: cfg.ReplyTo,
-		resolver:        resolver,
+		provider:        provider,
 		renderer: NewRenderer(Brand{
 			ProductName:  templates.ProductName,
 			LogoURL:      cfg.LogoURL,
@@ -82,21 +66,8 @@ func NewServiceWithResolver(cfg Config, resolver ProviderResolver) (*Service, er
 	}, nil
 }
 
-func (s *Service) send(ctx context.Context, tenantID *string, msg Message) error {
-	provider, override, err := s.resolver.Resolve(ctx, tenantID)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to resolve email provider", slogx.Error(err),
-			slog.String("idempotency_key", msg.IdempotencyKey))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if override.From != "" {
-		msg.From = override.From
-	}
-	if override.ReplyTo != "" {
-		msg.ReplyTo = override.ReplyTo
-	}
-	if err := provider.Send(ctx, msg); err != nil {
+func (s *Service) send(ctx context.Context, msg Message) error {
+	if err := s.provider.Send(ctx, msg); err != nil {
 		slog.ErrorContext(ctx, "email provider failed to send", slogx.Error(err),
 			slog.String("idempotency_key", msg.IdempotencyKey),
 			slog.String("subject", msg.Subject))
@@ -115,9 +86,9 @@ func (s *Service) baseMessage(idempotencyKey, to string) Message {
 	}
 }
 
-func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, idempotencyKey string) error {
+func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, language, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
-	htmlBody, text, err := s.renderer.MagicLink(ctx, link)
+	subject, htmlBody, text, err := s.renderer.MagicLink(ctx, language, link)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
 			slog.String("template", "magic_link"))
@@ -125,17 +96,15 @@ func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, idempoten
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	msg.Subject = "Your sign-in link"
+	msg.Subject = subject
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
-	return s.send(ctx, nil, msg)
+	return s.send(ctx, msg)
 }
 
-func (s *Service) SendOrgMemberInvite(ctx context.Context, orgID, emailAddr, orgName, inviterName, token, idempotencyKey string) error {
+func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, inviterName, token, language, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
-	safeOrg := sanitizeDisplay(orgName)
-	safeInviter := sanitizeDisplay(inviterName)
-	htmlBody, text, err := s.renderer.Invite(ctx, safeOrg, safeInviter, link)
+	subject, htmlBody, text, err := s.renderer.Invite(ctx, language, sanitizeDisplay(orgName), sanitizeDisplay(inviterName), link)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
 			slog.String("template", "org_member_invite"))
@@ -143,21 +112,95 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, orgID, emailAddr, org
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	if safeInviter != "" {
-		msg.Subject = fmt.Sprintf("%s invited you to join %s", safeInviter, safeOrg)
-	} else {
-		msg.Subject = fmt.Sprintf("Invitation to join %s", safeOrg)
-	}
+	msg.Subject = subject
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
-	tenantID := orgID
-	return s.send(ctx, &tenantID, msg)
+	return s.send(ctx, msg)
+}
+
+// checkUnsubscribeURL refuses to send an alert without a link to unsubscribe:
+// unlike account email, it can be unsubscribed from.
+func checkUnsubscribeURL(ctx context.Context, link, idempotencyKey string) error {
+	if u, err := url.Parse(link); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" {
+		return nil
+	}
+	// Without the link, which holds a token.
+	err := errors.New("email: the alert's unsubscribe link is not an http or https URL")
+	slog.ErrorContext(ctx, "alert not sent", slogx.Error(err), slog.String("idempotency_key", idempotencyKey))
+	telemetry.RecordError(ctx, err)
+	return err
+}
+
+// SendTrafficGap emails one person that a project's visitors fell far below
+// usual.
+func (s *Service) SendTrafficGap(ctx context.Context, emailAddr string, a TrafficGapAlert, idempotencyKey string) error {
+	if err := checkUnsubscribeURL(ctx, a.UnsubscribeURL, idempotencyKey); err != nil {
+		return err
+	}
+	a.ProjectName = sanitizeDisplay(a.ProjectName)
+	a.ReleaseName = sanitizeDisplay(a.ReleaseName)
+	htmlBody, text, err := s.renderer.TrafficGap(ctx, a)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "traffic_gap"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, emailAddr)
+	msg.Subject = a.Headline()
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
+	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
+}
+
+// SendTrafficSource emails one person that a source sends a project far more
+// visitors than usual.
+func (s *Service) SendTrafficSource(ctx context.Context, emailAddr string, a TrafficSourceAlert, idempotencyKey string) error {
+	if err := checkUnsubscribeURL(ctx, a.UnsubscribeURL, idempotencyKey); err != nil {
+		return err
+	}
+	a.ProjectName = sanitizeDisplay(a.ProjectName)
+	a.Domain = sanitizeDisplay(a.Domain)
+	a.LandingPath = sanitizeDisplay(a.LandingPath)
+	htmlBody, text, err := s.renderer.TrafficSource(ctx, a)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "traffic_source"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, emailAddr)
+	msg.Subject = a.Headline()
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
+	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
+}
+
+// SendWeekSummary emails one person how a project's week went.
+func (s *Service) SendWeekSummary(ctx context.Context, emailAddr string, a WeekSummary, idempotencyKey string) error {
+	if err := checkUnsubscribeURL(ctx, a.UnsubscribeURL, idempotencyKey); err != nil {
+		return err
+	}
+	htmlBody, text, err := s.renderer.WeekSummary(ctx, a)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "week_summary"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, emailAddr)
+	msg.Subject = a.Subject
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
+	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
 }
 
 // sanitizeDisplay strips control characters and caps length so an attacker-set
 // display name can't smuggle line breaks into text bodies or weird characters
-// into subjects. The SMTP layer also strips CRLF from headers as a final
-// defense; this is the application-layer sanitization for message content.
+// into subjects.
 func sanitizeDisplay(s string) string {
 	const maxLen = 120
 	stripped := strings.Map(func(r rune) rune {
@@ -176,26 +219,6 @@ func sanitizeDisplay(s string) string {
 		stripped = stripped[:cut]
 	}
 	return stripped
-}
-
-// SendTest routes through the operator-default provider when orgID is empty.
-func (s *Service) SendTest(ctx context.Context, orgID, recipient, idempotencyKey string) error {
-	htmlBody, text, err := s.renderer.ProviderTest(ctx)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
-			slog.String("template", "provider_test"))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	msg := s.baseMessage(idempotencyKey, recipient)
-	msg.Subject = "Pug email provider test"
-	msg.TextBody = text
-	msg.HTMLBody = htmlBody
-	var tenant *string
-	if orgID != "" {
-		tenant = &orgID
-	}
-	return s.send(ctx, tenant, msg)
 }
 
 func (s *Service) link(path, token string) string {

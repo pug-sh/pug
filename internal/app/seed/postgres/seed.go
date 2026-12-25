@@ -28,8 +28,9 @@ const (
 	// The demo user owns the demo org and its project. It has no password, and the
 	// server keeps it read-only (coreauth.IsDemoAccount): its password was once
 	// published, and a database seeded back then holds it until seedAccount runs.
+	// It signs the demo's notes, so its name isn't Pug: pug signs its own with that.
 	userEmail = coreauth.DemoUserEmail
-	userName  = "Pug"
+	userName  = "Biscuit"
 
 	// A second demo account with read-only (viewer) access to the same org so the
 	// viewer role can be exercised in the dashboard. Snoop Pugg snoops: looks but
@@ -93,6 +94,11 @@ func (s *Seeder) demoProject(ctx context.Context) (dbread.Project, error) {
 				return dbread.Project{}, fmt.Errorf("failed to clear the demo user's old password: %w", err)
 			}
 			slog.InfoContext(ctx, "cleared the demo user's old password")
+		}
+		if customer.DisplayName != userName {
+			if _, err := s.deps.pg.Exec(ctx, "UPDATE customers SET display_name = $1 WHERE id = $2", userName, customer.ID); err != nil {
+				return dbread.Project{}, fmt.Errorf("failed to rename the demo user: %w", err)
+			}
 		}
 		slog.InfoContext(ctx, "demo user already exists, resolving project")
 		return s.resolveProject(ctx, read, customer.ID)

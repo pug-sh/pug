@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	profilesv1connect "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
@@ -148,7 +147,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 			}
 			tc.req.SetPageToken(token)
 
-			s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
+			s := NewServer(coreprofiles.NewService(nil, nil))
 			err = s.List(authCtx("proj_1"), connect.NewRequest(tc.req), nil)
 			var ae *apperr.Error
 			if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
@@ -165,7 +164,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 // it passes the proto rules. The handler refuses it by name, before it reads
 // anything, rather than fail the query.
 func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
+	s := NewServer(coreprofiles.NewService(nil, nil))
 	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		Sort:         profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
 		SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
@@ -218,7 +217,7 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 
 	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
 	ascending := profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum()
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
 	for _, tc := range []struct {
 		name string
 		req  *profilesv1.ListRequest

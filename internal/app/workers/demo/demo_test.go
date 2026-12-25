@@ -4,14 +4,23 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	seed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/testutil"
 )
+
+func TestMain(m *testing.M) { testutil.Main(m) }
 
 // TestDecideSeedAction pins the backfill gate's boundary: a completed backfill
 // (n >= SeedCount) skips, an interrupted one (0 < n < SeedCount) warns rather
@@ -99,8 +108,87 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// unreadable is a ClickHouse connection whose queries fail.
+type unreadable struct {
+	driver.Conn
+	err error
+}
+
+func (c unreadable) Query(context.Context, string, ...any) (driver.Rows, error) { return nil, c.err }
+
+// The worker carries on from the stored events, so it must not start without them.
+func TestStartWorkerReadsUsersBack(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	want := errors.New("boom")
+	if err := StartWorker(ctx, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
+		t.Errorf("StartWorker() = %v, want %v", err, want)
+	}
+}
+
+// The worker writes the notes itself, into the Postgres its settings name.
+func TestStartWorkerWritesNotes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch, pg := testutil.SetupClickHouse(t), testutil.SetupPostgres(t)
+	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
+	project, err := pgseed.SeedAccount(t.Context(), pg.PgW)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	// Something in the script can begin while the test runs.
+	scripted := func() int { return len(seed.Notes(project.CreateTime.Time, time.Now())) }
+	least, got := scripted(), 0
+	var worker sync.WaitGroup
+	worker.Go(func() {
+		if err := StartWorker(ctx, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
+			t.Error(err)
+		}
+	})
+	for start := time.Now(); got < least && time.Since(start) < 30*time.Second; time.Sleep(20 * time.Millisecond) {
+		if err := pg.PgW.QueryRow(ctx, "select count(*) from annotations where project_id = $1", project.ID).Scan(&got); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	stop()
+	worker.Wait()
+	if most := scripted(); least == 0 || got < least || got > most {
+		t.Errorf("the worker wrote %d notes, want the script's %d to %d", got, least, most)
+	}
+}
+
+// The notes are written at the start and again within the hour when something in the script begins, which a sale does
+// here at midnight. A write that fails is tried again an hour after it began, however long it took.
+func TestNoteLoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 12, 29, 21, 30, 0, 0, time.UTC)))
+		var writes []string
+		w := &worker{writeNotes: func(_ context.Context, _ dbread.Project, now time.Time) error {
+			writes = append(writes, now.UTC().Format(time.TimeOnly))
+			time.Sleep(10 * time.Minute)
+			if len(writes) == 1 {
+				return errors.New("boom")
+			}
+			return nil
+		}}
+		ctx, cancel := context.WithCancel(t.Context())
+		go w.noteLoop(ctx, dbread.Project{CreateTime: postgres.NewTimestamptz(time.Now())})
+		time.Sleep(5 * time.Hour)
+		cancel()
+		synctest.Wait()
+		if want := []string{"21:30:00", "22:30:00", "00:30:00"}; !slices.Equal(writes, want) {
+			t.Errorf("notes written at %v, want %v", writes, want)
+		}
+	})
+}
+
 // newTestWorker builds a worker with the ensured-set initialized and a
-// substitute profile inserter — the minimum ensureProfile needs without a
+// substitute profile inserter, the minimum ensureProfile needs without a
 // ClickHouse connection.
 func newTestWorker(insert func(context.Context, driver.Conn, string, seed.LiveProfile) error) *worker {
 	return &worker{
@@ -133,7 +221,7 @@ func TestEnsureProfileDedupAndSkipsBots(t *testing.T) {
 
 // TestEnsureProfilePayload pins the LiveProfile the worker hands to the insert:
 // the id is the session's distinct id, create_time is the user's join, and the
-// properties + external id are exactly DemoProfileProperties(idx) — the
+// properties + external id are exactly DemoProfileProperties(idx), the
 // determinism the ReplacingMergeTree re-create relies on. A swapped or wrong-index
 // field here would silently desync the live-created profile from its backfilled
 // twin (flipping properties or create_time on the merge instead of being a no-op).
@@ -180,9 +268,9 @@ func TestEnsureProfileRetriesOnFailure(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	w.ensureProfile(ctx, "user-00002") // fails → unmark
-	w.ensureProfile(ctx, "user-00002") // retries → succeeds, marks
-	w.ensureProfile(ctx, "user-00002") // already marked → no further call
+	w.ensureProfile(ctx, "user-00002") // fails, so unmarked
+	w.ensureProfile(ctx, "user-00002") // retried, succeeds and is marked
+	w.ensureProfile(ctx, "user-00002") // already marked, so no further call
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("insert called %d times, want 2 (one failure + one success)", got)
 	}

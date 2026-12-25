@@ -1,9 +1,12 @@
 package attribution
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestClassifyChannelRules pins the normative rule table row by row, plus the
-// precedence between rows. The full Input → Derive path is exercised so the
+// precedence between rows. The full Input to Derive path is exercised so the
 // tests also cover UTM completion, self-blanking, and lowercasing feeding the
 // classifier. Editing an expectation here is a taxonomy change: update
 // docs/architecture/web-analytics.md alongside.
@@ -147,9 +150,9 @@ func TestClassifyChannelRules(t *testing.T) {
 		{"self-referral with www collapses to direct", Input{URL: page, Referrer: "https://www.pugandpals.example.com/"}, ChannelDirect},
 		// Auth bounce: blanked before classification, so Direct like a self-referral.
 		{"auth bounce collapses to direct", Input{URL: page, Referrer: "https://accounts.google.com/o/oauth2/v2/auth"}, ChannelDirect},
-		// Precedence: search ref + email medium → Organic Search (rule 7 before 10).
+		// Precedence: search ref + email medium is Organic Search (rule 7 before 10).
 		{"search ref beats email medium", Input{URL: page, Referrer: "https://www.google.com", UTMMedium: "email"}, ChannelOrganicSearch},
-		// Precedence: social ref + affiliate medium → Organic Social (8 before 11).
+		// Precedence: social ref + affiliate medium is Organic Social (8 before 11).
 		{"social ref beats affiliate medium", Input{URL: page, Referrer: "https://reddit.com/x", UTMMedium: "affiliate"}, ChannelOrganicSocial},
 		// Case-insensitivity of src/med.
 		{"uppercase medium classified", Input{URL: page, UTMSource: "Google", UTMMedium: "CPC"}, ChannelPaidSearch},
@@ -247,5 +250,44 @@ func TestIsGoogleSearchHost(t *testing.T) {
 		if isGoogleSearchHost(h) {
 			t.Errorf("isGoogleSearchHost(%q) = true, want false", h)
 		}
+	}
+}
+
+// TestIsSearchReferrer pins the referrer half of the search rule that
+// classifyChannel applies, for passes that judge a referrer domain alone.
+func TestIsSearchReferrer(t *testing.T) {
+	for _, tc := range []struct {
+		domain string
+		search bool
+	}{
+		{"google.com", true},
+		{"google.co.uk", true},
+		{"images.google.de", true},
+		{"bing.com", true},
+		{"duckduckgo.com", true},
+		{"search.brave.com", true},
+		// A webmail client's domain ends in its search engine's.
+		{"mail.google.com", false},
+		{"mail.yahoo.com", false},
+		{"accounts.google.com", false},
+		{"news.example.com", false},
+		{"", false},
+	} {
+		if got := IsSearchReferrer(tc.domain); got != tc.search {
+			t.Errorf("IsSearchReferrer(%q) = %v, want %v", tc.domain, got, tc.search)
+		}
+	}
+}
+
+// The AI lists a caller reads are copies, so that no caller can change what the
+// taxonomy files as an AI assistant's.
+func TestAIListsAreCopies(t *testing.T) {
+	domains, sources := AIDomains(), AISources()
+	domains[0], sources[0] = "example.com", "example"
+	if slices.Contains(AIDomains(), "example.com") || slices.Contains(AISources(), "example") {
+		t.Error("changing a returned list changed the taxonomy's")
+	}
+	if got := Derive(Input{URL: "https://shop.example.org/", Referrer: "https://example.com/"}).Channel; got == ChannelAIAssistants {
+		t.Errorf("a referrer from example.com after the change = %q, want it no AI assistant's", got)
 	}
 }

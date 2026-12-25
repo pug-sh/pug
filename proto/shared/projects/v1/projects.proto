@@ -34,4 +34,7 @@ export message Project {
   string display_name = 2;
   string org_id = 3;
   string org_display_name = 4;
+  // The IANA time zone the project's charts use, such as "Asia/Kolkata". Its days start at midnight there, so use it to
+  // work out what "today" is.
+  string time_zone = 5;
 }

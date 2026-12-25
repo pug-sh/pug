@@ -3,10 +3,12 @@ package email
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/email/templates"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	orgsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1"
@@ -69,6 +71,44 @@ func TestProcessorMagicLinkIdempotencyKeyIsStableOnRetry(t *testing.T) {
 	}
 	if strings.Contains(provider.msgs[0].IdempotencyKey, "stable-token") {
 		t.Fatalf("idempotency key leaks the raw token: %q", provider.msgs[0].IdempotencyKey)
+	}
+}
+
+// addLanguage adds a language that has only the emails' subjects.
+func addLanguage(t *testing.T) {
+	t.Helper()
+	before := templates.Languages
+	templates.Languages = append(slices.Clone(before),
+		templates.Texts{Language: "qaa", SignInSubject: "qaa sign-in", InviteSubject: "qaa invite"})
+	t.Cleanup(func() { templates.Languages = before })
+}
+
+func TestProcessorMagicLinkTakesTheJobsLanguage(t *testing.T) {
+	addLanguage(t)
+	provider := &fakeProvider{}
+	mailer, err := coreemail.NewService(coreemail.Config{
+		DashboardBaseURL: "https://dashboard.example",
+		From:             "noreply@example.com",
+	}, provider)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
+		DispatchId: proto.String("dispatch-1"),
+		MagicLink: emailworkerv1.MagicLinkPayload_builder{
+			Email:    proto.String("test@example.com"),
+			Token:    proto.String("magic-token"),
+			Language: proto.String("qaa"),
+		}.Build(),
+	}.Build())
+	if err != nil {
+		t.Fatalf("proto.Marshal: %v", err)
+	}
+	if err := NewProcessor(nil, mailer).ProcessMessage(t.Context(), data); err != nil {
+		t.Fatalf("ProcessMessage: %v", err)
+	}
+	if got := provider.msgs[0].Subject; got != "qaa sign-in" {
+		t.Errorf("subject = %q, want the one in the job's language", got)
 	}
 }
 
@@ -285,14 +325,15 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOrgInvitation: %v", err)
 	}
-	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
+	job := emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String("dispatch-1"),
 		OrgMemberInvite: emailworkerv1.OrgMemberInvitePayload_builder{
 			Email:        proto.String(inv.Email),
 			InvitationId: proto.String(inv.ID),
 			Token:        proto.String("invite-token"),
 		}.Build(),
-	}.Build())
+	}.Build()
+	data, err := proto.Marshal(job)
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}
@@ -311,5 +352,17 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	}
 	if !strings.Contains(provider.msgs[0].TextBody, "https://dashboard.example/magic-link?token=invite-token") {
 		t.Fatalf("unexpected invite link: %q", provider.msgs[0].TextBody)
+	}
+
+	addLanguage(t)
+	job.GetOrgMemberInvite().SetLanguage("qaa")
+	if data, err = proto.Marshal(job); err != nil {
+		t.Fatalf("proto.Marshal: %v", err)
+	}
+	if err := processor.ProcessMessage(ctx, data); err != nil {
+		t.Fatalf("ProcessMessage: %v", err)
+	}
+	if got := provider.msgs[1].Subject; got != "qaa invite" {
+		t.Errorf("subject = %q, want the one in the job's language", got)
 	}
 }
