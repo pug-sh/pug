@@ -276,17 +276,13 @@ func noteDue(ctx context.Context, r reader, p Project, j judgedGap, end time.Tim
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap, end time.Time, res *Result) error {
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
 	fell := j.counts.fallenBy(end)
-	last, err := s.lastRelease(ctx, p, fell.Add(-lastReleaseWithin), fell)
-	if err != nil {
-		return err
-	}
 	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(j.usual),
 		FirstWindowVisitorCount:  proto.Int64(j.counts.blocks[1]),
 		SecondWindowVisitorCount: proto.Int64(j.counts.blocks[0]),
 		DailyVisitorCounts:       j.counts.daily(end),
 		LastVisitorTime:          timestamppb.New(j.counts.last),
-		LastRelease:              last,
+		LastRelease:              s.lastRelease(ctx, p, fell.Add(-lastReleaseWithin), fell),
 	}.Build(), res)
 }
 

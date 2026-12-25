@@ -14,16 +14,18 @@ import (
 const lastReleaseWithin = 24 * time.Hour
 
 // lastRelease returns the new version of p's websites and apps that went out last before at, of those pug first saw at from or
-// later, and nil for none. With the switch for new versions off it is always nil: what notes say of them isn't shown yet.
-func (s *Service) lastRelease(ctx context.Context, p Project, from, at time.Time) (*commonreleasesv1.Release, error) {
+// later, and nil for none. With the switch for new versions off it is always nil: what notes say of them isn't shown yet. It is
+// nil too when they can't be read, which List logs and records: the version is an extra, and neither a note about a fall nor the
+// email about it may wait for one.
+func (s *Service) lastRelease(ctx context.Context, p Project, from, at time.Time) *commonreleasesv1.Release {
 	if !s.cfg.Releases {
-		return nil, nil
+		return nil
 	}
 	versions, err := s.releases.List(ctx, []string{p.ID}, from, at.Add(releases.Late))
 	if err != nil {
-		return nil, fmt.Errorf("notes: %w", err) // List has logged and recorded it
+		return nil
 	}
-	return releases.LastBefore(versions[p.ID], from, at), nil
+	return releases.LastBefore(versions[p.ID], from, at)
 }
 
 // lastReleaseText is the sentence that names r in a note about a fall, after a space, its time in loc. It is "" for no version.

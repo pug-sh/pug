@@ -429,7 +429,9 @@ out on Mar 4 around 14:20." It is any of the versions that `pug cron releases` s
 - **What it says:** the version's own time, not how long before the fall it was. The last visitor is
   known to half an hour only, and the time helps to find the deploy.
 
-`last_release` in the details keeps it, and extending the note doesn't change it.
+`last_release` in the details keeps it, and extending the note doesn't change it. The version is an
+extra: when pug can't read the versions, it writes the note without one, so that neither the note nor
+the email about it waits.
 
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,
@@ -719,7 +721,7 @@ would hide the one that failed.
 **The version before it.** A new version can change the consent banner, so the note names the last one
 that went out by the end of its day, as a traffic gap's does: "A new version of app.example.com went
 out on Mar 9 around 14:20." It looks back to the start of the day before, since one that went out
-late on that day first shows in the note's.
+late on that day first shows in the note's. It doesn't wait for a version that can't be read either.
 
 Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
 them, the cookieless ones among each, how many days before were counted, and that version.

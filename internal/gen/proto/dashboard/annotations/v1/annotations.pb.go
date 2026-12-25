@@ -2843,8 +2843,8 @@ type TrafficGapDetails_builder struct {
 	// pug kept it has none.
 	AverageDailyVisitors *float64
 	// The new version of the project's websites and apps that went out last before
-	// the fall, kept as when pug first wrote the note. Unset when pug saw none in
-	// the 24 hours before it.
+	// the fall, kept as when pug first wrote the note. Unset when pug knew of none
+	// in the 24 hours before it.
 	LastRelease *v12.Release
 }
 
@@ -3823,8 +3823,8 @@ type CookielessShiftDetails_builder struct {
 	// How many days before were counted, 14 at most.
 	PreviousDayCount *int32
 	// The new version of the project's websites and apps that went out last before
-	// the end of the note's day. Unset when pug saw none on that day or the one
-	// before it.
+	// the end of the note's day. Unset when pug knew of none on that day or the
+	// one before it.
 	LastRelease *v12.Release
 }
 

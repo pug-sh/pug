@@ -204,17 +204,13 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 // new note: the write leaves one that ended since that day started to the pass
 // that wrote it.
 func (s *Service) writeShift(ctx context.Context, p Project, sh shift, span coreannotations.Span, res *Result) error {
-	last, err := s.lastRelease(ctx, p, span.Start.Add(-lastReleaseWithin), span.End)
-	if err != nil {
-		return err
-	}
 	details := annotationsv1.CookielessShiftDetails_builder{
 		VisitorCount:                   proto.Int64(sh.visitors),
 		CookielessVisitorCount:         proto.Int64(sh.cookieless),
 		PreviousVisitorCount:           proto.Int64(sh.visitorsBefore),
 		PreviousCookielessVisitorCount: proto.Int64(sh.cookielessBefore),
 		PreviousDayCount:               proto.Int32(int32(sh.daysBefore)),
-		LastRelease:                    last,
+		LastRelease:                    s.lastRelease(ctx, p, span.Start.Add(-lastReleaseWithin), span.End),
 	}.Build()
 	return s.note(ctx, s.cfg.CookielessShifts, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,

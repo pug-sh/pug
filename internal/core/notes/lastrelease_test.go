@@ -171,6 +171,34 @@ func TestNotesAboutAFallNameNoVersionWithTheSwitchOff(t *testing.T) {
 	}
 }
 
+// The version is an extra: a note about a fall, and the email about it, don't wait for one that can't be read.
+func TestNotesAboutAFallDontWaitForTheirVersion(t *testing.T) {
+	f := newFixture(t)
+	gap, shift := f.project(t, ""), f.project(t, "")
+	f.insert(t, blocks(gap, "human", gapEnd, stopped(0))...)
+	f.insert(t, append(mixedDays(shift, 20, 1, 4, 17), mixedDays(shift, 25, 15, 18, 19)...)...)
+	if _, err := f.pg.Exec(t.Context(), "drop table releases"); err != nil {
+		t.Fatal(err)
+	}
+	svc, logs := f.service(Config{TrafficGaps: true, CookielessShifts: true, Releases: true}), logsUntil(t, "", nil)
+
+	if _, err := svc.trafficGaps(t.Context(), []Project{{ID: gap, Loc: time.UTC}}, gapNow); err != nil {
+		t.Errorf("trafficGaps = %v, want no failure", err)
+	}
+	if _, err := svc.cookielessShifts(t.Context(), []Project{{ID: shift, Loc: time.UTC}}, at(20, 0, 0)); err != nil {
+		t.Errorf("cookielessShifts = %v, want no failure", err)
+	}
+	if got := strings.Count(logs.String(), "releases step failed"); got != 2 {
+		t.Errorf("the log has %d failed reads, want one for each note:\n%s", got, logs)
+	}
+	if n := f.oneGap(t, gap); n.details.HasLastRelease() || !strings.HasSuffix(n.text, "Tracking may have stopped.") {
+		t.Errorf("a gap's note names %v: %q", n.details.GetLastRelease(), n.text)
+	}
+	if n := f.checkShiftDays(t, shift, 18)[0]; n.details.HasLastRelease() || !strings.HasSuffix(n.text, "may have changed.") {
+		t.Errorf("a shift's note names %v: %q", n.details.GetLastRelease(), n.text)
+	}
+}
+
 // A shift is known to the day, so its note names the last version of that day and the one before it: one that went out late on a
 // day first shows in the next day's share.
 func TestShiftNoteNamesTheVersionBeforeIt(t *testing.T) {
