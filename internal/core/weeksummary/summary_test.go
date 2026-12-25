@@ -1,0 +1,437 @@
+package weeksummary
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/findings"
+	"github.com/pug-sh/pug/internal/core/goals"
+	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/trackinghealth"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	sharedtrackinghealthv1 "github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// fixture is a Service over empty databases, but for one org and Ada.
+type fixture struct {
+	*Service
+	t        *testing.T
+	pg       *pgxpool.Pool
+	ch       *testutil.TestClickHouse
+	org, ada string
+	events   []testutil.Event // what visit adds and store inserts
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("requires Postgres and ClickHouse")
+	}
+	pg, ch := testutil.SetupPostgres(t).PgW, testutil.SetupClickHouse(t)
+	x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	notes := annotations.NewService(pg)
+	f := &fixture{
+		Service: NewService(x, findings.NewService(x, notes), goals.NewService(pg, x), trackinghealth.NewService(ch.Conn), notes),
+		t:       t, pg: pg, ch: ch, org: xid.New().String(), ada: xid.New().String(),
+	}
+	f.exec("insert into orgs (id, display_name) values ($1, 'org')", f.org)
+	f.exec("insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Ada', 'ada@example.com', '', '')", f.ada)
+	return f
+}
+
+func (f *fixture) exec(sql string, args ...any) {
+	f.t.Helper()
+	if _, err := f.pg.Exec(f.t.Context(), sql, args...); err != nil {
+		f.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// project adds a project that was created long before its events.
+func (f *fixture) project(timezone string) Project {
+	f.t.Helper()
+	p := Project{ID: xid.New().String(), CreateTime: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Timezone: timezone}
+	f.exec("insert into projects (id, org_id, display_name) values ($1, $2, $3)", p.ID, f.org, p.ID)
+	return p
+}
+
+// visit adds n new visitors at at, who each send every one of kinds.
+func (f *fixture) visit(p Project, at time.Time, n int, auto map[string]string, kinds ...string) {
+	for range n {
+		visitor, session := uuid.NewString(), uuid.NewString()
+		for _, kind := range kinds {
+			f.events = append(f.events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: p.ID, DistinctID: visitor, SessionID: session, Kind: kind, Auto: auto, OccurTime: at,
+			})
+		}
+	}
+}
+
+func (f *fixture) store() {
+	f.t.Helper()
+	testutil.InsertEvents(f.t.Context(), f.t, f.ch.Conn, f.events...)
+}
+
+func (f *fixture) goal(p Project, name, kind string) goals.Goal {
+	f.t.Helper()
+	g, err := f.goals.Create(f.t.Context(), p.ID, name, commonv1.EventFilter_builder{Kind: &kind}.Build())
+	if err != nil {
+		f.t.Fatalf("create a goal: %v", err)
+	}
+	return g
+}
+
+// incident is Ada's note about [start, end), or about start when end is zero.
+func (f *fixture) incident(p Project, text string, start, end time.Time) {
+	f.t.Helper()
+	n := annotations.PersonNote{Text: text, Start: start, End: end, Category: commonannotationsv1.Category_CATEGORY_INCIDENT}
+	if _, err := f.notes.Create(f.t.Context(), p.ID, f.ada, n); err != nil {
+		f.t.Fatalf("create a note: %v", err)
+	}
+}
+
+// source is pug's note that referrer sent visitors over [start, end).
+func (f *fixture) source(p Project, referrer string, visitors int64, start, end time.Time, outcome *annotationsv1.TrafficSourceOutcome) {
+	f.t.Helper()
+	if _, _, err := f.notes.WritePugNote(f.t.Context(), annotations.PugNoteWrite{
+		ProjectID: p.ID, Origin: annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, GroupKey: "referrer:" + referrer,
+		EndedAfter: start, Span: annotations.Span{Start: start, End: end}, Text: referrer,
+		Details: annotationsv1.TrafficSourceDetails_builder{ReferrerDomain: &referrer, VisitorCount: &visitors, Outcome: outcome}.Build(),
+		Emoji:   string(rune(0x1F4E3)), Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	}); err != nil {
+		f.t.Fatalf("write pug's note: %v", err)
+	}
+}
+
+func (f *fixture) summarize(t *testing.T, p Project, date, now time.Time) *findingsv1.WeekSummary {
+	t.Helper()
+	s, err := f.Summarize(t.Context(), p, date, now)
+	if err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	return s
+}
+
+func TestSummarize(t *testing.T) {
+	f := setup(t)
+	p := f.project("Asia/Kolkata")
+	kolkata := zone(t, p.Timezone)
+	// day is an hour of the day that comes n days after the week's Monday.
+	day := func(n, hh int) time.Time { return time.Date(2026, 3, 9+n, hh, 0, 0, 0, kolkata) }
+
+	// The first two of these days are the project's first, before the oldest of the weeks compared with.
+	for n := -30; n < 7; n++ {
+		kinds := []string{"page_view", "checkout_started"}
+		if n > 2 {
+			kinds = kinds[:1]
+		}
+		f.visit(p, day(n, 12), 10, nil, kinds...)
+	}
+	f.visit(p, day(1, 14), 90, map[string]string{"$referrerDomain": "news.example"}, "page_view", "checkout_started")
+	f.visit(p, day(-30, 13), 1, nil, "sign_up")
+	for _, n := range []int{-27, -20, -13, -6} {
+		f.visit(p, day(n, 13), 3, nil, "sign_up")
+	}
+	f.visit(p, day(1, 13), 12, nil, "sign_up")
+	f.events[len(f.events)-1].DistinctID = "cookieless-1" // who declined cookies
+	// A week that doesn't count, since an incident marks it.
+	f.visit(p, day(-11, 12), 200, nil, "page_view")
+	f.incident(p, "Bots", day(-11, 0), day(-10, 0))
+	f.store()
+
+	signUp := f.goal(p, "Sign up", "sign_up")
+	signedUp := func(n int64) *annotationsv1.TrafficSourceOutcome {
+		return annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(90), Goals: []*annotationsv1.GoalOutcome{
+			annotationsv1.GoalOutcome_builder{GoalId: &signUp.ID, VisitorCount: &n}.Build(),
+		}}.Build()
+	}
+	f.source(p, "news.example", 90, day(1, 14), day(2, 0), signedUp(5))
+	f.source(p, "large.example", 400, day(2, 9), day(3, 0), signedUp(1)) // which comes second for it
+	f.incident(p, "Card payments failed", day(2, 15), time.Time{})
+	notes, _, err := f.notes.List(t.Context(), p.ID, day(0, 0), day(7, 0), 0, "")
+	if err != nil || len(notes) != 3 {
+		t.Fatalf("the week has %d notes, %v, want pug's two and Ada's", len(notes), err)
+	}
+
+	now := day(7, 8)
+	span := commonv1.TimeRange_builder{From: timestamppb.New(day(0, 0)), To: timestamppb.New(day(7, 0))}.Build()
+	want := findingsv1.WeekSummary_builder{
+		TimeZone:  proto.String("Asia/Kolkata"),
+		TimeRange: span,
+		Filling:   proto.Bool(false),
+		Quiet:     proto.Bool(false),
+		Visitors: findingsv1.WeekVisitors_builder{
+			VisitorCount: proto.Int64(160), UsualVisitorCount: proto.Float64(70), Usual: proto.Bool(false),
+			DailyVisitorCounts: []int64{10, 100, 10, 10, 10, 10, 10}, UsualDailyVisitorCount: proto.Float64(10),
+			EventKind: proto.String("page_view"),
+		}.Build(),
+		Worked:    []*sharedannotationsv1.Annotation{annotations.ToShared(notes[0]), annotations.ToShared(notes[1])},
+		WentWrong: []*sharedannotationsv1.Annotation{annotations.ToShared(notes[2])},
+		StoppedEvents: []*sharedtrackinghealthv1.StoppedEvent{sharedtrackinghealthv1.StoppedEvent_builder{
+			EventKind: proto.String("checkout_started"), VisitorCount: proto.Int64(370),
+			LastEventTime: timestamppb.New(day(2, 12)), AutoCaptured: proto.Bool(false),
+		}.Build()},
+		Goals: []*findingsv1.WeekGoal{findingsv1.WeekGoal_builder{
+			GoalId: &signUp.ID, DisplayName: proto.String("Sign up"),
+			VisitorCount: proto.Int64(12), UsualVisitorCount: proto.Float64(3), Usual: proto.Bool(false),
+		}.Build()},
+		ComputeTime: timestamppb.New(now),
+	}.Build()
+	got := f.summarize(t, p, time.Date(2026, 3, 11, 0, 0, 0, 0, time.UTC), now)
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("Summarize (-want +got):\n%s", diff)
+	}
+
+	// What an assistant gets when it goes on to ask about the same count.
+	finding, err := f.findings.(*findings.Service).Explain(t.Context(), p.ID, p.Timezone, findingsv1.ExplainRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event:       commonv1.EventFilter_builder{Kind: proto.String(got.GetVisitors().GetEventKind())}.Build(),
+				Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
+			}.Build()},
+			IncludeCookieless: proto.Bool(true),
+		}.Build(),
+		TimeRange:   got.GetTimeRange(),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+	}.Build(), now)
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if o := finding.GetObserved(); o.GetUserCount() != 160 || o.GetBaseline() != 70 || o.GetUsual() {
+		t.Errorf("explained: %d people beside %v, usual %t, want what the summary says", o.GetUserCount(), o.GetBaseline(), o.GetUsual())
+	}
+}
+
+// Ten people come each day, in the week as before it, so each project has one thing at most that makes its week stand out.
+func TestSummarizeWhatStandsOut(t *testing.T) {
+	f := setup(t)
+	// regular is a project whose visitors also send kind on the days first to last, counted from the week's Monday.
+	regular := func(kind string, first, last int) Project {
+		p := f.project("")
+		for n := -30; n < 7; n++ {
+			kinds := []string{"page_view"}
+			if first <= n && n <= last {
+				kinds = append(kinds, kind)
+			}
+			f.visit(p, on(3, 9+n, 12), 10, nil, kinds...)
+		}
+		return p
+	}
+	plain, noted := regular("click", -30, 6), regular("click", -30, 6)
+	reached, stopped := regular("sign_up", 2, 2), regular("checkout_started", -30, 2)
+	f.visit(reached, on(3, 9-30, 13), 1, nil, "sign_up") // without an earlier one, no week would count for it
+	f.store()
+	f.source(noted, "news.example", 40, on(3, 10, 9), on(3, 11, 0), nil)
+	f.goal(reached, "Sign up", "sign_up")
+
+	for _, tc := range []struct {
+		name    string
+		project Project
+		want    string
+	}{
+		{"nothing", plain, "70 beside 70, usual, quiet"},
+		{"a note of pug's", noted, "70 beside 70, usual"},
+		{"a goal", reached, "70 beside 70, usual"},
+		{"an event that stopped", stopped, "70 beside 70, usual"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := outline(f.summarize(t, tc.project, time.Time{}, on(3, 16, 8))); got != tc.want {
+				t.Errorf("the week = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSummarizeSmall(t *testing.T) {
+	f := setup(t)
+	nepal := map[string]string{"$country": "NP"}
+	cases := []struct {
+		name    string
+		first   int   // the visitors of its first day, the Sunday before those weeks, 1 unless set
+		before  []int // each earlier week's visitors, the latest first
+		week    int
+		auto    map[string]string
+		want    string
+		project Project
+	}{
+		{name: "a usual week", before: []int{70, 70, 70, 70}, week: 72, want: "72 beside 70, usual, quiet"},
+		{name: "a second week", before: []int{70}, week: 200, auto: nepal, want: "200, quiet"},
+		{name: "few visitors", before: []int{12, 11, 12, 13}, week: 40, auto: nepal, want: "40 beside 12, quiet, NP 40 beside 12"},
+		{name: "few visitors since its first day", first: 300, before: []int{12, 11, 13}, week: 40, want: "40 beside 12, quiet"},
+		{name: "a bad week", before: []int{120, 118, 121, 120}, week: 30, want: "30 beside 119.75, unusual"},
+	}
+	wednesday := on(3, 11, 12)
+	for i := range cases {
+		c := &cases[i]
+		c.project = f.project("")
+		f.visit(c.project, wednesday, c.week, c.auto, "page_view")
+		for k, n := range c.before {
+			f.visit(c.project, wednesday.AddDate(0, 0, -7*(k+1)), n, c.auto, "page_view")
+		}
+		// The week with the first day in it doesn't count.
+		f.visit(c.project, wednesday.AddDate(0, 0, -7*len(c.before)-3), max(c.first, 1), c.auto, "page_view")
+	}
+	// Orders alone, sent by a server.
+	shop := f.project("")
+	f.visit(shop, wednesday, 40, nil, "order_paid")
+	for k := range 4 {
+		f.visit(shop, wednesday.AddDate(0, 0, -7*(k+1)), 3, nil, "order_paid")
+	}
+	f.visit(shop, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "order_paid")
+	f.goal(shop, "Order", "order_paid")
+	f.store()
+
+	now := on(3, 16, 8)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := outline(f.summarize(t, c.project, time.Time{}, now)); got != c.want {
+				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+		})
+	}
+	t.Run("no visitors", func(t *testing.T) {
+		s := f.summarize(t, shop, time.Time{}, now)
+		if got, want := outline(s), "none, quiet"; got != want {
+			t.Errorf("the week = %q, want %q", got, want)
+		}
+		if g := s.GetGoals()[0]; g.GetVisitorCount() != 40 || g.GetUsualVisitorCount() != 3 || g.HasUsual() {
+			t.Errorf("the goal = %v, want 40 beside 3, and not judged where so few came", g)
+		}
+	})
+}
+
+// Five large countries have an ordinary week, and each still moves further than the one that doesn't.
+func TestSummarizeLooksPastOrdinaryMoves(t *testing.T) {
+	f := setup(t)
+	p, wednesday := f.project(""), on(3, 11, 12)
+	f.visit(p, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "page_view") // its first day, whose week doesn't count
+	for country, n := range map[string]int{"US": 239, "IN": 239, "BR": 239, "DE": 167, "FR": 167, "NP": 30} {
+		auto := map[string]string{"$country": country}
+		f.visit(p, wednesday, n, auto, "page_view")
+		for k := 1; k <= 4 && country != "NP"; k++ {
+			f.visit(p, wednesday.AddDate(0, 0, -7*k), 200, auto, "page_view")
+		}
+	}
+	f.store()
+	if got, want := outline(f.summarize(t, p, time.Time{}, on(3, 16, 8))), "1081 beside 1000, usual, quiet, NP 30 beside 0"; got != want {
+		t.Errorf("the week = %q, want %q", got, want)
+	}
+}
+
+// Tehran's clocks skipped midnight on Monday, March 22, 2021. The week before ends at 1:00, so findings compare it with
+// every other week, up to 1:00 too, or two would overlap. A usual day is one of those weeks.
+func TestSummarizeAWeekThatEndsLate(t *testing.T) {
+	f := setup(t)
+	p := f.project("Asia/Tehran")
+	tehran := zone(t, p.Timezone)
+	march := func(d, hh, mm int) time.Time { return time.Date(2021, 3, d, hh, mm, 0, 0, tehran) }
+	f.visit(p, march(17, 12, 0), 70, nil, "page_view")
+	for back := 14; back <= 56; back += 14 {
+		f.visit(p, march(17-back, 12, 0), 63, nil, "page_view")
+		f.visit(p, march(22-back, 0, 30), 7, nil, "page_view")
+		f.visit(p, march(24-back, 12, 0), 140, nil, "page_view") // in the week after, which it isn't compared with
+	}
+	f.visit(p, march(13-56, 12, 0), 1, nil, "page_view") // its first day, whose week doesn't count
+	f.store()
+	s := f.summarize(t, p, time.Time{}, march(22, 8, 0))
+	if got, want := outline(s), "70 beside 70, usual, quiet"; got != want {
+		t.Errorf("the week = %q, want %q", got, want)
+	}
+	if got := s.GetVisitors().GetUsualDailyVisitorCount(); got != 10 {
+		t.Errorf("%v visitors on a usual day, want 10", got)
+	}
+}
+
+// outline is a summary's visitors, whether it was quiet and what else moved, in words.
+func outline(s *findingsv1.WeekSummary) string {
+	v := s.GetVisitors()
+	visitors := "none"
+	if s.HasVisitors() {
+		visitors = strconv.FormatInt(v.GetVisitorCount(), 10)
+	}
+	if v.HasUsualVisitorCount() {
+		visitors += fmt.Sprintf(" beside %v", v.GetUsualVisitorCount())
+	}
+	parts := []string{visitors}
+	if v.HasUsual() {
+		parts = append(parts, map[bool]string{true: "usual", false: "unusual"}[v.GetUsual()])
+	}
+	if s.GetQuiet() {
+		parts = append(parts, "quiet")
+	}
+	for _, c := range s.GetChanges() {
+		parts = append(parts, fmt.Sprintf("%s %d beside %v", c.GetValue(), c.GetVisitorCount(), c.GetUsualVisitorCount()))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// failing fails to count kind.
+type failing struct {
+	explainer
+	kind string
+	err  error
+}
+
+func (f failing) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error) {
+	if req.GetSpec().GetEvents()[0].GetEvent().GetKind() == f.kind {
+		return nil, fmt.Errorf("count: %w", f.err)
+	}
+	return f.explainer.Count(ctx, projectID, timezone, req, now, values)
+}
+
+func TestSummarizeAGoalThatFails(t *testing.T) {
+	f := setup(t)
+	p := f.project("")
+	click, signUp := f.goal(p, "Click", "click"), f.goal(p, "Sign up", "sign_up")
+	now, whole := on(3, 16, 8), f.findings
+
+	f.findings = failing{whole, "click", insights.ErrTooManyRows}
+	want := []*findingsv1.WeekGoal{
+		findingsv1.WeekGoal_builder{GoalId: &click.ID, DisplayName: proto.String("Click")}.Build(),
+		findingsv1.WeekGoal_builder{GoalId: &signUp.ID, DisplayName: proto.String("Sign up"), VisitorCount: proto.Int64(0)}.Build(),
+	}
+	if diff := cmp.Diff(want, f.summarize(t, p, time.Time{}, now).GetGoals(), protocmp.Transform()); diff != "" {
+		t.Errorf("goals, one with too many rows to read (-want +got):\n%s", diff)
+	}
+
+	broken := errors.New("broken")
+	f.findings = failing{whole, "click", broken}
+	if s, err := f.Summarize(t.Context(), p, time.Time{}, now); !errors.Is(err, broken) {
+		t.Errorf("Summarize = %v, %v, want the error", s, err)
+	}
+}
+
+func TestSummarizeAWeekThatIsNotOver(t *testing.T) {
+	f := setup(t)
+	p := f.project("")
+	wednesday, end := on(3, 11, 9), on(3, 16, 0)
+	if s, err := f.Summarize(t.Context(), p, on(3, 9, 0), end.Add(-time.Second)); !errors.Is(err, ErrNotOver) {
+		t.Errorf("a second before its end: %v, %v, want ErrNotOver", s, err)
+	}
+	if s := f.summarize(t, p, on(3, 9, 0), end); !s.GetFilling() || !s.GetTimeRange().GetTo().AsTime().Equal(end) {
+		t.Errorf("as it ends = %v, want that week, still filling", s)
+	}
+	if s := f.summarize(t, p, time.Time{}, wednesday); !s.GetTimeRange().GetFrom().AsTime().Equal(on(3, 2, 0)) {
+		t.Errorf("no date = the week from %v, want the last whole one", s.GetTimeRange().GetFrom().AsTime())
+	}
+}

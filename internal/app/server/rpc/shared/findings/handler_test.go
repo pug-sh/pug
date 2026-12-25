@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
@@ -17,6 +18,7 @@ import (
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
+	"github.com/pug-sh/pug/internal/core/weeksummary"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -177,5 +179,82 @@ func TestExplain_CanceledContext(t *testing.T) {
 	cancel()
 	if _, err := (&server{}).Explain(ctx, connect.NewRequest(&findingsv1.ExplainRequest{})); connect.CodeOf(err) != connect.CodeCanceled {
 		t.Errorf("err = %v, want CodeCanceled", err)
+	}
+}
+
+type fakeSummarizer struct {
+	err     error
+	project weeksummary.Project
+	date    time.Time
+}
+
+func (f *fakeSummarizer) Summarize(_ context.Context, p weeksummary.Project, date, _ time.Time) (*findingsv1.WeekSummary, error) {
+	f.project, f.date = p, date
+	if f.err != nil {
+		return nil, f.err
+	}
+	return findingsv1.WeekSummary_builder{TimeZone: &p.Timezone}.Build(), nil
+}
+
+// theWeekOf asks about the week that holds date, or about the last one when it is "".
+func theWeekOf(date string) *connect.Request[findingsv1.SummarizeWeekRequest] {
+	b := findingsv1.SummarizeWeekRequest_builder{}
+	if date != "" {
+		b.Date = &date
+	}
+	return connect.NewRequest(b.Build())
+}
+
+func TestSummarizeWeek(t *testing.T) {
+	created := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{
+		ID: "proj", ReportingTimezone: "Asia/Kolkata", CreateTime: pgtype.Timestamptz{Time: created, Valid: true},
+	}})
+	for date, want := range map[string]time.Time{"": {}, "2026-03-11": time.Date(2026, 3, 11, 0, 0, 0, 0, time.UTC)} {
+		f := &fakeSummarizer{}
+		resp, err := (&server{weeks: f}).SummarizeWeek(ctx, theWeekOf(date))
+		if err != nil {
+			t.Fatalf("the week of %q: %v", date, err)
+		}
+		if p := (weeksummary.Project{ID: "proj", CreateTime: created, Timezone: "Asia/Kolkata"}); f.project != p || !f.date.Equal(want) {
+			t.Errorf("the week of %q: summed up %v of %+v, want %v of %+v", date, f.date, f.project, want, p)
+		}
+		if got := resp.Msg.GetSummary().GetTimeZone(); got != "Asia/Kolkata" {
+			t.Errorf("the week of %q: answered %v, want the summary", date, resp.Msg)
+		}
+	}
+}
+
+func TestSummarizeWeek_Errors(t *testing.T) {
+	for name, tc := range map[string]struct {
+		date   string
+		err    error
+		code   connect.Code
+		reason apperr.Reason
+		want   string
+	}{
+		"no such day": {"2026-02-30", nil, connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery, "That isn't a date. Use YYYY-MM-DD."},
+		"a week that goes on": {"2026-03-11", weeksummary.ErrNotOver, connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery,
+			"That week isn't over yet. Leave date out for the last whole week."},
+		"too many events": {"", fmt.Errorf("sum up a week: %w", coreinsights.ErrTooManyRows), connect.CodeResourceExhausted,
+			apperr.ReasonFindingTooLarge, "That week has too many events to compare. Explain a single day of it instead."},
+		"a query with no turn": {"", &coreinsights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_TOO_MANY_QUERIES, Message: "Wait."},
+			connect.CodeResourceExhausted, "TOO_MANY_QUERIES", "Wait."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := (&server{weeks: &fakeSummarizer{err: tc.err}}).SummarizeWeek(inProject(t), theWeekOf(tc.date))
+			wantError(t, err, tc.code, tc.reason, tc.want)
+		})
+	}
+	_, err := (&server{weeks: &fakeSummarizer{err: errors.New("host=db password=hunter2")}}).SummarizeWeek(inProject(t), theWeekOf(""))
+	if ce, ok := errors.AsType[*connect.Error](err); !ok || ce.Code() != connect.CodeInternal || ce.Message() != "internal error" {
+		t.Errorf("err = %v, want a bare internal error", err)
+	}
+}
+
+func TestSummarizeWeek_Unauthenticated(t *testing.T) {
+	_, err := (&server{}).SummarizeWeek(context.Background(), theWeekOf(""))
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeUnauthenticated {
+		t.Errorf("err = %v, want Unauthenticated", err)
 	}
 }

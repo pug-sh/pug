@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -12,7 +13,9 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
+	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
@@ -33,7 +36,8 @@ const (
 	// have had since an event stopped. With fewer, the event stopped because the
 	// people did.
 	keptVisiting = 0.5
-	// maxStopped is the most events the stopped events check returns.
+	// maxStopped is the most events the stopped events check and StoppedIn
+	// return.
 	maxStopped = 20
 )
 
@@ -63,6 +67,9 @@ type sentKind struct {
 // lastDay is the day k was last seen on.
 func (k sentKind) lastDay() sentDay { return k.days[len(k.days)-1] }
 
+// autoCaptured reports whether pug-web sent k by itself.
+func (k sentKind) autoCaptured() bool { return k.web && slices.Contains(autoCaptured, k.kind) }
+
 // overdue reports whether k has been silent at now for longer than its four
 // weeks, which are days in the project's zone loc, explain.
 func (k sentKind) overdue(now time.Time, loc *time.Location) bool {
@@ -81,12 +88,13 @@ func (k sentKind) overdue(now time.Time, loc *time.Location) bool {
 }
 
 // visitedSince reports whether people kept visiting the project after the day k
-// was last seen on, by how many did on each day, in the project's zone loc.
+// was last seen on, by how many did on each day that had started by now, in the
+// project's zone loc.
 func (k sentKind) visitedSince(visitors map[int32]int64, now time.Time, loc *time.Location) bool {
 	last := k.lastDay().day
 	var since int64
 	for day, n := range visitors {
-		if day > last {
+		if day > last && startOf(day, loc).Before(now) {
 			since += n
 		}
 	}
@@ -138,21 +146,27 @@ func startOf(day int32, loc *time.Location) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, loc)
 }
 
-// stoppedEventsCheck reports the events that stopped, out of the judged ones.
-func stoppedEventsCheck(stopped []sentKind, judged int) *healthv1.TrackingCheck {
-	slices.SortFunc(stopped, func(a, b sentKind) int {
+// mostSent sorts kinds by how many visitors sent each, the most first, and
+// returns the first maxStopped.
+func mostSent(kinds []sentKind) []sentKind {
+	slices.SortFunc(kinds, func(a, b sentKind) int {
 		return cmp.Or(cmp.Compare(b.visitors, a.visitors), cmp.Compare(a.kind, b.kind))
 	})
+	return kinds[:min(len(kinds), maxStopped)]
+}
+
+// stoppedEventsCheck reports the events that stopped, out of the judged ones.
+func stoppedEventsCheck(stopped []sentKind, judged int) *healthv1.TrackingCheck {
 	details := healthv1.StoppedEventDetails_builder{
 		StoppedEventKindCount: proto.Int64(int64(len(stopped))),
 		JudgedEventKindCount:  proto.Int64(int64(judged)),
 	}.Build()
-	for _, k := range stopped[:min(len(stopped), maxStopped)] {
+	for _, k := range mostSent(stopped) {
 		details.SetEvents(append(details.GetEvents(), healthv1.StoppedEvent_builder{
 			EventKind:     proto.String(k.kind),
 			VisitorCount:  proto.Int64(k.visitors),
 			LastEventTime: timestamppb.New(k.lastDay().last),
-			AutoCaptured:  proto.Bool(k.web && slices.Contains(autoCaptured, k.kind)),
+			AutoCaptured:  proto.Bool(k.autoCaptured()),
 		}.Build()))
 	}
 	state := healthv1.TrackingCheckState_TRACKING_CHECK_STATE_OK
@@ -162,18 +176,61 @@ func stoppedEventsCheck(stopped []sentKind, judged int) *healthv1.TrackingCheck 
 	return healthv1.TrackingCheck_builder{State: state.Enum(), StoppedEvents: details}.Build()
 }
 
-// stoppedEvents checks for events that stopped while people kept visiting the
-// project. It counts the project's visitors only once an event is overdue.
-func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, error) {
-	loc, err := tzx.Load(r.project.Timezone)
+// Stopped is an event that stopped.
+type Stopped struct {
+	Kind string
+	// Visitors is how many different visitors sent it in the four weeks up to the
+	// day it was last seen.
+	Visitors int64
+	LastSeen time.Time
+	// AutoCaptured is whether pug-web sent it by itself.
+	AutoCaptured bool
+}
+
+// StoppedIn returns the events that stopped between from and to, each the start
+// of one of the project's days: those that count as stopped at to and didn't yet
+// at from, maxStopped at most, those that the most visitors sent first. One that
+// had stopped before from, came back and stopped again is among them. It takes
+// checkTimeout at most, and logs and records its failure.
+func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) ([]Stopped, error) {
+	limited, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	kinds, _, err := reader{ch: s.ch, project: p, to: to}.stoppedSince(limited, from)
 	if err != nil {
-		return nil, fmt.Errorf("load the project's timezone: %w", err)
+		slog.ErrorContext(ctx, "read the events that stopped in a span", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, err
 	}
-	kinds, err := r.judgedKinds(ctx, loc)
+	var out []Stopped
+	for _, k := range mostSent(kinds) {
+		out = append(out, Stopped{Kind: k.kind, Visitors: k.visitors, LastSeen: k.lastDay().last.UTC(), AutoCaptured: k.autoCaptured()})
+	}
+	return out, nil
+}
+
+// stoppedEvents checks for events that stopped while people kept visiting the
+// project.
+func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, error) {
+	stopped, judged, err := r.stoppedSince(ctx, time.Time{})
 	if err != nil {
 		return nil, err
 	}
-	var stopped []sentKind
+	return stoppedEventsCheck(stopped, judged), nil
+}
+
+// stoppedSince reads the events that had stopped by r.to while people kept
+// visiting the project, less those that already had by since and didn't come
+// back, and how many could be judged. By the zero time none had. It counts the
+// project's visitors only once an event is overdue.
+func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []sentKind, judged int, err error) {
+	loc, err := tzx.Load(r.project.Timezone)
+	if err != nil {
+		return nil, 0, fmt.Errorf("load the project's timezone: %w", err)
+	}
+	kinds, err := r.judgedKinds(ctx, loc)
+	if err != nil {
+		return nil, 0, err
+	}
 	for _, k := range kinds {
 		if k.overdue(r.to, loc) {
 			stopped = append(stopped, k)
@@ -182,11 +239,13 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 	if len(stopped) > 0 {
 		visitors, err := r.visitorsByDay(ctx, loc)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool { return !k.visitedSince(visitors, r.to, loc) })
+		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool {
+			return !k.visitedSince(visitors, r.to, loc) || k.overdue(since, loc) && k.visitedSince(visitors, since, loc)
+		})
 	}
-	return stoppedEventsCheck(stopped, len(kinds)), nil
+	return stopped, len(kinds), nil
 }
 
 // readsFrom is how far back this check reads events: as long as a stop is

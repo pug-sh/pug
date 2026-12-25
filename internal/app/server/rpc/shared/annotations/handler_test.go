@@ -223,8 +223,11 @@ func TestCreateThenList(t *testing.T) {
 				Id: proto.String(got.GetId()), Text: proto.String("Launch week"),
 				StartTime: timestamppb.New(t0), EndTime: timestamppb.New(t0.Add(2 * time.Hour)),
 				Category: commonannotationsv1.Category_CATEGORY_RELEASE.Enum(), Emoji: proto.String(rocket), Uri: proto.String(releaseLink),
-				AuthorDisplayName: proto.String("Ada"), ClientHost: nonEmpty(c.clientHost), Etag: proto.String(got.GetEtag()),
+				AuthorDisplayName: proto.String("Ada"), Etag: proto.String(got.GetEtag()),
 			}.Build()
+			if c.clientHost != "" {
+				want.SetClientHost(c.clientHost)
+			}
 			if !proto.Equal(got, want) {
 				t.Errorf("Create = %v, want %v", got, want)
 			}
