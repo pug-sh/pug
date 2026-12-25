@@ -108,7 +108,8 @@ func Run(ctx context.Context) error {
 	return start(ctx, d)
 }
 
-// newInsightsExecutor is what runs this server's queries for insights, findings and filter pickers.
+// newInsightsExecutor is what runs this server's queries for insights, findings, goals, filter pickers and lists of people
+// by event.
 func newInsightsExecutor(ctx context.Context, d *deps) *coreinsights.Executor {
 	return coreinsights.NewExecutor(d.ch,
 		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
@@ -245,7 +246,7 @@ func start(ctx context.Context, d *deps) error {
 		findingsrpc.NewServer(findingsSvc, weeksSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 

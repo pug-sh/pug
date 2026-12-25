@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/insights"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
@@ -19,6 +20,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // profileListSort is where the requested sort becomes the query's ordering
@@ -36,6 +38,7 @@ func TestProfileListSort(t *testing.T) {
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS, coreprofiles.ListSortTotalEvents},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_SESSIONS, coreprofiles.ListSortSessions},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY, coreprofiles.ListSortProperty},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT, coreprofiles.ListSortEventCount},
 	} {
 		if got := profileListSort(tc.in); got != tc.want {
 			t.Errorf("profileListSort(%v) = %q, want %q", tc.in, got, tc.want)
@@ -50,10 +53,12 @@ func sortProperty(name string, source commonv1.PropertySource) *profilesv1.Profi
 
 // profileListOrder is where the request becomes the list's order. An unset
 // direction is descending, the only order clients had before they could pick
-// one, and a property keeps the source it was asked for.
+// one, and a property keeps the source it was asked for. An event sorts by its
+// measure when it has one, and else by how often.
 func TestProfileListOrder(t *testing.T) {
 	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
 	propertySort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum()
+	eventSort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT.Enum()
 	for _, tc := range []struct {
 		name string
 		req  *profilesv1.ListRequest
@@ -80,6 +85,15 @@ func TestProfileListOrder(t *testing.T) {
 			Sort:     coreprofiles.ListSortProperty,
 			Property: coreprofiles.ListProperty{Name: "$country", Source: coreprofiles.PropertySourceAuto},
 		}},
+		{"event", profilesv1.ListRequest_builder{
+			Sort: eventSort, EventCondition: didOn("purchase", 7, nil),
+		}.Build(), coreprofiles.ListOrder{Sort: coreprofiles.ListSortEventCount}},
+		{"event with a measure", profilesv1.ListRequest_builder{
+			Sort: eventSort, EventCondition: didOn("purchase", 7, sumOf("amount")),
+		}.Build(), coreprofiles.ListOrder{Sort: coreprofiles.ListSortEventValue}},
+		{"another column of a list by event", profilesv1.ListRequest_builder{
+			Sort: lastSeen, EventCondition: didOn("purchase", 7, sumOf("amount")),
+		}.Build(), coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := profileListOrder(tc.req)
@@ -185,7 +199,8 @@ func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
 // reversed. A cursor carrying create time instead of last seen seeks past the
 // remaining person. Resuming under the default sort checks that a sort-less
 // request accepts the token a sort-less request was issued. Person i's
-// $osVersion is i, which sorts by number only where 10 follows 9.
+// $osVersion is i, which sorts by number only where 10 follows 9. Everyone did
+// as many events, so by event their ids order them.
 func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -217,7 +232,8 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 
 	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
 	ascending := profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum()
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	service := coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(insights.NewExecutor(ch.Conn))
+	client := newProfilesTestClient(t, NewServer(service), projectID)
 	for _, tc := range []struct {
 		name string
 		req  *profilesv1.ListRequest
@@ -231,6 +247,15 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 			SortDirection: ascending,
 			SortProperty:  sortProperty("$osVersion", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
 		}.Build(), ids},
+		{"event", profilesv1.ListRequest_builder{
+			Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT.Enum(),
+			EventCondition: profilesv1.ProfileListEventCondition_builder{
+				Event: &commonv1.EventFilter{},
+				TimeRange: commonv1.TimeRange_builder{
+					From: timestamppb.New(base.Add(-time.Hour)), To: timestamppb.New(base.Add(time.Hour)),
+				}.Build(),
+			}.Build(),
+		}.Build(), newestFirst},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pages := receiveListPages(t, ctx, client, tc.req)
