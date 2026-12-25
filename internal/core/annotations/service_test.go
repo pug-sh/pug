@@ -1205,6 +1205,8 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	launch := insertPugNote(t, f.pg, f.project, "ORIGIN_PAGE_LAUNCH", "page:0", span, `{"path":"/blog/launch","visitorCount":"24"}`)
 	app := insertPugNote(t, f.pg, f.project, "ORIGIN_RELEASE", "app:2.4.0", span,
 		`{"app":{"version":"2.4.0","platforms":[{"platform":"android","visitorCount":"214"}]}}`)
+	content := insertPugNote(t, f.pg, f.project, "ORIGIN_CONTENT_LAUNCH", "content:0", span,
+		`{"idProperty":"productId","contentId":"rain-jacket","peakDayVisitorCount":"240"}`)
 	got, _, err := f.svc.List(t.Context(), f.project, t0, t0.Add(time.Hour), 0, "")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -1242,6 +1244,12 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	}
 	if o := byID[app].GetOrigin(); o != annotationsv1.Origin_ORIGIN_RELEASE {
 		t.Errorf("the new version's origin = %v", o)
+	}
+	if d := byID[content].GetContentLaunch(); d.GetIdProperty() != "productId" || d.GetContentId() != "rain-jacket" || d.GetPeakDayVisitorCount() != 240 {
+		t.Errorf("the new content's details = %v, want the productId rain-jacket and 240 visitors", d)
+	}
+	if o := byID[content].GetOrigin(); o != annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH {
+		t.Errorf("the new content's origin = %v", o)
 	}
 }
 

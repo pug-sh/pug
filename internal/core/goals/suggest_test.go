@@ -53,6 +53,7 @@ func TestSuggest(t *testing.T) {
 		{visitors: 6, kind: "click", text: "\u00a0"},       // nothing to name it by, nor the next
 		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
+		{visitors: 6, kind: "rage_click", text: "Start now"},
 		{visitors: 8, kind: "trial_started"},
 		{visitors: 5, kind: "tour_booked"},
 	} {
@@ -128,7 +129,7 @@ func TestSuggestInAnApp(t *testing.T) {
 	for i := range 6 {
 		opened := at(10, 9, 10*i)
 		for n, kind := range []string{
-			"app_install", "app_open", "screen_view", "playback_started", "screen_view",
+			"app_install", "app_open", "screen_view", "chapter_opened", "screen_view",
 			"app_backgrounded", "app_foregrounded", "app_crashed", "app_close", "app_update", "app_open",
 			"notification_received", "notification_dismissed",
 		} {
@@ -151,7 +152,7 @@ func TestSuggestInAnApp(t *testing.T) {
 	}
 	want := []shown{
 		{"App install", Counts{Visitors: 11, AfterArriving: 5}},
-		{"Playback started", Counts{Visitors: 6, AfterArriving: 6}},
+		{"Chapter opened", Counts{Visitors: 6, AfterArriving: 6}},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("suggestions = %+v, want %+v", got, want)

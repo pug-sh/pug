@@ -187,6 +187,35 @@ func (q *Queries) HasAnnotationChartQueryNaming(ctx context.Context, arg HasAnno
 	return named, err
 }
 
+const hasPugAnnotationStarting = `-- name: HasPugAnnotationStarting :one
+select exists (
+  select 1 from annotations
+  where project_id = $1
+    and origin = $2
+    and start_time >= $3
+    and start_time < $4) as starting
+`
+
+type HasPugAnnotationStartingParams struct {
+	ProjectID   string
+	Origin      string
+	StartFrom   pgtype.Timestamptz
+	StartBefore pgtype.Timestamptz
+}
+
+// Whether a note of an origin starts in a project at or after start_from and before start_before, dismissed or not.
+func (q *Queries) HasPugAnnotationStarting(ctx context.Context, arg HasPugAnnotationStartingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPugAnnotationStarting,
+		arg.ProjectID,
+		arg.Origin,
+		arg.StartFrom,
+		arg.StartBefore,
+	)
+	var starting bool
+	err := row.Scan(&starting)
+	return starting, err
+}
+
 const listAnnotations = `-- name: ListAnnotations :many
 select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.client_host, a.uri_set_by_client, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name

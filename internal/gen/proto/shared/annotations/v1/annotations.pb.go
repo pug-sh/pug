@@ -1400,6 +1400,15 @@ func (x *Annotation) GetAppRelease() *AppRelease {
 	return nil
 }
 
+func (x *Annotation) GetContentLaunch() *ContentLaunch {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*annotation_ContentLaunch); ok {
+			return x.ContentLaunch
+		}
+	}
+	return nil
+}
+
 func (x *Annotation) SetId(v string) {
 	x.xxx_hidden_Id = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 13)
@@ -1528,6 +1537,14 @@ func (x *Annotation) SetAppRelease(v *AppRelease) {
 		return
 	}
 	x.xxx_hidden_Details = &annotation_AppRelease{v}
+}
+
+func (x *Annotation) SetContentLaunch(v *ContentLaunch) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_ContentLaunch{v}
 }
 
 func (x *Annotation) HasId() bool {
@@ -1693,6 +1710,14 @@ func (x *Annotation) HasAppRelease() bool {
 	return ok
 }
 
+func (x *Annotation) HasContentLaunch() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*annotation_ContentLaunch)
+	return ok
+}
+
 func (x *Annotation) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1809,6 +1834,12 @@ func (x *Annotation) ClearAppRelease() {
 	}
 }
 
+func (x *Annotation) ClearContentLaunch() {
+	if _, ok := x.xxx_hidden_Details.(*annotation_ContentLaunch); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 const Annotation_Details_not_set_case case_Annotation_Details = 0
 const Annotation_Burst_case case_Annotation_Details = 13
 const Annotation_TrafficSource_case case_Annotation_Details = 14
@@ -1819,6 +1850,7 @@ const Annotation_PageLaunch_case case_Annotation_Details = 18
 const Annotation_CookielessShift_case case_Annotation_Details = 19
 const Annotation_WebsiteRelease_case case_Annotation_Details = 20
 const Annotation_AppRelease_case case_Annotation_Details = 21
+const Annotation_ContentLaunch_case case_Annotation_Details = 22
 
 func (x *Annotation) WhichDetails() case_Annotation_Details {
 	if x == nil {
@@ -1843,6 +1875,8 @@ func (x *Annotation) WhichDetails() case_Annotation_Details {
 		return Annotation_WebsiteRelease_case
 	case *annotation_AppRelease:
 		return Annotation_AppRelease_case
+	case *annotation_ContentLaunch:
+		return Annotation_ContentLaunch_case
 	default:
 		return Annotation_Details_not_set_case
 	}
@@ -1886,6 +1920,7 @@ type Annotation_builder struct {
 	CookielessShift *CookielessShift
 	WebsiteRelease  *WebsiteRelease
 	AppRelease      *AppRelease
+	ContentLaunch   *ContentLaunch
 	// -- end of xxx_hidden_Details
 }
 
@@ -1962,6 +1997,9 @@ func (b0 Annotation_builder) Build() *Annotation {
 	if b.AppRelease != nil {
 		x.xxx_hidden_Details = &annotation_AppRelease{b.AppRelease}
 	}
+	if b.ContentLaunch != nil {
+		x.xxx_hidden_Details = &annotation_ContentLaunch{b.ContentLaunch}
+	}
 	return m0
 }
 
@@ -2015,6 +2053,10 @@ type annotation_AppRelease struct {
 	AppRelease *AppRelease `protobuf:"bytes,21,opt,name=app_release,json=appRelease,oneof"`
 }
 
+type annotation_ContentLaunch struct {
+	ContentLaunch *ContentLaunch `protobuf:"bytes,22,opt,name=content_launch,json=contentLaunch,oneof"`
+}
+
 func (*annotation_Burst) isAnnotation_Details() {}
 
 func (*annotation_TrafficSource) isAnnotation_Details() {}
@@ -2032,6 +2074,8 @@ func (*annotation_CookielessShift) isAnnotation_Details() {}
 func (*annotation_WebsiteRelease) isAnnotation_Details() {}
 
 func (*annotation_AppRelease) isAnnotation_Details() {}
+
+func (*annotation_ContentLaunch) isAnnotation_Details() {}
 
 // A burst of new visitors that are likely automated.
 type Burst struct {
@@ -3084,7 +3128,7 @@ func (b0 TrafficSourceOutcome_builder) Build() *TrafficSourceOutcome {
 	return m0
 }
 
-// How a traffic source's visitors did on one of the project's own goals, as the goal was when Pug last counted it.
+// How a note's visitors did on one of the project's own goals, as the goal was when Pug last counted it.
 type GoalOutcome struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_GoalId              *string                `protobuf:"bytes,1,opt,name=goal_id,json=goalId"`
@@ -4759,6 +4803,351 @@ func (b0 AppReleasePlatform_builder) Build() *AppReleasePlatform {
 	return m0
 }
 
+// Content that was new in an app, such as a film or a product, and drew many of the app's visitors soon after.
+type ContentLaunch struct {
+	state                              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_IdProperty              *string                `protobuf:"bytes,1,opt,name=id_property,json=idProperty"`
+	xxx_hidden_ContentId               *string                `protobuf:"bytes,2,opt,name=content_id,json=contentId"`
+	xxx_hidden_DisplayName             *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName"`
+	xxx_hidden_FirstEventTime          *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=first_event_time,json=firstEventTime"`
+	xxx_hidden_PeakDayVisitorCount     int64                  `protobuf:"varint,5,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
+	xxx_hidden_PeakDayStartTime        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=peak_day_start_time,json=peakDayStartTime"`
+	xxx_hidden_PeakDayAppVisitorCount  int64                  `protobuf:"varint,7,opt,name=peak_day_app_visitor_count,json=peakDayAppVisitorCount"`
+	xxx_hidden_UsualDailyVisitorCount  int64                  `protobuf:"varint,8,opt,name=usual_daily_visitor_count,json=usualDailyVisitorCount"`
+	xxx_hidden_PeakDayOtherLaunchCount int64                  `protobuf:"varint,9,opt,name=peak_day_other_launch_count,json=peakDayOtherLaunchCount"`
+	xxx_hidden_Goals                   *[]*GoalOutcome        `protobuf:"bytes,10,rep,name=goals"`
+	XXX_raceDetectHookData             protoimpl.RaceDetectHookData
+	XXX_presence                       [1]uint32
+	unknownFields                      protoimpl.UnknownFields
+	sizeCache                          protoimpl.SizeCache
+}
+
+func (x *ContentLaunch) Reset() {
+	*x = ContentLaunch{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContentLaunch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContentLaunch) ProtoMessage() {}
+
+func (x *ContentLaunch) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ContentLaunch) GetIdProperty() string {
+	if x != nil {
+		if x.xxx_hidden_IdProperty != nil {
+			return *x.xxx_hidden_IdProperty
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ContentLaunch) GetContentId() string {
+	if x != nil {
+		if x.xxx_hidden_ContentId != nil {
+			return *x.xxx_hidden_ContentId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ContentLaunch) GetDisplayName() string {
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ContentLaunch) GetFirstEventTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_FirstEventTime
+	}
+	return nil
+}
+
+func (x *ContentLaunch) GetPeakDayVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PeakDayVisitorCount
+	}
+	return 0
+}
+
+func (x *ContentLaunch) GetPeakDayStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_PeakDayStartTime
+	}
+	return nil
+}
+
+func (x *ContentLaunch) GetPeakDayAppVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PeakDayAppVisitorCount
+	}
+	return 0
+}
+
+func (x *ContentLaunch) GetUsualDailyVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_UsualDailyVisitorCount
+	}
+	return 0
+}
+
+func (x *ContentLaunch) GetPeakDayOtherLaunchCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PeakDayOtherLaunchCount
+	}
+	return 0
+}
+
+func (x *ContentLaunch) GetGoals() []*GoalOutcome {
+	if x != nil {
+		if x.xxx_hidden_Goals != nil {
+			return *x.xxx_hidden_Goals
+		}
+	}
+	return nil
+}
+
+func (x *ContentLaunch) SetIdProperty(v string) {
+	x.xxx_hidden_IdProperty = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+}
+
+func (x *ContentLaunch) SetContentId(v string) {
+	x.xxx_hidden_ContentId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *ContentLaunch) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *ContentLaunch) SetFirstEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstEventTime = v
+}
+
+func (x *ContentLaunch) SetPeakDayVisitorCount(v int64) {
+	x.xxx_hidden_PeakDayVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *ContentLaunch) SetPeakDayStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeakDayStartTime = v
+}
+
+func (x *ContentLaunch) SetPeakDayAppVisitorCount(v int64) {
+	x.xxx_hidden_PeakDayAppVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *ContentLaunch) SetUsualDailyVisitorCount(v int64) {
+	x.xxx_hidden_UsualDailyVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *ContentLaunch) SetPeakDayOtherLaunchCount(v int64) {
+	x.xxx_hidden_PeakDayOtherLaunchCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *ContentLaunch) SetGoals(v []*GoalOutcome) {
+	x.xxx_hidden_Goals = &v
+}
+
+func (x *ContentLaunch) HasIdProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ContentLaunch) HasContentId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ContentLaunch) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ContentLaunch) HasFirstEventTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FirstEventTime != nil
+}
+
+func (x *ContentLaunch) HasPeakDayVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ContentLaunch) HasPeakDayStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_PeakDayStartTime != nil
+}
+
+func (x *ContentLaunch) HasPeakDayAppVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ContentLaunch) HasUsualDailyVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *ContentLaunch) HasPeakDayOtherLaunchCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *ContentLaunch) ClearIdProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_IdProperty = nil
+}
+
+func (x *ContentLaunch) ClearContentId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ContentId = nil
+}
+
+func (x *ContentLaunch) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *ContentLaunch) ClearFirstEventTime() {
+	x.xxx_hidden_FirstEventTime = nil
+}
+
+func (x *ContentLaunch) ClearPeakDayVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PeakDayVisitorCount = 0
+}
+
+func (x *ContentLaunch) ClearPeakDayStartTime() {
+	x.xxx_hidden_PeakDayStartTime = nil
+}
+
+func (x *ContentLaunch) ClearPeakDayAppVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_PeakDayAppVisitorCount = 0
+}
+
+func (x *ContentLaunch) ClearUsualDailyVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_UsualDailyVisitorCount = 0
+}
+
+func (x *ContentLaunch) ClearPeakDayOtherLaunchCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_PeakDayOtherLaunchCount = 0
+}
+
+type ContentLaunch_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The event property that holds its id, as the app sends it, such as "content_id" or "productId". To look into the
+	// content, filter events on this property with content_id as the value.
+	IdProperty *string
+	// Its id, as the app sends it.
+	ContentId *string
+	// Its name, cut to 100 characters. Unset when fewer than 15 of its busiest day's visitors sent one.
+	DisplayName *string
+	// When it was first opened.
+	FirstEventTime *timestamppb.Timestamp
+	// Its busiest day's distinct visitors in the app.
+	PeakDayVisitorCount *int64
+	// When that day starts.
+	PeakDayStartTime *timestamppb.Timestamp
+	// All of the app's distinct visitors that day.
+	PeakDayAppVisitorCount *int64
+	// The median of the app's distinct visitors on each of the 14 days before.
+	UsualDailyVisitorCount *int64
+	// How many others with an id in the same property were new too, and drew at least 15 visitors that day. Unset until
+	// that day is over.
+	PeakDayOtherLaunchCount *int64
+	// How that day's visitors did on each of the project's own goals, within a day of first opening it. Opening it can
+	// reach a goal itself. No goal has a usual number here, so don't say whether a count is high or low. A goal without a
+	// visitor_count was reached by none of them, or Pug couldn't have seen it. Pug can't tell which, so say neither.
+	Goals []*GoalOutcome
+}
+
+func (b0 ContentLaunch_builder) Build() *ContentLaunch {
+	m0 := &ContentLaunch{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.IdProperty != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		x.xxx_hidden_IdProperty = b.IdProperty
+	}
+	if b.ContentId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_ContentId = b.ContentId
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	x.xxx_hidden_FirstEventTime = b.FirstEventTime
+	if b.PeakDayVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
+	}
+	x.xxx_hidden_PeakDayStartTime = b.PeakDayStartTime
+	if b.PeakDayAppVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_PeakDayAppVisitorCount = *b.PeakDayAppVisitorCount
+	}
+	if b.UsualDailyVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
+	}
+	if b.PeakDayOtherLaunchCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_PeakDayOtherLaunchCount = *b.PeakDayOtherLaunchCount
+	}
+	x.xxx_hidden_Goals = &b.Goals
+	return m0
+}
+
 var File_shared_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
@@ -4813,7 +5202,7 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
 	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02\"\xb9\b\n" +
+	"\x0eDeleteResponseX\x02\"\x88\t\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -4842,7 +5231,8 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x10cookieless_shift\x18\x13 \x01(\v2&.shared.annotations.v1.CookielessShiftH\x00R\x0fcookielessShift\x12P\n" +
 	"\x0fwebsite_release\x18\x14 \x01(\v2%.shared.annotations.v1.WebsiteReleaseH\x00R\x0ewebsiteRelease\x12D\n" +
 	"\vapp_release\x18\x15 \x01(\v2!.shared.annotations.v1.AppReleaseH\x00R\n" +
-	"appReleaseB\t\n" +
+	"appRelease\x12M\n" +
+	"\x0econtent_launch\x18\x16 \x01(\v2$.shared.annotations.v1.ContentLaunchH\x00R\rcontentLaunchB\t\n" +
 	"\adetailsX\x02\"\x83\x04\n" +
 	"\x05Burst\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
@@ -4936,14 +5326,28 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\bplatform\x18\x01 \x01(\tR\bplatform\x12=\n" +
 	"\frelease_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vreleaseTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x124\n" +
-	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x022\xea\x02\n" +
+	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x02\"\xc6\x04\n" +
+	"\rContentLaunch\x12<\n" +
+	"\vid_property\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\n" +
+	"idProperty\x12\x1d\n" +
+	"\n" +
+	"content_id\x18\x02 \x01(\tR\tcontentId\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12D\n" +
+	"\x10first_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0efirstEventTime\x123\n" +
+	"\x16peak_day_visitor_count\x18\x05 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
+	"\x13peak_day_start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTime\x12:\n" +
+	"\x1apeak_day_app_visitor_count\x18\a \x01(\x03R\x16peakDayAppVisitorCount\x129\n" +
+	"\x19usual_daily_visitor_count\x18\b \x01(\x03R\x16usualDailyVisitorCount\x12<\n" +
+	"\x1bpeak_day_other_launch_count\x18\t \x01(\x03R\x17peakDayOtherLaunchCount\x128\n" +
+	"\x05goals\x18\n" +
+	" \x03(\v2\".shared.annotations.v1.GoalOutcomeR\x05goalsX\x022\xea\x02\n" +
 	"\x12AnnotationsService\x12O\n" +
 	"\x04List\x12\".shared.annotations.v1.ListRequest\x1a#.shared.annotations.v1.ListResponse\x12U\n" +
 	"\x06Create\x12$.shared.annotations.v1.CreateRequest\x1a%.shared.annotations.v1.CreateResponse\x12U\n" +
 	"\x06Update\x12$.shared.annotations.v1.UpdateRequest\x1a%.shared.annotations.v1.UpdateResponse\x12U\n" +
 	"\x06Delete\x12$.shared.annotations.v1.DeleteRequest\x1a%.shared.annotations.v1.DeleteResponseB^ZRgithub.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1;sharedannotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*ListRequest)(nil),           // 0: shared.annotations.v1.ListRequest
 	(*ListResponse)(nil),          // 1: shared.annotations.v1.ListResponse
@@ -4966,25 +5370,26 @@ var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*WebsiteRelease)(nil),        // 18: shared.annotations.v1.WebsiteRelease
 	(*AppRelease)(nil),            // 19: shared.annotations.v1.AppRelease
 	(*AppReleasePlatform)(nil),    // 20: shared.annotations.v1.AppReleasePlatform
-	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
-	(v1.Category)(0),              // 22: common.annotations.v1.Category
-	(*v11.Release)(nil),           // 23: common.releases.v1.Release
+	(*ContentLaunch)(nil),         // 21: shared.annotations.v1.ContentLaunch
+	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
+	(v1.Category)(0),              // 23: common.annotations.v1.Category
+	(*v11.Release)(nil),           // 24: common.releases.v1.Release
 }
 var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
-	21, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	22, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
 	8,  // 2: shared.annotations.v1.ListResponse.annotations:type_name -> shared.annotations.v1.Annotation
-	21, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	22, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	22, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 6: shared.annotations.v1.CreateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	21, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	21, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	22, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	22, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	23, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 10: shared.annotations.v1.UpdateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	21, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	21, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
-	22, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	22, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	22, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	23, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
 	9,  // 14: shared.annotations.v1.Annotation.burst:type_name -> shared.annotations.v1.Burst
 	10, // 15: shared.annotations.v1.Annotation.traffic_source:type_name -> shared.annotations.v1.TrafficSource
 	13, // 16: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
@@ -4994,30 +5399,34 @@ var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
 	17, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
 	18, // 21: shared.annotations.v1.Annotation.website_release:type_name -> shared.annotations.v1.WebsiteRelease
 	19, // 22: shared.annotations.v1.Annotation.app_release:type_name -> shared.annotations.v1.AppRelease
-	11, // 23: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
-	12, // 24: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
-	21, // 25: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
-	23, // 26: shared.annotations.v1.TrafficGap.last_release:type_name -> common.releases.v1.Release
-	21, // 27: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	21, // 28: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	21, // 29: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
-	21, // 30: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	23, // 31: shared.annotations.v1.CookielessShift.last_release:type_name -> common.releases.v1.Release
-	20, // 32: shared.annotations.v1.AppRelease.platforms:type_name -> shared.annotations.v1.AppReleasePlatform
-	21, // 33: shared.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
-	0,  // 34: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	2,  // 35: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
-	4,  // 36: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
-	6,  // 37: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
-	1,  // 38: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	3,  // 39: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
-	5,  // 40: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
-	7,  // 41: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
-	38, // [38:42] is the sub-list for method output_type
-	34, // [34:38] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	21, // 23: shared.annotations.v1.Annotation.content_launch:type_name -> shared.annotations.v1.ContentLaunch
+	11, // 24: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
+	12, // 25: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
+	22, // 26: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
+	24, // 27: shared.annotations.v1.TrafficGap.last_release:type_name -> common.releases.v1.Release
+	22, // 28: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	22, // 29: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	22, // 30: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
+	22, // 31: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	24, // 32: shared.annotations.v1.CookielessShift.last_release:type_name -> common.releases.v1.Release
+	20, // 33: shared.annotations.v1.AppRelease.platforms:type_name -> shared.annotations.v1.AppReleasePlatform
+	22, // 34: shared.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
+	22, // 35: shared.annotations.v1.ContentLaunch.first_event_time:type_name -> google.protobuf.Timestamp
+	22, // 36: shared.annotations.v1.ContentLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	12, // 37: shared.annotations.v1.ContentLaunch.goals:type_name -> shared.annotations.v1.GoalOutcome
+	0,  // 38: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 39: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 40: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 41: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 42: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 43: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 44: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 45: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	42, // [42:46] is the sub-list for method output_type
+	38, // [38:42] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }
@@ -5035,6 +5444,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 		(*annotation_CookielessShift)(nil),
 		(*annotation_WebsiteRelease)(nil),
 		(*annotation_AppRelease)(nil),
+		(*annotation_ContentLaunch)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -5042,7 +5452,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_annotations_v1_annotations_proto_rawDesc), len(file_shared_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

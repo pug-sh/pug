@@ -135,6 +135,19 @@ type judgedGap struct {
 	usual  int64
 }
 
+// judgeGaps returns the counts of the projects that their blocks before end can
+// judge.
+func judgeGaps(projects []Project, counts map[string]gapCounts, end time.Time) map[string]judgedGap {
+	judged := make(map[string]judgedGap, len(projects))
+	for _, p := range projects {
+		c := counts[p.ID].since(p.Created)
+		if usual, ok := gapUsual(c, end); ok && usual >= gapMinUsual {
+			judged[p.ID] = judgedGap{counts: c, usual: usual}
+		}
+	}
+	return judged
+}
+
 // fellTogether returns how many of the judged projects fell in the same block, 0
 // or 1, and whether that is so many that pug itself most likely lost their events:
 // at least gapTogether, and half of the judged ones.
@@ -196,13 +209,7 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	if err != nil {
 		return res, failed(ctx, "look up live traffic gap notes", err)
 	}
-	judged := make(map[string]judgedGap, len(projects))
-	for _, p := range projects {
-		c := counts[p.ID].since(p.Created)
-		if usual, ok := gapUsual(c, end); ok && usual >= gapMinUsual {
-			judged[p.ID] = judgedGap{counts: c, usual: usual}
-		}
-	}
+	judged := judgeGaps(projects, counts, end)
 	res.Candidates = len(judged)
 	fell, together := fellTogether(judged)
 	held := 0

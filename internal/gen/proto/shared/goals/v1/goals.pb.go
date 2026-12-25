@@ -1302,8 +1302,8 @@ type GoalCounts_builder struct {
 	// How many did it.
 	VisitorCount *int64
 	// How many of them did it within a day after arriving. Somebody arrives with their first page view of the day, and in
-	// an app with their first screen, so landing on a page isn't reaching it. Notes count it only for people who arrived on
-	// a website, not yet for an app's own visitors.
+	// an app with their first screen, so landing on a page isn't reaching it. A note counts only the visitors it is about:
+	// those that another site sent, or those who opened new content in an app.
 	AfterArrivingVisitorCount *int64
 }
 

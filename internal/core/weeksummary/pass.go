@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -26,32 +26,45 @@ const (
 	// dueHour is when last week is due on a Monday, by the project's clock, and dueFor how long it stays so.
 	dueHour = 8
 	dueFor  = 24 * time.Hour
-	// projectTimeout keeps a project whose counts are slow from using up the pass.
+	// projectTimeout keeps a project whose counts are slow from using up the pass, and lossTimeout the look for events
+	// that pug lost in a week.
 	projectTimeout = 2 * time.Minute
+	lossTimeout    = 2 * time.Minute
 	// keepDetails is how long a stored week keeps its details. An email about it is given up long before.
 	keepDetails = 7 * 24 * time.Hour
 )
 
+// lossChecker tells whether pug kept the events of a span. It is *notes.Service, but in tests.
+type lossChecker interface {
+	// LostEvents returns an error when pug may have lost events in [from, to), or when it can't tell.
+	LostEvents(ctx context.Context, from, to time.Time) error
+}
+
 // Job stores the weeks that are due, for the weekly email.
 type Job struct {
-	read  *dbread.Queries
-	write *dbwrite.Queries
-	weeks *Service
+	read   *dbread.Queries
+	write  *dbwrite.Queries
+	weeks  *Service
+	losses lossChecker
 }
 
 // NewJob returns the job that stores the weeks that are due. It reads from the writer too, so that it sees every week
 // that is stored.
-func NewJob(pgW *pgxpool.Pool, weeks *Service) *Job {
-	return &Job{read: dbread.New(pgW), write: dbwrite.New(pgW), weeks: weeks}
+func NewJob(pgW *pgxpool.Pool, weeks *Service, losses lossChecker) *Job {
+	return &Job{read: dbread.New(pgW), write: dbwrite.New(pgW), weeks: weeks, losses: losses}
 }
 
-// Result counts the projects whose week was due and not stored yet, and what became of them. Quiet weeks are stored too.
-type Result struct{ Due, Stored, Quiet, Failed int }
+// Result counts the projects whose week was due and not stored yet, and what became of them. Quiet weeks are stored too,
+// and those held back are not.
+type Result struct{ Due, Stored, Quiet, Held, Failed int }
 
 // Pass stores last week for each live project where someone turned the weekly email on, from 8:00 AM on Monday by its
 // clock and for a day, quiet or not. A week that is stored is never worked out again. A project that fails doesn't stop
 // the others, and the next pass tries it again. Each pass takes them in another order, so that a few slow ones can't use
 // up every pass before the others get a turn. It also empties the details of weeks stored over seven days ago.
+//
+// It holds back a week in which pug itself may have lost events, because the email would tell people of its loss as
+// theirs. The pass then fails, so that somebody looks, and the next one asks again.
 func (j *Job) Pass(ctx context.Context, now time.Time) (Result, error) {
 	var res Result
 	var errs []error
@@ -62,26 +75,46 @@ func (j *Job) Pass(ctx context.Context, now time.Time) (Result, error) {
 	if err != nil {
 		errs = append(errs, recorded(ctx, fmt.Errorf("list projects: %w", err)))
 	}
+	asked := map[insights.TimeWindow]bool{} // the spans of the weeks so far, and whether those are held back
+	held := func(span insights.TimeWindow) bool {
+		hold, ok := asked[span]
+		if !ok {
+			// One error for all the projects whose week it is.
+			if err := j.lostEvents(ctx, span); err != nil {
+				hold, errs = true, append(errs, err)
+			}
+			asked[span] = hold
+		}
+		return hold
+	}
 	for _, p := range projects {
 		// One error for a pass out of time, not one for each project left.
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, recorded(ctx, fmt.Errorf("cut short: %w", err)))
 			break
 		}
-		if err := j.store(ctx, p, now, &res); err != nil {
+		if err := j.store(ctx, p, now, held, &res); err != nil {
 			res.Failed++
 			errs = append(errs, fmt.Errorf("project %s: %w", p.ID, err))
 		}
 	}
 	slog.InfoContext(ctx, "weekly pass", slog.Int("due", res.Due), slog.Int("stored", res.Stored),
-		slog.Int("quiet", res.Quiet), slog.Int("failed", res.Failed))
+		slog.Int("quiet", res.Quiet), slog.Int("held", res.Held), slog.Int("failed", res.Failed))
 	return res, errors.Join(errs...)
 }
 
-// store stores p's last week when it is due and isn't stored yet.
-func (j *Job) store(ctx context.Context, p dbread.ListWeekSummaryProjectsRow, now time.Time, res *Result) error {
-	ctx, cancel := context.WithTimeout(ctx, projectTimeout)
+// lostEvents returns why the weeks of span are held back, nil when they aren't.
+func (j *Job) lostEvents(ctx context.Context, span insights.TimeWindow) error {
+	limited, cancel := context.WithTimeout(ctx, lossTimeout)
 	defer cancel()
+	if err := j.losses.LostEvents(limited, span.From, span.To); err != nil {
+		return recorded(ctx, fmt.Errorf("hold back the weeks from %s UTC: %w", span.From.Format(time.DateTime), err))
+	}
+	return nil
+}
+
+// store stores p's last week when it is due, isn't stored yet and isn't held back.
+func (j *Job) store(ctx context.Context, p dbread.ListWeekSummaryProjectsRow, now time.Time, held func(insights.TimeWindow) bool, res *Result) error {
 	loc, err := tzx.Load(p.ReportingTimezone)
 	if err != nil {
 		return recorded(ctx, fmt.Errorf("load its time zone: %w", err))
@@ -99,6 +132,13 @@ func (j *Job) store(ctx context.Context, p dbread.ListWeekSummaryProjectsRow, no
 		return nil
 	}
 	res.Due++
+	if w := weekOf(loc, monday); held(insights.TimeWindow{From: w[0].UTC(), To: w[7].UTC()}) {
+		res.Held++
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, projectTimeout)
+	defer cancel()
 	summary, err := j.weeks.Summarize(ctx, Project{ID: p.ID, CreateTime: p.CreateTime.Time, Timezone: p.ReportingTimezone}, monday, now)
 	if err != nil {
 		return err // Recorded where it failed.
@@ -137,19 +177,11 @@ func due(loc *time.Location, now time.Time) (monday time.Time, ok bool) {
 	return monday, !now.Before(from) && now.Before(from.Add(dueFor))
 }
 
-// forStorage takes out of s who wrote its notes, and from which app, since the copy outlives a note they delete. It also
-// takes out the NULs, which anyone can put in a referrer or a path, and jsonb refuses.
+// forStorage takes out of s who wrote its notes, and from which app, since the copy outlives a note they delete.
 func forStorage(s *findingsv1.WeekSummary) {
 	for _, n := range slices.Concat(s.GetWorked(), s.GetWentWrong()) {
 		n.ClearAuthorDisplayName()
 		n.ClearClientHost()
-	}
-	for _, c := range s.GetChanges() {
-		c.SetValue(strings.ReplaceAll(c.GetValue(), "\x00", ""))
-		values := c.GetSteadyValues()
-		for i, v := range values {
-			values[i] = strings.ReplaceAll(v, "\x00", "")
-		}
 	}
 }
 

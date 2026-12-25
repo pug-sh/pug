@@ -110,7 +110,7 @@ A Postgres migration (036) creates `annotations`:
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
 | `end_time` | `timestamptz` | a burst's last event, or the end of any other range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
-| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`, `ORIGIN_COOKIELESS_SHIFT` or `ORIGIN_RELEASE` |
+| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`, `ORIGIN_COOKIELESS_SHIFT`, `ORIGIN_RELEASE` or `ORIGIN_CONTENT_LAUNCH` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
 | `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
 | `setup_key` | `text` | a burst note's setup digest, which later passes match on |
@@ -124,8 +124,8 @@ A Postgres migration (036) creates `annotations`:
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
-| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails`, `CookielessShiftDetails` or `ReleaseDetails` |
-| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch, `website:<hostname>:<date>` for a website's new versions of one day and `app:<version>` for an app's new version |
+| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails`, `CookielessShiftDetails`, `ReleaseDetails` or `ContentLaunchDetails` |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch, `content:` and a digest of the id for new content, `website:<hostname>:<date>` for a website's new versions of one day and `app:<version>` for an app's new version |
 | `client_host` | `text` not null default `''` | the host of the app that added a person's note over MCP; `''` on every other note |
 | `uri_set_by_client` | `boolean` not null default false | an app connected over MCP chose `uri` |
 
@@ -184,7 +184,8 @@ Migration 043 adds one more on the same terms, `ORIGIN_COOKIELESS_SHIFT`: a serv
 Migration 045 adds `client_host` and `uri_set_by_client`, and `full_access` on `mcp_grants`. Its down
 keeps every note, and forgets which app added it and whether an app chose its link.
 
-Migration 050 adds one more origin on 043's terms, `ORIGIN_RELEASE`.
+Migration 050 adds one more origin on 043's terms, `ORIGIN_RELEASE`, and migration 051 another,
+`ORIGIN_CONTENT_LAUNCH`.
 
 Check constraints:
 - `origin` is one of the names above.
@@ -290,13 +291,14 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`,
   `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`,
-  `ORIGIN_COOKIELESS_SHIFT`, `ORIGIN_RELEASE`);
+  `ORIGIN_COOKIELESS_SHIFT`, `ORIGIN_RELEASE`, `ORIGIN_CONTENT_LAUNCH`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
   leaves it, goes by the part of their email before the @, as the dashboard's member list names
   them. It is empty on a note pug wrote and once the author is deleted;
 - the oneof `details`: `burst` on a burst note, `traffic_source` on a traffic source note,
   `traffic_gap` on a gap note, `milestone` on a milestone note, `page_launch` on a page launch note,
-  `cookieless_shift` on a cookieless shift note and `release` on a note about a new version;
+  `cookieless_shift` on a cookieless shift note, `release` on a note about a new version and
+  `content_launch` on a content launch note;
 - `create_time` and `update_time`;
 - `etag` (output only), which changes on every write to the note's row. The author's display
   name, read from their account, can change without it;
@@ -365,6 +367,12 @@ day's visitors are counted on their own, then summed.
 versions of it went out in the note's time. `AppRelease` carries the version's name and each platform
 it is out on, the first one first: when pug saw it out there, and how many of the platform's
 visitors had it in the 24 hours after that.
+
+`ContentLaunchDetails` carries new content's id and the event property that holds it, its name when
+15 or more of its busiest day's visitors sent one, and when it was first opened. Of that day it
+carries the start, the content's visitors, all of the app's, those of a usual day, and what the
+content's visitors did on each of the project's goals. Once the day is over it also carries how many
+others were new too and drew 15 or more.
 
 Validation stays in protovalidate:
 - the text's length;
@@ -473,9 +481,13 @@ is the one read, the writer extends it: the pass's span, text and details replac
 `delete_time` stays, so a dismissed note stays dismissed. The text and details describe the whole
 note, so the writer refuses a span that doesn't cover the note's. A write that would change nothing
 writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
-note. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note without the lock:
-for one project and key, for one key of every project, or for every key of some projects.
-`LivePugNoteEndedBy` is the first of them for a write with an `EndedBy`.
+note. New content gets one note a day, so its writes set `OnlyIn` to the day. After the key the
+writer then locks the project's new notes of the origin too, whatever their day: a day can overlap
+another when the project's time zone changes between two passes. It answers `ErrChanged` when a note
+of the origin already starts on that day, dismissed or not. `LivePugNote`, `LivePugNotes` and
+`LivePugNotesByKey` read the same note without the lock: for one project and key, for one key of every
+project, or for every key of some projects. `LivePugNoteEndedBy` is the first of them for a write with
+an `EndedBy`.
 
 The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
 and the extension. The extension's `UPDATE` therefore names the version too. When it changes no
@@ -654,10 +666,10 @@ Notes cascade from `projects` when the purge job deletes the project row. Add `a
 the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
 
 A burst, gap or milestone note holds no visitor data: a gap note's last visitor is a half hour, with
-nothing about who came. A traffic source note and a page launch note
-can: a page's path may name a person, even though 15 or more visitors opened that page, and so may a
-source's domain, as a personal site's does. The path, the domain and a campaign's UTM values stay
-until the project is deleted, since no erasure reaches a note.
+nothing about who came. A traffic source note, a page launch note and a content launch note
+can: a page's path may name a person, even though 15 or more visitors opened that page, and so may
+content's id or name and a source's domain, as a personal site's does. The path, the id, the name, the
+domain and a campaign's UTM values stay until the project is deleted, since no erasure reaches a note.
 
 A person's note can hold visitor data too, in its chart query: a chart filtered on
 a person's distinct id or external id names them. Data-subject erasure's freeze clears
@@ -674,6 +686,8 @@ Erasure doesn't reach:
 - a traffic source note's domain, landing page path and UTM values, in its details or its text, and
   the domain in its group key;
 - a page launch note's path, in its details or its text, and the digest of it in its group key;
+- a content launch note's id and name, in its details or its text, and the digest of the id in its
+  group key;
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
 - a value that identifies the person but isn't one of the request's identifiers, such as an email
