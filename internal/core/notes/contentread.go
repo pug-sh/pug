@@ -285,7 +285,7 @@ func (r reader) firstOpened(ctx context.Context, projectID string, c content, fr
 
 // contentName returns c's name, CleanValue's: the one that the most of those who
 // opened it over [day, until) sent, the first in order on a tie. It is "" when
-// fewer than valueMinVisitors sent one.
+// fewer than valueMinVisitors sent that one.
 func (r reader) contentName(ctx context.Context, projectID string, c content, day, until time.Time) (string, error) {
 	query, args, err := chq.NewQuery().
 		Select(chq.PropertyExpr(nameProperty(c.property))+" AS name", "uniqExact(distinct_id) AS visitors").

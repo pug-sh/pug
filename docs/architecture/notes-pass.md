@@ -719,10 +719,11 @@ yesterday began, on yesterday and then on today:
 last, or now if that is earlier. Each later day of the window that is busy grows it to cover that day,
 and becomes its busiest when it drew more. Its details (`ContentLaunchDetails`) hold the property and
 the id, when it was first opened, and the busiest day's visitors beside all of the app's and a usual
-day's. They hold a name too, when 15 or more of that day's visitors sent one in the property that goes
-with the id's, such as `content_name` or `contentName`: the one that most of them sent. Without a name
+day's. They hold a name too: the one that most of that day's visitors sent in the property that goes
+with the id's, such as `content_name` or `contentName`, if 15 or more sent that one. Without a name
 the text gives the id, unless only a machine reads it: a UUID, or one with 12 or more letters and
-digits in a row, both among them. Then it says "New content" alone, and the details show the id.
+digits in a row, both among them. Then it only says of what kind it is, as in "New content" or "A new
+product", and the details show the id.
 
 **Goals.** A project's goals ([goals.md](goals.md)) are counted for the busiest day's visitors, each
 over the 24 hours from the first time they opened the content that day. Opening it can reach a goal
