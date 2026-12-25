@@ -34,7 +34,7 @@ func TestDue(t *testing.T) {
 		{"Asia/Kathmandu", on(3, 16, 2).Add(15 * time.Minute)},
 		{"America/New_York", on(3, 16, 12)},
 	} {
-		loc, end := zone(t, tc.zone), tc.from.Add(24*time.Hour)
+		loc, end := zone(t, tc.zone), tc.from.Add(30*time.Hour)
 		for _, now := range []time.Time{tc.from, end.Add(-time.Minute)} {
 			if week, ok := due(loc, now); !ok || !week.Equal(on(3, 9, 0)) {
 				t.Errorf("%s at %v: due = %v, %t, want the week of March 9", tc.zone, now, week, ok)
@@ -255,24 +255,23 @@ func TestPassAsksAgainAboutARename(t *testing.T) {
 	f.wantWeeks(renamed.ID+" 2026-03-09 false", other.ID+" 2026-03-09 true")
 }
 
-// A project that moves east skips hours of the day its week is due. A week that was put off must be stored by then.
+// A project that moves east skips hours in which its week is due. The furthest move there is, from the zone furthest
+// behind to the one furthest ahead, must not lose a week that was put off.
 func TestPassStoresAWeekPutOffBeforeAMove(t *testing.T) {
 	f := setup(t)
 	job, _ := f.job()
-	p := f.project("Pacific/Honolulu")
+	p := f.project("Etc/GMT+12")
 	f.wants(f.ada, p)
 	f.rename(p)
 	f.health = trackinghealth.NewService(&chdb.Conn{Conn: withoutNames{f.ch.Conn.Conn}}, nil)
-	monday := on(3, 16, 18) // 8:00 AM in Honolulu
-	for n := range 5 {
-		if _, err := job.Pass(t.Context(), monday.Add(time.Duration(n)*2*time.Hour)); n == 0 && err == nil {
-			t.Fatal("the pass at 8:00 AM stored the week, want it put off")
-		}
+	now := on(3, 16, 22).Add(-time.Minute) // 9:59 AM there, the last minute of the wait
+	if res, err := job.Pass(t.Context(), now); err == nil || res != (Result{Due: 1, Failed: 1}) {
+		t.Fatalf("the pass before the move = %+v, %v, want the week put off", res, err)
 	}
-	f.exec("update projects set reporting_timezone = 'Australia/Sydney' where id = $1", p.ID)
-	// 6:00 PM in Honolulu is 3:00 PM on Tuesday in Sydney.
-	if res, err := job.Pass(t.Context(), monday.Add(10*time.Hour)); err != nil || res != (Result{}) {
-		t.Errorf("the pass after the move = %+v, %v, want nothing due", res, err)
+	f.exec("update projects set reporting_timezone = 'Etc/GMT-14' where id = $1", p.ID)
+	// It is Tuesday there, 12:14 PM.
+	if res, err := job.Pass(t.Context(), now.Add(15*time.Minute)); err != nil || res != (Result{Due: 1, Stored: 1}) {
+		t.Errorf("the next pass, after the move = %+v, %v, want the week stored", res, err)
 	}
 	f.wantWeeks(p.ID + " 2026-03-09 false")
 }

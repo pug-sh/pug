@@ -163,7 +163,7 @@ the app's switch must not promise one every Monday.
 ClickHouse, which the alerts' pass never does, so a slow count can't hold up an alert. Its counts are the
 charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX_MEMORY_USAGE`.
 
-- **A week is due** from 8:00 AM on Monday until 8:00 AM on Tuesday, by the project's clock, when someone
+- **A week is due** from 8:00 AM on Monday until 2:00 PM on Tuesday, by the project's clock, when someone
   in its org has the weekly email on. By then the late events are in.
 - **It is worked out once**, and stored in `week_summaries`, quiet or not. The row is dated by the week's
   Monday, so a project that changes its zone that day gets no second one.
@@ -172,11 +172,11 @@ charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX
   a turn. One whose zone doesn't load fails too, where an alert would use UTC: its days would be wrong,
   and would stay so.
 - **A week fails too when an event in it may only have been renamed.** Whether one that stopped goes on
-  under pug's own name takes a read of its own, which has 3 seconds
+  under pug's own name takes two reads of its own, which have 3 seconds together
   ([tracking-health.md](tracking-health.md#the-checks)). For 2 hours the passes put such a week off.
-  From 10:00 AM on it is stored without that read, so that one that never works doesn't cost a project
-  its email. That email can call a rename a stop. A longer wait could lose the week: someone may move
-  the project to a zone further east in the meantime, where it is no longer due.
+  From 10:00 AM on it is stored even if they fail, so that a read that never works doesn't cost a
+  project its email. That email can call a rename a stop. Moving the project to another zone in the
+  meantime can't lose the week: two zones are 26 hours apart at most, and a week is due for 30.
 - **A stored week holds copies of notes**, which people may delete later. So it leaves out who wrote them
   and from which app, and a pass empties it 7 days after it was stored.
 
@@ -191,7 +191,7 @@ rebuild of the 30-minute rollup.
 
 The pass then fails and says why, so that the failed job raises an alert, and the next one asks again.
 There is no way to send the email anyway. If the events come back, as when a queue is drained late, the
-week goes out. Otherwise it is given up on Tuesday at 8:00 AM.
+week goes out. Otherwise it is given up on Tuesday at 2:00 PM.
 
 - **A loss of less than about a day isn't seen**, as with the notes: a project fell on a day that kept
   at most a fifth of its usual visitors.
