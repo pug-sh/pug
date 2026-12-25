@@ -42,6 +42,11 @@ func TestProfileListCursorRoundTrip(t *testing.T) {
 			},
 			Key: coreprofiles.ListKey{ID: "anon-1", HasValue: true, Number: 0.30000000000000004, Text: "0.30000000000000004"},
 		},
+		{
+			Order: coreprofiles.ListOrder{Sort: coreprofiles.ListSortEventValue},
+			Event: "q83vASNFZ4mrze8B",
+			Key:   coreprofiles.ListKey{ID: "p-1", HasValue: true, Number: 59.97},
+		},
 	} {
 		token, err := c.encode()
 		if err != nil {

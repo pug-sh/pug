@@ -14,7 +14,8 @@ import (
 )
 
 // recordingConn is a driver.Conn whose Query records the SQL it was sent and
-// fails. Every other Conn method is nil-embedded and panics if called.
+// fails. Every other Conn method is nil-embedded and panics if called. It is
+// also the reader a list by event goes through, which does the same.
 type recordingConn struct {
 	driver.Conn
 	queries []string
@@ -25,6 +26,11 @@ var errRecorded = errors.New("query recorded")
 func (c *recordingConn) Query(_ context.Context, query string, _ ...any) (driver.Rows, error) {
 	c.queries = append(c.queries, query)
 	return nil, errRecorded
+}
+
+func (c *recordingConn) EachRow(_ context.Context, _, _, sql string, _ []any, _ func(driver.Rows) error) error {
+	c.queries = append(c.queries, sql)
+	return errRecorded
 }
 
 // TestPersonReadsComputeAnonymousPeopleOnce pins how many times one person read
@@ -59,6 +65,25 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 			},
 		},
 		{
+			name: "List by event",
+			read: func(s *profiles.Service) error {
+				_, err := s.List(context.Background(), profiles.ListParams{
+					ProjectID: "p_scans",
+					PageSize:  50,
+					Event:     &profiles.ListEvent{},
+				})
+				return err
+			},
+			want: map[string]int{
+				"events": 1,
+				// As in List, and the identity union again: the people who did
+				// the event are found by their ids.
+				"distinct_id_activity_states": 2,
+				"profiles":                    5,
+				"profile_aliases":             3,
+			},
+		},
+		{
 			name: "GetByID",
 			read: func(s *profiles.Service) error {
 				_, err := s.GetByID(context.Background(), "p_scans", "anon-1", false)
@@ -78,7 +103,7 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := &recordingConn{}
-			if err := tc.read(profiles.NewService(nil, conn)); !errors.Is(err, errRecorded) {
+			if err := tc.read(profiles.NewService(nil, conn).WithLimitedReader(conn)); !errors.Is(err, errRecorded) {
 				t.Fatalf("err = %v, want the recorded query's error", err)
 			}
 			if len(conn.queries) != 1 {
@@ -185,7 +210,7 @@ func tableScans(t *testing.T, sql string) map[string]int {
 		runs[c.name] = n
 	}
 	scans := map[string]int{}
-	for _, table := range []string{"distinct_id_activity_states", "profiles", "profile_aliases"} {
+	for _, table := range []string{"events", "distinct_id_activity_states", "profiles", "profile_aliases"} {
 		n := references(main, table)
 		for _, c := range ctes {
 			n += references(c.body, table) * runs[c.name]

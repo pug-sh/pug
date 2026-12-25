@@ -96,6 +96,19 @@ func profileGroups(groups, filters int) []*profilesv1.FilterGroup {
 	return out
 }
 
+// peopleWho lists the people who did event on a day, with the sum of property.
+func peopleWho(event *commonv1.EventFilter, property string) *profilesv1.ListRequest {
+	return profilesv1.ListRequest_builder{EventCondition: profilesv1.ProfileListEventCondition_builder{
+		Event: event,
+		TimeRange: commonv1.TimeRange_builder{
+			From: timestamppb.New(listRuleDay), To: timestamppb.New(listRuleDay.AddDate(0, 0, 1)),
+		}.Build(),
+		Measure: profilesv1.ProfileListEventMeasure_builder{
+			Aggregation: profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_SUM.Enum(), Property: proto.String(property),
+		}.Build(),
+	}.Build()}.Build()
+}
+
 func audienceOf(rule *audiencesv1.AudienceRule) *audiencesv1.CreateRequest {
 	return audiencesv1.CreateRequest_builder{
 		Name: proto.String("a"),
@@ -266,6 +279,12 @@ func TestSpecLimits(t *testing.T) {
 			return profilesv1.ListRequest_builder{FilterGroups: []*profilesv1.FilterGroup{
 				profilesv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{inFilter(valuesN(n)...)}}.Build(),
 			}}.Build()
+		}},
+		{name: "a profile list event's filters", limit: 50, want: "event_condition.event.filters: repeated.max_items", build: func(n int) proto.Message {
+			return peopleWho(commonv1.EventFilter_builder{Kind: proto.String("a"), Filters: filtersN(n)}.Build(), "p")
+		}},
+		{name: "a profile list measure's property", limit: 1024, want: "event_condition.measure.property: string.max_len", build: func(n int) proto.Message {
+			return peopleWho(commonv1.EventFilter_builder{Kind: proto.String("a")}.Build(), long(n))
 		}},
 		{name: "an audience trait's values", limit: 1000, want: "rule_set.groups.rules.profile_trait.values: repeated.max_items", build: func(n int) proto.Message {
 			return audienceOf(audiencesv1.AudienceRule_builder{ProfileTrait: inFilter(valuesN(n)...)}.Build())

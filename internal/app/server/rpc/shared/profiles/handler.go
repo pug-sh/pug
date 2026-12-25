@@ -217,6 +217,8 @@ func profileListSort(sort profilesv1.ProfileListSort) coreprofiles.ListSort {
 		return coreprofiles.ListSortSessions
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY:
 		return coreprofiles.ListSortProperty
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT:
+		return coreprofiles.ListSortEventCount
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_CREATE_TIME:
 		return coreprofiles.ListSortCreateTime
 	default:
@@ -225,13 +227,17 @@ func profileListSort(sort profilesv1.ProfileListSort) coreprofiles.ListSort {
 }
 
 // profileListOrder maps the request onto the reader's order. An unset
-// direction is descending, the only order the list had before it took one.
+// direction is descending, the only order the list had before it took one. The
+// event sort is by the condition's measure, when it has one.
 // It returns coreprofiles.ErrInvalidListOrder for an order the reader cannot
 // serve, such as an auto property the activity summary does not carry.
 func profileListOrder(msg *profilesv1.ListRequest) (coreprofiles.ListOrder, error) {
 	order := coreprofiles.ListOrder{
 		Sort:      profileListSort(msg.GetSort()),
 		Ascending: msg.GetSortDirection() == profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING,
+	}
+	if order.Sort == coreprofiles.ListSortEventCount && msg.GetEventCondition().HasMeasure() {
+		order.Sort = coreprofiles.ListSortEventValue
 	}
 	if p := msg.GetSortProperty(); p != nil {
 		order.Property = coreprofiles.ListProperty{Name: p.GetProperty(), Source: profileListPropertySource(p.GetSource())}
@@ -276,6 +282,15 @@ func (s *Server) List(
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileSort, "unsupported sort property")
 	}
+	if err := checkEventListSize(req.Msg); err != nil {
+		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, err.Error())
+	}
+	event, err := eventDigest(req.Msg.GetEventCondition())
+	if err != nil {
+		slog.ErrorContext(ctx, "failed digesting event condition", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
+	}
 	var after *coreprofiles.ListKey
 
 	if token := req.Msg.GetPageToken(); token != "" {
@@ -289,12 +304,20 @@ func (s *Server) List(
 			return apperr.Invalid(apperr.ReasonInvalidPageToken,
 				"page token was issued for a different sort; restart from an empty token to change it")
 		}
+		if cursor.Event != event {
+			return apperr.Invalid(apperr.ReasonInvalidPageToken,
+				"page token was issued for a different event_condition; restart from an empty token to change it")
+		}
 		after = &cursor.Key
 	}
 
 	chFilterCond, err := buildProfileFilterCondition(req.Msg.GetFilterGroups(), req.Msg.GetFilterGroupsOperator())
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid filters")
+	}
+	listEvent, err := buildListEvent(req.Msg.GetEventCondition(), principal.Project.ID)
+	if err != nil {
+		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid event_condition")
 	}
 	if s.service == nil {
 		return connect.NewError(connect.CodeInternal, errors.New("profiles list is unavailable"))
@@ -317,10 +340,15 @@ func (s *Server) List(
 			ProjectID:   principal.Project.ID,
 			PageSize:    size + 1,
 			Filter:      chFilterCond,
+			Event:       listEvent,
 			IncludeBots: req.Msg.GetIncludeBots(),
 			Order:       order,
 			After:       after,
 		})
+		if err != nil && listEvent != nil {
+			// The service or its reader logged it.
+			return rpc.InsightErr(err)
+		}
 		if err != nil {
 			// The cursor's key stays out of the log: a property key is a
 			// person's value, which can be personal data.
@@ -352,7 +380,7 @@ func (s *Server) List(
 
 		nextPageToken := ""
 		if page.hasNextPage {
-			nextPageToken, err = profileListCursor{Order: order, Key: last}.encode()
+			nextPageToken, err = profileListCursor{Order: order, Event: event, Key: last}.encode()
 			if err != nil {
 				slog.ErrorContext(ctx, "failed encoding page token", slogx.Error(err))
 				telemetry.RecordError(ctx, err)
@@ -412,6 +440,12 @@ func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile
 			slog.ErrorContext(ctx, "failed converting profile", slogx.Error(err), slog.String("profile_id", p.ID))
 			telemetry.RecordError(ctx, err)
 			return profilePage{}, connect.NewError(connect.CodeInternal, errors.New("failed to convert profile data"))
+		}
+		if p.Event != nil {
+			pbProfile.SetEventSummary(profilesv1.ProfileEventSummary_builder{
+				Count: proto.Int64(p.Event.Count),
+				Value: p.Event.Value,
+			}.Build())
 		}
 		out = append(out, pbProfile)
 	}

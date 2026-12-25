@@ -4,11 +4,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"buf.build/go/protovalidate"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // TestListRequest_Validation pins the rules ListRequest's fields carry, which
@@ -17,12 +19,28 @@ import (
 // as some other order. A property is a trait or a summary auto property, never
 // an event's custom property, which a profile does not carry. A page_size over
 // the cap is refused rather than cut to it, and 0 passes, since it means unset.
+// An event condition needs its event and its dates, while the event may have no
+// kind, which means any. A measure needs both its parts, and its property goes
+// into the query as text, so a name with a quote is refused.
 func TestListRequest_Validation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
 		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
 	}
 	propertySort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum()
 	profile := commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
+
+	from := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	week := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
+	backwards := commonv1.TimeRange_builder{From: week.GetTo(), To: week.GetFrom()}.Build()
+	purchase := commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()
+	eventSort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT.Enum()
+	sum := profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_SUM.Enum()
+	who := func(did profilesv1.ProfileListEventCondition_builder) *profilesv1.ListRequest {
+		return profilesv1.ListRequest_builder{EventCondition: did.Build()}.Build()
+	}
+	measured := func(m profilesv1.ProfileListEventMeasure_builder) *profilesv1.ListRequest {
+		return who(profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week, Measure: m.Build()})
+	}
 
 	for _, tc := range []struct {
 		name string
@@ -61,6 +79,23 @@ func TestListRequest_Validation(t *testing.T) {
 		{"largest page_size", profilesv1.ListRequest_builder{PageSize: proto.Int32(1000)}.Build(), ""},
 		{"page_size over the cap", profilesv1.ListRequest_builder{PageSize: proto.Int32(1001)}.Build(), "page_size"},
 		{"negative page_size", profilesv1.ListRequest_builder{PageSize: proto.Int32(-1)}.Build(), "page_size"},
+		{"event", who(profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week}), ""},
+		{"any event", who(profilesv1.ProfileListEventCondition_builder{Event: &commonv1.EventFilter{}, TimeRange: week}), ""},
+		{"event measured", measured(profilesv1.ProfileListEventMeasure_builder{Aggregation: sum, Property: proto.String("$scroll.depth")}), ""},
+		{"sorted by the event", profilesv1.ListRequest_builder{
+			Sort:           eventSort,
+			EventCondition: profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week}.Build(),
+		}.Build(), ""},
+		{"event sort without an event", profilesv1.ListRequest_builder{Sort: eventSort}.Build(), "list_request.event_sort"},
+		{"dates without an event", who(profilesv1.ProfileListEventCondition_builder{TimeRange: week}), "event_condition.event"},
+		{"event without dates", who(profilesv1.ProfileListEventCondition_builder{Event: purchase}), "event_condition.time_range"},
+		{"dates the wrong way round", who(profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: backwards}), "time_range.from_before_to"},
+		{"measure without a property", measured(profilesv1.ProfileListEventMeasure_builder{Aggregation: sum}), "event_condition.measure.property"},
+		{"measure without an aggregation", measured(profilesv1.ProfileListEventMeasure_builder{Property: proto.String("amount")}), "event_condition.measure.aggregation"},
+		{"measure with the zero aggregation", measured(profilesv1.ProfileListEventMeasure_builder{
+			Aggregation: profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED.Enum(), Property: proto.String("amount"),
+		}), "event_condition.measure.aggregation"},
+		{"measured property with a quote", measured(profilesv1.ProfileListEventMeasure_builder{Aggregation: sum, Property: proto.String("a'b")}), "event_condition.measure.property"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.req)

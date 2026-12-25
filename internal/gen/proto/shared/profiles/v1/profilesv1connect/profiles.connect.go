@@ -71,7 +71,8 @@ type ProfilesServiceClient interface {
 	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
 	// anonymous persons whose traffic is all bot-tagged are omitted unless
 	// include_bots is true; an identified profile is always listed, with
-	// bot-tagged events left out of its activity summary.
+	// bot-tagged events left out of its activity summary. With event_condition
+	// it lists only the people who did an event in a time range.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.ServerStreamForClient[v1.ListResponse], error)
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -201,7 +202,8 @@ type ProfilesServiceHandler interface {
 	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
 	// anonymous persons whose traffic is all bot-tagged are omitted unless
 	// include_bots is true; an identified profile is always listed, with
-	// bot-tagged events left out of its activity summary.
+	// bot-tagged events left out of its activity summary. With event_condition
+	// it lists only the people who did an event in a time range.
 	List(context.Context, *connect.Request[v1.ListRequest], *connect.ServerStream[v1.ListResponse]) error
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's

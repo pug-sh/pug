@@ -4,6 +4,7 @@ package shared.profiles.v1;
 import "buf/validate/validate.proto";
 import "common/v1/filter_schema.proto";
 import "common/v1/filters.proto";
+import "common/v1/time.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
@@ -35,7 +36,8 @@ service ProfilesService {
   // matches. Server-streaming, so it is not exposed as an MCP tool. Derived
   // anonymous persons whose traffic is all bot-tagged are omitted unless
   // include_bots is true; an identified profile is always listed, with
-  // bot-tagged events left out of its activity summary.
+  // bot-tagged events left out of its activity summary. With event_condition
+  // it lists only the people who did an event in a time range.
   rpc List(ListRequest) returns (stream ListResponse) {}
   // Delete erases a data subject identified by profile id. Like
   // DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -143,8 +145,8 @@ export message FilterGroup {
 // ProfileListSort names the column List orders by. ListRequest.sort_direction
 // picks the direction, descending unless set, and the person id breaks ties in
 // the same direction. A person with no value in the column comes last in both
-// directions: no activity, for first or last seen, or a property that is unset
-// or empty.
+// directions: no activity, for first or last seen, a property that is unset or
+// empty, or no number in the events a measure reads.
 export enum ProfileListSort {
   // Defaults to PROFILE_LIST_SORT_CREATE_TIME.
   PROFILE_LIST_SORT_UNSPECIFIED = 0;
@@ -177,6 +179,10 @@ export enum ProfileListSort {
   // with no value stay last. Values sort as stored, so $country sorts by its
   // two-letter code. An identify that changes the trait moves the person.
   PROFILE_LIST_SORT_PROPERTY = 7;
+  // What the person did of ListRequest.event_condition, which this sort needs:
+  // ProfileEventSummary.value when the condition has a measure, and
+  // ProfileEventSummary.count when it has none.
+  PROFILE_LIST_SORT_EVENT = 8;
 }
 
 // ProfileListSortDirection is the direction of List's order. The person id
@@ -213,16 +219,66 @@ export message ProfileListSortProperty {
   }];
 }
 
+// ProfileListEventAggregation is how a ProfileListEventMeasure puts a person's
+// numbers together.
+export enum ProfileListEventAggregation {
+  PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED = 0;
+  PROFILE_LIST_EVENT_AGGREGATION_SUM = 1;
+  // The sum divided by how many of the events hold a number.
+  PROFILE_LIST_EVENT_AGGREGATION_AVG = 2;
+  PROFILE_LIST_EVENT_AGGREGATION_MIN = 3;
+  PROFILE_LIST_EVENT_AGGREGATION_MAX = 4;
+}
+
+// ProfileListEventMeasure is a number made from a person's matching events, such
+// as the sum of what their purchases cost. NaN and infinity are no numbers. Sums
+// and averages count 18 digits after the decimal point and cut the rest, and
+// leave out numbers of 1e40 or more, positive or negative.
+export message ProfileListEventMeasure {
+  ProfileListEventAggregation aggregation = 1 [(buf.validate.field) = {
+    required: true
+    enum: {defined_only: true, not_in: [0]}
+  }];
+  // The event property that holds the number, stored as a number or as text
+  // such as "10". Automatic properties start with '$'. An event with no number
+  // there still counts in ProfileEventSummary.count.
+  string property = 2 [(buf.validate.field) = {
+    required: true
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+      max_len: 1024
+    }
+  }];
+}
+
+// ProfileListEventCondition keeps the people who did an event in a time range.
+// A person did what any of their ids did, as in a ranking of users in insights,
+// and like there, cookieless visitors are nobody.
+export message ProfileListEventCondition {
+  // The event and its filters. An empty kind is any event.
+  common.v1.EventFilter event = 1 [(buf.validate.field).required = true];
+  // An event at from counts, and one at to doesn't.
+  common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
+  // Optional. Adds ProfileEventSummary.value.
+  ProfileListEventMeasure measure = 3;
+}
+
 export message ListRequest {
   option (buf.validate.message).cel = {
     id: "list_request.sort_property"
     message: "sort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it"
     expression: "has(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)"
   };
+  option (buf.validate.message).cel = {
+    id: "list_request.event_sort"
+    message: "event_condition is required with PROFILE_LIST_SORT_EVENT"
+    expression: "this.sort != shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_EVENT || has(this.event_condition)"
+  };
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
   // A token is bound to the order it was issued under (sort, sort_direction and
-  // sort_property), since the seek predicate is built from it; send the same
-  // order back, or restart from an empty token to change it.
+  // sort_property), since the seek predicate is built from it, and to the
+  // event_condition, dates included; send the same ones back, or restart from
+  // an empty token to change them.
   // A person whose sort key changes mid-pagination can cross the cursor: into
   // the part of the order not yet returned, which lists them twice, or into the
   // part already returned, which misses them on that pass.
@@ -251,6 +307,15 @@ export message ListRequest {
     gte: 0
     lte: 1000
   }];
+  // Optional. Lists only the people who did this event, each with an
+  // event_summary. Every page reads the events again, so set page_size to read
+  // no more pages than you need. Each query has the limits of an insight query,
+  // and List fails past one with QUERY_TOO_SLOW, QUERY_TOO_MUCH_MEMORY,
+  // QUERY_OUT_OF_TIME or TOO_MANY_QUERIES. With this field and filter_groups
+  // over 256 KiB together, it fails with INVALID_PROFILE_FILTER.
+  // A server from before this field ignores it and lists everybody, so check
+  // that the people have an event_summary.
+  ProfileListEventCondition event_condition = 9;
 }
 
 export message ListResponse {
@@ -279,6 +344,15 @@ export message ProfileActivitySummary {
   bool bot = 14;
 }
 
+// ProfileEventSummary is what a person did of ListRequest.event_condition.
+export message ProfileEventSummary {
+  // How many matching events the person sent, at least 1.
+  int64 count = 1;
+  // The condition's measure over those events. Unset when the condition has no
+  // measure, and when none of the events holds a number.
+  double value = 2;
+}
+
 export message Profile {
   google.protobuf.Timestamp create_time = 1;
   string external_id = 2;
@@ -287,4 +361,6 @@ export message Profile {
   string project_id = 5;
   google.protobuf.Timestamp update_time = 6;
   ProfileActivitySummary activity = 7;
+  // Set only by List, on every person, when the request has an event_condition.
+  ProfileEventSummary event_summary = 8;
 }

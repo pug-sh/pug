@@ -80,8 +80,8 @@ func (x ComplianceRequestStatus) Number() protoreflect.EnumNumber {
 // ProfileListSort names the column List orders by. ListRequest.sort_direction
 // picks the direction, descending unless set, and the person id breaks ties in
 // the same direction. A person with no value in the column comes last in both
-// directions: no activity, for first or last seen, or a property that is unset
-// or empty.
+// directions: no activity, for first or last seen, a property that is unset or
+// empty, or no number in the events a measure reads.
 type ProfileListSort int32
 
 const (
@@ -116,6 +116,10 @@ const (
 	// with no value stay last. Values sort as stored, so $country sorts by its
 	// two-letter code. An identify that changes the trait moves the person.
 	ProfileListSort_PROFILE_LIST_SORT_PROPERTY ProfileListSort = 7
+	// What the person did of ListRequest.event_condition, which this sort needs:
+	// ProfileEventSummary.value when the condition has a measure, and
+	// ProfileEventSummary.count when it has none.
+	ProfileListSort_PROFILE_LIST_SORT_EVENT ProfileListSort = 8
 )
 
 // Enum value maps for ProfileListSort.
@@ -129,6 +133,7 @@ var (
 		5: "PROFILE_LIST_SORT_TOTAL_EVENTS",
 		6: "PROFILE_LIST_SORT_SESSIONS",
 		7: "PROFILE_LIST_SORT_PROPERTY",
+		8: "PROFILE_LIST_SORT_EVENT",
 	}
 	ProfileListSort_value = map[string]int32{
 		"PROFILE_LIST_SORT_UNSPECIFIED":  0,
@@ -139,6 +144,7 @@ var (
 		"PROFILE_LIST_SORT_TOTAL_EVENTS": 5,
 		"PROFILE_LIST_SORT_SESSIONS":     6,
 		"PROFILE_LIST_SORT_PROPERTY":     7,
+		"PROFILE_LIST_SORT_EVENT":        8,
 	}
 )
 
@@ -211,6 +217,59 @@ func (ProfileListSortDirection) Type() protoreflect.EnumType {
 }
 
 func (x ProfileListSortDirection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// ProfileListEventAggregation is how a ProfileListEventMeasure puts a person's
+// numbers together.
+type ProfileListEventAggregation int32
+
+const (
+	ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED ProfileListEventAggregation = 0
+	ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_SUM         ProfileListEventAggregation = 1
+	// The sum divided by how many of the events hold a number.
+	ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_AVG ProfileListEventAggregation = 2
+	ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_MIN ProfileListEventAggregation = 3
+	ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_MAX ProfileListEventAggregation = 4
+)
+
+// Enum value maps for ProfileListEventAggregation.
+var (
+	ProfileListEventAggregation_name = map[int32]string{
+		0: "PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED",
+		1: "PROFILE_LIST_EVENT_AGGREGATION_SUM",
+		2: "PROFILE_LIST_EVENT_AGGREGATION_AVG",
+		3: "PROFILE_LIST_EVENT_AGGREGATION_MIN",
+		4: "PROFILE_LIST_EVENT_AGGREGATION_MAX",
+	}
+	ProfileListEventAggregation_value = map[string]int32{
+		"PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED": 0,
+		"PROFILE_LIST_EVENT_AGGREGATION_SUM":         1,
+		"PROFILE_LIST_EVENT_AGGREGATION_AVG":         2,
+		"PROFILE_LIST_EVENT_AGGREGATION_MIN":         3,
+		"PROFILE_LIST_EVENT_AGGREGATION_MAX":         4,
+	}
+)
+
+func (x ProfileListEventAggregation) Enum() *ProfileListEventAggregation {
+	p := new(ProfileListEventAggregation)
+	*p = x
+	return p
+}
+
+func (x ProfileListEventAggregation) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ProfileListEventAggregation) Descriptor() protoreflect.EnumDescriptor {
+	return file_shared_profiles_v1_profiles_proto_enumTypes[3].Descriptor()
+}
+
+func (ProfileListEventAggregation) Type() protoreflect.EnumType {
+	return &file_shared_profiles_v1_profiles_proto_enumTypes[3]
+}
+
+func (x ProfileListEventAggregation) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
@@ -1536,16 +1595,258 @@ func (b0 ProfileListSortProperty_builder) Build() *ProfileListSortProperty {
 	return m0
 }
 
+// ProfileListEventMeasure is a number made from a person's matching events, such
+// as the sum of what their purchases cost. NaN and infinity are no numbers. Sums
+// and averages count 18 digits after the decimal point and cut the rest, and
+// leave out numbers of 1e40 or more, positive or negative.
+type ProfileListEventMeasure struct {
+	state                  protoimpl.MessageState      `protogen:"opaque.v1"`
+	xxx_hidden_Aggregation ProfileListEventAggregation `protobuf:"varint,1,opt,name=aggregation,enum=shared.profiles.v1.ProfileListEventAggregation"`
+	xxx_hidden_Property    *string                     `protobuf:"bytes,2,opt,name=property"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ProfileListEventMeasure) Reset() {
+	*x = ProfileListEventMeasure{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileListEventMeasure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileListEventMeasure) ProtoMessage() {}
+
+func (x *ProfileListEventMeasure) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileListEventMeasure) GetAggregation() ProfileListEventAggregation {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Aggregation
+		}
+	}
+	return ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED
+}
+
+func (x *ProfileListEventMeasure) GetProperty() string {
+	if x != nil {
+		if x.xxx_hidden_Property != nil {
+			return *x.xxx_hidden_Property
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ProfileListEventMeasure) SetAggregation(v ProfileListEventAggregation) {
+	x.xxx_hidden_Aggregation = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ProfileListEventMeasure) SetProperty(v string) {
+	x.xxx_hidden_Property = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ProfileListEventMeasure) HasAggregation() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileListEventMeasure) HasProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProfileListEventMeasure) ClearAggregation() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Aggregation = ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED
+}
+
+func (x *ProfileListEventMeasure) ClearProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Property = nil
+}
+
+type ProfileListEventMeasure_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Aggregation *ProfileListEventAggregation
+	// The event property that holds the number, stored as a number or as text
+	// such as "10". Automatic properties start with '$'. An event with no number
+	// there still counts in ProfileEventSummary.count.
+	Property *string
+}
+
+func (b0 ProfileListEventMeasure_builder) Build() *ProfileListEventMeasure {
+	m0 := &ProfileListEventMeasure{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Aggregation != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Aggregation = *b.Aggregation
+	}
+	if b.Property != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Property = b.Property
+	}
+	return m0
+}
+
+// ProfileListEventCondition keeps the people who did an event in a time range.
+// A person did what any of their ids did, as in a ranking of users in insights,
+// and like there, cookieless visitors are nobody.
+type ProfileListEventCondition struct {
+	state                protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Event     *v1.EventFilter          `protobuf:"bytes,1,opt,name=event"`
+	xxx_hidden_TimeRange *v1.TimeRange            `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Measure   *ProfileListEventMeasure `protobuf:"bytes,3,opt,name=measure"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *ProfileListEventCondition) Reset() {
+	*x = ProfileListEventCondition{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileListEventCondition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileListEventCondition) ProtoMessage() {}
+
+func (x *ProfileListEventCondition) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileListEventCondition) GetEvent() *v1.EventFilter {
+	if x != nil {
+		return x.xxx_hidden_Event
+	}
+	return nil
+}
+
+func (x *ProfileListEventCondition) GetTimeRange() *v1.TimeRange {
+	if x != nil {
+		return x.xxx_hidden_TimeRange
+	}
+	return nil
+}
+
+func (x *ProfileListEventCondition) GetMeasure() *ProfileListEventMeasure {
+	if x != nil {
+		return x.xxx_hidden_Measure
+	}
+	return nil
+}
+
+func (x *ProfileListEventCondition) SetEvent(v *v1.EventFilter) {
+	x.xxx_hidden_Event = v
+}
+
+func (x *ProfileListEventCondition) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *ProfileListEventCondition) SetMeasure(v *ProfileListEventMeasure) {
+	x.xxx_hidden_Measure = v
+}
+
+func (x *ProfileListEventCondition) HasEvent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Event != nil
+}
+
+func (x *ProfileListEventCondition) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *ProfileListEventCondition) HasMeasure() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Measure != nil
+}
+
+func (x *ProfileListEventCondition) ClearEvent() {
+	x.xxx_hidden_Event = nil
+}
+
+func (x *ProfileListEventCondition) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *ProfileListEventCondition) ClearMeasure() {
+	x.xxx_hidden_Measure = nil
+}
+
+type ProfileListEventCondition_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The event and its filters. An empty kind is any event.
+	Event *v1.EventFilter
+	// An event at from counts, and one at to doesn't.
+	TimeRange *v1.TimeRange
+	// Optional. Adds ProfileEventSummary.value.
+	Measure *ProfileListEventMeasure
+}
+
+func (b0 ProfileListEventCondition_builder) Build() *ProfileListEventCondition {
+	m0 := &ProfileListEventCondition{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Event = b.Event
+	x.xxx_hidden_TimeRange = b.TimeRange
+	x.xxx_hidden_Measure = b.Measure
+	return m0
+}
+
 type ListRequest struct {
-	state                           protoimpl.MessageState   `protogen:"opaque.v1"`
-	xxx_hidden_PageToken            *string                  `protobuf:"bytes,1,opt,name=page_token,json=pageToken"`
-	xxx_hidden_FilterGroups         *[]*FilterGroup          `protobuf:"bytes,2,rep,name=filter_groups,json=filterGroups"`
-	xxx_hidden_FilterGroupsOperator v1.LogicalOperator       `protobuf:"varint,3,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
-	xxx_hidden_IncludeBots          bool                     `protobuf:"varint,4,opt,name=include_bots,json=includeBots"`
-	xxx_hidden_Sort                 ProfileListSort          `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort"`
-	xxx_hidden_SortDirection        ProfileListSortDirection `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection"`
-	xxx_hidden_SortProperty         *ProfileListSortProperty `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty"`
-	xxx_hidden_PageSize             int32                    `protobuf:"varint,8,opt,name=page_size,json=pageSize"`
+	state                           protoimpl.MessageState     `protogen:"opaque.v1"`
+	xxx_hidden_PageToken            *string                    `protobuf:"bytes,1,opt,name=page_token,json=pageToken"`
+	xxx_hidden_FilterGroups         *[]*FilterGroup            `protobuf:"bytes,2,rep,name=filter_groups,json=filterGroups"`
+	xxx_hidden_FilterGroupsOperator v1.LogicalOperator         `protobuf:"varint,3,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
+	xxx_hidden_IncludeBots          bool                       `protobuf:"varint,4,opt,name=include_bots,json=includeBots"`
+	xxx_hidden_Sort                 ProfileListSort            `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort"`
+	xxx_hidden_SortDirection        ProfileListSortDirection   `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection"`
+	xxx_hidden_SortProperty         *ProfileListSortProperty   `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty"`
+	xxx_hidden_PageSize             int32                      `protobuf:"varint,8,opt,name=page_size,json=pageSize"`
+	xxx_hidden_EventCondition       *ProfileListEventCondition `protobuf:"bytes,9,opt,name=event_condition,json=eventCondition"`
 	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
 	XXX_presence                    [1]uint32
 	unknownFields                   protoimpl.UnknownFields
@@ -1554,7 +1855,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1566,7 +1867,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1644,9 +1945,16 @@ func (x *ListRequest) GetPageSize() int32 {
 	return 0
 }
 
+func (x *ListRequest) GetEventCondition() *ProfileListEventCondition {
+	if x != nil {
+		return x.xxx_hidden_EventCondition
+	}
+	return nil
+}
+
 func (x *ListRequest) SetPageToken(v string) {
 	x.xxx_hidden_PageToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
 }
 
 func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
@@ -1655,22 +1963,22 @@ func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
 
 func (x *ListRequest) SetFilterGroupsOperator(v v1.LogicalOperator) {
 	x.xxx_hidden_FilterGroupsOperator = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
 }
 
 func (x *ListRequest) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
 }
 
 func (x *ListRequest) SetSort(v ProfileListSort) {
 	x.xxx_hidden_Sort = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
 }
 
 func (x *ListRequest) SetSortDirection(v ProfileListSortDirection) {
 	x.xxx_hidden_SortDirection = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
 }
 
 func (x *ListRequest) SetSortProperty(v *ProfileListSortProperty) {
@@ -1679,7 +1987,11 @@ func (x *ListRequest) SetSortProperty(v *ProfileListSortProperty) {
 
 func (x *ListRequest) SetPageSize(v int32) {
 	x.xxx_hidden_PageSize = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+}
+
+func (x *ListRequest) SetEventCondition(v *ProfileListEventCondition) {
+	x.xxx_hidden_EventCondition = v
 }
 
 func (x *ListRequest) HasPageToken() bool {
@@ -1731,6 +2043,13 @@ func (x *ListRequest) HasPageSize() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
+func (x *ListRequest) HasEventCondition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EventCondition != nil
+}
+
 func (x *ListRequest) ClearPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_PageToken = nil
@@ -1765,13 +2084,18 @@ func (x *ListRequest) ClearPageSize() {
 	x.xxx_hidden_PageSize = 0
 }
 
+func (x *ListRequest) ClearEventCondition() {
+	x.xxx_hidden_EventCondition = nil
+}
+
 type ListRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
 	// A token is bound to the order it was issued under (sort, sort_direction and
-	// sort_property), since the seek predicate is built from it; send the same
-	// order back, or restart from an empty token to change it.
+	// sort_property), since the seek predicate is built from it, and to the
+	// event_condition, dates included; send the same ones back, or restart from
+	// an empty token to change them.
 	// A person whose sort key changes mid-pagination can cross the cursor: into
 	// the part of the order not yet returned, which lists them twice, or into the
 	// part already returned, which misses them on that pass.
@@ -1797,6 +2121,15 @@ type ListRequest_builder struct {
 	// ends the stream, with next_page_token set if there are more. 0 or unset
 	// streams every page, up to 100 people each. Values above 1000 are rejected.
 	PageSize *int32
+	// Optional. Lists only the people who did this event, each with an
+	// event_summary. Every page reads the events again, so set page_size to read
+	// no more pages than you need. Each query has the limits of an insight query,
+	// and List fails past one with QUERY_TOO_SLOW, QUERY_TOO_MUCH_MEMORY,
+	// QUERY_OUT_OF_TIME or TOO_MANY_QUERIES. With this field and filter_groups
+	// over 256 KiB together, it fails with INVALID_PROFILE_FILTER.
+	// A server from before this field ignores it and lists everybody, so check
+	// that the people have an event_summary.
+	EventCondition *ProfileListEventCondition
 }
 
 func (b0 ListRequest_builder) Build() *ListRequest {
@@ -1804,31 +2137,32 @@ func (b0 ListRequest_builder) Build() *ListRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PageToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
 		x.xxx_hidden_PageToken = b.PageToken
 	}
 	x.xxx_hidden_FilterGroups = &b.FilterGroups
 	if b.FilterGroupsOperator != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
 		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
 	}
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
 	if b.Sort != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
 		x.xxx_hidden_Sort = *b.Sort
 	}
 	if b.SortDirection != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
 		x.xxx_hidden_SortDirection = *b.SortDirection
 	}
 	x.xxx_hidden_SortProperty = b.SortProperty
 	if b.PageSize != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
 		x.xxx_hidden_PageSize = *b.PageSize
 	}
+	x.xxx_hidden_EventCondition = b.EventCondition
 	return m0
 }
 
@@ -1844,7 +2178,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1856,7 +2190,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1951,7 +2285,7 @@ type ProfileActivitySummary struct {
 
 func (x *ProfileActivitySummary) Reset() {
 	*x = ProfileActivitySummary{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1963,7 +2297,7 @@ func (x *ProfileActivitySummary) String() string {
 func (*ProfileActivitySummary) ProtoMessage() {}
 
 func (x *ProfileActivitySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2409,24 +2743,134 @@ func (b0 ProfileActivitySummary_builder) Build() *ProfileActivitySummary {
 	return m0
 }
 
-type Profile struct {
-	state                  protoimpl.MessageState  `protogen:"opaque.v1"`
-	xxx_hidden_CreateTime  *timestamppb.Timestamp  `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
-	xxx_hidden_ExternalId  *string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId"`
-	xxx_hidden_Id          *string                 `protobuf:"bytes,3,opt,name=id"`
-	xxx_hidden_Properties  *structpb.Struct        `protobuf:"bytes,4,opt,name=properties"`
-	xxx_hidden_ProjectId   *string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId"`
-	xxx_hidden_UpdateTime  *timestamppb.Timestamp  `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
-	xxx_hidden_Activity    *ProfileActivitySummary `protobuf:"bytes,7,opt,name=activity"`
+// ProfileEventSummary is what a person did of ListRequest.event_condition.
+type ProfileEventSummary struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Count       int64                  `protobuf:"varint,1,opt,name=count"`
+	xxx_hidden_Value       float64                `protobuf:"fixed64,2,opt,name=value"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
+func (x *ProfileEventSummary) Reset() {
+	*x = ProfileEventSummary{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileEventSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileEventSummary) ProtoMessage() {}
+
+func (x *ProfileEventSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileEventSummary) GetCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_Count
+	}
+	return 0
+}
+
+func (x *ProfileEventSummary) GetValue() float64 {
+	if x != nil {
+		return x.xxx_hidden_Value
+	}
+	return 0
+}
+
+func (x *ProfileEventSummary) SetCount(v int64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ProfileEventSummary) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ProfileEventSummary) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileEventSummary) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProfileEventSummary) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *ProfileEventSummary) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = 0
+}
+
+type ProfileEventSummary_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// How many matching events the person sent, at least 1.
+	Count *int64
+	// The condition's measure over those events. Unset when the condition has no
+	// measure, and when none of the events holds a number.
+	Value *float64
+}
+
+func (b0 ProfileEventSummary_builder) Build() *ProfileEventSummary {
+	m0 := &ProfileEventSummary{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Count = *b.Count
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Value = *b.Value
+	}
+	return m0
+}
+
+type Profile struct {
+	state                   protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_CreateTime   *timestamppb.Timestamp  `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
+	xxx_hidden_ExternalId   *string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId"`
+	xxx_hidden_Id           *string                 `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_Properties   *structpb.Struct        `protobuf:"bytes,4,opt,name=properties"`
+	xxx_hidden_ProjectId    *string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId"`
+	xxx_hidden_UpdateTime   *timestamppb.Timestamp  `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
+	xxx_hidden_Activity     *ProfileActivitySummary `protobuf:"bytes,7,opt,name=activity"`
+	xxx_hidden_EventSummary *ProfileEventSummary    `protobuf:"bytes,8,opt,name=event_summary,json=eventSummary"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
 func (x *Profile) Reset() {
 	*x = Profile{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2438,7 +2882,7 @@ func (x *Profile) String() string {
 func (*Profile) ProtoMessage() {}
 
 func (x *Profile) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2507,18 +2951,25 @@ func (x *Profile) GetActivity() *ProfileActivitySummary {
 	return nil
 }
 
+func (x *Profile) GetEventSummary() *ProfileEventSummary {
+	if x != nil {
+		return x.xxx_hidden_EventSummary
+	}
+	return nil
+}
+
 func (x *Profile) SetCreateTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_CreateTime = v
 }
 
 func (x *Profile) SetExternalId(v string) {
 	x.xxx_hidden_ExternalId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *Profile) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *Profile) SetProperties(v *structpb.Struct) {
@@ -2527,7 +2978,7 @@ func (x *Profile) SetProperties(v *structpb.Struct) {
 
 func (x *Profile) SetProjectId(v string) {
 	x.xxx_hidden_ProjectId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *Profile) SetUpdateTime(v *timestamppb.Timestamp) {
@@ -2536,6 +2987,10 @@ func (x *Profile) SetUpdateTime(v *timestamppb.Timestamp) {
 
 func (x *Profile) SetActivity(v *ProfileActivitySummary) {
 	x.xxx_hidden_Activity = v
+}
+
+func (x *Profile) SetEventSummary(v *ProfileEventSummary) {
+	x.xxx_hidden_EventSummary = v
 }
 
 func (x *Profile) HasCreateTime() bool {
@@ -2587,6 +3042,13 @@ func (x *Profile) HasActivity() bool {
 	return x.xxx_hidden_Activity != nil
 }
 
+func (x *Profile) HasEventSummary() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EventSummary != nil
+}
+
 func (x *Profile) ClearCreateTime() {
 	x.xxx_hidden_CreateTime = nil
 }
@@ -2618,6 +3080,10 @@ func (x *Profile) ClearActivity() {
 	x.xxx_hidden_Activity = nil
 }
 
+func (x *Profile) ClearEventSummary() {
+	x.xxx_hidden_EventSummary = nil
+}
+
 type Profile_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2628,6 +3094,8 @@ type Profile_builder struct {
 	ProjectId  *string
 	UpdateTime *timestamppb.Timestamp
 	Activity   *ProfileActivitySummary
+	// Set only by List, on every person, when the request has an event_condition.
+	EventSummary *ProfileEventSummary
 }
 
 func (b0 Profile_builder) Build() *Profile {
@@ -2636,20 +3104,21 @@ func (b0 Profile_builder) Build() *Profile {
 	_, _ = b, x
 	x.xxx_hidden_CreateTime = b.CreateTime
 	if b.ExternalId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_ExternalId = b.ExternalId
 	}
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_Properties = b.Properties
 	if b.ProjectId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_ProjectId = b.ProjectId
 	}
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	x.xxx_hidden_Activity = b.Activity
+	x.xxx_hidden_EventSummary = b.EventSummary
 	return m0
 }
 
@@ -2657,7 +3126,7 @@ var File_shared_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\")\n" +
+	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\")\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"E\n" +
 	"\x18DeleteDataSubjectRequest\x12'\n" +
@@ -2705,7 +3174,16 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x17ProfileListSortProperty\x12O\n" +
 	"\bproperty\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\bproperty\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xf3\x05\n" +
+	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xbc\x01\n" +
+	"\x17ProfileListEventMeasure\x12`\n" +
+	"\vaggregation\x18\x01 \x01(\x0e2/.shared.profiles.v1.ProfileListEventAggregationB\r\xbaH\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vaggregation\x12=\n" +
+	"\bproperty\x18\x02 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bpropertyX\x02\"\xd7\x01\n" +
+	"\x19ProfileListEventCondition\x124\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\x06\xbaH\x03\xc8\x01\x01R\x05event\x12;\n" +
+	"\n" +
+	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12E\n" +
+	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasureX\x02\"\x87\b\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12N\n" +
@@ -2716,8 +3194,10 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x0esort_direction\x18\x06 \x01(\x0e2,.shared.profiles.v1.ProfileListSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12P\n" +
 	"\rsort_property\x18\a \x01(\v2+.shared.profiles.v1.ProfileListSortPropertyR\fsortProperty\x12'\n" +
 	"\tpage_size\x18\b \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize:\xe0\x01\xbaH\xdc\x01\x1a\xd9\x01\n" +
-	"\x1alist_request.sort_property\x12Rsort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it\x1aghas(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)X\x02\"q\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12V\n" +
+	"\x0fevent_condition\x18\t \x01(\v2-.shared.profiles.v1.ProfileListEventConditionR\x0eeventCondition:\x9c\x03\xbaH\x98\x03\x1a\xd9\x01\n" +
+	"\x1alist_request.sort_property\x12Rsort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it\x1aghas(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)\x1a\xb9\x01\n" +
+	"\x17list_request.event_sort\x128event_condition is required with PROFILE_LIST_SORT_EVENT\x1adthis.sort != shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_EVENT || has(this.event_condition)X\x02\"q\n" +
 	"\fListResponse\x127\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1b.shared.profiles.v1.ProfileR\bprofiles\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcd\x03\n" +
@@ -2738,7 +3218,10 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\acountry\x18\v \x01(\tR\acountry\x12\x16\n" +
 	"\x06region\x18\f \x01(\tR\x06region\x12\x12\n" +
 	"\x04city\x18\r \x01(\tR\x04city\x12\x10\n" +
-	"\x03bot\x18\x0e \x01(\bR\x03botX\x02\"\xd6\x02\n" +
+	"\x03bot\x18\x0e \x01(\bR\x03botX\x02\"C\n" +
+	"\x13ProfileEventSummary\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x03R\x05count\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05valueX\x02\"\xa4\x03\n" +
 	"\aProfile\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12\x1f\n" +
@@ -2752,13 +3235,14 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"project_id\x18\x05 \x01(\tR\tprojectId\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12F\n" +
-	"\bactivity\x18\a \x01(\v2*.shared.profiles.v1.ProfileActivitySummaryR\bactivityX\x02*\xe6\x01\n" +
+	"\bactivity\x18\a \x01(\v2*.shared.profiles.v1.ProfileActivitySummaryR\bactivity\x12L\n" +
+	"\revent_summary\x18\b \x01(\v2'.shared.profiles.v1.ProfileEventSummaryR\feventSummaryX\x02*\xe6\x01\n" +
 	"\x17ComplianceRequestStatus\x12)\n" +
 	"%COMPLIANCE_REQUEST_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
 	"!COMPLIANCE_REQUEST_STATUS_PENDING\x10\x01\x12(\n" +
 	"$COMPLIANCE_REQUEST_STATUS_PROCESSING\x10\x02\x12'\n" +
 	"#COMPLIANCE_REQUEST_STATUS_COMPLETED\x10\x03\x12$\n" +
-	" COMPLIANCE_REQUEST_STATUS_FAILED\x10\x040\x02*\xa1\x02\n" +
+	" COMPLIANCE_REQUEST_STATUS_FAILED\x10\x040\x02*\xbe\x02\n" +
 	"\x0fProfileListSort\x12!\n" +
 	"\x1dPROFILE_LIST_SORT_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dPROFILE_LIST_SORT_CREATE_TIME\x10\x01\x12 \n" +
@@ -2767,11 +3251,18 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x1bPROFILE_LIST_SORT_PAGEVIEWS\x10\x04\x12\"\n" +
 	"\x1ePROFILE_LIST_SORT_TOTAL_EVENTS\x10\x05\x12\x1e\n" +
 	"\x1aPROFILE_LIST_SORT_SESSIONS\x10\x06\x12\x1e\n" +
-	"\x1aPROFILE_LIST_SORT_PROPERTY\x10\a0\x02*\xa0\x01\n" +
+	"\x1aPROFILE_LIST_SORT_PROPERTY\x10\a\x12\x1b\n" +
+	"\x17PROFILE_LIST_SORT_EVENT\x10\b0\x02*\xa0\x01\n" +
 	"\x18ProfileListSortDirection\x12+\n" +
 	"'PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED\x10\x00\x12*\n" +
 	"&PROFILE_LIST_SORT_DIRECTION_DESCENDING\x10\x01\x12)\n" +
-	"%PROFILE_LIST_SORT_DIRECTION_ASCENDING\x10\x020\x022\xd6\x04\n" +
+	"%PROFILE_LIST_SORT_DIRECTION_ASCENDING\x10\x020\x02*\xef\x01\n" +
+	"\x1bProfileListEventAggregation\x12.\n" +
+	"*PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"PROFILE_LIST_EVENT_AGGREGATION_SUM\x10\x01\x12&\n" +
+	"\"PROFILE_LIST_EVENT_AGGREGATION_AVG\x10\x02\x12&\n" +
+	"\"PROFILE_LIST_EVENT_AGGREGATION_MIN\x10\x03\x12&\n" +
+	"\"PROFILE_LIST_EVENT_AGGREGATION_MAX\x10\x040\x022\xd6\x04\n" +
 	"\x0fProfilesService\x12H\n" +
 	"\x03Get\x12\x1e.shared.profiles.v1.GetRequest\x1a\x1f.shared.profiles.v1.GetResponse\"\x00\x12l\n" +
 	"\x0fGetByExternalId\x12*.shared.profiles.v1.GetByExternalIdRequest\x1a+.shared.profiles.v1.GetByExternalIdResponse\"\x00\x12M\n" +
@@ -2780,74 +3271,86 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x11DeleteDataSubject\x12,.shared.profiles.v1.DeleteDataSubjectRequest\x1a-.shared.profiles.v1.DeleteDataSubjectResponse\"\x00\x12u\n" +
 	"\x12GetDeletionRequest\x12-.shared.profiles.v1.GetDeletionRequestRequest\x1a..shared.profiles.v1.GetDeletionRequestResponse\"\x00BRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_shared_profiles_v1_profiles_proto_goTypes = []any{
 	(ComplianceRequestStatus)(0),       // 0: shared.profiles.v1.ComplianceRequestStatus
 	(ProfileListSort)(0),               // 1: shared.profiles.v1.ProfileListSort
 	(ProfileListSortDirection)(0),      // 2: shared.profiles.v1.ProfileListSortDirection
-	(*DeleteRequest)(nil),              // 3: shared.profiles.v1.DeleteRequest
-	(*DeleteDataSubjectRequest)(nil),   // 4: shared.profiles.v1.DeleteDataSubjectRequest
-	(*DeleteResponse)(nil),             // 5: shared.profiles.v1.DeleteResponse
-	(*DeleteDataSubjectResponse)(nil),  // 6: shared.profiles.v1.DeleteDataSubjectResponse
-	(*GetDeletionRequestRequest)(nil),  // 7: shared.profiles.v1.GetDeletionRequestRequest
-	(*GetDeletionRequestResponse)(nil), // 8: shared.profiles.v1.GetDeletionRequestResponse
-	(*GetByExternalIdRequest)(nil),     // 9: shared.profiles.v1.GetByExternalIdRequest
-	(*GetByExternalIdResponse)(nil),    // 10: shared.profiles.v1.GetByExternalIdResponse
-	(*GetRequest)(nil),                 // 11: shared.profiles.v1.GetRequest
-	(*GetResponse)(nil),                // 12: shared.profiles.v1.GetResponse
-	(*FilterGroup)(nil),                // 13: shared.profiles.v1.FilterGroup
-	(*ProfileListSortProperty)(nil),    // 14: shared.profiles.v1.ProfileListSortProperty
-	(*ListRequest)(nil),                // 15: shared.profiles.v1.ListRequest
-	(*ListResponse)(nil),               // 16: shared.profiles.v1.ListResponse
-	(*ProfileActivitySummary)(nil),     // 17: shared.profiles.v1.ProfileActivitySummary
-	(*Profile)(nil),                    // 18: shared.profiles.v1.Profile
-	(*timestamppb.Timestamp)(nil),      // 19: google.protobuf.Timestamp
-	(*v1.PropertyFilter)(nil),          // 20: common.v1.PropertyFilter
-	(v1.LogicalOperator)(0),            // 21: common.v1.LogicalOperator
-	(v1.PropertySource)(0),             // 22: common.v1.PropertySource
-	(*structpb.Struct)(nil),            // 23: google.protobuf.Struct
+	(ProfileListEventAggregation)(0),   // 3: shared.profiles.v1.ProfileListEventAggregation
+	(*DeleteRequest)(nil),              // 4: shared.profiles.v1.DeleteRequest
+	(*DeleteDataSubjectRequest)(nil),   // 5: shared.profiles.v1.DeleteDataSubjectRequest
+	(*DeleteResponse)(nil),             // 6: shared.profiles.v1.DeleteResponse
+	(*DeleteDataSubjectResponse)(nil),  // 7: shared.profiles.v1.DeleteDataSubjectResponse
+	(*GetDeletionRequestRequest)(nil),  // 8: shared.profiles.v1.GetDeletionRequestRequest
+	(*GetDeletionRequestResponse)(nil), // 9: shared.profiles.v1.GetDeletionRequestResponse
+	(*GetByExternalIdRequest)(nil),     // 10: shared.profiles.v1.GetByExternalIdRequest
+	(*GetByExternalIdResponse)(nil),    // 11: shared.profiles.v1.GetByExternalIdResponse
+	(*GetRequest)(nil),                 // 12: shared.profiles.v1.GetRequest
+	(*GetResponse)(nil),                // 13: shared.profiles.v1.GetResponse
+	(*FilterGroup)(nil),                // 14: shared.profiles.v1.FilterGroup
+	(*ProfileListSortProperty)(nil),    // 15: shared.profiles.v1.ProfileListSortProperty
+	(*ProfileListEventMeasure)(nil),    // 16: shared.profiles.v1.ProfileListEventMeasure
+	(*ProfileListEventCondition)(nil),  // 17: shared.profiles.v1.ProfileListEventCondition
+	(*ListRequest)(nil),                // 18: shared.profiles.v1.ListRequest
+	(*ListResponse)(nil),               // 19: shared.profiles.v1.ListResponse
+	(*ProfileActivitySummary)(nil),     // 20: shared.profiles.v1.ProfileActivitySummary
+	(*ProfileEventSummary)(nil),        // 21: shared.profiles.v1.ProfileEventSummary
+	(*Profile)(nil),                    // 22: shared.profiles.v1.Profile
+	(*timestamppb.Timestamp)(nil),      // 23: google.protobuf.Timestamp
+	(*v1.PropertyFilter)(nil),          // 24: common.v1.PropertyFilter
+	(v1.LogicalOperator)(0),            // 25: common.v1.LogicalOperator
+	(v1.PropertySource)(0),             // 26: common.v1.PropertySource
+	(*v1.EventFilter)(nil),             // 27: common.v1.EventFilter
+	(*v1.TimeRange)(nil),               // 28: common.v1.TimeRange
+	(*structpb.Struct)(nil),            // 29: google.protobuf.Struct
 }
 var file_shared_profiles_v1_profiles_proto_depIdxs = []int32{
 	0,  // 0: shared.profiles.v1.DeleteResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 1: shared.profiles.v1.DeleteDataSubjectResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 2: shared.profiles.v1.GetDeletionRequestResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
-	19, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
-	19, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
-	18, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
-	18, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
-	20, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
-	21, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
-	22, // 9: shared.profiles.v1.ProfileListSortProperty.source:type_name -> common.v1.PropertySource
-	13, // 10: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
-	21, // 11: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	1,  // 12: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
-	2,  // 13: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
-	14, // 14: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
-	18, // 15: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
-	19, // 16: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
-	19, // 17: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
-	19, // 18: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
-	23, // 19: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
-	19, // 20: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
-	17, // 21: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
-	11, // 22: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
-	9,  // 23: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
-	15, // 24: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
-	3,  // 25: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
-	4,  // 26: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
-	7,  // 27: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
-	12, // 28: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
-	10, // 29: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
-	16, // 30: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
-	5,  // 31: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
-	6,  // 32: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
-	8,  // 33: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
-	28, // [28:34] is the sub-list for method output_type
-	22, // [22:28] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	23, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
+	23, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
+	22, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
+	22, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
+	24, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
+	25, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
+	26, // 9: shared.profiles.v1.ProfileListSortProperty.source:type_name -> common.v1.PropertySource
+	3,  // 10: shared.profiles.v1.ProfileListEventMeasure.aggregation:type_name -> shared.profiles.v1.ProfileListEventAggregation
+	27, // 11: shared.profiles.v1.ProfileListEventCondition.event:type_name -> common.v1.EventFilter
+	28, // 12: shared.profiles.v1.ProfileListEventCondition.time_range:type_name -> common.v1.TimeRange
+	16, // 13: shared.profiles.v1.ProfileListEventCondition.measure:type_name -> shared.profiles.v1.ProfileListEventMeasure
+	14, // 14: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
+	25, // 15: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	1,  // 16: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
+	2,  // 17: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
+	15, // 18: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
+	17, // 19: shared.profiles.v1.ListRequest.event_condition:type_name -> shared.profiles.v1.ProfileListEventCondition
+	22, // 20: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
+	23, // 21: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
+	23, // 22: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
+	23, // 23: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
+	29, // 24: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
+	23, // 25: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
+	20, // 26: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
+	21, // 27: shared.profiles.v1.Profile.event_summary:type_name -> shared.profiles.v1.ProfileEventSummary
+	12, // 28: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
+	10, // 29: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
+	18, // 30: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
+	4,  // 31: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
+	5,  // 32: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
+	8,  // 33: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
+	13, // 34: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
+	11, // 35: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
+	19, // 36: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
+	6,  // 37: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
+	7,  // 38: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
+	9,  // 39: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
+	34, // [34:40] is the sub-list for method output_type
+	28, // [28:34] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_shared_profiles_v1_profiles_proto_init() }
@@ -2860,8 +3363,8 @@ func file_shared_profiles_v1_profiles_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_profiles_v1_profiles_proto_rawDesc), len(file_shared_profiles_v1_profiles_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   16,
+			NumEnums:      4,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

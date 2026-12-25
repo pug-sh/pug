@@ -97,11 +97,12 @@ type ProfileActivitySummary struct {
 
 // ListParams configures one page of List. After, when set, is the previous
 // page's last ListedProfile.Key under the same Order, and the page starts
-// past it.
+// past it. Event, when set, keeps the people who did it.
 type ListParams struct {
 	ProjectID   string
 	PageSize    int32
 	Filter      chq.Condition
+	Event       *ListEvent
 	IncludeBots bool
 	Order       ListOrder
 	After       *ListKey
@@ -109,17 +110,19 @@ type ListParams struct {
 
 // ListedProfile is a List row: the profile and its key in the list's order,
 // as the query selected it. The next page seeks past exactly that key, so the
-// seek cannot drift from the ORDER BY.
+// seek cannot drift from the ORDER BY. Event is set when ListParams.Event is.
 type ListedProfile struct {
 	Profile
-	Key ListKey
+	Key   ListKey
+	Event *EventSummary
 }
 
 type Service struct {
-	ch    driver.Conn
-	pgW   *pgxpool.Pool
-	write *dbwrite.Queries
-	read  *dbread.Queries
+	ch      driver.Conn
+	limited limitedReader // nil until WithLimitedReader
+	pgW     *pgxpool.Pool
+	write   *dbwrite.Queries
+	read    *dbread.Queries
 }
 
 func NewService(pgW *pgxpool.Pool, ch driver.Conn) *Service {
@@ -155,11 +158,14 @@ func (s *Service) GetByExternalID(ctx context.Context, projectID, externalID str
 
 func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile, error) {
 	if s == nil || s.ch == nil {
-		return nil, errors.New("profiles: clickhouse conn is nil")
+		return nil, listNotSent(ctx, params, errors.New("profiles: clickhouse conn is nil"))
+	}
+	if params.Event != nil && s.limited == nil {
+		return nil, listNotSent(ctx, params, errors.New("profiles: limited reader is nil"))
 	}
 	keys, err := listKeyExprsFor(params.Order)
 	if err != nil {
-		return nil, err
+		return nil, listNotSent(ctx, params, err)
 	}
 	wheres := []chq.Condition{
 		chq.Eq("p.is_deleted", uint8(0)),
@@ -171,19 +177,69 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		wheres = append(wheres, params.Filter)
 	}
 
-	sql, args, err := personsQuery(params.ProjectID, params.IncludeBots).
+	q := personsQuery(params.ProjectID, params.IncludeBots)
+	if params.Event != nil {
+		if q, err = withListEvent(q, params.ProjectID, *params.Event, params.IncludeBots); err != nil {
+			return nil, listNotSent(ctx, params, err)
+		}
+	}
+	sql, args, err := q.
 		Select(keys.selects()...).
 		Where(wheres...).
 		OrderBy(keys.orderBy(params.Order.Ascending)...).
 		Limit(int64(params.PageSize)).
 		Build()
 	if err != nil {
-		return nil, err
+		return nil, listNotSent(ctx, params, err)
 	}
 
-	rows, err := s.ch.Query(ctx, sql, args...)
+	items := make([]ListedProfile, 0)
+	scan := func(rows driver.Rows) error {
+		var has, isText uint8
+		var item ListedProfile
+		var dests []any
+		if params.Event != nil {
+			item.Event = &EventSummary{}
+			dests = append(dests, &item.Event.Count, &item.Event.Value)
+		}
+		profile, err := scanProfile(ctx, rows, append(dests, keys.dests(&item.Key, &has, &isText)...)...)
+		if err != nil {
+			return err
+		}
+		item.Profile = profile
+		item.Key.ID = profile.ID
+		item.Key.HasValue = has == 1
+		item.Key.IsText = isText == 1
+		items = append(items, item)
+		return nil
+	}
+	if params.Event != nil {
+		err = s.limited.EachRow(ctx, "list profiles by event", params.ProjectID, sql, args, scan)
+	} else {
+		err = s.eachRow(ctx, sql, args, scan)
+	}
 	if err != nil {
 		return nil, err
+	}
+	return items, nil
+}
+
+// listNotSent logs and returns why List sent no query. For a list by event
+// nobody else does: its reader logs only the queries it gets. Any other list's
+// failures are logged by the caller.
+func listNotSent(ctx context.Context, params ListParams, err error) error {
+	if params.Event != nil {
+		slog.ErrorContext(ctx, "failed building a list by event", slogx.Error(err), slog.String("project_id", params.ProjectID))
+		telemetry.RecordError(ctx, err)
+	}
+	return err
+}
+
+// eachRow runs a query with no limits of its own and hands scan each row.
+func (s *Service) eachRow(ctx context.Context, sql string, args []any, scan func(driver.Rows) error) error {
+	rows, err := s.ch.Query(ctx, sql, args...)
+	if err != nil {
+		return err
 	}
 	defer func() {
 		if err := rows.Close(); err != nil {
@@ -191,24 +247,12 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 			telemetry.RecordError(ctx, err)
 		}
 	}()
-
-	items := make([]ListedProfile, 0)
 	for rows.Next() {
-		var has, isText uint8
-		var key ListKey
-		profile, err := scanProfile(ctx, rows, keys.dests(&key, &has, &isText)...)
-		if err != nil {
-			return nil, err
+		if err := scan(rows); err != nil {
+			return err
 		}
-		key.ID = profile.ID
-		key.HasValue = has == 1
-		key.IsText = isText == 1
-		items = append(items, ListedProfile{Profile: profile, Key: key})
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	return rows.Err()
 }
 
 // LatestProfilesCTE projects the latest state of each profile row

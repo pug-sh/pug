@@ -10,10 +10,12 @@ import (
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 )
 
-// profileListCursor is a page token: the order it was issued under and the
-// key of the last person it returned, which the next page seeks past.
+// profileListCursor is a page token: the order it was issued under, the
+// eventDigest of the request's event_condition, and the key of the last person
+// it returned, which the next page seeks past.
 type profileListCursor struct {
 	Order coreprofiles.ListOrder
+	Event string
 	Key   coreprofiles.ListKey
 }
 
@@ -31,6 +33,7 @@ type profileListCursorJSON struct {
 	Asc      bool                        `json:"a,omitempty"`
 	Property string                      `json:"p,omitempty"`
 	Source   coreprofiles.PropertySource `json:"ps,omitempty"`
+	Event    string                      `json:"e,omitempty"`
 	HasValue bool                        `json:"h,omitempty"`
 	Int      int64                       `json:"k,omitempty"`
 	IsText   bool                        `json:"x,omitempty"`
@@ -48,6 +51,7 @@ func (c profileListCursor) encode() (string, error) {
 		Asc:      c.Order.Ascending,
 		Property: c.Order.Property.Name,
 		Source:   c.Order.Property.Source,
+		Event:    c.Event,
 		HasValue: c.Key.HasValue,
 		Int:      c.Key.Int,
 		IsText:   c.Key.IsText,
@@ -62,8 +66,8 @@ func (c profileListCursor) encode() (string, error) {
 }
 
 // decodeProfileListCursor decodes a base64url-encoded JSON page token. It
-// checks the token's form, not its order: the handler refuses a token whose
-// order is not the request's.
+// checks the token's form, not its order or event: the handler refuses a token
+// whose order or event is not the request's.
 func decodeProfileListCursor(token string) (profileListCursor, error) {
 	b, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
@@ -89,6 +93,7 @@ func decodeProfileListCursor(token string) (profileListCursor, error) {
 				Ascending: w.Asc,
 				Property:  coreprofiles.ListProperty{Name: w.Property, Source: w.Source},
 			},
+			Event: w.Event,
 			Key: coreprofiles.ListKey{
 				ID:       w.ID,
 				HasValue: w.HasValue,
@@ -119,7 +124,7 @@ func decodeProfileListCursorV1(w profileListCursorJSON) (profileListCursor, erro
 		sort = coreprofiles.ListSortCreateTime
 	case coreprofiles.ListSortCreateTime, coreprofiles.ListSortFirstSeen, coreprofiles.ListSortLastSeen:
 	case coreprofiles.ListSortPageviews, coreprofiles.ListSortTotalEvents, coreprofiles.ListSortSessions,
-		coreprofiles.ListSortProperty:
+		coreprofiles.ListSortProperty, coreprofiles.ListSortEventCount, coreprofiles.ListSortEventValue:
 		return profileListCursor{}, fmt.Errorf("invalid page token: version 1 never carried sort %q", sort)
 	default:
 		return profileListCursor{}, fmt.Errorf("invalid page token: unknown sort %q", sort)
