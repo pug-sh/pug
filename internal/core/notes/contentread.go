@@ -283,7 +283,7 @@ func (r reader) firstOpened(ctx context.Context, projectID string, c content, fr
 	return first, nil
 }
 
-// contentName returns c's name, cleanValue's: the one that the most of those who
+// contentName returns c's name, CleanValue's: the one that the most of those who
 // opened it over [day, until) sent, the first in order on a tie. It is "" when
 // fewer than valueMinVisitors sent one.
 func (r reader) contentName(ctx context.Context, projectID string, c content, day, until time.Time) (string, error) {
@@ -307,7 +307,7 @@ func (r reader) contentName(ctx context.Context, projectID string, c content, da
 	if _, err := r.top(ctx, query, args, &name, &visitors); err != nil {
 		return "", fmt.Errorf("read content's name: %w", err)
 	}
-	return cleanValue(name), nil
+	return CleanValue(name), nil
 }
 
 // strings runs a query of one column of text, and returns its rows.

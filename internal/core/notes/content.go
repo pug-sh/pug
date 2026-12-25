@@ -191,7 +191,7 @@ func (s *Service) contentOnDay(ctx context.Context, r reader, p Project, d conte
 	for _, o := range busy {
 		n := notes[contentKey(o.id)]
 		switch {
-		case cleanValue(o.id) != o.id:
+		case CleanValue(o.id) != o.id:
 			res.Candidates++
 			res.Skipped++
 			slog.DebugContext(ctx, "not judged as a content launch", project,

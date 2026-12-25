@@ -360,7 +360,8 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    at most a fifth of its usual day, and of the same block a week before. That is looser than step 3's
    tenth, because a loss that starts or ends within a block leaves some of its visitors. A project
    that step 4 rules out still counts: it had visitors all last week, and lost them when the others
-   did. Live notes are still extended.
+   did. Live notes are still extended. The weekly email asks the same of each day of a week before
+   it goes out ([alerts.md](alerts.md#a-week-in-which-pug-lost-events)).
 
 **When notes are held back,** the source fails, and with it the job, on every pass that had one to
 write. The error says "held back" and how many projects fell. Nothing in the pass is

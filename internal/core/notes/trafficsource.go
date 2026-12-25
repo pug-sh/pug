@@ -812,7 +812,7 @@ func landed(domain string, from, to time.Time, more ...chq.Condition) []chq.Cond
 // valueMinVisitors had it. A session lands on the first page it views from
 // domain: a single-page site's referrer stays the same as its visitors open
 // other pages. A tie goes to the first value in order. It reads events, since
-// the rollup holds one dimension a row, and its values are cleanValue's.
+// the rollup holds one dimension a row, and its values are CleanValue's.
 func (r reader) domainTops(ctx context.Context, projectID, domain string, from, to time.Time) (
 	*annotationsv1.TrafficSourcePage, *annotationsv1.TrafficSourceCampaign, error,
 ) {
@@ -842,7 +842,7 @@ func (r reader) domainTops(ctx context.Context, projectID, domain string, from, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("read a traffic source's landing page: %w", err)
 	}
-	if path = cleanValue(path); found && path != "" {
+	if path = CleanValue(path); found && path != "" {
 		page = annotationsv1.TrafficSourcePage_builder{
 			Path:                proto.String(path),
 			PeakDayVisitorCount: proto.Int64(int64(visitors)),
@@ -870,11 +870,11 @@ func (r reader) domainTops(ctx context.Context, projectID, domain string, from, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("read a traffic source's campaign: %w", err)
 	}
-	if name = cleanValue(name); found && name != "" {
+	if name = CleanValue(name); found && name != "" {
 		campaign = annotationsv1.TrafficSourceCampaign_builder{
 			UtmCampaign:         proto.String(name),
-			UtmSource:           proto.String(cleanValue(source)),
-			UtmMedium:           proto.String(cleanValue(medium)),
+			UtmSource:           proto.String(CleanValue(source)),
+			UtmMedium:           proto.String(CleanValue(medium)),
 			PeakDayVisitorCount: proto.Int64(int64(visitors)),
 		}.Build()
 	}

@@ -180,7 +180,7 @@ func judgedPages(ctx context.Context, projectIDs []string, busy map[projectPage]
 	judged := make(map[string]int) // each project's so far, the most visitors first
 	for _, p := range sorted {
 		var why string
-		if cleanValue(busy[p].path) == "" {
+		if CleanValue(busy[p].path) == "" {
 			why = "its path holds an address"
 		} else if judged[p.projectID]++; judged[p.projectID] > launchMaxPages {
 			why = "past the project's busiest new pages"
@@ -347,7 +347,7 @@ func (s *Service) noteLaunches(ctx context.Context, r reader, z zoneProjects, ca
 		}
 		b := busy[p]
 		d := annotationsv1.PageLaunchDetails_builder{
-			Path:                proto.String(cleanValue(v.path)),
+			Path:                proto.String(CleanValue(v.path)),
 			FirstViewTime:       timestamppb.New(v.first),
 			VisitorCount:        proto.Int64(v.visitors),
 			PeakDayVisitorCount: proto.Int64(b.visitors),
@@ -386,7 +386,7 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, page string, n *c
 		first = since.first // of a view that came late
 	}
 	path := stored.GetPath()
-	if viewed := cleanValue(since.path); viewed != "" {
+	if viewed := CleanValue(since.path); viewed != "" {
 		path = min(path, viewed) // the one without the slash
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, until))}
