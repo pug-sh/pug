@@ -61,7 +61,7 @@ func Run(ctx context.Context) error {
 	}
 	pgW, err := postgres.NewWriterPool(ctx, &pgCfg)
 	if err != nil {
-		return setupFailed(ctx, "postgres writer pool", err)
+		return fmt.Errorf("releases pass setup: postgres writer pool: %w", err) // The pool recorded it.
 	}
 	defer pgW.Close()
 
@@ -72,7 +72,7 @@ func Run(ctx context.Context) error {
 	// The pass only reads ClickHouse.
 	ch, err := chdb.NewReaderPool(ctx, &chCfg)
 	if err != nil {
-		return setupFailed(ctx, "clickhouse reader pool", err)
+		return fmt.Errorf("releases pass setup: clickhouse reader pool: %w", err) // The pool recorded it.
 	}
 	defer func() {
 		if err := ch.Close(); err != nil {
@@ -98,8 +98,8 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// setupFailed reports a dependency that would not come up. Wrapped so main's
-// stderr line, printed after telemetry shut down, still names the step.
+// setupFailed reports config that would not load. Wrapped so main's stderr
+// line, printed after telemetry shut down, still names the step.
 func setupFailed(ctx context.Context, step string, err error) error {
 	err = fmt.Errorf("releases pass setup: %s: %w", step, err)
 	slog.ErrorContext(ctx, "releases pass setup failed", slogx.Error(err), slog.String("step", step))
