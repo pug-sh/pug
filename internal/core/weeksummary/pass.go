@@ -149,7 +149,7 @@ func (j *Job) store(ctx context.Context, p dbread.ListWeekSummaryProjectsRow, no
 		return err // Recorded where it failed.
 	}
 	if _, askAgain := due(loc, now.Add(settleFor)); !sure && askAgain {
-		return errors.New("an event that stopped may only have been renamed") // The read that would tell is recorded there.
+		return errUnsure
 	}
 	forStorage(summary)
 	details, err := protojson.Marshal(summary)

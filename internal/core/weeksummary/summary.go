@@ -42,6 +42,9 @@ const (
 // ErrNotOver is a week that isn't over.
 var ErrNotOver = errors.New("weeksummary: the week isn't over")
 
+// errUnsure is a week that isn't sure which events stopped. The read that would tell is recorded where it failed.
+var errUnsure = errors.New("an event that stopped may only have been renamed")
+
 // Project is what a summary needs of a project.
 type Project struct {
 	ID         string
@@ -69,15 +72,22 @@ func NewService(x *insights.Executor, f *findings.Service, g *goals.Service, hea
 }
 
 // Summarize sums up the week that holds date, or the last whole one for the zero date. It returns ErrNotOver for a week
-// that isn't over.
+// that isn't over, and an error too when it isn't sure which events stopped: it might call the week quiet, or a rename a
+// stop.
 func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time) (*findingsv1.WeekSummary, error) {
-	summary, _, err := s.sumUp(ctx, p, date, now)
-	return summary, err
+	summary, sure, err := s.sumUp(ctx, p, date, now)
+	if err != nil {
+		return nil, err
+	}
+	if !sure {
+		return nil, fmt.Errorf("sum up a week: %w", errUnsure)
+	}
+	return summary, nil
 }
 
-// sumUp is Summarize, and tells whether it is sure of the events that stopped. When trackinghealth's StoppedIn isn't, one
-// that was only renamed may be among them, or one that stopped be missing. It reads one thing after another, to go easy on
-// ClickHouse.
+// sumUp is Summarize, but returns a week that isn't sure which events stopped too, and tells so. When trackinghealth's
+// StoppedIn isn't sure, one that was only renamed may be among them, or one that stopped be missing. It reads one thing
+// after another, to go easy on ClickHouse.
 func (s *Service) sumUp(ctx context.Context, p Project, date, now time.Time) (summary *findingsv1.WeekSummary, sure bool, err error) {
 	loc, err := tzx.Load(p.Timezone)
 	if err != nil {

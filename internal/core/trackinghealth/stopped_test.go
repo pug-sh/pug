@@ -740,25 +740,33 @@ func (c *withoutRead) Query(ctx context.Context, query string, args ...any) (chd
 	return nil, errRead
 }
 
-// When what came under both names can't be read, an event only stays on the list, and
-// the reads after that one keep their time.
+// When what came under both names can't be read, nobody knows whether an event was only
+// renamed: the check doesn't judge it, StoppedIn says that it isn't sure, and the reads
+// after that one keep their time.
 func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 	f := setup(t)
 	monday, nextMonday := on(9, 0), on(16, 0)
-	for _, d := range []daily{
-		{kind: "sign_up", n: 4, pool: 20, first: 90, last: 5}, {kind: "signup", n: 4, pool: 20, first: 4}, {kind: "page_view", n: 8, pool: 20, first: 90},
-	} {
-		f.insert(d.events("", nextMonday.Add(13*time.Hour))...)
+	insert := func(project string, sent ...daily) {
+		for _, d := range sent {
+			f.insert(d.events(project, nextMonday.Add(13*time.Hour))...) // each day's at noon
+		}
 	}
+	visits := daily{kind: "page_view", n: 8, pool: 20, first: 90}
+	booked := daily{kind: "tour_booked", n: 4, pool: 20, first: 90, last: 5}
+	insert("", visits, booked, daily{kind: "sign_up", n: 4, pool: 20, first: 90, last: 5}, daily{kind: "signup", n: 4, pool: 20, first: 4})
 	ch := &withoutRead{Conn: f.ch.Conn.Conn, part: bothNames}
 	f.svc = NewService(&chdb.Conn{Conn: ch}, nil)
-	if got := stoppedIn(f.check(Project{}, nextMonday, stoppedEvents)); len(got) != 1 || got[0].kind != "sign_up" {
-		t.Errorf("events = %v, want sign_up", got)
+	c := f.check(Project{}, nextMonday, stoppedEvents)
+	if got := stoppedIn(c); len(got) != 1 || got[0].kind != "tour_booked" {
+		t.Errorf("events = %v, want tour_booked alone", got)
+	}
+	if d := c.GetStoppedEvents(); d.GetStoppedEventKindCount() != 1 || d.GetJudgedEventKindCount() != 2 {
+		t.Errorf("stopped = %d, judged = %d, want tour_booked, and page_view beside it", d.GetStoppedEventKindCount(), d.GetJudgedEventKindCount())
 	}
 	project := Project{ID: projectID, Timezone: "UTC"}
 	got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
-	if err != nil || sure || len(got) != 1 || got[0].Kind != "sign_up" {
-		t.Errorf("StoppedIn = %v, sure: %t, %v, want sign_up, and not sure", got, sure, err)
+	if err != nil || sure || len(got) != 2 || got[0].Kind != "sign_up" || got[1].Kind != "tour_booked" {
+		t.Errorf("StoppedIn = %v, sure: %t, %v, want sign_up and tour_booked, and not sure", got, sure, err)
 	}
 	if len(ch.left) != 2 || slices.Max(ch.left) > takeOverTimeout {
 		t.Errorf("left for the read = %v, want %v at most, twice", ch.left, takeOverTimeout)
@@ -766,9 +774,7 @@ func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 
 	// One that pug has no name for needs no such read.
 	project.ID = "p_own"
-	for _, d := range []daily{{kind: "tour_booked", n: 4, pool: 20, first: 90, last: 5}, {kind: "page_view", n: 8, pool: 20, first: 90}} {
-		f.insert(d.events(project.ID, nextMonday.Add(13*time.Hour))...)
-	}
+	insert(project.ID, visits, booked)
 	got, sure, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
 	if err != nil || !sure || len(got) != 1 || got[0].Kind != "tour_booked" || len(ch.left) != 2 {
 		t.Errorf("StoppedIn = %v, sure: %t, %v, after %d such reads, want tour_booked for sure, without one", got, sure, err, len(ch.left)-2)

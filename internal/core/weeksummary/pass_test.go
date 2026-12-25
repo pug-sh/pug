@@ -222,6 +222,10 @@ func TestPassAsksAgainAboutARename(t *testing.T) {
 	late := monday.Add(18 * time.Hour)           // 2:00 AM on Tuesday
 
 	f.health = unread
+	// Whoever asks for the week gets no answer either.
+	if got, err := f.Summarize(t.Context(), renamed, time.Time{}, monday); err == nil {
+		t.Errorf("Summarize = %v, want an error", got)
+	}
 	res, err := job.Pass(t.Context(), monday)
 	if want := (Result{Due: 2, Stored: 1, Quiet: 1, Failed: 1}); err == nil || res != want {
 		t.Fatalf("Pass = %+v, %v, want %+v and an error", res, err, want)

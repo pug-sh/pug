@@ -321,9 +321,15 @@ func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) 
 // stoppedEvents checks for events that stopped while people kept visiting the
 // project.
 func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, error) {
-	stopped, judged, _, err := r.stoppedSince(ctx, time.Time{})
+	stopped, judged, sure, err := r.stoppedSince(ctx, time.Time{})
 	if err != nil {
 		return nil, err
+	}
+	if !sure {
+		// One that pug has its own name for may only have been renamed, so it isn't judged.
+		all := len(stopped)
+		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool { return ownName(k.kind) != "" })
+		judged -= all - len(stopped)
 	}
 	// mostSent sorts stopped itself, so these are the ones the check lists.
 	if err := r.nameReleases(ctx, mostSent(stopped)); err != nil {
@@ -381,9 +387,9 @@ func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []se
 }
 
 // addActions adds to days, by event, what came under each of kinds and under pug's
-// own name for it, and reports whether it could read that. Without it each event is
-// judged by its own name alone, which is still an answer. So the failure is logged and
-// recorded here and goes no further.
+// own name for it, and reports whether it could read that. Without it each event goes by
+// its own name alone, and the caller decides what that is worth. So the failure is logged
+// and recorded here and goes no further.
 func (r reader) addActions(ctx context.Context, days map[string]map[int32]twoNames, kinds []sentKind, loc *time.Location) bool {
 	limited, cancel := context.WithTimeout(ctx, takeOverTimeout)
 	defer cancel()
