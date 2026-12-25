@@ -44,6 +44,13 @@ func notReached(g goals.Goal) *annotationsv1.GoalOutcome {
 	}.Build()
 }
 
+// plays is visitor's content_played of the new content.
+func plays(project, visitor string, when time.Time) testutil.Event {
+	e := opens(project, "", 1, when, lights)[0]
+	e.DistinctID, e.Kind = visitor, "content_played"
+	return e
+}
+
 // A visitor has a day to reach a goal from the first time they open the content on its busiest day, and opening it can
 // reach a goal itself.
 func TestContentLaunchGoals(t *testing.T) {
@@ -52,11 +59,7 @@ func TestContentLaunchGoals(t *testing.T) {
 	opened, played, shared := f.goal(t, p, "Opened it", anyOf("content_opened")), f.goal(t, p, "Played it", anyOf("content_played")),
 		f.goal(t, p, "Shared it", anyOf("content_shared"))
 	launch := opens(p, "reader", 20, at(14, 10, 0), lights)
-	play := func(visitor string, when time.Time) testutil.Event {
-		e := opens(p, "", 1, when, lights)[0]
-		e.DistinctID, e.Kind = visitor, "content_played"
-		return e
-	}
+	play := func(visitor string, when time.Time) testutil.Event { return plays(p, visitor, when) }
 	f.insert(t, slices.Concat(appDays(p, 40, -7, 16, "content_id"), launch)...)
 	for _, e := range launch[:9] {
 		f.insert(t, play(e.DistinctID, e.OccurTime.Add(5*time.Minute)), play(e.DistinctID, e.OccurTime.Add(10*time.Minute)))
@@ -100,6 +103,48 @@ func TestContentLaunchGoals(t *testing.T) {
 	check(at(16, 23, 0), 1, at(16, 12, 0), "30 visitors on Mar 16, 75% of the app's that day. First opened on Mar 14.",
 		[]*annotationsv1.GoalOutcome{reachedBy(opened, 30, 0), reachedBy(played, 3, 27), notReached(shared)},
 		"Opened it: 30 of them (100%) within a day. Played it: 3 of them (10%) so far.")
+}
+
+// The 24 hours of a day's last visitors end after the next day's last pass, and up to an hour later still when clocks go
+// forward on that day.
+func TestContentLaunchGoalsOfTheLastVisitors(t *testing.T) {
+	for _, tc := range []struct {
+		name, zone string
+		end        time.Time // of the busiest day
+	}{
+		{"before a day of 24 hours", "", at(15, 0, 0)},
+		{"before one of 23", "America/New_York", at(8, 5, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, tc.zone)
+			played := f.goal(t, p, "Played it", anyOf("content_played"))
+			launch := opens(p, "reader", 20, tc.end.Add(-2*time.Hour), lights) // the last of them 6 minutes before the end
+			play := func(i int, after time.Duration) {
+				t.Helper()
+				f.insert(t, plays(p, launch[i].DistinctID, launch[i].OccurTime.Add(after)))
+			}
+			f.insert(t, slices.Concat(appDays(p, 40, -14, 16, "content_id"), launch)...)
+			for i := range 9 {
+				play(i, 5*time.Minute)
+			}
+			svc := f.contentOn()
+			check := func(what string, pass func(*testing.T, *Service, time.Time) Result, after time.Duration, visitors, pending int64) {
+				t.Helper()
+				pass(t, svc, tc.end.Add(after))
+				if got, want := f.oneContent(t, p).details.GetGoals(), reachedBy(played, visitors, pending); len(got) != 1 || !proto.Equal(got[0], want) {
+					t.Errorf("%s: goals = %v, want %v", what, got, want)
+				}
+			}
+			check("on the day", contentPass, -time.Minute, 9, 11)
+			check("ten minutes before a day has passed", contentPass, 24*time.Hour-10*time.Minute, 9, 0)
+			play(19, 24*time.Hour-time.Minute)
+			check("a day after it, without the goals", f.contentPassWithoutGoals, 24*time.Hour+time.Minute, 9, 0)
+			check("with them", contentPass, 24*time.Hour+5*time.Minute, 10, 0)
+			play(18, 23*time.Hour) // from a phone that was offline
+			check("ten minutes after it", contentPass, 24*time.Hour+10*time.Minute, 10, 0)
+		})
+	}
 }
 
 // Somebody who reaches a goal without opening the new content in the app isn't one of its visitors.

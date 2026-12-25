@@ -48,9 +48,10 @@ const (
 	// contentHistoryDays is how far back from the window a pass looks for
 	// content's earlier events.
 	contentHistoryDays = 90
-	// contentOffSpan is how long after a day's end a pass still judges that day
-	// while the source is off: time for two passes.
-	contentOffSpan = 10 * time.Minute
+	// contentLastPasses is time for two passes, the last that judge a day. They
+	// come once the day's last visitors have had stepWindow to reach a goal, or,
+	// while the source is off, once the day is over.
+	contentLastPasses = 10 * time.Minute
 )
 
 // contentEmoji is a sign that says NEW.
@@ -88,20 +89,26 @@ func (s *Service) contentLaunches(ctx context.Context, projects []Project, now t
 
 // contentInZone judges one zone's projects whose apps name content, each on two
 // days: yesterday, up to its end, then today. Yesterday's last pass ran before
-// that day's last visitors came, so today's count them. While the source is off
-// it judges only yesterday, in the first contentOffSpan of today: no note keeps
-// what a pass found, so each would read the same new content's history again.
+// that day's last visitors came, so today's count them. The first passes of a
+// day judge the day before yesterday ahead of both, for the goals that its last
+// visitors reached since yesterday's last pass. While the source is off it judges
+// only yesterday, in the first contentLastPasses of today: no note keeps what a
+// pass found, so each would read the same new content's history again.
 func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	zone := slog.String("time_zone", z.loc.String())
-	starts := dayStarts(z.loc, now, contentUsualDays+2)
-	ends := []time.Time{starts[contentUsualDays+1], now}
-	if !s.cfg.ContentLaunches {
-		if now.Sub(ends[0]) >= contentOffSpan {
-			return nil
-		}
-		ends = ends[:1]
+	starts := dayStarts(z.loc, now, contentUsualDays+3)
+	days := starts[contentUsualDays:] // the day before yesterday, yesterday and today
+	ends := []time.Time{days[1], days[2], now}
+	first, last := 1, 2
+	switch on := s.cfg.ContentLaunches; {
+	case on && now.Sub(days[1]) < stepWindow+contentLastPasses:
+		first = 0
+	case !on && now.Sub(days[2]) < contentLastPasses:
+		last = 1
+	case !on:
+		return nil
 	}
-	ids, err := r.contentProjects(ctx, z.ids, starts[contentUsualDays])
+	ids, err := r.contentProjects(ctx, z.ids, days[first])
 	if err != nil {
 		return failed(ctx, "read which projects name content", err, zone)
 	}
@@ -113,11 +120,11 @@ func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, n
 		return failed(ctx, "read the apps' visitors", err, zone)
 	}
 	var errs []error
-	for i, until := range ends {
+	for i := first; i <= last; i++ {
 		if ctx.Err() != nil {
 			break
 		}
-		// Again for the second day, since the first can have changed a note that goes on.
+		// Again for each day, since the one before can have changed a note that goes on.
 		notes, err := s.notes.LivePugNotesByKey(ctx, annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH, ids, time.Time{})
 		if err != nil {
 			return errors.Join(append(errs, failed(ctx, "look up the content launch notes", err, zone))...)
@@ -128,9 +135,9 @@ func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, n
 				continue
 			}
 			day := contentDay{
-				start: starts[contentUsualDays+i],
-				until: until,
-				over:  i == 0,
+				start: days[i],
+				until: ends[i],
+				over:  i < 2,
 				app:   visitors[contentUsualDays+i],
 				usual: upperMedian(visitors[i : contentUsualDays+i]),
 			}

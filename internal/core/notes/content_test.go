@@ -426,8 +426,11 @@ func TestContentLaunchOfYesterday(t *testing.T) {
 func TestContentLaunchSwitchOffWritesNothing(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights),
-		opens(p, "reader", 15, at(15, 0, 1), byID("content_id", "salt-road")))...)
+	today := opens(p, "reader", 15, at(15, 0, 1), byID("content_id", "salt-road"))
+	for i := range today {
+		today[i].OccurTime = at(15, 0, 1) // enough of them before the first pass
+	}
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights), today)...)
 	svc := f.service(Config{PageLaunches: true})
 	for _, step := range []struct {
 		now  time.Time

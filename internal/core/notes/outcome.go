@@ -23,9 +23,10 @@ const (
 	// counts.
 	stepWindow = goals.Window
 	// pendingWindow is how long after that page view a visitor with no next step
-	// counts as pending. The last pass that judges a day runs minutes before the
-	// next day ends, and that day is an hour short when clocks go forward, so a
-	// full stepWindow would leave the day's last visitors pending for good.
+	// counts as pending. The last pass that judges a source's day runs minutes
+	// before the next day ends, and that day is an hour short when clocks go
+	// forward, so a full stepWindow would leave the day's last visitors pending
+	// for good.
 	pendingWindow = 22 * time.Hour
 )
 

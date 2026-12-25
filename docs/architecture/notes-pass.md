@@ -725,10 +725,12 @@ digits in a row, both among them. Then it says "New content" alone, and the deta
 
 **Goals.** A project's goals ([goals.md](goals.md)) are counted for the busiest day's visitors, each
 over the 24 hours from the first time they opened the content that day. Opening it can reach a goal
-itself, since a notification can start a film at once. There is no usual number to set beside a count.
-A goal that none of them reached has no count and no sentence, since pug can't tell whether it would
-have seen them reach it. While some still have time, the text says "so far". A project without goals
-gets no sentence: pug's guess at a next step is made for sites.
+itself, since a notification can start a film at once. A day's last visitors have time until after the
+next day's last pass, so passes go on judging the day until ten minutes after their time is up. There
+is no usual number to set beside a count. A goal that none of them reached has no count and no
+sentence, since pug can't tell whether it would have seen them reach it. While some still have time,
+the text says "so far". A project without goals gets no sentence: pug's guess at a next step is made
+for sites.
 
 **The others.** Once the busiest day is over, one pass counts the others, with an id in the same
 property, that were new too and drew 15 or more visitors that day, whether or not a note could hold
@@ -741,16 +743,16 @@ New content whose first opening isn't found, as when that read comes to a replic
 behind, is a skip.
 
 **Cost.** For each zone, one read of `property_keys_event_monthly`, which tells the projects with such
-a property without reading an event, and one of the rollup for their apps' visitors on each of 16
-days. Then, for each project and each of the two days with enough visitors in its app, one read of
-that day's events with their custom properties, on every pass. Content without a note takes one
-of the day three weeks before, which stops once it has found enough visitors with an id. So an app that
-began to send ids lately costs a day's read there and nothing more, on every pass. Any other app takes
-one of the 90 days before the window, which stops once it has found every id: soon for regular
-content, and in full for new content, whose note then ends it. A note takes one read of events on each
-pass for its busiest day's goals, joined with the project's profiles as a traffic source's is, and one
-read of the 90 days for the others, once. With the switch off nothing is read but in the ten minutes
-after a day's end, and the others never are.
+a property without reading an event, and one of the rollup for their apps' visitors on each of 17
+days. Then, for each project and each day judged with enough visitors in its app, one read of that
+day's events with their custom properties, on every pass. Content without a note takes one of the day
+three weeks before, which stops once it has found enough visitors with an id. So an app that began to
+send ids lately costs a day's read there and nothing more, on every pass. Any other app takes one of
+the 90 days before the window, which stops once it has found every id: soon for regular content, and
+in full for new content, whose note then ends it. A note takes one read of events on each pass for its
+busiest day's goals, joined with the project's profiles as a traffic source's is, and one read of the
+90 days for the others, once. With the switch off nothing is read but in the ten minutes after a day's
+end, and the others never are.
 
 Measured with four threads, a day's read took about half a second for a million events. The 90 days in
 full are the dearest read, at 0.1 to 0.25 seconds for each million: 10 to 25 seconds for an app with a
