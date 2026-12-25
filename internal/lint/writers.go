@@ -26,6 +26,8 @@ var tableOwners = map[string]string{
 	"billing_checkout_sessions":   "internal/core/billing/subscription",
 	"billing_meter_periods":       "internal/core/billing/meter",
 	"billing_product_prices":      "internal/core/billing/meter",
+	"release_sites":               "internal/core/releases",
+	"releases":                    "internal/core/releases",
 	"retention_state":             "internal/core/retention",
 }
 

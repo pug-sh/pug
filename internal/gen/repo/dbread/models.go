@@ -497,6 +497,30 @@ type RefreshToken struct {
 	McpGrantID      pgtype.Text
 }
 
+type Release struct {
+	ID                   string
+	ProjectID            string
+	Kind                 string
+	Target               string
+	Version              string
+	Files                []string
+	AfterTime            pgtype.Timestamptz
+	SeenTime             pgtype.Timestamptz
+	LastSeenTime         pgtype.Timestamptz
+	VisitorCount         pgtype.Int8
+	PlatformVisitorCount pgtype.Int8
+}
+
+type ReleaseSite struct {
+	ProjectID      string
+	Hostname       string
+	LookTime       pgtype.Timestamptz
+	KeyFoundTime   pgtype.Timestamptz
+	ReadTime       pgtype.Timestamptz
+	ReadVersion    string
+	TurnedAwayTime pgtype.Timestamptz
+}
+
 type RetentionState struct {
 	Days         pgtype.Int8
 	ExpiredBy    pgtype.Text

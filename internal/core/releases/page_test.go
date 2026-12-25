@@ -1,8 +1,10 @@
 package releases
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -47,6 +49,25 @@ func TestPageFiles(t *testing.T) {
 	}
 }
 
+func TestPageFilesLimit(t *testing.T) {
+	var body strings.Builder
+	for i := range maxFiles + 1 {
+		fmt.Fprintf(&body, `<script src="/s%04d.js"></script>`, i)
+	}
+	got := pageFiles(&url.URL{Scheme: "https", Host: "example.com", Path: "/"}, []byte(body.String()))
+	if len(got) != maxFiles || !slices.Contains(got, "https://example.com/s0000.js") {
+		t.Errorf("%d files, want the first %d", len(got), maxFiles)
+	}
+}
+
+func TestFileDigests(t *testing.T) {
+	www := fileDigests([]string{"https://static.example.com/a.js", "https://www.example.com/a.js", "https://www.example.com/b.js"})
+	bare := fileDigests([]string{"https://example.com/a.js", "https://example.com/b.js", "https://static.example.com/a.js"})
+	if !slices.Equal(www, bare) || len(www) != 3 {
+		t.Errorf("a site's files are %q at its www. name and %q at the other, want the same three", www, bare)
+	}
+}
+
 func TestSameSite(t *testing.T) {
 	for _, tt := range []struct {
 		a, b string
@@ -58,6 +79,7 @@ func TestSameSite(t *testing.T) {
 		{"example.co.uk", "sample.co.uk", false},
 		{"example.com", "example.net", false},
 		{"localhost", "localhost", false},
+		{"shop.internal", "shop.internal", false},
 		{"192.0.2.1", "192.0.2.1", false},
 	} {
 		if got := sameSite(tt.a, tt.b); got != tt.want {

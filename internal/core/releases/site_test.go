@@ -4,12 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/pug-sh/pug/internal/crawler"
 )
@@ -20,6 +23,7 @@ type web struct {
 	mu    sync.Mutex
 	sites map[string]reply
 	asked []string
+	onAsk func()
 }
 
 // reply is one answer: a status, 200 when zero, or no answer at all.
@@ -28,6 +32,7 @@ type reply struct {
 	header  map[string]string
 	body    string
 	offline bool
+	takes   time.Duration
 }
 
 func newWeb(t *testing.T, sites map[string]reply) (*web, *siteClient) {
@@ -36,15 +41,27 @@ func newWeb(t *testing.T, sites map[string]reply) (*web, *siteClient) {
 }
 
 func (w *web) RoundTrip(r *http.Request) (*http.Response, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	if got := r.Header.Get("User-Agent"); got != userAgent {
 		w.t.Errorf("asked for %s as %q, want %q", r.URL, got, userAgent)
 	}
+	w.mu.Lock()
 	w.asked = append(w.asked, r.URL.String())
+	if w.onAsk != nil {
+		w.onAsk()
+	}
 	a, ok := w.sites[r.URL.String()]
+	w.mu.Unlock()
 	if !ok {
 		a = reply{status: http.StatusNotFound}
+	}
+	if a.takes > 0 {
+		select {
+		case <-time.After(a.takes):
+		case <-r.Context().Done():
+		}
+	}
+	if err := r.Context().Err(); err != nil {
+		return nil, err
 	}
 	if a.offline {
 		return nil, errors.New("connection refused")
@@ -86,6 +103,7 @@ func TestReadSite(t *testing.T) {
 			[]string{"https://example.com/a1.css", "https://example.com/a1.js"}, both},
 		{"robots.txt turns PugBot away", map[string]reply{homeRobots: {body: turnedAway}, home: {body: ownFiles}}, outcomeTurnedAway, nil, both[:1]},
 		{"robots.txt breaks", map[string]reply{homeRobots: {status: 503}, home: {body: ownFiles}}, outcomeUnreachable, nil, both[:1]},
+		{"too many requests for robots.txt", map[string]reply{homeRobots: {status: 429}, home: {body: ownFiles}}, outcomeTurnedAway, nil, both[:1]},
 		{"nothing answers", map[string]reply{homeRobots: {offline: true}}, outcomeUnreachable, nil, both[:1]},
 		{"the page doesn't answer", map[string]reply{home: {offline: true}}, outcomeUnreachable, nil, both},
 		{"a sign-in the browser asks for", map[string]reply{home: {status: 401}}, outcomeTurnedAway, nil, both},
@@ -123,52 +141,85 @@ func TestReadSite(t *testing.T) {
 	}
 }
 
-func TestHasKey(t *testing.T) {
-	keys := []string{"pub_old", "pub_2f9k"}
-	many := make(map[string]reply)
-	var names strings.Builder
+func TestFindKeys(t *testing.T) {
+	many, kept := make(map[string]reply), make(map[string]reply)
+	var names, hosts strings.Builder
 	for i := range maxLookScripts + 1 {
 		src := fmt.Sprintf("/s%02d.js", i)
 		fmt.Fprintf(&names, `<script src="%s"></script>`, src)
 		many["https://example.com"+src] = reply{body: "nothing here"}
+		host := fmt.Sprintf("https://s%02d.example.com", i)
+		fmt.Fprintf(&hosts, `<script src="%s/a.js"></script>`, host)
+		kept[host+"/robots.txt"] = reply{status: http.StatusServiceUnavailable}
 	}
-	many[home] = reply{body: names.String()}
+	many[home], kept[home] = reply{body: names.String()}, reply{body: hosts.String()}
 	many[fmt.Sprintf("https://example.com/s%02d.js", maxLookScripts)] = reply{body: "pub_2f9k"}
 	two := `<link rel="stylesheet" href="/a.css"><script src="/a.js"></script><script src="/b.js"></script><script src="https://cdn.example.net/c.js"></script>`
+	one := map[string][]string{"p1": {"pub_old", "pub_2f9k"}}
+	both := map[string][]string{"p1": {"pub_2f9k"}, "p2": {"pub_7c1d"}}
 
 	for _, tt := range []struct {
 		name  string
 		sites map[string]reply
-		want  bool
-		asked int // past robots.txt and the page
+		keys  map[string][]string
+		want  []string
+		asked int // past the page and its host's robots.txt
 	}{
-		{"in the page", map[string]reply{home: {body: `<script src="/a.js"></script><script>init("pub_2f9k")</script>`}}, true, 0},
-		{"in its second script", map[string]reply{home: {body: two}, "https://example.com/b.js": {body: `x("pub_2f9k")`}}, true, 2},
-		{"in another site's script", map[string]reply{home: {body: two}, "https://cdn.example.net/c.js": {body: `x("pub_2f9k")`}}, false, 2},
-		{"past the scripts pug looks at", many, false, maxLookScripts},
-		{"past the first 1 MB of a script", map[string]reply{home: {body: two}, "https://example.com/a.js": {body: strings.Repeat(" ", maxBody) + "pub_2f9k"}}, false, 2},
-		{"in a script robots.txt keeps", map[string]reply{homeRobots: {body: "User-agent: *\nDisallow: /b.js"}, home: {body: two}, "https://example.com/b.js": {body: "pub_2f9k"}}, false, 1},
-		{"another project's", map[string]reply{home: {body: "pub_other"}}, false, 0},
+		{"in the page", map[string]reply{home: {body: `<script src="/a.js"></script><script>init("pub_2f9k")</script>`}}, one, []string{"p1"}, 0},
+		{"in its second script", map[string]reply{home: {body: two}, "https://example.com/b.js": {body: `x("pub_2f9k")`}}, one, []string{"p1"}, 2},
+		{"in another site's script", map[string]reply{home: {body: two}, "https://cdn.example.net/c.js": {body: `x("pub_2f9k")`}}, one, nil, 2},
+		{"past the scripts pug looks at", many, one, nil, maxLookScripts},
+		{"on hosts whose robots.txt breaks", kept, one, nil, maxLookScripts},
+		{"past the first 1 MB of a script", map[string]reply{home: {body: two}, "https://example.com/a.js": {body: strings.Repeat(" ", maxBody) + "pub_2f9k"}}, one, nil, 2},
+		{"in a script robots.txt keeps", map[string]reply{homeRobots: {body: "User-agent: *\nDisallow: /b.js"}, home: {body: two}, "https://example.com/b.js": {body: "pub_2f9k"}}, one, nil, 1},
+		{"past a script that says too many requests", map[string]reply{home: {body: two}, "https://example.com/a.js": {status: 429}, "https://example.com/b.js": {body: "pub_2f9k"}}, one, nil, 1},
+		{"another project's", map[string]reply{home: {body: `<script src="/a.js"></script>pub_other`}}, one, nil, 1},
+		{"two projects', in the page and in a script", map[string]reply{home: {body: two + "pub_7c1d"}, "https://example.com/a.js": {body: "pub_2f9k"}}, both, []string{"p1", "p2"}, 1},
+		{"nobody's to look for", map[string]reply{home: {body: two}}, nil, nil, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w, c := newWeb(t, tt.sites)
 			page, _ := c.read(t.Context(), "example.com")
 			before := len(w.asked)
-			if got := c.hasKey(t.Context(), page, keys); got != tt.want {
-				t.Errorf("hasKey = %t, want %t", got, tt.want)
+			if got := slices.Sorted(maps.Keys(c.findKeys(t.Context(), page, tt.keys))); !slices.Equal(got, tt.want) {
+				t.Errorf("findKeys = %q, want %q", got, tt.want)
 			}
 			if got := len(w.asked) - before; got != tt.asked {
 				t.Errorf("asked for %d more, want %d: %q", got, tt.asked, w.asked[before:])
 			}
 		})
 	}
-	t.Run("no key to look for", func(t *testing.T) {
-		w, c := newWeb(t, map[string]reply{home: {body: two}})
-		page, _ := c.read(t.Context(), "example.com")
-		if before := len(w.asked); c.hasKey(t.Context(), page, nil) || len(w.asked) != before {
-			t.Error("a project without a public key has one on the page, or cost a request")
-		}
-	})
+}
+
+// A site that is slow with every answer would hold one of a pass's few places for as long as it likes. The client of this test
+// has no limit for a single request.
+func TestVisitTakesAMinute(t *testing.T) {
+	keys := map[string][]string{"p1": {"pub_2f9k"}, "p2": {"pub_7c1d"}}
+	slow := map[string]reply{home: {body: `<script src="/a.js"></script><script src="/b.js"></script>`},
+		"https://example.com/a.js": {body: "pub_2f9k", takes: 40 * time.Second}, "https://example.com/b.js": {body: "pub_7c1d", takes: 40 * time.Second}}
+	for _, tt := range []struct {
+		name  string
+		sites map[string]reply
+		want  outcome
+		found []string
+	}{
+		{"the page never comes", map[string]reply{home: {body: ownFiles + "pub_2f9k", takes: time.Hour}}, outcomeUnreachable, nil},
+		{"its scripts are slow", slow, outcomeRead, []string{"p1"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, c := newWeb(t, tt.sites)
+				start := time.Now()
+				_, got, found := c.visit(t.Context(), "example.com", keys)
+				if took := time.Since(start); took != time.Minute {
+					t.Errorf("the visit took %s, want a minute", took)
+				}
+				if ids := slices.Sorted(maps.Keys(found)); got != tt.want || !slices.Equal(ids, tt.found) {
+					t.Errorf("visit = %q with the keys of %q, want %q with those of %q", got, ids, tt.want, tt.found)
+				}
+			})
+		})
+	}
 }
 
 // The hosts come from events, so anyone with a public key picks them.

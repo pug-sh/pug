@@ -324,20 +324,13 @@ func notASource(domain string, hosts map[string]bool) string {
 	switch {
 	case !attribution.ValidHostname(domain):
 		return "not a hostname"
-	case hosts[bareHost(domain)]:
+	case hosts[attribution.BareHost(domain)]:
 		return "the project's own hostname"
 	case attribution.IsSearchReferrer(strings.TrimSuffix(domain, ".")):
 		// A DNS name may end in a dot, which the search sets don't have.
 		return "a search engine"
 	}
 	return ""
-}
-
-// bareHost lowercases a hostname and drops one leading "www.", as ingest does
-// to a referrer domain, and a trailing dot, which ingest keeps on both: a DNS
-// name may end in one, so example.com. and example.com are one host.
-func bareHost(host string) string {
-	return strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "."), "www.")
 }
 
 // usualDay averages a domain's visitors over the history days that start at or
@@ -629,7 +622,7 @@ func (r reader) firstPageViews(ctx context.Context, projectIDs []string, created
 }
 
 // hostnames returns the hostnames each of projectIDs had pages viewed on over
-// [from, to), as bareHost gives them.
+// [from, to), as attribution.BareHost gives them.
 func (r reader) hostnames(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]map[string]bool, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "dim_value").
@@ -662,7 +655,7 @@ func (r reader) hostnames(ctx context.Context, projectIDs []string, from, to tim
 		if out[projectID] == nil {
 			out[projectID] = map[string]bool{}
 		}
-		out[projectID][bareHost(host)] = true
+		out[projectID][attribution.BareHost(host)] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read hostnames: %w", err)

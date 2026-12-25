@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -20,11 +21,15 @@ const (
 	userAgent = robotName + "/1.0 (+https://docs.pug.sh/reference/pugbot)"
 	// requestTimeout bounds one request, its body included.
 	requestTimeout = 10 * time.Second
+	// visitFor bounds all that a pass asks one site for. Without it, a site that is slow with every answer could hold one of
+	// the pass's few places until the pass ends.
+	visitFor = time.Minute
 	// maxBody is how much of an answer is read. What is past it doesn't count.
 	maxBody = 1 << 20
 	// maxRedirects is how many times a page may move, within its site.
 	maxRedirects = 5
-	// maxLookScripts is how many of a page's scripts a look for the project's key asks for.
+	// maxLookScripts is how many of a page's scripts a look for the project's key goes through. One that a robots.txt keeps
+	// counts too, since each may sit on a host of its own.
 	maxLookScripts = 20
 )
 
@@ -65,8 +70,20 @@ type robotsFile struct {
 	rules   []byte
 }
 
-// read asks for host's front page, if robots.txt lets it, and follows it within its site. The page comes with every
-// outcome that has one.
+// visit reads host's front page and looks for keys on it, as read and findKeys do, for visitFor at most. A page that takes
+// longer is unreachable, and a look that does finds what it had found by then.
+func (c *siteClient) visit(ctx context.Context, host string, keys map[string][]string) (sitePage, outcome, map[string]bool) {
+	ctx, cancel := context.WithTimeout(ctx, visitFor)
+	defer cancel()
+	p, got := c.read(ctx, host)
+	if got != outcomeRead {
+		return p, got, nil
+	}
+	return p, got, c.findKeys(ctx, p, keys)
+}
+
+// read asks for host's front page, if robots.txt lets it, and follows it within its site. Only outcomeRead comes with the
+// page.
 func (c *siteClient) read(ctx context.Context, host string) (sitePage, outcome) {
 	p := sitePage{url: &url.URL{Scheme: "https", Host: host, Path: "/"}, robots: make(map[string]robotsFile)}
 	for range maxRedirects + 1 {
@@ -87,42 +104,47 @@ func (c *siteClient) read(ctx context.Context, host string) (sitePage, outcome) 
 		}
 		p.body, p.files = a.body, pageFiles(p.url, a.body)
 		if len(p.files) == 0 {
-			return p, outcomeNoFiles
+			return sitePage{}, outcomeNoFiles
 		}
 		return p, outcomeRead
 	}
 	return sitePage{}, outcomeUnreachable
 }
 
-// hasKey reports whether p holds one of keys, or one of the first maxLookScripts of the site's own scripts it names does.
-func (c *siteClient) hasKey(ctx context.Context, p sitePage, keys []string) bool {
-	if len(keys) == 0 {
-		return false
+// findKeys returns the projects whose key p holds: in the page itself, or in one of the first maxLookScripts of the site's
+// own scripts that it names. It stops when the site says that it asks too much. keys lists what to look for, by project.
+func (c *siteClient) findKeys(ctx context.Context, p sitePage, keys map[string][]string) map[string]bool {
+	found, left := make(map[string]bool), maps.Clone(keys)
+	search := func(body []byte) {
+		for project, all := range left {
+			if slices.ContainsFunc(all, func(key string) bool { return bytes.Contains(body, []byte(key)) }) {
+				found[project] = true
+				delete(left, project)
+			}
+		}
 	}
-	holds := func(b []byte) bool {
-		return slices.ContainsFunc(keys, func(key string) bool { return bytes.Contains(b, []byte(key)) })
-	}
-	if holds(p.body) {
-		return true
-	}
-	asked := 0
+	search(p.body)
+	scripts := 0
 	for _, file := range p.files {
+		if len(left) == 0 || scripts == maxLookScripts {
+			break
+		}
 		u, err := url.Parse(file)
 		if err != nil || strings.HasSuffix(u.Path, ".css") {
 			continue
 		}
-		if asked == maxLookScripts {
-			return false
-		}
+		scripts++
 		if c.mayAsk(ctx, p.robots, u) != outcomeRead {
 			continue
 		}
-		asked++
-		if a, err := c.get(ctx, u); err == nil && a.status == http.StatusOK && holds(a.body) {
-			return true
+		switch a, _ := c.get(ctx, u); a.status { // 0 when no answer came
+		case http.StatusOK:
+			search(a.body)
+		case http.StatusTooManyRequests:
+			return found
 		}
 	}
-	return false
+	return found
 }
 
 // mayAsk returns outcomeRead when the robots.txt of u's host lets PugBot ask for u, and otherwise why not. It asks each
@@ -139,8 +161,8 @@ func (c *siteClient) mayAsk(ctx context.Context, files map[string]robotsFile, u 
 	return f.outcome
 }
 
-// robots asks for a host's robots.txt. A host without one has no rules. One that can't say, since it fails or sends PugBot
-// to another site, isn't asked for anything else.
+// robots asks for a host's robots.txt. A host without one has no rules. One that fails, sends PugBot to another site or says
+// that it asks too much isn't asked for anything else.
 func (c *siteClient) robots(ctx context.Context, host string) robotsFile {
 	u := &url.URL{Scheme: "https", Host: host, Path: "/robots.txt"}
 	for range maxRedirects + 1 {
@@ -148,7 +170,7 @@ func (c *siteClient) robots(ctx context.Context, host string) robotsFile {
 		switch {
 		case err != nil:
 			return robotsFile{outcome: outcomeUnreachable}
-		case a.challenged:
+		case a.challenged || a.status == http.StatusTooManyRequests:
 			return robotsFile{outcome: outcomeTurnedAway}
 		case a.movedTo != nil && staysOn(u, a.movedTo):
 			u = a.movedTo
