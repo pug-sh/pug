@@ -219,7 +219,7 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 		ComputeTime: timestamppb.New(now),
 		Observed:    observed,
 		Nearby:      listed,
-		Hypotheses:  hypotheses(observed, near, req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
+		Hypotheses:  hypotheses(observed, near, versionsOut(notes), req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
 	}
 	for i, w := range weeks {
 		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window)}

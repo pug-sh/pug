@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 )
 
@@ -40,8 +41,9 @@ var explaining = map[commonannotationsv1.Category]bool{
 // explain o's change, from fixed templates. Each states only facts o and the note hold: the value
 // that accounts for the change, when one does, and otherwise how long before the window the note
 // started. Each names its note and when it started, as a note can be past the nearby a finding
-// shows. None when the count is within its usual range, or there is no baseline to call it so.
-func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, event string) []*findingsv1.Hypothesis {
+// shows. New versions went out instead: versions has how many a note is about (versionsOut). None
+// when the count is within its usual range, or there is no baseline to call it so.
+func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, versions map[string]int64, event string) []*findingsv1.Hypothesis {
 	if !o.HasUsual() || o.GetUsual() || o.GetChange() == 0 {
 		return nil
 	}
@@ -58,25 +60,43 @@ func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, event st
 		if !explaining[n.GetCategory()] {
 			continue
 		}
-		subject := n.GetTitle()
+		subject, it, began := n.GetTitle(), "it ", "started "
+		switch count := versions[n.GetAnnotationId()]; {
+		case count > 1: // The note starts with the first.
+			subject, it, began = "New versions", "", "the first went out "
+		case count == 1:
+			subject, began = "A new version", "went out "
+		}
 		if n.GetEmoji() != "" {
 			subject = n.GetEmoji() + " " + subject
+		}
+		when := "in this window"
+		if n.HasBeforeWindow() {
+			when = beforeText(n.GetBeforeWindow().AsDuration()) + " before this window"
 		}
 		b := findingsv1.Hypothesis_builder{AnnotationId: proto.String(n.GetAnnotationId())}
 		switch {
 		case accounts:
-			when := "in this window"
-			if n.HasBeforeWindow() {
-				when = beforeText(n.GetBeforeWindow().AsDuration()) + " before this window"
-			}
-			b.Text = proto.String(subject + " (started " + when + ") may explain the " + direction + ": " + claim + ".")
+			b.Text = proto.String(subject + " (" + began + when + ") may explain the " + direction + ": " + claim + ".")
 			b.Property, b.Value = proto.String(property), proto.String(value)
 		case n.HasBeforeWindow():
-			b.Text = proto.String(subject + " may explain the " + direction + ": it started " + beforeText(n.GetBeforeWindow().AsDuration()) + " before this window.")
+			b.Text = proto.String(subject + " may explain the " + direction + ": " + it + began + when + ".")
 		default:
 			continue // inside the window, with nothing in the numbers to tie it to
 		}
 		out = append(out, b.Build())
+	}
+	return out
+}
+
+// versionsOut returns, by its id, how many new versions each of pug's notes about them tells of. An
+// app's note is about one, whatever the systems it came out on.
+func versionsOut(notes []*annotationsv1.Annotation) map[string]int64 {
+	out := make(map[string]int64)
+	for _, n := range notes {
+		if n.GetOrigin() == annotationsv1.Origin_ORIGIN_RELEASE {
+			out[n.GetId()] = max(1, n.GetRelease().GetWebsite().GetVersionCount())
+		}
 	}
 	return out
 }

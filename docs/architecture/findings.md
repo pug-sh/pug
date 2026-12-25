@@ -341,6 +341,11 @@ true or unset.
   the drop: it started 3 hours before this window." A note inside the window,
   with nothing in the numbers to tie it to, gets none.
 
+New versions go out instead of starting, and of several the first did when their
+note starts: "A new version may explain the drop: it went out 40 minutes before
+this window." or "New versions (the first went out 11 hours before this window)
+may explain the drop: ...".
+
 A new version without a note gets no sentence either.
 
 Counts are whole events, or users on a chart of them, an empty value reads "not
