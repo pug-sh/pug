@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,10 +29,9 @@ const (
 	// doesn't get it: where they go out that often, one more is no news.
 	releaseDaysBefore = 28
 	releaseMaxDays    = 4
-	// releaseReadDays are the days of versions that each pass reads. A note that a version joined today or yesterday can
-	// have begun appSpreadDays earlier. The days before it count too, and an app's version counts on the day of its first
-	// platform, which can be appSpreadDays before those. One day more makes up for clocks that change.
-	releaseReadDays = 2 + appSpreadDays + releaseDaysBefore + appSpreadDays + 1
+	// releaseReadDays are the days of versions that each pass reads of every project: today, yesterday and the days before
+	// a note that count. One day more makes up for clocks that change.
+	releaseReadDays = 2 + releaseDaysBefore + 1
 )
 
 // releaseEmoji is a package.
@@ -69,10 +70,9 @@ func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time
 		n := &releaseNote{key: key, day: day, versions: []releases.Release{v}}
 		notes, last[key] = append(notes, n), n
 	}
-	yesterday := dateIn(loc, now).AddDate(0, 0, -1)
 	for _, n := range notes {
 		switch {
-		case dateIn(loc, n.versions[len(n.versions)-1].Seen).Before(yesterday):
+		case !isFresh(n.versions[len(n.versions)-1], loc, now):
 		case n.tooOften(notes):
 			tooOften++
 		default:
@@ -80,6 +80,11 @@ func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time
 		}
 	}
 	return fresh, tooOften
+}
+
+// isFresh reports whether v was first seen today or yesterday in loc.
+func isFresh(v releases.Release, loc *time.Location, now time.Time) bool {
+	return !dateIn(loc, v.Seen).Before(dateIn(loc, now).AddDate(0, 0, -1))
 }
 
 // tooOften reports whether n's website or app has notes on too many of the days before n's, among all.
@@ -102,6 +107,11 @@ func dateIn(loc *time.Location, t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
+// releaseReader reads projects' new versions. It is *releases.Service, but in tests.
+type releaseReader interface {
+	List(ctx context.Context, projectIDs []string, from, to time.Time) (map[string][]releases.Release, error)
+}
+
 // newVersions runs the source of new versions: it notes those that the releases pass saw today or yesterday, and brings the
 // notes of these days up to date. A note that fails doesn't stop the others. The pass's deadline stops them all.
 func (s *Service) newVersions(ctx context.Context, projects []Project, now time.Time) (Result, error) {
@@ -113,6 +123,21 @@ func (s *Service) newVersions(ctx context.Context, projects []Project, now time.
 	versions, err := s.releases.List(ctx, ids, now.AddDate(0, 0, -releaseReadDays), now)
 	if err != nil {
 		return res, fmt.Errorf("notes: %w", err) // List has logged and recorded it
+	}
+	// Which platforms of an app's version share a note depends on when it reached the first of them, and a read that begins
+	// later would split them up in another way. So where an app has a fresh version, all versions of its project are read.
+	var apps []string
+	for _, p := range projects {
+		if slices.ContainsFunc(versions[p.ID], func(v releases.Release) bool { return v.Kind == releases.App && isFresh(v, p.Loc, now) }) {
+			apps = append(apps, p.ID)
+		}
+	}
+	if len(apps) > 0 {
+		all, err := s.releases.List(ctx, apps, time.Time{}, now)
+		if err != nil {
+			return res, fmt.Errorf("notes: %w", err)
+		}
+		maps.Copy(versions, all)
 	}
 	var errs []error
 	for _, p := range projects {

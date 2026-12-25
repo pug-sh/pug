@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -206,6 +207,26 @@ func TestOlderAppNoteFollowsItsCounts(t *testing.T) {
 	}
 }
 
+// A version reaches five platforms, four of them 28 days apart, so its first two notes have two each. When it reaches the
+// fifth, its first day is too long ago for the usual read, and Windows is still in the second note, not in a third with Linux.
+func TestAppNotesKeepTheirPlatforms(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kolkata")
+	svc := f.releasesOn()
+	seen := func(days int) time.Time { return july(1, 9, 0).AddDate(0, 0, days) }
+	for _, v := range []releases.Release{
+		app("android", "2.4.0", seen(0)), app("ios", "2.4.0", seen(28)), app("macos", "2.4.0", seen(56)), app("windows", "2.4.0", seen(84)),
+		app("linux", "2.4.0", seen(88)),
+	} {
+		f.release(t, p, v)
+		releasePass(t, svc, v.Seen.Add(5*time.Minute))
+	}
+	notes := f.releaseNotes(t, p, 3)
+	checkRelease(t, notes[0], seen(0).Add(-15*time.Minute), seen(0), "Version 2.4.0 on Android from Jul 1 and iOS from Jul 29.")
+	checkRelease(t, notes[1], seen(56).Add(-15*time.Minute), seen(56), "Version 2.4.0 on macOS from Aug 26 and Windows from Sep 23.")
+	checkRelease(t, notes[2], seen(88).Add(-15*time.Minute), seen(88), "Version 2.4.0 on Linux. 214 of 1,840 people had it in its first day.")
+}
+
 // By a project's new zone, a day can begin before the note that pug wrote about it. The note is still that day's, so it grows
 // to the front and there is no second one.
 func TestWebsiteNoteGrowsToTheFrontInAnotherZone(t *testing.T) {
@@ -300,6 +321,36 @@ func TestReleasePassReadsFarEnoughBack(t *testing.T) {
 		t.Errorf("result = %+v, want %+v", res, want)
 	}
 	checkRelease(t, f.releaseNotes(t, p, 1)[0], july(1, 8, 45), july(1, 9, 0), "Version 2.4.0 on Android from Jul 1 and iOS from Jul 29.")
+}
+
+// versionReads keeps the projects of each read of new versions.
+type versionReads struct {
+	releaseReader
+	projects [][]string
+}
+
+func (r *versionReads) List(ctx context.Context, projectIDs []string, from, to time.Time) (map[string][]releases.Release, error) {
+	r.projects = append(r.projects, projectIDs)
+	return r.releaseReader.List(ctx, projectIDs, from, to)
+}
+
+// All versions of a project are read only when its app has one from today or yesterday, by the project's own days.
+func TestReleasePassReadsAllVersionsOfFewProjects(t *testing.T) {
+	f := newFixture(t)
+	website, older, fresh := f.project(t, "Asia/Kolkata"), f.project(t, "Asia/Kolkata"), f.project(t, "Asia/Kolkata")
+	f.release(t, website, site("app.example.com", july(9, 11, 0)))
+	f.release(t, older, app("ios", "2.4.0", july(7, 23, 30)))
+	f.release(t, fresh, app("ios", "2.4.0", july(8, 0, 30)))
+	svc := f.releasesOn()
+	reads := &versionReads{releaseReader: svc.releases}
+	svc.releases = reads
+	projects := []Project{{ID: website, Loc: ist}, {ID: older, Loc: ist}, {ID: fresh, Loc: ist}}
+	if res, err := svc.newVersions(t.Context(), projects, july(9, 11, 5)); err != nil || res != (Result{Candidates: 2, Written: 2}) {
+		t.Fatalf("result = %+v, error = %v, want two notes", res, err)
+	}
+	if diff := cmp.Diff([][]string{{website, older, fresh}, {fresh}}, reads.projects); diff != "" {
+		t.Errorf("the projects of each read (-want +got):\n%s", diff)
+	}
 }
 
 func TestReleaseSwitchOffWritesNothing(t *testing.T) {
