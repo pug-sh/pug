@@ -167,6 +167,13 @@ again within 2 days after the span isn't, since it only took a break. That goes 
 has when it looks. The weekly email is worked out on the Monday morning, so an event that comes back
 on the Tuesday is still in it.
 
+When the read of what came under pug's own names fails, `StoppedIn` goes by each event's own name
+alone, and says that it isn't sure. An event that was only renamed in the span is then in the list.
+One that was renamed before the span is not, even if pug's name for it stopped in the span. To have
+that one too, the list would need every event that pug has its own name for and that was renamed or
+removed in the 90 days before, and each week would tell them again as new. The weekly email's job
+asks again before it stores such a week ([alerts.md](alerts.md#which-weeks)).
+
 **Nonstandard names.** Events that pug has its own name for (`proto/common/events/v1`) and that came
 under another one, and properties of pug's own events that came spelled another way. pug knows what
 its own names mean, and can only guess at others: it counts arrivals, pages and traffic sources by

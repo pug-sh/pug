@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -17,6 +18,8 @@ import (
 	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/trackinghealth"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -187,6 +190,60 @@ func TestPassGoesOn(t *testing.T) {
 	if res, _ := job.Pass(t.Context(), now.Add(15*time.Minute)); res != (Result{Due: 1, Stored: 1, Quiet: 1, Failed: 1}) {
 		t.Errorf("the next pass = %+v, want the week that failed", res)
 	}
+}
+
+// withoutNames passes reads on to ClickHouse, but the one of what came under pug's own names fails.
+type withoutNames struct{ chdriver.Conn }
+
+func (c withoutNames) Query(ctx context.Context, query string, args ...any) (chdriver.Rows, error) {
+	if strings.Contains(query, "own_counts") {
+		return nil, errors.New("too slow")
+	}
+	return c.Conn.Query(ctx, query, args...)
+}
+
+// An event that was only renamed must not be stored as one that stopped, unless the read that would tell never works.
+func TestPassAsksAgainAboutARename(t *testing.T) {
+	f := setup(t)
+	job, _ := f.job()
+	renamed, other := f.project("Asia/Kolkata"), f.project("Asia/Kolkata")
+	f.wants(f.ada, renamed)
+	f.wants(f.ada, other)
+	for n := -30; n < 7; n++ {
+		kind := "sign_up"
+		if n > 2 {
+			kind = "signup"
+		}
+		f.visit(renamed, on(3, 9+n, 7), 10, nil, "page_view", kind)
+	}
+	f.store()
+	whole, unread := f.health, trackinghealth.NewService(&chdb.Conn{Conn: withoutNames{f.ch.Conn.Conn}}, nil)
+	monday := on(3, 16, 2).Add(30 * time.Minute) // 8:00 AM in Kolkata
+	late := monday.Add(18 * time.Hour)           // 2:00 AM on Tuesday
+
+	f.health = unread
+	res, err := job.Pass(t.Context(), monday)
+	if want := (Result{Due: 2, Stored: 1, Quiet: 1, Failed: 1}); err == nil || res != want {
+		t.Fatalf("Pass = %+v, %v, want %+v and an error", res, err, want)
+	}
+	if says := err.Error(); !strings.Contains(says, renamed.ID) || strings.Contains(says, other.ID) {
+		t.Errorf("Pass: %v, want it to name %s alone", err, renamed.ID)
+	}
+	if res, err := job.Pass(t.Context(), late.Add(-time.Minute)); err == nil || res != (Result{Due: 1, Failed: 1}) {
+		t.Errorf("a pass at 1:59 AM = %+v, %v, want the week to fail again", res, err)
+	}
+	f.wantWeeks(other.ID + " 2026-03-09 true")
+
+	f.health = whole
+	if res, err := job.Pass(t.Context(), late.Add(-time.Minute)); err != nil || res != (Result{Due: 1, Stored: 1, Quiet: 1}) {
+		t.Errorf("a pass that can tell = %+v, %v, want the week stored, and quiet", res, err)
+	}
+	f.exec("delete from week_summaries where project_id = $1", renamed.ID)
+	f.health = unread
+	if res, err := job.Pass(t.Context(), late); err != nil || res != (Result{Due: 1, Stored: 1}) {
+		t.Errorf("a pass at 2:00 AM = %+v, %v, want the week stored as it is", res, err)
+	}
+	f.wantWeeks(renamed.ID+" 2026-03-09 false", other.ID+" 2026-03-09 true")
 }
 
 // Pug lost events in the week, or can't tell, and nobody may get an email that calls its own loss theirs.

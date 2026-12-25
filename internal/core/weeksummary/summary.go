@@ -69,48 +69,56 @@ func NewService(x *insights.Executor, f *findings.Service, g *goals.Service, hea
 }
 
 // Summarize sums up the week that holds date, or the last whole one for the zero date. It returns ErrNotOver for a week
-// that isn't over. It reads one thing after another, to go easy on ClickHouse.
+// that isn't over.
 func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time) (*findingsv1.WeekSummary, error) {
+	summary, _, err := s.sumUp(ctx, p, date, now)
+	return summary, err
+}
+
+// sumUp is Summarize, and tells whether it is sure of the events that stopped. When trackinghealth's StoppedIn isn't, one
+// that was only renamed may be among them, or one that stopped be missing. It reads one thing after another, to go easy on
+// ClickHouse.
+func (s *Service) sumUp(ctx context.Context, p Project, date, now time.Time) (summary *findingsv1.WeekSummary, sure bool, err error) {
 	loc, err := tzx.Load(p.Timezone)
 	if err != nil {
 		slog.ErrorContext(ctx, "a project's time zone failed to load", slogx.Error(err), slog.String("project_id", p.ID))
 		telemetry.RecordError(ctx, err)
-		return nil, fmt.Errorf("sum up a week: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: %w", err)
 	}
 	if date.IsZero() {
 		date = LastWeek(loc, now)
 	}
 	w, oldest := weekOf(loc, date), weekOf(loc, date.AddDate(0, 0, -7*weeksBefore))
 	if w[7].After(now) {
-		return nil, ErrNotOver
+		return nil, false, ErrNotOver
 	}
 
 	// The notes of the weeks before tell how many robots came in those.
 	notes, err := annotations.ListAll(ctx, s.notes, p.ID, oldest[0], w[7])
 	if err != nil {
-		return nil, fmt.Errorf("sum up a week: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: %w", err)
 	}
 	bursts := burstsIn(notes)
 	automated := robotsIn(w, bursts)
 	notes, automated.pages = withoutAutomatedPages(notes, bursts)
 	finding, visitors, busy, err := s.visitors(ctx, p, loc, w, oldest, bursts, now)
 	if err != nil {
-		return nil, fmt.Errorf("sum up a week: visitors: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: visitors: %w", err)
 	}
 	var sources []weekSource
 	sources, automated.sources, err = sourcesIn(w, notes, bursts, p.CreateTime, func(referrer string, part insights.TimeWindow) (int64, error) {
 		return s.sent(ctx, p, referrer, part, now)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("sum up a week: sources: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: sources: %w", err)
 	}
 	weekGoals, firstGoal, err := s.goalCounts(ctx, p, loc, w, busy, bursts, now)
 	if err != nil {
-		return nil, fmt.Errorf("sum up a week: goals: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: goals: %w", err)
 	}
-	stopped, err := s.health.StoppedIn(ctx, trackinghealth.Project(p), w[0], w[7])
+	stopped, sure, err := s.health.StoppedIn(ctx, trackinghealth.Project(p), w[0], w[7])
 	if err != nil {
-		return nil, fmt.Errorf("sum up a week: %w", err)
+		return nil, false, fmt.Errorf("sum up a week: %w", err)
 	}
 
 	sortSources(sources, firstGoal)
@@ -136,7 +144,7 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 		kind := visitors.GetEventKind()
 		out.Changes = changes(finding, worked, automated.among(kind), averageRobots(earlierWeeks(loc, finding, kind, bursts)))
 	}
-	return out.Build(), nil
+	return out.Build(), sure, nil
 }
 
 // visitors returns the finding about how many people came in w, what a summary says of it, nil when nobody came in w or the

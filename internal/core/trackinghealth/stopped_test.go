@@ -598,9 +598,9 @@ func TestStoppedIn(t *testing.T) {
 		daily{kind: "page_view", n: 60, pool: 60, first: ago(2026, 3, 9), last: ago(2026, 3, 15)})
 
 	project := Project{ID: projectID, CreateTime: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC), Timezone: "UTC"}
-	got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
-	if err != nil {
-		t.Fatalf("StoppedIn: %v", err)
+	got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	if err != nil || !sure {
+		t.Fatalf("StoppedIn: sure: %t, %v", sure, err)
 	}
 	want := []Stopped{
 		{Kind: "form_submit", Visitors: 20, LastSeen: on(8, 12), AutoCaptured: true},
@@ -615,11 +615,15 @@ func TestStoppedIn(t *testing.T) {
 	}
 
 	project.ID = "p_left"
-	if got, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday); err != nil || len(got) > 0 {
-		t.Errorf("StoppedIn of a project whose visitors left = %v, %v, want none", got, err)
+	if got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday); err != nil || !sure || len(got) > 0 {
+		t.Errorf("StoppedIn of a project whose visitors left = %v, sure: %t, %v, want none", got, sure, err)
+	}
+	project.ID = "p_empty"
+	if got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday); err != nil || !sure || len(got) > 0 {
+		t.Errorf("StoppedIn of a project without events = %v, sure: %t, %v, want none", got, sure, err)
 	}
 	project.ID = "p_back"
-	got, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	got, _, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
 	want = []Stopped{{Kind: "signup", Visitors: 20, LastSeen: on(1, 12)}}
 	if diff := cmp.Diff(want, got); err != nil || diff != "" {
 		t.Errorf("StoppedIn of a project whose visitors came back: %v (-want +got):\n%s", err, diff)
@@ -627,47 +631,63 @@ func TestStoppedIn(t *testing.T) {
 }
 
 // What pug's own name took over goes by when the span began as well as by when it ended.
+// Without the read that shows it, each event goes by its own name alone: one that was
+// renamed in the span is listed, and one that was silent before it is not.
 func TestStoppedInFollowsARename(t *testing.T) {
 	f := setup(t)
+	unread := NewService(&chdb.Conn{Conn: &withoutRead{Conn: f.ch.Conn.Conn, part: bothNames}}, nil)
 	monday, nextMonday := on(9, 0), on(16, 0)
 	const march3, march4, march9, march10 = 13, 12, 7, 6 // days before the 16th
 	visits := daily{kind: "page_view", n: 20, pool: 20, first: 90}
 	for i, tc := range []struct {
-		name    string
-		sent    []daily
-		stopped []string
+		name            string
+		sent            []daily
+		stopped, unread []string
 	}{
-		{"goes on", []daily{
+		{"renamed in the span", []daily{
+			{kind: "sign_up", n: 4, pool: 20, first: 90, last: march9}, {kind: "signup", n: 4, pool: 20, first: march10},
+		}, nil, []string{"sign_up"}},
+		{"renamed before it", []daily{
 			{kind: "sign_up", n: 4, pool: 20, first: 90, last: march3}, {kind: "signup", n: 4, pool: 20, first: march4},
-		}, nil},
+		}, nil, nil},
 		// Too new to be judged by itself.
-		{"pug's name stopped in the span", []daily{
+		{"renamed before it, and pug's name stopped in the span", []daily{
 			{kind: "sign_up", n: 4, pool: 20, first: 90, last: march3}, {kind: "signup", n: 4, pool: 20, first: march4, last: march10},
-		}, []string{"sign_up"}},
+		}, []string{"sign_up"}, nil},
 		// That one was listed under its own name the week before.
 		{"pug's name stopped before the span, a month after", []daily{
 			{kind: "sign_up", n: 4, pool: 20, first: 90, last: 44}, {kind: "signup", n: 4, pool: 20, first: 43, last: march3},
-		}, nil},
+		}, nil, nil},
+		{"stopped before it", []daily{{kind: "sign_up", n: 4, pool: 20, first: 90, last: march3}}, nil, nil},
 		{"both names, until each stopped", []daily{
 			{kind: "sign_up", n: 4, pool: 20, first: 90, last: march9}, {kind: "signup", n: 4, pool: 20, first: 90, last: march10},
-		}, []string{"signup"}},
+		}, []string{"signup"}, []string{"sign_up", "signup"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			project := fmt.Sprintf("p_%d", i)
+			project := Project{ID: fmt.Sprintf("p_%d", i), Timezone: "UTC"}
 			for _, d := range append(tc.sent, visits) {
-				f.insert(d.events(project, nextMonday.Add(13*time.Hour))...) // each day's at noon
+				f.insert(d.events(project.ID, nextMonday.Add(13*time.Hour))...) // each day's at noon
 			}
-			stopped, err := f.svc.StoppedIn(t.Context(), Project{ID: project, Timezone: "UTC"}, monday, nextMonday)
-			var got []string
-			for _, s := range stopped {
-				got = append(got, s.Kind)
-			}
-			if err != nil || !slices.Equal(got, tc.stopped) {
-				t.Errorf("StoppedIn = %v, %v, want %v", got, err, tc.stopped)
+			for _, read := range []struct {
+				svc  *Service
+				sure bool
+				want []string
+			}{{f.svc, true, tc.stopped}, {unread, false, tc.unread}} {
+				stopped, sure, err := read.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+				var got []string
+				for _, s := range stopped {
+					got = append(got, s.Kind)
+				}
+				if err != nil || sure != read.sure || !slices.Equal(got, read.want) {
+					t.Errorf("StoppedIn = %v, sure: %t, %v, want %v, sure: %t", got, sure, err, read.want, read.sure)
+				}
 			}
 		})
 	}
 }
+
+// bothNames is in the SQL of the read of what came under two names, and in no other's.
+const bothNames = "greatest(n, own_n)"
 
 // withoutRead passes reads on to ClickHouse, except those whose SQL holds part: they
 // fail, and left is how long each could have taken.
@@ -696,26 +716,37 @@ func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 	} {
 		f.insert(d.events("", nextMonday.Add(13*time.Hour))...)
 	}
-	ch := &withoutRead{Conn: f.ch.Conn.Conn, part: "greatest(n, own_n)"}
+	ch := &withoutRead{Conn: f.ch.Conn.Conn, part: bothNames}
 	f.svc = NewService(&chdb.Conn{Conn: ch}, nil)
 	if got := stoppedIn(f.check(Project{}, nextMonday, stoppedEvents)); len(got) != 1 || got[0].kind != "sign_up" {
 		t.Errorf("events = %v, want sign_up", got)
 	}
-	got, err := f.svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "UTC"}, monday, nextMonday)
-	if err != nil || len(got) != 1 || got[0].Kind != "sign_up" {
-		t.Errorf("StoppedIn = %v, %v, want sign_up", got, err)
+	project := Project{ID: projectID, Timezone: "UTC"}
+	got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	if err != nil || sure || len(got) != 1 || got[0].Kind != "sign_up" {
+		t.Errorf("StoppedIn = %v, sure: %t, %v, want sign_up, and not sure", got, sure, err)
 	}
 	if len(ch.left) != 2 || slices.Max(ch.left) > takeOverTimeout {
 		t.Errorf("left for the read = %v, want %v at most, twice", ch.left, takeOverTimeout)
+	}
+
+	// One that pug has no name for needs no such read.
+	project.ID = "p_own"
+	for _, d := range []daily{{kind: "tour_booked", n: 4, pool: 20, first: 90, last: 5}, {kind: "page_view", n: 8, pool: 20, first: 90}} {
+		f.insert(d.events(project.ID, nextMonday.Add(13*time.Hour))...)
+	}
+	got, sure, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+	if err != nil || !sure || len(got) != 1 || got[0].Kind != "tour_booked" || len(ch.left) != 2 {
+		t.Errorf("StoppedIn = %v, sure: %t, %v, after %d such reads, want tour_booked for sure, without one", got, sure, err, len(ch.left)-2)
 	}
 }
 
 func TestStoppedInFails(t *testing.T) {
 	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}}, nil)
-	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
+	if got, _, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
 		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
 	}
-	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "Mars/Olympus"}, on(9, 0), on(16, 0)); err == nil {
+	if got, _, err := svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "Mars/Olympus"}, on(9, 0), on(16, 0)); err == nil {
 		t.Errorf("StoppedIn in an unknown zone = %v, want an error", got)
 	}
 }
@@ -737,8 +768,7 @@ func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
 			return err
 		},
 		"countNames": func(ctx context.Context, r reader) error {
-			_, err := r.countNames(ctx, []string{"pageview"})
-			return err
+			return r.countNames(ctx, []otherName{{kind: "pageview"}})
 		},
 		"stillSilent": func(ctx context.Context, r reader) error {
 			_, err := r.stillSilent(ctx, []sentKind{{kind: "signup"}})

@@ -106,7 +106,7 @@ func TestStoppedEventRelease(t *testing.T) {
 			}
 
 			// What stopped in a span says the same.
-			stopped, err := f.svc.StoppedIn(t.Context(), longAgo, on(-13, 0), on(10, 0))
+			stopped, _, err := f.svc.StoppedIn(t.Context(), longAgo, on(-13, 0), on(10, 0))
 			if err != nil || len(stopped) != 3 {
 				t.Fatalf("StoppedIn = %v, %v, want 3 events", stopped, err)
 			}
@@ -159,7 +159,7 @@ func TestStoppedEventsFailWithoutTheirVersions(t *testing.T) {
 	if logs.Len() > 0 {
 		t.Errorf("the check logged what the releases service had logged and recorded: %s", logs)
 	}
-	if got, err := f.svc.StoppedIn(t.Context(), longAgo, on(-5, 0), on(9, 0)); !errors.Is(err, errRead) {
+	if got, _, err := f.svc.StoppedIn(t.Context(), longAgo, on(-5, 0), on(9, 0)); !errors.Is(err, errRead) {
 		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
 	}
 }
