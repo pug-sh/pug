@@ -41,8 +41,9 @@ var explaining = map[commonannotationsv1.Category]bool{
 // explain o's change, from fixed templates. Each states only facts o and the note hold: the value
 // that accounts for the change, when one does, and otherwise how long before the window the note
 // started. Each names its note and when it started, as a note can be past the nearby a finding
-// shows. New versions went out instead: versions has how many a note is about (versionsOut). None
-// when the count is within its usual range, or there is no baseline to call it so.
+// shows. New versions went out instead, and only about then, since their note starts at pug's last
+// read before the first: versions has how many a note is about (versionsOut). None when the count
+// is within its usual range, or there is no baseline to call it so.
 func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, versions map[string]int64, event string) []*findingsv1.Hypothesis {
 	if !o.HasUsual() || o.GetUsual() || o.GetChange() == 0 {
 		return nil
@@ -61,7 +62,8 @@ func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, versions
 			continue
 		}
 		subject, it, began := n.GetTitle(), "it ", "started "
-		switch count := versions[n.GetAnnotationId()]; {
+		count := versions[n.GetAnnotationId()]
+		switch {
 		case count > 1: // The note starts with the first.
 			subject, it, began = "New versions", "", "the first went out "
 		case count == 1:
@@ -72,7 +74,11 @@ func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, versions
 		}
 		when := "in this window"
 		if n.HasBeforeWindow() {
-			when = beforeText(n.GetBeforeWindow().AsDuration()) + " before this window"
+			before := n.GetBeforeWindow().AsDuration()
+			when = beforeText(before) + " before this window"
+			if count > 0 && before >= time.Minute {
+				when = "about " + when
+			}
 		}
 		b := findingsv1.Hypothesis_builder{AnnotationId: proto.String(n.GetAnnotationId())}
 		switch {

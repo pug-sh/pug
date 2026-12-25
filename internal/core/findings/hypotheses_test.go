@@ -273,8 +273,9 @@ func TestExplain_SaysWhatMightExplainIt(t *testing.T) {
 	}
 }
 
-// A new version pug saw explains a change as a release someone wrote down does, but it went out instead of starting. A
-// website's note can be about several, and starts with the first.
+// A new version pug saw explains a change as a release someone wrote down does, but it went out instead of starting, and
+// only about when its note starts: at pug's last read before it. A website's note can be about several, and starts with
+// the first.
 func TestExplain_ANewVersionMightExplainIt(t *testing.T) {
 	website := func(count int64) *annotationsv1.ReleaseDetails {
 		return annotationsv1.ReleaseDetails_builder{
@@ -297,11 +298,12 @@ func TestExplain_ANewVersionMightExplainIt(t *testing.T) {
 		start   time.Time
 		want    string
 	}{
-		{"one", website(1), nil, noon.Add(-40 * time.Minute), "A new version may explain the drop: it went out 40 minutes before this window."},
-		{"several", website(3), nil, noon.Add(-11 * time.Hour), "New versions may explain the drop: the first went out 11 hours before this window."},
-		{"an app's, on two systems", app, nil, noon.Add(-2 * time.Hour), "A new version may explain the drop: it went out 2 hours before this window."},
-		{"one, and a value", website(1), oses, noon.Add(-40 * time.Minute), "A new version (went out 40 minutes before this window) may explain the drop: " + claim},
-		{"several, and a value", website(3), oses, noon.Add(-11 * time.Hour), "New versions (the first went out 11 hours before this window) may explain the drop: " + claim},
+		{"one", website(1), nil, noon.Add(-40 * time.Minute), "A new version may explain the drop: it went out about 40 minutes before this window."},
+		{"just before", website(1), nil, noon.Add(-30 * time.Second), "A new version may explain the drop: it went out less than a minute before this window."},
+		{"several", website(3), nil, noon.Add(-11 * time.Hour), "New versions may explain the drop: the first went out about 11 hours before this window."},
+		{"an app's, on two systems", app, nil, noon.Add(-2 * time.Hour), "A new version may explain the drop: it went out about 2 hours before this window."},
+		{"one, and a value", website(1), oses, noon.Add(-40 * time.Minute), "A new version (went out about 40 minutes before this window) may explain the drop: " + claim},
+		{"several, and a value", website(3), oses, noon.Add(-11 * time.Hour), "New versions (the first went out about 11 hours before this window) may explain the drop: " + claim},
 		{"several within the window, and a value", website(2), oses, noon.Add(time.Minute), "New versions (the first went out in this window) may explain the drop: " + claim},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
