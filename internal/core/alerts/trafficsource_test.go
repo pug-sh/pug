@@ -423,8 +423,9 @@ func TestPassLeavesOutAnAutomatedSurge(t *testing.T) {
 	robots := f.burst(t, f.project, 30, began)
 	var m fakeMailer
 	f.surge(t, hackerNews, 60, began, start)
-	if res, err := f.pass(t, &m, 0); err != nil || res != (Result{Notes: 1}) {
-		t.Fatalf("Pass = %+v, %v, want no email about a surge that is half robots", res, err)
+	f.surge(t, reddit, 20, began.Add(time.Hour), start) // of people, who came after the robots
+	if res, err := f.pass(t, &m, 0); err != nil || res != (Result{Notes: 2, Queued: 1, Sent: 1}) || m.mails[0].surge.Domain != reddit {
+		t.Fatalf("Pass = %+v, %v, want one email, and none about the surge that is half robots", res, err)
 	}
 	// Ann says that they are people.
 	f.exec(t, "update annotations set delete_time = now() where id = $1", robots)

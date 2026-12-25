@@ -731,6 +731,9 @@ func TestSummarizeASurgeOverMidnight(t *testing.T) {
 		news := map[string]string{"$referrerDomain": "news.example"}
 		f.visit(p, sunday, 300, news, "page_view")
 		f.visit(p, monday, left, news, "page_view")
+		// Others came in those hours too, by themselves and from another site.
+		f.visit(p, sunday, 3, nil, "page_view")
+		f.visit(p, monday, 3, map[string]string{"$referrerDomain": "blog.example"}, "page_view")
 		f.source(p, "news.example", int64(300+left), sunday, monday.Add(30*time.Minute),
 			annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(28 * 50)}.Build())
 		return p
