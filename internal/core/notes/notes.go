@@ -35,6 +35,7 @@ type Config struct {
 	TrafficGaps      bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
 	Milestones       bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
 	PageLaunches     bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
+	ContentLaunches  bool `env:"PUG_CONTENT_LAUNCH_NOTES_ENABLED,default=false"`
 	CookielessShifts bool `env:"PUG_COOKIELESS_SHIFT_NOTES_ENABLED,default=false"`
 	Releases         bool `env:"PUG_RELEASE_NOTES_ENABLED,default=false"`
 }
@@ -56,7 +57,8 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 // source is a part of the pass, which writes one kind of note.
 type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
-	// "milestone", "page_launch", "cookieless_shift", "release" or "older_traffic_source".
+	// "milestone", "page_launch", "content_launch", "cookieless_shift", "release" or
+	// "older_traffic_source".
 	name string
 	on   bool // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
@@ -86,6 +88,7 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
+		{name: "content_launch", on: cfg.ContentLaunches, run: s.contentLaunches},
 		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
 		{name: "release", on: cfg.Releases, run: s.newVersions},
 		// Last, so its reads can't keep any source from a new note.

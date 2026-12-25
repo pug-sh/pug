@@ -456,6 +456,7 @@ func TestEachSwitchReadsItsVariable(t *testing.T) {
 		"PUG_TRAFFIC_GAP_NOTES_ENABLED":      {TrafficGaps: true},
 		"PUG_MILESTONE_NOTES_ENABLED":        {Milestones: true},
 		"PUG_PAGE_LAUNCH_NOTES_ENABLED":      {PageLaunches: true},
+		"PUG_CONTENT_LAUNCH_NOTES_ENABLED":   {ContentLaunches: true},
 		"PUG_COOKIELESS_SHIFT_NOTES_ENABLED": {CookielessShifts: true},
 		"PUG_RELEASE_NOTES_ENABLED":          {Releases: true},
 	} {
