@@ -50,11 +50,11 @@ func (a TrafficSourceAlert) Summary() string {
 	usually := "none"
 	switch {
 	case a.UsualDailyVisitors >= 1:
-		usually = fmt.Sprintf("about %s a day", count(int64(math.Round(a.UsualDailyVisitors))))
+		usually = fmt.Sprintf("about %s a day", Count(int64(math.Round(a.UsualDailyVisitors))))
 	case a.UsualDailyVisitors > 0:
 		usually = "under 1 a day"
 	}
-	return fmt.Sprintf("%s since %s%s. Usually %s.", count(a.VisitorCount), a.Since.Format(layout), zoneName(a.Since), usually)
+	return fmt.Sprintf("%s since %s%s. Usually %s.", Count(a.VisitorCount), a.Since.Format(layout), zoneName(a.Since), usually)
 }
 
 // LandingLead is what comes before the landing page's path, and "" when there is

@@ -70,7 +70,8 @@ func (f *fixture) exec(sql string, args ...any) {
 func (f *fixture) project(timezone string) Project {
 	f.t.Helper()
 	p := Project{ID: xid.New().String(), CreateTime: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Timezone: timezone}
-	f.exec("insert into projects (id, org_id, display_name) values ($1, $2, $3)", p.ID, f.org, p.ID)
+	f.exec("insert into projects (id, org_id, display_name, create_time, reporting_timezone) values ($1, $2, $3, $4, $5)",
+		p.ID, f.org, p.ID, p.CreateTime, p.Timezone)
 	return p
 }
 

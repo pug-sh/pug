@@ -116,6 +116,7 @@ build:
 	go build -o bin/pug-cron-bursts ./cmd/cron/bursts
 	go build -o bin/pug-cron-notes ./cmd/cron/notes
 	go build -o bin/pug-cron-alerts ./cmd/cron/alerts
+	go build -o bin/pug-cron-weekly ./cmd/cron/weekly
 	go build -o bin/pug-cron-retention ./cmd/cron/retention
 	go build -o bin/pug-cron-billing-reconcile ./cmd/cron/billing-reconcile
 	go build -o bin/pug-cron-billing-meter ./cmd/cron/billing-meter

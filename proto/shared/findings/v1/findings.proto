@@ -51,7 +51,8 @@ service FindingsService {
   rpc Explain(ExplainRequest) returns (ExplainResponse);
   // SummarizeWeek says how one week went, from Monday to Sunday in the project's time zone: its
   // visitors beside the weeks before, what worked, what went wrong, the project's goals and what
-  // else moved. Call it first for a question such as "how was last week?".
+  // else moved. Call it first for a question such as "how was last week?". Pug's Monday email, for
+  // those who get it, says the same of a week that wasn't quiet.
   // Say first whether the week was quiet. usual tells whether a count is within what the weeks
   // before make likely. When it is unset there is too little to compare with: give the number, and
   // don't call it high or low. A goal without visitor_count couldn't be counted: say so instead of

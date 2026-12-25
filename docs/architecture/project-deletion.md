@@ -51,7 +51,8 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `dashboards`, `dashboard_tiles` | dashboards | job, last step | cascade from `projects` |
 | `annotations` | chart notes | job, last step | cascade from `projects` |
 | `goals` | what the project wants visitors to do | job, last step | cascade from `projects` |
-| `alert_emails` | alert emails about its notes, sent or waiting | job, last step | cascade from `annotations` |
+| `week_summaries` | how its weeks went, with copies of its notes | job, last step | cascade from `projects` |
+| `alert_emails` | alert emails about its notes and weeks, sent or waiting | job, last step | cascade from `annotations` or `week_summaries` |
 | `alert_subscriptions` | who chose to get its alert emails, or not to | job, last step | cascade from `projects` |
 | `compliance_requests` | erasure requests | job, last step | cascade from `projects` |
 | `projects` | name, timezone | job, last step | delete |

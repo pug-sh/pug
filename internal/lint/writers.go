@@ -27,6 +27,7 @@ var tableOwners = map[string]string{
 	"billing_meter_periods":       "internal/core/billing/meter",
 	"billing_product_prices":      "internal/core/billing/meter",
 	"retention_state":             "internal/core/retention",
+	"week_summaries":              "internal/core/weeksummary",
 }
 
 // mutatedTable captures the table a mutating statement targets, schema prefix

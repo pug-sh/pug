@@ -86,15 +86,21 @@ func (f *fixture) leave(t *testing.T, customer string) {
 	f.exec(t, "delete from org_members where org_id = $1 and customer_id = $2", f.org, customer)
 }
 
-// email stores a pending email to customer about a new note of a kind, in the
-// fixture's project, with token for its unsubscribe link.
+// email stores a pending email of a kind to customer, about a new note or another
+// week of the fixture's project, with token for its unsubscribe link.
 func (f *fixture) email(t *testing.T, customer string, kind Kind, token string) {
 	t.Helper()
-	note := xid.New().String()
-	f.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
-		values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, note, f.project, string(kind))
-	f.exec(t, `insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
-		values ($1, $2, $3, $4, 'pending', now(), now())`, xid.New().String(), note, customer, token)
+	subject, column := xid.New().String(), "annotation_id"
+	if kind == WeekSummary {
+		column = "week_summary_id"
+		f.exec(t, `insert into week_summaries (id, project_id, week, quiet, details, create_time)
+			values ($1, $2, date '2026-03-09' + 7 * (select count(*) from week_summaries)::int, false, '{}', now())`, subject, f.project)
+	} else {
+		f.exec(t, `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
+			values ($1, $2, now() - interval '2 days', now(), 'A note', $3, '{}', 'a group')`, subject, f.project, string(kind))
+	}
+	f.exec(t, `insert into alert_emails (id, `+column+`, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
+		values ($1, $2, $3, $4, 'pending', now(), now())`, xid.New().String(), subject, customer, token)
 }
 
 func (f *fixture) choose(t *testing.T, customer string, kind Kind, subscribed bool) {
@@ -131,7 +137,8 @@ func (f *fixture) wantRows(t *testing.T, sql string, want ...string) {
 	}
 }
 
-// both is what an admin or a member gets until they choose.
+// both is what an admin or a member gets until they choose: the two alerts, and
+// not the weekly email.
 var both = Kinds{TrafficGap: true, TrafficSource: true}
 
 func TestSubscribedDefaults(t *testing.T) {
@@ -193,6 +200,15 @@ func TestEachKindHasItsOwnChoice(t *testing.T) {
 	f.wantSubscribed(t, mel, f.project, Kinds{})
 	f.choose(t, mel, TrafficSource, true)
 	f.wantSubscribed(t, mel, f.project, Kinds{TrafficSource: true})
+	f.choose(t, mel, WeekSummary, true)
+	f.wantSubscribed(t, mel, f.project, Kinds{TrafficSource: true, WeekSummary: true})
+
+	// Asking for the weekly email is no choice about the alerts.
+	ann, vic := f.person(t, "ann", admin), f.person(t, "vic", viewer)
+	f.choose(t, ann, WeekSummary, true)
+	f.wantSubscribed(t, ann, f.project, Kinds{TrafficGap: true, TrafficSource: true, WeekSummary: true})
+	f.choose(t, vic, WeekSummary, true)
+	f.wantSubscribed(t, vic, f.project, Kinds{WeekSummary: true})
 }
 
 func TestSetSubscribedOutlivesRole(t *testing.T) {
@@ -207,6 +223,8 @@ func TestSetSubscribedOutlivesRole(t *testing.T) {
 		{"gap on", viewer, TrafficGap, true, []string{member, viewer}},
 		{"source off", member, TrafficSource, false, []string{admin}},
 		{"source on", viewer, TrafficSource, true, []string{member, viewer}},
+		{"week off", member, WeekSummary, false, []string{admin}},
+		{"week on", viewer, WeekSummary, true, []string{member, viewer}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := f.person(t, tc.name, tc.role)
@@ -275,20 +293,25 @@ func TestUnsubscribeStopsItsKind(t *testing.T) {
 		name   string
 		kind   Kind
 		every  bool
-		chosen bool // whether they had turned both kinds on themselves
+		chosen bool // whether they had turned every kind on themselves
 		want   Kinds
 	}{
 		{"gap", TrafficGap, false, false, Kinds{TrafficSource: true}},
 		{"source", TrafficSource, false, false, Kinds{TrafficGap: true}},
-		{"source, both chosen", TrafficSource, false, true, Kinds{TrafficGap: true}},
-		{"every kind from a gap email", TrafficGap, true, false, Kinds{}},
+		{"gap, all chosen", TrafficGap, false, true, Kinds{TrafficSource: true, WeekSummary: true}},
+		{"source, all chosen", TrafficSource, false, true, Kinds{TrafficGap: true, WeekSummary: true}},
+		{"week, all chosen", WeekSummary, false, true, both},
+		{"every kind from a gap email, none chosen", TrafficGap, true, false, Kinds{}},
+		{"every kind from a gap email", TrafficGap, true, true, Kinds{}},
 		{"every kind from a source email", TrafficSource, true, true, Kinds{}},
+		{"every kind from a weekly email", WeekSummary, true, true, Kinds{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := f.person(t, tc.name, member)
 			if tc.chosen {
-				f.choose(t, id, TrafficGap, true)
-				f.choose(t, id, TrafficSource, true)
+				for _, kind := range []Kind{TrafficGap, TrafficSource, WeekSummary} {
+					f.choose(t, id, kind, true)
+				}
 			}
 			f.email(t, id, tc.kind, tc.name)
 			if got, err := f.svc.Unsubscribe(t.Context(), tc.name, tc.every); err != nil || got.Kind != tc.kind {

@@ -23,7 +23,7 @@ import (
 const rollup30mTable = rollup30m.Table
 
 // Config is how a process reads insights. `pug cron tiles` stores answers the server
-// hands out, so both take it.
+// hands out, and `pug cron weekly` counts as its charts do, so all three take it.
 type Config struct {
 	// Serves rollup-eligible insights from the 30-minute rollup instead of the
 	// daily one, once migration 019 has built it; until then the process warns and

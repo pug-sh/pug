@@ -48,12 +48,12 @@ func (a TrafficGapAlert) Headline() string {
 
 // Summary is what follows the headline, and the preview an inbox shows.
 func (a TrafficGapAlert) Summary() string {
-	usually := fmt.Sprintf("Usually about %s a day.", count(a.UsualDailyVisitorCount))
+	usually := fmt.Sprintf("Usually about %s a day.", Count(a.UsualDailyVisitorCount))
 	first, second := a.FirstWindowVisitorCount, a.SecondWindowVisitorCount
 	if first == 0 && second == 0 {
 		return usually // The headline says there were none.
 	}
-	before, after := count(first)+" visitors", count(second)
+	before, after := Count(first)+" visitors", Count(second)
 	switch first {
 	case 0:
 		before = "No visitors"
@@ -89,10 +89,10 @@ func zoneName(t time.Time) string {
 	return name
 }
 
-// count writes n as a reader expects it, 12,400 for 12400.
-func count(n int64) string {
+// Count writes n as a reader expects it, 12,400 for 12400.
+func Count(n int64) string {
 	if n < 1000 {
 		return strconv.FormatInt(n, 10)
 	}
-	return fmt.Sprintf("%s,%03d", count(n/1000), n%1000)
+	return fmt.Sprintf("%s,%03d", Count(n/1000), n%1000)
 }

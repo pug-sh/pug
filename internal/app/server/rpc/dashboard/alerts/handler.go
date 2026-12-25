@@ -44,6 +44,7 @@ func (s *Server) GetSubscription(
 		Subscriptions: []*alertsv1.AlertSubscription{
 			subscription(alertsv1.AlertKind_ALERT_KIND_TRAFFIC_GAP, gets.TrafficGap, s.sends.TrafficGap),
 			subscription(alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE, gets.TrafficSource, s.sends.TrafficSource),
+			subscription(alertsv1.AlertKind_ALERT_KIND_WEEK_SUMMARY, gets.WeekSummary, s.sends.WeekSummary),
 		},
 	}.Build()), nil
 }
@@ -73,6 +74,8 @@ func (s *Server) UpdateSubscription(
 			kind = corealerts.TrafficGap
 		case alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE:
 			kind = corealerts.TrafficSource
+		case alertsv1.AlertKind_ALERT_KIND_WEEK_SUMMARY:
+			kind = corealerts.WeekSummary
 		}
 	}
 	if err := s.service.SetSubscribed(ctx, customerID, projectID, kind, subscribed); err != nil {

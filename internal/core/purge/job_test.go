@@ -447,7 +447,7 @@ func (f *fixture) seedProject(t *testing.T, name string) string {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	profileID, dashboardID := xid.New().String(), xid.New().String()
-	annotationID, customerID := xid.New().String(), xid.New().String()
+	annotationID, customerID, weekID := xid.New().String(), xid.New().String(), xid.New().String()
 	token := make([]byte, 32)
 	_, _ = rand.Read(token)
 	for _, s := range []struct {
@@ -479,6 +479,11 @@ func (f *fixture) seedProject(t *testing.T, name string) string {
 		{`insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
 			values ($1, $2, $3, $4, 'pending', now(), now())`,
 			[]any{xid.New().String(), annotationID, customerID, rand.Text()}},
+		{"insert into week_summaries (id, project_id, week, quiet, details, create_time) values ($1, $2, '2026-03-09', false, '{}', now())",
+			[]any{weekID, p.ID}},
+		{`insert into alert_emails (id, week_summary_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
+			values ($1, $2, $3, $4, 'pending', now(), now())`,
+			[]any{xid.New().String(), weekID, customerID, rand.Text()}},
 	} {
 		if _, err := f.pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatalf("seed %q: %v", s.sql, err)
@@ -581,7 +586,8 @@ func pgCounts(t *testing.T, pg *testutil.TestPostgres, projectID string) map[str
 	queries := map[string]string{
 		"projects":        "select count(*) from projects where id = $1",
 		"dashboard_tiles": "select count(*) from dashboard_tiles t join dashboards d on d.id = t.dashboard_id where d.project_id = $1",
-		"alert_emails":    "select count(*) from alert_emails e join annotations a on a.id = e.annotation_id where a.project_id = $1",
+		"alert_emails": `select count(*) from alert_emails e left join annotations a on a.id = e.annotation_id
+			left join week_summaries w on w.id = e.week_summary_id where coalesce(a.project_id, w.project_id) = $1`,
 	}
 	for _, table := range pgProjectTables(t, pg) {
 		queries[table] = "select count(*) from " + table + " where project_id = $1"

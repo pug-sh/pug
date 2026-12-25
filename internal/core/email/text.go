@@ -24,14 +24,7 @@ func trafficGapText(a TrafficGapAlert) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Summary())
 	if days := a.DailyVisitorCounts; len(days) > 0 {
-		fmt.Fprintf(&sb, "Visitors a day, last %d days: ", len(days))
-		for i, n := range days {
-			if i > 0 {
-				sb.WriteString(", ")
-			}
-			fmt.Fprint(&sb, n)
-		}
-		sb.WriteString("\n\n")
+		fmt.Fprintf(&sb, "Visitors a day, last %d days: %s\n\n", len(days), dayList(days))
 	}
 	if last := a.LastVisitor(); last != "" {
 		fmt.Fprintf(&sb, "Last visitor: %s\n\n", last)
@@ -62,5 +55,55 @@ func trafficSourceText(a TrafficSourceAlert) string {
 	}
 	fmt.Fprintf(&sb, "\nOpen the chart:\n\n%s\n\n", a.ChartURL)
 	fmt.Fprintf(&sb, "%s Unsubscribe:\n\n%s\n", a.Footer(), a.UnsubscribeURL)
+	return sb.String()
+}
+
+// dayList writes each day's visitors, as 58, 1064, 71.
+func dayList(days []int64) string {
+	var sb strings.Builder
+	for i, n := range days {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		fmt.Fprint(&sb, n)
+	}
+	return sb.String()
+}
+
+// weekSummaryText is the plaintext twin of the weekly email, with a line a row.
+func weekSummaryText(a WeekSummary) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline, a.Lead)
+	if len(a.Days) > 0 {
+		fmt.Fprintf(&sb, "Visitors a day, Monday to Sunday: %s", dayList(a.Days))
+		if a.UsualDay > 0 {
+			fmt.Fprintf(&sb, ". Usually %d.", a.UsualDay)
+		}
+		sb.WriteString("\n\n")
+	}
+	for _, part := range a.Parts {
+		fmt.Fprintf(&sb, "%s:\n\n", part.Title)
+		for _, r := range part.Rows {
+			sb.WriteString("- ")
+			switch {
+			case part.Counts:
+				fmt.Fprintf(&sb, "%s: %s", r.Name, r.Number)
+				if r.Usual != "" {
+					sb.WriteString(", usually " + r.Usual)
+				}
+			case r.Number != "":
+				fmt.Fprintf(&sb, "%s, %s. %s", r.Name, r.Number, r.About)
+			default: // a person may have ended the name of an incident with a period
+				sb.WriteString(strings.TrimSuffix(r.Name, ".") + ". " + r.About)
+			}
+			sb.WriteString("\n")
+		}
+		if len(part.Steady) > 0 {
+			fmt.Fprintf(&sb, "\n%s stayed about the same.\n", strings.Join(part.Steady, " and "))
+		}
+		sb.WriteString("\n")
+	}
+	fmt.Fprintf(&sb, "Open the chart:\n\n%s\n\n", a.ChartURL)
+	fmt.Fprintf(&sb, "%s Unsubscribe:\n\n%s\n", a.Footer, a.UnsubscribeURL)
 	return sb.String()
 }

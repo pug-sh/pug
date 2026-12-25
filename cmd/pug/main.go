@@ -21,6 +21,7 @@ import (
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
 	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
+	weeklycron "github.com/pug-sh/pug/internal/app/cron/weekly"
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
 	"github.com/pug-sh/pug/internal/app/migrate/postgres"
@@ -37,9 +38,11 @@ import (
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/dotenv"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 var (
@@ -279,6 +282,13 @@ var cronAlertsCmd = &cobra.Command{
 	Run:   run(alertscron.Run),
 }
 
+var cronWeeklyCmd = &cobra.Command{
+	Use:   "weekly",
+	Short: "Work out last week for the weekly email; with PUG_WEEKLY_EMAILS_ENABLED off it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(weeklycron.Run),
+}
+
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
 	Short: "Run a retention pass; with PUG_RETENTION_ENABLED off it only logs what it would delete",
@@ -304,7 +314,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|traffic_gap|traffic_source>",
+	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer>",
 	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -374,8 +384,18 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			ChartURL:            sampleLink,
 			UnsubscribeURL:      sampleLink,
 		})
+	case "week_summary", "week_summary_fewer":
+		sample := sampleWeek
+		if kind == "week_summary_fewer" {
+			sample = sampleFewerWeek
+		}
+		var week findingsv1.WeekSummary
+		if err := protojson.Unmarshal([]byte(sample), &week); err != nil {
+			return "", "", fmt.Errorf("read the sample week: %w", err)
+		}
+		return r.WeekSummary(ctx, coreemail.NewWeekSummary("Acme Web", &week, time.UTC, sampleLink, sampleLink))
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer)", kind)
 	}
 }
 
@@ -544,6 +564,7 @@ func init() {
 	cronCmd.AddCommand(cronBurstsCmd)
 	cronCmd.AddCommand(cronNotesCmd)
 	cronCmd.AddCommand(cronAlertsCmd)
+	cronCmd.AddCommand(cronWeeklyCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)

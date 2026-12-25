@@ -38,7 +38,7 @@ type AffiliateReferral struct {
 
 type AlertEmail struct {
 	ID               string
-	AnnotationID     string
+	AnnotationID     pgtype.Text
 	CustomerID       string
 	UnsubscribeToken string
 	State            string
@@ -48,6 +48,7 @@ type AlertEmail struct {
 	CreateTime       pgtype.Timestamptz
 	SentTime         pgtype.Timestamptz
 	Details          []byte
+	WeekSummaryID    pgtype.Text
 }
 
 type AlertSubscription struct {
@@ -57,6 +58,7 @@ type AlertSubscription struct {
 	CreateTime              pgtype.Timestamptz
 	UpdateTime              pgtype.Timestamptz
 	TrafficSourceSubscribed pgtype.Bool
+	WeekSummarySubscribed   pgtype.Bool
 }
 
 type Annotation struct {
@@ -520,4 +522,13 @@ type UsagePeriod struct {
 	PeriodEnd       pgtype.Timestamptz
 	PeriodStart     pgtype.Timestamptz
 	UsageComputedAt pgtype.Timestamptz
+}
+
+type WeekSummary struct {
+	ID         string
+	ProjectID  string
+	Week       pgtype.Date
+	Quiet      bool
+	Details    []byte
+	CreateTime pgtype.Timestamptz
 }

@@ -236,8 +236,17 @@ func renderAll(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("TrafficSource: %v", err)
 	}
+	week, _, err := r.WeekSummary(t.Context(), newWeek(goodWeek()))
+	if err != nil {
+		t.Fatalf("WeekSummary: %v", err)
+	}
+	fewer, _, err := r.WeekSummary(t.Context(), newWeek(fewerWeek()))
+	if err != nil {
+		t.Fatalf("WeekSummary: %v", err)
+	}
 	return map[string]string{
 		"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap, "traffic_source": trafficSource,
+		"week_summary": week, "week_summary_fewer": fewer,
 	}
 }
 
