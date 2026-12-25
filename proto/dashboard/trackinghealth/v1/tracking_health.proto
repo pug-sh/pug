@@ -2,6 +2,7 @@ edition = "2024";
 package dashboard.trackinghealth.v1;
 
 import "common/releases/v1/releases.proto";
+import "common/trackinghealth/v1/tracking_health.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -75,6 +76,17 @@ export enum TrackingCheckKind {
   // of those is no problem. INFO when it found any, never WARN: only the
   // project's owner can tell a break from a removal.
   TRACKING_CHECK_KIND_STOPPED_EVENTS = 5;
+  // Events that pug has its own name for (common.events.v1) and that came under
+  // another one: a different spelling, as pageview or PageView for page_view,
+  // or another tool's name for the same action, as begin_checkout for
+  // checkout_started. And properties of pug's own events that came spelled
+  // another way, though a proto spelling such as product_id for productId is
+  // right too. Bots' events don't count, but a property's name can come from
+  // one. An event leaves the list once pug's name for it was last sent 2 days or
+  // more after the other one was, and any other 30 days after it last came; so
+  // does a property. INFO when it found any, never WARN: pug knows what its own
+  // names mean and can only guess at others.
+  TRACKING_CHECK_KIND_NONSTANDARD_NAMES = 6;
 }
 
 // What a check found.
@@ -98,7 +110,8 @@ export message TrackingCheck {
   // How many events the check found, over what its kind counts: the window, or
   // all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on
   // UNKNOWN. Always unset on TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about
-  // events that no longer come.
+  // events that no longer come, and on TRACKING_CHECK_KIND_NONSTANDARD_NAMES,
+  // which counts the events under each name.
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK
   // and UNKNOWN, and wherever event_count always is.
@@ -111,6 +124,7 @@ export message TrackingCheck {
     ClocksAheadDetails clocks_ahead = 8;
     BeforeProjectDetails before_project = 9;
     StoppedEventDetails stopped_events = 10;
+    common.trackinghealth.v1.NonstandardNameDetails nonstandard_names = 11;
   }
 }
 

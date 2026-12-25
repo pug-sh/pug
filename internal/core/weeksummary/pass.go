@@ -23,9 +23,12 @@ import (
 )
 
 const (
-	// dueHour is when last week is due on a Monday, by the project's clock, and dueFor how long it stays so.
+	// dueHour is when last week is due on a Monday, by the project's clock, and dueFor how long it stays so: long enough
+	// that a project whose week was put off can move to any zone, up to 26 hours ahead, and the next pass still stores it.
 	dueHour = 8
-	dueFor  = 24 * time.Hour
+	dueFor  = 30 * time.Hour
+	// settleAfter is how long after it came due a week is stored even if it isn't sure which events stopped.
+	settleAfter = 2 * time.Hour
 	// projectTimeout keeps a project whose counts are slow from using up the pass, and lossTimeout the look for events
 	// that pug lost in a week.
 	projectTimeout = 2 * time.Minute
@@ -58,10 +61,13 @@ func NewJob(pgW *pgxpool.Pool, weeks *Service, losses lossChecker) *Job {
 // and those held back are not.
 type Result struct{ Due, Stored, Quiet, Held, Failed int }
 
-// Pass stores last week for each live project where someone turned the weekly email on, from 8:00 AM on Monday by its
-// clock and for a day, quiet or not. A week that is stored is never worked out again. A project that fails doesn't stop
-// the others, and the next pass tries it again. Each pass takes them in another order, so that a few slow ones can't use
-// up every pass before the others get a turn. It also empties the details of weeks stored over seven days ago.
+// Pass stores last week for each live project where someone turned the weekly email on, from 8:00 AM on Monday until
+// 2:00 PM on Tuesday by its clock, quiet or not. A week that is stored is never worked out again. A project that fails
+// doesn't stop the others, and the next pass tries it again. Each pass takes them in another order, so that a few slow
+// ones can't use up every pass before the others get a turn. It also empties the details of weeks stored over 7 days ago.
+//
+// A week that isn't sure which events stopped fails too, since it might call a rename a stop. From 10:00 AM on it is
+// stored as it is, so that a read that never works doesn't cost a project its email.
 //
 // It holds back a week in which pug itself may have lost events, because the email would tell people of its loss as
 // theirs. The pass then fails, so that somebody looks, and the next one asks again.
@@ -139,9 +145,12 @@ func (j *Job) store(ctx context.Context, p dbread.ListWeekSummaryProjectsRow, no
 
 	ctx, cancel := context.WithTimeout(ctx, projectTimeout)
 	defer cancel()
-	summary, err := j.weeks.Summarize(ctx, Project{ID: p.ID, CreateTime: p.CreateTime.Time, Timezone: p.ReportingTimezone}, monday, now)
+	summary, sure, err := j.weeks.sumUp(ctx, Project{ID: p.ID, CreateTime: p.CreateTime.Time, Timezone: p.ReportingTimezone}, monday, now)
 	if err != nil {
 		return err // Recorded where it failed.
+	}
+	if _, settled := due(loc, now.Add(-settleAfter)); !sure && !settled {
+		return errUnsure
 	}
 	forStorage(summary)
 	details, err := protojson.Marshal(summary)

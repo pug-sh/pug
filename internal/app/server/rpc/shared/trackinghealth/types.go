@@ -32,16 +32,17 @@ func ifSet[T any](set bool, v T) *T {
 
 func checkToRPC(c *healthv1.TrackingCheck) *sharedhealthv1.TrackingCheck {
 	return sharedhealthv1.TrackingCheck_builder{
-		Kind:            ifSet(c.HasKind(), sharedhealthv1.TrackingCheckKind(c.GetKind())),
-		State:           ifSet(c.HasState(), sharedhealthv1.TrackingCheckState(c.GetState())),
-		EventCount:      ifSet(c.HasEventCount(), c.GetEventCount()),
-		OldestEventTime: c.GetOldestEventTime(),
-		NewestEventTime: c.GetNewestEventTime(),
-		OldBrowserSdk:   oldBrowserSDKToRPC(c.GetOldBrowserSdk()),
-		EmailAddresses:  emailAddressesToRPC(c.GetEmailAddresses()),
-		ClocksAhead:     clocksAheadToRPC(c.GetClocksAhead()),
-		BeforeProject:   beforeProjectToRPC(c.GetBeforeProject()),
-		StoppedEvents:   stoppedEventsToRPC(c.GetStoppedEvents()),
+		Kind:             ifSet(c.HasKind(), sharedhealthv1.TrackingCheckKind(c.GetKind())),
+		State:            ifSet(c.HasState(), sharedhealthv1.TrackingCheckState(c.GetState())),
+		EventCount:       ifSet(c.HasEventCount(), c.GetEventCount()),
+		OldestEventTime:  c.GetOldestEventTime(),
+		NewestEventTime:  c.GetNewestEventTime(),
+		OldBrowserSdk:    oldBrowserSDKToRPC(c.GetOldBrowserSdk()),
+		EmailAddresses:   emailAddressesToRPC(c.GetEmailAddresses()),
+		ClocksAhead:      clocksAheadToRPC(c.GetClocksAhead()),
+		BeforeProject:    beforeProjectToRPC(c.GetBeforeProject()),
+		StoppedEvents:    stoppedEventsToRPC(c.GetStoppedEvents()),
+		NonstandardNames: c.GetNonstandardNames(),
 	}.Build()
 }
 

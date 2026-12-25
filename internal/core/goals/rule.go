@@ -1,15 +1,12 @@
 package goals
 
 import (
+	"maps"
 	"slices"
 
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
-
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
-	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 // The rule of NextStep: docs/architecture/notes-pass.md's "Outcome".
@@ -61,25 +58,9 @@ var stepKinds = []string{
 	"purchase", "payment_succeeded", "app_install", "file_downloaded",
 }
 
-// catalogKinds are the kinds of pug's event catalog (proto/common/events/v1),
-// sorted. A site's own event is one whose kind isn't among them.
-var catalogKinds = catalog()
-
-// catalog returns the kind of every message of pug's event catalog, sorted.
-func catalog() []string {
-	var kinds []string
-	protoregistry.GlobalFiles.RangeFilesByPackage("common.events.v1", func(fd protoreflect.FileDescriptor) bool {
-		msgs := fd.Messages()
-		for i := range msgs.Len() {
-			if kind, _ := proto.GetExtension(msgs.Get(i).Options(), commoneventsv1.E_Kind).(string); kind != "" {
-				kinds = append(kinds, kind)
-			}
-		}
-		return true
-	})
-	slices.Sort(kinds)
-	return kinds
-}
+// catalogKinds are the kinds of pug's event catalog, sorted. A site's own event is
+// one whose kind isn't among them.
+var catalogKinds = slices.Sorted(maps.Keys(wellknown.Events()))
 
 // Words is the SQL of an expression's words with one space between them, so that
 // a pattern's \b finds where a word starts and ends: tour_booked, tourBooked and

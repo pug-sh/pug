@@ -36,12 +36,12 @@ const file_public_protocol_v1_table_proto_rawDesc = "" +
 	"\x10shared.alerts.v1\x10\x01\x18\x01\x8a\xb2\x19\x1b\n" +
 	"\x15shared.annotations.v1\x10\x06\x18\x01\x8a\xb2\x19\x1a\n" +
 	"\x14shared.dashboards.v1\x10\a\x18\x01\x8a\xb2\x19\x18\n" +
-	"\x12shared.findings.v1\x10\r\x18\x01\x8a\xb2\x19\x15\n" +
+	"\x12shared.findings.v1\x10\x0e\x18\x01\x8a\xb2\x19\x15\n" +
 	"\x0fshared.goals.v1\x10\x01\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.insights.v1\x10\a\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.profiles.v1\x10\x04\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.projects.v1\x10\x02\x18\x01\x8a\xb2\x19\x1e\n" +
-	"\x18shared.trackinghealth.v1\x10\x02\x18\x01ZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x18shared.trackinghealth.v1\x10\x03\x18\x01ZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_protocol_v1_table_proto_goTypes = []any{}
 var file_public_protocol_v1_table_proto_depIdxs = []int32{

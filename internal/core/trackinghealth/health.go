@@ -31,7 +31,7 @@ const (
 	// checkTimeout is the longest one check may take. A slower one answers
 	// UNKNOWN, and the others still run, all with time to spare in the minute a
 	// client waits.
-	checkTimeout = 11 * time.Second
+	checkTimeout = 9 * time.Second
 	// readMaxMemory is the max_memory_usage, in bytes, of each check's read.
 	readMaxMemory = 2 << 30
 
@@ -40,7 +40,7 @@ const (
 
 	// maxPlaces is the most places the email check returns.
 	maxPlaces = 20
-	// maxNameRunes is the longest property name the email check returns.
+	// maxNameRunes is the longest property name a check returns.
 	maxNameRunes = 128
 	// peopleAddresses is how many distinct addresses that aren't the site's own
 	// one place must hold to be taken for people's: one is often a contact link's.
@@ -144,6 +144,7 @@ func (s *Service) check(ctx context.Context, p Project, now time.Time) (*healthv
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD, r.clocksAhead},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT, r.beforeProject},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS, r.stoppedEvents},
+		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES, r.nonstandardNames},
 	})
 	if err != nil {
 		return nil, err

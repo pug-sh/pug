@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -37,6 +39,17 @@ const (
 	// have had since an event stopped. With fewer, the event stopped because the
 	// people did.
 	keptVisiting = 0.5
+	// takeOverShare is how often pug's own name for an event must come once the event
+	// stopped, against how often both names came before, for that name to have taken
+	// over. A browser's purchase that goes on after a server's order_completed broke
+	// comes half as often.
+	takeOverShare = 0.75
+	// takeOverTimeout is the longest the two reads of what came under two names may take:
+	// the check has an answer without them, and the reads after them need their time.
+	takeOverTimeout = 3 * time.Second
+	// stoppedInTimeout is the longest StoppedIn may take. A check has less, since all of
+	// them have to fit in the minute a client waits.
+	stoppedInTimeout = 15 * time.Second
 	// maxStopped is the most events the stopped events check and StoppedIn
 	// return.
 	maxStopped = 20
@@ -66,6 +79,22 @@ type sentKind struct {
 	// release is the new version that went out last before it stopped. Only
 	// nameReleases sets it.
 	release *commonreleasesv1.Release
+}
+
+// twoNames is what a day brought for an event that came under another name than
+// pug's own.
+type twoNames struct {
+	// either is how many came under either name, where what a visitor sent under both
+	// counts once, old how many under the event's, and own how many under pug's.
+	either, old, own int64
+	// visitors is how many the project had, and others how many of those sent
+	// something else.
+	visitors, others int64
+}
+
+// plus is what d and o brought together.
+func (d twoNames) plus(o twoNames) twoNames {
+	return twoNames{d.either + o.either, d.old + o.old, d.own + o.own, d.visitors + o.visitors, d.others + o.others}
 }
 
 // lastDay is the day k was last seen on.
@@ -115,6 +144,52 @@ func (k sentKind) visitedSince(visitors map[int32]int64, now time.Time, loc *tim
 		}
 	}
 	return float64(since)/daysSince(last+1, now, loc) >= keptVisiting*usual(visitors, last)
+}
+
+// takenOver reports whether pug's own name for k had taken over from it by now, so
+// that k didn't stop but goes on under that name: whether that name came often
+// enough from the first day it came after k was last seen on, for the visitors the
+// project had. days are its days that had any, in its zone loc.
+func (k sentKind) takenOver(days map[int32]twoNames, now time.Time, loc *time.Location) bool {
+	last := k.lastDay().day
+	// An event that broke can come back under pug's name long after.
+	first := int32(math.MaxInt32)
+	for day, d := range days {
+		if day > last && d.own > 0 {
+			first = min(first, day)
+		}
+	}
+	var before, since twoNames
+	for day, d := range days {
+		if last-fourWeeks < day && day <= last {
+			before = before.plus(d)
+		} else if first <= day && startOf(day, loc).Before(now) {
+			since = since.plus(d)
+		}
+	}
+	if since.own == 0 {
+		return false
+	}
+	// inFourWeeks is how many would come in four weeks at the rate of the n since first.
+	// It is exact for whole days, so that what is just enough counts.
+	inFourWeeks := func(n int64) float64 { return float64(n) * fourWeeks / daysSince(first, now, loc) }
+	visitors := inFourWeeks(since.visitors) / float64(before.visitors)
+	// When a server's event breaks, the visitor ids that sent nothing else go too, and
+	// for the fewer visitors left a browser's events under pug's own name can look like
+	// enough. So where that name already brought a good part of the two, fewer visitors
+	// count only as far as those who sent something else got fewer. Where most of what
+	// came under k came under pug's name as well, no visitors go with it.
+	either, old, own := float64(before.either), float64(before.old), float64(before.own)
+	if own > (1-takeOverShare)*either && either-own > (1-takeOverShare)*old {
+		others := 1.0
+		if before.others > 0 {
+			others = min(inFourWeeks(since.others)/float64(before.others), 1)
+		}
+		visitors = max(visitors, others)
+	}
+	// Where pug's name already brought most of the two, it comes often enough by itself.
+	// So at least half of what came under k has to go on too.
+	return inFourWeeks(since.either) >= max(takeOverShare*either, either-old/2)*visitors
 }
 
 // usual is how many visitors a day are usual in the four weeks up to the day
@@ -211,40 +286,51 @@ type Stopped struct {
 // of one of the project's days: those that count as stopped at to and didn't yet
 // at from, maxStopped at most, those that the most visitors sent first. One that
 // had stopped before from, came back and stopped again is among them, and one that
-// people sent again soon after to is not. It takes checkTimeout at most, and logs
-// and records its failure.
-func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) ([]Stopped, error) {
-	limited, cancel := context.WithTimeout(ctx, checkTimeout)
+// people sent again soon after to is not.
+//
+// It isn't sure when it couldn't read what came under pug's own names for them. Then
+// one that was only renamed in the span is among them, and one that was renamed before
+// from is not, even if pug's name for it stopped in the span. To have that one too, it
+// would have to call each that was renamed or removed in the months before a new stop.
+//
+// It takes stoppedInTimeout at most, and logs and records its failure.
+func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) (stopped []Stopped, sure bool, err error) {
+	limited, cancel := context.WithTimeout(ctx, stoppedInTimeout)
 	defer cancel()
 	r := reader{ch: s.ch, releases: s.releases, project: p, to: to}
-	kinds, _, err := r.stoppedSince(limited, from)
+	kinds, _, sure, err := r.stoppedSince(limited, from)
 	if err == nil {
 		kinds, err = r.stillSilent(limited, kinds)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "read the events that stopped in a span", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		return nil, err
+		return nil, false, err
 	}
 	kinds = mostSent(kinds)
 	if err := r.nameReleases(limited, kinds); err != nil {
-		return nil, err // the releases service logged and recorded it
+		return nil, false, err // the releases service logged and recorded it
 	}
-	var out []Stopped
 	for _, k := range kinds {
-		out = append(out, Stopped{
+		stopped = append(stopped, Stopped{
 			Kind: k.kind, Visitors: k.visitors, LastSeen: k.lastDay().last.UTC(), AutoCaptured: k.autoCaptured(), LastRelease: k.release,
 		})
 	}
-	return out, nil
+	return stopped, sure, nil
 }
 
 // stoppedEvents checks for events that stopped while people kept visiting the
 // project.
 func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, error) {
-	stopped, judged, err := r.stoppedSince(ctx, time.Time{})
+	stopped, judged, sure, err := r.stoppedSince(ctx, time.Time{})
 	if err != nil {
 		return nil, err
+	}
+	if !sure {
+		// One that pug has its own name for may only have been renamed, so it isn't judged.
+		all := len(stopped)
+		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool { return ownName(k.kind) != "" })
+		judged -= all - len(stopped)
 	}
 	// mostSent sorts stopped itself, so these are the ones the check lists.
 	if err := r.nameReleases(ctx, mostSent(stopped)); err != nil {
@@ -254,33 +340,76 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 }
 
 // stoppedSince reads the events that had stopped by r.to while people kept
-// visiting the project, less those that already had by since and didn't come
-// back, and how many could be judged. By the zero time none had. It counts the
-// project's visitors only once an event is overdue.
-func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []sentKind, judged int, err error) {
+// visiting the project, less those that already had by since, and how many could be
+// judged. By the zero time none had. It is sure when it knows of each whether it goes
+// on under pug's own name. It counts the project's visitors only once an event is
+// overdue.
+func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []sentKind, judged int, sure bool, err error) {
 	loc, err := tzx.Load(r.project.Timezone)
 	if err != nil {
-		return nil, 0, fmt.Errorf("load the project's timezone: %w", err)
+		return nil, 0, false, fmt.Errorf("load the project's timezone: %w", err)
 	}
 	kinds, err := r.judgedKinds(ctx, loc)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
+	var otherNamed []sentKind // those of stopped that pug has its own name for
+	ends := make(map[string]time.Time, len(kinds))
 	for _, k := range kinds {
-		if k.overdue(r.to, loc) {
-			stopped = append(stopped, k)
+		ends[k.kind] = startOf(k.lastDay().day+1, loc)
+		if !k.overdue(r.to, loc) {
+			continue
+		}
+		stopped = append(stopped, k)
+		if ownName(k.kind) != "" {
+			otherNamed = append(otherNamed, k)
 		}
 	}
-	if len(stopped) > 0 {
-		visitors, err := r.visitorsByDay(ctx, loc)
-		if err != nil {
-			return nil, 0, err
-		}
-		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool {
-			return !k.visitedSince(visitors, r.to, loc) || k.overdue(since, loc) && k.visitedSince(visitors, since, loc)
-		})
+	if len(stopped) == 0 {
+		return nil, len(kinds), true, nil
 	}
-	return stopped, len(kinds), nil
+	visitors, err := r.visitorsByDay(ctx, loc)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	days, sure := r.bothNamesByDay(ctx, otherNamed, loc)
+	hadStopped := func(k sentKind, now time.Time) bool {
+		if !k.overdue(now, loc) || !k.visitedSince(visitors, now, loc) {
+			return false
+		}
+		// Once pug's own name can be judged by itself, its stop is listed under it.
+		if end, found := ends[ownName(k.kind)]; found && end.Before(now) {
+			now = end
+		}
+		return !k.takenOver(days[k.kind], now, loc)
+	}
+	stopped = slices.DeleteFunc(stopped, func(k sentKind) bool { return !hadStopped(k, r.to) || hadStopped(k, since) })
+	return stopped, len(kinds), sure, nil
+}
+
+// bothNamesByDay returns, by the event's name, what came under each of kinds and under
+// pug's own name for it on each day since the first of their four weeks, and how many
+// visitors there were. It isn't ok when it couldn't read that. Each event then goes by its
+// own name alone, and the caller decides what that is worth. So the failure is logged and
+// recorded here and goes no further.
+func (r reader) bothNamesByDay(ctx context.Context, kinds []sentKind, loc *time.Location) (days map[string]map[int32]twoNames, ok bool) {
+	if len(kinds) == 0 {
+		return nil, true
+	}
+	first := slices.MinFunc(kinds, func(a, b sentKind) int { return cmp.Compare(a.lastDay().day, b.lastDay().day) })
+	from := startOf(first.lastDay().day-fourWeeks+1, loc)
+	limited, cancel := context.WithTimeout(ctx, takeOverTimeout)
+	defer cancel()
+	days, err := r.othersByDay(limited, kinds, from, loc)
+	if err == nil {
+		err = r.addActions(limited, days, kinds, from, loc)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "read what came under pug's own names for events that stopped", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, false
+	}
+	return days, true
 }
 
 // readsFrom is how far back this check reads events: as long as a stop is
@@ -414,4 +543,85 @@ func (r reader) visitorsByDay(ctx context.Context, loc *time.Location) (map[int3
 		return nil, fmt.Errorf("read the project's visitors: %w", err)
 	}
 	return out, nil
+}
+
+// othersByDay reads, by the name of each of kinds, how many visitors the project had on
+// each day since from that had any, and how many of those sent something else than it and
+// pug's own name for it.
+func (r reader) othersByDay(ctx context.Context, kinds []sentKind, from time.Time, loc *time.Location) (map[string]map[int32]twoNames, error) {
+	counts := []string{"uniq(distinct_id)"}
+	var names []any
+	out := make(map[string]map[int32]twoNames, len(kinds))
+	for _, k := range kinds {
+		counts = append(counts, "uniqIf(distinct_id, kind NOT IN (?, ?))")
+		names = append(names, k.kind, ownName(k.kind))
+		out[k.kind] = map[int32]twoNames{}
+	}
+	query, args, err := chq.NewQuery().
+		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
+		SelectExpr("["+strings.Join(counts, ", ")+"]", names...).
+		From("events").
+		Where(r.fromPeople(chq.Gte("occur_time", from))...).
+		GroupBy("day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of who sent something else: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read who sent something else: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day int32
+		var n []uint64
+		if err := rows.Scan(&day, &n); err != nil {
+			return nil, fmt.Errorf("scan who sent something else on a day: %w", err)
+		}
+		for i, k := range kinds {
+			out[k.kind][day] = twoNames{visitors: int64(n[0]), others: int64(n[i+1])}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read who sent something else: %w", err)
+	}
+	return out, nil
+}
+
+// addActions adds to days, by the name of each of kinds, what came under it and under
+// pug's own name for it on each day since from.
+func (r reader) addActions(ctx context.Context, days map[string]map[int32]twoNames, kinds []sentKind, from time.Time, loc *time.Location) error {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = k.kind
+	}
+	query, args, err := chq.NewQuery().
+		With("sent", r.sentUnder(names, loc.String(), from)).
+		Select("name", "day", "sum(greatest(n, own_n))", "sum(n)", "sum(own_n)").
+		From(eachName).
+		GroupBy("name", "day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return fmt.Errorf("build the query of what came on each day: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("read what came on each day: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var day int32
+		var either, old, own uint64
+		if err := rows.Scan(&kind, &day, &either, &old, &own); err != nil {
+			return fmt.Errorf("scan what came on a day: %w", err)
+		}
+		days[kind][day] = days[kind][day].plus(twoNames{either: int64(either), old: int64(old), own: int64(own)})
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read what came on each day: %w", err)
+	}
+	return nil
 }

@@ -6,8 +6,9 @@ Status: built. `internal/core/trackinghealth`, served to the app by
 
 A project's events can be wrong in ways no chart shows. An old browser SDK leaves its bots counted
 as people, a device clock running ahead puts a day's events on a later day, a site that sends
-people's email addresses in its events keeps data it never meant to, and a release can break the
-tracking of one event while all the others keep coming. Tracking health checks the events a project
+people's email addresses in its events keeps data it never meant to, a release can break the
+tracking of one event while all the others keep coming, and page views sent as `pageview` are
+missing from everything pug counts by `page_view`. Tracking health checks the events a project
 already stored for these problems and says what it found, so the project's owner can fix what sends
 them.
 
@@ -19,13 +20,13 @@ that found nothing included, in the order of `TrackingCheckKind`. Each check has
 - `OK`: nothing to report.
 - `INFO`: worth knowing. It needs no fix, or only the project's owner can tell whether it does.
 - `WARN`: something to fix.
-- `UNKNOWN`: the check could not run, because a read failed or it took longer than 11 seconds. The
+- `UNKNOWN`: the check could not run, because a read failed or it took longer than 9 seconds. The
   others still answer, and the call fails only when none could run.
 
 A check that ran gives the events it found: how many, and when the earliest and the latest were
-dated. The one about events that stopped has none to give. A check's details say more, for its kind.
-The server returns numbers only; the app words them, so the same answer can read as a panel line or
-a longer explanation.
+dated. The one about events that stopped has none to give, and the one about names gives them for
+each name. A check's details say more, for its kind. The server returns numbers and names only; the
+app words them, so the same answer can read as a panel line or a longer explanation.
 
 Every role reads it (`authz.ResourceTrackingHealth`, on the viewer floor), and there is nothing to
 write.
@@ -132,6 +133,33 @@ usual wait after the event was last seen: 3 hours when 8 visitors a day send it,
 a day at most. The version must have been first seen at most a day before the event was last seen. A
 server with `PUG_RELEASE_NOTES_ENABLED` off names none, and the weekly email's pass never does.
 
+An event whose name pug has its own name for, as the next check knows them, hasn't stopped when that
+name took over from it: after a rename, or once a site that sent both drops the other one. That goes
+by how often pug's name comes from the first day it came after the stop, for each of the project's
+visitors, against the two names together over the four weeks. What one visitor sent under both names
+on a day counts once.
+
+- It must come at least three quarters as often as the two did.
+- At least half of what came under the other name must go on. Where pug's name already brought four
+  in five, it comes often enough by itself, and only what it gained tells a rename from a break.
+
+A server's `order_completed` that breaks while the browser's `purchase` goes on stays on the list:
+the two come under different visitor ids, so together they were more than the browser's alone. The
+server's ids go when its event does, though. The project then seems to have fewer visitors, and for
+those the browser's can look like enough. So when pug's name brought more than a quarter of the two,
+fewer visitors count only as far as those who sent something else got fewer too, and not at all when
+nobody sends anything else. With a quarter or less, what is left can't pass for both: an event only
+counts as stopped while about half of the usual visitors or more keep coming, and for those at least
+three eighths of the two would have to be left. A site that sent both names from the same page loses
+no visitors with one of them. So where three quarters or more of what came under the other name also
+came under pug's, fewer visitors count in full.
+
+The rule can be wrong both ways, since how often an event comes changes from week to week. The less
+came under the other name, the closer a break and a rename look, and the more often one is taken for
+the other. Right after a rare event's rename a quiet week can show the event as stopped, until more
+of them come. When pug's name stops as well, the old one is listed again only while pug's has been
+sent for too short a time to be judged by itself.
+
 It can't see everything. An event that breaks on one page or in one app version goes on elsewhere.
 And a cookieless visitor has a new id each day, so where people decline cookies one person can count
 as several.
@@ -139,9 +167,58 @@ as several.
 `StoppedIn` answers the same for a past week, or any span of the project's days: the events that
 counted as stopped when the span ended and not yet when it began, 20 at most, those that the most
 visitors sent first. An event that had stopped before the span, came back in it and stopped again is
-among them: that stop is the span's. One that people sent again within 2 days after the span isn't,
-since it only took a break. That goes by the events pug has when it looks. The weekly email is worked
-out on the Monday morning, so an event that comes back on the Tuesday is still in it.
+among them: that stop is the span's. So is one that pug's name had taken over from before the span
+and that counts as stopped when it ends, since then that name stopped too. One that people sent
+again within 2 days after the span isn't, since it only took a break. That goes by the events pug
+has when it looks. The weekly email is worked out on the Monday morning, so an event that comes back
+on the Tuesday is still in it.
+
+When a read of what came under pug's own names fails, the check doesn't judge an event that may only
+have been renamed: it is neither on the list nor among the events that the check says it judged.
+`StoppedIn` then goes by each event's own name alone, and says that it isn't sure. An event that was
+only renamed in the span is in its list. One that was renamed before the span is not, even if pug's
+name for it stopped in the span. To have that one too, the list would need every event that pug has
+its own name for and that was renamed or removed in the 90 days before, and each week would tell them
+again as new. Whoever asks for such a week gets an error, as after any failed read, and the weekly
+email's job asks again before it stores one ([alerts.md](alerts.md#which-weeks)).
+
+**Nonstandard names.** Events that pug has its own name for (`proto/common/events/v1`) and that came
+under another one, and properties of pug's own events that came spelled another way. pug knows what
+its own names mean, and can only guess at others: it counts arrivals, pages and traffic sources by
+`page_view` and `screen_view` alone.
+
+An event's name is another one for pug's own when either:
+
+- the two have the same letters, whatever their case and the `_`, `-` or `.` between them, as
+  `PageView` and `page-view` have. That leaves out `click`, `rage_click`, `dead_click`, `scroll`,
+  `form_start` and `form_submit`: pug-web sends those for every click, scroll and form, and a site's
+  own `Click` is usually one certain button's;
+- it is among the names that Google Analytics, Segment or PostHog give the same action, and plain
+  variants of those: `begin_checkout` for `checkout_started`, or Segment's Order Completed for
+  `purchase`. The list, `otherNames`, leaves out a name that can mean something else, as `view_item`
+  can.
+
+It doesn't guess at typing errors. A property goes by its letters alone, spaces left out too, and
+only on an event that came under pug's own name. The SDKs send `productId`, and the proto's spelling
+`product_id` is right as well.
+
+`INFO` on any, never `WARN`: only the project's owner knows what an event of theirs means. There is
+no least number of visitors, since a wrong name is as wrong for the first one. The details list 20
+events at most, those that the most visitors sent first, and 20 properties, the most recently sent
+first: how often a property came is only kept by month, so it would count what came before the window.
+Each event comes with how many events came under either name, which say what to do:
+
+- none came under pug's name: send that instead;
+- `duplicate`: nine in ten or more have one under pug's name from the same visitor on the same day.
+  So the same actions probably come under both names. Only the code that sends them can show that,
+  and then the other one can go;
+- otherwise someone has to look first. A browser's `purchase` and a server's `order_completed` come
+  under different visitor ids, and one name for both would count each order twice. Or an app's older
+  versions still send the old name.
+
+A name leaves the list once pug's own was last sent 2 days or more after it, and otherwise 30 days
+after it last came. The stored events keep the name they came under, so charts, dashboards and goals
+that use the old name then need pug's as well.
 
 Two more were considered and left out, because events rarely carry them: property names a filter
 can't name (the filter's name pattern is stricter than what ingest stores), and a property that
@@ -149,7 +226,7 @@ holds numbers in some events and text in others.
 
 ## Cost
 
-The checks read the project's events one after the other, each check for at most 11 seconds and each
+The checks read the project's events one after the other, each check for at most 9 seconds and each
 read under `max_memory_usage` of 2 GiB:
 
 - the old SDK read: the window's events without a platform, and the `$sdkVersion` and `$lib` of
@@ -165,7 +242,16 @@ read under `max_memory_usage` of 2 GiB:
   an import's or a wrong clock's. Only when an event is overdue does a second read count the
   project's visitors on each of those days, and only when one stopped does a third, of Postgres, list
   the versions near the events shown. When that one fails the check answers `UNKNOWN` too, since an
-  answer without a version would say that there was none.
+  answer without a version would say that there was none. When an event is overdue that pug has
+  another name for, two more reads go from the first day of its four weeks on: one counts the
+  visitors who sent something else on each day, the other what came under both names. The two get 3
+  seconds together, and when one fails the check only doesn't judge that event. `StoppedIn` makes the
+  same reads, and one more to see whether an event came back. It has 15 seconds for all of them,
+  because no other check has to fit in the same minute;
+- the names reads: the window's events under pug's own names and under others for them, and the
+  project's property names, which have a table of their own and hold bots' too. Only once an event
+  came under another name than pug's does a second read of the window's events count both names, for
+  each visitor and day.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the
