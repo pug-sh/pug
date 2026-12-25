@@ -401,9 +401,18 @@ func TestEveryDetailReachesAssistants(t *testing.T) {
 var leftOut = map[string]string{
 	"traffic_source.outcome.usual_visitor_count":           noShares,
 	"traffic_source.outcome.usual_next_step_visitor_count": noShares,
+	"traffic_source.chart.start_time.seconds":              emailChart,
+	"traffic_source.chart.start_time.nanos":                emailChart,
+	"traffic_source.chart.column_duration.seconds":         emailChart,
+	"traffic_source.chart.column_duration.nanos":           emailChart,
+	"traffic_source.chart.visitor_counts":                  emailChart,
+	"traffic_source.chart.other_visitor_counts":            emailChart,
 }
 
-const noShares = "from both totals an assistant would work out a share, by which a surge that brought many next steps looks bad"
+const (
+	noShares   = "from both totals an assistant would work out a share, by which a surge that brought many next steps looks bad"
+	emailChart = "it is for an email, whose job can't ask for a chart itself, and an assistant can"
+)
 
 // One value for each kind of field the details have so far.
 var nonZero = map[protoreflect.Kind]protoreflect.Value{
