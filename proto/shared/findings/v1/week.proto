@@ -1,0 +1,98 @@
+edition = "2024";
+package shared.findings.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/time.proto";
+import "google/protobuf/timestamp.proto";
+import "shared/annotations/v1/annotations.proto";
+import "shared/trackinghealth/v1/tracking_health.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1;findingsv1";
+
+// WeekSummary is how one week went for a project.
+export message WeekSummary {
+  // The project's time zone, in which the week runs from Monday to Sunday.
+  string time_zone = 1;
+  // From the start of that Monday to the start of the next.
+  common.v1.TimeRange time_range = 2;
+  // Whether the week ended under 3 hours before compute_time, so late events can still arrive.
+  bool filling = 3;
+  // Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
+  // stopped, and Pug wrote no note that week about a source, a new page, a milestone or a fall.
+  // Changes, notes that people wrote and goals that couldn't be counted make no difference.
+  bool quiet = 4;
+  // Unset when nobody came in this week or the 4 before.
+  WeekVisitors visitors = 5;
+  // What worked: sources that sent far more visitors than usual, new pages that drew many, best
+  // days, and the first visitors from AI assistants. Sources come first, by how many of their
+  // visitors reached the first of the project's goals, or took a next step when it has none. A
+  // note can start before the week or end after it, and its counts are about all of it.
+  repeated shared.annotations.v1.Annotation worked = 6;
+  // What went wrong: visitors that fell far below usual, then incidents that people wrote down,
+  // each the newest first.
+  repeated shared.annotations.v1.Annotation went_wrong = 7;
+  // Events that stopped in the week while people kept visiting, the ones most visitors had sent
+  // first. An event has stopped once it is silent for longer than usual, so last_event_time can be
+  // before the week.
+  repeated shared.trackinghealth.v1.StoppedEvent stopped_events = 8;
+  // The project's goals, in the order they were added.
+  repeated WeekGoal goals = 9;
+  // The source, the page and the country whose visitors moved furthest, the largest move first.
+  // Each is here only when it is outside its usual range, at least 15 visitors shared it in the
+  // week or usually do, and worked doesn't name it. Empty without a usual number of visitors.
+  repeated WeekChange changes = 10;
+  google.protobuf.Timestamp compute_time = 11;
+}
+
+// WeekVisitors is how many people came in the week, as the project's Overview counts them: bots
+// left out, and visitors who declined cookies included.
+export message WeekVisitors {
+  // Each person once.
+  int64 visitor_count = 1;
+  // The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
+  // than two are left.
+  double usual_visitor_count = 2;
+  // Whether visitor_count is within its usual range. Unset when there is too little to tell: fewer
+  // than two earlier weeks count, or neither this week nor any of those had 50 visitors.
+  bool usual = 3;
+  // Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
+  // to more.
+  repeated int64 daily_visitor_counts = 4;
+  // The average day of the weeks that count. Unset with usual_visitor_count.
+  double usual_daily_visitor_count = 5;
+  // The event that was counted, page_view or screen_view. A chart of its unique users with
+  // include_cookieless set shows the same number.
+  string event_kind = 6;
+}
+
+// WeekGoal is how many people reached one of the project's goals in the week.
+export message WeekGoal {
+  // Its id in list_goals.
+  string goal_id = 1;
+  string display_name = 2;
+  // Each person once. Unset when Pug couldn't count them, because the goal's event has too many
+  // rows to read.
+  int64 visitor_count = 3;
+  // Both as in WeekVisitors.
+  double usual_visitor_count = 4;
+  bool usual = 5;
+}
+
+// WeekChange is a source, page or country whose visitors moved.
+export message WeekChange {
+  // $referrerDomain, $pathname or $country.
+  string property = 1 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
+  // Such as google.com, /pricing or IN.
+  string value = 2;
+  int64 visitor_count = 3;
+  double usual_visitor_count = 4;
+  // Up to two other large values of the property whose visitors stayed within their usual range.
+  // At least 15 visitors shared each in the week, or usually do.
+  repeated string steady_values = 5;
+}

@@ -29,6 +29,7 @@ func zone(t *testing.T, name string) *time.Location {
 // overlaps the next.
 func TestBaselineWeeks(t *testing.T) {
 	kolkata, ny := zone(t, "Asia/Kolkata"), zone(t, "America/New_York")
+	santiago, vostok := zone(t, "America/Santiago"), zone(t, "Antarctica/Vostok")
 	day := func(loc *time.Location, month time.Month, d, hour, minute int) time.Time {
 		return time.Date(2026, month, d, hour, minute, 0, 0, loc)
 	}
@@ -80,6 +81,18 @@ func TestBaselineWeeks(t *testing.T) {
 		"a week that starts as the clocks skip": {day(ny, 3, 15, 2, 0), day(ny, 3, 22, 2, 0), 2, ny, [][2]time.Time{
 			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 15, 6, 0)},
 			{day(time.UTC, 3, 1, 7, 0), day(time.UTC, 3, 8, 6, 0)},
+		}},
+		// On 2023-12-18 Vostok's clocks went from 2:00 back to midnight.
+		"a week after a day with two midnights": {time.Date(2023, 12, 25, 0, 0, 0, 0, vostok), time.Date(2024, 1, 1, 0, 0, 0, 0, vostok), 2, vostok, [][2]time.Time{
+			{time.Date(2023, 12, 17, 17, 0, 0, 0, time.UTC), time.Date(2023, 12, 25, 0, 0, 0, 0, vostok)},
+			{time.Date(2023, 12, 11, 0, 0, 0, 0, vostok), time.Date(2023, 12, 17, 17, 0, 0, 0, time.UTC)},
+		}},
+		// On 2026-09-06 Santiago's clocks go from midnight to 1:00.
+		"a day after one with no midnight": {day(santiago, 9, 13, 0, 0), day(santiago, 9, 14, 0, 0), 1, santiago, [][2]time.Time{
+			{day(santiago, 9, 6, 1, 0), day(santiago, 9, 7, 0, 0)},
+		}},
+		"the day with no midnight": {day(santiago, 9, 6, 1, 0), day(santiago, 9, 7, 0, 0), 1, santiago, [][2]time.Time{
+			{day(santiago, 8, 30, 1, 0), day(santiago, 8, 31, 0, 0)},
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -213,14 +226,17 @@ func TestUsual(t *testing.T) {
 		{[]int64{1000}, []int64{850, 1190}, []int64{800, 1210}},
 		{[]int64{3, 5, 2, 4}, []int64{0, 9}, []int64{10}}, // chance alone moves 5 by about 2
 		{[]int64{0, 0, 0, 0}, []int64{0, 2}, []int64{3}},
+		{[]int64{24}, []int64{32}, []int64{61}},
+		{[]int64{5}, []int64{4}, []int64{0}},
+		{[]int64{4}, []int64{0}, []int64{9}},
 	} {
 		for _, n := range tc.usual {
-			if !usual(n, tc.kept) {
+			if !Usual(n, tc.kept) {
 				t.Errorf("%d against %v isn't usual", n, tc.kept)
 			}
 		}
 		for _, n := range tc.notAnyMore {
-			if usual(n, tc.kept) {
+			if Usual(n, tc.kept) {
 				t.Errorf("%d against %v is usual", n, tc.kept)
 			}
 		}

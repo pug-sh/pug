@@ -3,15 +3,14 @@ package annotations
 import (
 	"google.golang.org/protobuf/proto"
 
-	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
 )
 
-// annotationToRPC returns a note as the apps connected to its project read it. The text of a note pug wrote is a fixed
-// title, since the stored one quotes what visitors sent, and what pug saw is in the fields of its kind.
-func annotationToRPC(n *annotationsv1.Annotation) *sharedannotationsv1.Annotation {
+// ToShared returns a note as the apps connected to its project read it. The text of a note pug wrote is a fixed title,
+// since the stored one quotes what visitors sent, and what pug saw is in the fields of its kind.
+func ToShared(n *annotationsv1.Annotation) *sharedannotationsv1.Annotation {
 	b := sharedannotationsv1.Annotation_builder{
 		Id:                proto.String(n.GetId()),
 		Text:              proto.String(n.GetText()),
@@ -26,7 +25,7 @@ func annotationToRPC(n *annotationsv1.Annotation) *sharedannotationsv1.Annotatio
 		Etag:              proto.String(n.GetEtag()),
 	}
 	if n.GetOrigin() != annotationsv1.Origin_ORIGIN_PERSON {
-		b.Text = proto.String(coreannotations.PugTitle(n.GetOrigin()))
+		b.Text = proto.String(PugTitle(n.GetOrigin()))
 		b.Automatic = proto.Bool(true)
 	}
 	switch n.GetOrigin() {

@@ -45,7 +45,7 @@ func (s *Server) List(
 	}
 	out := make([]*sharedannotationsv1.Annotation, len(notes))
 	for i, n := range notes {
-		out[i] = annotationToRPC(n)
+		out[i] = coreannotations.ToShared(n)
 	}
 	return connect.NewResponse(sharedannotationsv1.ListResponse_builder{Annotations: out, NextPageToken: proto.String(next)}.Build()), nil
 }
@@ -66,7 +66,7 @@ func (s *Server) Create(
 	if err != nil {
 		return nil, annotationError(err)
 	}
-	return connect.NewResponse(sharedannotationsv1.CreateResponse_builder{Annotation: annotationToRPC(note)}.Build()), nil
+	return connect.NewResponse(sharedannotationsv1.CreateResponse_builder{Annotation: coreannotations.ToShared(note)}.Build()), nil
 }
 
 func (s *Server) Update(
@@ -82,7 +82,7 @@ func (s *Server) Update(
 	if err != nil {
 		return nil, annotationError(err)
 	}
-	return connect.NewResponse(sharedannotationsv1.UpdateResponse_builder{Annotation: annotationToRPC(note)}.Build()), nil
+	return connect.NewResponse(sharedannotationsv1.UpdateResponse_builder{Annotation: coreannotations.ToShared(note)}.Build()), nil
 }
 
 func (s *Server) Delete(
