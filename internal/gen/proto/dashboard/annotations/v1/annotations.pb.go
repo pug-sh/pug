@@ -6679,9 +6679,9 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\bplatform\x18\x01 \x01(\tR\bplatform\x12=\n" +
 	"\frelease_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vreleaseTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x124\n" +
-	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x02\"\xb3\x04\n" +
-	"\x14ContentLaunchDetails\x12\x1f\n" +
-	"\vid_property\x18\x01 \x01(\tR\n" +
+	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x02\"\xd0\x04\n" +
+	"\x14ContentLaunchDetails\x12<\n" +
+	"\vid_property\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\n" +
 	"idProperty\x12\x1d\n" +
 	"\n" +
 	"content_id\x18\x02 \x01(\tR\tcontentId\x12!\n" +

@@ -463,7 +463,7 @@ export message AppReleasePlatform {
 export message ContentLaunchDetails {
   // The event property that holds the id, as the app sends it, such as
   // "content_id" or "productId".
-  string id_property = 1;
+  string id_property = 1 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // The id as the app sends it, at most 100 characters.
   string content_id = 2;
   // Its name, cut to 100 characters: the one that most visitors sent on its
