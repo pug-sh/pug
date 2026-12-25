@@ -182,6 +182,13 @@ func TestDayContent(t *testing.T) {
 		{"with one id in both spellings", func(p string) []testutil.Event {
 			return opens(p, "a", 15, at(14, 0, 0), map[string]string{"content_id": "harbour-lights", "contentId": "harbour-lights"})
 		}, []string{"content_id harbour-lights 15"}},
+		{"beside many ids in a property that fewer sent", func(p string) []testutil.Event {
+			events := slices.Concat(opens(p, "a", 15, at(14, 0, 0), lights), opens(p, "b", 1, at(14, 0, 0), byID("content_id", "salt-road")))
+			for i := range maxDayContent {
+				events = append(events, opens(p, "a", 15, at(14, 0, 0), byID("videoId", fmt.Sprintf("clip-%d", i)))...)
+			}
+			return events
+		}, []string{"content_id harbour-lights 15"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			insert(tc.events(tc.name))
@@ -212,8 +219,8 @@ func TestDayContentIsCapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(day) < maxDayContent/2 || len(day) > maxDayContent {
-		t.Fatalf("%d pieces of content, want %d at most, and most of them", len(day), maxDayContent)
+	if len(day) != maxDayContent {
+		t.Fatalf("%d pieces of content, want %d", len(day), maxDayContent)
 	}
 	ids := make([]string, len(day))
 	for i, o := range day {

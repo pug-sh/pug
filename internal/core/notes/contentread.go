@@ -135,7 +135,7 @@ func (r reader) dayContent(ctx context.Context, projectID string, day, until tim
 		GroupBy("GROUPING SETS ((property, id), (property))").
 		HavingExpr("visitors >= ?", atLeast).
 		OrderBy("visitors DESC", "id").
-		Limit(maxDayContent).
+		LimitBy(maxDayContent+1, "property"). // the content's rows, and the one with no id
 		WithMaxMemoryUsage(readMaxMemory).
 		WithSpillThreshold(readSpillThreshold).
 		Build()
