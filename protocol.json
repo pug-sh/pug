@@ -2,12 +2,12 @@
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
 "shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:fe90b961cea92ba29c9230d60a6f5daf25b5b042a4aaf3b17a8a0a8bf8cd3371"},
-"shared.annotations.v1": {"minor": 5, "status": "served", "digest": "sha256:54d5b886ed0411a9bf52e2d29465d6fcf88884a4236908d3b4f4e628b400dbb0"},
+"shared.annotations.v1": {"minor": 6, "status": "served", "digest": "sha256:c4f8f83c4964289a963a0c8809d2e7a5578cb603659c00de3f6943e394735ccf"},
 "shared.dashboards.v1": {"minor": 7, "status": "served", "digest": "sha256:525e82479c5dd2988add4d49570304c78ff42f1fe7ec5690ef1b9957d942f47f"},
-"shared.findings.v1": {"minor": 11, "status": "served", "digest": "sha256:74d945da98530691ca1df5d718fc17a938c6cb431983a20cc35e7b9d6c6c9bfe"},
+"shared.findings.v1": {"minor": 12, "status": "served", "digest": "sha256:16162228f924237046ec83602a6dd328e52908992c8fbfa70dd1a8cbfa0a47e4"},
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},
 "shared.insights.v1": {"minor": 7, "status": "served", "digest": "sha256:1123265e82640aa5e98ea487a955e77525535716596d81a15df56eb48ecd0246"},
 "shared.profiles.v1": {"minor": 3, "status": "served", "digest": "sha256:ec5b2c2490fc0f8a82cb4434fe68114e6fede887b403476f358a1369e4f60ab0"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
-"shared.trackinghealth.v1": {"minor": 1, "status": "served", "digest": "sha256:bb73ba391bd6e68e5309740ad3fccd68360d6237f004b25df111939787f6fa71"}
+"shared.trackinghealth.v1": {"minor": 2, "status": "served", "digest": "sha256:d97730b9dd70a0b366db1a213e452cd8b6b4e36ac8d9e4789154efd3532d1a1b"}
 }}

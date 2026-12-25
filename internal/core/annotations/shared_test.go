@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
 )
@@ -209,11 +210,13 @@ func TestPugNoteFields(t *testing.T) {
 				UsualDailyVisitorCount: proto.Int64(500), FirstWindowVisitorCount: proto.Int64(90), SecondWindowVisitorCount: proto.Int64(70),
 				VisitorCount: proto.Int64(230), DailyVisitorCounts: []int64{510, 495, 90, 70}, LastVisitorTime: day,
 				AverageDailyVisitors: proto.Float64(76.5),
+				LastRelease:          commonreleasesv1.Release_builder{Hostname: proto.String("example.com"), ReleaseTime: earlier}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{TrafficGap: sharedannotationsv1.TrafficGap_builder{
 				UsualDailyVisitorCount: proto.Int64(500), FirstDayVisitorCount: proto.Int64(90), SecondDayVisitorCount: proto.Int64(70),
 				VisitorCount: proto.Int64(230), DailyVisitorCounts: []int64{510, 495, 90, 70}, LastVisitorTime: day,
 				AverageDailyVisitors: proto.Float64(76.5),
+				LastRelease:          commonreleasesv1.Release_builder{Hostname: proto.String("example.com"), ReleaseTime: earlier}.Build(),
 			}.Build()},
 		},
 		{
@@ -252,10 +255,12 @@ func TestPugNoteFields(t *testing.T) {
 			annotationsv1.Annotation_builder{CookielessShift: annotationsv1.CookielessShiftDetails_builder{
 				VisitorCount: proto.Int64(400), CookielessVisitorCount: proto.Int64(300),
 				PreviousVisitorCount: proto.Int64(2800), PreviousCookielessVisitorCount: proto.Int64(280), PreviousDayCount: proto.Int32(14),
+				LastRelease: commonreleasesv1.Release_builder{Platform: proto.String("ios"), Version: proto.String("2.4.0"), ReleaseTime: earlier}.Build(),
 			}.Build()},
 			sharedannotationsv1.Annotation_builder{CookielessShift: sharedannotationsv1.CookielessShift_builder{
 				VisitorCount: proto.Int64(400), CookielessVisitorCount: proto.Int64(300),
 				PreviousVisitorCount: proto.Int64(2800), PreviousCookielessVisitorCount: proto.Int64(280), PreviousDayCount: proto.Int32(14),
+				LastRelease: commonreleasesv1.Release_builder{Platform: proto.String("ios"), Version: proto.String("2.4.0"), ReleaseTime: earlier}.Build(),
 			}.Build()},
 		},
 		{

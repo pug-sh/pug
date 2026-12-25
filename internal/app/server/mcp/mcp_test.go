@@ -1190,7 +1190,7 @@ func TestE2E_SummarizeWeekAgreesWithExplainChange(t *testing.T) {
 	pg := testutil.SetupPostgres(t).PgW
 	executor, notes := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true)), coreannotations.NewService(pg)
 	findings := corefindings.NewService(executor, notes, nil)
-	weeks := weeksummary.NewService(executor, findings, coregoals.NewService(pg, executor), coretrackinghealth.NewService(ch.Conn), notes)
+	weeks := weeksummary.NewService(executor, findings, coregoals.NewService(pg, executor), coretrackinghealth.NewService(ch.Conn, nil), notes)
 	deps := newTestServerServing(t, OAuth{}, &stubInsights{}, findingsrpc.NewServer(findings, weeks),
 		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 
@@ -1259,7 +1259,7 @@ func TestE2E_CheckTrackingHealth(t *testing.T) {
 	}
 	ch := testutil.SetupClickHouse(t)
 	deps := newTestServerServing(t, OAuth{}, &stubInsights{}, findingsv1connect.UnimplementedFindingsServiceHandler{},
-		sharedtrackinghealthrpc.NewServer(coretrackinghealth.NewService(ch.Conn)))
+		sharedtrackinghealthrpc.NewServer(coretrackinghealth.NewService(ch.Conn, nil)))
 
 	// Two new visitors a day. Each signs up, until ten days ago.
 	noon := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)

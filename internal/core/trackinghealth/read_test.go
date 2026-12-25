@@ -26,7 +26,7 @@ func setup(t *testing.T) *fixture {
 		t.Skip("requires ClickHouse")
 	}
 	ch := testutil.SetupClickHouse(t)
-	return &fixture{t: t, svc: NewService(ch.Conn), ch: ch}
+	return &fixture{t: t, svc: NewService(ch.Conn, nil), ch: ch}
 }
 
 // insert stores events, each with a UUID of its own and, unless it says

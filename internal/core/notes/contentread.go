@@ -22,8 +22,8 @@ var contentIDs = []string{
 
 const (
 	// maxContentIDBytes is the longest id that is read. A note names at most
-	// maxValueRunes characters, of at most 4 bytes each.
-	maxContentIDBytes = 4 * maxValueRunes
+	// maxNameRunes characters, of at most 4 bytes each.
+	maxContentIDBytes = 4 * maxNameRunes
 	// maxDayContent is the most content that dayContent returns, so that a query
 	// that names all of it stays within ClickHouse's limit on a query's text.
 	maxDayContent = 200

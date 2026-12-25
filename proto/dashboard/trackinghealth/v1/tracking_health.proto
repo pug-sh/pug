@@ -1,6 +1,7 @@
 edition = "2024";
 package dashboard.trackinghealth.v1;
 
+import "common/releases/v1/releases.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -211,4 +212,8 @@ export message StoppedEvent {
   // unless its autoCapture option leaves it out: a page view, a click, a scroll
   // or a form event.
   bool auto_captured = 4;
+  // The new version of the project's websites and apps that went out last before
+  // the event would usually have come again, and at most 24 hours before it was
+  // last seen. Unset for none.
+  common.releases.v1.Release last_release = 5;
 }

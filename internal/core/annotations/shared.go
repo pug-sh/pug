@@ -139,6 +139,7 @@ func trafficGapToRPC(d *annotationsv1.TrafficGapDetails) *sharedannotationsv1.Tr
 		DailyVisitorCounts:     d.GetDailyVisitorCounts(),
 		LastVisitorTime:        d.GetLastVisitorTime(),
 		AverageDailyVisitors:   ifSet(d.HasAverageDailyVisitors(), d.GetAverageDailyVisitors()),
+		LastRelease:            d.GetLastRelease(),
 	}.Build()
 }
 
@@ -188,6 +189,7 @@ func cookielessShiftToRPC(d *annotationsv1.CookielessShiftDetails) *sharedannota
 		PreviousVisitorCount:           ifSet(d.HasPreviousVisitorCount(), d.GetPreviousVisitorCount()),
 		PreviousCookielessVisitorCount: ifSet(d.HasPreviousCookielessVisitorCount(), d.GetPreviousCookielessVisitorCount()),
 		PreviousDayCount:               ifSet(d.HasPreviousDayCount(), d.GetPreviousDayCount()),
+		LastRelease:                    d.GetLastRelease(),
 	}.Build()
 }
 

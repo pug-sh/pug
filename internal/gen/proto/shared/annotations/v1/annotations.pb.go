@@ -9,6 +9,7 @@ package sharedannotationsv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	v11 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -3379,6 +3380,7 @@ type TrafficGap struct {
 	xxx_hidden_DailyVisitorCounts     []int64                `protobuf:"varint,5,rep,packed,name=daily_visitor_counts,json=dailyVisitorCounts"`
 	xxx_hidden_LastVisitorTime        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_visitor_time,json=lastVisitorTime"`
 	xxx_hidden_AverageDailyVisitors   float64                `protobuf:"fixed64,7,opt,name=average_daily_visitors,json=averageDailyVisitors"`
+	xxx_hidden_LastRelease            *v11.Release           `protobuf:"bytes,8,opt,name=last_release,json=lastRelease"`
 	XXX_raceDetectHookData            protoimpl.RaceDetectHookData
 	XXX_presence                      [1]uint32
 	unknownFields                     protoimpl.UnknownFields
@@ -3459,24 +3461,31 @@ func (x *TrafficGap) GetAverageDailyVisitors() float64 {
 	return 0
 }
 
+func (x *TrafficGap) GetLastRelease() *v11.Release {
+	if x != nil {
+		return x.xxx_hidden_LastRelease
+	}
+	return nil
+}
+
 func (x *TrafficGap) SetUsualDailyVisitorCount(v int64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *TrafficGap) SetFirstDayVisitorCount(v int64) {
 	x.xxx_hidden_FirstDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *TrafficGap) SetSecondDayVisitorCount(v int64) {
 	x.xxx_hidden_SecondDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *TrafficGap) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
 }
 
 func (x *TrafficGap) SetDailyVisitorCounts(v []int64) {
@@ -3489,7 +3498,11 @@ func (x *TrafficGap) SetLastVisitorTime(v *timestamppb.Timestamp) {
 
 func (x *TrafficGap) SetAverageDailyVisitors(v float64) {
 	x.xxx_hidden_AverageDailyVisitors = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *TrafficGap) SetLastRelease(v *v11.Release) {
+	x.xxx_hidden_LastRelease = v
 }
 
 func (x *TrafficGap) HasUsualDailyVisitorCount() bool {
@@ -3534,6 +3547,13 @@ func (x *TrafficGap) HasAverageDailyVisitors() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *TrafficGap) HasLastRelease() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastRelease != nil
+}
+
 func (x *TrafficGap) ClearUsualDailyVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_UsualDailyVisitorCount = 0
@@ -3563,6 +3583,10 @@ func (x *TrafficGap) ClearAverageDailyVisitors() {
 	x.xxx_hidden_AverageDailyVisitors = 0
 }
 
+func (x *TrafficGap) ClearLastRelease() {
+	x.xxx_hidden_LastRelease = nil
+}
+
 type TrafficGap_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3581,6 +3605,9 @@ type TrafficGap_builder struct {
 	LastVisitorTime *timestamppb.Timestamp
 	// The average of the distinct visitors in each whole 24 hours of the note's span. Unset when Pug never kept it.
 	AverageDailyVisitors *float64
+	// The new version of the project's websites and apps that went out last before visitors fell. It may have left Pug out.
+	// Unset when Pug knew of none in the 24 hours before.
+	LastRelease *v11.Release
 }
 
 func (b0 TrafficGap_builder) Build() *TrafficGap {
@@ -3588,27 +3615,28 @@ func (b0 TrafficGap_builder) Build() *TrafficGap {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
 	if b.FirstDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_FirstDayVisitorCount = *b.FirstDayVisitorCount
 	}
 	if b.SecondDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_SecondDayVisitorCount = *b.SecondDayVisitorCount
 	}
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
 	x.xxx_hidden_LastVisitorTime = b.LastVisitorTime
 	if b.AverageDailyVisitors != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_AverageDailyVisitors = *b.AverageDailyVisitors
 	}
+	x.xxx_hidden_LastRelease = b.LastRelease
 	return m0
 }
 
@@ -4177,6 +4205,7 @@ type CookielessShift struct {
 	xxx_hidden_PreviousVisitorCount           int64                  `protobuf:"varint,3,opt,name=previous_visitor_count,json=previousVisitorCount"`
 	xxx_hidden_PreviousCookielessVisitorCount int64                  `protobuf:"varint,4,opt,name=previous_cookieless_visitor_count,json=previousCookielessVisitorCount"`
 	xxx_hidden_PreviousDayCount               int32                  `protobuf:"varint,5,opt,name=previous_day_count,json=previousDayCount"`
+	xxx_hidden_LastRelease                    *v11.Release           `protobuf:"bytes,6,opt,name=last_release,json=lastRelease"`
 	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
 	XXX_presence                              [1]uint32
 	unknownFields                             protoimpl.UnknownFields
@@ -4243,29 +4272,40 @@ func (x *CookielessShift) GetPreviousDayCount() int32 {
 	return 0
 }
 
+func (x *CookielessShift) GetLastRelease() *v11.Release {
+	if x != nil {
+		return x.xxx_hidden_LastRelease
+	}
+	return nil
+}
+
 func (x *CookielessShift) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *CookielessShift) SetCookielessVisitorCount(v int64) {
 	x.xxx_hidden_CookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *CookielessShift) SetPreviousVisitorCount(v int64) {
 	x.xxx_hidden_PreviousVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *CookielessShift) SetPreviousCookielessVisitorCount(v int64) {
 	x.xxx_hidden_PreviousCookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *CookielessShift) SetPreviousDayCount(v int32) {
 	x.xxx_hidden_PreviousDayCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *CookielessShift) SetLastRelease(v *v11.Release) {
+	x.xxx_hidden_LastRelease = v
 }
 
 func (x *CookielessShift) HasVisitorCount() bool {
@@ -4303,6 +4343,13 @@ func (x *CookielessShift) HasPreviousDayCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *CookielessShift) HasLastRelease() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastRelease != nil
+}
+
 func (x *CookielessShift) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -4328,6 +4375,10 @@ func (x *CookielessShift) ClearPreviousDayCount() {
 	x.xxx_hidden_PreviousDayCount = 0
 }
 
+func (x *CookielessShift) ClearLastRelease() {
+	x.xxx_hidden_LastRelease = nil
+}
+
 type CookielessShift_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -4341,6 +4392,9 @@ type CookielessShift_builder struct {
 	PreviousCookielessVisitorCount *int64
 	// How many days before were counted, 14 at most.
 	PreviousDayCount *int32
+	// The new version of the project's websites and apps that went out last before the end of the note's day. It may have
+	// changed the consent banner. Unset when Pug knew of none on that day or the one before.
+	LastRelease *v11.Release
 }
 
 func (b0 CookielessShift_builder) Build() *CookielessShift {
@@ -4348,25 +4402,26 @@ func (b0 CookielessShift_builder) Build() *CookielessShift {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.CookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_CookielessVisitorCount = *b.CookielessVisitorCount
 	}
 	if b.PreviousVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_PreviousVisitorCount = *b.PreviousVisitorCount
 	}
 	if b.PreviousCookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_PreviousCookielessVisitorCount = *b.PreviousCookielessVisitorCount
 	}
 	if b.PreviousDayCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_PreviousDayCount = *b.PreviousDayCount
 	}
+	x.xxx_hidden_LastRelease = b.LastRelease
 	return m0
 }
 
@@ -5097,7 +5152,7 @@ var File_shared_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"'shared/annotations/v1/annotations.proto\x12\x15shared.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe4\x02\n" +
+	"'shared/annotations/v1/annotations.proto\x12\x15shared.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a!common/releases/v1/releases.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe4\x02\n" +
 	"\vListRequest\x12A\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
@@ -5223,7 +5278,7 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12#\n" +
 	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x122\n" +
 	"\x15pending_visitor_count\x18\x05 \x01(\x03R\x13pendingVisitorCount\x123\n" +
-	"\x16usual_visitors_in_span\x18\x06 \x01(\x01R\x13usualVisitorsInSpanX\x02\"\x8e\x03\n" +
+	"\x16usual_visitors_in_span\x18\x06 \x01(\x01R\x13usualVisitorsInSpanX\x02\"\xce\x03\n" +
 	"\n" +
 	"TrafficGap\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x125\n" +
@@ -5232,7 +5287,8 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x120\n" +
 	"\x14daily_visitor_counts\x18\x05 \x03(\x03R\x12dailyVisitorCounts\x12F\n" +
 	"\x11last_visitor_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastVisitorTime\x124\n" +
-	"\x16average_daily_visitors\x18\a \x01(\x01R\x14averageDailyVisitorsX\x02\"\xc1\x03\n" +
+	"\x16average_daily_visitors\x18\a \x01(\x01R\x14averageDailyVisitors\x12>\n" +
+	"\flast_release\x18\b \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02\"\xc1\x03\n" +
 	"\aBestDay\x123\n" +
 	"\x16peak_day_visitor_count\x18\x01 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
 	"\x13peak_day_start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTime\x12D\n" +
@@ -5251,13 +5307,14 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x123\n" +
 	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
-	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xa1\x02\n" +
+	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xe1\x02\n" +
 	"\x0fCookielessShift\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x128\n" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
 	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
-	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"S\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCount\x12>\n" +
+	"\flast_release\x18\x06 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02\"S\n" +
 	"\x0eWebsiteRelease\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12#\n" +
 	"\rversion_count\x18\x02 \x01(\x03R\fversionCountX\x02\"q\n" +
@@ -5316,6 +5373,7 @@ var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*ContentLaunch)(nil),         // 21: shared.annotations.v1.ContentLaunch
 	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
 	(v1.Category)(0),              // 23: common.annotations.v1.Category
+	(*v11.Release)(nil),           // 24: common.releases.v1.Release
 }
 var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
 	22, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
@@ -5345,28 +5403,30 @@ var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
 	11, // 24: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
 	12, // 25: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
 	22, // 26: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
-	22, // 27: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	22, // 28: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	22, // 29: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
-	22, // 30: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	20, // 31: shared.annotations.v1.AppRelease.platforms:type_name -> shared.annotations.v1.AppReleasePlatform
-	22, // 32: shared.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
-	22, // 33: shared.annotations.v1.ContentLaunch.first_event_time:type_name -> google.protobuf.Timestamp
-	22, // 34: shared.annotations.v1.ContentLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	12, // 35: shared.annotations.v1.ContentLaunch.goals:type_name -> shared.annotations.v1.GoalOutcome
-	0,  // 36: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	2,  // 37: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
-	4,  // 38: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
-	6,  // 39: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
-	1,  // 40: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	3,  // 41: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
-	5,  // 42: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
-	7,  // 43: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
-	40, // [40:44] is the sub-list for method output_type
-	36, // [36:40] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	24, // 27: shared.annotations.v1.TrafficGap.last_release:type_name -> common.releases.v1.Release
+	22, // 28: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	22, // 29: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	22, // 30: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
+	22, // 31: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	24, // 32: shared.annotations.v1.CookielessShift.last_release:type_name -> common.releases.v1.Release
+	20, // 33: shared.annotations.v1.AppRelease.platforms:type_name -> shared.annotations.v1.AppReleasePlatform
+	22, // 34: shared.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
+	22, // 35: shared.annotations.v1.ContentLaunch.first_event_time:type_name -> google.protobuf.Timestamp
+	22, // 36: shared.annotations.v1.ContentLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	12, // 37: shared.annotations.v1.ContentLaunch.goals:type_name -> shared.annotations.v1.GoalOutcome
+	0,  // 38: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 39: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 40: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 41: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 42: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 43: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 44: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 45: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	42, // [42:46] is the sub-list for method output_type
+	38, // [38:42] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }

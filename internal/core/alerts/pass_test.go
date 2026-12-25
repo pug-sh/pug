@@ -19,6 +19,7 @@ import (
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
@@ -98,6 +99,9 @@ func gapDetails(visitors int64) *annotationsv1.TrafficGapDetails {
 		AverageDailyVisitors:     proto.Float64(float64(visitors) / 2),
 		DailyVisitorCounts:       []int64{58, 61, 60, 3, 0},
 		LastVisitorTime:          timestamppb.New(lastVisitor),
+		LastRelease: commonreleasesv1.Release_builder{
+			Hostname: proto.String("example.com"), ReleaseTime: timestamppb.New(lastVisitor.Add(-10 * time.Minute)),
+		}.Build(),
 	}.Build()
 }
 
@@ -527,6 +531,8 @@ func TestPassAlert(t *testing.T) {
 		DailyVisitorCounts:      []int64{58, 61, 60, 3, 0},
 		FirstDay:                start.Add(-time.Minute).AddDate(0, 0, -5),
 		LastVisitorTime:         lastVisitor,
+		ReleaseName:             "example.com",
+		ReleaseTime:             lastVisitor.Add(-10 * time.Minute),
 		ChartURL: fmt.Sprintf("https://app.example.com/p/%s/overview?tf=%d&tt=%d&gr=3&note=%s",
 			f.project, start.AddDate(0, 0, -30).UnixMilli(), start.UnixMilli(), note),
 		UnsubscribeURL: "https://api.example.com/alerts/unsubscribe?token=" + token,
@@ -535,7 +541,9 @@ func TestPassAlert(t *testing.T) {
 	if diff := cmp.Diff(want, got.alert); diff != "" || got.to != "ann@example.com" {
 		t.Fatalf("sent to %s (-want +got):\n%s", got.to, diff)
 	}
-	for name, at := range map[string]time.Time{"the first day": got.alert.FirstDay, "the last visitor": got.alert.LastVisitorTime} {
+	for name, at := range map[string]time.Time{
+		"the first day": got.alert.FirstDay, "the last visitor": got.alert.LastVisitorTime, "the version": got.alert.ReleaseTime,
+	} {
 		if zone := at.Location().String(); zone != "Asia/Kolkata" {
 			t.Errorf("%s is in %s, not the project's zone", name, zone)
 		}
@@ -547,13 +555,30 @@ func TestPassAlertWithoutDays(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
 	note := f.gapNote(t, f.project, start.Add(-time.Minute))
-	f.exec(t, "update annotations set details = details - 'dailyVisitorCounts' - 'lastVisitorTime' where id = $1", note)
+	f.exec(t, "update annotations set details = details - 'dailyVisitorCounts' - 'lastVisitorTime' - 'lastRelease' where id = $1", note)
 	var m fakeMailer
 	if res, err := f.pass(t, &m, 0); err != nil || res.Sent != 1 {
 		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
 	}
 	if a := m.mails[0].alert; len(a.DailyVisitorCounts) != 0 || !a.LastVisitorTime.IsZero() {
 		t.Errorf("days %v and last visitor %s, want neither", a.DailyVisitorCounts, a.LastVisitorTime)
+	} else if a.ReleaseName != "" || !a.ReleaseTime.IsZero() {
+		t.Errorf("version %q at %s, want none", a.ReleaseName, a.ReleaseTime)
+	}
+}
+
+func TestPassAlertNamesAnAppsVersion(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	note := f.gapNote(t, f.project, start.Add(-time.Minute))
+	f.exec(t, `update annotations set details = jsonb_set(details, '{lastRelease}',
+		'{"platform": "ios", "version": "2.4.0", "releaseTime": "2026-12-19T09:30:00Z"}') where id = $1`, note)
+	var m fakeMailer
+	if res, err := f.pass(t, &m, 0); err != nil || res.Sent != 1 {
+		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
+	}
+	if got := m.mails[0].alert.ReleaseName; got != "2.4.0 on iOS" {
+		t.Errorf("version = %q, want 2.4.0 on iOS", got)
 	}
 }
 

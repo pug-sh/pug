@@ -1,7 +1,6 @@
 package notes
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,11 +41,6 @@ var releaseEmoji = string(rune(0x1F4E6))
 var prerelease = regexp.MustCompile(`(?i)(^|[^a-z])(alpha|beta|rc|preview|dev|canary|nightly)([^a-z]|$)`)
 
 func isPrerelease(version string) bool { return prerelease.MatchString(version) }
-
-// platformNames are the platforms of apps as people write them.
-var platformNames = map[string]string{
-	"android": "Android", "fuchsia": "Fuchsia", "ios": "iOS", "linux": "Linux", "macos": "macOS", "windows": "Windows",
-}
 
 // releaseNote is what one note tells of: the new versions of a website on one of the project's days, or a new version of its
 // app on each platform it reached.
@@ -217,26 +211,24 @@ func releaseText(versions []releases.Release, loc *time.Location) string {
 	const clock = "15:04"
 	first, last := versions[0], versions[len(versions)-1]
 	if first.Kind == releases.Website {
-		host, at := cut(first.Target, maxDomainRunes), first.Seen.In(loc).Format(clock)
+		host, at := cut(first.Target), first.Seen.In(loc).Format(clock)
 		if len(versions) == 1 {
 			return fmt.Sprintf("New version of %s, seen at %s.", host, at)
 		}
 		return fmt.Sprintf("%d new versions of %s, %s to %s.", len(versions), host, at, last.Seen.In(loc).Format(clock))
 	}
 	if len(versions) == 1 {
-		return fmt.Sprintf("Version %s on %s. %s of %s people had it in its first day.", first.Version, platformName(first),
+		return fmt.Sprintf("Version %s on %s. %s of %s people had it in its first day.", first.Version, coreannotations.PlatformName(first.Target),
 			thousands(first.Visitors), thousands(first.PlatformVisitors))
 	}
 	day := dateIn(loc, first.Seen)
 	oneDay := dateIn(loc, last.Seen).Equal(day)
 	platforms := make([]string, len(versions))
 	for i, v := range versions {
-		platforms[i] = platformName(v)
+		platforms[i] = coreannotations.PlatformName(v.Target)
 		if !oneDay {
 			platforms[i] += " from " + shortDate(dateIn(loc, v.Seen), day)
 		}
 	}
 	return fmt.Sprintf("Version %s on %s and %s.", first.Version, strings.Join(platforms[:len(platforms)-1], ", "), platforms[len(platforms)-1])
 }
-
-func platformName(v releases.Release) string { return cmp.Or(platformNames[v.Target], v.Target) }

@@ -9,8 +9,9 @@ package annotationsv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
-	v12 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
-	v13 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	v12 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
+	v13 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	v14 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -2661,6 +2662,7 @@ type TrafficGapDetails struct {
 	xxx_hidden_DailyVisitorCounts       []int64                `protobuf:"varint,5,rep,packed,name=daily_visitor_counts,json=dailyVisitorCounts"`
 	xxx_hidden_LastVisitorTime          *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_visitor_time,json=lastVisitorTime"`
 	xxx_hidden_AverageDailyVisitors     float64                `protobuf:"fixed64,7,opt,name=average_daily_visitors,json=averageDailyVisitors"`
+	xxx_hidden_LastRelease              *v12.Release           `protobuf:"bytes,8,opt,name=last_release,json=lastRelease"`
 	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
 	XXX_presence                        [1]uint32
 	unknownFields                       protoimpl.UnknownFields
@@ -2741,24 +2743,31 @@ func (x *TrafficGapDetails) GetAverageDailyVisitors() float64 {
 	return 0
 }
 
+func (x *TrafficGapDetails) GetLastRelease() *v12.Release {
+	if x != nil {
+		return x.xxx_hidden_LastRelease
+	}
+	return nil
+}
+
 func (x *TrafficGapDetails) SetUsualDailyVisitorCount(v int64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *TrafficGapDetails) SetFirstWindowVisitorCount(v int64) {
 	x.xxx_hidden_FirstWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *TrafficGapDetails) SetSecondWindowVisitorCount(v int64) {
 	x.xxx_hidden_SecondWindowVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *TrafficGapDetails) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
 }
 
 func (x *TrafficGapDetails) SetDailyVisitorCounts(v []int64) {
@@ -2771,7 +2780,11 @@ func (x *TrafficGapDetails) SetLastVisitorTime(v *timestamppb.Timestamp) {
 
 func (x *TrafficGapDetails) SetAverageDailyVisitors(v float64) {
 	x.xxx_hidden_AverageDailyVisitors = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *TrafficGapDetails) SetLastRelease(v *v12.Release) {
+	x.xxx_hidden_LastRelease = v
 }
 
 func (x *TrafficGapDetails) HasUsualDailyVisitorCount() bool {
@@ -2816,6 +2829,13 @@ func (x *TrafficGapDetails) HasAverageDailyVisitors() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *TrafficGapDetails) HasLastRelease() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastRelease != nil
+}
+
 func (x *TrafficGapDetails) ClearUsualDailyVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_UsualDailyVisitorCount = 0
@@ -2845,6 +2865,10 @@ func (x *TrafficGapDetails) ClearAverageDailyVisitors() {
 	x.xxx_hidden_AverageDailyVisitors = 0
 }
 
+func (x *TrafficGapDetails) ClearLastRelease() {
+	x.xxx_hidden_LastRelease = nil
+}
+
 type TrafficGapDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2869,6 +2893,10 @@ type TrafficGapDetails_builder struct {
 	// span. 0 is a real average, so check whether it is set: a note written before
 	// pug kept it has none.
 	AverageDailyVisitors *float64
+	// The new version of the project's websites and apps that went out last before
+	// the fall, kept as when pug first wrote the note. Unset when pug knew of none
+	// in the 24 hours before it.
+	LastRelease *v12.Release
 }
 
 func (b0 TrafficGapDetails_builder) Build() *TrafficGapDetails {
@@ -2876,27 +2904,28 @@ func (b0 TrafficGapDetails_builder) Build() *TrafficGapDetails {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
 	if b.FirstWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_FirstWindowVisitorCount = *b.FirstWindowVisitorCount
 	}
 	if b.SecondWindowVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_SecondWindowVisitorCount = *b.SecondWindowVisitorCount
 	}
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
 	x.xxx_hidden_LastVisitorTime = b.LastVisitorTime
 	if b.AverageDailyVisitors != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_AverageDailyVisitors = *b.AverageDailyVisitors
 	}
+	x.xxx_hidden_LastRelease = b.LastRelease
 	return m0
 }
 
@@ -3657,6 +3686,7 @@ type CookielessShiftDetails struct {
 	xxx_hidden_PreviousVisitorCount           int64                  `protobuf:"varint,3,opt,name=previous_visitor_count,json=previousVisitorCount"`
 	xxx_hidden_PreviousCookielessVisitorCount int64                  `protobuf:"varint,4,opt,name=previous_cookieless_visitor_count,json=previousCookielessVisitorCount"`
 	xxx_hidden_PreviousDayCount               int32                  `protobuf:"varint,5,opt,name=previous_day_count,json=previousDayCount"`
+	xxx_hidden_LastRelease                    *v12.Release           `protobuf:"bytes,6,opt,name=last_release,json=lastRelease"`
 	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
 	XXX_presence                              [1]uint32
 	unknownFields                             protoimpl.UnknownFields
@@ -3723,29 +3753,40 @@ func (x *CookielessShiftDetails) GetPreviousDayCount() int32 {
 	return 0
 }
 
+func (x *CookielessShiftDetails) GetLastRelease() *v12.Release {
+	if x != nil {
+		return x.xxx_hidden_LastRelease
+	}
+	return nil
+}
+
 func (x *CookielessShiftDetails) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *CookielessShiftDetails) SetCookielessVisitorCount(v int64) {
 	x.xxx_hidden_CookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *CookielessShiftDetails) SetPreviousVisitorCount(v int64) {
 	x.xxx_hidden_PreviousVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *CookielessShiftDetails) SetPreviousCookielessVisitorCount(v int64) {
 	x.xxx_hidden_PreviousCookielessVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *CookielessShiftDetails) SetPreviousDayCount(v int32) {
 	x.xxx_hidden_PreviousDayCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *CookielessShiftDetails) SetLastRelease(v *v12.Release) {
+	x.xxx_hidden_LastRelease = v
 }
 
 func (x *CookielessShiftDetails) HasVisitorCount() bool {
@@ -3783,6 +3824,13 @@ func (x *CookielessShiftDetails) HasPreviousDayCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *CookielessShiftDetails) HasLastRelease() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastRelease != nil
+}
+
 func (x *CookielessShiftDetails) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -3808,6 +3856,10 @@ func (x *CookielessShiftDetails) ClearPreviousDayCount() {
 	x.xxx_hidden_PreviousDayCount = 0
 }
 
+func (x *CookielessShiftDetails) ClearLastRelease() {
+	x.xxx_hidden_LastRelease = nil
+}
+
 type CookielessShiftDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3821,6 +3873,10 @@ type CookielessShiftDetails_builder struct {
 	PreviousCookielessVisitorCount *int64
 	// How many days before were counted, 14 at most.
 	PreviousDayCount *int32
+	// The new version of the project's websites and apps that went out last before
+	// the end of the note's day. Unset when pug knew of none on that day or the
+	// one before it.
+	LastRelease *v12.Release
 }
 
 func (b0 CookielessShiftDetails_builder) Build() *CookielessShiftDetails {
@@ -3828,25 +3884,26 @@ func (b0 CookielessShiftDetails_builder) Build() *CookielessShiftDetails {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.CookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_CookielessVisitorCount = *b.CookielessVisitorCount
 	}
 	if b.PreviousVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_PreviousVisitorCount = *b.PreviousVisitorCount
 	}
 	if b.PreviousCookielessVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_PreviousCookielessVisitorCount = *b.PreviousCookielessVisitorCount
 	}
 	if b.PreviousDayCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_PreviousDayCount = *b.PreviousDayCount
 	}
+	x.xxx_hidden_LastRelease = b.LastRelease
 	return m0
 }
 
@@ -6310,9 +6367,9 @@ func (b0 Comparison_builder) Build() *Comparison {
 // A chart's figure over one span.
 type ComparedWindow struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_TimeRange    *v12.TimeRange         `protobuf:"bytes,1,opt,name=time_range,json=timeRange"`
+	xxx_hidden_TimeRange    *v13.TimeRange         `protobuf:"bytes,1,opt,name=time_range,json=timeRange"`
 	xxx_hidden_Value        float64                `protobuf:"fixed64,2,opt,name=value"`
-	xxx_hidden_Exclusion    v13.Exclusion          `protobuf:"varint,3,opt,name=exclusion,enum=shared.findings.v1.Exclusion"`
+	xxx_hidden_Exclusion    v14.Exclusion          `protobuf:"varint,3,opt,name=exclusion,enum=shared.findings.v1.Exclusion"`
 	xxx_hidden_AnnotationId *string                `protobuf:"bytes,4,opt,name=annotation_id,json=annotationId"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
@@ -6345,7 +6402,7 @@ func (x *ComparedWindow) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *ComparedWindow) GetTimeRange() *v12.TimeRange {
+func (x *ComparedWindow) GetTimeRange() *v13.TimeRange {
 	if x != nil {
 		return x.xxx_hidden_TimeRange
 	}
@@ -6359,13 +6416,13 @@ func (x *ComparedWindow) GetValue() float64 {
 	return 0
 }
 
-func (x *ComparedWindow) GetExclusion() v13.Exclusion {
+func (x *ComparedWindow) GetExclusion() v14.Exclusion {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
 			return x.xxx_hidden_Exclusion
 		}
 	}
-	return v13.Exclusion(0)
+	return v14.Exclusion(0)
 }
 
 func (x *ComparedWindow) GetAnnotationId() string {
@@ -6378,7 +6435,7 @@ func (x *ComparedWindow) GetAnnotationId() string {
 	return ""
 }
 
-func (x *ComparedWindow) SetTimeRange(v *v12.TimeRange) {
+func (x *ComparedWindow) SetTimeRange(v *v13.TimeRange) {
 	x.xxx_hidden_TimeRange = v
 }
 
@@ -6387,7 +6444,7 @@ func (x *ComparedWindow) SetValue(v float64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *ComparedWindow) SetExclusion(v v13.Exclusion) {
+func (x *ComparedWindow) SetExclusion(v v14.Exclusion) {
 	x.xxx_hidden_Exclusion = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
 }
@@ -6436,7 +6493,7 @@ func (x *ComparedWindow) ClearValue() {
 
 func (x *ComparedWindow) ClearExclusion() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Exclusion = v13.Exclusion_EXCLUSION_UNSPECIFIED
+	x.xxx_hidden_Exclusion = v14.Exclusion_EXCLUSION_UNSPECIFIED
 }
 
 func (x *ComparedWindow) ClearAnnotationId() {
@@ -6447,13 +6504,13 @@ func (x *ComparedWindow) ClearAnnotationId() {
 type ComparedWindow_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	TimeRange *v12.TimeRange
+	TimeRange *v13.TimeRange
 	// The figure as a segmentation of the chart answers it: a count, a sum, an
 	// average or a percentage. Unset for an average or a percentage of nothing,
 	// such as the bounce rate of a day without sessions.
 	Value *float64
 	// Why the window doesn't count. Unset when it does.
-	Exclusion *v13.Exclusion
+	Exclusion *v14.Exclusion
 	// The note that left it out, with EXCLUSION_NOTE.
 	AnnotationId *string
 }
@@ -6482,7 +6539,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/findings/v1/findings.proto\x1a!shared/insights/v1/insights.proto\"\xbc\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a!common/releases/v1/releases.proto\x1a\x14common/v1/time.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/findings/v1/findings.proto\x1a!shared/insights/v1/insights.proto\"\xbc\n" +
 	"\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
@@ -6568,7 +6625,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"utm_source\x18\x02 \x01(\tR\tutmSource\x12\x1d\n" +
 	"\n" +
 	"utm_medium\x18\x03 \x01(\tR\tutmMedium\x123\n" +
-	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCountX\x02\"\xa1\x03\n" +
+	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCountX\x02\"\xe1\x03\n" +
 	"\x11TrafficGapDetails\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x01 \x01(\x03R\x16usualDailyVisitorCount\x12;\n" +
 	"\x1afirst_window_visitor_count\x18\x02 \x01(\x03R\x17firstWindowVisitorCount\x12=\n" +
@@ -6576,7 +6633,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x120\n" +
 	"\x14daily_visitor_counts\x18\x05 \x03(\x03R\x12dailyVisitorCounts\x12F\n" +
 	"\x11last_visitor_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastVisitorTime\x124\n" +
-	"\x16average_daily_visitors\x18\a \x01(\x01R\x14averageDailyVisitorsX\x02\"\xb1\x01\n" +
+	"\x16average_daily_visitors\x18\a \x01(\x01R\x14averageDailyVisitors\x12>\n" +
+	"\flast_release\x18\b \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02\"\xb1\x01\n" +
 	"\x10MilestoneDetails\x12>\n" +
 	"\bbest_day\x18\x01 \x01(\v2!.dashboard.annotations.v1.BestDayH\x00R\abestDay\x12N\n" +
 	"\x0efirst_ai_visit\x18\x02 \x01(\v2&.dashboard.annotations.v1.FirstAiVisitH\x00R\ffirstAiVisitB\v\n" +
@@ -6598,13 +6656,14 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x123\n" +
 	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
-	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xa8\x02\n" +
+	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xe8\x02\n" +
 	"\x16CookielessShiftDetails\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x128\n" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
 	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
-	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"\x9c\x01\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCount\x12>\n" +
+	"\flast_release\x18\x06 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02\"\x9c\x01\n" +
 	"\x0eReleaseDetails\x12D\n" +
 	"\awebsite\x18\x01 \x01(\v2(.dashboard.annotations.v1.WebsiteReleaseH\x00R\awebsite\x128\n" +
 	"\x03app\x18\x02 \x01(\v2$.dashboard.annotations.v1.AppReleaseH\x00R\x03appB\b\n" +
@@ -6780,9 +6839,10 @@ var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),  // 32: google.protobuf.Timestamp
 	(v1.Category)(0),               // 33: common.annotations.v1.Category
 	(*v11.InsightQuerySpec)(nil),   // 34: shared.insights.v1.InsightQuerySpec
-	(*fieldmaskpb.FieldMask)(nil),  // 35: google.protobuf.FieldMask
-	(*v12.TimeRange)(nil),          // 36: common.v1.TimeRange
-	(v13.Exclusion)(0),             // 37: shared.findings.v1.Exclusion
+	(*v12.Release)(nil),            // 35: common.releases.v1.Release
+	(*fieldmaskpb.FieldMask)(nil),  // 36: google.protobuf.FieldMask
+	(*v13.TimeRange)(nil),          // 37: common.v1.TimeRange
+	(v14.Exclusion)(0),             // 38: shared.findings.v1.Exclusion
 }
 var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	32, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
@@ -6805,55 +6865,57 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	5,  // 17: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
 	6,  // 18: dashboard.annotations.v1.TrafficSourceOutcome.goals:type_name -> dashboard.annotations.v1.GoalOutcome
 	32, // 19: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
-	11, // 20: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
-	12, // 21: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	32, // 22: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	32, // 23: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	32, // 24: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	32, // 25: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	16, // 26: dashboard.annotations.v1.ReleaseDetails.website:type_name -> dashboard.annotations.v1.WebsiteRelease
-	17, // 27: dashboard.annotations.v1.ReleaseDetails.app:type_name -> dashboard.annotations.v1.AppRelease
-	18, // 28: dashboard.annotations.v1.AppRelease.platforms:type_name -> dashboard.annotations.v1.AppReleasePlatform
-	32, // 29: dashboard.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
-	32, // 30: dashboard.annotations.v1.ContentLaunchDetails.first_event_time:type_name -> google.protobuf.Timestamp
-	32, // 31: dashboard.annotations.v1.ContentLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	6,  // 32: dashboard.annotations.v1.ContentLaunchDetails.goals:type_name -> dashboard.annotations.v1.GoalOutcome
-	32, // 33: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	32, // 34: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	2,  // 35: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	32, // 36: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	33, // 37: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	32, // 38: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	34, // 39: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 40: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	32, // 41: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	33, // 42: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	35, // 43: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	32, // 44: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	34, // 45: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 46: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	34, // 47: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	30, // 48: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
-	31, // 49: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
-	31, // 50: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
-	2,  // 51: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
-	36, // 52: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
-	37, // 53: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	20, // 54: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	22, // 55: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	24, // 56: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	26, // 57: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	28, // 58: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
-	21, // 59: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	23, // 60: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	25, // 61: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	27, // 62: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	29, // 63: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
-	59, // [59:64] is the sub-list for method output_type
-	54, // [54:59] is the sub-list for method input_type
-	54, // [54:54] is the sub-list for extension type_name
-	54, // [54:54] is the sub-list for extension extendee
-	0,  // [0:54] is the sub-list for field type_name
+	35, // 20: dashboard.annotations.v1.TrafficGapDetails.last_release:type_name -> common.releases.v1.Release
+	11, // 21: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
+	12, // 22: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
+	32, // 23: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	32, // 24: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	32, // 25: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	32, // 26: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	35, // 27: dashboard.annotations.v1.CookielessShiftDetails.last_release:type_name -> common.releases.v1.Release
+	16, // 28: dashboard.annotations.v1.ReleaseDetails.website:type_name -> dashboard.annotations.v1.WebsiteRelease
+	17, // 29: dashboard.annotations.v1.ReleaseDetails.app:type_name -> dashboard.annotations.v1.AppRelease
+	18, // 30: dashboard.annotations.v1.AppRelease.platforms:type_name -> dashboard.annotations.v1.AppReleasePlatform
+	32, // 31: dashboard.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
+	32, // 32: dashboard.annotations.v1.ContentLaunchDetails.first_event_time:type_name -> google.protobuf.Timestamp
+	32, // 33: dashboard.annotations.v1.ContentLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	6,  // 34: dashboard.annotations.v1.ContentLaunchDetails.goals:type_name -> dashboard.annotations.v1.GoalOutcome
+	32, // 35: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 36: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 37: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	32, // 38: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	33, // 39: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	32, // 40: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	34, // 41: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 42: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	32, // 43: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	33, // 44: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	36, // 45: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	32, // 46: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	34, // 47: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 48: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	34, // 49: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	30, // 50: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
+	31, // 51: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
+	31, // 52: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
+	2,  // 53: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
+	37, // 54: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
+	38, // 55: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	20, // 56: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	22, // 57: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	24, // 58: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	26, // 59: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	28, // 60: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
+	21, // 61: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	23, // 62: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	25, // 63: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	27, // 64: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	29, // 65: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
+	61, // [61:66] is the sub-list for method output_type
+	56, // [56:61] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	56, // [56:56] is the sub-list for extension extendee
+	0,  // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }

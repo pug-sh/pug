@@ -1,0 +1,28 @@
+edition = "2024";
+package common.releases.v1;
+
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1;commonreleasesv1";
+
+// Types shared by every API that names a new version.
+
+// A new version of one of a project's websites or apps. Where a field names the one that went out last before something
+// changed, it may be the cause: check it against the numbers.
+export message Release {
+  // A website's, without a leading www. Empty for an app.
+  string hostname = 1;
+  // An app's, as events name it in $platform, such as "android". Empty for a website.
+  string platform = 2;
+  // An app's, as the app sends it. Empty for a website, whose versions have no name.
+  string version = 3;
+  // When Pug first saw it. A website's went out up to a quarter of an hour earlier, or longer when Pug couldn't read the
+  // site, and an app's once enough of its people had it.
+  google.protobuf.Timestamp release_time = 4;
+}

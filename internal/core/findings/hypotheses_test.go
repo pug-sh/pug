@@ -219,7 +219,7 @@ func TestHypotheses(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := hypotheses(tc.o, tc.notes, "checkout_completed")
+			got := hypotheses(tc.o, tc.notes, nil, "checkout_completed")
 			var texts []string
 			for _, h := range got {
 				texts = append(texts, h.GetText())
@@ -273,18 +273,52 @@ func TestExplain_SaysWhatMightExplainIt(t *testing.T) {
 	}
 }
 
-// A new version pug saw explains a change as a release someone wrote down does, under its fixed title.
+// A new version pug saw explains a change as a release someone wrote down does, but it went out instead of starting, and
+// only about when its note starts: at pug's last read before it. A website's note can be about several, and starts with
+// the first.
 func TestExplain_ANewVersionMightExplainIt(t *testing.T) {
-	f := &fakeCounter{counts: []int64{760, 1000, 1000, 1000, 1000}, total: value("", 760, 1000), newest: longAgo.Add(-time.Minute)}
-	version := pugNote("rel", annotationsv1.Origin_ORIGIN_RELEASE, noon.Add(-40*time.Minute), noon.Add(-25*time.Minute))
-	version.SetCategory(commonannotationsv1.Category_CATEGORY_RELEASE)
-	got, err := (&Service{counts: f, notes: &fakeNotes{notes: []*annotationsv1.Annotation{version}}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
-	if err != nil {
-		t.Fatal(err)
+	website := func(count int64) *annotationsv1.ReleaseDetails {
+		return annotationsv1.ReleaseDetails_builder{
+			Website: annotationsv1.WebsiteRelease_builder{Hostname: proto.String("app.example.com"), VersionCount: &count}.Build(),
+		}.Build()
 	}
-	h := got.GetHypotheses()
-	if want := "A new version went out may explain the drop: it started 40 minutes before this window."; len(h) != 1 || h[0].GetText() != want || h[0].GetAnnotationId() != "rel" {
-		t.Errorf("hypotheses %v, want %q", h, want)
+	app := annotationsv1.ReleaseDetails_builder{App: annotationsv1.AppRelease_builder{
+		Version: proto.String("2.4.0"),
+		Platforms: []*annotationsv1.AppReleasePlatform{
+			annotationsv1.AppReleasePlatform_builder{Platform: proto.String("ios")}.Build(),
+			annotationsv1.AppReleasePlatform_builder{Platform: proto.String("android")}.Build(),
+		},
+	}.Build()}.Build()
+	oses := []insights.DimensionCounts{dim("$os", value("Android", 450, 500), value("iOS", 310, 500))}
+	const claim = "iOS accounts for 190 of the 240 fewer sign_up events, and Android stayed near its baseline."
+	for _, tc := range []struct {
+		name    string
+		details *annotationsv1.ReleaseDetails
+		dims    []insights.DimensionCounts
+		start   time.Time
+		want    string
+	}{
+		{"one", website(1), nil, noon.Add(-40 * time.Minute), "A new version may explain the drop: it went out about 40 minutes before this window."},
+		{"just before", website(1), nil, noon.Add(-30 * time.Second), "A new version may explain the drop: it went out less than a minute before this window."},
+		{"several", website(3), nil, noon.Add(-11 * time.Hour), "New versions may explain the drop: the first went out about 11 hours before this window."},
+		{"an app's, on two systems", app, nil, noon.Add(-2 * time.Hour), "A new version may explain the drop: it went out about 2 hours before this window."},
+		{"one, and a value", website(1), oses, noon.Add(-40 * time.Minute), "A new version (went out about 40 minutes before this window) may explain the drop: " + claim},
+		{"several, and a value", website(3), oses, noon.Add(-11 * time.Hour), "New versions (the first went out about 11 hours before this window) may explain the drop: " + claim},
+		{"several within the window, and a value", website(2), oses, noon.Add(time.Minute), "New versions (the first went out in this window) may explain the drop: " + claim},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeCounter{counts: []int64{760, 1000, 1000, 1000, 1000}, total: value("", 760, 1000), dims: tc.dims, newest: longAgo.Add(-time.Minute)}
+			n := pugNote("rel", annotationsv1.Origin_ORIGIN_RELEASE, tc.start, tc.start.Add(15*time.Minute))
+			n.SetCategory(commonannotationsv1.Category_CATEGORY_RELEASE)
+			n.SetRelease(tc.details)
+			got, err := (&Service{counts: f, notes: &fakeNotes{notes: []*annotationsv1.Annotation{n}}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h := got.GetHypotheses(); len(h) != 1 || h[0].GetText() != tc.want || h[0].GetAnnotationId() != "rel" {
+				t.Errorf("hypotheses %v, want %q", h, tc.want)
+			}
+		})
 	}
 }
 

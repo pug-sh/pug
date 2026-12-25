@@ -29,6 +29,9 @@ func trafficGapText(a TrafficGapAlert) string {
 	if last := a.LastVisitor(); last != "" {
 		fmt.Fprintf(&sb, "Last visitor: %s\n\n", last)
 	}
+	if a.ReleaseName != "" {
+		fmt.Fprintf(&sb, "Last new version: %s%s\n\n", a.ReleaseName, a.Released())
+	}
 	sb.WriteString("If you didn't expect this, look at what changed around then:\n\n")
 	for _, check := range templates.GapChecks {
 		fmt.Fprintf(&sb, "- %s\n", check)

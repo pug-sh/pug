@@ -376,6 +376,8 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
 			FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
 			LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
+			ReleaseName:             "example.com",
+			ReleaseTime:             time.Date(2026, time.March, 14, 13, 45, 0, 0, time.UTC),
 			ChartURL:                sampleLink,
 			UnsubscribeURL:          sampleLink,
 		})

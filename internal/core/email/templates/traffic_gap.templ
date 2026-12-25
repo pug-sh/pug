@@ -16,6 +16,12 @@ templ TrafficGap(b Brand, a TrafficGapAlert) {
 				Last visitor: { a.LastVisitor() }
 			}
 		}
+		if a.ReleaseName != "" {
+			@Paragraph() {
+				{ "Last new version: " }
+				@ChartLink(a.ReleaseName, a.ChartURL, a.Released())
+			}
+		}
 		@Paragraph() {
 			If you didn't expect this, look at what changed around then:
 		}
