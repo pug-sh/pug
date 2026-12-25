@@ -39,6 +39,13 @@ only the demo accounts can't. `GetSubscription` lists each kind with whether the
 were kinds. A choice about any kind goes in `choice`, and a server from before that field refuses it.
 Had the kind been a field beside `subscribed`, that server would have changed the traffic gap alert.
 
+Someone's assistant chooses for them through `shared.alerts.v1.AlertsService`, with the tools
+`list_email_subscriptions` and `update_email_subscription`. It hears only of the kinds that the
+deployment sends, so that it doesn't offer another. For someone whose address was never verified, it
+hears that every kind is off, since they get none. It can turn on neither a kind that isn't sent nor one
+for such an address, but it can turn any kind off. A private key is no person, so it can't even read a
+choice.
+
 One query, `ListAlertRecipients`, answers for the setting, for the queue and again before every send.
 
 ## What it says

@@ -18,6 +18,8 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
@@ -56,7 +58,7 @@ const (
 // Every exposed tool must be named here and no hidden one may be:
 // TestInstructionsMatchToolPolicy pins this against toolPolicy, since prose has no
 // compile-time link to the tool table.
-const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, which creates and edits dashboards, create_annotation, update_annotation and delete_annotation, which write the notes on a project's charts, and create_goal, update_goal and delete_goal, which set what the project wants visitors to do.
+const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, update_email_subscription, and the ones that create, update and delete chart notes and goals.
 
 Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one project could fit the question, ask which.
 
@@ -88,6 +90,9 @@ Chart notes:
 Goals:
 - list_goals returns what the project's team wants visitors to do, which pug's notes about a surge count.
 - When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them for the whole project, so call them only when the person asks or agrees.
+
+Emails:
+- list_email_subscriptions says which emails about a project the person gets from pug. When they want to hear without asking that visitors stopped, that a source sends far more, or how their week went, offer the one that fits, and turn it on with update_email_subscription only when they agree.
 
 Compliance:
 - get_deletion_request reports the status of a previously submitted data-erasure request.`
@@ -149,6 +154,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		sharedprojectsv1connect.NewProjectsServiceClient(client, loopbackBaseURL), filter)
 	sharedannotationsv1mcp.ForwardToConnectAnnotationsServiceClient(srv,
 		sharedannotationsv1connect.NewAnnotationsServiceClient(client, loopbackBaseURL), filter, project)
+	sharedalertsv1mcp.ForwardToConnectAlertsServiceClient(srv,
+		sharedalertsv1connect.NewAlertsServiceClient(client, loopbackBaseURL), filter, project)
 	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
 		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
 	sharedtrackinghealthv1mcp.ForwardToConnectTrackingHealthServiceClient(srv,

@@ -66,8 +66,9 @@ export enum ErrorReason {
   // The verification service could not be reached or used. Connect code is
   // UNAVAILABLE.
   ERROR_REASON_TURNSTILE_UNAVAILABLE = 26;
-  // The change would be recorded under a person's name, and the caller is a
-  // private key, which is no one's. Connect code is PERMISSION_DENIED.
+  // The change would be recorded under a person's name, or the call is about a
+  // person's own choices, and the caller is a private key, which is no one's.
+  // Connect code is PERMISSION_DENIED.
   ERROR_REASON_PERSON_REQUIRED = 124;
 
   // Organizations, domains and SSO connections.
@@ -398,6 +399,14 @@ export enum ErrorReason {
   // The goal's event can't be stored. The message says what to change. Connect
   // code is INVALID_ARGUMENT.
   ERROR_REASON_GOAL_EVENT_INVALID = 130;
+
+  // Alert emails.
+  // The server doesn't send that kind of alert email, so it wasn't turned on.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_ALERT_KIND_NOT_SENT = 131;
+  // The account's email address was never verified, and Pug sends it no alert
+  // email. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_EMAIL_NOT_VERIFIED = 132;
 
   // Findings.
   // The windows to compare hold too many events to count. The message says what

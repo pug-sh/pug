@@ -85,7 +85,8 @@ CheckCompatibility versions seven, all at minor 1: `sdk.events.v1`, `sdk.profile
 not served (`sdk.devices.v1`, `shared.campaigns.v1`, `shared.delivery.v1`):
 `protocol.json` lists them as `unserved`, and each gets a version, starting at
 1, in the release that serves it. `shared.findings.v1`, `shared.annotations.v1`,
-`shared.goals.v1` and `shared.trackinghealth.v1` have joined since, each at minor 1.
+`shared.goals.v1`, `shared.trackinghealth.v1` and `shared.alerts.v1` have joined since, each at
+minor 1.
 
 A package's major is the version in its name, `v1` in `sdk.events.v1`. A new
 major is a new package, with minors of its own.

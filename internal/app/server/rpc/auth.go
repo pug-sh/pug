@@ -484,8 +484,19 @@ func MustGetPrincipalWithProject(ctx context.Context) (*Principal, error) {
 
 	if principal.Project == nil {
 		slog.DebugContext(ctx, "project not set in principal")
-		return nil, apperr.Unauthenticated(apperr.ReasonUnauthenticated, "unauthenticated")
+		return nil, projectRequired(principal)
 	}
 
 	return principal, nil
+}
+
+// projectRequired refuses a call that needs a project from a principal without
+// one.
+func projectRequired(principal *Principal) error {
+	// A model reads this, and a /mcp tool call names its project in project_id.
+	if principal.AuthType == AuthTypeMCPToken {
+		return apperr.Unauthenticated(apperr.ReasonUnauthenticated,
+			"project_id is required: list_projects names the projects you can read")
+	}
+	return apperr.Unauthenticated(apperr.ReasonUnauthenticated, "unauthenticated")
 }
