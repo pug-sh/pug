@@ -292,6 +292,36 @@ func TestPugNoteFields(t *testing.T) {
 				},
 			}.Build()},
 		},
+		{
+			"new content", annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH,
+			annotationsv1.Annotation_builder{ContentLaunch: annotationsv1.ContentLaunchDetails_builder{
+				IdProperty: proto.String("productId"), ContentId: proto.String("rain-jacket"), DisplayName: proto.String("Rain jacket"),
+				FirstEventTime: earlier, PeakDayVisitorCount: proto.Int64(240), PeakDayStartTime: day,
+				PeakDayAppVisitorCount: proto.Int64(610), UsualDailyVisitorCount: proto.Int64(580), PeakDayOtherLaunchCount: proto.Int64(3),
+				Goals: []*annotationsv1.GoalOutcome{annotationsv1.GoalOutcome_builder{
+					GoalId: proto.String("g1"), GoalEtag: proto.String("2"), DisplayName: proto.String("Bought something"),
+					VisitorCount: proto.Int64(31), PendingVisitorCount: proto.Int64(12),
+				}.Build()},
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{ContentLaunch: sharedannotationsv1.ContentLaunch_builder{
+				IdProperty: proto.String("productId"), ContentId: proto.String("rain-jacket"), DisplayName: proto.String("Rain jacket"),
+				FirstEventTime: earlier, PeakDayVisitorCount: proto.Int64(240), PeakDayStartTime: day,
+				PeakDayAppVisitorCount: proto.Int64(610), UsualDailyVisitorCount: proto.Int64(580), PeakDayOtherLaunchCount: proto.Int64(3),
+				Goals: []*sharedannotationsv1.GoalOutcome{sharedannotationsv1.GoalOutcome_builder{
+					GoalId: proto.String("g1"), GoalEtag: proto.String("2"), DisplayName: proto.String("Bought something"),
+					VisitorCount: proto.Int64(31), PendingVisitorCount: proto.Int64(12),
+				}.Build()},
+			}.Build()},
+		},
+		{
+			"new content with only what every note has", annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH,
+			annotationsv1.Annotation_builder{ContentLaunch: annotationsv1.ContentLaunchDetails_builder{
+				IdProperty: proto.String("content_id"), ContentId: proto.String("harbour-lights"), PeakDayVisitorCount: proto.Int64(240),
+			}.Build()},
+			sharedannotationsv1.Annotation_builder{ContentLaunch: sharedannotationsv1.ContentLaunch_builder{
+				IdProperty: proto.String("content_id"), ContentId: proto.String("harbour-lights"), PeakDayVisitorCount: proto.Int64(240),
+			}.Build()},
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			c.note.Origin = c.origin.Enum()

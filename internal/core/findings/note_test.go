@@ -185,6 +185,7 @@ func TestAroundNote_NothingToCompare(t *testing.T) {
 		{"a milestone", pugNote("n", annotationsv1.Origin_ORIGIN_MILESTONE, hours(60), hours(36)), other},
 		{"a page launch", pugNote("n", annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, hours(60), hours(36)), other},
 		{"a cookieless shift", pugNote("n", annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, hours(60), hours(36)), other},
+		{"new content", pugNote("n", annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH, hours(60), hours(36)), other},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

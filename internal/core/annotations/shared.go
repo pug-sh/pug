@@ -45,6 +45,8 @@ func ToShared(n *annotationsv1.Annotation) *sharedannotationsv1.Annotation {
 	case annotationsv1.Origin_ORIGIN_RELEASE:
 		b.WebsiteRelease = websiteReleaseToRPC(n.GetRelease().GetWebsite())
 		b.AppRelease = appReleaseToRPC(n.GetRelease().GetApp())
+	case annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH:
+		b.ContentLaunch = contentLaunchToRPC(n.GetContentLaunch())
 	case annotationsv1.Origin_ORIGIN_PERSON:
 	}
 	return b.Build()
@@ -213,4 +215,22 @@ func appReleaseToRPC(d *annotationsv1.AppRelease) *sharedannotationsv1.AppReleas
 		}.Build()
 	}
 	return sharedannotationsv1.AppRelease_builder{Version: nonEmpty(d.GetVersion()), Platforms: platforms}.Build()
+}
+
+func contentLaunchToRPC(d *annotationsv1.ContentLaunchDetails) *sharedannotationsv1.ContentLaunch {
+	if d == nil {
+		return nil
+	}
+	return sharedannotationsv1.ContentLaunch_builder{
+		IdProperty:              nonEmpty(d.GetIdProperty()),
+		ContentId:               nonEmpty(d.GetContentId()),
+		DisplayName:             nonEmpty(d.GetDisplayName()),
+		FirstEventTime:          d.GetFirstEventTime(),
+		PeakDayVisitorCount:     ifSet(d.HasPeakDayVisitorCount(), d.GetPeakDayVisitorCount()),
+		PeakDayStartTime:        d.GetPeakDayStartTime(),
+		PeakDayAppVisitorCount:  ifSet(d.HasPeakDayAppVisitorCount(), d.GetPeakDayAppVisitorCount()),
+		UsualDailyVisitorCount:  ifSet(d.HasUsualDailyVisitorCount(), d.GetUsualDailyVisitorCount()),
+		PeakDayOtherLaunchCount: ifSet(d.HasPeakDayOtherLaunchCount(), d.GetPeakDayOtherLaunchCount()),
+		Goals:                   goalsToRPC(d.GetGoals()),
+	}.Build()
 }

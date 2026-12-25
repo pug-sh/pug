@@ -18,11 +18,11 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1";
 
 // Annotations are notes pinned to a time on a project's charts: notes that
-// people write, and notes that pug writes about the project's web traffic: an
+// people write, and notes that pug writes about the project's traffic: an
 // automated burst, a traffic source that brought far more visitors than usual,
-// visitors falling far below usual, a milestone such as a best day, or a new
-// page that drew many visitors. The project comes from the x-project-id
-// header.
+// visitors falling far below usual, a milestone such as a best day, a new page
+// or new content in an app that drew many visitors, or a new version. The
+// project comes from the x-project-id header.
 service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
   // id. Soft-deleted notes pug wrote are left out, and so is a note of an
@@ -87,6 +87,9 @@ export enum Origin {
   // Pug wrote it when a new version of one of the project's websites or apps
   // went out.
   ORIGIN_RELEASE = 8;
+  // Pug wrote it for content that was new in an app, such as a film or a
+  // product, and drew many of the app's visitors soon after.
+  ORIGIN_CONTENT_LAUNCH = 9;
 }
 
 // A note pinned to a moment, or to a span, on the project's charts.
@@ -120,6 +123,8 @@ export message Annotation {
     CookielessShiftDetails cookieless_shift = 20;
     // What pug saw of the new version.
     ReleaseDetails release = 23;
+    // What pug saw of the new content.
+    ContentLaunchDetails content_launch = 24;
   }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
@@ -237,8 +242,8 @@ export message TrafficSourceOutcome {
   reserved usual_comparison;
 }
 
-// How a traffic source's visitors did on one of the project's goals, as the goal
-// was when pug last counted it.
+// How a note's visitors did on one of the project's goals, as the goal was when
+// pug last counted it.
 export message GoalOutcome {
   // The goal's id and etag, as shared.goals.v1 has them. The goal has another
   // etag once it changes.
@@ -441,6 +446,43 @@ export message AppReleasePlatform {
   int64 visitor_count = 3;
   // The same for every version.
   int64 platform_visitor_count = 4;
+}
+
+// What pug saw of content that was new in an app and drew many of the app's
+// visitors soon after. Content is what the app's events name by an id, such as a
+// film, an article or a product.
+export message ContentLaunchDetails {
+  // The event property that holds the id, as the app sends it, such as
+  // "content_id" or "productId".
+  string id_property = 1;
+  // The id as the app sends it, at most 100 characters.
+  string content_id = 2;
+  // Its name, cut to 100 characters: the one that most visitors sent on its
+  // busiest day, in the property that goes with id_property, such as
+  // "content_name" or "productName". Unset when fewer than 15 sent it.
+  string display_name = 3;
+  // When it was first opened, by the first event that arrived within an hour of
+  // its own date, since a phone's clock can be wrong.
+  google.protobuf.Timestamp first_event_time = 4;
+  // Its busiest day's distinct visitors in the app, of the days a pass saw it
+  // draw at least 15 and a quarter of a usual day's.
+  int64 peak_day_visitor_count = 5;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 6;
+  // All of the app's distinct visitors that day.
+  int64 peak_day_app_visitor_count = 7;
+  // The app's usual day then: the median of its distinct visitors on each of
+  // the 14 days before.
+  int64 usual_daily_visitor_count = 8;
+  // How many others with an id in the same property were new too, and drew at
+  // least 15 visitors that day. Unset until that day is over.
+  int64 peak_day_other_launch_count = 9;
+  // How that day's visitors did on each of the project's own goals. Here they
+  // arrive with their first event of the content that day, which can reach a
+  // goal itself. A goal has no usual number here. It has no visitor count when
+  // none of them reached it, or when pug couldn't have seen it: pug can't tell
+  // the two apart here.
+  repeated GoalOutcome goals = 10;
 }
 
 export message ListRequest {

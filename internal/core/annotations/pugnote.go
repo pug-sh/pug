@@ -30,8 +30,8 @@ type PugNote struct {
 	// Details is *annotationsv1.TrafficSourceDetails,
 	// *annotationsv1.TrafficGapDetails, *annotationsv1.MilestoneDetails,
 	// *annotationsv1.PageLaunchDetails,
-	// *annotationsv1.CookielessShiftDetails or *annotationsv1.ReleaseDetails, by
-	// the note's origin.
+	// *annotationsv1.CookielessShiftDetails, *annotationsv1.ReleaseDetails or
+	// *annotationsv1.ContentLaunchDetails, by the note's origin.
 	Details proto.Message
 	// Version is the note's version as it was read. Every change to the note
 	// moves it, a dismissal too, so a write can tell the note changed since.
@@ -42,7 +42,8 @@ type PugNote struct {
 type PugNoteWrite struct {
 	ProjectID string
 	// Origin is ORIGIN_TRAFFIC_SOURCE, ORIGIN_TRAFFIC_GAP, ORIGIN_MILESTONE,
-	// ORIGIN_PAGE_LAUNCH, ORIGIN_COOKIELESS_SHIFT or ORIGIN_RELEASE.
+	// ORIGIN_PAGE_LAUNCH, ORIGIN_COOKIELESS_SHIFT, ORIGIN_RELEASE or
+	// ORIGIN_CONTENT_LAUNCH.
 	Origin annotationsv1.Origin
 	// GroupKey is what the source's notes have in common, such as
 	// referrer:<domain>.
