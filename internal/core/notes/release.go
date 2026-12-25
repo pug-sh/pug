@@ -141,7 +141,13 @@ func (s *Service) newVersions(ctx context.Context, projects []Project, now time.
 // a day can have fewer versions than its note, which then stays as it was.
 func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, res *Result) error {
 	seen, span, details := n.versions[0].Seen, releaseSpan(n.versions), releaseDetails(n.versions)
-	live, err := s.notes.LivePugNote(ctx, p.ID, annotationsv1.Origin_ORIGIN_RELEASE, n.key, seen)
+	// An app's version can have two live notes, and each ends when its first platform got the version. A website's day has one,
+	// which can start after n does once the zone changed.
+	var endedBy time.Time
+	if n.versions[0].Kind == releases.App {
+		endedBy = seen
+	}
+	live, err := s.notes.LivePugNoteEndedBy(ctx, p.ID, annotationsv1.Origin_ORIGIN_RELEASE, n.key, seen, endedBy)
 	if err != nil {
 		return failed(ctx, "look up a new version's note", err, slog.String("project_id", p.ID),
 			slog.String("group_key_digest", keyDigest(n.key)))
@@ -157,6 +163,7 @@ func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, re
 		Origin:     annotationsv1.Origin_ORIGIN_RELEASE,
 		GroupKey:   n.key,
 		EndedAfter: seen,
+		EndedBy:    endedBy,
 		Live:       live,
 		Span:       span,
 		Text:       releaseText(n.versions, p.Loc),

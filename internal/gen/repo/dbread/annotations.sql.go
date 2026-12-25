@@ -123,6 +123,7 @@ where project_id = $1
   and origin = $2
   and group_key = $3::text
   and end_time >= $4
+  and end_time <= coalesce($5::timestamptz, 'infinity')
 order by end_time desc, id desc
 limit 1
 `
@@ -132,6 +133,7 @@ type GetLivePugAnnotationParams struct {
 	Origin     string
 	GroupKey   string
 	EndedAfter pgtype.Timestamptz
+	EndedBy    pgtype.Timestamptz
 }
 
 type GetLivePugAnnotationRow struct {
@@ -142,15 +144,16 @@ type GetLivePugAnnotationRow struct {
 	Version   int64
 }
 
-// The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
-// annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
-// the version read.
+// The latest note of an origin and key that ended at or after ended_after, and at or before ended_by
+// unless that is null, dismissed or not, through annotations_group_idx. A pass extends it, instead of
+// writing the episode again, if it is still at the version read.
 func (q *Queries) GetLivePugAnnotation(ctx context.Context, arg GetLivePugAnnotationParams) (GetLivePugAnnotationRow, error) {
 	row := q.db.QueryRow(ctx, getLivePugAnnotation,
 		arg.ProjectID,
 		arg.Origin,
 		arg.GroupKey,
 		arg.EndedAfter,
+		arg.EndedBy,
 	)
 	var i GetLivePugAnnotationRow
 	err := row.Scan(

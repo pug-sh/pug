@@ -177,6 +177,61 @@ func TestAppNoteFollowsItsVersion(t *testing.T) {
 	checkRelease(t, notes[1], july(30, 8, 45), july(30, 9, 0), "Version 2.4.0 on macOS. 214 of 1,840 people had it in its first day.")
 }
 
+// On Android on July 1, iOS on July 29 and macOS on July 30, a version has two notes. While the reader still counts who got it
+// on iOS, those counts go into the older, though the newer is live too.
+func TestOlderAppNoteFollowsItsCounts(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kolkata")
+	svc := f.releasesOn()
+	f.release(t, p, app("android", "2.4.0", july(1, 11, 0)))
+	ios := f.release(t, p, app("ios", "2.4.0", july(29, 16, 0)))
+	f.release(t, p, app("macos", "2.4.0", july(30, 9, 0)))
+	if res, want := releasePass(t, svc, july(30, 9, 5)), (Result{Candidates: 2, Written: 2}); res != want {
+		t.Fatalf("the first pass: result = %+v, want %+v", res, want)
+	}
+	before := f.releaseNotes(t, p, 2)
+	if _, err := f.pg.Exec(t.Context(), "update releases set visitor_count = 640, platform_visitor_count = 2100 where id = $1", ios); err != nil {
+		t.Fatal(err)
+	}
+	if res, want := releasePass(t, svc, july(30, 9, 10)), (Result{Candidates: 2, Extended: 1}); res != want {
+		t.Errorf("counted again: result = %+v, want %+v", res, want)
+	}
+	after := f.releaseNotes(t, p, 2)
+	checkRelease(t, after[0], july(1, 10, 45), july(1, 11, 0), "Version 2.4.0 on Android from Jul 1 and iOS from Jul 29.")
+	if got := after[0].details.GetApp().GetPlatforms(); after[0].id != before[0].id || len(got) != 2 || got[1].GetVisitorCount() != 640 || got[1].GetPlatformVisitorCount() != 2100 {
+		t.Errorf("the older note %s has %v, want %s with 640 of 2100 people on iOS", after[0].id, got, before[0].id)
+	}
+	if after[1].id != before[1].id || !proto.Equal(after[1].details, before[1].details) {
+		t.Errorf("the newer note = %+v, want it as it was: %+v", after[1], before[1])
+	}
+}
+
+// By a project's new zone, a day can begin before the note that pug wrote about it. The note is still that day's, so it grows
+// to the front and there is no second one.
+func TestWebsiteNoteGrowsToTheFrontInAnotherZone(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kolkata")
+	svc := f.releasesOn()
+	f.release(t, p, site("app.example.com", july(8, 20, 30))) // 01:00 on the 9th in Sydney
+	f.release(t, p, site("app.example.com", july(9, 9, 0)))
+	if res, want := releasePass(t, svc, july(9, 9, 5)), (Result{Candidates: 2, Written: 2}); res != want {
+		t.Fatalf("in Kolkata: result = %+v, want %+v", res, want)
+	}
+	if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Australia/Sydney' where id = $1", p); err != nil {
+		t.Fatal(err)
+	}
+	if res, want := releasePass(t, svc, july(9, 9, 10)), (Result{Candidates: 1, Extended: 1}); res != want {
+		t.Errorf("in Sydney: result = %+v, want %+v", res, want)
+	}
+	for _, n := range f.releaseNotes(t, p, 2) {
+		if n.groupKey == "website:app.example.com:2026-07-09" {
+			checkRelease(t, n, july(8, 20, 15), july(9, 9, 0), "2 new versions of app.example.com, 01:00 to 13:30.")
+		} else {
+			checkRelease(t, n, july(8, 20, 15), july(8, 20, 30), "New version of app.example.com, seen at 20:30.")
+		}
+	}
+}
+
 // A project whose zone changes has its versions on other days. A note never shrinks, so the day's stays as it was.
 func TestWebsiteNoteKeepsItsTimesInAnotherZone(t *testing.T) {
 	f := newFixture(t)
