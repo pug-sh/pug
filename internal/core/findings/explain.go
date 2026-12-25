@@ -16,6 +16,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/releases"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -60,34 +61,50 @@ type counter interface {
 
 // Service computes findings.
 type Service struct {
-	counts counter
-	notes  noteReader
+	counts   counter
+	notes    noteReader
+	releases releaseReader
 }
 
 // NewService returns a Service that counts through x, whose rollups serve a finding as they do
-// its chart, and reads the notes near a window from notes.
-func NewService(x *insights.Executor, notes *annotations.Service) *Service {
+// its chart, and reads the notes near a window from notes. The new versions near it come from
+// reader, which is nil on a server that names none.
+func NewService(x *insights.Executor, notes *annotations.Service, reader *releases.Service) *Service {
 	if x == nil {
 		panic("findings: executor is nil")
 	}
 	if notes == nil {
 		panic("findings: notes service is nil")
 	}
-	return &Service{counts: x, notes: notes}
+	s := &Service{counts: x, notes: notes}
+	if reader != nil { // a nil *releases.Service in the interface wouldn't be nil
+		s.releases = reader
+	}
+	return s
 }
 
 // Explain compares one window of a chart with the weeks before it: the window req names, or the one
 // after the note it names. timezone is the project's, empty for UTC. It fails with ErrTooEarly, with
 // insights.ErrTooManyRows, or with an insights.InvalidQueryError for a filter the chart would refuse
 // too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
-// compare.
+// compare. The finding names the new versions that went out near the window too.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
-	return s.Count(ctx, projectID, timezone, req, now, shownValues)
+	finding, err := s.Count(ctx, projectID, timezone, req, now, shownValues)
+	if err != nil {
+		return nil, err
+	}
+	r := finding.GetTimeRange()
+	near, err := s.releasesNear(ctx, projectID, insights.TimeWindow{From: r.GetFrom().AsTime(), To: r.GetTo().AsTime()})
+	if err != nil {
+		return nil, fmt.Errorf("explain: %w", err)
+	}
+	finding.SetReleases(near)
+	return finding, nil
 }
 
-// Count is Explain for a caller that says how many values each property lists. With 0 it leaves out
-// the read of which values moved, the one that takes longest, so the finding has no dimensions and no
-// lead.
+// Count is Explain without the new versions, for a caller that says how many values each property
+// lists. With 0 it leaves out the read of which values moved, the one that takes longest, so the
+// finding has no dimensions and no lead.
 func (s *Service) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error) {
 	loc, err := location(ctx, projectID, timezone)
 	if err != nil {

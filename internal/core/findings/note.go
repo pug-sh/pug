@@ -33,9 +33,9 @@ func (e *NoteError) Error() string { return "findings: " + e.Message }
 
 // aroundNote returns the window that shows what changed after a note, and count windows before the
 // note to set it against, nearest first. A person's range that is over is its own window. After a
-// moment, or the end of a traffic source's surge, it is the next 7 days, local ones in loc, or the
-// whole hours since when fewer have passed. It fails with a *NoteError where there is nothing to
-// compare.
+// moment, the end of a traffic source's surge, or the moment pug saw a new version, it is the next 7
+// days, local ones in loc, or the whole hours since when fewer have passed. It fails with a
+// *NoteError where there is nothing to compare.
 func aroundNote(n *annotationsv1.Annotation, count int, now time.Time, loc *time.Location) (insights.TimeWindow, []week, error) {
 	start, end, open := noteSpan(n)
 	switch n.GetOrigin() {
@@ -51,7 +51,7 @@ func aroundNote(n *annotationsv1.Annotation, count int, now time.Time, loc *time
 		default: // a shorter one is a moment
 			end = start
 		}
-	case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:
+	case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_RELEASE:
 	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, annotationsv1.Origin_ORIGIN_MILESTONE,
 		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
 		// A burst, a gap and a shift say that these counts can't be trusted, and a best day is above

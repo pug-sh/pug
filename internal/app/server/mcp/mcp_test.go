@@ -1038,7 +1038,7 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
 	deps := newTestServerServing(t, OAuth{},
 		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
-		findingsrpc.NewServer(corefindings.NewService(executor, notes), nil),
+		findingsrpc.NewServer(corefindings.NewService(executor, notes, nil), nil),
 		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 
 	// Twelve sign-ups an hour in each of the four weeks before, two by each of six people, half of
@@ -1189,7 +1189,7 @@ func TestE2E_SummarizeWeekAgreesWithExplainChange(t *testing.T) {
 	ch := testutil.SetupClickHouse(t)
 	pg := testutil.SetupPostgres(t).PgW
 	executor, notes := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true)), coreannotations.NewService(pg)
-	findings := corefindings.NewService(executor, notes)
+	findings := corefindings.NewService(executor, notes, nil)
 	weeks := weeksummary.NewService(executor, findings, coregoals.NewService(pg, executor), coretrackinghealth.NewService(ch.Conn), notes)
 	deps := newTestServerServing(t, OAuth{}, &stubInsights{}, findingsrpc.NewServer(findings, weeks),
 		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})

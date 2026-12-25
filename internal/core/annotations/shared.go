@@ -42,6 +42,9 @@ func ToShared(n *annotationsv1.Annotation) *sharedannotationsv1.Annotation {
 		b.PageLaunch = pageLaunchToRPC(n.GetPageLaunch())
 	case annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
 		b.CookielessShift = cookielessShiftToRPC(n.GetCookielessShift())
+	case annotationsv1.Origin_ORIGIN_RELEASE:
+		b.WebsiteRelease = websiteReleaseToRPC(n.GetRelease().GetWebsite())
+		b.AppRelease = appReleaseToRPC(n.GetRelease().GetApp())
 	case annotationsv1.Origin_ORIGIN_PERSON:
 	}
 	return b.Build()
@@ -184,4 +187,30 @@ func cookielessShiftToRPC(d *annotationsv1.CookielessShiftDetails) *sharedannota
 		PreviousCookielessVisitorCount: ifSet(d.HasPreviousCookielessVisitorCount(), d.GetPreviousCookielessVisitorCount()),
 		PreviousDayCount:               ifSet(d.HasPreviousDayCount(), d.GetPreviousDayCount()),
 	}.Build()
+}
+
+func websiteReleaseToRPC(d *annotationsv1.WebsiteRelease) *sharedannotationsv1.WebsiteRelease {
+	if d == nil {
+		return nil
+	}
+	return sharedannotationsv1.WebsiteRelease_builder{
+		Hostname:     nonEmpty(d.GetHostname()),
+		VersionCount: ifSet(d.HasVersionCount(), d.GetVersionCount()),
+	}.Build()
+}
+
+func appReleaseToRPC(d *annotationsv1.AppRelease) *sharedannotationsv1.AppRelease {
+	if d == nil {
+		return nil
+	}
+	platforms := make([]*sharedannotationsv1.AppReleasePlatform, len(d.GetPlatforms()))
+	for i, p := range d.GetPlatforms() {
+		platforms[i] = sharedannotationsv1.AppReleasePlatform_builder{
+			Platform:             nonEmpty(p.GetPlatform()),
+			ReleaseTime:          p.GetReleaseTime(),
+			VisitorCount:         ifSet(p.HasVisitorCount(), p.GetVisitorCount()),
+			PlatformVisitorCount: ifSet(p.HasPlatformVisitorCount(), p.GetPlatformVisitorCount()),
+		}.Build()
+	}
+	return sharedannotationsv1.AppRelease_builder{Version: nonEmpty(d.GetVersion()), Platforms: platforms}.Build()
 }

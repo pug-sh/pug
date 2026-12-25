@@ -498,8 +498,12 @@ func bestDayText(d *annotationsv1.BestDay, span coreannotations.Span, loc *time.
 // dayDate gives the local date of the day holding t as "Jan 2", with its year
 // when that isn't the year of the day holding ref.
 func dayDate(loc *time.Location, t, ref time.Time) string {
-	day := localDate(loc, t)
-	if day.Year() != localDate(loc, ref).Year() {
+	return shortDate(localDate(loc, t), localDate(loc, ref))
+}
+
+// shortDate writes the date day, with its year when that isn't ref's.
+func shortDate(day, ref time.Time) string {
+	if day.Year() != ref.Year() {
 		return day.Format("Jan 2, 2006")
 	}
 	return day.Format("Jan 2")

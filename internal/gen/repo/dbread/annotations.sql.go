@@ -123,6 +123,7 @@ where project_id = $1
   and origin = $2
   and group_key = $3::text
   and end_time >= $4
+  and end_time <= coalesce($5::timestamptz, 'infinity')
 order by end_time desc, id desc
 limit 1
 `
@@ -132,6 +133,7 @@ type GetLivePugAnnotationParams struct {
 	Origin     string
 	GroupKey   string
 	EndedAfter pgtype.Timestamptz
+	EndedBy    pgtype.Timestamptz
 }
 
 type GetLivePugAnnotationRow struct {
@@ -142,15 +144,16 @@ type GetLivePugAnnotationRow struct {
 	Version   int64
 }
 
-// The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
-// annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
-// the version read.
+// The latest note of an origin and key that ended at or after ended_after, and at or before ended_by
+// unless that is null, dismissed or not, through annotations_group_idx. A pass extends it, instead of
+// writing the episode again, if it is still at the version read.
 func (q *Queries) GetLivePugAnnotation(ctx context.Context, arg GetLivePugAnnotationParams) (GetLivePugAnnotationRow, error) {
 	row := q.db.QueryRow(ctx, getLivePugAnnotation,
 		arg.ProjectID,
 		arg.Origin,
 		arg.GroupKey,
 		arg.EndedAfter,
+		arg.EndedBy,
 	)
 	var i GetLivePugAnnotationRow
 	err := row.Scan(
@@ -464,6 +467,58 @@ func (q *Queries) ListLivePugAnnotationsByKey(ctx context.Context, arg ListLiveP
 			&i.EndTime,
 			&i.Details,
 			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPugAnnotationsByKeys = `-- name: ListPugAnnotationsByKeys :many
+select id, group_key::text as group_key, start_time, end_time, details, (delete_time is not null)::boolean as dismissed
+from annotations
+where project_id = $1
+  and origin = $2
+  and group_key = any($3::text[])
+order by start_time, id
+`
+
+type ListPugAnnotationsByKeysParams struct {
+	ProjectID string
+	Origin    string
+	GroupKeys []string
+}
+
+type ListPugAnnotationsByKeysRow struct {
+	ID        string
+	GroupKey  string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Details   []byte
+	Dismissed bool
+}
+
+// A project's notes of an origin under any of group_keys, dismissed ones too, the earliest first.
+func (q *Queries) ListPugAnnotationsByKeys(ctx context.Context, arg ListPugAnnotationsByKeysParams) ([]ListPugAnnotationsByKeysRow, error) {
+	rows, err := q.db.Query(ctx, listPugAnnotationsByKeys, arg.ProjectID, arg.Origin, arg.GroupKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPugAnnotationsByKeysRow
+	for rows.Next() {
+		var i ListPugAnnotationsByKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GroupKey,
+			&i.StartTime,
+			&i.EndTime,
+			&i.Details,
+			&i.Dismissed,
 		); err != nil {
 			return nil, err
 		}

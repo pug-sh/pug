@@ -48,15 +48,16 @@ select exists (
     and jsonb_typeof(v) = 'string' and v #>> '{}' = @id::text) as named;
 
 -- name: GetLivePugAnnotation :one
--- The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
--- annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
--- the version read.
+-- The latest note of an origin and key that ended at or after ended_after, and at or before ended_by
+-- unless that is null, dismissed or not, through annotations_group_idx. A pass extends it, instead of
+-- writing the episode again, if it is still at the version read.
 select id, start_time, end_time, details, version
 from annotations
 where project_id = @project_id
   and origin = @origin
   and group_key = @group_key::text
   and end_time >= @ended_after
+  and end_time <= coalesce(sqlc.narg('ended_by')::timestamptz, 'infinity')
 order by end_time desc, id desc
 limit 1;
 
@@ -79,6 +80,15 @@ where project_id = any(@project_ids::char(20)[])
   and group_key is not null
   and end_time >= @ended_after
 order by project_id, group_key, end_time desc, id desc;
+
+-- name: ListPugAnnotationsByKeys :many
+-- A project's notes of an origin under any of group_keys, dismissed ones too, the earliest first.
+select id, group_key::text as group_key, start_time, end_time, details, (delete_time is not null)::boolean as dismissed
+from annotations
+where project_id = @project_id
+  and origin = @origin
+  and group_key = any(@group_keys::text[])
+order by start_time, id;
 
 -- name: ListBurstAnnotations :many
 -- Every project's burst notes that ended at or after ended_after, but the dismissed ones.

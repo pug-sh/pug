@@ -1381,6 +1381,24 @@ func (x *Annotation) GetCookielessShift() *CookielessShift {
 	return nil
 }
 
+func (x *Annotation) GetWebsiteRelease() *WebsiteRelease {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*annotation_WebsiteRelease); ok {
+			return x.WebsiteRelease
+		}
+	}
+	return nil
+}
+
+func (x *Annotation) GetAppRelease() *AppRelease {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*annotation_AppRelease); ok {
+			return x.AppRelease
+		}
+	}
+	return nil
+}
+
 func (x *Annotation) SetId(v string) {
 	x.xxx_hidden_Id = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 13)
@@ -1493,6 +1511,22 @@ func (x *Annotation) SetCookielessShift(v *CookielessShift) {
 		return
 	}
 	x.xxx_hidden_Details = &annotation_CookielessShift{v}
+}
+
+func (x *Annotation) SetWebsiteRelease(v *WebsiteRelease) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_WebsiteRelease{v}
+}
+
+func (x *Annotation) SetAppRelease(v *AppRelease) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_AppRelease{v}
 }
 
 func (x *Annotation) HasId() bool {
@@ -1642,6 +1676,22 @@ func (x *Annotation) HasCookielessShift() bool {
 	return ok
 }
 
+func (x *Annotation) HasWebsiteRelease() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*annotation_WebsiteRelease)
+	return ok
+}
+
+func (x *Annotation) HasAppRelease() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*annotation_AppRelease)
+	return ok
+}
+
 func (x *Annotation) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1746,6 +1796,18 @@ func (x *Annotation) ClearCookielessShift() {
 	}
 }
 
+func (x *Annotation) ClearWebsiteRelease() {
+	if _, ok := x.xxx_hidden_Details.(*annotation_WebsiteRelease); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
+func (x *Annotation) ClearAppRelease() {
+	if _, ok := x.xxx_hidden_Details.(*annotation_AppRelease); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 const Annotation_Details_not_set_case case_Annotation_Details = 0
 const Annotation_Burst_case case_Annotation_Details = 13
 const Annotation_TrafficSource_case case_Annotation_Details = 14
@@ -1754,6 +1816,8 @@ const Annotation_BestDay_case case_Annotation_Details = 16
 const Annotation_FirstAiVisit_case case_Annotation_Details = 17
 const Annotation_PageLaunch_case case_Annotation_Details = 18
 const Annotation_CookielessShift_case case_Annotation_Details = 19
+const Annotation_WebsiteRelease_case case_Annotation_Details = 20
+const Annotation_AppRelease_case case_Annotation_Details = 21
 
 func (x *Annotation) WhichDetails() case_Annotation_Details {
 	if x == nil {
@@ -1774,6 +1838,10 @@ func (x *Annotation) WhichDetails() case_Annotation_Details {
 		return Annotation_PageLaunch_case
 	case *annotation_CookielessShift:
 		return Annotation_CookielessShift_case
+	case *annotation_WebsiteRelease:
+		return Annotation_WebsiteRelease_case
+	case *annotation_AppRelease:
+		return Annotation_AppRelease_case
 	default:
 		return Annotation_Details_not_set_case
 	}
@@ -1815,6 +1883,8 @@ type Annotation_builder struct {
 	FirstAiVisit    *FirstAiVisit
 	PageLaunch      *PageLaunch
 	CookielessShift *CookielessShift
+	WebsiteRelease  *WebsiteRelease
+	AppRelease      *AppRelease
 	// -- end of xxx_hidden_Details
 }
 
@@ -1885,6 +1955,12 @@ func (b0 Annotation_builder) Build() *Annotation {
 	if b.CookielessShift != nil {
 		x.xxx_hidden_Details = &annotation_CookielessShift{b.CookielessShift}
 	}
+	if b.WebsiteRelease != nil {
+		x.xxx_hidden_Details = &annotation_WebsiteRelease{b.WebsiteRelease}
+	}
+	if b.AppRelease != nil {
+		x.xxx_hidden_Details = &annotation_AppRelease{b.AppRelease}
+	}
 	return m0
 }
 
@@ -1930,6 +2006,14 @@ type annotation_CookielessShift struct {
 	CookielessShift *CookielessShift `protobuf:"bytes,19,opt,name=cookieless_shift,json=cookielessShift,oneof"`
 }
 
+type annotation_WebsiteRelease struct {
+	WebsiteRelease *WebsiteRelease `protobuf:"bytes,20,opt,name=website_release,json=websiteRelease,oneof"`
+}
+
+type annotation_AppRelease struct {
+	AppRelease *AppRelease `protobuf:"bytes,21,opt,name=app_release,json=appRelease,oneof"`
+}
+
 func (*annotation_Burst) isAnnotation_Details() {}
 
 func (*annotation_TrafficSource) isAnnotation_Details() {}
@@ -1943,6 +2027,10 @@ func (*annotation_FirstAiVisit) isAnnotation_Details() {}
 func (*annotation_PageLaunch) isAnnotation_Details() {}
 
 func (*annotation_CookielessShift) isAnnotation_Details() {}
+
+func (*annotation_WebsiteRelease) isAnnotation_Details() {}
+
+func (*annotation_AppRelease) isAnnotation_Details() {}
 
 // A burst of new visitors that are likely automated.
 type Burst struct {
@@ -4238,6 +4326,384 @@ func (b0 CookielessShift_builder) Build() *CookielessShift {
 	return m0
 }
 
+// The new versions of one of the project's websites on one of its days. Pug noticed them when the script files that the
+// site's front page names changed.
+type WebsiteRelease struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Hostname     *string                `protobuf:"bytes,1,opt,name=hostname"`
+	xxx_hidden_VersionCount int64                  `protobuf:"varint,2,opt,name=version_count,json=versionCount"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *WebsiteRelease) Reset() {
+	*x = WebsiteRelease{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebsiteRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebsiteRelease) ProtoMessage() {}
+
+func (x *WebsiteRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *WebsiteRelease) GetHostname() string {
+	if x != nil {
+		if x.xxx_hidden_Hostname != nil {
+			return *x.xxx_hidden_Hostname
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *WebsiteRelease) GetVersionCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VersionCount
+	}
+	return 0
+}
+
+func (x *WebsiteRelease) SetHostname(v string) {
+	x.xxx_hidden_Hostname = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WebsiteRelease) SetVersionCount(v int64) {
+	x.xxx_hidden_VersionCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WebsiteRelease) HasHostname() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WebsiteRelease) HasVersionCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WebsiteRelease) ClearHostname() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Hostname = nil
+}
+
+func (x *WebsiteRelease) ClearVersionCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_VersionCount = 0
+}
+
+type WebsiteRelease_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Without a leading www.
+	Hostname *string
+	// How many versions went out in the note's time.
+	VersionCount *int64
+}
+
+func (b0 WebsiteRelease_builder) Build() *WebsiteRelease {
+	m0 := &WebsiteRelease{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Hostname != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Hostname = b.Hostname
+	}
+	if b.VersionCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_VersionCount = *b.VersionCount
+	}
+	return m0
+}
+
+// A new version of the project's app. The note is at its start on the first system it came out on.
+type AppRelease struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Version     *string                `protobuf:"bytes,1,opt,name=version"`
+	xxx_hidden_Platforms   *[]*AppReleasePlatform `protobuf:"bytes,2,rep,name=platforms"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AppRelease) Reset() {
+	*x = AppRelease{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppRelease) ProtoMessage() {}
+
+func (x *AppRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AppRelease) GetVersion() string {
+	if x != nil {
+		if x.xxx_hidden_Version != nil {
+			return *x.xxx_hidden_Version
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AppRelease) GetPlatforms() []*AppReleasePlatform {
+	if x != nil {
+		if x.xxx_hidden_Platforms != nil {
+			return *x.xxx_hidden_Platforms
+		}
+	}
+	return nil
+}
+
+func (x *AppRelease) SetVersion(v string) {
+	x.xxx_hidden_Version = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AppRelease) SetPlatforms(v []*AppReleasePlatform) {
+	x.xxx_hidden_Platforms = &v
+}
+
+func (x *AppRelease) HasVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppRelease) ClearVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Version = nil
+}
+
+type AppRelease_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// As the app sends it.
+	Version *string
+	// The systems it is out on, the first one first. One that gets it more than 28 days after the first has a note of its
+	// own.
+	Platforms []*AppReleasePlatform
+}
+
+func (b0 AppRelease_builder) Build() *AppRelease {
+	m0 := &AppRelease{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Version != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Version = b.Version
+	}
+	x.xxx_hidden_Platforms = &b.Platforms
+	return m0
+}
+
+// A new version on one system.
+type AppReleasePlatform struct {
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Platform             *string                `protobuf:"bytes,1,opt,name=platform"`
+	xxx_hidden_ReleaseTime          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=release_time,json=releaseTime"`
+	xxx_hidden_VisitorCount         int64                  `protobuf:"varint,3,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PlatformVisitorCount int64                  `protobuf:"varint,4,opt,name=platform_visitor_count,json=platformVisitorCount"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
+}
+
+func (x *AppReleasePlatform) Reset() {
+	*x = AppReleasePlatform{}
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppReleasePlatform) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppReleasePlatform) ProtoMessage() {}
+
+func (x *AppReleasePlatform) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_annotations_v1_annotations_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AppReleasePlatform) GetPlatform() string {
+	if x != nil {
+		if x.xxx_hidden_Platform != nil {
+			return *x.xxx_hidden_Platform
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AppReleasePlatform) GetReleaseTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ReleaseTime
+	}
+	return nil
+}
+
+func (x *AppReleasePlatform) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *AppReleasePlatform) GetPlatformVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PlatformVisitorCount
+	}
+	return 0
+}
+
+func (x *AppReleasePlatform) SetPlatform(v string) {
+	x.xxx_hidden_Platform = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *AppReleasePlatform) SetReleaseTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ReleaseTime = v
+}
+
+func (x *AppReleasePlatform) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *AppReleasePlatform) SetPlatformVisitorCount(v int64) {
+	x.xxx_hidden_PlatformVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *AppReleasePlatform) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppReleasePlatform) HasReleaseTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ReleaseTime != nil
+}
+
+func (x *AppReleasePlatform) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AppReleasePlatform) HasPlatformVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AppReleasePlatform) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Platform = nil
+}
+
+func (x *AppReleasePlatform) ClearReleaseTime() {
+	x.xxx_hidden_ReleaseTime = nil
+}
+
+func (x *AppReleasePlatform) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *AppReleasePlatform) ClearPlatformVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlatformVisitorCount = 0
+}
+
+type AppReleasePlatform_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The system, as events name it in $platform, such as "android".
+	Platform *string
+	// When Pug first saw it out: at least 15 people, and a tenth of all on the system, had it within a day.
+	ReleaseTime *timestamppb.Timestamp
+	// Distinct visitors on the system who had it in the 24 hours after that, and until those are over in the last 24.
+	VisitorCount *int64
+	// The same for every version.
+	PlatformVisitorCount *int64
+}
+
+func (b0 AppReleasePlatform_builder) Build() *AppReleasePlatform {
+	m0 := &AppReleasePlatform{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Platform = b.Platform
+	}
+	x.xxx_hidden_ReleaseTime = b.ReleaseTime
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.PlatformVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlatformVisitorCount = *b.PlatformVisitorCount
+	}
+	return m0
+}
+
 var File_shared_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
@@ -4292,7 +4758,7 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
 	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02\"\xa1\a\n" +
+	"\x0eDeleteResponseX\x02\"\xb9\b\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -4318,7 +4784,10 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0efirst_ai_visit\x18\x11 \x01(\v2#.shared.annotations.v1.FirstAiVisitH\x00R\ffirstAiVisit\x12D\n" +
 	"\vpage_launch\x18\x12 \x01(\v2!.shared.annotations.v1.PageLaunchH\x00R\n" +
 	"pageLaunch\x12S\n" +
-	"\x10cookieless_shift\x18\x13 \x01(\v2&.shared.annotations.v1.CookielessShiftH\x00R\x0fcookielessShiftB\t\n" +
+	"\x10cookieless_shift\x18\x13 \x01(\v2&.shared.annotations.v1.CookielessShiftH\x00R\x0fcookielessShift\x12P\n" +
+	"\x0fwebsite_release\x18\x14 \x01(\v2%.shared.annotations.v1.WebsiteReleaseH\x00R\x0ewebsiteRelease\x12D\n" +
+	"\vapp_release\x18\x15 \x01(\v2!.shared.annotations.v1.AppReleaseH\x00R\n" +
+	"appReleaseB\t\n" +
 	"\adetailsX\x02\"\x83\x04\n" +
 	"\x05Burst\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
@@ -4398,14 +4867,26 @@ const file_shared_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
 	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
-	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x022\xea\x02\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"S\n" +
+	"\x0eWebsiteRelease\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12#\n" +
+	"\rversion_count\x18\x02 \x01(\x03R\fversionCountX\x02\"q\n" +
+	"\n" +
+	"AppRelease\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12G\n" +
+	"\tplatforms\x18\x02 \x03(\v2).shared.annotations.v1.AppReleasePlatformR\tplatformsX\x02\"\xcc\x01\n" +
+	"\x12AppReleasePlatform\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12=\n" +
+	"\frelease_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vreleaseTime\x12#\n" +
+	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x124\n" +
+	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x022\xea\x02\n" +
 	"\x12AnnotationsService\x12O\n" +
 	"\x04List\x12\".shared.annotations.v1.ListRequest\x1a#.shared.annotations.v1.ListResponse\x12U\n" +
 	"\x06Create\x12$.shared.annotations.v1.CreateRequest\x1a%.shared.annotations.v1.CreateResponse\x12U\n" +
 	"\x06Update\x12$.shared.annotations.v1.UpdateRequest\x1a%.shared.annotations.v1.UpdateResponse\x12U\n" +
 	"\x06Delete\x12$.shared.annotations.v1.DeleteRequest\x1a%.shared.annotations.v1.DeleteResponseB^ZRgithub.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1;sharedannotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_shared_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*ListRequest)(nil),           // 0: shared.annotations.v1.ListRequest
 	(*ListResponse)(nil),          // 1: shared.annotations.v1.ListResponse
@@ -4425,24 +4906,27 @@ var file_shared_annotations_v1_annotations_proto_goTypes = []any{
 	(*FirstAiVisit)(nil),          // 15: shared.annotations.v1.FirstAiVisit
 	(*PageLaunch)(nil),            // 16: shared.annotations.v1.PageLaunch
 	(*CookielessShift)(nil),       // 17: shared.annotations.v1.CookielessShift
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
-	(v1.Category)(0),              // 19: common.annotations.v1.Category
+	(*WebsiteRelease)(nil),        // 18: shared.annotations.v1.WebsiteRelease
+	(*AppRelease)(nil),            // 19: shared.annotations.v1.AppRelease
+	(*AppReleasePlatform)(nil),    // 20: shared.annotations.v1.AppReleasePlatform
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(v1.Category)(0),              // 22: common.annotations.v1.Category
 }
 var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
-	18, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	18, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	21, // 0: shared.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 1: shared.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
 	8,  // 2: shared.annotations.v1.ListResponse.annotations:type_name -> shared.annotations.v1.Annotation
-	18, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	18, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	19, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	21, // 3: shared.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 4: shared.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	22, // 5: shared.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 6: shared.annotations.v1.CreateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	18, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	18, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	19, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	21, // 7: shared.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	21, // 8: shared.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	22, // 9: shared.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
 	8,  // 10: shared.annotations.v1.UpdateResponse.annotation:type_name -> shared.annotations.v1.Annotation
-	18, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	18, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
-	19, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	21, // 11: shared.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	21, // 12: shared.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	22, // 13: shared.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
 	9,  // 14: shared.annotations.v1.Annotation.burst:type_name -> shared.annotations.v1.Burst
 	10, // 15: shared.annotations.v1.Annotation.traffic_source:type_name -> shared.annotations.v1.TrafficSource
 	13, // 16: shared.annotations.v1.Annotation.traffic_gap:type_name -> shared.annotations.v1.TrafficGap
@@ -4450,26 +4934,30 @@ var file_shared_annotations_v1_annotations_proto_depIdxs = []int32{
 	15, // 18: shared.annotations.v1.Annotation.first_ai_visit:type_name -> shared.annotations.v1.FirstAiVisit
 	16, // 19: shared.annotations.v1.Annotation.page_launch:type_name -> shared.annotations.v1.PageLaunch
 	17, // 20: shared.annotations.v1.Annotation.cookieless_shift:type_name -> shared.annotations.v1.CookielessShift
-	11, // 21: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
-	12, // 22: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
-	18, // 23: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
-	18, // 24: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	18, // 25: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	18, // 26: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
-	18, // 27: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	0,  // 28: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
-	2,  // 29: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
-	4,  // 30: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
-	6,  // 31: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
-	1,  // 32: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
-	3,  // 33: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
-	5,  // 34: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
-	7,  // 35: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
-	32, // [32:36] is the sub-list for method output_type
-	28, // [28:32] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	18, // 21: shared.annotations.v1.Annotation.website_release:type_name -> shared.annotations.v1.WebsiteRelease
+	19, // 22: shared.annotations.v1.Annotation.app_release:type_name -> shared.annotations.v1.AppRelease
+	11, // 23: shared.annotations.v1.TrafficSource.outcome:type_name -> shared.annotations.v1.TrafficSourceOutcome
+	12, // 24: shared.annotations.v1.TrafficSourceOutcome.goals:type_name -> shared.annotations.v1.GoalOutcome
+	21, // 25: shared.annotations.v1.TrafficGap.last_visitor_time:type_name -> google.protobuf.Timestamp
+	21, // 26: shared.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 27: shared.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	21, // 28: shared.annotations.v1.PageLaunch.first_view_time:type_name -> google.protobuf.Timestamp
+	21, // 29: shared.annotations.v1.PageLaunch.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	20, // 30: shared.annotations.v1.AppRelease.platforms:type_name -> shared.annotations.v1.AppReleasePlatform
+	21, // 31: shared.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
+	0,  // 32: shared.annotations.v1.AnnotationsService.List:input_type -> shared.annotations.v1.ListRequest
+	2,  // 33: shared.annotations.v1.AnnotationsService.Create:input_type -> shared.annotations.v1.CreateRequest
+	4,  // 34: shared.annotations.v1.AnnotationsService.Update:input_type -> shared.annotations.v1.UpdateRequest
+	6,  // 35: shared.annotations.v1.AnnotationsService.Delete:input_type -> shared.annotations.v1.DeleteRequest
+	1,  // 36: shared.annotations.v1.AnnotationsService.List:output_type -> shared.annotations.v1.ListResponse
+	3,  // 37: shared.annotations.v1.AnnotationsService.Create:output_type -> shared.annotations.v1.CreateResponse
+	5,  // 38: shared.annotations.v1.AnnotationsService.Update:output_type -> shared.annotations.v1.UpdateResponse
+	7,  // 39: shared.annotations.v1.AnnotationsService.Delete:output_type -> shared.annotations.v1.DeleteResponse
+	36, // [36:40] is the sub-list for method output_type
+	32, // [32:36] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_shared_annotations_v1_annotations_proto_init() }
@@ -4485,6 +4973,8 @@ func file_shared_annotations_v1_annotations_proto_init() {
 		(*annotation_FirstAiVisit)(nil),
 		(*annotation_PageLaunch)(nil),
 		(*annotation_CookielessShift)(nil),
+		(*annotation_WebsiteRelease)(nil),
+		(*annotation_AppRelease)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4492,7 +4982,7 @@ func file_shared_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_annotations_v1_annotations_proto_rawDesc), len(file_shared_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

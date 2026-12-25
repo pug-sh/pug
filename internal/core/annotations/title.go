@@ -19,6 +19,8 @@ func PugTitle(origin annotationsv1.Origin) string {
 		return "A new page drew many visitors"
 	case annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
 		return "Cookieless share shifted"
+	case annotationsv1.Origin_ORIGIN_RELEASE:
+		return "A new version went out"
 	case annotationsv1.Origin_ORIGIN_PERSON:
 	}
 	return ""

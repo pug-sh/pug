@@ -91,7 +91,8 @@ func Run(ctx context.Context) error {
 		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, ch, insightsCfg)),
 		coreinsights.WithMaxMemoryUsage(insightsCfg.MaxMemoryUsage))
 	notes := coreannotations.NewService(pgW)
-	job := weeksummary.NewJob(pgW, weeksummary.NewService(executor, corefindings.NewService(executor, notes),
+	// No releases service: a week's counts name no new versions.
+	job := weeksummary.NewJob(pgW, weeksummary.NewService(executor, corefindings.NewService(executor, notes, nil),
 		coregoals.NewService(pgW, executor), coretrackinghealth.NewService(ch), notes))
 	err = cron.WithLock(ctx, pgW, cron.JobWeekly, func(ctx context.Context) error {
 		_, err := job.Pass(ctx, time.Now().UTC())

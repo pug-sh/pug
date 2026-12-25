@@ -457,6 +457,7 @@ func TestEachSwitchReadsItsVariable(t *testing.T) {
 		"PUG_MILESTONE_NOTES_ENABLED":        {Milestones: true},
 		"PUG_PAGE_LAUNCH_NOTES_ENABLED":      {PageLaunches: true},
 		"PUG_COOKIELESS_SHIFT_NOTES_ENABLED": {CookielessShifts: true},
+		"PUG_RELEASE_NOTES_ENABLED":          {Releases: true},
 	} {
 		var got Config
 		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{

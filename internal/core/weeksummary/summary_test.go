@@ -51,7 +51,7 @@ func setup(t *testing.T) *fixture {
 	x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
 	notes := annotations.NewService(pg)
 	f := &fixture{
-		Service: NewService(x, findings.NewService(x, notes), goals.NewService(pg, x), trackinghealth.NewService(ch.Conn), notes),
+		Service: NewService(x, findings.NewService(x, notes, nil), goals.NewService(pg, x), trackinghealth.NewService(ch.Conn), notes),
 		t:       t, pg: pg, ch: ch, org: xid.New().String(), ada: xid.New().String(),
 	}
 	f.exec("insert into orgs (id, display_name) values ($1, 'org')", f.org)

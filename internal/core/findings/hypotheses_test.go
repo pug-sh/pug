@@ -273,6 +273,21 @@ func TestExplain_SaysWhatMightExplainIt(t *testing.T) {
 	}
 }
 
+// A new version pug saw explains a change as a release someone wrote down does, under its fixed title.
+func TestExplain_ANewVersionMightExplainIt(t *testing.T) {
+	f := &fakeCounter{counts: []int64{760, 1000, 1000, 1000, 1000}, total: value("", 760, 1000), newest: longAgo.Add(-time.Minute)}
+	version := pugNote("rel", annotationsv1.Origin_ORIGIN_RELEASE, noon.Add(-40*time.Minute), noon.Add(-25*time.Minute))
+	version.SetCategory(commonannotationsv1.Category_CATEGORY_RELEASE)
+	got, err := (&Service{counts: f, notes: &fakeNotes{notes: []*annotationsv1.Annotation{version}}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := got.GetHypotheses()
+	if want := "A new version went out may explain the drop: it started 40 minutes before this window."; len(h) != 1 || h[0].GetText() != want || h[0].GetAnnotationId() != "rel" {
+		t.Errorf("hypotheses %v, want %q", h, want)
+	}
+}
+
 // Twenty notes nearer than a release leave it off nearby, but not out of the hypotheses: their
 // sentence names the note and when it started, as it may be the one place a client shows it.
 func TestExplain_ExplainsWithANoteBeyondNearby(t *testing.T) {
