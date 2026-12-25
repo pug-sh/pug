@@ -273,11 +273,12 @@ func (s *Service) noteContent(ctx context.Context, r reader, p Project, d conten
 // whose busiest day is d. stored are the note's until now, or nil. With an error
 // they lack what couldn't be read, which a later pass of the day reads again. They
 // are nil when the note is better left as it is: past the pass's deadline, and
-// when it would lose goals that fit its number of visitors.
+// when it would lose the goals it has, be they of d or of another day.
 func (s *Service) contentDetails(ctx context.Context, r reader, p Project, d contentDay, o opened, first time.Time,
 	stored *annotationsv1.ContentLaunchDetails,
 ) (*annotationsv1.ContentLaunchDetails, error) {
 	project := slog.String("project_id", p.ID)
+	hasGoals := len(stored.GetGoals()) > 0
 	if !stored.GetPeakDayStartTime().AsTime().Equal(d.start) {
 		stored = nil // what it says is of another day
 	}
@@ -289,7 +290,7 @@ func (s *Service) contentDetails(ctx context.Context, r reader, p Project, d con
 		}
 	}
 	reached, goalsErr := s.contentGoals(ctx, r, p.ID, d, o)
-	if goalsErr != nil && (ctx.Err() != nil || len(stored.GetGoals()) > 0) {
+	if goalsErr != nil && (ctx.Err() != nil || hasGoals) {
 		return nil, goalsErr
 	}
 	if sameGoals(reached, stored.GetGoals()) {

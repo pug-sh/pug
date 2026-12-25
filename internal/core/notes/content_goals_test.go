@@ -154,32 +154,38 @@ func TestContentLaunchOthers(t *testing.T) {
 	check(at(16, 0, 5), 1, second+" 1 other new one drew 15 visitors or more.")
 }
 
-// A note is worth having without its goals, and one that has them doesn't lose them to a read that fails.
+// A note is worth having without its goals. One that has them doesn't lose them when a later read of them fails, be it on
+// the same day or on a busier one.
 func TestContentLaunchFailedGoals(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
 	f.goal(t, p, "Opened it", anyOf("content_opened"))
-	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 15, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
 	svc := f.contentOn()
 	const (
 		fifteen = "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."
 		reached = " Opened it: 15 of them (100%) within a day."
+		twenty  = "New content harbour-lights drew 20 visitors on Mar 14, 50% of the app's that day. Opened it: 20 of them (100%) within a day."
 	)
-	for i, step := range []struct {
+	for _, step := range []struct {
 		name  string
 		pass  func(*testing.T, *Service, time.Time) Result
-		later int // more visitors before it
+		opens int // visitors who open it on the pass's day, before it
+		at    time.Time
 		want  string
 	}{
-		{"a new note", f.contentPassWithoutGoals, 0, fifteen},
-		{"the read works again", contentPass, 0, fifteen + reached},
-		{"more visitors, and it fails", f.contentPassWithoutGoals, 5, fifteen + reached},
-		{"it works again", contentPass, 0, "New content harbour-lights drew 20 visitors on Mar 14, 50% of the app's that day. Opened it: 20 of them (100%) within a day."},
+		{"a new note", f.contentPassWithoutGoals, 0, at(14, 20, 0), fifteen},
+		{"the read works again", contentPass, 0, at(14, 20, 5), fifteen + reached},
+		{"more visitors, and it fails", f.contentPassWithoutGoals, 20, at(14, 20, 10), fifteen + reached},
+		{"it works again", contentPass, 0, at(14, 20, 15), twenty},
+		{"a busier day, and it fails", f.contentPassWithoutGoals, 30, at(15, 20, 0), twenty},
+		{"it works again on that day", contentPass, 0, at(15, 20, 5),
+			"New content harbour-lights drew 30 visitors on Mar 15, 75% of the app's that day. First opened on Mar 14. Opened it: 30 of them (100%) within a day."},
 	} {
-		if step.later > 0 {
-			f.insert(t, opens(p, "reader", 15+step.later, at(14, 13, 0), lights)...)
+		if step.opens > 0 {
+			f.insert(t, opens(p, "reader", step.opens, at(step.at.Day(), 13, 0), lights)...)
 		}
-		step.pass(t, svc, at(14, 20, 5*i))
+		step.pass(t, svc, step.at)
 		if n := f.oneContent(t, p); n.text != step.want {
 			t.Errorf("%s: text = %q, want %q", step.name, n.text, step.want)
 		}
