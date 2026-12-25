@@ -34,9 +34,9 @@ make clickstack
 # the build finished. A database with no events and no insert running gets the MV
 # with no cutover and no wait, if its user can read system.processes. Refuses a
 # built or half-built rollup unless given --truncate, which needs
-# PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles` until it has
-# finished, and no other build running. A server started with the setting on and no
-# finished MV warns and serves without it.
+# PUG_ROLLUP_30M_ENABLED off on every server, `pug cron tiles` and `pug cron weekly`
+# until it has finished, and no other build running. A server started with the setting
+# on and no finished MV warns and serves without it.
 ./bin/pug clickhouse rebuild-rollup [--truncate] [--max-memory-usage <bytes>]
 
 # Seed the demo project for local dev. Resets Postgres + ClickHouse (pass
@@ -197,7 +197,9 @@ make clickstack
 
 # One pass working out last week for the weekly email, then exits
 # (docs/architecture/alerts.md). Deployed as a k8s CronJob every 15 minutes (image
-# `cron-weekly`, cmd/cron/weekly), under its own advisory lock and a 10m timeout.
+# `cron-weekly`, cmd/cron/weekly), under its own advisory lock and a 10m timeout,
+# with the servers' PUG_ROLLUP_30M_ENABLED and PUG_INSIGHTS_MAX_MEMORY_USAGE, so that
+# it counts as their charts do.
 # From Monday 8:00 AM to Tuesday 8:00 AM by a project's clock, it stores once how
 # its last week went, if someone there turned the weekly email on. `pug cron alerts`
 # emails it, unless the week was quiet. PUG_WEEKLY_EMAILS_ENABLED off (the default),
