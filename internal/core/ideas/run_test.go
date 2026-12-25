@@ -82,7 +82,7 @@ func (l *lab) together(t *testing.T, outcome *ideasv1.Outcome, now time.Time) []
 	}
 	var trials []*trial
 	for _, idea := range saved {
-		if sameOutcome(idea.GetOutcome(), outcome) {
+		if proto.Equal(outcomeInOrder(idea.GetOutcome()), outcomeInOrder(outcome)) {
 			trials = append(trials, &trial{stored: idea})
 		}
 	}
@@ -180,6 +180,34 @@ func TestTestingIdeas(t *testing.T) {
 	}
 }
 
+// Whoever gets an error has to know that nothing was stored, so the goals that an answer names are read before the test.
+func TestATestThatIsStoredIsTold(t *testing.T) {
+	l := newLab(t, visitors("v", 270, at(200, 2, 0))...)
+	invite := does("invite_sent")
+	goal, err := l.goals.Create(t.Context(), l.project, "Invite", invite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea := l.create(t, invite, reaches(does("signup")))
+	l.before = func() error {
+		if len(l.asked) == 2 { // the last query
+			l.exec(t, "alter table goals rename to no_goals")
+		}
+		return nil
+	}
+	got, err := l.Test(t.Context(), l.project, idea.GetId(), lastNight)
+	if err != nil || got.GetGoalId() != goal.ID || got.GetTest().GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
+		t.Fatalf("Test = %v, %v, want a goal that holds up", got, err)
+	}
+	if _, err := l.Test(t.Context(), l.project, idea.GetId(), lastNight.Add(day)); err == nil {
+		t.Error("Test answered without the goals")
+	}
+	l.exec(t, "alter table no_goals rename to goals")
+	if test := l.tested(t, idea); !proto.Equal(test, got.GetTest()) || len(l.asked) != 2 {
+		t.Errorf("test = %v after the queries %q, want still %v", test, l.asked, got.GetTest())
+	}
+}
+
 // Most ideas get their answer from the last 90 days. A year takes four times as long to read.
 func TestTestingWithAYear(t *testing.T) {
 	l := newLab(t, append(visitors("old", 200, at(60, 2, 0)), visitors("new", 30, at(205, 2, 0))...)...)
@@ -265,8 +293,26 @@ func TestTestingWhenReadsFail(t *testing.T) {
 	}
 }
 
-// Two servers and the nightly job can test one idea at the same time.
-func TestAnOlderTestChangesNothing(t *testing.T) {
+// Two servers and the nightly job can test one idea at the same time. Each would take its own test for the first.
+func TestAnotherTestMeanwhile(t *testing.T) {
+	l := newLab(t, visitors("v", 30, at(205, 2, 0))...)
+	back := l.create(t, does("invite_sent"), comesBack())
+	other := NewService(l.pg, l.real, l.goals)
+	l.before = func() error {
+		l.before = nil
+		_, err := other.Test(t.Context(), l.project, back.GetId(), lastNight)
+		return err
+	}
+	got, err := l.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if test := got.GetTest(); !test.GetTestTime().AsTime().Equal(lastNight) || !proto.Equal(test, l.tested(t, back)) {
+		t.Errorf("test = %v, want the one of %v, which was stored first", test, lastNight)
+	}
+}
+
+func TestAYearInWhichNobodyCame(t *testing.T) {
 	l := newLab(t, append(visitors("old", 200, at(60, 2, 0)), visitors("new", 30, at(205, 2, 0))...)...)
 	back := l.create(t, does("invite_sent"), comesBack())
 	test := func(at time.Time) *ideasv1.IdeaTest {
@@ -278,10 +324,7 @@ func TestAnOlderTestChangesNothing(t *testing.T) {
 		return got.GetTest()
 	}
 	first := test(lastNight)
-	if older := test(lastNight.Add(-day)); !proto.Equal(older, first) {
-		t.Errorf("after an older test = %v, want %v", older, first)
-	}
-	// By then nobody has come for over a year, which is no answer: the last one stays, with its numbers.
+	// Nobody is no answer, so the last one stays, with its numbers.
 	later := lastNight.Add(400 * day)
 	l.asked = nil
 	got := test(later)
@@ -314,42 +357,44 @@ func TestTestingIdeasThatAreGone(t *testing.T) {
 	}
 }
 
-// slowly counts itself in n, and ends a second later or with ctx.
-func slowly(ctx context.Context, n *atomic.Int32) func() error {
-	return func() error {
-		n.Add(1)
+// slowly counts itself in n, and finds a second later the how manyeth it was. It ends with ctx.
+func slowly(ctx context.Context, n *atomic.Int32) func() (int32, error) {
+	return func() (int32, error) {
+		nth := n.Add(1)
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return 0, ctx.Err()
 		case <-time.After(time.Second):
-			return nil
+			return nth, nil
 		}
 	}
 }
 
 func TestOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var r runs
+		var r runs[int32]
 		var n atomic.Int32
 		var asking sync.WaitGroup
-		for _, key := range []string{"a", "a", "a", "b"} {
+		var found [4]int32
+		for i, key := range []string{"a", "a", "a", "b"} {
 			asking.Go(func() {
-				if err := r.once(t.Context(), key, slowly(t.Context(), &n)); err != nil {
+				var err error
+				if found[i], err = r.once(t.Context(), key, slowly(t.Context(), &n)); err != nil {
 					t.Errorf("once(%q) = %v", key, err)
 				}
 			})
 		}
 		asking.Wait()
-		if n.Load() != 2 {
-			t.Errorf("%d runs, want one for each key", n.Load())
+		if n.Load() != 2 || found[0] == 0 || found[1] != found[0] || found[2] != found[0] || found[0]+found[3] != 3 {
+			t.Errorf("%d runs found %v, want one for each key, and that all who asked get what theirs found", n.Load(), found)
 		}
-		if err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil || n.Load() != 3 {
-			t.Errorf("once again = %v after %d runs, want a new one", err, n.Load())
+		if nth, err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil || nth != 3 {
+			t.Errorf("once again = %d, %v, want a new run, the third", nth, err)
 		}
 		fails := errors.New("too slow")
 		for range 2 {
 			asking.Go(func() {
-				if err := r.once(t.Context(), "a", func() error { n.Add(1); time.Sleep(time.Second); return fails }); !errors.Is(err, fails) {
+				if _, err := r.once(t.Context(), "a", func() (int32, error) { time.Sleep(time.Second); return n.Add(1), fails }); !errors.Is(err, fails) {
 					t.Errorf("once = %v, want %v", err, fails)
 				}
 			})
@@ -363,26 +408,30 @@ func TestOnce(t *testing.T) {
 
 // A run ends with the request that started it, or with a panic in it. Whoever waited starts another.
 func TestOnceOutlivesWhomItWaitedFor(t *testing.T) {
-	for name, ends := range map[string]func(ctx context.Context, n *atomic.Int32) error{
-		"its request ends": func(ctx context.Context, n *atomic.Int32) error { return slowly(ctx, n)() },
-		"it panics":        func(_ context.Context, n *atomic.Int32) error { n.Add(1); time.Sleep(time.Second); panic("a bug") },
+	for name, ends := range map[string]func(ctx context.Context, n *atomic.Int32) (int32, error){
+		"its request ends": func(ctx context.Context, n *atomic.Int32) (int32, error) { return slowly(ctx, n)() },
+		"it panics": func(_ context.Context, n *atomic.Int32) (int32, error) {
+			n.Add(1)
+			time.Sleep(time.Second)
+			panic("a bug")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var r runs
+				var r runs[int32]
 				var n atomic.Int32
 				first, leave := context.WithTimeout(t.Context(), 500*time.Millisecond)
 				defer leave()
 				var asking sync.WaitGroup
 				asking.Go(func() {
 					defer func() { _ = recover() }()
-					if err := r.once(first, "a", func() error { return ends(first, &n) }); !errors.Is(err, context.DeadlineExceeded) {
+					if _, err := r.once(first, "a", func() (int32, error) { return ends(first, &n) }); !errors.Is(err, context.DeadlineExceeded) {
 						t.Errorf("the request that left = %v, want its deadline", err)
 					}
 				})
 				synctest.Wait()
-				if err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil || n.Load() != 2 {
-					t.Errorf("the request that stayed = %v after %d runs, want its own", err, n.Load())
+				if nth, err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil || nth != 2 {
+					t.Errorf("the request that stayed = %d, %v, want a run of its own, the second", nth, err)
 				}
 				asking.Wait()
 			})
@@ -393,11 +442,11 @@ func TestOnceOutlivesWhomItWaitedFor(t *testing.T) {
 // Whoever waits for another's run can still leave.
 func TestOnceStopsWaitingWithItsRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var r runs
+		var r runs[int32]
 		var n atomic.Int32
 		var asking sync.WaitGroup
 		asking.Go(func() {
-			if err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil {
+			if _, err := r.once(t.Context(), "a", slowly(t.Context(), &n)); err != nil {
 				t.Errorf("the request that stayed = %v", err)
 			}
 		})
@@ -405,7 +454,7 @@ func TestOnceStopsWaitingWithItsRequest(t *testing.T) {
 		asked := time.Now()
 		brief, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 		defer cancel()
-		if err := r.once(brief, "a", slowly(brief, &n)); !errors.Is(err, context.DeadlineExceeded) || time.Since(asked) != 300*time.Millisecond {
+		if _, err := r.once(brief, "a", slowly(brief, &n)); !errors.Is(err, context.DeadlineExceeded) || time.Since(asked) != 300*time.Millisecond {
 			t.Errorf("the request that left = %v after %v, want its deadline after 300ms", err, time.Since(asked))
 		}
 		asking.Wait()

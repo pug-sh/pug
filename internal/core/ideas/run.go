@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/insights"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
@@ -41,38 +41,27 @@ func (t *trial) asks(i int) asked {
 // for that test. It returns ErrNotFound when the project has no such idea, and the error of a read that failed, such as an
 // *insights.LimitError. The idea then keeps the test it had.
 func (s *Service) Test(ctx context.Context, projectID, id string, now time.Time) (*ideasv1.Idea, error) {
-	find := func() (stored, error) {
-		saved, err := s.saved(ctx, projectID)
+	return s.testing.once(ctx, projectID+"/"+id, func() (*ideasv1.Idea, error) {
+		wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the test is stored
 		if err != nil {
-			return stored{}, err
+			return nil, err
 		}
-		i := slices.IndexFunc(saved, func(idea stored) bool { return idea.GetId() == id })
-		if i < 0 {
-			return stored{}, ErrNotFound
-		}
-		return saved[i], nil
-	}
-	err := s.testing.once(ctx, projectID+"/"+id, func() error {
-		idea, err := find()
+		idea, err := s.one(ctx, projectID, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		t := &trial{stored: idea}
 		s.testAlike(ctx, projectID, []*trial{t}, now)
-		return t.err
+		if t.err != nil {
+			return nil, t.err
+		}
+		link(t.Idea, wanted)
+		return t.Idea, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	idea, err := find()
-	if err != nil {
-		return nil, err
-	}
-	return idea.Idea, s.linkGoals(ctx, projectID, idea.Idea)
 }
 
-// testAlike tests ideas about one outcome, which share what is read, and stores what it finds. Those with an err keep the
-// test they had, and any but ErrNotFound has been logged.
+// testAlike tests ideas about one outcome, which share what is read, and stores what it finds. The trials then have the
+// ideas as they are stored. Those with an err keep the test they had, and any but ErrNotFound has been logged.
 func (s *Service) testAlike(ctx context.Context, projectID string, trials []*trial, now time.Time) {
 	reading := insights.StopInTime(ctx) // so what was found can still be stored
 	midnight := now.UTC().Truncate(day)
@@ -140,79 +129,72 @@ func (s *Service) lookAt(ctx context.Context, projectID string, trials []*trial,
 	}
 }
 
-// keep stores the test of an idea that ran at a time. When a newer one was stored meanwhile, that one stays.
+// keep stores the test of an idea that ran at a time. When somebody else tested it meanwhile, theirs stays: this one was
+// worked out without it, and every test after the first has a wider range.
 func (s *Service) keep(ctx context.Context, projectID string, t *trial, counting, at time.Time) error {
-	err := pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
-		writes := s.writes.WithTx(tx)
-		row, err := writes.LockIdeaTest(ctx, dbwrite.LockIdeaTestParams{ProjectID: projectID, ID: t.GetId()})
-		if err != nil || row.TestTime.Time.After(at) {
-			return err
-		}
-		before := &ideasv1.IdeaTest{}
-		if row.Test != nil {
-			if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(row.Test, before); err != nil {
-				return err
-			}
-		}
-		test := settle(before, *t.found, at)
-		test.SetArrivalCount(int64(t.who.came.n()))
-		test.SetReachedCount(int64(t.who.came.reached))
-		test.SetCookielessCount(t.who.cookieless)
-		if !t.who.first.IsZero() {
-			test.SetFirstArrivalTime(timestamppb.New(t.who.first))
-		}
-		if !counting.IsZero() {
-			test.SetCountingStartTime(timestamppb.New(counting))
-		}
-		data, err := protojson.Marshal(test)
-		if err != nil {
-			return err
-		}
-		return writes.SaveIdeaTest(ctx, dbwrite.SaveIdeaTestParams{
-			ProjectID: projectID, ID: t.GetId(), Test: data, TestTime: pgtype.Timestamptz{Time: at, Valid: true},
-		})
+	test := settle(t.GetTest(), *t.found, at)
+	test.SetArrivalCount(int64(t.who.came.n()))
+	test.SetReachedCount(int64(t.who.came.reached))
+	test.SetCookielessCount(t.who.cookieless)
+	if !t.who.first.IsZero() {
+		test.SetFirstArrivalTime(timestamppb.New(t.who.first))
+	}
+	if !counting.IsZero() {
+		test.SetCountingStartTime(timestamppb.New(counting))
+	}
+	data, err := protojson.Marshal(test)
+	if err != nil {
+		return broken(ctx, fmt.Errorf("encode the test of idea %s: %w", t.GetId(), err))
+	}
+	row, err := s.writes.SaveIdeaTest(ctx, dbwrite.SaveIdeaTestParams{
+		ProjectID: projectID, ID: t.GetId(), Test: data, TestTime: pgtype.Timestamptz{Time: at, Valid: true}, LastTestTime: t.tested,
 	})
 	switch {
-	case errors.Is(err, pgx.ErrNoRows): // deleted meanwhile
-		return ErrNotFound
+	case errors.Is(err, pgx.ErrNoRows):
+		t.stored, err = s.one(ctx, projectID, t.GetId())
+		return err
 	case err != nil:
 		return broken(ctx, fmt.Errorf("store the test of idea %s: %w", t.GetId(), err))
+	}
+	if t.stored, err = decode(dbread.Idea(row)); err != nil {
+		return broken(ctx, err)
 	}
 	return nil
 }
 
 // runs has something run once at a time for each key.
-type runs struct{ running sync.Map } // *run by key
+type runs[T any] struct{ running sync.Map } // *run[T] by key
 
-// run is one that others may wait for. Its error is set once done is closed.
-type run struct {
+// run is one that others may wait for. What it found is set once done is closed.
+type run[T any] struct {
 	done     chan struct{}
 	answered bool // false when its request ended first, or it panicked
+	found    T
 	err      error
 }
 
-// once runs do, or waits for the run with this key that somebody else started, and returns its error. When that one ended
-// only because its request did, it runs do after all.
-func (r *runs) once(ctx context.Context, key string, do func() error) error {
-	own := &run{done: make(chan struct{})}
+// once runs do, or waits for the run with this key that somebody else started, and returns what it found. When that one
+// ended only because its request did, it runs do after all.
+func (r *runs[T]) once(ctx context.Context, key string, do func() (T, error)) (T, error) {
+	own := &run[T]{done: make(chan struct{})}
 	for {
 		v, running := r.running.LoadOrStore(key, own)
 		if !running {
 			// Deferred, since a panic is recovered from further up.
 			defer close(own.done)
 			defer r.running.Delete(key)
-			own.err = do()
+			own.found, own.err = do()
 			own.answered = own.err == nil || ctx.Err() == nil
-			return own.err
+			return own.found, own.err
 		}
-		other := v.(*run)
+		other := v.(*run[T])
 		select {
 		case <-other.done:
 		case <-ctx.Done():
-			return broken(ctx, fmt.Errorf("wait for a running test: %w", ctx.Err()))
+			return own.found, broken(ctx, fmt.Errorf("wait for a running test: %w", ctx.Err()))
 		}
 		if other.answered {
-			return other.err
+			return other.found, other.err
 		}
 	}
 }

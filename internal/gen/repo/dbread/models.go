@@ -370,6 +370,8 @@ type Idea struct {
 	DisplayName string
 	Event       []byte
 	Outcome     []byte
+	EventKey    []byte
+	OutcomeKey  []byte
 	TriedCount  int32
 	Test        []byte
 	TestTime    pgtype.Timestamptz

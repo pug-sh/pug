@@ -9,8 +9,39 @@ import (
 	"context"
 )
 
+const getIdea = `-- name: GetIdea :one
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+where project_id = $1 and id = $2 and delete_time is null
+`
+
+type GetIdeaParams struct {
+	ProjectID string
+	ID        string
+}
+
+func (q *Queries) GetIdea(ctx context.Context, arg GetIdeaParams) (Idea, error) {
+	row := q.db.QueryRow(ctx, getIdea, arg.ProjectID, arg.ID)
+	var i Idea
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.DisplayName,
+		&i.Event,
+		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
+		&i.TriedCount,
+		&i.Test,
+		&i.TestTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.DeleteTime,
+	)
+	return i, err
+}
+
 const listIdeas = `-- name: ListIdeas :many
-select id, project_id, display_name, event, outcome, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
 where project_id = $1 and (delete_time is null or $2::boolean)
 order by create_time desc, id desc
 `
@@ -36,6 +67,8 @@ func (q *Queries) ListIdeas(ctx context.Context, arg ListIdeasParams) ([]Idea, e
 			&i.DisplayName,
 			&i.Event,
 			&i.Outcome,
+			&i.EventKey,
+			&i.OutcomeKey,
 			&i.TriedCount,
 			&i.Test,
 			&i.TestTime,

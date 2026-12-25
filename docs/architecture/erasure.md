@@ -450,7 +450,9 @@ own.
 
 A filter that someone saved can name a person too: in a goal, an idea, an audience
 or a dashboard tile. Erasure doesn't look there. Somebody on the project's team has
-to take the name out.
+to take the name out. An idea can't be changed, so they delete it. A hash of its
+event and one of its outcome stay, to count it as tried (`ideas.md`). Someone who
+can read the table and guesses the whole filter can check the guess by them.
 
 ## Statuses and the API
 

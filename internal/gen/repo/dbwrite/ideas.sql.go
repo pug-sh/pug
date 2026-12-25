@@ -12,9 +12,9 @@ import (
 )
 
 const createIdea = `-- name: CreateIdea :one
-insert into ideas (id, project_id, event, outcome, tried_count, created_by)
-values ($1, $2, $3, $4, $5, $6)
-returning id, project_id, display_name, event, outcome, tried_count, test, test_time, created_by, create_time, delete_time
+insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, created_by)
+values ($1, $2, $3, $4, $5, $6, $7, $8)
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
 `
 
 type CreateIdeaParams struct {
@@ -22,6 +22,8 @@ type CreateIdeaParams struct {
 	ProjectID  string
 	Event      []byte
 	Outcome    []byte
+	EventKey   []byte
+	OutcomeKey []byte
 	TriedCount int32
 	CreatedBy  pgtype.Text
 }
@@ -32,6 +34,8 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 		arg.ProjectID,
 		arg.Event,
 		arg.Outcome,
+		arg.EventKey,
+		arg.OutcomeKey,
 		arg.TriedCount,
 		arg.CreatedBy,
 	)
@@ -42,6 +46,8 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 		&i.DisplayName,
 		&i.Event,
 		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
 		&i.TriedCount,
 		&i.Test,
 		&i.TestTime,
@@ -54,7 +60,7 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 
 const deleteIdea = `-- name: DeleteIdea :execrows
 update ideas
-set delete_time = now()
+set delete_time = now(), display_name = '', event = null, outcome = null
 where project_id = $1 and id = $2 and delete_time is null
 `
 
@@ -63,36 +69,13 @@ type DeleteIdeaParams struct {
 	ID        string
 }
 
+// A filter can name a person, and so can a name, so nothing of what the idea said stays.
 func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteIdea, arg.ProjectID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const lockIdeaTest = `-- name: LockIdeaTest :one
-select test, test_time from ideas
-where project_id = $1 and id = $2 and delete_time is null
-for update
-`
-
-type LockIdeaTestParams struct {
-	ProjectID string
-	ID        string
-}
-
-type LockIdeaTestRow struct {
-	Test     []byte
-	TestTime pgtype.Timestamptz
-}
-
-// The test that a new one is about to replace. It stays as it is until the transaction ends.
-func (q *Queries) LockIdeaTest(ctx context.Context, arg LockIdeaTestParams) (LockIdeaTestRow, error) {
-	row := q.db.QueryRow(ctx, lockIdeaTest, arg.ProjectID, arg.ID)
-	var i LockIdeaTestRow
-	err := row.Scan(&i.Test, &i.TestTime)
-	return i, err
 }
 
 const lockProjectForIdeas = `-- name: LockProjectForIdeas :exec
@@ -112,7 +95,7 @@ const renameIdea = `-- name: RenameIdea :one
 update ideas
 set display_name = $1
 where project_id = $2 and id = $3 and delete_time is null
-returning id, project_id, display_name, event, outcome, tried_count, test, test_time, created_by, create_time, delete_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
 `
 
 type RenameIdeaParams struct {
@@ -130,6 +113,8 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 		&i.DisplayName,
 		&i.Event,
 		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
 		&i.TriedCount,
 		&i.Test,
 		&i.TestTime,
@@ -142,18 +127,26 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 
 const restoreIdea = `-- name: RestoreIdea :one
 update ideas
-set delete_time = null
-where project_id = $1 and id = $2
-returning id, project_id, display_name, event, outcome, tried_count, test, test_time, created_by, create_time, delete_time
+set delete_time = null, event = $1, outcome = $2
+where project_id = $3 and id = $4
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
 `
 
 type RestoreIdeaParams struct {
+	Event     []byte
+	Outcome   []byte
 	ProjectID string
 	ID        string
 }
 
+// A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again.
 func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea, error) {
-	row := q.db.QueryRow(ctx, restoreIdea, arg.ProjectID, arg.ID)
+	row := q.db.QueryRow(ctx, restoreIdea,
+		arg.Event,
+		arg.Outcome,
+		arg.ProjectID,
+		arg.ID,
+	)
 	var i Idea
 	err := row.Scan(
 		&i.ID,
@@ -161,6 +154,8 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 		&i.DisplayName,
 		&i.Event,
 		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
 		&i.TriedCount,
 		&i.Test,
 		&i.TestTime,
@@ -171,25 +166,47 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 	return i, err
 }
 
-const saveIdeaTest = `-- name: SaveIdeaTest :exec
+const saveIdeaTest = `-- name: SaveIdeaTest :one
 update ideas
 set test = $1, test_time = $2
-where project_id = $3 and id = $4
+where project_id = $3 and id = $4 and delete_time is null
+  and test_time is not distinct from $5::timestamptz
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
 `
 
 type SaveIdeaTestParams struct {
-	Test      []byte
-	TestTime  pgtype.Timestamptz
-	ProjectID string
-	ID        string
+	Test         []byte
+	TestTime     pgtype.Timestamptz
+	ProjectID    string
+	ID           string
+	LastTestTime pgtype.Timestamptz
 }
 
-func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) error {
-	_, err := q.db.Exec(ctx, saveIdeaTest,
+// Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
+// idea was deleted meanwhile, or tested by somebody else.
+func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) (Idea, error) {
+	row := q.db.QueryRow(ctx, saveIdeaTest,
 		arg.Test,
 		arg.TestTime,
 		arg.ProjectID,
 		arg.ID,
+		arg.LastTestTime,
 	)
-	return err
+	var i Idea
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.DisplayName,
+		&i.Event,
+		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
+		&i.TriedCount,
+		&i.Test,
+		&i.TestTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.DeleteTime,
+	)
+	return i, err
 }

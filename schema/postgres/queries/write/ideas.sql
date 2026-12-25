@@ -6,13 +6,14 @@ where id = @id
 for no key update;
 
 -- name: CreateIdea :one
-insert into ideas (id, project_id, event, outcome, tried_count, created_by)
-values (@id, @project_id, @event, @outcome, @tried_count, @created_by)
+insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, created_by)
+values (@id, @project_id, @event, @outcome, @event_key, @outcome_key, @tried_count, @created_by)
 returning *;
 
 -- name: RestoreIdea :one
+-- A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again.
 update ideas
-set delete_time = null
+set delete_time = null, event = @event, outcome = @outcome
 where project_id = @project_id and id = @id
 returning *;
 
@@ -23,17 +24,16 @@ where project_id = @project_id and id = @id and delete_time is null
 returning *;
 
 -- name: DeleteIdea :execrows
+-- A filter can name a person, and so can a name, so nothing of what the idea said stays.
 update ideas
-set delete_time = now()
+set delete_time = now(), display_name = '', event = null, outcome = null
 where project_id = @project_id and id = @id and delete_time is null;
 
--- name: LockIdeaTest :one
--- The test that a new one is about to replace. It stays as it is until the transaction ends.
-select test, test_time from ideas
-where project_id = @project_id and id = @id and delete_time is null
-for update;
-
--- name: SaveIdeaTest :exec
+-- name: SaveIdeaTest :one
+-- Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
+-- idea was deleted meanwhile, or tested by somebody else.
 update ideas
 set test = @test, test_time = @test_time
-where project_id = @project_id and id = @id;
+where project_id = @project_id and id = @id and delete_time is null
+  and test_time is not distinct from sqlc.narg('last_test_time')::timestamptz
+returning *;

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -243,8 +244,9 @@ func TestIdeaErrors(t *testing.T) {
 	_, err = ask(t, o, "member", o.client.Create, before(does("signup")))
 	wantRefusal(t, "an idea about its own outcome", err, connect.CodeInvalidArgument, "IDEA_EVENT_INVALID",
 		"This event is the outcome itself. Pick something that people do before it.")
-	o.exec(t, `insert into ideas (id, project_id, event, outcome, tried_count)
-		select lpad(n::text, 20, '0'), $1, format('{"kind": "event_%s"}', n)::jsonb, '{"secondWeekReturn": {}}', n from generate_series(1, 49) n`, o.project)
+	for i := range 49 {
+		o.create(t, "event_"+strconv.Itoa(i))
+	}
 	_, err = ask(t, o, "member", o.client.Create, before(does("search")))
 	wantRefusal(t, "a 51st idea", err, connect.CodeFailedPrecondition, "IDEA_LIMIT_REACHED",
 		"This project already has 50 ideas, the most it can have. Delete one to make room.")

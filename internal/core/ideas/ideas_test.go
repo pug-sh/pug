@@ -1,6 +1,7 @@
 package ideas
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -160,8 +161,10 @@ func TestTheSameIdea(t *testing.T) {
 	short, tour := is("length", "short"), in("$pathname", "/tour", "/guide")
 	withSource := is("length", "short")
 	withSource.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM)
-	withValue := in("$pathname", "/tour", "/guide")
-	withValue.SetValue("")
+	beside := func(value string, list *commonv1.PropertyFilter) *commonv1.PropertyFilter {
+		list.SetValue(value)
+		return list
+	}
 	signup := does("signup", in("plan", "small", "large"), is("step", "2"))
 	idea := s.create(t, does("page_view", short, tour), reaches(signup))
 
@@ -176,7 +179,8 @@ func TestTheSameIdea(t *testing.T) {
 		{"a list in another order", does("page_view", short, in("$pathname", "/guide", "/tour")), signup, true},
 		{"a listed value twice", does("page_view", short, in("$pathname", "/guide", "/tour", "/guide")), signup, true},
 		{"where a property comes from", does("page_view", withSource, tour), signup, true},
-		{"an empty value beside a list", does("page_view", short, withValue), signup, true},
+		{"an empty value beside a list", does("page_view", short, beside("", in("$pathname", "/tour", "/guide"))), signup, true},
+		{"a value beside a list, which nothing reads", does("page_view", short, beside("/plans", in("$pathname", "/tour", "/guide"))), signup, true},
 		{"the outcome in another order", does("page_view", short, tour), does("signup", is("step", "2"), in("plan", "large", "small")), true},
 		{"another value", does("page_view", is("length", "long"), tour), signup, false},
 		{"one filter less", does("page_view", tour), signup, false},
@@ -198,28 +202,109 @@ func TestTheSameIdea(t *testing.T) {
 		t.Errorf("outcomes %v and %v, want equal ones", other.GetOutcome(), idea.GetOutcome())
 	}
 
-	from9To10 := does("scrolled", filter("depth", commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN, "9", "10"))
-	if got := s.create(t, from9To10, comesBack()); !proto.Equal(got.GetEvent(), from9To10) {
-		t.Errorf("event %v, want its range from 9 to 10", got.GetEvent())
+	between := commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN
+	from9To10 := s.create(t, does("scrolled", filter("depth", between, "9", "10")), comesBack())
+	if want := does("scrolled", filter("depth", between, "9", "10")); !proto.Equal(from9To10.GetEvent(), want) {
+		t.Errorf("event %v, want its range from 9 to 10", from9To10.GetEvent())
 	}
+	if got := s.create(t, does("scrolled", beside("5", filter("depth", between, "9", "10"))), comesBack()); got.GetId() != from9To10.GetId() {
+		t.Error("a value beside a range, which nothing reads, makes another idea")
+	}
+}
+
+// A deleted idea is known only by its keys, so those have to stay what they are from one version to the next.
+func TestKeys(t *testing.T) {
+	const project, other = "d0000000000000000001", "d0000000000000000002"
+	event := inOrder(does("page_view", is("length", "short"), in("$pathname", "/tour", "/guide")))
+	for _, c := range []struct {
+		name, project string
+		of            proto.Message
+		want          string
+	}{
+		{"an event", project, event, "b2db10ea33b39dea435dc7a385e5eb9898e1709df3a4e0a34c25b7b1f6a3b60b"},
+		{"the same in another project", other, event, "20c36e623189aa83cdd65e5c3d1e9bf0c54484a0d4852b875431610947ddb068"},
+		{"an outcome", project, outcomeInOrder(reaches(does("signup", in("plan", "small", "large")))), "93cc52bd89ba655edb9c166ded5959c82dfb2fee564d7d1cb0f12f3fa250da18"},
+		{"coming back", project, outcomeInOrder(comesBack()), "1c557334c724432ced93d98f371236dd195e1cb1129b84a5e377ce2c6b74be85"},
+	} {
+		if got, err := key(c.project, c.of); err != nil || hex.EncodeToString(got) != c.want {
+			t.Errorf("%s: key = %x, %v, want %s", c.name, got, err, c.want)
+		}
+	}
+}
+
+// An answer says which goals an idea is about. They are read first, so that whoever gets an error knows nothing changed.
+func TestNothingIsStoredWithoutTheGoals(t *testing.T) {
+	s := newStore(t)
+	guide := s.create(t, does("guide_opened"), comesBack())
+	s.exec(t, "alter table goals rename to no_goals")
+	if got, err := s.Create(t.Context(), s.project, s.person, does("tour_taken"), comesBack()); err == nil {
+		t.Errorf("Create = %v, want an error", got)
+	}
+	if got, err := s.Update(t.Context(), s.project, guide.GetId(), "Guide"); err == nil {
+		t.Errorf("Update = %v, want an error", got)
+	}
+	s.exec(t, "alter table no_goals rename to goals")
+	s.check(t, s.project, guide)
 }
 
 func TestADeletedIdeaComesBack(t *testing.T) {
 	s := newStore(t)
 	signup := reaches(does("signup"))
 	guide := s.create(t, does("guide_opened"), signup)
-	s.exec(t, "update ideas set display_name = 'Guide', test = '{\"verdict\": \"VERDICT_NO_DIFFERENCE\"}', test_time = now() where id = $1", guide.GetId())
+	// A goal can hang on what held up once, so deleting an idea can't be a way to forget it.
+	s.exec(t, "update ideas set display_name = 'Guide', test = '{\"verdict\": \"VERDICT_CANNOT_TELL\", \"heldUp\": true}', test_time = now() where id = $1", guide.GetId())
 	guide.SetDisplayName("Guide")
-	guide.SetTest(ideasv1.IdeaTest_builder{Verdict: ideasv1.Verdict_VERDICT_NO_DIFFERENCE.Enum()}.Build())
+	guide.SetTest(ideasv1.IdeaTest_builder{Verdict: ideasv1.Verdict_VERDICT_CANNOT_TELL.Enum(), HeldUp: proto.Bool(true)}.Build())
 	s.check(t, s.project, guide)
 
 	s.delete(t, guide)
 	s.check(t, s.project)
 	tour := s.create(t, does("tour_taken"), signup)
+	guide.SetDisplayName("")
 	if got := s.create(t, does("guide_opened"), signup); !proto.Equal(got, guide) {
 		t.Errorf("written again = %v, want %v", got, guide)
 	}
 	s.check(t, s.project, tour, guide)
+}
+
+// A filter can name a person. Nobody can change what an idea says, so deleting it has to take the name out.
+func TestADeletedIdeaNamesNobody(t *testing.T) {
+	s := newStore(t)
+	idea := s.create(t, does("invoice_paid", is("paid_by", "Ada Example")), reaches(does("invite_sent", in("sent_to", "Bo Example", "Cy Example"))))
+	if _, err := s.Update(t.Context(), s.project, idea.GetId(), "What Ada Example does"); err != nil {
+		t.Fatal(err)
+	}
+	row := func() string {
+		var out string
+		if err := s.pg.QueryRow(t.Context(), "select to_jsonb(i)::text from ideas i where id = $1", idea.GetId()).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	said := []string{"Ada", "Bo Example", "Cy Example", "invoice_paid", "paid_by", "invite_sent"}
+	for _, word := range said {
+		if !strings.Contains(row(), word) {
+			t.Fatalf("%s doesn't say %q, so this test proves nothing", row(), word)
+		}
+	}
+	s.delete(t, idea)
+	for _, word := range said {
+		if gone := row(); strings.Contains(gone, word) || strings.Contains(gone, hex.EncodeToString([]byte(word))) {
+			t.Errorf("the deleted idea still says %q: %s", word, gone)
+		}
+	}
+}
+
+// After a deletion only whoever writes it again knows how the outcome was put. The page still puts equal ones together.
+func TestTheOutcomeOfAnIdeaThatComesBack(t *testing.T) {
+	s := newStore(t)
+	plans := func(values ...string) *ideasv1.Outcome { return reaches(does("signup", in("plan", values...))) }
+	s.delete(t, s.create(t, does("guide_opened"), plans("small", "large")))
+	tour := s.create(t, does("tour_taken"), plans("large", "small"))
+	guide := s.create(t, does("guide_opened"), plans("small", "large"))
+	if !proto.Equal(guide.GetOutcome(), tour.GetOutcome()) {
+		t.Errorf("outcomes %v and %v, want equal ones", guide.GetOutcome(), tour.GetOutcome())
+	}
 }
 
 // The more ideas a project has tried for an outcome, the likelier one holds up by luck, so each one's range is as wide as

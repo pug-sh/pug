@@ -3,6 +3,7 @@
 package ideas
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -50,7 +51,8 @@ func (e *InvalidEventError) Error() string { return "invalid idea event: " + e.M
 // stored is an idea as it is tested.
 type stored struct {
 	*ideasv1.Idea
-	tries int // how many ideas there were for the outcome when it was written down, itself included
+	tries  int                // how many ideas there were for the outcome when it was written down, itself included
+	tested pgtype.Timestamptz // when its test ran, as the table has it
 }
 
 // reader runs a project's ClickHouse query within the limits that every insight query has, as *insights.Executor does.
@@ -65,7 +67,7 @@ type Service struct {
 	writes  *dbwrite.Queries
 	ch      reader
 	goals   *goals.Service
-	testing runs                // by the idea
+	testing runs[*ideasv1.Idea] // by the idea
 	room    *semaphore.Weighted // for the people that all tests hold in memory
 }
 
@@ -80,16 +82,21 @@ func (s *Service) List(ctx context.Context, projectID string) ([]*ideasv1.Idea, 
 	if err != nil {
 		return nil, err
 	}
+	wanted, err := s.goals.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*ideasv1.Idea, len(saved))
 	for i, idea := range saved {
+		link(idea.Idea, wanted)
 		out[i] = idea.Idea
 	}
-	return out, s.linkGoals(ctx, projectID, out...)
+	return out, nil
 }
 
 // Create writes an idea down for customerID. When the project has the same one, it returns that, and a deleted one comes
-// back as it was. It returns ErrLimit when the project has MaxPerProject ideas, and an InvalidEventError for an event that
-// can't be stored or is the outcome's too.
+// back as it was, but for its name. It returns ErrLimit when the project has MaxPerProject ideas, and an InvalidEventError
+// for an event that can't be stored or is the outcome's too.
 func (s *Service) Create(ctx context.Context, projectID, customerID string, event *commonv1.EventFilter, outcome *ideasv1.Outcome) (*ideasv1.Idea, error) {
 	if outcome.HasSameDayEvent() && same(event, outcome.GetSameDayEvent().GetEvent()) {
 		return nil, &InvalidEventError{Message: "This event is the outcome itself. Pick something that people do before it."}
@@ -99,6 +106,18 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		return nil, err
 	}
 	outcomeData, err := encode(outcome, "outcome")
+	if err != nil {
+		return nil, err
+	}
+	eventKey, err := key(projectID, inOrder(event))
+	if err != nil {
+		return nil, broken(ctx, err)
+	}
+	outcomeKey, err := key(projectID, outcomeInOrder(outcome))
+	if err != nil {
+		return nil, broken(ctx, err)
+	}
+	wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the idea is stored
 	if err != nil {
 		return nil, err
 	}
@@ -115,19 +134,17 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		var before *dbread.Idea
 		kept, tries := 0, 1
 		for i, row := range rows {
-			saved, err := decode(row)
-			if err != nil {
-				return err
-			}
 			if !row.DeleteTime.Valid {
 				kept++
 			}
-			if !sameOutcome(saved.GetOutcome(), outcome) {
+			if !bytes.Equal(row.OutcomeKey, outcomeKey) {
 				continue
 			}
 			tries++
-			outcomeData = row.Outcome // ideas about the same outcome have equal ones
-			if same(saved.GetEvent(), event) {
+			if !row.DeleteTime.Valid {
+				outcomeData = row.Outcome // ideas about the same outcome have equal ones
+			}
+			if bytes.Equal(row.EventKey, eventKey) {
 				before = &rows[i]
 			}
 		}
@@ -138,11 +155,11 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		case kept >= MaxPerProject:
 			return ErrLimit
 		case before != nil:
-			row, err = writes.RestoreIdea(ctx, dbwrite.RestoreIdeaParams{ProjectID: projectID, ID: before.ID})
+			row, err = writes.RestoreIdea(ctx, dbwrite.RestoreIdeaParams{ProjectID: projectID, ID: before.ID, Event: eventData, Outcome: outcomeData})
 		default:
 			row, err = writes.CreateIdea(ctx, dbwrite.CreateIdeaParams{
-				ID: xid.New().String(), ProjectID: projectID, Event: eventData, Outcome: outcomeData, TriedCount: int32(tries),
-				CreatedBy: pgtype.Text{String: customerID, Valid: true},
+				ID: xid.New().String(), ProjectID: projectID, Event: eventData, Outcome: outcomeData, EventKey: eventKey, OutcomeKey: outcomeKey,
+				TriedCount: int32(tries), CreatedBy: pgtype.Text{String: customerID, Valid: true},
 			})
 		}
 		if err != nil {
@@ -161,12 +178,17 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 	case err != nil:
 		return nil, broken(ctx, fmt.Errorf("write down an idea in project %s: %w", projectID, err))
 	}
-	return idea.Idea, s.linkGoals(ctx, projectID, idea.Idea)
+	link(idea.Idea, wanted)
+	return idea.Idea, nil
 }
 
 // Update names an idea, less the spaces around the name, and "" takes the name away. It returns ErrNotFound when the
 // project has no such idea.
 func (s *Service) Update(ctx context.Context, projectID, id, displayName string) (*ideasv1.Idea, error) {
+	wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the name is stored
+	if err != nil {
+		return nil, err
+	}
 	row, err := s.writes.RenameIdea(ctx, dbwrite.RenameIdeaParams{ProjectID: projectID, ID: id, DisplayName: strings.TrimSpace(displayName)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -178,10 +200,12 @@ func (s *Service) Update(ctx context.Context, projectID, id, displayName string)
 	if err != nil {
 		return nil, broken(ctx, err)
 	}
-	return idea.Idea, s.linkGoals(ctx, projectID, idea.Idea)
+	link(idea.Idea, wanted)
+	return idea.Idea, nil
 }
 
-// Delete takes an idea off the list. It returns ErrNotFound when the project has no such idea.
+// Delete takes an idea off the list, and what it says out of the table. It returns ErrNotFound when the project has no such
+// idea.
 func (s *Service) Delete(ctx context.Context, projectID, id string) error {
 	deleted, err := s.writes.DeleteIdea(ctx, dbwrite.DeleteIdeaParams{ProjectID: projectID, ID: id})
 	if err != nil {
@@ -213,26 +237,35 @@ func (s *Service) saved(ctx context.Context, projectID string) ([]stored, error)
 	return out, nil
 }
 
-// linkGoals says of each idea which of the project's goals have its event and its outcome's.
-func (s *Service) linkGoals(ctx context.Context, projectID string, ideas ...*ideasv1.Idea) error {
-	if len(ideas) == 0 {
-		return nil
+// one returns one of the project's ideas as it is tested, and ErrNotFound when saved doesn't have it.
+func (s *Service) one(ctx context.Context, projectID, id string) (stored, error) {
+	row, err := s.reads.GetIdea(ctx, dbread.GetIdeaParams{ProjectID: projectID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return stored{}, ErrNotFound
 	}
-	saved, err := s.goals.List(ctx, projectID)
 	if err != nil {
-		return err
+		return stored{}, broken(ctx, fmt.Errorf("read idea %s: %w", id, err))
 	}
-	for _, idea := range ideas {
-		for _, g := range saved {
-			if same(g.Event, idea.GetEvent()) {
-				idea.SetGoalId(g.ID)
-			}
-			if outcome := idea.GetOutcome(); outcome.HasSameDayEvent() && same(g.Event, outcome.GetSameDayEvent().GetEvent()) {
-				idea.SetOutcomeGoalId(g.ID)
-			}
+	idea, err := decode(row)
+	if err != nil {
+		return stored{}, broken(ctx, err)
+	}
+	if !idea.GetOutcome().HasKind() {
+		return stored{}, ErrNotFound
+	}
+	return idea, nil
+}
+
+// link says of an idea which of the project's goals have its event and its outcome's.
+func link(idea *ideasv1.Idea, wanted []goals.Goal) {
+	for _, g := range wanted {
+		if same(g.Event, idea.GetEvent()) {
+			idea.SetGoalId(g.ID)
+		}
+		if outcome := idea.GetOutcome(); outcome.HasSameDayEvent() && same(g.Event, outcome.GetSameDayEvent().GetEvent()) {
+			idea.SetOutcomeGoalId(g.ID)
 		}
 	}
-	return nil
 }
 
 // encode is an idea's event or outcome as stored. part names it in an error.
@@ -262,7 +295,7 @@ func decode(row dbread.Idea) (stored, error) {
 	if err != nil {
 		return stored{}, fmt.Errorf("decode idea %s: %w", row.ID, err)
 	}
-	return stored{Idea: idea, tries: int(row.TriedCount)}, nil
+	return stored{Idea: idea, tries: int(row.TriedCount), tested: row.TestTime}, nil
 }
 
 // broken logs and records an error that isn't the caller's to change, and returns it.
