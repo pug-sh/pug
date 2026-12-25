@@ -94,7 +94,7 @@ func Run(ctx context.Context) error {
 	notes := coreannotations.NewService(pgW)
 	// No releases service: a week's counts name no new versions.
 	job := weeksummary.NewJob(pgW, weeksummary.NewService(executor, corefindings.NewService(executor, notes, nil),
-		coregoals.NewService(pgW, executor), coretrackinghealth.NewService(ch), notes),
+		coregoals.NewService(pgW, executor), coretrackinghealth.NewService(ch, nil), notes),
 		corenotes.NewService(ch, pgW, notes, corenotes.Config{}))
 	err = cron.WithLock(ctx, pgW, cron.JobWeekly, func(ctx context.Context) error {
 		_, err := job.Pass(ctx, time.Now().UTC())

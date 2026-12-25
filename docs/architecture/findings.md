@@ -345,6 +345,11 @@ true or unset.
   the drop: it started 3 hours before this window." A note inside the window,
   with nothing in the numbers to tie it to, gets none.
 
+New versions go out instead of starting, and only about then: their note starts
+at pug's last read before the first of them. "A new version may explain the drop:
+it went out about 40 minutes before this window." or "New versions (the first
+went out about 11 hours before this window) may explain the drop: ...".
+
 A new version without a note gets no sentence either.
 
 Counts are whole events, or users on a chart of them, an empty value reads "not
@@ -373,7 +378,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
   has to be silent for longer to count, so it can have been last sent before the
   week. One that had stopped before, came back and stopped again counts too, since
   that stop is the week's. One that people sent again within two days after the
-  week doesn't, since it only took a break.
+  week doesn't, since it only took a break. Each names the new version that went
+  out last before it ([releases.md](releases.md#the-version-before-a-fall)).
 - **Notes** are the ones on the project's charts. A source's counts all of its
   surge, which can go over the week's edge, so `worked_sources` has how many
   visitors each sent in this week, counted as the note counts them.

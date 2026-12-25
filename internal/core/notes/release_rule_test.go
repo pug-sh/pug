@@ -310,7 +310,7 @@ func TestReleaseText(t *testing.T) {
 		{
 			"a hostname of 128 characters",
 			[]releases.Release{site(longDomain, july(3, 9, 0))},
-			"New version of " + longDomain[:maxDomainRunes] + ", seen at 09:00.",
+			"New version of " + longDomain[:maxNameRunes] + ", seen at 09:00.",
 		},
 	} {
 		if got := releaseText(c.versions, ist); got != c.want {

@@ -54,6 +54,7 @@ func TestSuggest(t *testing.T) {
 		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
 		{visitors: 8, kind: "trial_started"},
+		{visitors: 5, kind: "tour_booked"},
 	} {
 		events = append(events, doing(s.project, d.visitors, d.kind, d.path, d.text)...)
 	}
@@ -78,6 +79,7 @@ func TestSuggest(t *testing.T) {
 			}.Build()},
 		}.Build(), Counts: n(6), LooksLikeGoal: true},
 		{DisplayName: "/thank-you", Event: page("/thank-you", "/thank-you/"), Counts: n(5), LooksLikeGoal: true},
+		{DisplayName: "Tour booked", Event: commonv1.EventFilter_builder{Kind: proto.String("tour_booked")}.Build(), Counts: n(5), LooksLikeGoal: true},
 		blog,
 	}
 	check := func(when string, want []Suggestion) {
@@ -109,10 +111,50 @@ func TestSuggest(t *testing.T) {
 		event *commonv1.EventFilter
 	}{{"as suggested", blog.Event}, {"without a source", visited("/blog", "/blog/")}, {"the other way round", page("/blog/", "/blog")}, {"with an empty value", empty}} {
 		g := s.create(t, "Blog", set.event)
-		check("with a goal on the blog, set "+set.how, want[:3])
+		check("with a goal on the blog, set "+set.how, want[:4])
 		if err := s.Delete(t.Context(), s.project, g.ID, g.Version); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// An app sends screens and no page views. Its screens, and what a phone does with it, say nothing of what a visitor wanted.
+// Installing it does, for somebody who came from the project's site: an app sends its install before its first screen.
+func TestSuggestInAnApp(t *testing.T) {
+	s := newStore(t)
+	ch := newClickHouse(t)
+	s.ch = insights.NewExecutor(ch)
+	events := doing(s.project, 5, "app_install", "", "")
+	for i := range 6 {
+		opened := at(10, 9, 10*i)
+		for n, kind := range []string{
+			"app_install", "app_open", "screen_view", "playback_started", "screen_view",
+			"app_backgrounded", "app_foregrounded", "app_crashed", "app_close", "app_update", "app_open",
+			"notification_received", "notification_dismissed",
+		} {
+			events = append(events, act(s.project, fmt.Sprintf("viewer-%d", i), kind, opened.Add(time.Duration(n)*time.Second), "", nil))
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch, events...)
+
+	suggestions, err := s.Suggest(t.Context(), s.project, at(20, 12, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type shown struct {
+		name   string
+		counts Counts
+	}
+	var got []shown
+	for _, each := range suggestions {
+		got = append(got, shown{each.DisplayName, each.Counts})
+	}
+	want := []shown{
+		{"App install", Counts{Visitors: 11, AfterArriving: 5}},
+		{"Playback started", Counts{Visitors: 6, AfterArriving: 6}},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("suggestions = %+v, want %+v", got, want)
 	}
 }
 

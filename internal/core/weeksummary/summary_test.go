@@ -23,6 +23,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/trackinghealth"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	sharedannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
@@ -51,7 +52,7 @@ func setup(t *testing.T) *fixture {
 	x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
 	notes := annotations.NewService(pg)
 	f := &fixture{
-		Service: NewService(x, findings.NewService(x, notes, nil), goals.NewService(pg, x), trackinghealth.NewService(ch.Conn), notes),
+		Service: NewService(x, findings.NewService(x, notes, nil), goals.NewService(pg, x), trackinghealth.NewService(ch.Conn, nil), notes),
 		t:       t, pg: pg, ch: ch, org: xid.New().String(), ada: xid.New().String(),
 	}
 	f.exec("insert into orgs (id, display_name) values ($1, 'org')", f.org)
@@ -245,6 +246,27 @@ func TestSummarize(t *testing.T) {
 	}
 	if o := finding.GetObserved(); o.GetUserCount() != 160 || o.GetBaseline() != 70 || o.GetUsual() {
 		t.Errorf("explained: %d people beside %v, usual %t, want what the summary says", o.GetUserCount(), o.GetBaseline(), o.GetUsual())
+	}
+}
+
+func TestToStoppedEvents(t *testing.T) {
+	seen := on(time.March, 7, 10)
+	version := commonreleasesv1.Release_builder{Hostname: proto.String("app.example.com"), ReleaseTime: timestamppb.New(seen)}.Build()
+	got := toStoppedEvents([]trackinghealth.Stopped{
+		{Kind: "signup", Visitors: 20, LastSeen: seen, LastRelease: version},
+		{Kind: "page_view", Visitors: 40, LastSeen: seen, AutoCaptured: true},
+	})
+	want := []*sharedtrackinghealthv1.StoppedEvent{
+		sharedtrackinghealthv1.StoppedEvent_builder{
+			EventKind: proto.String("signup"), VisitorCount: proto.Int64(20), LastEventTime: timestamppb.New(seen),
+			AutoCaptured: proto.Bool(false), LastRelease: version,
+		}.Build(),
+		sharedtrackinghealthv1.StoppedEvent_builder{
+			EventKind: proto.String("page_view"), VisitorCount: proto.Int64(40), LastEventTime: timestamppb.New(seen), AutoCaptured: proto.Bool(true),
+		}.Build(),
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("toStoppedEvents (-want +got):\n%s", diff)
 	}
 }
 

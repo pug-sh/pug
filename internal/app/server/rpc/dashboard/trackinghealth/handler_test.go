@@ -53,7 +53,7 @@ type row struct {
 func (r row) Scan(...any) error { return r.err }
 
 func get(ctx context.Context, ch *fakeClickHouse) (*healthv1.GetTrackingHealthResponse, error) {
-	server := NewServer(coretrackinghealth.NewService(&chdb.Conn{Conn: ch}))
+	server := NewServer(coretrackinghealth.NewService(&chdb.Conn{Conn: ch}, nil))
 	resp, err := server.GetTrackingHealth(ctx, connect.NewRequest(&healthv1.GetTrackingHealthRequest{}))
 	if err != nil {
 		return nil, err

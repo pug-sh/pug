@@ -14,6 +14,7 @@ import (
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/tzx"
@@ -62,6 +63,9 @@ type sentKind struct {
 	web bool
 	// days are the days it was sent on, the earliest first.
 	days []sentDay
+	// release is the new version that went out last before it stopped. Only
+	// nameReleases sets it.
+	release *commonreleasesv1.Release
 }
 
 // lastDay is the day k was last seen on.
@@ -74,17 +78,29 @@ func (k sentKind) autoCaptured() bool { return k.web && slices.Contains(autoCapt
 // weeks, which are days in the project's zone loc, explain.
 func (k sentKind) overdue(now time.Time, loc *time.Location) bool {
 	last := k.lastDay()
-	visitors := make(map[int32]int64, len(k.days))
 	// The time before it was first sent in them is a silence too.
 	longest := k.days[0].first.Sub(startOf(last.day-fourWeeks+1, loc))
-	for i, d := range k.days {
-		visitors[d.day] = d.visitors
-		if i > 0 {
-			longest = max(longest, d.first.Sub(k.days[i-1].last))
-		}
+	for i, d := range k.days[1:] {
+		longest = max(longest, d.first.Sub(k.days[i].last))
 	}
-	takes := time.Duration(minVisitors / usual(visitors, last.day) * float64(24*time.Hour))
-	return now.Sub(last.last) >= max(minSilence, 2*longest, takes)
+	return now.Sub(last.last) >= max(minSilence, 2*longest, minVisitors*k.perVisitor())
+}
+
+// perVisitor is how long it usually took from one visitor who sent k to the
+// next.
+func (k sentKind) perVisitor() time.Duration {
+	visitors := make(map[int32]int64, len(k.days))
+	for _, d := range k.days {
+		visitors[d.day] = d.visitors
+	}
+	return time.Duration(float64(24*time.Hour) / usual(visitors, k.lastDay().day))
+}
+
+// dueAgain is when the next visitor would usually have sent k after it was last
+// seen: half an hour later at least, since visitors come unevenly, and a day at
+// most.
+func (k sentKind) dueAgain() time.Time {
+	return k.lastDay().last.Add(min(max(k.perVisitor(), 30*time.Minute), 24*time.Hour))
 }
 
 // visitedSince reports whether people kept visiting the project after the day k
@@ -167,6 +183,7 @@ func stoppedEventsCheck(stopped []sentKind, judged int) *healthv1.TrackingCheck 
 			VisitorCount:  proto.Int64(k.visitors),
 			LastEventTime: timestamppb.New(k.lastDay().last),
 			AutoCaptured:  proto.Bool(k.autoCaptured()),
+			LastRelease:   k.release,
 		}.Build()))
 	}
 	state := healthv1.TrackingCheckState_TRACKING_CHECK_STATE_OK
@@ -185,6 +202,9 @@ type Stopped struct {
 	LastSeen time.Time
 	// AutoCaptured is whether pug-web sent it by itself.
 	AutoCaptured bool
+	// LastRelease is the new version that went out last before it stopped, and
+	// nil for none.
+	LastRelease *commonreleasesv1.Release
 }
 
 // StoppedIn returns the events that stopped between from and to, each the start
@@ -196,7 +216,7 @@ type Stopped struct {
 func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) ([]Stopped, error) {
 	limited, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	r := reader{ch: s.ch, project: p, to: to}
+	r := reader{ch: s.ch, releases: s.releases, project: p, to: to}
 	kinds, _, err := r.stoppedSince(limited, from)
 	if err == nil {
 		kinds, err = r.stillSilent(limited, kinds)
@@ -206,9 +226,15 @@ func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) 
 		telemetry.RecordError(ctx, err)
 		return nil, err
 	}
+	kinds = mostSent(kinds)
+	if err := r.nameReleases(limited, kinds); err != nil {
+		return nil, err // the releases service logged and recorded it
+	}
 	var out []Stopped
-	for _, k := range mostSent(kinds) {
-		out = append(out, Stopped{Kind: k.kind, Visitors: k.visitors, LastSeen: k.lastDay().last.UTC(), AutoCaptured: k.autoCaptured()})
+	for _, k := range kinds {
+		out = append(out, Stopped{
+			Kind: k.kind, Visitors: k.visitors, LastSeen: k.lastDay().last.UTC(), AutoCaptured: k.autoCaptured(), LastRelease: k.release,
+		})
 	}
 	return out, nil
 }
@@ -219,6 +245,10 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 	stopped, judged, err := r.stoppedSince(ctx, time.Time{})
 	if err != nil {
 		return nil, err
+	}
+	// mostSent sorts stopped itself, so these are the ones the check lists.
+	if err := r.nameReleases(ctx, mostSent(stopped)); err != nil {
+		return nil, fmt.Errorf("%w: %w", errRecorded, err) // by the releases service
 	}
 	return stoppedEventsCheck(stopped, judged), nil
 }

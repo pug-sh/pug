@@ -49,9 +49,14 @@ Dates and times are in the project's reporting zone. An alert names it once.
 
 The subject says how far visitors fell over the two days, as a share of the usual day that is rounded
 down, or that nobody came. The body gives the visitors on each day, the usual day, a chart of the
-last 14 days or as many as count, when the last visitor came, three things that can stop visitors
-from being counted, and links to the project's own chart and to the install guides. A project can be
-a site or an app, so none of it speaks of a site alone.
+last 14 days or as many as count, when the last visitor came, the new version that went out last
+before the fall and when, three things that can stop visitors from being counted, and links to the
+project's own chart and to the install guides. A project can be a site or an app, so none of it speaks
+of a site alone.
+
+The version is the note's `last_release` ([notes-pass.md](notes-pass.md#traffic-gaps)), and there is
+no line about it when the note has none. A stranger can make up an app's version, or put a project's
+public key on a site of their own, so its name is cut and linked as a traffic source's is, below.
 
 The chart is made of table cells, since a mail app may block an image and drop an SVG. All its days
 share one scale. That ends at the busiest day, but no lower than one and a half usual days, and no

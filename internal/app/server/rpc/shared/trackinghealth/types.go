@@ -108,6 +108,7 @@ func stoppedEventsToRPC(d *healthv1.StoppedEventDetails) *sharedhealthv1.Stopped
 				VisitorCount:  ifSet(e.HasVisitorCount(), e.GetVisitorCount()),
 				LastEventTime: e.GetLastEventTime(),
 				AutoCaptured:  ifSet(e.HasAutoCaptured(), e.GetAutoCaptured()),
+				LastRelease:   e.GetLastRelease(),
 			}.Build()
 		}),
 		StoppedEventKindCount: ifSet(d.HasStoppedEventKindCount(), d.GetStoppedEventKindCount()),

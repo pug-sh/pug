@@ -125,6 +125,13 @@ event leaves as soon as it comes back, or 90 days after it was last seen, so one
 needs no dismissing. They also give how many events the check could judge. With none, `OK` says
 nothing about the project, and a client should say so instead of calling it fine.
 
+Each also names the new version of the project's websites and apps that went out last before the event
+would usually have come again (`last_release`, [releases.md](releases.md#the-version-before-a-fall)),
+since a version that removed or broke the event is the likeliest cause. That moment is one visitor's
+usual wait after the event was last seen: 3 hours when 8 visitors a day send it, 30 minutes at least and
+a day at most. The version must have been first seen at most a day before the event was last seen. A
+server with `PUG_RELEASE_NOTES_ENABLED` off names none, and the weekly email's pass never does.
+
 It can't see everything. An event that breaks on one page or in one app version goes on elsewhere.
 And a cookieless visitor has a new id each day, so where people decline cookies one person can count
 as several.
@@ -155,7 +162,9 @@ read under `max_memory_usage` of 2 GiB:
   stop is reported for and the four weeks before. Whether an event sent only now and then was seen
   earlier comes from the 30-minute rollup's totals, back to the project's creation: an older date is
   an import's or a wrong clock's. Only when an event is overdue does a second read count the
-  project's visitors on each of those days.
+  project's visitors on each of those days, and only when one stopped does a third, of Postgres, list
+  the versions near the events shown. When that one fails the check answers `UNKNOWN` too, since an
+  answer without a version would say that there was none.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the

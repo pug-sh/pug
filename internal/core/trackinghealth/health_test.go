@@ -1,8 +1,11 @@
 package trackinghealth
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -12,6 +15,8 @@ import (
 	"time"
 
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
@@ -67,6 +72,51 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 
 	if got, err := runChecks(t.Context(), []check{{first, fails}, {second, fails}}); err == nil {
 		t.Errorf("every check failed: runChecks = %v, want an error", got)
+	}
+}
+
+// captureLogs collects what the test logs from here on.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+// What was recorded where it happened isn't recorded again, and fails the check all the same.
+func TestRunChecksRecordsAFailureOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"its own", errRead, 1},
+		{"one that was recorded", fmt.Errorf("%w: %w", errRecorded, errRead), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs, spans := captureLogs(t), tracetest.NewSpanRecorder()
+			ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test").Start(t.Context(), "request")
+			fails := func(context.Context) (*healthv1.TrackingCheck, error) { return nil, tc.err }
+			passes := func(context.Context) (*healthv1.TrackingCheck, error) {
+				return healthv1.TrackingCheck_builder{State: ok.Enum()}.Build(), nil
+			}
+			got, err := runChecks(ctx, []check{{run: fails}, {run: passes}})
+			if want := []healthv1.TrackingCheckState{unknown, ok}; err != nil || !slices.Equal(states(got), want) {
+				t.Errorf("runChecks = %v, %v, want %v", states(got), err, want)
+			}
+			if got, err := runChecks(ctx, []check{{run: fails}}); !errors.Is(err, errRead) {
+				t.Errorf("every check failed: runChecks = %v, %v, want the failure", got, err)
+			}
+			span.End()
+			if got := len(spans.Ended()[0].Events()); got != 2*tc.want {
+				t.Errorf("the request's span has %d errors of 2 failures, want %d", got, 2*tc.want)
+			}
+			if got := strings.Count(logs.String(), "run a tracking health check"); got != 2*tc.want {
+				t.Errorf("the log has %d lines of 2 failures, want %d:\n%s", got, 2*tc.want, logs)
+			}
+		})
 	}
 }
 
@@ -178,7 +228,7 @@ func (f *slowClickHouse) QueryRow(ctx context.Context, _ string, args ...any) ch
 func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		var asking sync.WaitGroup
 		for _, id := range []string{"p_shop", "p_shop", "p_shop", "p_blog"} {
 			asking.Go(func() {
@@ -203,7 +253,7 @@ func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
 func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		first, leave := context.WithCancel(t.Context())
 		var asking sync.WaitGroup
@@ -231,7 +281,7 @@ func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 // Whoever waits for another request's run can still leave.
 func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}})
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		var asking sync.WaitGroup
 		asking.Go(func() {
@@ -256,7 +306,7 @@ func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
 func TestCheckRunsAgainInANewZone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		start := time.Now()
 		var asking sync.WaitGroup
 		for _, asks := range []struct {
@@ -281,7 +331,7 @@ func TestCheckRunsAgainInANewZone(t *testing.T) {
 // A panic is its own request's alone, which can recover from it. Whoever waits for that run starts another.
 func TestCheckGoesOnAfterAPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}})
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		var asking sync.WaitGroup
 		asking.Go(func() {
@@ -305,7 +355,7 @@ func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 	for fails := range 5 {
 		for _, partway := range []bool{false, true} {
 			fake := &fakeClickHouse{fails: fails, partway: partway}
-			resp, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
+			resp, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
 			if err != nil {
 				t.Fatalf("read %d fails, partway %t: Check: %v", fails, partway, err)
 			}
@@ -322,7 +372,7 @@ func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 // others' queries need.
 func TestEveryReadHasAMemoryLimit(t *testing.T) {
 	fake := &fakeClickHouse{fails: -1}
-	if _, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
+	if _, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
 	if len(fake.queries) != 5 {
