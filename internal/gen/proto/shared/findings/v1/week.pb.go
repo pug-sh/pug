@@ -7,6 +7,7 @@
 package findingsv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
 	v12 "github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1"
@@ -961,7 +962,7 @@ var File_shared_findings_v1_week_proto protoreflect.FileDescriptor
 
 const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\n" +
-	"\x1dshared/findings/v1/week.proto\x12\x12shared.findings.v1\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a'shared/annotations/v1/annotations.proto\x1a.shared/trackinghealth/v1/tracking_health.proto\"\xc8\x04\n" +
+	"\x1dshared/findings/v1/week.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a'shared/annotations/v1/annotations.proto\x1a.shared/trackinghealth/v1/tracking_health.proto\"\xc8\x04\n" +
 	"\vWeekSummary\x12\x1b\n" +
 	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\x123\n" +
 	"\n" +
@@ -990,10 +991,10 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x04 \x01(\x01R\x11usualVisitorCount\x12\x14\n" +
-	"\x05usual\x18\x05 \x01(\bR\x05usualX\x02\"\xba\x01\n" +
+	"\x05usual\x18\x05 \x01(\bR\x05usualX\x02\"\xd7\x01\n" +
 	"\n" +
-	"WeekChange\x12\x1a\n" +
-	"\bproperty\x18\x01 \x01(\tR\bproperty\x12\x14\n" +
+	"WeekChange\x127\n" +
+	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x04 \x01(\x01R\x11usualVisitorCount\x12#\n" +

@@ -1,6 +1,7 @@
 edition = "2024";
 package shared.findings.v1;
 
+import "buf/validate/validate.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/annotations/v1/annotations.proto";
@@ -86,7 +87,7 @@ export message WeekGoal {
 // WeekChange is a source, page or country whose visitors moved.
 export message WeekChange {
   // $referrerDomain, $pathname or $country.
-  string property = 1;
+  string property = 1 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // Such as google.com, /pricing or IN.
   string value = 2;
   int64 visitor_count = 3;
