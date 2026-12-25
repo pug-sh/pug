@@ -340,6 +340,25 @@ func TestContentLaunchKeepsItsNoteUnderAnotherProperty(t *testing.T) {
 	}
 }
 
+// A read can come to a replica that doesn't have the last events yet, unlike the one that counted the day's visitors.
+func TestContentLaunchWithoutItsFirstOpening(t *testing.T) {
+	f := newFixture(t)
+	p := Project{ID: f.project(t, ""), Loc: time.UTC}
+	f.insert(t, appDays(p.ID, 40, -7, 14, "content_id")...)
+	d := contentDay{start: at(14, 0, 0), until: at(14, 23, 0), app: 40, usual: 40}
+	o := opened{property: "content_id", id: "harbour-lights", visitors: 15, first: at(14, 10, 0), last: at(14, 12, 0)}
+	var res Result
+	if err := f.contentOn().noteContent(t.Context(), reader{ch: f.ch.Conn, now: d.until}, p, d, []opened{o}, &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Candidates: 1, Skipped: 1}); res != want {
+		t.Errorf("%+v, want %+v", res, want)
+	}
+	if got := f.contentTexts(t, p.ID); len(got) > 0 {
+		t.Errorf("notes = %q, want none", got)
+	}
+}
+
 // A project gets one new note a day, and the next day another may come.
 func TestContentLaunchOneADay(t *testing.T) {
 	f := newFixture(t)

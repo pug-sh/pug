@@ -253,6 +253,14 @@ func (s *Service) noteContent(ctx context.Context, r reader, p Project, d conten
 	if err != nil {
 		return failed(ctx, "read content's first opening", err, project)
 	}
+	if first.IsZero() {
+		// The read of the day found openings, so this one came to a replica without them, or they were erased since. The
+		// next pass reads again.
+		res.Skipped++
+		slog.DebugContext(ctx, "not judged as a content launch", project,
+			slog.String("group_key_digest", keyDigest(contentKey(o.id))), slog.String("reason", "its first opening isn't there"))
+		return nil
+	}
 	details, err := s.contentDetails(ctx, r, p, d, o, first, nil)
 	if details == nil {
 		return err
