@@ -4,6 +4,7 @@ package releases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -114,6 +115,25 @@ func (s *Service) liveProjects(ctx context.Context) ([]string, error) {
 		ids[i] = r.ID
 	}
 	return ids, nil
+}
+
+// fewestUnreachable is how many sites a pass has to ask before none answering says that pug can't reach the web.
+const fewestUnreachable = 5
+
+// Pass looks for new versions of the live projects' apps and websites, neither of which stops the other when it fails. The apps
+// go first, since slow sites can use up the pass's time.
+func (s *Service) Pass(ctx context.Context, now time.Time) (Result, error) {
+	res, appsErr := s.apps(ctx, now)
+	web, websitesErr := s.websites(ctx, now)
+	res.add(web)
+	if asked := res.Read + res.TurnedAway + res.Unreachable + res.NoFiles; asked >= fewestUnreachable && asked == res.Unreachable {
+		websitesErr = errors.Join(websitesErr, failed(ctx, "read websites", fmt.Errorf("none of the %d sites asked answered", asked)))
+	}
+	err := errors.Join(appsErr, websitesErr)
+	slog.InfoContext(ctx, "releases pass", slog.Int("sites", res.Sites), slog.Int("read", res.Read), slog.Int("turned_away", res.TurnedAway),
+		slog.Int("unreachable", res.Unreachable), slog.Int("no_files", res.NoFiles), slog.Int("looked", res.Looked), slog.Int("keys_found", res.KeysFound),
+		slog.Int("website_versions", res.WebsiteVersions), slog.Int("app_versions", res.AppVersions), slog.Bool("failed", err != nil))
+	return res, err
 }
 
 type scanner interface{ Scan(dest ...any) error }
