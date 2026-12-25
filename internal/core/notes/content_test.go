@@ -402,12 +402,25 @@ func TestContentLaunchOfYesterday(t *testing.T) {
 	}
 }
 
+// Switched off, no note keeps what a pass found, so only the passes right after a day's end judge anything, and only that
+// day.
 func TestContentLaunchSwitchOffWritesNothing(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
-	if res := contentPass(t, f.service(Config{PageLaunches: true}), at(14, 23, 0)); res.Written != 1 {
-		t.Errorf("result = %+v, want the note it would write", res)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights),
+		opens(p, "reader", 15, at(15, 0, 1), byID("content_id", "salt-road")))...)
+	svc := f.service(Config{PageLaunches: true})
+	for _, step := range []struct {
+		now  time.Time
+		want Result
+	}{
+		{at(14, 23, 0), Result{}},
+		{at(15, 0, 5), Result{Candidates: 1, Written: 1}},
+		{at(15, 0, 10), Result{}},
+	} {
+		if res := contentPass(t, svc, step.now); res != step.want {
+			t.Errorf("at %s: %+v, want %+v", step.now, res, step.want)
+		}
 	}
 	if n := f.countNotes(t, p); n != 0 {
 		t.Errorf("%d notes, want none", n)

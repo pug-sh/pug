@@ -50,6 +50,9 @@ const (
 	// contentHistoryDays is how far back from the window a pass looks for
 	// content's earlier events.
 	contentHistoryDays = 90
+	// contentOffSpan is how long after a day's end a pass still judges that day
+	// while the source is off: time for two passes.
+	contentOffSpan = 10 * time.Minute
 )
 
 // contentEmoji is a sign that says NEW.
@@ -87,10 +90,19 @@ func (s *Service) contentLaunches(ctx context.Context, projects []Project, now t
 
 // contentInZone judges one zone's projects whose apps name content, each on two
 // days: yesterday, up to its end, then today. Yesterday's last pass ran before
-// that day's last visitors came, so today's count them.
+// that day's last visitors came, so today's count them. While the source is off
+// it judges only yesterday, in the first contentOffSpan of today: no note keeps
+// what a pass found, so each would read the same new content's history again.
 func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	zone := slog.String("time_zone", z.loc.String())
 	starts := dayStarts(z.loc, now, contentUsualDays+2)
+	ends := []time.Time{starts[contentUsualDays+1], now}
+	if !s.cfg.ContentLaunches {
+		if now.Sub(ends[0]) >= contentOffSpan {
+			return nil
+		}
+		ends = ends[:1]
+	}
 	ids, err := r.contentProjects(ctx, z.ids, starts[contentUsualDays])
 	if err != nil {
 		return failed(ctx, "read which projects name content", err, zone)
@@ -103,7 +115,7 @@ func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, n
 		return failed(ctx, "read the apps' visitors", err, zone)
 	}
 	var errs []error
-	for i, until := range []time.Time{starts[contentUsualDays+1], now} {
+	for i, until := range ends {
 		if ctx.Err() != nil {
 			break
 		}
@@ -294,7 +306,7 @@ func (s *Service) contentDetails(ctx context.Context, r reader, p Project, d con
 	switch {
 	case stored.HasPeakDayOtherLaunchCount():
 		b.PeakDayOtherLaunchCount = proto.Int64(stored.GetPeakDayOtherLaunchCount())
-	case d.over && s.cfg.ContentLaunches: // switched off, no note would keep the count, and every pass would read it again
+	case d.over && s.cfg.ContentLaunches: // switched off, there is no note to show the count
 		window := d.windowStart(p.Loc)
 		others, err := r.otherLaunches(ctx, p.ID, o.content, d.start, d.until, daysBefore(p.Loc, window, contentHistoryDays), window)
 		if err != nil {

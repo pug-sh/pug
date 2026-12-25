@@ -745,8 +745,8 @@ began to send ids lately costs a day's read there and nothing more, on every pas
 one of the 90 days before the window, which stops once it has found every id: soon for regular
 content, and in full for new content, whose note then ends it. A note takes one read of events on each
 pass for its busiest day's goals, joined with the project's profiles as a traffic source's is, and one
-read of the 90 days for the others, once. With the switch off nothing would keep that count, so no pass
-reads it, but the 90 days are read for new content on every pass of its days.
+read of the 90 days for the others, once. With the switch off nothing is read but in the ten minutes
+after a day's end, and the others never are.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
@@ -894,9 +894,15 @@ Each source has its own switch, off by default:
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
-write a note logs it again: a traffic source's, a first AI visit's, a page launch's, new content's
-and a new version's on the next day too, a best day's until about an hour into it, and a cookieless
-shift's for a week.
+write a note logs it again: a traffic source's, a first AI visit's, a page launch's and a new
+version's on the next day too, a best day's until about an hour into it, and a cookieless shift's for
+a week.
+
+New content is the exception. Without a note that ends it, every pass would read the same 90 days
+again. So with its switch off only a day that has just ended is judged, in the first ten minutes after
+its end, which takes two passes. They log the new content that drew the most visitors that day. On, the
+note goes to whichever passed the bar first. For the rest of the day the source reads nothing, and its
+line in the log counts nothing.
 
 Best days leave out only the bursts that have a note, so milestones should go on once
 `PUG_BURST_NOTES_ENABLED` is. New versions are only there with `PUG_RELEASE_READER_ENABLED` on for
