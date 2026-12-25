@@ -31,7 +31,7 @@ func lastReleaseText(r *commonreleasesv1.Release, loc *time.Location) string {
 	if r == nil {
 		return ""
 	}
-	what := "A new version of " + cut(r.GetHostname(), maxDomainRunes)
+	what := "A new version of " + cut(r.GetHostname())
 	if !r.HasHostname() {
 		what = fmt.Sprintf("Version %s on %s", r.GetVersion(), coreannotations.PlatformName(r.GetPlatform()))
 	}

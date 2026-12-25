@@ -48,8 +48,8 @@ func TestLastReleaseText(t *testing.T) {
 		{"in the zone's day", lastWeb("app.example.com", seen), mustLoad(t, "Asia/Kolkata"), " A new version of app.example.com went out on Mar 5 around 02:20."},
 		{"an app's", lastPhone("ios", "2.4.0", seen), time.UTC, " Version 2.4.0 on iOS went out on Mar 4 around 20:50."},
 		{
-			"a long hostname is cut", lastWeb(strings.Repeat("a", maxDomainRunes)+".example.com", seen), time.UTC,
-			" A new version of " + strings.Repeat("a", maxDomainRunes) + " went out on Mar 4 around 20:50.",
+			"a long hostname is cut", lastWeb(strings.Repeat("a", maxNameRunes)+".example.com", seen), time.UTC,
+			" A new version of " + strings.Repeat("a", maxNameRunes) + " went out on Mar 4 around 20:50.",
 		},
 		{"on a platform pug has no name for", lastPhone("tizen", "2.4.0", seen), time.UTC, " Version 2.4.0 on tizen went out on Mar 4 around 20:50."},
 	} {

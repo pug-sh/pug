@@ -14,11 +14,9 @@ import (
 )
 
 const (
-	// maxDomainRunes is the most of a referrer domain a note's text names: a
-	// longer one is cut there, though its details keep it whole.
-	maxDomainRunes = 100
-	// maxValueRunes is the most of a path or UTM value a note keeps.
-	maxValueRunes = 100
+	// maxNameRunes is the most of a domain, path or UTM value a note's text
+	// names. Its details keep a longer domain whole, and the others cut too.
+	maxNameRunes = 100
 	// maxTextRunes is the most characters an annotation's text holds, by
 	// annotations.proto and its column's check.
 	maxTextRunes = 500
@@ -36,7 +34,7 @@ func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span
 	if first, last := spanDays(span, loc); !first.Equal(last) {
 		sep = ", "
 	}
-	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
+	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain()),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
 	for _, sentence := range slices.Concat(
 		[]string{outcomeSentence(d.GetOutcome(), d.GetDayCount())},
@@ -169,7 +167,7 @@ func percent(k, n int64) string {
 // cleanValue readies a path or UTM value, which a client sent, for a note: it
 // replaces bytes that aren't UTF-8, which the details' encoding refuses, removes
 // control characters (NUL among them, which Postgres refuses) and line and
-// paragraph separators, and keeps the first maxValueRunes characters. A value
+// paragraph separators, and keeps the first maxNameRunes characters. A value
 // holding "://" cleans to "", so the note leaves it out. The app draws a note's
 // text as Markdown, where an address is a link and a line break can start a
 // heading or a list, and anyone holding a project's public key can make up the
@@ -187,7 +185,7 @@ func cleanValue(s string) string {
 	if strings.Contains(s, "://") {
 		return ""
 	}
-	return cut(s, maxValueRunes)
+	return cut(s)
 }
 
 func visitorsText(n int64) string {
@@ -264,10 +262,10 @@ func localDate(loc *time.Location, t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// cut keeps the first limit characters of s.
-func cut(s string, limit int) string {
-	if utf8.RuneCountInString(s) <= limit {
+// cut keeps the first maxNameRunes characters of s.
+func cut(s string) string {
+	if utf8.RuneCountInString(s) <= maxNameRunes {
 		return s
 	}
-	return string([]rune(s)[:limit])
+	return string([]rune(s)[:maxNameRunes])
 }

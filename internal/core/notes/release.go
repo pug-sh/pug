@@ -211,7 +211,7 @@ func releaseText(versions []releases.Release, loc *time.Location) string {
 	const clock = "15:04"
 	first, last := versions[0], versions[len(versions)-1]
 	if first.Kind == releases.Website {
-		host, at := cut(first.Target, maxDomainRunes), first.Seen.In(loc).Format(clock)
+		host, at := cut(first.Target), first.Seen.In(loc).Format(clock)
 		if len(versions) == 1 {
 			return fmt.Sprintf("New version of %s, seen at %s.", host, at)
 		}
