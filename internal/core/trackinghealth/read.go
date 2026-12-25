@@ -29,6 +29,7 @@ const (
 // exact for the few that a check's thresholds ask about.
 type reader struct {
 	ch       *chdb.Conn
+	releases releaseReader // nil on a server that names no new versions
 	project  Project
 	from, to time.Time
 }

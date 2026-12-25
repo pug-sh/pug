@@ -210,7 +210,7 @@ func start(ctx context.Context, d *deps) error {
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
 	annotationsSvc := coreannotations.NewService(d.pgW)
-	var releasesSvc *corereleases.Service // nil while new versions get no notes: a finding then names none
+	var releasesSvc *corereleases.Service // nil while new versions get no notes: nothing here names one then
 	if d.releaseNotes {
 		releasesSvc = corereleases.NewService(d.ch, d.pgW)
 	}
@@ -223,7 +223,7 @@ func start(ctx context.Context, d *deps) error {
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 	goalsSvc := coregoals.NewService(d.pgW, insightsExecutor)
-	trackingHealthSvc := coretrackinghealth.NewService(d.ch)
+	trackingHealthSvc := coretrackinghealth.NewService(d.ch, releasesSvc)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
 		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 

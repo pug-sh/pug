@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/releases"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	healthv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1"
@@ -73,8 +74,9 @@ type Project struct {
 
 // Service runs the checks.
 type Service struct {
-	ch      *chdb.Conn
-	running sync.Map // each project's *sharedRun, by the project's id
+	ch       *chdb.Conn
+	releases releaseReader // nil on a server that names no new versions
+	running  sync.Map      // each project's *sharedRun, by the project's id
 }
 
 // sharedRun is a run of a project's checks that other requests may wait for. Its
@@ -87,12 +89,18 @@ type sharedRun struct {
 	err      error
 }
 
-// NewService returns a Service reading ClickHouse through ch.
-func NewService(ch *chdb.Conn) *Service {
+// NewService returns a Service reading ClickHouse through ch. The version that
+// went out before an event stopped comes from reader, which is nil on a server
+// that names none.
+func NewService(ch *chdb.Conn, reader *releases.Service) *Service {
 	if ch == nil {
 		panic("trackinghealth: ClickHouse is nil")
 	}
-	return &Service{ch: ch}
+	s := &Service{ch: ch}
+	if reader != nil { // a nil *releases.Service in the interface wouldn't be nil
+		s.releases = reader
+	}
+	return s
 }
 
 // Check runs every check over the window before now. One that fails answers
@@ -129,7 +137,7 @@ func (s *Service) Check(ctx context.Context, p Project, now time.Time) (*healthv
 
 func (s *Service) check(ctx context.Context, p Project, now time.Time) (*healthv1.GetTrackingHealthResponse, error) {
 	to := now.Truncate(time.Millisecond)
-	r := reader{ch: s.ch, project: p, from: to.Add(-window), to: to}
+	r := reader{ch: s.ch, releases: s.releases, project: p, from: to.Add(-window), to: to}
 	checks, err := runChecks(ctx, []check{
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK, r.oldBrowserSDK},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES, r.emailAddresses},

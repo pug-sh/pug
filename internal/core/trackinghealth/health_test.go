@@ -178,7 +178,7 @@ func (f *slowClickHouse) QueryRow(ctx context.Context, _ string, args ...any) ch
 func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		var asking sync.WaitGroup
 		for _, id := range []string{"p_shop", "p_shop", "p_shop", "p_blog"} {
 			asking.Go(func() {
@@ -203,7 +203,7 @@ func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
 func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		first, leave := context.WithCancel(t.Context())
 		var asking sync.WaitGroup
@@ -231,7 +231,7 @@ func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 // Whoever waits for another request's run can still leave.
 func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}})
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		var asking sync.WaitGroup
 		asking.Go(func() {
@@ -256,7 +256,7 @@ func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
 func TestCheckRunsAgainInANewZone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ch := &slowClickHouse{reads: map[string]int{}}
-		s := NewService(&chdb.Conn{Conn: ch})
+		s := NewService(&chdb.Conn{Conn: ch}, nil)
 		start := time.Now()
 		var asking sync.WaitGroup
 		for _, asks := range []struct {
@@ -281,7 +281,7 @@ func TestCheckRunsAgainInANewZone(t *testing.T) {
 // A panic is its own request's alone, which can recover from it. Whoever waits for that run starts another.
 func TestCheckGoesOnAfterAPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}})
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}}, nil)
 		shop := Project{ID: "p_shop", Timezone: "UTC"}
 		var asking sync.WaitGroup
 		asking.Go(func() {
@@ -305,7 +305,7 @@ func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 	for fails := range 5 {
 		for _, partway := range []bool{false, true} {
 			fake := &fakeClickHouse{fails: fails, partway: partway}
-			resp, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
+			resp, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
 			if err != nil {
 				t.Fatalf("read %d fails, partway %t: Check: %v", fails, partway, err)
 			}
@@ -322,7 +322,7 @@ func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 // others' queries need.
 func TestEveryReadHasAMemoryLimit(t *testing.T) {
 	fake := &fakeClickHouse{fails: -1}
-	if _, err := NewService(&chdb.Conn{Conn: fake}).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
+	if _, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
 	if len(fake.queries) != 5 {

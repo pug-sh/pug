@@ -367,7 +367,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
   week ended and not yet when it began, at most 20. An event that few people send
   has to be silent for longer to count, so it can have been last sent before the
   week. One that had stopped before, came back and stopped again counts too, since
-  that stop is the week's.
+  that stop is the week's. Each names the new version that went out last before it
+  ([releases.md](releases.md#the-version-before-a-fall)).
 - **Notes** are the ones on the project's charts.
 
 ### What makes a week stand out
