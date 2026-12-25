@@ -18,8 +18,9 @@ func TestMain(m *testing.M) { testutil.Main(m) }
 func setEnv(t *testing.T, env map[string]string) {
 	t.Helper()
 	for _, key := range []string{
-		"PUG_ALERT_EMAILS_ENABLED", "PUG_TRAFFIC_SOURCE_EMAILS_ENABLED", "PUG_ALERT_EMAIL_PROVIDER", "PUG_ALERT_EMAIL_FROM",
-		"PUG_API_BASE_URL", "PUG_DASHBOARD_BASE_URL", "PUG_EMAIL_FROM", "PUG_EMAIL_PROVIDER", "PUG_RESEND_API_KEY",
+		"PUG_ALERT_EMAILS_ENABLED", "PUG_TRAFFIC_SOURCE_EMAILS_ENABLED", "PUG_WEEKLY_EMAILS_ENABLED",
+		"PUG_ALERT_EMAIL_PROVIDER", "PUG_ALERT_EMAIL_FROM", "PUG_API_BASE_URL", "PUG_DASHBOARD_BASE_URL",
+		"PUG_EMAIL_FROM", "PUG_EMAIL_PROVIDER", "PUG_RESEND_API_KEY",
 	} {
 		t.Setenv(key, "") // Puts back what was there when the test ends.
 		if err := os.Unsetenv(key); err != nil {
@@ -51,8 +52,9 @@ func TestSetup(t *testing.T) {
 		APIBaseURL:       "https://api.example.com",
 		DashboardBaseURL: "https://app.example.com",
 	}
-	sources, both := want, want
+	sources, weeks, both := want, want, want
 	sources.Sends = corealerts.Kinds{TrafficSource: true}
+	weeks.Sends = corealerts.Kinds{WeekSummary: true}
 	both.Sends = corealerts.Kinds{TrafficGap: true, TrafficSource: true}
 	local, localIP := want, want
 	local.APIBaseURL = "http://localhost:3000"
@@ -68,6 +70,9 @@ func TestSetup(t *testing.T) {
 		{"on for sources alone", on(map[string]string{
 			"PUG_ALERT_EMAILS_ENABLED": "false", "PUG_TRAFFIC_SOURCE_EMAILS_ENABLED": "true",
 		}), sources},
+		{"on for the weekly email alone", on(map[string]string{
+			"PUG_ALERT_EMAILS_ENABLED": "false", "PUG_WEEKLY_EMAILS_ENABLED": "true",
+		}), weeks},
 		{"on for both", on(map[string]string{"PUG_TRAFFIC_SOURCE_EMAILS_ENABLED": "true"}), both},
 		{"on, with trailing slashes", on(map[string]string{
 			"PUG_API_BASE_URL": "https://api.example.com/", "PUG_DASHBOARD_BASE_URL": "https://app.example.com/",

@@ -3,7 +3,6 @@ package findings
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -25,31 +24,12 @@ const (
 	maxNearby = 20
 	// titleLength is how many characters of a note's first line its title keeps.
 	titleLength = 100
-	// notePageSize is how many notes a read of them asks for at once.
-	notePageSize = 500
 )
 
 // noteReader reads a project's notes. It is *annotations.Service, but in tests.
 type noteReader interface {
+	annotations.Lister
 	Get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error)
-	List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) ([]*annotationsv1.Annotation, string, error)
-}
-
-// listNotes returns every note of the project that overlaps span.
-func listNotes(ctx context.Context, r noteReader, projectID string, span insights.TimeWindow) ([]*annotationsv1.Annotation, error) {
-	var all []*annotationsv1.Annotation
-	token := ""
-	for {
-		notes, next, err := r.List(ctx, projectID, span.From, span.To, notePageSize, token)
-		if err != nil {
-			return nil, fmt.Errorf("list notes: %w", err)
-		}
-		all = append(all, notes...)
-		if next == "" {
-			return all, nil
-		}
-		token = next
-	}
 }
 
 // noteSpan returns the instants a note covers, [from, to): from == to for a point, and open for a

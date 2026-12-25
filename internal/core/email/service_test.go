@@ -427,6 +427,11 @@ var alertSends = map[string]func(ctx context.Context, svc *coreemail.Service, un
 		a.UnsubscribeURL = unsubscribeURL
 		return svc.SendTrafficSource(ctx, "to@example.com", a, "key-1")
 	},
+	"week summary": func(ctx context.Context, svc *coreemail.Service, unsubscribeURL string) error {
+		a := newWeek(goodWeek())
+		a.UnsubscribeURL = unsubscribeURL
+		return svc.SendWeekSummary(ctx, "to@example.com", a, "key-1")
+	},
 }
 
 // The alerts pass picks sent, retry or failed from this error.

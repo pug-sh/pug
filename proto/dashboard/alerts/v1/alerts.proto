@@ -15,7 +15,8 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v
 // one for each kind. The project comes from the x-project-id header.
 service AlertsService {
   // Returns which kinds of the project's alert emails the caller gets. Until
-  // they choose, an admin or a member gets every kind and a viewer none.
+  // they choose, an admin or a member gets the two alerts, a viewer gets
+  // neither, and nobody gets the weekly email.
   rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse) {}
 
   // Stores the caller's choice about one kind, which holds whatever role they
@@ -31,6 +32,8 @@ export enum AlertKind {
   // A source, such as a site that linked to the project, sent it far more
   // visitors than usual.
   ALERT_KIND_TRAFFIC_SOURCE = 2;
+  // Something stood out in the project's last week. Sent on Monday.
+  ALERT_KIND_WEEK_SUMMARY = 3;
 }
 
 export message GetSubscriptionRequest {}

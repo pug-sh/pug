@@ -119,7 +119,7 @@ Anything else is left out: anyone with the public key can send one, and people a
 
 ## Stored
 
-`release_sites` and `releases` (migration 048) have one writer, `internal/core/releases`. Everything
+`release_sites` and `releases` (migration 049) have one writer, `internal/core/releases`. Everything
 else reads new versions through its `Service.List`. They hold hostnames, digests of file names,
 versions and counts, and nothing about a person. They go with their project
 ([project-deletion.md](project-deletion.md)).

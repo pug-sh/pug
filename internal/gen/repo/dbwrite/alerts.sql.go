@@ -12,25 +12,29 @@ import (
 )
 
 const createAlertEmail = `-- name: CreateAlertEmail :execrows
-insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, details)
-values ($1, $2, $3, $4, 'pending', $5, $5, $6)
-on conflict (annotation_id, customer_id) do nothing
+insert into alert_emails (id, annotation_id, week_summary_id, customer_id, unsubscribe_token, state, next_attempt_time,
+  create_time, details)
+values ($1, $2, $3, $4, $5, 'pending', $6,
+  $6, $7)
+on conflict do nothing
 `
 
 type CreateAlertEmailParams struct {
 	ID               string
-	AnnotationID     string
+	AnnotationID     pgtype.Text
+	WeekSummaryID    pgtype.Text
 	CustomerID       string
 	UnsubscribeToken string
 	CreateTime       pgtype.Timestamptz
 	Details          []byte
 }
 
-// Writes nothing for someone who already has an email about the note, sent or not.
+// An email about a note or a week. Writes nothing for someone who already has one about it, sent or not.
 func (q *Queries) CreateAlertEmail(ctx context.Context, arg CreateAlertEmailParams) (int64, error) {
 	result, err := q.db.Exec(ctx, createAlertEmail,
 		arg.ID,
 		arg.AnnotationID,
+		arg.WeekSummaryID,
 		arg.CustomerID,
 		arg.UnsubscribeToken,
 		arg.CreateTime,
@@ -61,19 +65,22 @@ func (q *Queries) SetAlertEmailState(ctx context.Context, arg SetAlertEmailState
 }
 
 const setAlertSubscription = `-- name: SetAlertSubscription :execrows
-insert into alert_subscriptions (customer_id, project_id, subscribed, traffic_source_subscribed)
-select m.customer_id, p.id, $1::boolean, $2::boolean
+insert into alert_subscriptions (customer_id, project_id, subscribed, traffic_source_subscribed, week_summary_subscribed)
+select m.customer_id, p.id, $1::boolean, $2::boolean,
+  $3::boolean
 from projects p
 join org_members m on m.org_id = p.org_id
-where p.id = $3 and p.deletion_time is null and m.customer_id = $4
+where p.id = $4 and p.deletion_time is null and m.customer_id = $5
 on conflict (customer_id, project_id) do update set
   subscribed = coalesce(excluded.subscribed, alert_subscriptions.subscribed),
-  traffic_source_subscribed = coalesce(excluded.traffic_source_subscribed, alert_subscriptions.traffic_source_subscribed)
+  traffic_source_subscribed = coalesce(excluded.traffic_source_subscribed, alert_subscriptions.traffic_source_subscribed),
+  week_summary_subscribed = coalesce(excluded.week_summary_subscribed, alert_subscriptions.week_summary_subscribed)
 `
 
 type SetAlertSubscriptionParams struct {
 	TrafficGap    pgtype.Bool
 	TrafficSource pgtype.Bool
+	WeekSummary   pgtype.Bool
 	ProjectID     string
 	CustomerID    string
 }
@@ -84,6 +91,7 @@ func (q *Queries) SetAlertSubscription(ctx context.Context, arg SetAlertSubscrip
 	result, err := q.db.Exec(ctx, setAlertSubscription,
 		arg.TrafficGap,
 		arg.TrafficSource,
+		arg.WeekSummary,
 		arg.ProjectID,
 		arg.CustomerID,
 	)
@@ -115,22 +123,25 @@ func (q *Queries) StartAlertEmailTry(ctx context.Context, arg StartAlertEmailTry
 
 const unsubscribeByAlertToken = `-- name: UnsubscribeByAlertToken :one
 with email as (
-  select e.customer_id, a.origin, p.id as project_id, p.display_name as project_name
+  select e.customer_id, coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, p.display_name as project_name
   from alert_emails e
-  join annotations a on a.id = e.annotation_id
-  join projects p on p.id = a.project_id
+  left join annotations a on a.id = e.annotation_id
+  left join week_summaries w on w.id = e.week_summary_id
+  join projects p on p.id = coalesce(a.project_id, w.project_id)
   where e.unsubscribe_token = $1
 ), choice as (
-  insert into alert_subscriptions (customer_id, project_id, subscribed, traffic_source_subscribed)
+  insert into alert_subscriptions (customer_id, project_id, subscribed, traffic_source_subscribed, week_summary_subscribed)
   select customer_id, project_id,
-    case when $2::boolean or origin = 'ORIGIN_TRAFFIC_GAP' then false end,
-    case when $2::boolean or origin = 'ORIGIN_TRAFFIC_SOURCE' then false end
+    case when $2::boolean or kind = 'ORIGIN_TRAFFIC_GAP' then false end,
+    case when $2::boolean or kind = 'ORIGIN_TRAFFIC_SOURCE' then false end,
+    case when $2::boolean or kind = 'WEEK_SUMMARY' then false end
   from email
   on conflict (customer_id, project_id) do update set
     subscribed = coalesce(excluded.subscribed, alert_subscriptions.subscribed),
-    traffic_source_subscribed = coalesce(excluded.traffic_source_subscribed, alert_subscriptions.traffic_source_subscribed)
+    traffic_source_subscribed = coalesce(excluded.traffic_source_subscribed, alert_subscriptions.traffic_source_subscribed),
+    week_summary_subscribed = coalesce(excluded.week_summary_subscribed, alert_subscriptions.week_summary_subscribed)
 )
-select origin, project_id, project_name from email
+select kind, project_id, project_name from email
 `
 
 type UnsubscribeByAlertTokenParams struct {
@@ -139,7 +150,7 @@ type UnsubscribeByAlertTokenParams struct {
 }
 
 type UnsubscribeByAlertTokenRow struct {
-	Origin      string
+	Kind        string
 	ProjectID   string
 	ProjectName string
 }
@@ -149,6 +160,6 @@ type UnsubscribeByAlertTokenRow struct {
 func (q *Queries) UnsubscribeByAlertToken(ctx context.Context, arg UnsubscribeByAlertTokenParams) (UnsubscribeByAlertTokenRow, error) {
 	row := q.db.QueryRow(ctx, unsubscribeByAlertToken, arg.UnsubscribeToken, arg.EveryKind)
 	var i UnsubscribeByAlertTokenRow
-	err := row.Scan(&i.Origin, &i.ProjectID, &i.ProjectName)
+	err := row.Scan(&i.Kind, &i.ProjectID, &i.ProjectName)
 	return i, err
 }

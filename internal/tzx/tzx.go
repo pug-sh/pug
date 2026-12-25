@@ -92,6 +92,29 @@ func Load(name string) (*time.Location, error) {
 	return loc, nil
 }
 
+// DayStart returns when the day y-m-d starts in loc: its first instant, which
+// isn't midnight when the clocks skip that, and is the first one when they show
+// it twice. A day out of its month's range normalizes, as time.Date's does.
+func DayStart(loc *time.Location, y int, m time.Month, d int) time.Time {
+	y, m, d = time.Date(y, m, d, 12, 0, 0, 0, time.UTC).Date()
+	t := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	if t.Day() != d {
+		// Go placed the skipped midnight on the day before: the day starts where
+		// the skip ends.
+		_, t = t.ZoneBounds()
+	}
+	if change, _ := t.ZoneBounds(); !change.IsZero() {
+		// Of two midnights, Go picks the second east of UTC. The first is midnight
+		// by the offset before the change, if that comes before the change.
+		_, offset := t.Zone()
+		_, before := change.Add(-time.Nanosecond).Zone()
+		if first := t.Add(time.Duration(offset-before) * time.Second); first.Before(change) {
+			t = first
+		}
+	}
+	return t
+}
+
 // OffsetsAligned reports whether every UTC offset loc takes over [from, to) is a
 // whole multiple of step, and every change of offset in the window falls on a
 // step-sized UTC grid. When both hold, and step divides an hour, every local hour

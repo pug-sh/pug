@@ -274,7 +274,7 @@ func refuseInUse(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("look up %s: %w", View, err)
 	}
 	if rows > 0 || views > 0 {
-		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles`, make sure no other build runs, then rebuild with truncate",
+		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles` and `pug cron weekly`, make sure no other build runs, then rebuild with truncate",
 			ErrInUse, rows)
 	}
 	return nil

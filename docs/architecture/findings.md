@@ -12,6 +12,8 @@ is the assistant's part, and the tool's text asks for it. Nothing is stored: eac
 call counts again, though for a minute ClickHouse's query cache can answer the
 same count, so a repeat may not yet hold events that came since.
 
+`SummarizeWeek` says [how a whole week went](#how-a-week-went) from the same counts.
+
 - `internal/core/findings` decides what the counts mean: which weeks to compare
   with, whether the count is unusual, which value stands out, which notes are
   near, and what might explain it.
@@ -33,6 +35,8 @@ of 35 days.
 
 - Weeks are counted in the project's time zone, so "Tuesday, 9 to 10" stays 9 to
   10 when the clocks change in between.
+- A window that starts at midnight is set against ones that start with their day,
+  also where the clocks skipped that midnight or showed it twice.
 - A window that ends in an hour the clocks skipped that week keeps its length.
   A week the clocks changed in can still come out an hour short, since it ends
   where the newer window starts: no two overlap.
@@ -315,6 +319,70 @@ Counts are whole events, or users on a chart of them, an empty value reads "not
 set", and a note without an emoji starts with its title. Each sentence says "may
 explain": it is a guess that fits the numbers, which the proto comment tells
 assistants to check.
+
+## How a week went
+
+`SummarizeWeek`, which assistants call as `summarize_week`, sums up a week from
+Monday to Sunday in the project's time zone: the last whole one, or the one that
+holds `date`. It refuses one that isn't over.
+
+`internal/core/weeksummary` asks the services behind the charts, the notes and
+the Tracking health page, so whoever looks further finds the same numbers:
+
+- **Visitors** are Explain's finding about the project's visitors over the week,
+  with each day's count beside it.
+- **Goals** are the same finding about the people who reached each one. It leaves
+  out the read of which values moved, which takes longest and which a goal doesn't
+  show. A goal whose event has too many rows to read has no count, and can't make
+  the week stand out.
+- **Stopped events** are tracking health's: those that counted as stopped when the
+  week ended and not yet when it began, at most 20. An event that few people send
+  has to be silent for longer to count, so it can have been last sent before the
+  week. One that had stopped before, came back and stopped again counts too, since
+  that stop is the week's.
+- **Notes** are the ones on the project's charts.
+
+### What makes a week stand out
+
+`quiet` is false when one of these is true:
+
+- Visitors, or the people who reached a goal, are outside their usual range.
+- An event stopped while people kept visiting.
+- Pug wrote a note that week about a source, a new page, a milestone or a fall.
+
+An incident that a person wrote down is in `went_wrong`, but it is no news to the
+team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
+they say that a count can't be trusted, not how the week went.
+
+A usual number needs two earlier weeks that count, and `usual` also needs 50
+visitors, in the week or in one of those. With fewer, a few people more or less
+would make a week stand out.
+
+### Which week a note belongs to
+
+| Note | Its week |
+|---|---|
+| A source, a fall or an incident | every one that holds a part of it |
+| A new page or a best day | the one with its busiest day |
+| The first visitors from AI assistants | the one they came in |
+
+So a fall that lasts is in `went_wrong` each week. It makes only one of them stand
+out: the one that holds the 48th hour after its start, when pug can first write
+its note.
+
+### What else moved
+
+`changes` names at most one source, one page and one country, each the furthest
+from its usual number of those outside their usual range. That range is drawn
+around the mean of the earlier weeks, since a finding doesn't count a value week
+by week. Each is looked for among the 50 values of its property that moved
+furthest: Explain lists only 5, and a few large countries can fill those in an
+ordinary week. A value isn't named when:
+
+- fewer than 15 visitors share it, in the week and usually, so that a summary
+  never tells of one person. `steady_values` leaves those out too;
+- a note in `worked` already names it, for a page with or without a last slash;
+- it is empty, which says only that the property wasn't sent.
 
 ## What counts can't tell
 

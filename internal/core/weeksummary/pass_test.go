@@ -1,0 +1,299 @@
+package weeksummary
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/core/alerts"
+	"github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/insights"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+)
+
+func TestDue(t *testing.T) {
+	for _, tc := range []struct {
+		zone string
+		from time.Time
+	}{
+		{"Asia/Kolkata", on(3, 16, 2).Add(30 * time.Minute)},
+		{"Asia/Kathmandu", on(3, 16, 2).Add(15 * time.Minute)},
+		{"America/New_York", on(3, 16, 12)},
+	} {
+		loc, end := zone(t, tc.zone), tc.from.Add(24*time.Hour)
+		for _, now := range []time.Time{tc.from, end.Add(-time.Minute)} {
+			if week, ok := due(loc, now); !ok || !week.Equal(on(3, 9, 0)) {
+				t.Errorf("%s at %v: due = %v, %t, want the week of March 9", tc.zone, now, week, ok)
+			}
+		}
+		for _, now := range []time.Time{tc.from.Add(-time.Minute), end} {
+			if week, ok := due(loc, now); ok {
+				t.Errorf("%s at %v: due = %v, want none", tc.zone, now, week)
+			}
+		}
+	}
+}
+
+// Anyone can send a source or a page with a NUL in its name, which jsonb refuses.
+func TestForStorage(t *testing.T) {
+	c := findingsv1.WeekChange_builder{Value: proto.String("a\x00.example"), SteadyValues: []string{"b.example", "c\x00.example"}}.Build()
+	forStorage(findingsv1.WeekSummary_builder{Changes: []*findingsv1.WeekChange{c}}.Build())
+	if c.GetValue() != "a.example" || !slices.Equal(c.GetSteadyValues(), []string{"b.example", "c.example"}) {
+		t.Errorf("stored %v, want it without the NULs", c)
+	}
+}
+
+// job returns a Job over f, once Ada is in the org.
+func (f *fixture) job() *Job {
+	f.t.Helper()
+	f.exec("insert into org_members (org_id, customer_id, role) values ($1, $2, 'ORG_ROLE_VIEWER')", f.org, f.ada)
+	return NewJob(f.pg, f.Service)
+}
+
+// wants turns the weekly email about p on for customer.
+func (f *fixture) wants(customer string, p Project) {
+	f.t.Helper()
+	f.exec("insert into alert_subscriptions (customer_id, project_id, week_summary_subscribed) values ($1, $2, true)", customer, p.ID)
+}
+
+// busyWeek stores 200 visitors of p from referrer in the week of March 9, and 70 in each of the four weeks before it.
+func (f *fixture) busyWeek(p Project, referrer string) {
+	f.t.Helper()
+	wednesday := on(3, 11, 12)
+	f.visit(p, wednesday, 200, map[string]string{"$referrerDomain": referrer}, "page_view")
+	for week := range 4 {
+		f.visit(p, wednesday.AddDate(0, 0, -7*(week+1)), 70, nil, "page_view")
+	}
+	f.visit(p, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "page_view") // The oldest of the four is a whole one.
+	f.store()
+}
+
+// wantWeeks checks each stored week as "project week quiet", in the order the projects were added.
+func (f *fixture) wantWeeks(want ...string) {
+	f.t.Helper()
+	rows, err := f.pg.Query(f.t.Context(), "select project_id || ' ' || week || ' ' || quiet from week_summaries order by project_id, week")
+	if err != nil {
+		f.t.Fatalf("read the weeks: %v", err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || !slices.Equal(got, want) {
+		f.t.Fatalf("weeks = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestPassStoresEachWeekOnce(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	busy, quiet := f.project("Asia/Kolkata"), f.project("")
+	f.wants(f.ada, busy)
+	f.wants(f.ada, quiet)
+	other := f.project("") // Ada chose another email about it
+	f.exec("insert into alert_subscriptions (customer_id, project_id, subscribed) values ($1, $2, true)", f.ada, other.ID)
+	left, bo, elsewhere := f.project(""), xid.New().String(), xid.New().String()
+	f.exec("insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Bo', 'bo@example.com', '', '')", bo)
+	f.exec("insert into orgs (id, display_name) values ($1, 'Elsewhere')", elsewhere)
+	f.exec("insert into org_members (org_id, customer_id, role) values ($1, $2, 'ORG_ROLE_ADMIN')", elsewhere, bo)
+	f.wants(bo, left) // Bo is in another org by now
+	deleted := f.project("")
+	f.wants(f.ada, deleted)
+	f.exec("update projects set deletion_time = now() where id = $1", deleted.ID)
+
+	f.busyWeek(busy, "news\x00.example")
+	if _, err := f.notes.Create(t.Context(), busy.ID, f.ada, annotations.PersonNote{
+		Text: "Card payments failed", Start: on(3, 11, 12), Category: commonannotationsv1.Category_CATEGORY_INCIDENT, ClientHost: "assistant.example",
+	}); err != nil {
+		t.Fatalf("create a note: %v", err)
+	}
+
+	var stored [2]int
+	var passes sync.WaitGroup
+	for i := range stored {
+		passes.Go(func() {
+			res, err := job.Pass(t.Context(), on(3, 16, 8))
+			if err != nil {
+				t.Errorf("Pass: %v", err)
+			}
+			stored[i] = res.Stored
+		})
+	}
+	passes.Wait()
+	if stored[0]+stored[1] != 2 {
+		t.Errorf("two passes at once stored %v weeks, want 2 together", stored)
+	}
+	f.exec("update projects set reporting_timezone = 'America/New_York'")
+	for _, now := range []time.Time{on(3, 16, 9), on(3, 16, 12)} { // at 12:00 it is 8:00 AM in New York
+		if res, err := job.Pass(t.Context(), now); err != nil || res != (Result{}) {
+			t.Errorf("a pass at %v = %+v, %v, want nothing due", now, res, err)
+		}
+	}
+	f.wantWeeks(busy.ID+" 2026-03-09 false", quiet.ID+" 2026-03-09 true")
+
+	var details []byte
+	if err := f.pg.QueryRow(t.Context(), "select details from week_summaries where project_id = $1", busy.ID).Scan(&details); err != nil {
+		t.Fatalf("read the week: %v", err)
+	}
+	var s findingsv1.WeekSummary
+	if err := protojson.Unmarshal(details, &s); err != nil {
+		t.Fatalf("decode the week: %v", err)
+	}
+	if n := s.GetWentWrong()[0]; n.GetText() != "Card payments failed" || n.HasAuthorDisplayName() || n.HasClientHost() {
+		t.Errorf("the stored note = %v, want its text, and not who wrote it or from where", n)
+	}
+	if got := s.GetChanges()[0].GetValue(); got != "news.example" {
+		t.Errorf("the source that moved = %q, want it without its NUL", got)
+	}
+}
+
+func TestPassGoesOn(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	nowhere, broken, fine := f.project("Nowhere/Land"), f.project(""), f.project("")
+	for _, p := range []Project{nowhere, broken, fine} {
+		f.wants(f.ada, p)
+	}
+	f.goal(broken, "Click", "click")
+	whole, now := f.findings, on(3, 16, 8)
+	f.findings = failing{whole, "click", errors.New("too slow")}
+	res, err := job.Pass(t.Context(), now)
+	if want := (Result{Due: 2, Stored: 1, Quiet: 1, Failed: 2}); err == nil || res != want {
+		t.Fatalf("Pass = %+v, %v, want %+v and an error", res, err, want)
+	}
+	if says := err.Error(); !strings.Contains(says, nowhere.ID) || !strings.Contains(says, broken.ID) || strings.Contains(says, fine.ID) {
+		t.Errorf("Pass: %v, want it to name %s and %s alone", err, nowhere.ID, broken.ID)
+	}
+
+	f.findings = whole
+	if res, _ := job.Pass(t.Context(), now.Add(15*time.Minute)); res != (Result{Due: 1, Stored: 1, Quiet: 1, Failed: 1}) {
+		t.Errorf("the next pass = %+v, want the week that failed", res)
+	}
+}
+
+// stopping ends the pass's time as it starts to count, for one project or, without its id, for any.
+type stopping struct {
+	explainer
+	stop      context.CancelFunc
+	projectID string
+}
+
+func (s stopping) Visitors(ctx context.Context, projectID string, span insights.TimeWindow) (*insightsv1.InsightQuerySpec, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New("a project that hangs would use up the pass")
+	}
+	if s.projectID == "" || s.projectID == projectID {
+		s.stop()
+	}
+	return s.explainer.Visitors(ctx, projectID, span)
+}
+
+func TestPassCutShort(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	one, other := f.project(""), f.project("")
+	f.wants(f.ada, one)
+	f.wants(f.ada, other)
+	ctx, stop := context.WithCancel(t.Context())
+	f.findings = stopping{explainer: f.findings, stop: stop}
+	res, err := job.Pass(ctx, on(3, 16, 8))
+	if want := (Result{Due: 1, Failed: 1}); !errors.Is(err, context.Canceled) || res != want {
+		t.Fatalf("Pass = %+v, %v, want %+v", res, err, want)
+	}
+	if says := err.Error(); !strings.Contains(says, "cut short") || strings.Contains(says, one.ID) == strings.Contains(says, other.ID) {
+		t.Errorf("Pass: %v, want one error for all that is left", err)
+	}
+}
+
+// A project that uses up every pass that gets to it doesn't keep another from its week.
+func TestPassReachesEveryProject(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	slow, fine := f.project(""), f.project("")
+	f.wants(f.ada, slow)
+	f.wants(f.ada, fine)
+	whole := f.findings
+	for range 40 { // The order is random, and one time in 2^40 the slow one is first in all of them.
+		ctx, stop := context.WithCancel(t.Context())
+		f.findings = stopping{whole, stop, slow.ID}
+		res, _ := job.Pass(ctx, on(3, 16, 8))
+		stop()
+		if res.Stored > 0 {
+			f.wantWeeks(fine.ID + " 2026-03-09 true")
+			return
+		}
+	}
+	t.Error("no pass got to the project behind the slow one")
+}
+
+func TestPassEmptiesOldWeeks(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	p, now := f.project(""), on(3, 16, 8)
+	old, recent := xid.New().String(), xid.New().String()
+	const insert = `insert into week_summaries (id, project_id, week, quiet, details, create_time) values ($1, $2, $3, false, '{"quiet": false}', $4)`
+	f.exec(insert, old, p.ID, on(3, 2, 0), now.AddDate(0, 0, -8))
+	f.exec(insert, recent, p.ID, on(3, 9, 0), now.AddDate(0, 0, -6))
+	f.exec(`insert into alert_emails (id, week_summary_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time, sent_time)
+		values ($1, $2, $3, 'token', 'sent', $4, $4, $4)`, xid.New().String(), old, f.ada, now.AddDate(0, 0, -8))
+
+	if res, err := job.Pass(t.Context(), now); err != nil || res != (Result{}) {
+		t.Fatalf("Pass = %+v, %v, want nothing due", res, err)
+	}
+	for id, want := range map[string]string{old: "{}", recent: `{"quiet": false}`} {
+		var details string
+		if err := f.pg.QueryRow(t.Context(), "select details::text from week_summaries where id = $1", id).Scan(&details); err != nil || details != want {
+			t.Errorf("a week's details = %s, %v, want %s", details, err, want)
+		}
+	}
+	want := alerts.Alert{Kind: alerts.WeekSummary, ProjectID: p.ID, ProjectName: p.ID}
+	if got, err := alerts.NewService(f.pg).AlertByToken(t.Context(), "token"); err != nil || got != want {
+		t.Errorf("the old email's unsubscribe link = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// mailbox keeps who is sent a weekly email, and its headline.
+type mailbox struct {
+	alerts.Mailer // Nil, since no other kind is sent.
+	got           []string
+}
+
+func (m *mailbox) SendWeekSummary(_ context.Context, to string, a email.WeekSummary, _ string) error {
+	m.got = append(m.got, to+": "+a.Headline)
+	return nil
+}
+
+func TestWeekFromEventsToEmail(t *testing.T) {
+	f := setup(t)
+	job, emails := f.job(), alerts.NewService(f.pg)
+	p := f.project("Asia/Kolkata")
+	f.wants(f.ada, p)
+	f.exec("update customers set email_verified_at = now() where id = $1", f.ada)
+	f.busyWeek(p, "news.example")
+
+	var m mailbox
+	cfg := alerts.PassConfig{
+		Sends: alerts.Kinds{WeekSummary: true}, APIBaseURL: "https://api.example.com", DashboardBaseURL: "https://app.example.com",
+	}
+	monday := on(3, 16, 2).Add(30 * time.Minute) // 8:00 AM in Kolkata
+	for _, now := range []time.Time{monday, monday.Add(15 * time.Minute)} {
+		if _, err := job.Pass(t.Context(), now); err != nil {
+			t.Fatalf("work out the week: %v", err)
+		}
+		if _, err := emails.Pass(t.Context(), &m, cfg, now); err != nil {
+			t.Fatalf("send it: %v", err)
+		}
+	}
+	if want := []string{"ada@example.com: " + p.ID + " had 200 visitors last week, more than usual"}; !slices.Equal(m.got, want) {
+		t.Errorf("emails = %q, want %q", m.got, want)
+	}
+}

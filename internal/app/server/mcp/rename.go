@@ -98,7 +98,8 @@ var toolPolicy = map[string]toolDisposition{
 		"the segmentation drill-down insight is still WIP; served as a Connect RPC but kept off the tool surface until it is live"),
 
 	// findings
-	findingsv1mcp.FindingsService_ExplainTool.Name: expose("explain_change", "Explain a change"),
+	findingsv1mcp.FindingsService_ExplainTool.Name:       expose("explain_change", "Explain a change"),
+	findingsv1mcp.FindingsService_SummarizeWeekTool.Name: expose("summarize_week", "Sum up a week"),
 
 	// activity
 	activityv1mcp.ActivityService_GetActivityFeedTool.Name:    expose("get_activity_feed", "Get activity feed"),
