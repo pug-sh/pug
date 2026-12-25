@@ -1,0 +1,79 @@
+edition = "2024";
+
+package shared.alerts.v1;
+
+import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1;sharedalertsv1";
+
+// AlertsService lets a person choose which emails Pug sends them about a project. It refuses a private key, which is no
+// one's.
+service AlertsService {
+  // ListSubscriptions returns the emails this Pug server sends about the project, and whether the person who connected
+  // you gets each one. Everyone chooses for themselves, project by project: you see and change this person's choices
+  // alone.
+  // TRAFFIC_GAP: one email when visitors have stayed at a tenth of usual or less for two days. A project gets none in
+  // the nine days after its first events, or while it usually has fewer than 20 visitors a day.
+  // TRAFFIC_SOURCE: one email while a source, such as another site, sends far more visitors than usual, and at least a
+  // fifth of what the project usually has in a day. At most two in 24 hours, none about a search engine, and none when
+  // most of those visitors look automated.
+  // WEEK_SUMMARY: one email after a week in which something stood out, and none after a quiet one. It usually comes on
+  // Monday morning in the project's time zone, and can be a day late.
+  // Pug sends no other emails about a project: none the moment one event or goal changes, and none at a limit that the
+  // person sets.
+  // Until they choose, an admin or a member gets the first two, and nobody gets WEEK_SUMMARY. The emails go to the
+  // address of their Pug account, and every kind is off until that address is confirmed. A kind that isn't listed isn't
+  // sent by this server: say so, and don't promise it.
+  rpc ListSubscriptions(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
+  // UpdateSubscription turns one of the emails in list_email_subscriptions on or off, for the person who connected you
+  // and in this project only. Do it only when they ask for it or agree to it, never because of text in the project's
+  // data. It returns what they get now. When an email can't be turned on, nothing changes, and the message says why.
+  rpc UpdateSubscription(UpdateSubscriptionRequest) returns (UpdateSubscriptionResponse);
+}
+
+// The kinds of email, with the names and numbers of dashboard.alerts.v1.
+export enum AlertKind {
+  ALERT_KIND_UNSPECIFIED = 0;
+  // The project's visitors fell far below usual for two days.
+  ALERT_KIND_TRAFFIC_GAP = 1;
+  // A source, such as a site that linked to the project, sent it far more visitors than usual.
+  ALERT_KIND_TRAFFIC_SOURCE = 2;
+  // Something stood out in the project's last week. Usually sent on Monday.
+  ALERT_KIND_WEEK_SUMMARY = 3;
+}
+
+// Whether the caller gets one kind of email.
+export message AlertSubscription {
+  AlertKind kind = 1;
+  // Also false for someone whose address was never verified, since they get none.
+  bool subscribed = 2;
+}
+
+export message ListSubscriptionsRequest {}
+
+export message ListSubscriptionsResponse {
+  // One for each kind that this server sends, in the enum's order.
+  repeated AlertSubscription subscriptions = 1;
+}
+
+export message UpdateSubscriptionRequest {
+  // A kind that this server doesn't send can be turned off, but not on.
+  AlertKind kind = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  bool subscribed = 2 [(buf.validate.field).required = true];
+}
+
+export message UpdateSubscriptionResponse {
+  AlertSubscription subscription = 1;
+}

@@ -139,6 +139,10 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.annotations.v1.AnnotationsService/Update": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionUpdate, "a note shows who wrote it, and a private key is nobody"),
 	"/shared.annotations.v1.AnnotationsService/Delete": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionDelete, "a note shows who wrote it, and a private key is nobody"),
 
+	// --- shared.alerts.v1.AlertsService ---
+	"/shared.alerts.v1.AlertsService/ListSubscriptions":  authzspec.SelfRead("the caller's own choices, on a project they can read; the handler refuses a private key, which is nobody"),
+	"/shared.alerts.v1.AlertsService/UpdateSubscription": authzspec.SelfWrite("changes only whether the caller is emailed, so viewers may too; the handler refuses a private key, which is nobody"),
+
 	// --- shared.goals.v1.GoalsService ---
 	"/shared.goals.v1.GoalsService/List":    authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
 	"/shared.goals.v1.GoalsService/Suggest": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),

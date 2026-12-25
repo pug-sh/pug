@@ -29,11 +29,13 @@ import (
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
+	sharedalertsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/alerts"
 	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
 	goalsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/goals"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
 	"github.com/pug-sh/pug/internal/cimd"
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/authz"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
@@ -44,6 +46,7 @@ import (
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	mcpgrantsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
@@ -429,6 +432,9 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	ap, ah := sharedannotationsv1connect.NewAnnotationsServiceHandler(
 		sharedannotationsrpc.NewServer(coreannotations.NewService(db.PgW)), opts)
 	mux.Handle(ap, sharedMW.Wrap(ah))
+	ep, eh := sharedalertsv1connect.NewAlertsServiceHandler(
+		sharedalertsrpc.NewServer(corealerts.NewService(db.PgW), corealerts.Kinds{TrafficGap: true, WeekSummary: true}), opts)
+	mux.Handle(ep, sharedMW.Wrap(eh))
 	gp, gh := goalsv1connect.NewGoalsServiceHandler(goalsrpc.NewServer(coregoals.NewService(db.PgW, goalRows{})), opts)
 	mux.Handle(gp, sharedMW.Wrap(gh))
 	dp, dh := shareddashboardsv1connect.NewDashboardsServiceHandler(
@@ -913,6 +919,89 @@ func TestE2E_OAuthAnnotations(t *testing.T) {
 	if _, notes := list(session, b.project); len(notes) != 1 || notes[0] != pug {
 		t.Errorf("list_annotations after deleting = %+v, want Pug's note alone", notes)
 	}
+}
+
+// A connection chooses its person's emails, whatever their role: in one project, and for nobody else. One approved on the
+// first consent page only reads the choices, and a private key is nobody, so it doesn't even read them.
+func TestE2E_OAuthEmailSubscriptions(t *testing.T) {
+	b := newOAuthBackend(t)
+	b.exec("update customers set email_verified_at = now() where id = $1", b.customer)
+	viewed := b.joinOrg("Globex")
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
+	session, _, _ := b.connect()
+	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	call := func(session *gomcp.ClientSession, name string, args map[string]any) *gomcp.CallToolResult {
+		t.Helper()
+		res, err := session.CallTool(t.Context(), &gomcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("CallTool %s: %v", name, err)
+		}
+		return res
+	}
+	// says checks an answer as the model reads it, with each choice spelled out, an email that is off included.
+	says := func(session *gomcp.ClientSession, name string, args map[string]any, want string) {
+		t.Helper()
+		res := call(session, name, args)
+		var got map[string]any
+		if res.IsError || json.Unmarshal([]byte(toolText(res)), &got) != nil || fmt.Sprint(got) != want {
+			t.Errorf("%s = %s, want %s", name, toolText(res), want)
+		}
+	}
+	lists := func(session *gomcp.ClientSession, project string, gap, week bool) {
+		t.Helper()
+		says(session, "list_email_subscriptions", map[string]any{"project_id": project}, fmt.Sprintf(
+			"map[subscriptions:[map[kind:ALERT_KIND_TRAFFIC_GAP subscribed:%t] map[kind:ALERT_KIND_WEEK_SUMMARY subscribed:%t]]]", gap, week))
+	}
+	theWeek := func(project string, on bool) map[string]any {
+		return map[string]any{"project_id": project, "kind": "ALERT_KIND_WEEK_SUMMARY", "subscribed": on}
+	}
+	var owner string
+	if err := b.db.PgW.QueryRow(t.Context(), `select customer_id from org_members
+		where customer_id <> $1 and org_id = (select org_id from projects where id = $2)`, b.customer, viewed).Scan(&owner); err != nil {
+		t.Fatalf("find the viewed project's owner: %v", err)
+	}
+
+	lists(session, viewed, false, false)
+	lists(session, b.project, true, false)
+	for _, on := range []bool{true, false} {
+		says(session, "update_email_subscription", theWeek(viewed, on),
+			fmt.Sprintf("map[subscription:map[kind:ALERT_KIND_WEEK_SUMMARY subscribed:%t]]", on))
+		lists(session, viewed, false, on)
+		lists(session, b.project, true, false)
+		colleague, err := corealerts.NewService(b.db.PgW).Subscribed(t.Context(), owner, viewed)
+		if want := (corealerts.Kinds{TrafficGap: true, TrafficSource: true}); err != nil || colleague != want {
+			t.Errorf("the owner gets %+v, %v, want %+v, untouched", colleague, err, want)
+		}
+	}
+
+	lists(early, b.project, true, false)
+	noProject := []string{"project_id is required: list_projects names the projects you can read"}
+	personRequired := []string{"PERSON_REQUIRED", "Connect by signing in to Pug instead"}
+	for _, c := range []struct {
+		name    string
+		session *gomcp.ClientSession
+		tool    string
+		args    map[string]any
+		want    []string
+	}{
+		{"an app approved on the first page", early, "update_email_subscription", theWeek(b.project, true), []string{
+			"MCP_APPROVAL_OUTDATED", "Ask the person to disconnect Pug in this app and connect it again.",
+		}},
+		{"a private key", keyed, "list_email_subscriptions", map[string]any{"project_id": b.project}, personRequired},
+		{"a private key", keyed, "update_email_subscription", theWeek(b.project, true), personRequired},
+		{"a call that names no project", session, "list_email_subscriptions", map[string]any{}, noProject},
+		{"a call that names no project", session, "update_email_subscription", map[string]any{"kind": "ALERT_KIND_WEEK_SUMMARY", "subscribed": true}, noProject},
+	} {
+		res := call(c.session, c.tool, c.args)
+		for _, want := range c.want {
+			if !res.IsError || !strings.Contains(toolText(res), want) {
+				t.Errorf("%s: %s = %s, want %q", c.name, c.tool, toolText(res), want)
+			}
+		}
+	}
+	lists(session, b.project, true, false)
 }
 
 // goalCounts are a goal's visitors as the model reads them.

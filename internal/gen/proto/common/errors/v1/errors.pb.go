@@ -77,8 +77,9 @@ const (
 	// The verification service could not be reached or used. Connect code is
 	// UNAVAILABLE.
 	ErrorReason_ERROR_REASON_TURNSTILE_UNAVAILABLE ErrorReason = 26
-	// The change would be recorded under a person's name, and the caller is a
-	// private key, which is no one's. Connect code is PERMISSION_DENIED.
+	// The change would be recorded under a person's name, or the call is about a
+	// person's own choices, and the caller is a private key, which is no one's.
+	// Connect code is PERMISSION_DENIED.
 	ErrorReason_ERROR_REASON_PERSON_REQUIRED ErrorReason = 124
 	// Organizations, domains and SSO connections.
 	// The requested organization could not be found. Connect code is NOT_FOUND.
@@ -406,6 +407,13 @@ const (
 	// The goal's event can't be stored. The message says what to change. Connect
 	// code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_GOAL_EVENT_INVALID ErrorReason = 130
+	// Alert emails.
+	// The server doesn't send that kind of alert email, so it wasn't turned on.
+	// Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_ALERT_KIND_NOT_SENT ErrorReason = 131
+	// The account's email address was never verified, and Pug sends it no alert
+	// email. Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_EMAIL_NOT_VERIFIED ErrorReason = 132
 	// Findings.
 	// The windows to compare hold too many events to count. The message says what
 	// to change. Connect code is RESOURCE_EXHAUSTED.
@@ -545,6 +553,8 @@ var (
 		128: "ERROR_REASON_GOAL_LIMIT_REACHED",
 		129: "ERROR_REASON_GOAL_NAME_TAKEN",
 		130: "ERROR_REASON_GOAL_EVENT_INVALID",
+		131: "ERROR_REASON_ALERT_KIND_NOT_SENT",
+		132: "ERROR_REASON_EMAIL_NOT_VERIFIED",
 		117: "ERROR_REASON_FINDING_TOO_LARGE",
 	}
 	ErrorReason_value = map[string]int32{
@@ -678,6 +688,8 @@ var (
 		"ERROR_REASON_GOAL_LIMIT_REACHED":                    128,
 		"ERROR_REASON_GOAL_NAME_TAKEN":                       129,
 		"ERROR_REASON_GOAL_EVENT_INVALID":                    130,
+		"ERROR_REASON_ALERT_KIND_NOT_SENT":                   131,
+		"ERROR_REASON_EMAIL_NOT_VERIFIED":                    132,
 		"ERROR_REASON_FINDING_TOO_LARGE":                     117,
 	}
 )
@@ -708,7 +720,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xc8(\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x95)\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -840,7 +852,9 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x19ERROR_REASON_GOAL_CHANGED\x10\x7f\x12$\n" +
 	"\x1fERROR_REASON_GOAL_LIMIT_REACHED\x10\x80\x01\x12!\n" +
 	"\x1cERROR_REASON_GOAL_NAME_TAKEN\x10\x81\x01\x12$\n" +
-	"\x1fERROR_REASON_GOAL_EVENT_INVALID\x10\x82\x01\x12\"\n" +
+	"\x1fERROR_REASON_GOAL_EVENT_INVALID\x10\x82\x01\x12%\n" +
+	" ERROR_REASON_ALERT_KIND_NOT_SENT\x10\x83\x01\x12$\n" +
+	"\x1fERROR_REASON_EMAIL_NOT_VERIFIED\x10\x84\x01\x12\"\n" +
 	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)

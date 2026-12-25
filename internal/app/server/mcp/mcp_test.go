@@ -114,6 +114,7 @@ var curatedToolNames = []string{
 	"get_profile_stats",
 	"list_annotations",
 	"list_dashboards",
+	"list_email_subscriptions",
 	"list_goals",
 	"list_projects",
 	"preview_goal",
@@ -121,6 +122,7 @@ var curatedToolNames = []string{
 	"suggest_goals",
 	"summarize_week",
 	"update_annotation",
+	"update_email_subscription",
 	"update_goal",
 	"upsert_dashboard",
 }
@@ -128,7 +130,8 @@ var curatedToolNames = []string{
 // writingTools are the tools that change data, pinned as a literal for the same
 // reason. Every other tool must be read-only.
 var writingTools = []string{
-	"create_annotation", "create_goal", "delete_annotation", "delete_goal", "update_annotation", "update_goal", "upsert_dashboard",
+	"create_annotation", "create_goal", "delete_annotation", "delete_goal", "update_annotation", "update_email_subscription", "update_goal",
+	"upsert_dashboard",
 }
 
 // maxGuidance is where clients cut a tool's description, and the server's instructions, without saying so.
