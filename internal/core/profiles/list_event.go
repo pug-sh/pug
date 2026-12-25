@@ -67,23 +67,28 @@ func (s *Service) WithLimitedReader(r limitedReader) *Service {
 // average keeps its sum and its count of numbers, since the average of two ids'
 // averages is not the person's.
 //
-// Numbers are added as decimals. A float sum depends on the order of its rows,
-// which changes from run to run, and the next page reads the list again and
-// seeks past the last sum it saw, so it would skip or repeat the people around
-// it. What a number is stays the float's answer, as in insights: read as a
-// decimal, "-" is 0. No sum of numbers under 1e40 can overflow, so one of 1e40
-// or more is no number. Digits past the eighteenth after the point are cut.
+// A number is what toFloat64OrNull reads as a finite one. As a decimal, "-" would
+// be 0. The lowest and the highest are those floats, but a sum adds decimals: a
+// float sum depends on the order of its rows, which changes from run to run, and
+// the next page reads the list again and seeks past the last sum it saw, so it
+// would skip or repeat the people around it. No sum of numbers under 1e40 can
+// overflow, so it leaves out one of 1e40 or more. Digits past the eighteenth
+// after the point are cut.
 //
 // The sum goes back to a float through its text. Straight from the decimal,
 // 590.31 comes back as 590.3100000000001.
 func (m ListEventMeasure) columns() (parts []string, value string, err error) {
-	number := fmt.Sprintf("if(abs(toFloat64OrNull(%[1]s)) < 1e40, toDecimal256OrNull(%[1]s, 18), NULL)", chq.PropertyExpr(m.Property))
+	text := chq.PropertyExpr(m.Property)
+	float := "toFloat64OrNull(" + text + ")"
+	decimal := fmt.Sprintf("if(abs(%s) < 1e40, toDecimal256OrNull(%s, 18), NULL)", float, text)
 	switch m.Aggregation {
-	case ListEventSum, ListEventMin, ListEventMax:
+	case ListEventMin, ListEventMax:
 		f := string(m.Aggregation)
-		return []string{f + "(" + number + ") AS part"}, "toFloat64(toString(" + f + "(e.part)))", nil
+		return []string{fmt.Sprintf("%[1]s(if(isFinite(%[2]s), %[2]s, NULL)) AS part", f, float)}, f + "(e.part)", nil
+	case ListEventSum:
+		return []string{"sum(" + decimal + ") AS part"}, "toFloat64(toString(sum(e.part)))", nil
 	case ListEventAvg:
-		return []string{"sum(" + number + ") AS part", "count(" + number + ") AS numbers"},
+		return []string{"sum(" + decimal + ") AS part", "count(" + decimal + ") AS numbers"},
 			"toFloat64(toString(sum(e.part))) / sum(e.numbers)", nil
 	default:
 		return nil, "", fmt.Errorf("profiles: unknown event aggregation %q", m.Aggregation)

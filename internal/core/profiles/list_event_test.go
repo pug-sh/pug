@@ -189,12 +189,49 @@ func TestProfilesList_EventCountSort(t *testing.T) {
 	}
 }
 
+// measured pages through the people who bought something on the day of from, one
+// person a page, by a measure of their amounts. It checks each one's id, count
+// and value, "-" for none, against want, which is highest first. Ascending, the
+// people with a value come the other way round, and so do those without, who are
+// still last.
+func measured(ctx context.Context, t *testing.T, conn driver.Conn, projectID string, from time.Time, aggregation profiles.ListEventAggregation, want []string) {
+	t.Helper()
+	for _, ascending := range []bool{false, true} {
+		want := slices.Clone(want)
+		if ascending {
+			none := slices.IndexFunc(want, func(p string) bool { return strings.HasSuffix(p, " -") })
+			slices.Reverse(want[:none])
+			slices.Reverse(want[none:])
+		}
+		t.Run(fmt.Sprintf("%s ascending=%t", aggregation, ascending), func(t *testing.T) {
+			listed := walkPages(ctx, t, eventLister(conn), profiles.ListParams{
+				ProjectID: projectID, PageSize: 1,
+				Order: profiles.ListOrder{Sort: profiles.ListSortEventValue, Ascending: ascending},
+				Event: &profiles.ListEvent{
+					Where: chq.Eq("kind", "purchase"), From: from, To: from.AddDate(0, 0, 1),
+					Measure: &profiles.ListEventMeasure{Aggregation: aggregation, Property: "amount"},
+				},
+			}, len(want))
+			var got []string
+			for _, p := range listed {
+				value := "-"
+				if p.Event.Value != nil {
+					value = fmt.Sprint(*p.Event.Value)
+				}
+				got = append(got, fmt.Sprintf("%s %d %s", p.ID, p.Event.Count, value))
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("listed %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // TestProfilesList_EventMeasure pins each measure over a person's events, and
 // the order by it. p-b's events came under two ids: their average is over all
 // three amounts, 4, and not of the ids' averages, 5. A price comes back as it was
-// sent, and so does a number just under 1e40. From there on it is none, as a sum
-// of such could overflow. A person with no number in any event keeps their count,
-// has no value, and comes last both ways.
+// sent. A person with no number in any event keeps their count, has no value, and
+// comes last both ways.
 func TestProfilesList_EventMeasure(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -217,9 +254,8 @@ func TestProfilesList_EventMeasure(t *testing.T) {
 		{"anon-a", "10"}, {"anon-a", "2.5"},
 		{"anon-b", "1"}, {"anon-b", "3"}, {"b@example.com", "8"},
 		{"anon-c", "-4"},
-		{"anon-e", "abc"}, {"anon-e", "nan"}, {"anon-e", "inf"}, {"anon-e", "-"}, {"anon-e", ""}, {"anon-e", "1e40"},
+		{"anon-e", "abc"}, {"anon-e", "nan"}, {"anon-e", "inf"}, {"anon-e", "-"}, {"anon-e", ""},
 		{"anon-f", "590.31"},
-		{"anon-g", "9e39"},
 	} {
 		bought(e.distinctID, map[string]string{"amount": e.amount})
 	}
@@ -230,40 +266,47 @@ func TestProfilesList_EventMeasure(t *testing.T) {
 		aggregation profiles.ListEventAggregation
 		want        []string // highest first
 	}{
-		{profiles.ListEventSum, []string{"anon-g 1 9e+39", "anon-f 1 590.31", "anon-a 2 12.5", "p-b 3 12", "anon-c 1 -4", "anon-e 6 -", "anon-d 1 -"}},
-		{profiles.ListEventAvg, []string{"anon-g 1 9e+39", "anon-f 1 590.31", "anon-a 2 6.25", "p-b 3 4", "anon-c 1 -4", "anon-e 6 -", "anon-d 1 -"}},
-		{profiles.ListEventMin, []string{"anon-g 1 9e+39", "anon-f 1 590.31", "anon-a 2 2.5", "p-b 3 1", "anon-c 1 -4", "anon-e 6 -", "anon-d 1 -"}},
-		{profiles.ListEventMax, []string{"anon-g 1 9e+39", "anon-f 1 590.31", "anon-a 2 10", "p-b 3 8", "anon-c 1 -4", "anon-e 6 -", "anon-d 1 -"}},
+		{profiles.ListEventSum, []string{"anon-f 1 590.31", "anon-a 2 12.5", "p-b 3 12", "anon-c 1 -4", "anon-e 5 -", "anon-d 1 -"}},
+		{profiles.ListEventAvg, []string{"anon-f 1 590.31", "anon-a 2 6.25", "p-b 3 4", "anon-c 1 -4", "anon-e 5 -", "anon-d 1 -"}},
+		{profiles.ListEventMin, []string{"anon-f 1 590.31", "anon-a 2 2.5", "p-b 3 1", "anon-c 1 -4", "anon-e 5 -", "anon-d 1 -"}},
+		{profiles.ListEventMax, []string{"anon-f 1 590.31", "anon-a 2 10", "p-b 3 8", "anon-c 1 -4", "anon-e 5 -", "anon-d 1 -"}},
 	} {
-		for _, ascending := range []bool{false, true} {
-			want := slices.Clone(tc.want)
-			if ascending {
-				slices.Reverse(want[:5])
-				slices.Reverse(want[5:])
-			}
-			t.Run(fmt.Sprintf("%s ascending=%t", tc.aggregation, ascending), func(t *testing.T) {
-				listed := walkPages(ctx, t, eventLister(ch.Conn), profiles.ListParams{
-					ProjectID: projectID, PageSize: 1,
-					Order: profiles.ListOrder{Sort: profiles.ListSortEventValue, Ascending: ascending},
-					Event: &profiles.ListEvent{
-						Where: chq.Eq("kind", "purchase"), From: from, To: from.AddDate(0, 0, 1),
-						Measure: &profiles.ListEventMeasure{Aggregation: tc.aggregation, Property: "amount"},
-					},
-				}, len(want))
-				var got []string
-				for _, p := range listed {
-					value := "-"
-					if p.Event.Value != nil {
-						value = fmt.Sprint(*p.Event.Value)
-					}
-					got = append(got, fmt.Sprintf("%s %d %s", p.ID, p.Event.Count, value))
-				}
-				if !slices.Equal(got, want) {
-					t.Errorf("listed %v, want %v", got, want)
-				}
-			})
-		}
+		measured(ctx, t, ch.Conn, projectID, from, tc.aggregation, tc.want)
 	}
+}
+
+// TestProfilesList_EventNumberRange pins which numbers a measure counts. Any that
+// a float can hold is a lowest or a highest. A sum or an average cuts digits past
+// the eighteenth after the point, and takes one of 1e40 or more for none, as a sum
+// of such could overflow. The higher a person's number, the lower their id, so
+// two that were taken for the same would come the wrong way round.
+func TestProfilesList_EventNumberRange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	const projectID = "proj-event-numbers"
+	from := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	var events []testutil.Event
+	for _, e := range []struct{ distinctID, amount string }{
+		{"anon-a", "1e40"}, {"anon-b", "9e39"}, {"anon-c", "1.9e-18"}, {"anon-d", "2e-19"}, {"anon-e", "1e-19"},
+		{"anon-f", "-1e40"}, {"anon-g", "1e400"},
+	} {
+		events = append(events, testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: e.distinctID, Kind: "purchase",
+			SessionID: uuid.NewString(), Custom: map[string]string{"amount": e.amount}, OccurTime: from.Add(time.Hour),
+		})
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	sums := []string{"anon-b 1 9e+39", "anon-c 1 1e-18", "anon-e 1 0", "anon-d 1 0", "anon-g 1 -", "anon-f 1 -", "anon-a 1 -"}
+	ends := []string{"anon-a 1 1e+40", "anon-b 1 9e+39", "anon-c 1 1.9e-18", "anon-d 1 2e-19", "anon-e 1 1e-19", "anon-f 1 -1e+40", "anon-g 1 -"}
+	measured(ctx, t, ch.Conn, projectID, from, profiles.ListEventSum, sums)
+	measured(ctx, t, ch.Conn, projectID, from, profiles.ListEventAvg, sums)
+	measured(ctx, t, ch.Conn, projectID, from, profiles.ListEventMin, ends)
+	measured(ctx, t, ch.Conn, projectID, from, profiles.ListEventMax, ends)
 }
 
 // TestProfilesList_EventSumsTie pins that a sum doesn't depend on the order its

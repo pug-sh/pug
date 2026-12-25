@@ -1596,7 +1596,9 @@ func (b0 ProfileListSortProperty_builder) Build() *ProfileListSortProperty {
 }
 
 // ProfileListEventMeasure is a number made from a person's matching events, such
-// as the sum of what their purchases cost.
+// as the sum of what their purchases cost. NaN and infinity are no numbers. Sums
+// and averages count 18 digits after the decimal point and cut the rest, and
+// leave out numbers of 1e40 or more, positive or negative.
 type ProfileListEventMeasure struct {
 	state                  protoimpl.MessageState      `protogen:"opaque.v1"`
 	xxx_hidden_Aggregation ProfileListEventAggregation `protobuf:"varint,1,opt,name=aggregation,enum=shared.profiles.v1.ProfileListEventAggregation"`

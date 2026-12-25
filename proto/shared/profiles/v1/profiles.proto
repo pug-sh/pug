@@ -231,7 +231,9 @@ export enum ProfileListEventAggregation {
 }
 
 // ProfileListEventMeasure is a number made from a person's matching events, such
-// as the sum of what their purchases cost.
+// as the sum of what their purchases cost. NaN and infinity are no numbers. Sums
+// and averages count 18 digits after the decimal point and cut the rest, and
+// leave out numbers of 1e40 or more, positive or negative.
 export message ProfileListEventMeasure {
   ProfileListEventAggregation aggregation = 1 [(buf.validate.field) = {
     required: true
