@@ -50,7 +50,8 @@ type Result struct{ Due, Stored, Quiet, Failed int }
 
 // Pass stores last week for each live project where someone turned the weekly email on, from 8:00 AM on Monday by its
 // clock and for a day, quiet or not. A week that is stored is never worked out again. A project that fails doesn't stop
-// the others, and the next pass tries it again. It also empties the details of weeks stored over seven days ago.
+// the others, and the next pass tries it again. Each pass takes them in another order, so that a few slow ones can't use
+// up every pass before the others get a turn. It also empties the details of weeks stored over seven days ago.
 func (j *Job) Pass(ctx context.Context, now time.Time) (Result, error) {
 	var res Result
 	var errs []error

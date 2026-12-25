@@ -68,7 +68,7 @@ func Run(ctx context.Context) error {
 	}
 	pgW, err := postgres.NewWriterPool(ctx, &pgCfg)
 	if err != nil {
-		return setupFailed(ctx, "postgres writer pool", err)
+		return fmt.Errorf("weekly pass setup: postgres writer pool: %w", err) // The pool recorded it.
 	}
 	defer pgW.Close()
 
@@ -79,7 +79,7 @@ func Run(ctx context.Context) error {
 	// The pass only reads ClickHouse.
 	ch, err := chdb.NewReaderPool(ctx, &chCfg)
 	if err != nil {
-		return setupFailed(ctx, "clickhouse reader pool", err)
+		return fmt.Errorf("weekly pass setup: clickhouse reader pool: %w", err) // The pool recorded it.
 	}
 	defer func() {
 		if err := ch.Close(); err != nil {
@@ -102,7 +102,7 @@ func Run(ctx context.Context) error {
 			slog.InfoContext(ctx, "another pass holds the weekly lock; nothing to do")
 			return nil
 		}
-		// Each step recorded its own error; this marks the pass's root span.
+		// A query past one of its limits is only a warning where it fails, so this marks the pass's root span.
 		slog.ErrorContext(ctx, "weekly pass failed", slogx.Error(err))
 		telemetry.RecordErrorOnSpan(span, err)
 		return err
@@ -110,8 +110,8 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// setupFailed reports a dependency that would not come up. Wrapped so main's
-// stderr line, printed after telemetry shut down, still names the step.
+// setupFailed reports config that would not load. Wrapped so main's stderr
+// line, printed after telemetry shut down, still names the step.
 func setupFailed(ctx context.Context, step string, err error) error {
 	err = fmt.Errorf("weekly pass setup: %s: %w", step, err)
 	slog.ErrorContext(ctx, "weekly pass setup failed", slogx.Error(err), slog.String("step", step))

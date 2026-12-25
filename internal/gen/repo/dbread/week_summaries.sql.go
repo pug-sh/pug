@@ -36,7 +36,7 @@ where p.deletion_time is null and exists (
   join org_members m on m.customer_id = s.customer_id and m.org_id = p.org_id
   where s.project_id = p.id and s.week_summary_subscribed
 )
-order by p.id
+order by random()
 `
 
 type ListWeekSummaryProjectsRow struct {
@@ -45,7 +45,8 @@ type ListWeekSummaryProjectsRow struct {
 	ReportingTimezone string
 }
 
-// The live projects that a member turned the weekly email on for.
+// The live projects that a member turned the weekly email on for. Their order is random, so that a few slow ones can't use
+// up every pass before the others get a turn.
 func (q *Queries) ListWeekSummaryProjects(ctx context.Context) ([]ListWeekSummaryProjectsRow, error) {
 	rows, err := q.db.Query(ctx, listWeekSummaryProjects)
 	if err != nil {

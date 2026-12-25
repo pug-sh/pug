@@ -180,35 +180,59 @@ func TestPassGoesOn(t *testing.T) {
 	}
 }
 
-// stopping ends the pass's time as it starts to count.
+// stopping ends the pass's time as it starts to count, for one project or, without its id, for any.
 type stopping struct {
 	explainer
-	stop context.CancelFunc
+	stop      context.CancelFunc
+	projectID string
 }
 
 func (s stopping) Visitors(ctx context.Context, projectID string, span insights.TimeWindow) (*insightsv1.InsightQuerySpec, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New("a project that hangs would use up the pass")
 	}
-	s.stop()
+	if s.projectID == "" || s.projectID == projectID {
+		s.stop()
+	}
 	return s.explainer.Visitors(ctx, projectID, span)
 }
 
 func TestPassCutShort(t *testing.T) {
 	f := setup(t)
 	job := f.job()
-	first, second := f.project(""), f.project("")
-	f.wants(f.ada, first)
-	f.wants(f.ada, second)
+	one, other := f.project(""), f.project("")
+	f.wants(f.ada, one)
+	f.wants(f.ada, other)
 	ctx, stop := context.WithCancel(t.Context())
-	f.findings = stopping{f.findings, stop}
+	f.findings = stopping{explainer: f.findings, stop: stop}
 	res, err := job.Pass(ctx, on(3, 16, 8))
 	if want := (Result{Due: 1, Failed: 1}); !errors.Is(err, context.Canceled) || res != want {
 		t.Fatalf("Pass = %+v, %v, want %+v", res, err, want)
 	}
-	if says := err.Error(); !strings.Contains(says, "cut short") || strings.Contains(says, second.ID) {
+	if says := err.Error(); !strings.Contains(says, "cut short") || strings.Contains(says, one.ID) == strings.Contains(says, other.ID) {
 		t.Errorf("Pass: %v, want one error for all that is left", err)
 	}
+}
+
+// A project that uses up every pass that gets to it doesn't keep another from its week.
+func TestPassReachesEveryProject(t *testing.T) {
+	f := setup(t)
+	job := f.job()
+	slow, fine := f.project(""), f.project("")
+	f.wants(f.ada, slow)
+	f.wants(f.ada, fine)
+	whole := f.findings
+	for range 40 { // The order is random, and one time in 2^40 the slow one is first in all of them.
+		ctx, stop := context.WithCancel(t.Context())
+		f.findings = stopping{whole, stop, slow.ID}
+		res, _ := job.Pass(ctx, on(3, 16, 8))
+		stop()
+		if res.Stored > 0 {
+			f.wantWeeks(fine.ID + " 2026-03-09 true")
+			return
+		}
+	}
+	t.Error("no pass got to the project behind the slow one")
 }
 
 func TestPassEmptiesOldWeeks(t *testing.T) {

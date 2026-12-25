@@ -115,8 +115,10 @@ charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX
   in its org has the weekly email on. By then the late events are in.
 - **It is worked out once**, and stored in `week_summaries`, quiet or not. The row is dated by the week's
   Monday, so a project that changes its zone that day gets no second one.
-- **A project that fails stops no other**, and the next pass tries it again. Each has 2 minutes. One whose
-  zone doesn't load fails too, where an alert would use UTC: its days would be wrong, and would stay so.
+- **A project that fails stops no other**, and the next pass tries it again. Each has 2 minutes, and each
+  pass takes them in another order, so that a few slow ones can't use up every pass before the others get
+  a turn. One whose zone doesn't load fails too, where an alert would use UTC: its days would be wrong,
+  and would stay so.
 - **A stored week holds copies of notes**, which people may delete later. So it leaves out who wrote them
   and from which app, and a pass empties it 7 days after it was stored.
 
