@@ -172,6 +172,12 @@ func (e *Executor) group(ctx context.Context) (*errgroup.Group, context.Context)
 	return eg, ctx
 }
 
+// EachRow runs a query that another package built, for a project, within the limits of every query here. It hands scan each
+// row of the answer; what names the query in the logs.
+func (e *Executor) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
+	return e.ch.eachRow(ctx, what, projectID, sql, args, scan)
+}
+
 // QuerySessionStats runs one query of a session stats request.
 func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q SessionStatsQuery) ([]SessionStatsRow, error) {
 	var result []SessionStatsRow

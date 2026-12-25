@@ -327,6 +327,29 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+func TestGet(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	launch := f.filed(t, t0)
+	if got, err := f.svc.Get(ctx, f.project, launch.GetId()); err != nil || !proto.Equal(got, launch) {
+		t.Errorf("Get = %v, %v; want %v", got, err, launch)
+	}
+	dismissed := f.burst(t, f.project, "k", Span{Start: t0, End: t0.Add(time.Minute)})
+	if err := f.svc.Delete(ctx, f.project, dismissed, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	for name, at := range map[string]struct{ project, id string }{
+		"another project's note": {f.other, launch.GetId()},
+		"a dismissed one":        {f.project, dismissed},
+		"one that never was":     {f.project, xid.New().String()},
+	} {
+		if got, err := f.svc.Get(ctx, at.project, at.id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Get of %s = %v, %v; want ErrNotFound", name, got, err)
+		}
+	}
+}
+
 func TestAuthorDeleted(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

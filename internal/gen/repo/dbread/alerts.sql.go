@@ -11,9 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAlertByToken = `-- name: GetAlertByToken :one
+select a.origin, p.id as project_id, p.display_name as project_name
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+join projects p on p.id = a.project_id
+where e.unsubscribe_token = $1
+`
+
+type GetAlertByTokenRow struct {
+	Origin      string
+	ProjectID   string
+	ProjectName string
+}
+
+func (q *Queries) GetAlertByToken(ctx context.Context, unsubscribeToken string) (GetAlertByTokenRow, error) {
+	row := q.db.QueryRow(ctx, getAlertByToken, unsubscribeToken)
+	var i GetAlertByTokenRow
+	err := row.Scan(&i.Origin, &i.ProjectID, &i.ProjectName)
+	return i, err
+}
+
 const getPendingAlertEmail = `-- name: GetPendingAlertEmail :one
 select e.annotation_id, e.customer_id, e.unsubscribe_token, e.attempt_count, e.create_time,
-  a.project_id, a.details, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
+  coalesce(e.details, a.details) as details, a.origin,
+  a.project_id, a.start_time, (a.delete_time is not null)::boolean as note_dismissed,
   p.display_name as project_name, p.reporting_timezone
 from alert_emails e
 join annotations a on a.id = e.annotation_id
@@ -27,14 +49,16 @@ type GetPendingAlertEmailRow struct {
 	UnsubscribeToken  string
 	AttemptCount      int32
 	CreateTime        pgtype.Timestamptz
-	ProjectID         string
 	Details           []byte
+	Origin            string
+	ProjectID         string
 	StartTime         pgtype.Timestamptz
 	NoteDismissed     bool
 	ProjectName       string
 	ReportingTimezone string
 }
 
+// Its details are the note's as the email was queued. One from before they were kept has the note's own.
 func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendingAlertEmailRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAlertEmail, id)
 	var i GetPendingAlertEmailRow
@@ -44,8 +68,9 @@ func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendi
 		&i.UnsubscribeToken,
 		&i.AttemptCount,
 		&i.CreateTime,
-		&i.ProjectID,
 		&i.Details,
+		&i.Origin,
+		&i.ProjectID,
 		&i.StartTime,
 		&i.NoteDismissed,
 		&i.ProjectName,
@@ -54,38 +79,30 @@ func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendi
 	return i, err
 }
 
-const getProjectNameByAlertToken = `-- name: GetProjectNameByAlertToken :one
-select p.display_name
-from alert_emails e
-join annotations a on a.id = e.annotation_id
-join projects p on p.id = a.project_id
-where e.unsubscribe_token = $1
-`
-
-func (q *Queries) GetProjectNameByAlertToken(ctx context.Context, unsubscribeToken string) (string, error) {
-	row := q.db.QueryRow(ctx, getProjectNameByAlertToken, unsubscribeToken)
-	var display_name string
-	err := row.Scan(&display_name)
-	return display_name, err
-}
-
 const listAlertNotes = `-- name: ListAlertNotes :many
-select a.id, a.project_id
+select a.id, a.project_id, a.origin, a.details, a.start_time, a.end_time, a.create_time, p.create_time as project_create_time
 from annotations a
 join projects p on p.id = a.project_id
-where a.origin = 'ORIGIN_TRAFFIC_GAP' and a.create_time > $1 and a.delete_time is null
+where a.origin in ('ORIGIN_TRAFFIC_GAP', 'ORIGIN_TRAFFIC_SOURCE') and a.create_time > $1 and a.delete_time is null
   and a.start_time > a.create_time - interval '3 days' and p.deletion_time is null
 order by a.create_time, a.id
 `
 
 type ListAlertNotesRow struct {
-	ID        string
-	ProjectID string
+	ID                string
+	ProjectID         string
+	Origin            string
+	Details           []byte
+	StartTime         pgtype.Timestamptz
+	EndTime           pgtype.Timestamptz
+	CreateTime        pgtype.Timestamptz
+	ProjectCreateTime pgtype.Timestamptz
 }
 
-// The notes that people are emailed about: traffic gaps of live projects, created after created_after and not dismissed.
-// Extending a note leaves its create_time, so it isn't news again. A new gap note starts 48 to 48.5 hours before it is
-// written, so one that starts 3 days before is about past data, and no news either.
+// The notes that people are emailed about: traffic gaps and traffic sources of live projects, created after created_after
+// and not dismissed. Extending a note leaves its create_time, so it isn't news again. A new gap note starts 48 to 48.5
+// hours before it is written, and a new source note yesterday at the earliest, so one that starts 3 days before is about
+// past data, and no news either.
 func (q *Queries) ListAlertNotes(ctx context.Context, createdAfter pgtype.Timestamptz) ([]ListAlertNotesRow, error) {
 	rows, err := q.db.Query(ctx, listAlertNotes, createdAfter)
 	if err != nil {
@@ -95,7 +112,16 @@ func (q *Queries) ListAlertNotes(ctx context.Context, createdAfter pgtype.Timest
 	var items []ListAlertNotesRow
 	for rows.Next() {
 		var i ListAlertNotesRow
-		if err := rows.Scan(&i.ID, &i.ProjectID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Origin,
+			&i.Details,
+			&i.StartTime,
+			&i.EndTime,
+			&i.CreateTime,
+			&i.ProjectCreateTime,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -108,7 +134,8 @@ func (q *Queries) ListAlertNotes(ctx context.Context, createdAfter pgtype.Timest
 
 const listAlertRecipients = `-- name: ListAlertRecipients :many
 select c.id as customer_id, c.email, (c.email_verified_at is not null)::boolean as email_verified,
-  coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as subscribed
+  coalesce(s.subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_gap_subscribed,
+  coalesce(s.traffic_source_subscribed, m.role in ('ORG_ROLE_ADMIN', 'ORG_ROLE_MEMBER'))::boolean as traffic_source_subscribed
 from projects p
 join org_members m on m.org_id = p.org_id
 join customers c on c.id = m.customer_id
@@ -124,13 +151,14 @@ type ListAlertRecipientsParams struct {
 }
 
 type ListAlertRecipientsRow struct {
-	CustomerID    string
-	Email         string
-	EmailVerified bool
-	Subscribed    bool
+	CustomerID              string
+	Email                   string
+	EmailVerified           bool
+	TrafficGapSubscribed    bool
+	TrafficSourceSubscribed bool
 }
 
-// The people in a live project's org, or only customer_id unless it is null, each with whether they get the project's
+// The people in a live project's org, or only customer_id unless it is null, each with whether they get each kind of its
 // alert emails: the choice they made or, without one, their role's default. The setting, the queue and every send read
 // it here, so they can't disagree.
 func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipientsParams) ([]ListAlertRecipientsRow, error) {
@@ -146,7 +174,52 @@ func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipien
 			&i.CustomerID,
 			&i.Email,
 			&i.EmailVerified,
-			&i.Subscribed,
+			&i.TrafficGapSubscribed,
+			&i.TrafficSourceSubscribed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAlertedTrafficSources = `-- name: ListAlertedTrafficSources :many
+select a.id, a.project_id, a.details, min(e.create_time)::timestamptz as queued_time
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+where a.origin = 'ORIGIN_TRAFFIC_SOURCE' and e.state in ('sent', 'pending')
+group by a.id
+having min(e.create_time) > $1::timestamptz
+order by a.id
+`
+
+type ListAlertedTrafficSourcesRow struct {
+	ID         string
+	ProjectID  string
+	Details    []byte
+	QueuedTime pgtype.Timestamptz
+}
+
+// The traffic source notes that people were first emailed about after queued_after, or are about to be, with their details
+// as they are now. A dismissed one counts too.
+func (q *Queries) ListAlertedTrafficSources(ctx context.Context, queuedAfter pgtype.Timestamptz) ([]ListAlertedTrafficSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listAlertedTrafficSources, queuedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAlertedTrafficSourcesRow
+	for rows.Next() {
+		var i ListAlertedTrafficSourcesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Details,
+			&i.QueuedTime,
 		); err != nil {
 			return nil, err
 		}
@@ -159,13 +232,21 @@ func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipien
 }
 
 const listDueAlertEmails = `-- name: ListDueAlertEmails :many
-select id from alert_emails
-where state = 'pending' and next_attempt_time <= $1
-order by create_time, id
+select e.id
+from alert_emails e
+join annotations a on a.id = e.annotation_id
+where e.state = 'pending' and e.next_attempt_time <= $1 and a.origin = any($2::text[])
+order by a.origin = 'ORIGIN_TRAFFIC_GAP' desc, e.create_time, e.id
 `
 
-func (q *Queries) ListDueAlertEmails(ctx context.Context, dueBy pgtype.Timestamptz) ([]string, error) {
-	rows, err := q.db.Query(ctx, listDueAlertEmails, dueBy)
+type ListDueAlertEmailsParams struct {
+	DueBy   pgtype.Timestamptz
+	Origins []string
+}
+
+// The ones about traffic gaps come first. They are few, and many about surges could take up the whole pass.
+func (q *Queries) ListDueAlertEmails(ctx context.Context, arg ListDueAlertEmailsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDueAlertEmails, arg.DueBy, arg.Origins)
 	if err != nil {
 		return nil, err
 	}

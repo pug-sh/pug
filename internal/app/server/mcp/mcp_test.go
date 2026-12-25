@@ -36,6 +36,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/correlation"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -87,7 +88,9 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 // edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
 	"create_annotation",
+	"create_goal",
 	"delete_annotation",
+	"delete_goal",
 	"explain_change",
 	"explore_events",
 	"get_activity_feed",
@@ -104,15 +107,21 @@ var curatedToolNames = []string{
 	"get_profile_stats",
 	"list_annotations",
 	"list_dashboards",
+	"list_goals",
 	"list_projects",
+	"preview_goal",
 	"query_insights",
+	"suggest_goals",
 	"update_annotation",
+	"update_goal",
 	"upsert_dashboard",
 }
 
 // writingTools are the tools that change data, pinned as a literal for the same
 // reason. Every other tool must be read-only.
-var writingTools = []string{"create_annotation", "delete_annotation", "update_annotation", "upsert_dashboard"}
+var writingTools = []string{
+	"create_annotation", "create_goal", "delete_annotation", "delete_goal", "update_annotation", "update_goal", "upsert_dashboard",
+}
 
 // maxGuidance is where clients cut a tool's description, and the server's instructions, without saying so.
 const maxGuidance = 4096
@@ -978,23 +987,39 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	ch := testutil.SetupClickHouse(t)
+	pg := testutil.SetupPostgres(t).PgW
+	for _, row := range []string{
+		"insert into orgs (id, display_name) values ('org-mcp', 'org')",
+		"insert into projects (id, org_id, display_name) values ('proj-mcp', 'org-mcp', 'project')",
+		"insert into customers (id, display_name, email, password_hash, picture_uri) values ('ada', 'Ada', 'ada@example.com', '', '')",
+	} {
+		if _, err := pg.Exec(t.Context(), row); err != nil {
+			t.Fatalf("seed %q: %v", row, err)
+		}
+	}
+	notes := coreannotations.NewService(pg)
 	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
 	deps := newTestServerServing(t, OAuth{},
 		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
-		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))))
+		findingsrpc.NewServer(corefindings.NewService(executor, notes)))
 
-	// Twelve sign-ups an hour in each of the four weeks before, half of them on iOS, and then only
-	// the six that weren't.
+	// Twelve sign-ups an hour in each of the four weeks before, two by each of six people, half of
+	// them on iOS, and then only the six by the three who weren't. Each is a session of its own, but
+	// for u1's last two, which share one.
 	from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2).Add(9 * time.Hour)
+	shared := uuid.NewString()
 	var events []testutil.Event
 	for week := range 5 {
 		for i := range 12 {
-			os := []string{"iOS", "Android"}[i%2]
+			os, session := []string{"iOS", "Android"}[i%2], uuid.NewString()
 			if week == 0 && os == "iOS" {
 				continue
 			}
+			if week == 0 && i%6 == 1 {
+				session = shared
+			}
 			events = append(events, testutil.Event{
-				EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: "u1", Kind: "sign_up", SessionID: uuid.NewString(),
+				EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: fmt.Sprintf("u%d", i%6), Kind: "sign_up", SessionID: session,
 				Auto: map[string]string{"$os": os}, OccurTime: from.AddDate(0, 0, -7*week).Add(time.Duration(i) * 5 * time.Minute),
 			})
 		}
@@ -1002,17 +1027,20 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	testutil.InsertEvents(t.Context(), t, ch.Conn, events...)
 
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
-	call := func(tool string, answer any) {
-		t.Helper()
-		res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: tool, Arguments: map[string]any{
-			"project_id": "proj-mcp",
+	theHour := func(aggregation string) map[string]any {
+		return map[string]any{
 			"spec": map[string]any{
 				"insight_type": "INSIGHT_TYPE_TRENDS",
-				"events":       []any{map[string]any{"event": map[string]any{"kind": "sign_up"}, "aggregation": "AGGREGATION_TYPE_TOTAL"}},
+				"events":       []any{map[string]any{"event": map[string]any{"kind": "sign_up"}, "aggregation": aggregation}},
 			},
 			"time_range":  map[string]any{"from": from.Format(time.RFC3339), "to": from.Add(time.Hour).Format(time.RFC3339)},
 			"granularity": "GRANULARITY_HOUR",
-		}})
+		}
+	}
+	call := func(tool string, args map[string]any, answer any) {
+		t.Helper()
+		args["project_id"] = "proj-mcp"
+		res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: tool, Arguments: args})
 		if err != nil {
 			t.Fatalf("%s: %v", tool, err)
 		}
@@ -1023,44 +1051,108 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 			t.Fatalf("%s answered %s: %v", tool, toolText(res), err)
 		}
 	}
-	var chart struct {
-		Result struct {
-			Trends struct {
-				Series []struct {
-					Points []struct{ Value float64 }
-				}
-			}
-		}
-	}
-	call("query_insights", &chart)
 	type change struct {
 		Value    string
 		Baseline float64
 		Change   float64
 	}
-	var explained struct {
-		Finding struct {
-			Observed struct {
-				change
-				EventCount string `json:"event_count"`
-				Lead       struct {
-					Property string
-					Value    change
+	type observed struct {
+		change
+		EventCount string `json:"event_count"`
+		UserCount  string `json:"user_count"`
+		Lead       struct {
+			Property string
+			Value    change
+		}
+	}
+	for aggregation, want := range map[string]struct {
+		bar            string
+		events, people string
+		whole, iOS     change
+	}{
+		"AGGREGATION_TYPE_TOTAL":        {"6", "6", "", change{Baseline: 12, Change: -6}, change{"iOS", 6, -6}},
+		"AGGREGATION_TYPE_UNIQUE_USERS": {"3", "", "3", change{Baseline: 6, Change: -3}, change{"iOS", 3, -3}},
+	} {
+		var chart struct {
+			Result struct {
+				Trends struct {
+					Series []struct {
+						Points []struct{ Value float64 }
+					}
 				}
 			}
 		}
-	}
-	call("explain_change", &explained)
+		call("query_insights", theHour(aggregation), &chart)
+		var explained struct{ Finding struct{ Observed observed } }
+		call("explain_change", theHour(aggregation), &explained)
 
-	if got := fmt.Sprint(chart.Result.Trends.Series); got != "[{[{6}]}]" {
-		t.Errorf("the chart shows %s, want 6", got)
+		if got := fmt.Sprint(chart.Result.Trends.Series); got != "[{[{"+want.bar+"}]}]" {
+			t.Errorf("%s: the chart shows %s, want %s", aggregation, got, want.bar)
+		}
+		got := explained.Finding.Observed
+		if got.EventCount != want.events || got.UserCount != want.people || got.change != want.whole {
+			t.Errorf("%s: observed %+v, want the chart's %s: %+v", aggregation, got, want.bar, want.whole)
+		}
+		if got.Lead.Property != "$os" || got.Lead.Value != want.iOS {
+			t.Errorf("%s: lead = %+v, want all of iOS's, %+v", aggregation, got.Lead, want.iOS)
+		}
 	}
-	got := explained.Finding.Observed
-	if got.EventCount != "6" || got.change != (change{Baseline: 12, Change: -6}) {
-		t.Errorf("observed %+v, want the chart's 6, from 12", got)
+
+	// Asked about a note, its id is enough: that explains the chart it was written on.
+	type window struct {
+		TimeRange map[string]any `json:"time_range"`
 	}
-	if got.Lead.Property != "$os" || got.Lead.Value != (change{"iOS", 6, -6}) {
-		t.Errorf("lead = %+v, want all 6 of iOS's", got.Lead)
+	type finding struct {
+		window
+		Observed        observed
+		BaselineWindows []window       `json:"baseline_windows"`
+		NoteSpec        map[string]any `json:"note_spec"`
+	}
+	afterANoteOn := func(chart *insightsv1.InsightQuerySpec) finding {
+		t.Helper()
+		note, err := notes.Create(t.Context(), "proj-mcp", "ada", coreannotations.PersonNote{Text: "v2 is out", Start: from, ChartQuery: chart})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		var explained struct{ Finding finding }
+		call("explain_change", map[string]any{"annotation_id": note.GetId()}, &explained)
+		return explained.Finding
+	}
+	got := afterANoteOn(insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up")}.Build(),
+		}.Build()},
+	}.Build())
+	if want := (change{Baseline: 12, Change: -6}); got.Observed.EventCount != "6" || got.Observed.change != want {
+		t.Errorf("after the note: observed %+v, want 6: %+v", got.Observed, want)
+	}
+	if want := (change{"iOS", 6, -6}); got.Observed.Lead.Value != want {
+		t.Errorf("after the note: lead = %+v, want all of iOS's, %+v", got.Observed.Lead, want)
+	}
+
+	// It can't count a bounce rate. The note's chart, which it names then, goes into query_insights
+	// over the windows it answers with, as one figure each.
+	got = afterANoteOn(insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE.Enum()}.Build(),
+	}.Build())
+	if len(got.BaselineWindows) != 4 || got.NoteSpec == nil {
+		t.Fatalf("after the note: %d weeks before it and the chart %v, want 4 and the note's", len(got.BaselineWindows), got.NoteSpec)
+	}
+	got.NoteSpec["insight_type"] = "INSIGHT_TYPE_SEGMENTATION"
+	for i, w := range append([]window{got.window}, got.BaselineWindows...) {
+		var bounces struct {
+			Result struct{ Segmentation struct{ Total float64 } }
+		}
+		call("query_insights", map[string]any{"spec": got.NoteSpec, "time_range": w.TimeRange, "granularity": "GRANULARITY_DAY"}, &bounces)
+		want := 100.0
+		if i == 0 {
+			want = 80
+		}
+		if bounces.Result.Segmentation.Total != want {
+			t.Errorf("the bounce rate over %v = %v, want %v", w.TimeRange, bounces.Result.Segmentation.Total, want)
+		}
 	}
 }
 

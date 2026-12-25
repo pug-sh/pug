@@ -5,8 +5,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -24,14 +26,17 @@ import (
 
 // fakeCounter answers from what a test gives it, and keeps what it was asked.
 type fakeCounter struct {
-	counts []int64 // the window's, then each earlier one's, nearest first
-	total  insights.ValueCount
-	dims   []insights.DimensionCounts
-	all    map[string][]insights.ValueCount // every value of a property, to pick its standouts from
-	newest time.Time
-	isNew  bool // the event has no day before the window
-	err    error
-	dimErr error // CountDimensions'
+	counts  []int64 // the window's, then each earlier one's, nearest first
+	total   insights.ValueCount
+	dims    []insights.DimensionCounts
+	all     map[string][]insights.ValueCount // every value of a property, to pick its standouts from
+	newest  time.Time
+	isNew   bool              // the event has no day before the window
+	daily   map[string]int64  // what an event has each day, by its kind; nil for one of every event
+	figures map[int64]float64 // Total's, by when its window starts; none where there is none
+	err     error
+	dimErr  error // CountDimensions'
+	daysErr error // DailyCounts'
 
 	mu       sync.Mutex
 	req      *insightsv1.QueryRequest
@@ -40,6 +45,7 @@ type fakeCounter struct {
 	apart    []insights.TimeWindow // CountDimensions'
 	chart    insights.ValueCount   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
+	kinds    []string              // DailyCounts'
 }
 
 func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.QueryRequest, _ *insights.SeriesValue, windows []insights.TimeWindow, _ time.Time) ([]int64, error) {
@@ -72,14 +78,33 @@ func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1
 	return f.total, dims, f.dimErr
 }
 
-func (f *fakeCounter) DailyCounts(_ context.Context, _, _ string, span insights.TimeWindow) ([]insights.DayCount, error) {
+func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insights.TimeWindow) ([]insights.DayCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.days = span
-	if f.isNew {
+	f.kinds = append(f.kinds, kind)
+	if f.daysErr != nil {
+		return nil, f.daysErr
+	}
+	count := int64(1)
+	if f.daily != nil {
+		count = f.daily[kind]
+	}
+	if f.isNew || count == 0 {
 		return nil, nil
 	}
-	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: 1}}, nil
+	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: count}}, nil
+}
+
+func (f *fakeCounter) Total(_ context.Context, _ string, req *insightsv1.QueryRequest, w insights.TimeWindow, _ time.Time) (float64, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.req = req
+	figure, ok := f.figures[w.From.Unix()]
+	if !ok {
+		return 0, false, fmt.Errorf("the test has no figure for %v", w)
+	}
+	return figure, !math.IsNaN(figure), f.err
 }
 
 func (f *fakeCounter) NewestEvent(context.Context, string, time.Time) (time.Time, bool, error) {
@@ -120,6 +145,13 @@ func anHour() findingsv1.ExplainRequest_builder {
 		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(noon), To: timestamppb.New(noon.Add(time.Hour))}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
 	}
+}
+
+// anHoursPeople asks about the same hour on a chart of who signed up.
+func anHoursPeople() findingsv1.ExplainRequest_builder {
+	req := anHour()
+	req.Spec.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+	return req
 }
 
 func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz string, now time.Time) *findingsv1.Finding {
@@ -211,6 +243,112 @@ func TestExplain_LeadsWithWhatStandsOut(t *testing.T) {
 	}
 	if f.req.GetTimezone() != "Asia/Kolkata" || f.req.GetGranularity() != insightsv1.Granularity_GRANULARITY_HOUR {
 		t.Errorf("counted %v, want the chart's zone and granularity", f.req)
+	}
+}
+
+// People from t.co went from 1 to 80, and most people saw the home page both times. The parts
+// overlap, so nothing in the finding invites adding them up: no share, and no other.
+func TestExplain_CountsPeople(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{150, 60, 50, 40, 50},
+		total:  value("", 150, 50),
+		dims: []insights.DimensionCounts{
+			dim("$pathname", value("/", 140, 45), value("/pricing", 60, 20)),
+			dim("$referrerDomain", value("t.co", 80, 1), value("", 72, 49)),
+		},
+	}
+	got := explain(t, f, anHoursPeople().Build(), "", longAgo)
+	o := got.GetObserved()
+	if o.GetUserCount() != 150 || o.HasEventCount() || o.GetBaseline() != 50 || o.GetChange() != 100 || o.GetChangeRatio() != 2 || !o.HasUsual() || o.GetUsual() {
+		t.Errorf("observed %v", o)
+	}
+	type row struct {
+		value            string
+		count            int64
+		baseline, change float64
+	}
+	rowOf := func(where string, v *findingsv1.ValueChange) row {
+		t.Helper()
+		if !v.HasUserCount() || v.HasEventCount() || v.HasChangeShare() {
+			t.Errorf("%s: %v, want people alone, and no share", where, v)
+		}
+		return row{v.GetValue(), v.GetUserCount(), v.GetBaseline(), v.GetChange()}
+	}
+	rows := map[string][]row{}
+	for _, d := range o.GetDimensions() {
+		if d.HasOther() {
+			t.Errorf("%s has other = %v", d.GetProperty(), d.GetOther())
+		}
+		for _, v := range d.GetValues() {
+			rows[d.GetProperty()] = append(rows[d.GetProperty()], rowOf(d.GetProperty(), v))
+		}
+	}
+	if want := map[string][]row{
+		"$pathname":       {{"/", 140, 45, 95}, {"/pricing", 60, 20, 40}},
+		"$referrerDomain": {{"t.co", 80, 1, 79}, {"", 72, 49, 23}},
+	}; !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows %v, want %v", rows, want)
+	}
+	if l := o.GetLead(); l.GetProperty() != "$referrerDomain" || rowOf("lead", l.GetValue()).value != "t.co" || len(l.GetControls()) != 1 || rowOf("control", l.GetControls()[0]).value != "" {
+		t.Errorf("lead = %v", l)
+	}
+	for i, w := range got.GetBaselineWindows() {
+		if w.GetUserCount() != f.counts[i+1] || w.HasEventCount() {
+			t.Errorf("baseline window %d = %v, want %d people", i+1, w, f.counts[i+1])
+		}
+	}
+}
+
+// Of one iOS series, every one of whose people is on iOS, the bar and the rows can count a few apart
+// while the window fills, as for events.
+func TestExplain_ASeriesOfPeople(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{100, 50, 50, 50, 50},
+		total:  insights.ValueCount{Count: 103, Baseline: 200},
+		dims: []insights.DimensionCounts{
+			{Property: "$country", Moved: []insights.ValueCount{{Value: "IN", Count: 103, Baseline: 200}}},
+			{Property: "$os", Moved: []insights.ValueCount{{Value: "iOS", Count: 103, Baseline: 200}}},
+		},
+	}
+	req := anHoursPeople()
+	req.Series = findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("iOS")}.Build()
+	o := explain(t, f, req.Build(), "", longAgo).GetObserved()
+	if o.GetUserCount() != 103 || o.GetBaseline() != 50 || !slices.Equal(properties(o), []string{"$country"}) || o.GetDimensions()[0].HasOther() {
+		t.Errorf("observed %v, want 103 people by $country, with no other", o)
+	}
+}
+
+// Browsers update themselves, so the version is often what moved furthest from the whole. It is
+// listed, after what a person can act on, and never leads.
+func TestExplain_VersionsComeLastAndNeverLead(t *testing.T) {
+	versions := []insights.DimensionCounts{
+		dim("$browserVersion", value("142", 0, 1000), value("143", 1010, 0)),
+		dim("$osVersion", value("26.2", 900, 100), value("26.1", 110, 900)),
+		dim("$screenSize", value("390x844", 1010, 980), value("393x852", 0, 20)),
+	}
+	flat := dim("$os", value("iOS", 505, 500), value("Android", 505, 500))
+	// Of two values that make up the whole, each is as far off it as the other. Hence a third.
+	india := dim("$country", value("IN", 540, 480), value("US", 280, 300), value("GB", 190, 220))
+	for name, tc := range map[string]struct {
+		dims []insights.DimensionCounts
+		want []string
+		lead string // its value; none if empty
+	}{
+		"nothing else moved":  {append(slices.Clone(versions), flat), []string{"$os", "$browserVersion", "$osVersion", "$screenSize"}, ""},
+		"a country did":       {append(slices.Clone(versions), flat, india), []string{"$country", "$os", "$browserVersion", "$osVersion", "$screenSize"}, "IN"},
+		"only versions exist": {versions, []string{"$browserVersion", "$osVersion", "$screenSize"}, ""},
+	} {
+		for counted, req := range map[string]findingsv1.ExplainRequest_builder{"events": anHour(), "people": anHoursPeople()} {
+			t.Run(name+"/"+counted, func(t *testing.T) {
+				o := explain(t, &fakeCounter{counts: []int64{1010, 1000, 1000, 1000, 1000}, total: value("", 1010, 1000), dims: slices.Clone(tc.dims)}, req.Build(), "", longAgo).GetObserved()
+				if !slices.Equal(properties(o), tc.want) {
+					t.Errorf("dimensions %v, want %v", properties(o), tc.want)
+				}
+				if o.HasLead() != (tc.lead != "") || o.GetLead().GetValue().GetValue() != tc.lead {
+					t.Errorf("lead = %v, want %q", o.GetLead(), tc.lead)
+				}
+			})
+		}
 	}
 }
 
@@ -507,6 +645,7 @@ func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
 	for name, f := range map[string]*fakeCounter{
 		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
 		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
+		"the days":       {counts: []int64{0, 0, 0, 0, 0}, daysErr: insights.ErrTooManyRows},
 	} {
 		got, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
 		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {

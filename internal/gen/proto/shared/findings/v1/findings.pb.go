@@ -85,6 +85,7 @@ type ExplainRequest struct {
 	xxx_hidden_TimeRange           *v11.TimeRange         `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
 	xxx_hidden_Granularity         v1.Granularity         `protobuf:"varint,4,opt,name=granularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_BaselineWindowCount int32                  `protobuf:"varint,5,opt,name=baseline_window_count,json=baselineWindowCount"`
+	xxx_hidden_AnnotationId        *string                `protobuf:"bytes,6,opt,name=annotation_id,json=annotationId"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -153,6 +154,16 @@ func (x *ExplainRequest) GetBaselineWindowCount() int32 {
 	return 0
 }
 
+func (x *ExplainRequest) GetAnnotationId() string {
+	if x != nil {
+		if x.xxx_hidden_AnnotationId != nil {
+			return *x.xxx_hidden_AnnotationId
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *ExplainRequest) SetSpec(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_Spec = v
 }
@@ -167,12 +178,17 @@ func (x *ExplainRequest) SetTimeRange(v *v11.TimeRange) {
 
 func (x *ExplainRequest) SetGranularity(v v1.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *ExplainRequest) SetBaselineWindowCount(v int32) {
 	x.xxx_hidden_BaselineWindowCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ExplainRequest) SetAnnotationId(v string) {
+	x.xxx_hidden_AnnotationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *ExplainRequest) HasSpec() bool {
@@ -210,6 +226,13 @@ func (x *ExplainRequest) HasBaselineWindowCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *ExplainRequest) HasAnnotationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *ExplainRequest) ClearSpec() {
 	x.xxx_hidden_Spec = nil
 }
@@ -232,11 +255,18 @@ func (x *ExplainRequest) ClearBaselineWindowCount() {
 	x.xxx_hidden_BaselineWindowCount = 0
 }
 
+func (x *ExplainRequest) ClearAnnotationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_AnnotationId = nil
+}
+
 type ExplainRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// The chart's query: its event, filters and bot and cookieless settings. No breakdowns: name
-	// the one series to explain in series.
+	// the one series to explain in series. Required with time_range. With annotation_id, unset
+	// means the chart the note was written on, without its breakdowns, or, when that isn't one
+	// event's count, the project's visitors.
 	Spec *v1.InsightQuerySpec
 	// One series of the chart's breakdown. Unset explains the whole chart.
 	Series *Series
@@ -244,10 +274,16 @@ type ExplainRequest_builder struct {
 	// minute it spans at most 6 hours, and by the hour 14 days, as the chart can. A window that
 	// isn't over is cut at now, and the weeks before it at the same point.
 	TimeRange *v11.TimeRange
-	// The chart's granularity, so the count is the number the chart shows.
+	// The chart's granularity, so the count is the number the chart shows. Required with
+	// time_range. With annotation_id it has no effect: the chart is counted by the day.
 	Granularity *v1.Granularity
 	// How many windows before it to compare with, 1 to 4. Unset or 0 means 4.
 	BaselineWindowCount *int32
+	// A note, to explain what changed after it, in place of time_range: the 7 days after a moment,
+	// or the whole hours since it when fewer have passed, at least 24; a range that is over, of at
+	// most 35 days; or the days after a traffic source's surge ended, counted like a moment's. The
+	// other notes pug writes have no before and after, and are refused.
+	AnnotationId *string
 }
 
 func (b0 ExplainRequest_builder) Build() *ExplainRequest {
@@ -258,12 +294,16 @@ func (b0 ExplainRequest_builder) Build() *ExplainRequest {
 	x.xxx_hidden_Series = b.Series
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	if b.BaselineWindowCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_BaselineWindowCount = *b.BaselineWindowCount
+	}
+	if b.AnnotationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_AnnotationId = b.AnnotationId
 	}
 	return m0
 }
@@ -451,7 +491,7 @@ func (b0 ExplainResponse_builder) Build() *ExplainResponse {
 	return m0
 }
 
-// Finding is what pug observed about one window of an event's count.
+// Finding is what pug observed about one window of an event's chart.
 type Finding struct {
 	state                      protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Spec            *v1.InsightQuerySpec   `protobuf:"bytes,1,opt,name=spec"`
@@ -466,6 +506,7 @@ type Finding struct {
 	xxx_hidden_Observed        *Observed              `protobuf:"bytes,10,opt,name=observed"`
 	xxx_hidden_Nearby          *[]*NearbyNote         `protobuf:"bytes,11,rep,name=nearby"`
 	xxx_hidden_Hypotheses      *[]*Hypothesis         `protobuf:"bytes,12,rep,name=hypotheses"`
+	xxx_hidden_NoteSpec        *v1.InsightQuerySpec   `protobuf:"bytes,13,opt,name=note_spec,json=noteSpec"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -592,6 +633,13 @@ func (x *Finding) GetHypotheses() []*Hypothesis {
 	return nil
 }
 
+func (x *Finding) GetNoteSpec() *v1.InsightQuerySpec {
+	if x != nil {
+		return x.xxx_hidden_NoteSpec
+	}
+	return nil
+}
+
 func (x *Finding) SetSpec(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_Spec = v
 }
@@ -602,12 +650,12 @@ func (x *Finding) SetSeries(v *Series) {
 
 func (x *Finding) SetGranularity(v v1.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 13)
 }
 
 func (x *Finding) SetTimeZone(v string) {
 	x.xxx_hidden_TimeZone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 13)
 }
 
 func (x *Finding) SetTimeRange(v *v11.TimeRange) {
@@ -616,7 +664,7 @@ func (x *Finding) SetTimeRange(v *v11.TimeRange) {
 
 func (x *Finding) SetFilling(v bool) {
 	x.xxx_hidden_Filling = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 13)
 }
 
 func (x *Finding) SetBaselineWindows(v []*BaselineWindow) {
@@ -641,6 +689,10 @@ func (x *Finding) SetNearby(v []*NearbyNote) {
 
 func (x *Finding) SetHypotheses(v []*Hypothesis) {
 	x.xxx_hidden_Hypotheses = &v
+}
+
+func (x *Finding) SetNoteSpec(v *v1.InsightQuerySpec) {
+	x.xxx_hidden_NoteSpec = v
 }
 
 func (x *Finding) HasSpec() bool {
@@ -706,6 +758,13 @@ func (x *Finding) HasObserved() bool {
 	return x.xxx_hidden_Observed != nil
 }
 
+func (x *Finding) HasNoteSpec() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_NoteSpec != nil
+}
+
 func (x *Finding) ClearSpec() {
 	x.xxx_hidden_Spec = nil
 }
@@ -745,6 +804,10 @@ func (x *Finding) ClearObserved() {
 	x.xxx_hidden_Observed = nil
 }
 
+func (x *Finding) ClearNoteSpec() {
+	x.xxx_hidden_NoteSpec = nil
+}
+
 type Finding_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -770,6 +833,11 @@ type Finding_builder struct {
 	// Guesses that fit the observed change, for you to check. Give the observed numbers first.
 	// Empty unless observed.usual is false.
 	Hypotheses []*Hypothesis
+	// The chart the note in annotation_id was written on, when Explain can't count it and spec is the
+	// project's visitors instead. query_insights answers for it over the same windows. A window's
+	// exclusion is about the visitors, unless it is EXCLUSION_NOTE. Unset when spec is that chart, the
+	// note has none, or the request named a spec.
+	NoteSpec *v1.InsightQuerySpec
 }
 
 func (b0 Finding_builder) Build() *Finding {
@@ -779,16 +847,16 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_Spec = b.Spec
 	x.xxx_hidden_Series = b.Series
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 13)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	if b.TimeZone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 13)
 		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Filling != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 13)
 		x.xxx_hidden_Filling = *b.Filling
 	}
 	x.xxx_hidden_BaselineWindows = &b.BaselineWindows
@@ -797,6 +865,7 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_Observed = b.Observed
 	x.xxx_hidden_Nearby = &b.Nearby
 	x.xxx_hidden_Hypotheses = &b.Hypotheses
+	x.xxx_hidden_NoteSpec = b.NoteSpec
 	return m0
 }
 
@@ -1281,6 +1350,7 @@ type BaselineWindow struct {
 	xxx_hidden_EventCount   int64                  `protobuf:"varint,2,opt,name=event_count,json=eventCount"`
 	xxx_hidden_Exclusion    Exclusion              `protobuf:"varint,3,opt,name=exclusion,enum=shared.findings.v1.Exclusion"`
 	xxx_hidden_AnnotationId *string                `protobuf:"bytes,4,opt,name=annotation_id,json=annotationId"`
+	xxx_hidden_UserCount    int64                  `protobuf:"varint,5,opt,name=user_count,json=userCount"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
 	unknownFields           protoimpl.UnknownFields
@@ -1345,23 +1415,35 @@ func (x *BaselineWindow) GetAnnotationId() string {
 	return ""
 }
 
+func (x *BaselineWindow) GetUserCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_UserCount
+	}
+	return 0
+}
+
 func (x *BaselineWindow) SetTimeRange(v *v11.TimeRange) {
 	x.xxx_hidden_TimeRange = v
 }
 
 func (x *BaselineWindow) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *BaselineWindow) SetExclusion(v Exclusion) {
 	x.xxx_hidden_Exclusion = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *BaselineWindow) SetAnnotationId(v string) {
 	x.xxx_hidden_AnnotationId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *BaselineWindow) SetUserCount(v int64) {
+	x.xxx_hidden_UserCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *BaselineWindow) HasTimeRange() bool {
@@ -1392,6 +1474,13 @@ func (x *BaselineWindow) HasAnnotationId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *BaselineWindow) HasUserCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *BaselineWindow) ClearTimeRange() {
 	x.xxx_hidden_TimeRange = nil
 }
@@ -1411,15 +1500,23 @@ func (x *BaselineWindow) ClearAnnotationId() {
 	x.xxx_hidden_AnnotationId = nil
 }
 
+func (x *BaselineWindow) ClearUserCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_UserCount = 0
+}
+
 type BaselineWindow_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	TimeRange  *v11.TimeRange
+	TimeRange *v11.TimeRange
+	// Unset on a chart of people.
 	EventCount *int64
 	// Why the window is left out of the baseline. Unset when it counts.
 	Exclusion *Exclusion
 	// The note that left it out, with EXCLUSION_NOTE.
 	AnnotationId *string
+	// The people in this window, each once, on a chart of people.
+	UserCount *int64
 }
 
 func (b0 BaselineWindow_builder) Build() *BaselineWindow {
@@ -1428,16 +1525,20 @@ func (b0 BaselineWindow_builder) Build() *BaselineWindow {
 	_, _ = b, x
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.Exclusion != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Exclusion = *b.Exclusion
 	}
 	if b.AnnotationId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_AnnotationId = b.AnnotationId
+	}
+	if b.UserCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_UserCount = *b.UserCount
 	}
 	return m0
 }
@@ -1452,6 +1553,7 @@ type Observed struct {
 	xxx_hidden_Dimensions  *[]*DimensionChange    `protobuf:"bytes,5,rep,name=dimensions"`
 	xxx_hidden_Lead        *Lead                  `protobuf:"bytes,6,opt,name=lead"`
 	xxx_hidden_Usual       bool                   `protobuf:"varint,7,opt,name=usual"`
+	xxx_hidden_UserCount   int64                  `protobuf:"varint,8,opt,name=user_count,json=userCount"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1534,24 +1636,31 @@ func (x *Observed) GetUsual() bool {
 	return false
 }
 
+func (x *Observed) GetUserCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_UserCount
+	}
+	return 0
+}
+
 func (x *Observed) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *Observed) SetBaseline(v float64) {
 	x.xxx_hidden_Baseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *Observed) SetChange(v float64) {
 	x.xxx_hidden_Change = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *Observed) SetChangeRatio(v float64) {
 	x.xxx_hidden_ChangeRatio = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
 }
 
 func (x *Observed) SetDimensions(v []*DimensionChange) {
@@ -1564,7 +1673,12 @@ func (x *Observed) SetLead(v *Lead) {
 
 func (x *Observed) SetUsual(v bool) {
 	x.xxx_hidden_Usual = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *Observed) SetUserCount(v int64) {
+	x.xxx_hidden_UserCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *Observed) HasEventCount() bool {
@@ -1609,6 +1723,13 @@ func (x *Observed) HasUsual() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *Observed) HasUserCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *Observed) ClearEventCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_EventCount = 0
@@ -1638,36 +1759,51 @@ func (x *Observed) ClearUsual() {
 	x.xxx_hidden_Usual = false
 }
 
+func (x *Observed) ClearUserCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_UserCount = 0
+}
+
 type Observed_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The events in the window: the number the chart shows.
+	// The events in the window: the number the chart shows. Unset on a chart of people.
 	EventCount *int64
 	// The mean of the baseline windows that count, and 0 when none does.
 	Baseline *float64
-	// event_count less baseline.
+	// event_count, or user_count, less baseline.
 	Change *float64
 	// change as a part of baseline: -0.4 is 40% down. Unset without a baseline, or with one of 0.
 	ChangeRatio *float64
-	// Where the change is, by each property, the one that stands out most first. Each one's values,
-	// with other, add up to event_count, baseline and change.
+	// Where the change is, by each property, the one that stands out most first, and versions and
+	// screen sizes after the rest. Each one's values, with other, add up to event_count, baseline and
+	// change. People don't add up: someone with two values is in both.
 	// Each one's evidence is this finding's query broken down by property over time_range and each
 	// baseline window that counts: pass it to query_insights, as trends for a segmentation chart,
 	// which takes no breakdown and counts the same events. A breakdown shows a property's largest
 	// values, and folds the rest into one, so to check one value, filter on its property and value
 	// instead (is not set, for an empty value). If series is set, add a filter on its property and
-	// value too, or the query counts every series. By the minute or the hour, a baseline window the
-	// clocks went back in can run an hour longer than query_insights takes: query it in two parts
-	// that meet on a half hour, and add them. A time_range that ends under 2 minutes before
-	// compute_time can count, as its bar does, up to the end of its last half hour, so the same
-	// query run later can count a few fewer.
+	// value too, or the query counts every series. People over several buckets can be fewer than
+	// those buckets added up, so check them with a segmentation filtered on the value. By the minute
+	// or the hour, a baseline window the clocks went back in can run an hour longer than
+	// query_insights takes. For events, query it in two parts that meet on a half hour, and add them.
+	// People can't be added, since someone can be in both parts: query them over the whole window, as
+	// a segmentation by the day. A time_range that ends under 2 minutes before compute_time can
+	// count, as its bar does, up to the end of its last half hour, so the same query run later can
+	// count a few fewer.
 	Dimensions []*DimensionChange
-	// The value that stands out most, beside the other large values of its property. Unset without
-	// a baseline, with one of 0, or when every value moved as the whole did.
+	// The value that stands out most, beside the other large values of its property. Never a browser
+	// version, an OS version or a screen size: an update changes those, so one of them often stands
+	// out and says little. Unset without a baseline, with one of 0, or when every value of the other
+	// properties moved as the whole did.
 	Lead *Lead
-	// Whether event_count is within the range of the baseline windows that count, widened for
-	// ordinary noise. Unset without one. When it is true, there may be nothing to explain.
+	// Whether event_count, or user_count, is within the range of the baseline windows that count,
+	// widened for ordinary noise. Unset without one. When it is true, there may be nothing to explain.
 	Usual *bool
+	// The people who did the event in the window, each once, on a chart of
+	// AGGREGATION_TYPE_UNIQUE_USERS. For one bucket it is the number the chart shows. Over several,
+	// someone who came in two of them still counts once, so it can be less than their sum.
+	UserCount *int64
 }
 
 func (b0 Observed_builder) Build() *Observed {
@@ -1675,26 +1811,30 @@ func (b0 Observed_builder) Build() *Observed {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.Baseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_Baseline = *b.Baseline
 	}
 	if b.Change != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_Change = *b.Change
 	}
 	if b.ChangeRatio != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_ChangeRatio = *b.ChangeRatio
 	}
 	x.xxx_hidden_Dimensions = &b.Dimensions
 	x.xxx_hidden_Lead = b.Lead
 	if b.Usual != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_Usual = *b.Usual
+	}
+	if b.UserCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_UserCount = *b.UserCount
 	}
 	return m0
 }
@@ -1805,7 +1945,7 @@ type DimensionChange_builder struct {
 	// The values that moved most, up to 5, the largest move first. An empty value means the events
 	// without the property.
 	Values []*ValueChange
-	// Every value not listed, together. Unset when there is none.
+	// Every value not listed, together. Unset when there is none, and for people.
 	Other *ValueChange
 }
 
@@ -1830,6 +1970,7 @@ type ValueChange struct {
 	xxx_hidden_Baseline    float64                `protobuf:"fixed64,3,opt,name=baseline"`
 	xxx_hidden_Change      float64                `protobuf:"fixed64,4,opt,name=change"`
 	xxx_hidden_ChangeShare float64                `protobuf:"fixed64,5,opt,name=change_share,json=changeShare"`
+	xxx_hidden_UserCount   int64                  `protobuf:"varint,6,opt,name=user_count,json=userCount"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1899,29 +2040,41 @@ func (x *ValueChange) GetChangeShare() float64 {
 	return 0
 }
 
+func (x *ValueChange) GetUserCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_UserCount
+	}
+	return 0
+}
+
 func (x *ValueChange) SetValue(v string) {
 	x.xxx_hidden_Value = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *ValueChange) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *ValueChange) SetBaseline(v float64) {
 	x.xxx_hidden_Baseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *ValueChange) SetChange(v float64) {
 	x.xxx_hidden_Change = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *ValueChange) SetChangeShare(v float64) {
 	x.xxx_hidden_ChangeShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ValueChange) SetUserCount(v int64) {
+	x.xxx_hidden_UserCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *ValueChange) HasValue() bool {
@@ -1959,6 +2112,13 @@ func (x *ValueChange) HasChangeShare() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *ValueChange) HasUserCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *ValueChange) ClearValue() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Value = nil
@@ -1984,18 +2144,26 @@ func (x *ValueChange) ClearChangeShare() {
 	x.xxx_hidden_ChangeShare = 0
 }
 
+func (x *ValueChange) ClearUserCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_UserCount = 0
+}
+
 type ValueChange_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Unset on other.
-	Value      *string
+	Value *string
+	// Unset on a chart of people.
 	EventCount *int64
 	// The mean over the baseline windows that count.
 	Baseline *float64
 	Change   *float64
 	// change as a part of the whole change. Values that moved against each other make it negative
-	// or more than 1. Unset when the whole change is 0.
+	// or more than 1. Unset when the whole change is 0, and for people, whose parts overlap.
 	ChangeShare *float64
+	// The people with the value in the window, each once, on a chart of people.
+	UserCount *int64
 }
 
 func (b0 ValueChange_builder) Build() *ValueChange {
@@ -2003,24 +2171,28 @@ func (b0 ValueChange_builder) Build() *ValueChange {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Value != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_Value = b.Value
 	}
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.Baseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_Baseline = *b.Baseline
 	}
 	if b.Change != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_Change = *b.Change
 	}
 	if b.ChangeShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_ChangeShare = *b.ChangeShare
+	}
+	if b.UserCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_UserCount = *b.UserCount
 	}
 	return m0
 }
@@ -2152,18 +2324,21 @@ var File_shared_findings_v1_findings_proto protoreflect.FileDescriptor
 
 const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\n" +
-	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xec\x10\n" +
-	"\x0eExplainRequest\x12@\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x122\n" +
-	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12;\n" +
+	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xe1\x14\n" +
+	"\x0eExplainRequest\x128\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
+	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x123\n" +
 	"\n" +
-	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12P\n" +
-	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
-	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount:\x93\x0e\xbaH\x8f\x0e\x1a\x82\x02\n" +
-	"\x1aexplain_request.chart_type\x12&Findings explain event counts for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
-	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\x91\x02\n" +
-	"\x1bexplain_request.counts_only\x12&Findings explain event counts for now.\x1a\xc9\x01this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL])\x1ae\n" +
+	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12M\n" +
+	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
+	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount\x12:\n" +
+	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xdf\x11\xbaH\xdb\x11\x1a\xc5\x01\n" +
+	"\x1cexplain_request.time_or_note\x12tSend either time_range, the part of the chart to explain, or annotation_id, to explain what changed after that note.\x1a/has(this.time_range) != has(this.annotation_id)\x1a\x9c\x01\n" +
+	"\x1eexplain_request.chart_required\x124Send the chart's query as spec, and its granularity.\x1aDhas(this.annotation_id) || (has(this.spec) && has(this.granularity))\x1a\x93\x02\n" +
+	"\x1aexplain_request.chart_type\x127Findings explain event counts and unique users for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
+	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\xe5\x02\n" +
+	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1ae\n" +
 	"$explain_request.series_not_breakdown\x12\x1bPick one series to explain.\x1a this.spec.breakdowns.size() == 0\x1a\x97\x01\n" +
 	"!explain_request.series_not_others\x12=Pick one value: $others is the chart's other values together.\x1a3!has(this.series) || this.series.value != '$others'\x1a\xaa\x01\n" +
 	"\x1aexplain_request.min_window\x12!Pick a span of at least a minute.\x1aithis.time_range.to <= this.time_range.from|| this.time_range.to - this.time_range.from >= duration('60s')\x1a|\n" +
@@ -2174,7 +2349,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\bproperty\x18\x01 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x1e\n" +
 	"\x05value\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x05valueX\x02\"J\n" +
 	"\x0fExplainResponse\x125\n" +
-	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xb0\x05\n" +
+	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xf3\x05\n" +
 	"\aFinding\x128\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12A\n" +
@@ -2191,7 +2366,8 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x06nearby\x18\v \x03(\v2\x1e.shared.findings.v1.NearbyNoteR\x06nearby\x12>\n" +
 	"\n" +
 	"hypotheses\x18\f \x03(\v2\x1e.shared.findings.v1.HypothesisR\n" +
-	"hypothesesX\x02\"\x96\x01\n" +
+	"hypotheses\x12A\n" +
+	"\tnote_spec\x18\r \x01(\v2$.shared.insights.v1.InsightQuerySpecR\bnoteSpecX\x02\"\x96\x01\n" +
 	"\n" +
 	"Hypothesis\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x127\n" +
@@ -2208,14 +2384,16 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
 	"\bend_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x18\n" +
 	"\aongoing\x18\a \x01(\bR\aongoing\x12>\n" +
-	"\rbefore_window\x18\b \x01(\v2\x19.google.protobuf.DurationR\fbeforeWindowX\x02\"\xca\x01\n" +
+	"\rbefore_window\x18\b \x01(\v2\x19.google.protobuf.DurationR\fbeforeWindowX\x02\"\xe9\x01\n" +
 	"\x0eBaselineWindow\x123\n" +
 	"\n" +
 	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12\x1f\n" +
 	"\vevent_count\x18\x02 \x01(\x03R\n" +
 	"eventCount\x12;\n" +
 	"\texclusion\x18\x03 \x01(\x0e2\x1d.shared.findings.v1.ExclusionR\texclusion\x12#\n" +
-	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02\"\x8d\x02\n" +
+	"\rannotation_id\x18\x04 \x01(\tR\fannotationId\x12\x1d\n" +
+	"\n" +
+	"user_count\x18\x05 \x01(\x03R\tuserCountX\x02\"\xac\x02\n" +
 	"\bObserved\x12\x1f\n" +
 	"\vevent_count\x18\x01 \x01(\x03R\n" +
 	"eventCount\x12\x1a\n" +
@@ -2226,18 +2404,22 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"dimensions\x18\x05 \x03(\v2#.shared.findings.v1.DimensionChangeR\n" +
 	"dimensions\x12,\n" +
 	"\x04lead\x18\x06 \x01(\v2\x18.shared.findings.v1.LeadR\x04lead\x12\x14\n" +
-	"\x05usual\x18\a \x01(\bR\x05usualX\x02\"\xbc\x01\n" +
+	"\x05usual\x18\a \x01(\bR\x05usual\x12\x1d\n" +
+	"\n" +
+	"user_count\x18\b \x01(\x03R\tuserCountX\x02\"\xbc\x01\n" +
 	"\x0fDimensionChange\x127\n" +
 	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x127\n" +
 	"\x06values\x18\x02 \x03(\v2\x1f.shared.findings.v1.ValueChangeR\x06values\x125\n" +
-	"\x05other\x18\x03 \x01(\v2\x1f.shared.findings.v1.ValueChangeR\x05otherX\x02\"\x9d\x01\n" +
+	"\x05other\x18\x03 \x01(\v2\x1f.shared.findings.v1.ValueChangeR\x05otherX\x02\"\xbc\x01\n" +
 	"\vValueChange\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12\x1f\n" +
 	"\vevent_count\x18\x02 \x01(\x03R\n" +
 	"eventCount\x12\x1a\n" +
 	"\bbaseline\x18\x03 \x01(\x01R\bbaseline\x12\x16\n" +
 	"\x06change\x18\x04 \x01(\x01R\x06change\x12!\n" +
-	"\fchange_share\x18\x05 \x01(\x01R\vchangeShareX\x02\"\xb5\x01\n" +
+	"\fchange_share\x18\x05 \x01(\x01R\vchangeShare\x12\x1d\n" +
+	"\n" +
+	"user_count\x18\x06 \x01(\x03R\tuserCountX\x02\"\xb5\x01\n" +
 	"\x04Lead\x127\n" +
 	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x125\n" +
 	"\x05value\x18\x02 \x01(\v2\x1f.shared.findings.v1.ValueChangeR\x05value\x12;\n" +
@@ -2288,25 +2470,26 @@ var file_shared_findings_v1_findings_proto_depIdxs = []int32{
 	8,  // 12: shared.findings.v1.Finding.observed:type_name -> shared.findings.v1.Observed
 	6,  // 13: shared.findings.v1.Finding.nearby:type_name -> shared.findings.v1.NearbyNote
 	5,  // 14: shared.findings.v1.Finding.hypotheses:type_name -> shared.findings.v1.Hypothesis
-	16, // 15: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
-	15, // 16: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
-	15, // 17: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
-	17, // 18: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
-	13, // 19: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
-	0,  // 20: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	9,  // 21: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
-	11, // 22: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
-	10, // 23: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
-	10, // 24: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
-	10, // 25: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
-	10, // 26: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
-	1,  // 27: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
-	3,  // 28: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
-	28, // [28:29] is the sub-list for method output_type
-	27, // [27:28] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	12, // 15: shared.findings.v1.Finding.note_spec:type_name -> shared.insights.v1.InsightQuerySpec
+	16, // 16: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
+	15, // 17: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
+	15, // 18: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
+	17, // 19: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
+	13, // 20: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
+	0,  // 21: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	9,  // 22: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
+	11, // 23: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
+	10, // 24: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
+	10, // 25: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
+	10, // 26: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
+	10, // 27: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
+	1,  // 28: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
+	3,  // 29: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
+	29, // [29:30] is the sub-list for method output_type
+	28, // [28:29] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_shared_findings_v1_findings_proto_init() }

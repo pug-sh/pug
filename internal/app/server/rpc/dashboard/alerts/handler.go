@@ -14,17 +14,16 @@ import (
 	alertsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1"
 )
 
-// Server serves each person's choice about a project's alert emails, whatever
+// Server serves each person's choices about a project's alert emails, whatever
 // their role. rpc.AuthzInterceptor keeps the demo accounts from choosing.
 type Server struct {
-	service         *corealerts.Service
-	deliveryEnabled bool
+	service *corealerts.Service
+	sends   corealerts.Kinds
 }
 
-// NewServer takes whether the deployment sends alert emails, which is
-// PUG_ALERT_EMAILS_ENABLED.
-func NewServer(service *corealerts.Service, deliveryEnabled bool) *Server {
-	return &Server{service: service, deliveryEnabled: deliveryEnabled}
+// NewServer takes the kinds of alert email that the deployment sends.
+func NewServer(service *corealerts.Service, sends corealerts.Kinds) *Server {
+	return &Server{service: service, sends: sends}
 }
 
 func (s *Server) GetSubscription(
@@ -35,14 +34,26 @@ func (s *Server) GetSubscription(
 	if err != nil {
 		return nil, err
 	}
-	subscribed, err := s.service.Subscribed(ctx, customerID, projectID)
+	gets, err := s.service.Subscribed(ctx, customerID, projectID)
 	if err != nil {
 		return nil, subscriptionError(err)
 	}
 	return connect.NewResponse(alertsv1.GetSubscriptionResponse_builder{
-		Subscribed:      proto.Bool(subscribed),
-		DeliveryEnabled: proto.Bool(s.deliveryEnabled),
+		Subscribed:      proto.Bool(gets.TrafficGap),
+		DeliveryEnabled: proto.Bool(s.sends.TrafficGap),
+		Subscriptions: []*alertsv1.AlertSubscription{
+			subscription(alertsv1.AlertKind_ALERT_KIND_TRAFFIC_GAP, gets.TrafficGap, s.sends.TrafficGap),
+			subscription(alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE, gets.TrafficSource, s.sends.TrafficSource),
+		},
 	}.Build()), nil
+}
+
+func subscription(kind alertsv1.AlertKind, gets, sends bool) *alertsv1.AlertSubscription {
+	return alertsv1.AlertSubscription_builder{
+		Kind:            kind.Enum(),
+		Subscribed:      proto.Bool(gets),
+		DeliveryEnabled: proto.Bool(sends),
+	}.Build()
 }
 
 func (s *Server) UpdateSubscription(
@@ -53,8 +64,18 @@ func (s *Server) UpdateSubscription(
 	if err != nil {
 		return nil, err
 	}
-	subscribed := req.Msg.GetSubscribed()
-	if err := s.service.SetSubscribed(ctx, customerID, projectID, subscribed); err != nil {
+	kind, subscribed := corealerts.TrafficGap, req.Msg.GetSubscribed()
+	if req.Msg.HasChoice() {
+		choice := req.Msg.GetChoice()
+		subscribed = choice.GetSubscribed()
+		switch choice.GetKind() {
+		case alertsv1.AlertKind_ALERT_KIND_TRAFFIC_GAP:
+			kind = corealerts.TrafficGap
+		case alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE:
+			kind = corealerts.TrafficSource
+		}
+	}
+	if err := s.service.SetSubscribed(ctx, customerID, projectID, kind, subscribed); err != nil {
 		return nil, subscriptionError(err)
 	}
 	return connect.NewResponse(alertsv1.UpdateSubscriptionResponse_builder{

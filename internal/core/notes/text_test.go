@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,81 +199,162 @@ func TestSourceTextNamesThePageAndCampaign(t *testing.T) {
 	}
 }
 
-func outcomeOf(visitors, stepped, usualVisitors, usualStepped int64) *annotationsv1.TrafficSourceOutcome {
+// outcomeOf has n visitors, of whom stepped took a next step, and a usual number of next steps in as much time.
+func outcomeOf(n, stepped int64, usual float64) *annotationsv1.TrafficSourceOutcome {
 	return annotationsv1.TrafficSourceOutcome_builder{
-		VisitorCount:              proto.Int64(visitors),
-		NextStepVisitorCount:      proto.Int64(stepped),
-		UsualVisitorCount:         proto.Int64(usualVisitors),
-		UsualNextStepVisitorCount: proto.Int64(usualStepped),
+		VisitorCount:                proto.Int64(n),
+		NextStepVisitorCount:        proto.Int64(stepped),
+		UsualVisitorCount:           proto.Int64(1000),
+		UsualNextStepVisitorCount:   proto.Int64(100),
+		UsualNextStepVisitorsInSpan: proto.Float64(usual),
 	}.Build()
 }
 
-// openOutcome is outcomeOf with visitors who still have time to take a step.
-func openOutcome(visitors, stepped, pending, usualVisitors, usualStepped int64) *annotationsv1.TrafficSourceOutcome {
-	o := outcomeOf(visitors, stepped, usualVisitors, usualStepped)
-	o.SetPendingVisitorCount(pending)
-	return o
-}
-
 func TestOutcomeSentence(t *testing.T) {
-	const (
-		tooFew  = annotationsv1.UsualComparison_USUAL_COMPARISON_TOO_FEW_VISITORS
-		pending = annotationsv1.UsualComparison_USUAL_COMPARISON_PENDING
-		under   = annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_UNDER
-		over    = annotationsv1.UsualComparison_USUAL_COMPARISON_WELL_OVER
-		unclear = annotationsv1.UsualComparison_USUAL_COMPARISON_NO_CLEAR_DIFFERENCE
-	)
+	// open leaves some visitors time to take a step.
+	open := func(o *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
+		o.SetPendingVisitorCount(1)
+		return o
+	}
+	noUsual := func(o *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
+		o.ClearUsualNextStepVisitorsInSpan()
+		return o
+	}
+	neverAny := func(o *annotationsv1.TrafficSourceOutcome) *annotationsv1.TrafficSourceOutcome {
+		o.SetUsualNextStepVisitorCount(0)
+		return o
+	}
 	for _, c := range []struct {
-		name       string
-		o          *annotationsv1.TrafficSourceOutcome
-		comparison annotationsv1.UsualComparison
-		want       string
+		name string
+		o    *annotationsv1.TrafficSourceOutcome
+		days int32
+		want string
 	}{
-		// By their 95% intervals, 11 of 220 is at most 8.7%, 12 of 220 at most 9.3%, and 12 of 80 at least 8.8%.
-		{"just clearly fewer", outcomeOf(220, 11, 80, 12), under, "11 of them (5%) took a next step within a day, well under the usual 15%."},
-		{"one more and not clearly", outcomeOf(220, 12, 80, 12), unclear, "12 of them (5%) took a next step within a day, against a usual 15%."},
-		{"clearly more", outcomeOf(100, 40, 200, 10), over, "40 of them (40%) took a next step within a day, well over the usual 5%."},
-		{"no clear difference", outcomeOf(90, 15, 700, 98), unclear, "15 of them (17%) took a next step within a day, against a usual 14%."},
-		{"none of them", outcomeOf(75, 0, 200, 26), under, "None of them took a next step within a day, well under the usual 13%."},
-		{"under one percent", outcomeOf(450, 2, 320, 16), under, "2 of them (under 1%) took a next step within a day, well under the usual 5%."},
-		{"too few usual visitors to compare", outcomeOf(50, 5, 29, 3), tooFew, "5 of them (10%) took a next step within a day."},
-		{"just enough usual visitors", outcomeOf(50, 5, 30, 3), unclear, "5 of them (10%) took a next step within a day, against a usual 10%."},
-		{"usually none", outcomeOf(140, 7, 90, 0), unclear, "7 of them (5%) took a next step within a day; usually none do."},
-		{"no next step before or during", outcomeOf(100, 0, 150, 0), unclear, ""},
-		{"no visitors counted", outcomeOf(0, 0, 150, 4), 0, ""},
-		{"not counted", nil, 0, ""},
+		{"a day", outcomeOf(60, 12, 5), 1, "12 of them (20%) took a next step within a day, on top of the usual 5 in that time."},
+		{"several days", outcomeOf(300, 45, 8), 3, "45 of them (15%) took a next step within a day, on top of the usual 8 over those days."},
+		{"fewer than usual", outcomeOf(50, 1, 1.6), 1, "1 of them (2%) took a next step within a day, on top of the usual 2 in that time."},
+		{"under one percent", outcomeOf(450, 2, 3), 1, "2 of them (under 1%) took a next step within a day, on top of the usual 3 in that time."},
+		{"none of them", outcomeOf(60, 0, 5), 1, "None of them took a next step within a day."},
 
-		// The more visitors, the smaller the difference their intervals show, and a small one isn't "well" anything.
-		{"half again as many", outcomeOf(20000, 3000, 100000, 10000), over, "3000 of them (15%) took a next step within a day, well over the usual 10%."},
-		{"just short of half again", outcomeOf(20000, 2999, 100000, 10000), unclear, "2999 of them (15%) took a next step within a day, against a usual 10%."},
-		{"a third fewer", outcomeOf(20000, 2000, 100000, 15000), under, "2000 of them (10%) took a next step within a day, well under the usual 15%."},
-		{"just short of a third fewer", outcomeOf(20000, 2001, 100000, 15000), unclear, "2001 of them (10%) took a next step within a day, against a usual 15%."},
-		// 2.4% against 1.6%.
-		{"the same percent once rounded", outcomeOf(5000, 120, 50000, 800), unclear, "120 of them (2%) took a next step within a day, against a usual 2%."},
+		{"usual rounded half up", outcomeOf(60, 12, 4.5), 1, "12 of them (20%) took a next step within a day, on top of the usual 5 in that time."},
+		{"usually a half", outcomeOf(60, 12, 0.5), 1, "12 of them (20%) took a next step within a day, on top of the usual 1 in that time."},
+		{"usually under a half", outcomeOf(60, 12, 0.49), 1, "12 of them (20%) took a next step within a day; usually none do in that time."},
+		{"usually a third", outcomeOf(60, 12, 0.3), 1, "12 of them (20%) took a next step within a day; usually none do in that time."},
+		{"usually none", neverAny(outcomeOf(60, 12, 0)), 1, "12 of them (20%) took a next step within a day; usually none do in that time."},
+		{"usually none, several days", outcomeOf(60, 12, 0), 2, "12 of them (20%) took a next step within a day; usually none do in that time."},
+		{"no usual counted", noUsual(outcomeOf(60, 12, 0)), 1, "12 of them (20%) took a next step within a day."},
 
-		{"usually under one percent, clearly more", outcomeOf(50, 5, 1000, 3), over, "5 of them (10%) took a next step within a day, well over the usual share of under 1%."},
-		{"usually under one percent, not clearly", outcomeOf(50, 1, 1000, 3), unclear, "1 of them (2%) took a next step within a day, against a usual share of under 1%."},
+		{"so far", open(outcomeOf(300, 45, 8)), 3, "45 of them (15%) have taken a next step so far, on top of the usual 8 over those days."},
+		{"one so far", open(outcomeOf(40, 1, 2)), 1, "1 of them (3%) has taken a next step so far, on top of the usual 2 in that time."},
+		{"none so far", open(outcomeOf(40, 0, 2)), 1, "None of them has taken a next step so far."},
+		{"so far, usually none", open(outcomeOf(60, 12, 0)), 1, "12 of them (20%) have taken a next step so far; usually none do in that time."},
+		{"so far, no usual counted", noUsual(open(outcomeOf(60, 12, 0))), 1, "12 of them (20%) have taken a next step so far."},
 
-		// Some visitors still have time to take a step, so the sentence compares only what they can't change.
-		{"none yet", openOutcome(40, 0, 40, 1000, 150), pending, "None of them has taken a next step so far; usually 15% do within a day."},
-		{"one so far", openOutcome(40, 1, 39, 1000, 150), pending, "1 of them (3%) has taken a next step so far; usually 15% do within a day."},
-		{"clearly more already", openOutcome(20, 8, 12, 128, 10), over, "8 of them (40%) have taken a next step so far, well over the usual 8%."},
-		{"clearly fewer even if the rest do", openOutcome(220, 5, 6, 80, 12), under, "5 of them (2%) have taken a next step so far, well under the usual 15%."},
-		{"not clearly fewer if the rest do", openOutcome(220, 5, 7, 80, 12), pending, "5 of them (2%) have taken a next step so far; usually 15% do within a day."},
-		{"no clear difference either way", openOutcome(90, 15, 2, 700, 98), unclear, "15 of them (17%) have taken a next step so far, against a usual 14%."},
-		{"usually under one percent, still open", openOutcome(50, 1, 49, 1000, 3), pending, "1 of them (2%) has taken a next step so far; usually under 1% do within a day."},
-		{"too few usual visitors, still open", openOutcome(50, 5, 45, 29, 3), tooFew, "5 of them (10%) have taken a next step so far."},
-		{"usually none, still open", openOutcome(140, 7, 100, 90, 0), pending, "7 of them (5%) have taken a next step so far; usually none do."},
-		{"no next step before or yet", openOutcome(100, 0, 100, 150, 0), pending, ""},
+		{"no next step before or during", neverAny(outcomeOf(100, 0, 0)), 1, ""},
+		{"no next step before or yet", neverAny(open(outcomeOf(100, 0, 0))), 1, ""},
+		{"no visitors counted", outcomeOf(0, 0, 4), 1, ""},
+		{"not counted", nil, 1, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := outcomeSentence(c.o); got != c.want {
+			if got := outcomeSentence(c.o, c.days); got != c.want {
 				t.Errorf("outcomeSentence = %q, want %q", got, c.want)
 			}
-			if got := usualComparison(c.o); got != c.comparison {
-				t.Errorf("usualComparison = %v, want %v", got, c.comparison)
+		})
+	}
+}
+
+func TestGoalSentences(t *testing.T) {
+	goal := func(name string, visitors, pending int64, usual float64) *annotationsv1.GoalOutcome {
+		return annotationsv1.GoalOutcome_builder{
+			DisplayName: proto.String(name), VisitorCount: proto.Int64(visitors), PendingVisitorCount: proto.Int64(pending),
+			UsualVisitorsInSpan: proto.Float64(usual),
+		}.Build()
+	}
+	noUsual := func(g *annotationsv1.GoalOutcome) *annotationsv1.GoalOutcome {
+		g.ClearUsualVisitorsInSpan()
+		return g
+	}
+	unseen := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Signed in"), UsualVisitorsInSpan: proto.Float64(4)}.Build()
+	const contact, pricing = "Contact", "Pricing"
+	for _, c := range []struct {
+		name  string
+		goals []*annotationsv1.GoalOutcome
+		days  int32
+		want  []string
+	}{
+		{
+			"a day", []*annotationsv1.GoalOutcome{goal(contact, 24, 0, 6), goal(pricing, 9, 0, 2.5)}, 1,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 in that time.", "Pricing: 9 of them (4%), on top of the usual 3."},
+		},
+		{
+			"several days", []*annotationsv1.GoalOutcome{goal(contact, 24, 0, 6), goal(pricing, 9, 0, 2.5)}, 3,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 over those days.", "Pricing: 9 of them (4%), on top of the usual 3."},
+		},
+		{
+			"none of them", []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6), goal(pricing, 0, 0, 2.5)}, 1,
+			[]string{"Contact: none of them within a day.", "Pricing: none of them."},
+		},
+		{
+			"none reached the first", []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6), goal(pricing, 9, 0, 2.5), goal("Bought", 1, 0, 2)}, 1,
+			[]string{
+				"Contact: none of them within a day.", "Pricing: 9 of them (4%), on top of the usual 3 in that time.",
+				"Bought: 1 of them (under 1%), on top of the usual 2.",
+			},
+		},
+		{
+			"usually under a half", []*annotationsv1.GoalOutcome{goal(contact, 5, 0, 0.49), goal(pricing, 1, 0, 0)}, 2,
+			[]string{"Contact: 5 of them (2%) within a day; usually none do in that time.", "Pricing: 1 of them (under 1%); usually none do."},
+		},
+		{
+			"no usual counted", []*annotationsv1.GoalOutcome{noUsual(goal(contact, 5, 0, 0)), noUsual(goal(pricing, 9, 0, 0))}, 1,
+			[]string{"Contact: 5 of them (2%) within a day.", "Pricing: 9 of them (4%)."},
+		},
+		{
+			"so far", []*annotationsv1.GoalOutcome{goal(contact, 24, 9, 6), goal(pricing, 0, 9, 2.5), goal("Bought", 9, 9, 0)}, 1,
+			[]string{
+				"Contact: 24 of them (10%) so far, on top of the usual 6 in that time.", "Pricing: none of them so far.",
+				"Bought: 9 of them (4%) so far; usually none do.",
+			},
+		},
+		{
+			"one that pug couldn't see", []*annotationsv1.GoalOutcome{unseen, goal(contact, 24, 0, 6)}, 1,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 in that time."},
+		},
+		{"none that pug could see", []*annotationsv1.GoalOutcome{unseen}, 1, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(240), Goals: c.goals}.Build()
+			if got := goalSentences(o, c.days); !slices.Equal(got, c.want) {
+				t.Errorf("goalSentences = %q, want %q", got, c.want)
 			}
 		})
+	}
+	none := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(0), Goals: []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6)}}.Build()
+	if got := goalSentences(none, 1); got != nil {
+		t.Errorf("goalSentences with no visitors counted = %q, want none", got)
+	}
+}
+
+// The goals come before the landing page and the campaign, and those that don't fit are only in the details.
+func TestSourceTextWithThreeLongGoals(t *testing.T) {
+	span := coreannotations.Span{Start: at(4, 8, 0), End: at(6, 20, 0)}
+	d := sourceDetails(longDomain, 1_234_567, 1000)
+	d.SetDayCount(3)
+	d.SetLandingPage(annotationsv1.TrafficSourcePage_builder{Path: proto.String("/blog/launch")}.Build())
+	o := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(1_234_567)}.Build()
+	for _, letter := range []string{"a", "b", "c"} {
+		o.SetGoals(append(o.GetGoals(), annotationsv1.GoalOutcome_builder{
+			DisplayName: proto.String(strings.Repeat(letter, 40)), VisitorCount: proto.Int64(1_111_111), PendingVisitorCount: proto.Int64(0),
+			UsualVisitorsInSpan: proto.Float64(100_000),
+		}.Build()))
+	}
+	d.SetOutcome(o)
+	want := "1234567 visitors from " + longDomain[:100] + ", Mar 4 to 6, usually about 1000 a day. " +
+		strings.Repeat("a", 40) + ": 1111111 of them (90%) within a day, on top of the usual 100000 over those days. " +
+		strings.Repeat("b", 40) + ": 1111111 of them (90%), on top of the usual 100000. " +
+		strings.Repeat("c", 40) + ": 1111111 of them (90%), on top of the usual 100000."
+	if got := sourceText(d, span, time.UTC); got != want {
+		t.Errorf("sourceText = %q, want %q, the landing page left out", got, want)
 	}
 }
 
@@ -280,12 +362,23 @@ func TestSourceTextPutsTheOutcomeSecond(t *testing.T) {
 	d := sourceDetails("news.example.com", 64, 1.2)
 	d.SetLandingPage(annotationsv1.TrafficSourcePage_builder{Path: proto.String("/blog/launch")}.Build())
 	d.SetCampaign(campaignOf("spring", "newsletter", "email"))
-	d.SetOutcome(outcomeOf(64, 6, 900, 90))
-	want := "64 visitors from news.example.com on Mar 4, usually about 1 a day. " +
-		"6 of them (9%) took a next step within a day, against a usual 10%. " +
-		"Top landing page: /blog/launch. Campaign: spring (newsletter, email)."
-	if got := sourceText(d, coreannotations.Span{Start: at(4, 9, 30), End: at(4, 21, 0)}, time.UTC); got != want {
-		t.Errorf("sourceText = %q, want %q", got, want)
+	d.SetOutcome(outcomeOf(64, 6, 2))
+	for _, c := range []struct {
+		days int32
+		end  time.Time
+		want string
+	}{
+		{1, at(4, 21, 0), "64 visitors from news.example.com on Mar 4, usually about 1 a day. " +
+			"6 of them (9%) took a next step within a day, on top of the usual 2 in that time. " +
+			"Top landing page: /blog/launch. Campaign: spring (newsletter, email)."},
+		{2, at(5, 21, 0), "64 visitors from news.example.com, Mar 4 to 5, usually about 1 a day. " +
+			"6 of them (9%) took a next step within a day, on top of the usual 2 over those days. " +
+			"Top landing page: /blog/launch. Campaign: spring (newsletter, email)."},
+	} {
+		d.SetDayCount(c.days)
+		if got := sourceText(d, coreannotations.Span{Start: at(4, 9, 30), End: c.end}, time.UTC); got != c.want {
+			t.Errorf("sourceText over %d days = %q, want %q", c.days, got, c.want)
+		}
 	}
 }
 

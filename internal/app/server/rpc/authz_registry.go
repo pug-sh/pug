@@ -79,10 +79,11 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
 
 	// --- dashboard.annotations.v1.AnnotationsService ---
-	"/dashboard.annotations.v1.AnnotationsService/List":   authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
-	"/dashboard.annotations.v1.AnnotationsService/Create": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
-	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
-	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/List":    authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/dashboard.annotations.v1.AnnotationsService/Create":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+	"/dashboard.annotations.v1.AnnotationsService/Update":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
+	"/dashboard.annotations.v1.AnnotationsService/Delete":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/Compare": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
 
 	// --- dashboard.alerts.v1.AlertsService ---
 	"/dashboard.alerts.v1.AlertsService/GetSubscription":    authzspec.SelfRead("the caller's own choice, on a project they can read"),
@@ -137,6 +138,14 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.annotations.v1.AnnotationsService/Create": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate, "a note shows who wrote it, and a private key is nobody"),
 	"/shared.annotations.v1.AnnotationsService/Update": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionUpdate, "a note shows who wrote it, and a private key is nobody"),
 	"/shared.annotations.v1.AnnotationsService/Delete": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionDelete, "a note shows who wrote it, and a private key is nobody"),
+
+	// --- shared.goals.v1.GoalsService ---
+	"/shared.goals.v1.GoalsService/List":    authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Suggest": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Preview": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Create":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionCreate),
+	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
+	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
 
 	// --- shared.dashboards.v1.DashboardsService ---
 	"/shared.dashboards.v1.DashboardsService/List":   authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),

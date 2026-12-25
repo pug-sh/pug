@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/insights"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -49,10 +50,25 @@ func countsReq(tz string, bots bool, breakdown string, filters ...*commonv1.Prop
 	}.Build()
 }
 
+// ofPeople is req's chart counting who did its event, in place of how often it happened. Visitors
+// without consent are in it only with cookieless.
+func ofPeople(req *insightsv1.QueryRequest, cookieless bool) *insightsv1.QueryRequest {
+	out := proto.CloneOf(req)
+	out.GetSpec().GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+	out.GetSpec().SetIncludeCookieless(cookieless)
+	return out
+}
+
 func over(req *insightsv1.QueryRequest, from, to time.Time) *insightsv1.QueryRequest {
 	out := proto.CloneOf(req)
 	out.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build())
 	return out
+}
+
+// by is e done by the person id.
+func by(id string, e testutil.Event) testutil.Event {
+	e.DistinctID = id
+	return e
 }
 
 func equals(property, value string) *commonv1.PropertyFilter {
@@ -70,8 +86,9 @@ func mergeEvents(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse)
 	}
 }
 
-// A window's count is the number its chart shows for it, whatever the zone, the rollups, the
-// bot setting or a filter: the chart and the count read the same table.
+// A window's count is the number its chart shows for it, of events or of people, whatever the
+// zone, the rollups, the bot and cookieless settings or a filter: the chart and the count read the
+// same table.
 func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -104,9 +121,10 @@ func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 				if i == 1 {
 					auto["$bot"] = "true"
 				}
-				for range 1 + d%3 {
-					events = append(events, windowEvent(project, "page_view", at, auto))
+				for j := range 1 + d%3 {
+					events = append(events, by(fmt.Sprintf("u%d", (i+j)%3), windowEvent(project, "page_view", at, auto)))
 				}
+				events = append(events, by(fmt.Sprintf("cookieless-%d", d), windowEvent(project, "page_view", at, auto)))
 			}
 			events = append(events, windowEvent(project, "click", day.Add(time.Hour), nil))
 		}
@@ -124,36 +142,41 @@ func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 			executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
 			for _, bots := range []bool{false, true} {
 				for _, filter := range []string{"", "US"} {
-					name := fmt.Sprintf("%s/rollup=%v/bots=%v/country=%s", project, on, bots, filter)
-					t.Run(name, func(t *testing.T) {
-						req := countsReq(z.tz, bots, "")
-						if filter != "" {
-							req = countsReq(z.tz, bots, "", equals("$country", filter))
-						}
-						chart := over(req, from, to)
-						if want := on && z.rollup && filter == ""; on && insights.Rollup30mServes(chart, now) != want {
-							t.Fatalf("the 30-minute rollup serves the chart: %v, want %v", !want, want)
-						}
-						resp, err := insights.ExecuteQuery(ctx, executor, project, chart, now)
-						if err != nil {
-							t.Fatal(err)
-						}
-						bars := map[int64]int64{}
-						for _, s := range resp.GetTrends().GetSeries() {
-							for _, p := range s.GetPoints() {
-								bars[p.GetTime().AsTime().Unix()] = int64(p.GetValue())
+					for _, counts := range []string{"events", "people", "people, cookieless too"} {
+						name := fmt.Sprintf("%s/rollup=%v/bots=%v/country=%s/%s", project, on, bots, filter, counts)
+						t.Run(name, func(t *testing.T) {
+							req := countsReq(z.tz, bots, "")
+							if filter != "" {
+								req = countsReq(z.tz, bots, "", equals("$country", filter))
 							}
-						}
-						got, err := executor.CountWindows(ctx, project, req, nil, windows, now)
-						if err != nil {
-							t.Fatal(err)
-						}
-						for d, w := range windows {
-							if want := bars[w.From.Unix()]; got[d] != want || want == 0 {
-								t.Errorf("day %d: counted %d, the chart shows %d", d+1, got[d], want)
+							if counts != "events" {
+								req = ofPeople(req, counts != "people")
 							}
-						}
-					})
+							chart := over(req, from, to)
+							if want := on && z.rollup && filter == ""; on && insights.Rollup30mServes(chart, now) != want {
+								t.Fatalf("the 30-minute rollup serves the chart: %v, want %v", !want, want)
+							}
+							resp, err := insights.ExecuteQuery(ctx, executor, project, chart, now)
+							if err != nil {
+								t.Fatal(err)
+							}
+							bars := map[int64]int64{}
+							for _, s := range resp.GetTrends().GetSeries() {
+								for _, p := range s.GetPoints() {
+									bars[p.GetTime().AsTime().Unix()] = int64(p.GetValue())
+								}
+							}
+							got, err := executor.CountWindows(ctx, project, req, nil, windows, now)
+							if err != nil {
+								t.Fatal(err)
+							}
+							for d, w := range windows {
+								if want := bars[w.From.Unix()]; got[d] != want || want == 0 {
+									t.Errorf("day %d: counted %d, the chart shows %d", d+1, got[d], want)
+								}
+							}
+						})
+					}
 				}
 			}
 		}
@@ -224,7 +247,8 @@ var dimensions = []string{
 }
 
 // Every dimension's values add up to the total, to the event, and the values picked are the
-// ones a plain count of the seeded events picks.
+// ones a plain count of the seeded events picks. People don't add up, as one can have several
+// values, but each value's are the ones a plain count finds, a week at a time.
 func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -264,15 +288,16 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 				kind = "click"
 			}
 			at := utc(12, 15, 0, 3).AddDate(0, 0, -7*k).Add(time.Duration(i) * 8 * time.Minute)
-			e := windowEvent("proj", kind, at, auto)
+			id := fmt.Sprintf("u%d", i%17)
 			if i%6 == 0 {
-				e.DistinctID = "cookieless-c1" // a count of events counts these
+				id = fmt.Sprintf("cookieless-c%d", i%5) // a count of events counts these
 			}
-			events = append(events, e)
+			events = append(events, by(id, windowEvent("proj", kind, at, auto)))
 		}
 	}
 	testutil.InsertEvents(ctx, t, ch.Conn, append(events, windowEvent("proj_other", "page_view", utc(12, 15, 12, 0), map[string]string{"$os": "BeOS"}))...)
 
+	known := func(e testutil.Event) bool { return !strings.HasPrefix(e.DistinctID, "cookieless-") }
 	for spanName, window := range spans {
 		for _, tc := range []struct {
 			name    string
@@ -293,8 +318,31 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 			{"the series without the property", true, countsReq("", false, ""), &insights.SeriesValue{Property: "$city"}, func(e testutil.Event) bool {
 				return e.Auto["$bot"] == "" && e.Auto["$city"] == ""
 			}},
+			{"people, 30-minute rollup", true, ofPeople(countsReq("", false, ""), false), nil, func(e testutil.Event) bool {
+				return e.Auto["$bot"] == "" && known(e)
+			}},
+			{"people, daily rollup or events", false, ofPeople(countsReq("", false, ""), false), nil, func(e testutil.Event) bool {
+				return e.Auto["$bot"] == "" && known(e)
+			}},
+			{"people, cookieless too", true, ofPeople(countsReq("", false, ""), true), nil, func(e testutil.Event) bool { return e.Auto["$bot"] == "" }},
+			{"people in one country", true, ofPeople(countsReq("", false, "", equals("$country", "C2")), false), nil, func(e testutil.Event) bool {
+				return e.Auto["$bot"] == "" && known(e) && e.Auto["$country"] == "C2"
+			}},
+			{"people in one series", true, ofPeople(countsReq("", false, ""), false), &insights.SeriesValue{Property: "$os", Value: "iOS"}, func(e testutil.Event) bool {
+				return e.Auto["$bot"] == "" && known(e) && e.Auto["$os"] == "iOS"
+			}},
 		} {
 			t.Run(spanName+"/"+tc.name, func(t *testing.T) {
+				people := tc.req.GetSpec().GetEvents()[0].GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+				// adds reports whether e adds one to a value's count in window k: every event does, but
+				// to people only the first of each.
+				seen := map[string]bool{}
+				adds := func(dim, value string, k int, e testutil.Event) bool {
+					key := fmt.Sprint(dim, "|", value, "|", k, "|", e.DistinctID)
+					again := seen[key]
+					seen[key] = true
+					return !people || !again
+				}
 				want := map[string]map[string]*insights.ValueCount{}
 				var wantTotal insights.ValueCount
 				for _, e := range events {
@@ -313,15 +361,19 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 							if want[dim][v] == nil {
 								want[dim][v] = &insights.ValueCount{Value: v}
 							}
-							if k == 0 {
+							switch {
+							case !adds(dim, v, k, e):
+							case k == 0:
 								want[dim][v].Count++
-							} else {
+							default:
 								want[dim][v].Baseline++
 							}
 						}
-						if k == 0 {
+						switch {
+						case !adds("the whole", "", k, e):
+						case k == 0:
 							wantTotal.Count++
-						} else {
+						default:
 							wantTotal.Baseline++
 						}
 					}
@@ -395,7 +447,8 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 }
 
 // A picked series' count is its bar's. The rollup counts an event stored twice both times, and
-// events, once merged, only once: the count has to follow whichever the chart reads.
+// events, once merged, only once: the count has to follow whichever the chart reads. Someone is one
+// person either way.
 func TestIntegration_SeriesCountsMatchTheirBar(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -409,7 +462,7 @@ func TestIntegration_SeriesCountsMatchTheirBar(t *testing.T) {
 	from := time.Date(2026, 12, 14, 0, 0, 0, 0, kolkata)
 	ios := windowEvent("proj", "page_view", from.Add(5*time.Hour), map[string]string{"$os": "iOS"})
 	testutil.InsertEvents(ctx, t, ch.Conn, ios,
-		windowEvent("proj", "page_view", from.Add(6*time.Hour), map[string]string{"$os": "iOS"}),
+		by("u2", windowEvent("proj", "page_view", from.Add(6*time.Hour), map[string]string{"$os": "iOS"})),
 		windowEvent("proj", "page_view", from.Add(7*time.Hour), map[string]string{"$os": "Android"}),
 		windowEvent("proj", "page_view", from.Add(8*time.Hour), nil),
 	)
@@ -418,29 +471,188 @@ func TestIntegration_SeriesCountsMatchTheirBar(t *testing.T) {
 
 	now := from.AddDate(0, 0, 4)
 	for _, on := range []bool{true, false} {
-		executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
-		resp, err := insights.ExecuteQuery(ctx, executor, "proj", over(countsReq("Asia/Kolkata", false, "$os"), from, from.AddDate(0, 0, 2)), now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		bars := map[string]int64{}
-		for _, s := range resp.GetTrends().GetSeries() {
-			bars[s.GetBreakdown()["$os"]] = int64(s.GetPoints()[0].GetValue())
-		}
-		if want := map[bool]int64{true: 3, false: 2}[on]; bars["iOS"] != want {
-			t.Fatalf("rollup %v: the iOS bar is %d, want %d", on, bars["iOS"], want)
-		}
-		for value, want := range bars {
-			got, err := executor.CountWindows(ctx, "proj", countsReq("Asia/Kolkata", false, ""),
-				&insights.SeriesValue{Property: "$os", Value: value},
-				[]insights.TimeWindow{{From: from, To: from.AddDate(0, 0, 1)}}, now)
+		for _, people := range []bool{false, true} {
+			executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+			chart, req := countsReq("Asia/Kolkata", false, "$os"), countsReq("Asia/Kolkata", false, "")
+			if people {
+				chart, req = ofPeople(chart, false), ofPeople(req, false)
+			}
+			resp, err := insights.ExecuteQuery(ctx, executor, "proj", over(chart, from, from.AddDate(0, 0, 2)), now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got[0] != want {
-				t.Errorf("rollup %v: %q counts %d, its bar is %d", on, value, got[0], want)
+			bars := map[string]int64{}
+			for _, s := range resp.GetTrends().GetSeries() {
+				bars[s.GetBreakdown()["$os"]] = int64(s.GetPoints()[0].GetValue())
+			}
+			want := int64(2)
+			if on && !people {
+				want = 3
+			}
+			if bars["iOS"] != want {
+				t.Fatalf("rollup %v, people %v: the iOS bar is %d, want %d", on, people, bars["iOS"], want)
+			}
+			for value, want := range bars {
+				got, err := executor.CountWindows(ctx, "proj", req, &insights.SeriesValue{Property: "$os", Value: value},
+					[]insights.TimeWindow{{From: from, To: from.AddDate(0, 0, 1)}}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got[0] != want {
+					t.Errorf("rollup %v, people %v: %q counts %d, its bar is %d", on, people, value, got[0], want)
+				}
 			}
 		}
+	}
+}
+
+// The rollup serves a window's whole half hours and events its two ends. Someone seen in all three is
+// one person, though three events, and a week nobody came in has none.
+func TestIntegration_SomeoneOnBothSidesOfAHalfHourCountsOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	page := func(id string, at time.Time) testutil.Event {
+		return by(id, windowEvent("proj", "page_view", at, map[string]string{"$os": "iOS"}))
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		page("ann", utc(12, 15, 10, 12)), page("ann", utc(12, 15, 10, 45)), page("ann", utc(12, 15, 11, 35)),
+		page("bob", utc(12, 15, 10, 50)), page("cookieless-c1", utc(12, 15, 10, 55)),
+		page("ann", utc(12, 8, 10, 12)), page("ann", utc(12, 8, 10, 45)),
+	)
+	window := insights.TimeWindow{From: utc(12, 15, 10, 10), To: utc(12, 15, 11, 40)}
+	weekAgo := insights.TimeWindow{From: utc(12, 8, 10, 10), To: utc(12, 8, 11, 40)}
+	empty := insights.TimeWindow{From: utc(12, 1, 10, 10), To: utc(12, 1, 11, 40)}
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	for name, tc := range map[string]struct {
+		req  *insightsv1.QueryRequest
+		want insights.ValueCount
+	}{
+		"events":                 {countsReq("", false, ""), insights.ValueCount{Count: 5, Baseline: 2}},
+		"people":                 {ofPeople(countsReq("", false, ""), false), insights.ValueCount{Count: 2, Baseline: 1}},
+		"people, cookieless too": {ofPeople(countsReq("", false, ""), true), insights.ValueCount{Count: 3, Baseline: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			counts, err := executor.CountWindows(ctx, "proj", tc.req, nil, []insights.TimeWindow{window, weekAgo, empty}, utc(12, 20, 0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(counts, []int64{tc.want.Count, tc.want.Baseline, 0}) {
+				t.Errorf("counted %v, want %+v and an empty week", counts, tc.want)
+			}
+			total, dims, err := executor.CountDimensions(ctx, "proj", tc.req, nil, window, []insights.TimeWindow{weekAgo, empty}, nil, 5, 4, flat, utc(12, 20, 0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != tc.want {
+				t.Errorf("total %+v, want %+v", total, tc.want)
+			}
+			for _, d := range dims {
+				if want := (insights.ValueCount{Value: "iOS", Count: tc.want.Count, Baseline: tc.want.Baseline}); d.Property == "$os" && !slices.Equal(d.Moved, []insights.ValueCount{want}) {
+					t.Errorf("$os moved %+v, want %+v", d.Moved, want)
+				}
+			}
+		})
+	}
+}
+
+// Two weeks New York's clocks go back in are an hour longer than a query by the hour takes. Events
+// in its two parts add up to the window's. Someone who came in both parts is in both numbers of
+// people, and a segmentation by the day, which takes the whole window, has them once.
+func TestIntegration_AWindowLongerThanAQueryTakes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	const tz = "America/New_York"
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := time.Date(2026, 10, 25, 0, 0, 0, 0, loc), time.Date(2026, 11, 8, 0, 0, 0, 0, loc)
+	if d := to.Sub(from); d != (14*24+1)*time.Hour {
+		t.Fatalf("the window is %s long, so the case tests nothing", d)
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		by("ann", windowEvent("proj", "page_view", utc(10, 26, 9, 0), nil)),
+		by("ann", windowEvent("proj", "page_view", utc(11, 5, 9, 0), nil)),
+		by("bob", windowEvent("proj", "page_view", utc(11, 5, 10, 0), nil)),
+	)
+	meet, now := utc(11, 1, 12, 30), utc(11, 20, 0, 0)
+	for _, on := range []bool{true, false} {
+		executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+		for name, tc := range map[string]struct {
+			req                *insightsv1.QueryRequest
+			whole, first, last int64
+		}{
+			"events": {countsReq(tz, false, ""), 3, 1, 2},
+			"people": {ofPeople(countsReq(tz, false, ""), false), 2, 1, 2},
+		} {
+			t.Run(fmt.Sprintf("%s/rollup=%v", name, on), func(t *testing.T) {
+				total := func(gran insightsv1.Granularity, start, end time.Time) int64 {
+					t.Helper()
+					req := over(tc.req, start, end)
+					req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+					req.SetGranularity(gran)
+					resp, err := insights.ExecuteQuery(ctx, executor, "proj", req, now)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return int64(resp.GetSegmentation().GetTotal())
+				}
+				hour, day := insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY
+				counts, err := executor.CountWindows(ctx, "proj", tc.req, nil, []insights.TimeWindow{{From: from, To: to}}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := []int64{counts[0], total(day, from, to), total(hour, from, meet), total(hour, meet, to)}
+				if want := []int64{tc.whole, tc.whole, tc.first, tc.last}; !slices.Equal(got, want) {
+					t.Errorf("the window, by the day and in two parts by the hour: %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// Someone who comes every week is one person in each of the weeks before, so a steady site's
+// baseline is all of its weekly people. Someone who sees two pages is in both.
+func TestIntegration_SomeoneWhoComesEveryWeek(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	var windows []insights.TimeWindow
+	var events []testutil.Event
+	for k := range 5 {
+		from := utc(12, 15, 0, 0).AddDate(0, 0, -7*k)
+		windows = append(windows, insights.TimeWindow{From: from, To: from.AddDate(0, 0, 1)})
+		for i, path := range []string{"/", "/pricing", "/"} {
+			events = append(events, by("ann", windowEvent("proj", "page_view", from.Add(time.Duration(i+1)*time.Hour), map[string]string{"$pathname": path, "$country": "IN"})))
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	for name, req := range map[string]*insightsv1.QueryRequest{
+		"rollup": countsReq("", false, ""),
+		"events": countsReq("", false, "", equals("$country", "IN")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+			total, dims, err := executor.CountDimensions(ctx, "proj", ofPeople(req, false), nil, windows[0], windows[1:], nil, 5, 4, flat, utc(12, 20, 0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (insights.ValueCount{Count: 1, Baseline: 4}); total != want {
+				t.Errorf("total %+v, want %+v", total, want)
+			}
+			want := []insights.ValueCount{{Value: "/", Count: 1, Baseline: 4}, {Value: "/pricing", Count: 1, Baseline: 4}}
+			if i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$pathname" }); i < 0 || !slices.Equal(dims[i].Moved, want) {
+				t.Errorf("dimensions %+v, want $pathname %+v", dims, want)
+			}
+		})
 	}
 }
 
@@ -707,6 +919,118 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], nil, 5, 4, flat, now)
 	if !errors.Is(err, insights.ErrTooManyRows) || total != (insights.ValueCount{}) || dims != nil {
 		t.Errorf("five windows' dimensions: %+v, %v, %v; want ErrTooManyRows", total, dims, err)
+	}
+}
+
+// A figure's window starts and ends where it is told to, off the rollups' grid too, and an event at
+// its very end is outside it. Over a window with nothing in it, a count and a sum are 0, and an
+// average and a rate are none. So is an average of people when none it counts were there, and one of
+// a property that no event has a number in.
+func TestIntegration_Total(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	from, to := utc(12, 1, 15, 20), utc(12, 2, 15, 20)
+	event := func(who, kind string, at time.Time, amount string) testutil.Event {
+		e := by(who, windowEvent("proj", kind, at, map[string]string{"$country": "IN"}))
+		if amount != "" {
+			e.Custom = map[string]string{"amount": amount}
+		}
+		return e
+	}
+	events := []testutil.Event{
+		event("ann", "purchase", from.Add(-time.Millisecond), "1000"), // before
+		event("ann", "purchase", from, "10"),
+		event("bob", "purchase", from.Add(5*time.Minute), "20"),
+		event("ann", "purchase", utc(12, 2, 9, 0), "30"),
+		event("bob", "purchase", to.Add(-time.Millisecond), "40"),
+		event("cat", "purchase", to, "1000"), // after
+		event("ann", "page_view", utc(12, 2, 9, 1), ""),
+		event("dan", "purchase", utc(11, 20, 9, 0), "0"),
+		event(cookieless.IDPrefix+"eve", "purchase", utc(11, 21, 9, 0), ""),
+		event("dan", "purchase", utc(11, 22, 9, 0), "free"),
+	}
+	events[3].Auto["$country"] = "US"
+	events[6].SessionID = events[3].SessionID // so one of four sessions didn't bounce
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	purchases := func(agg insightsv1.AggregationType, property string, filters ...*commonv1.PropertyFilter) *insightsv1.InsightQuerySpec {
+		event := insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: filters}.Build(), Aggregation: agg.Enum()}
+		if property != "" {
+			event.AggregationProperty = &property
+		}
+		return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: []*insightsv1.EventQuery{event.Build()}}.Build()
+	}
+	sessions := func(metric insightsv1.SessionMetric) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Session: insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+		}.Build()
+	}
+	const (
+		count = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		mean  = insightsv1.AggregationType_AGGREGATION_TYPE_AVG
+		least = insightsv1.AggregationType_AGGREGATION_TYPE_MIN
+		most  = insightsv1.AggregationType_AGGREGATION_TYPE_MAX
+		rate  = insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
+	)
+	window := insights.TimeWindow{From: from, To: to}
+	quiet := insights.TimeWindow{From: from.AddDate(0, 0, -7), To: to.AddDate(0, 0, -7)}
+	hour := func(from time.Time) insights.TimeWindow {
+		return insights.TimeWindow{From: from, To: from.Add(time.Hour)}
+	}
+	for name, tc := range map[string]struct {
+		chart  *insightsv1.InsightQuerySpec
+		window insights.TimeWindow
+		want   float64
+		none   bool // there is no figure
+	}{
+		"a count":                   {chart: purchases(count, ""), window: window, want: 4},
+		"a count of nothing":        {chart: purchases(count, ""), window: quiet},
+		"a filter":                  {chart: purchases(count, "", equals("$country", "IN")), window: window, want: 3},
+		"people":                    {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), window: window, want: 2},
+		"times a person":            {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: window, want: 2},
+		"times a person, of nobody": {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: quiet, none: true},
+		"times a person, of cookieless visitors": {
+			chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), window: hour(utc(11, 21, 9, 0)), none: true,
+		},
+		"a sum":                 {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: window, want: 100},
+		"a sum of nothing":      {chart: purchases(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "amount"), window: quiet},
+		"an average":            {chart: purchases(mean, "amount"), window: window, want: 25},
+		"an average of 0":       {chart: purchases(mean, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"an average of nothing": {chart: purchases(mean, "amount"), window: quiet, none: true},
+		"an average of events without the property": {chart: purchases(mean, "amount"), window: hour(utc(11, 21, 9, 0)), none: true},
+		"an average of no numbers":                  {chart: purchases(mean, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"the least, 0":                              {chart: purchases(least, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"the least of no numbers":                   {chart: purchases(least, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"the most, 0":                               {chart: purchases(most, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"the most of no numbers":                    {chart: purchases(most, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"an average the filter leaves nothing to": {
+			chart: purchases(mean, "amount", equals("$country", "FR")), window: window, none: true,
+		},
+		"sessions":                    {chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), window: window, want: 4},
+		"no sessions":                 {chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), window: quiet},
+		"the bounce rate":             {chart: sessions(rate), window: window, want: 75},
+		"a session that didn't leave": {chart: sessions(rate), window: hour(utc(12, 2, 9, 0))},
+		"a bounce rate of nobody":     {chart: sessions(rate), window: quiet, none: true},
+	} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/rollup=%v", name, on), func(t *testing.T) {
+				req := insightsv1.QueryRequest_builder{Spec: tc.chart}.Build()
+				before := proto.CloneOf(req)
+				got, ok, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on)).Total(ctx, "proj", req, tc.window, to.AddDate(0, 0, 3))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != tc.want || ok == tc.none {
+					t.Errorf("total = %v, %v, want %v, %v", got, ok, tc.want, !tc.none)
+				}
+				if !proto.Equal(req, before) {
+					t.Errorf("the request became %v", req)
+				}
+			})
+		}
 	}
 }
 
