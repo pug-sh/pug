@@ -1,11 +1,12 @@
 -- name: SaveReleaseSite :exec
 -- Writes nothing for a project that is gone.
-insert into release_sites (project_id, hostname, look_time, key_found_time, read_time, read_version, turned_away_time)
-select p.id, @hostname, @look_time, sqlc.narg('key_found_time'), sqlc.narg('read_time'), @read_version, sqlc.narg('turned_away_time')
+insert into release_sites (project_id, hostname, look_time, key_found_time, found_key_id, read_time, read_version, turned_away_time)
+select p.id, @hostname, @look_time, sqlc.narg('key_found_time'), sqlc.narg('found_key_id'), sqlc.narg('read_time'), @read_version, sqlc.narg('turned_away_time')
 from projects p where p.id = @project_id
 on conflict (project_id, hostname) do update set
   look_time = excluded.look_time,
   key_found_time = excluded.key_found_time,
+  found_key_id = excluded.found_key_id,
   read_time = excluded.read_time,
   read_version = excluded.read_version,
   turned_away_time = excluded.turned_away_time;

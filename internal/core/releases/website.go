@@ -31,15 +31,19 @@ const (
 	sitesAtOnce = 4
 )
 
+// publicKey is one of a project's public keys.
+type publicKey struct{ id, token string }
+
 // projectSite is a site as one project has it.
 type projectSite struct {
 	project string
-	keys    []string  // the project's public keys
+	keys    []publicKey
 	looked  time.Time // the last look for one of them, zero before the first
 	found   time.Time // the last look that found one, zero before there is one
+	key     string    // the id of the key that look found
 	read    time.Time // the last read of the page, once the key was found, zero before the first
 	version string    // the digest of the files that read named
-	away    time.Time // the last time the site turned PugBot away, zero if it never did
+	away    time.Time // the last time the site turned PugBot away, asked for any project, zero if it never did
 }
 
 func (p projectSite) lookDue(now time.Time) bool { return !now.Before(p.looked.Add(lookEvery)) }
@@ -97,7 +101,8 @@ func (s *Service) websites(ctx context.Context, now time.Time) (Result, error) {
 }
 
 // projectSites returns what is stored of each site, by host, for the projects that have it. A project without a public key
-// is left out, since there is nothing to look for on its sites.
+// is left out, since there is nothing to look for on its sites. A site whose key was deleted counts as one pug never looked
+// at, so the next look, which is due at once, says whether another of the project's keys is there.
 func (s *Service) projectSites(ctx context.Context, sites []site) (map[string][]projectSite, error) {
 	var ids []string
 	for _, st := range sites {
@@ -109,18 +114,25 @@ func (s *Service) projectSites(ctx context.Context, sites []site) (map[string][]
 	if err != nil {
 		return nil, failed(ctx, "list the projects' keys", err)
 	}
-	keys := make(map[string][]string)
+	keys := make(map[string][]publicKey)
 	for _, r := range keyRows {
-		keys[r.ProjectID] = append(keys[r.ProjectID], r.Token)
+		keys[r.ProjectID] = append(keys[r.ProjectID], publicKey{id: r.ID, token: r.Token})
 	}
-	rows, err := s.read.ListReleaseSites(ctx, ids)
+	hosts := make([]string, len(sites))
+	for i, st := range sites {
+		hosts[i] = st.host
+	}
+	rows, err := s.read.ListReleaseSites(ctx, hosts)
 	if err != nil {
 		return nil, failed(ctx, "list the projects' sites", err)
 	}
 	type key struct{ project, host string }
-	stored := make(map[key]dbread.ReleaseSite, len(rows))
+	stored, away := make(map[key]dbread.ReleaseSite, len(rows)), make(map[string]time.Time)
 	for _, r := range rows {
 		stored[key{r.ProjectID, r.Hostname}] = r
+		if at := r.TurnedAwayTime.Time; at.After(away[r.Hostname]) {
+			away[r.Hostname] = at
+		}
 	}
 	out := make(map[string][]projectSite, len(sites))
 	for _, st := range sites {
@@ -130,10 +142,14 @@ func (s *Service) projectSites(ctx context.Context, sites []site) (map[string][]
 			}
 			// The zero row, of a site that is new here, has zero times.
 			r := stored[key{project, st.host}]
-			out[st.host] = append(out[st.host], projectSite{
-				project: project, keys: keys[project], looked: r.LookTime.Time, found: r.KeyFoundTime.Time,
-				read: r.ReadTime.Time, version: r.ReadVersion, away: r.TurnedAwayTime.Time,
-			})
+			p := projectSite{
+				project: project, keys: keys[project], looked: r.LookTime.Time, found: r.KeyFoundTime.Time, key: r.FoundKeyID.String,
+				read: r.ReadTime.Time, version: r.ReadVersion, away: away[st.host],
+			}
+			if p.key != "" && !slices.ContainsFunc(p.keys, func(k publicKey) bool { return k.id == p.key }) {
+				p.looked, p.found, p.key = time.Time{}, time.Time{}, ""
+			}
+			out[st.host] = append(out[st.host], p)
 		}
 	}
 	return out, nil
@@ -141,15 +157,14 @@ func (s *Service) projectSites(ctx context.Context, sites []site) (map[string][]
 
 // visit asks a site for its page once for all of its projects, if one of them needs it, and stores what that says.
 func (s *Service) visit(ctx context.Context, st site, projects []projectSite, now time.Time) (Result, error) {
-	// A site turns PugBot away for all of its projects, whichever of them it was asked for.
-	if slices.ContainsFunc(projects, func(p projectSite) bool { return now.Before(p.away.Add(awayFor)) }) {
-		return Result{}, nil
-	}
-	projects = slices.DeleteFunc(slices.Clone(projects), func(p projectSite) bool { return !p.lookDue(now) && !p.hasKey(now) })
+	// A site that turned PugBot away is left alone for all of its projects, and a look that is due then waits.
+	projects = slices.DeleteFunc(slices.Clone(projects), func(p projectSite) bool {
+		return now.Before(p.away.Add(awayFor)) || !p.lookDue(now) && !p.hasKey(now)
+	})
 	if len(projects) == 0 {
 		return Result{}, nil
 	}
-	looks := make(map[string][]string)
+	looks := make(map[string][]publicKey)
 	for _, p := range projects {
 		if p.lookDue(now) {
 			looks[p.project] = p.keys
@@ -181,8 +196,8 @@ func (s *Service) visit(ctx context.Context, st site, projects []projectSite, no
 				if p.lookDue(now) {
 					p.looked = now
 				}
-				if found[p.project] {
-					p.found = now
+				if key, ok := found[p.project]; ok {
+					p.found, p.key = now, key
 				}
 				if p.hasKey(now) {
 					isNew, err := saveVersion(ctx, read, write, p, st.host, files, now)
@@ -203,7 +218,8 @@ func (s *Service) visit(ctx context.Context, st site, projects []projectSite, no
 				p.away = now
 			}
 			if err := write.SaveReleaseSite(ctx, dbwrite.SaveReleaseSiteParams{
-				ProjectID: p.project, Hostname: st.host, LookTime: postgres.NewTimestamptz(p.looked), KeyFoundTime: postgres.NewOptionalTimestamptz(p.found),
+				ProjectID: p.project, Hostname: st.host, LookTime: postgres.NewTimestamptz(p.looked),
+				KeyFoundTime: postgres.NewOptionalTimestamptz(p.found), FoundKeyID: postgres.NewOptionalText(p.key),
 				ReadTime: postgres.NewOptionalTimestamptz(p.read), ReadVersion: p.version, TurnedAwayTime: postgres.NewOptionalTimestamptz(p.away),
 			}); err != nil {
 				return fmt.Errorf("save the site: %w", err)

@@ -9,11 +9,13 @@ create table release_sites (
   -- host, and the key is what makes a site the project's own.
   look_time timestamptz not null,
   key_found_time timestamptz,
+  -- The key that look found (api_keys.id). No foreign key, since one that is gone tells the next pass to look again.
+  found_key_id char(20),
   -- The last read that found files of the site's own, and the digest of their names. The read after it has to agree before
   -- they count as a version.
   read_time timestamptz,
   read_version varchar(16) not null default '',
-  -- When the site last turned PugBot away. It is left alone for a day after that.
+  -- When the site last turned PugBot away, whichever project it was asked for. It is left alone for a day after that.
   turned_away_time timestamptz,
   primary key (project_id, hostname)
 );
