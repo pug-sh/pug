@@ -13,15 +13,17 @@ on conflict (project_id, hostname) do update set
 
 -- name: CreateRelease :exec
 -- Writes nothing for a project that is gone.
-insert into releases (id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count)
-select @id, p.id, @kind, @target, @version, @files::text[], sqlc.narg('after_time'), @seen_time, @last_seen_time,
+insert into releases (id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, adopted_time, visitor_count,
+  platform_visitor_count)
+select @id, p.id, @kind, @target, @version, @files::text[], sqlc.narg('after_time'), @seen_time, @last_seen_time, sqlc.narg('adopted_time'),
   sqlc.narg('visitor_count'), sqlc.narg('platform_visitor_count')
 from projects p where p.id = @project_id;
 
 -- name: SeeReleaseAgain :exec
--- Counts that aren't given stay.
+-- Counts that aren't given stay, and so does an adopted_time that is there.
 update releases set
   last_seen_time = @last_seen_time,
+  adopted_time = coalesce(adopted_time, sqlc.narg('adopted_time')),
   visitor_count = coalesce(sqlc.narg('visitor_count'), visitor_count),
   platform_visitor_count = coalesce(sqlc.narg('platform_visitor_count'), platform_visitor_count)
 where id = @id;

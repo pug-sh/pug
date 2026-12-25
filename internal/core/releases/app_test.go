@@ -158,3 +158,162 @@ func TestAppVersionCounts(t *testing.T) {
 	add("2.4.0", 150, day-time.Minute)
 	check(day, 120, 120)
 }
+
+// A new version is adopted once a third of its platform's people have it, up to 28 days after pug first saw it.
+func TestAppVersionReachesAThird(t *testing.T) {
+	const pass = passEvery
+	// Pug first sees most of the versions below in pass 2. Pass 5 is 28 days later but for a quarter of an hour, and pass 6 is
+	// past them by as much.
+	passes := []time.Duration{0, pass, 2 * pass, 3 * day, 28 * day, 28*day + 2*pass, 32 * day}
+	android := func(version string, to, n int) people { // in time for the nth pass
+		return people{platform: "android", version: version, to: to, at: passes[n-1] - time.Minute}
+	}
+	cases := []struct {
+		name   string
+		people []people
+		want   []string // the new versions
+		id     string
+	}{
+		{name: "at once", want: []string{"2.4.0 in pass 2, a third in pass 2"},
+			people: []people{android("2.3.0", 60, 1), android("2.4.0", 20, 2)}},
+		{name: "one person short", want: []string{"2.4.0 in pass 2"},
+			people: []people{android("2.3.0", 60, 1), android("2.4.0", 19, 2)}},
+		{name: "days later", want: []string{"2.4.0 in pass 2, a third in pass 4"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0", 20, 2), android("2.3.0", 200, 4), android("2.4.0", 67, 4)}},
+		{name: "28 days later", want: []string{"2.4.0 in pass 2, a third in pass 5"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0", 20, 2), android("2.3.0", 200, 5), android("2.4.0", 67, 5)}},
+		{name: "later than that", want: []string{"2.4.0 in pass 2"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0", 20, 2), android("2.3.0", 200, 6), android("2.4.0", 67, 6)}},
+		{name: "a beta", want: []string{"2.4.0-beta.1 in pass 2, a third in pass 2"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0-beta.1", 200, 2)}},
+		{name: "an alpha", want: []string{"2.4.0-alpha.1 in pass 2"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0-alpha.1", 200, 2)}},
+		{name: "the first that isn't a test build, and the one after it", want: []string{"2.4.0 in pass 2", "2.4.1 in pass 4, a third in pass 4"},
+			people: []people{android("2.4.0-alpha.1", 200, 1), android("2.4.0", 200, 2), android("2.4.1", 200, 4)}},
+		{name: "two at once after nothing but test builds", want: []string{"2.4.0 in pass 2", "2.4.1 in pass 2"},
+			people: []people{android("2.4.0-alpha.1", 200, 1), android("2.4.0", 100, 2), {platform: "android", version: "2.4.1", from: 100, to: 200, at: passes[1] - time.Minute}}},
+		{name: "after 30 days of nothing but test builds", want: []string{"2.4.0 in pass 7", "2.4.0-alpha.1 in pass 4"},
+			people: []people{android("2.3.0", 200, 1), android("2.4.0-alpha.1", 200, 4), android("2.4.0", 200, 7)}},
+		{name: "an old version that is back",
+			people: []people{{platform: "android", version: "2.1.0", to: 5, at: -31 * day}, android("2.3.0", 200, 1), android("2.1.0", 200, 2)}},
+	}
+
+	f := newFixture(t)
+	var events []testutil.Event
+	for i := range cases {
+		cases[i].id = f.keylessProject(t)
+		for _, p := range cases[i].people {
+			events = append(events, p.events(cases[i].id)...)
+		}
+	}
+	f.insert(t, events...)
+	for _, at := range passes {
+		if _, err := f.svc.apps(t.Context(), passNow.Add(at)); err != nil {
+			t.Fatalf("the pass at %s: %v", at, err)
+		}
+	}
+
+	number := func(at time.Time) int {
+		return 1 + slices.IndexFunc(passes, func(p time.Duration) bool { return passNow.Add(p).Equal(at) })
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			found, err := f.svc.List(t.Context(), []string{tt.id}, passNow, passNow.Add(33*day))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, r := range found[tt.id] {
+				version := fmt.Sprintf("%s in pass %d", r.Version, number(r.Seen))
+				if !r.Adopted.IsZero() {
+					version += fmt.Sprintf(", a third in pass %d", number(r.Adopted))
+				}
+				got = append(got, version)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("new versions = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	var known int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from releases where adopted_time is not null and after_time is null").Scan(&known); err != nil {
+		t.Fatal(err)
+	}
+	if known != 0 {
+		t.Errorf("%d versions that were never new are adopted, want none", known)
+	}
+}
+
+// An app's version went out between the pass that found it out and the one before, however long ago any version was last out
+// there.
+func TestAppVersionStart(t *testing.T) {
+	f := newFixture(t)
+	id := f.keylessProject(t)
+	pass := func(at time.Duration, version string) error { // 20 people have version a minute before the pass at at
+		t.Helper()
+		if version != "" {
+			f.insert(t, people{platform: "android", version: version, to: 20, at: at - time.Minute}.events(id)...)
+		}
+		_, err := f.svc.apps(t.Context(), passNow.Add(at))
+		return err
+	}
+	ok := func(at time.Duration, version string) {
+		t.Helper()
+		if err := pass(at, version); err != nil {
+			t.Fatalf("the pass at %s: %v", at, err)
+		}
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := f.pg.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(name, version string, after, seen time.Duration) {
+		t.Helper()
+		found, err := f.svc.List(t.Context(), []string{id}, passNow, passNow.Add(40*day))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(found[id], func(r Release) bool { return r.Version == version })
+		if i < 0 {
+			t.Fatalf("%s: %s isn't new", name, version)
+		}
+		if r := found[id][i]; !r.After.Equal(passNow.Add(after)) || !r.Seen.Equal(passNow.Add(seen)) {
+			t.Errorf("%s: %s went out between %s and %s after the first pass, want %s and %s", name, version, r.After.Sub(passNow), r.Seen.Sub(passNow), after, seen)
+		}
+	}
+
+	ok(0, "2.3.0")
+	ok(9*day-passEvery, "")
+	ok(9*day, "2.4.0")
+	start("after 9 quiet days", "2.4.0", 9*day-passEvery, 9*day)
+
+	ok(9*day+5*time.Hour, "2.5.0")
+	start("after 5 hours without a pass", "2.5.0", 9*day, 9*day+5*time.Hour)
+
+	ok(20*day, "")
+	exec("alter table releases add constraint refused check (version <> '2.6.0')")
+	if err := pass(20*day+passEvery, "2.6.0"); err == nil {
+		t.Fatal("a pass that can't store a version didn't fail")
+	}
+	exec("alter table releases drop constraint refused")
+	ok(20*day+2*passEvery, "")
+	start("after a pass that failed", "2.6.0", 20*day, 20*day+2*passEvery)
+
+	exec("delete from cron_state")
+	ok(25*day, "2.7.0")
+	start("in the first pass that keeps its time", "2.7.0", 20*day+2*passEvery, 25*day)
+}
+
+func TestIsTestBuild(t *testing.T) {
+	for version, want := range map[string]bool{
+		"2.5.0-alpha": true, "2.5.0-ALPHA.2": true, "2.5.0alpha2": true, "2.5.0-dev": true, "2.5.0+nightly.7": true, "2.5.0_nightly": true, "canary-1842": true,
+		"2.4.0": false, "2.4.0-beta.3": false, "2.4.0rc1": false, "2.5.0-preview2": false, "2.4.0-release": false, "2.4.0-device": false, "2.4.0a3": false, "1842": false,
+	} {
+		if got := isTestBuild(version); got != want {
+			t.Errorf("isTestBuild(%q) = %t, want %t", version, got, want)
+		}
+	}
+}

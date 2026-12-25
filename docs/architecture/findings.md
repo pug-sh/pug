@@ -308,9 +308,10 @@ minutes after": only how far each note is from the window's start.
 its end, at most 20, the nearest to its start first. Each has its website's
 hostname, or its app's platform and version, and the two times it went out
 between. `annotation_id` is the note pug wrote about it, which `nearby` can list
-too. Some have none: an app's alphas and betas, and the versions of a website or an
-app that gets new ones often ([notes-pass.md](notes-pass.md#new-versions)). Those
-can cause a change as well, so an assistant is told of them here.
+too. Some have none: an app's test builds, any other of its versions until a third of
+the people on one platform have it, and the versions of a website or an app that gets
+new ones often ([notes-pass.md](notes-pass.md#new-versions)). Those can cause a change
+as well, so an assistant is told of them here.
 
 A version whose note someone deleted isn't listed, since they don't want to see it.
 An app's note names each platform that got the version, so deleting it leaves out
