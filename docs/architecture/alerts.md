@@ -81,11 +81,11 @@ with nothing to say is left out. It ends with a link to the week in the project'
 
 Its chart is the traffic gap's, but it shows the busiest day in full: that day is often what the email
 is about. The chart and the week's number count everyone, and the usual number leaves out visitors who
-looked automated in the weeks before. So a sentence says how many of the week's do, when pug noted any,
-and how many that leaves. When those are certainly fewer than usual, it says so. An inbox that shows the
-number has the same sentence. A source's line has the visitors it sent in that week alone. When its surge
-began before the week or went on after it, the line also has how many it sent in all, and what all of
-those went on to do.
+looked automated in the weeks before. So a sentence says how many of the week's visitors look automated,
+when pug noted any, and how many that leaves. When those are certainly fewer than usual, it says so. An
+inbox that shows the number has the same sentence. A source's line has the visitors it sent in that week
+alone. When its surge began before the week or went on after it, the line also has how many it sent in
+all, and what all of those went on to do.
 
 What a visitor can choose, such as a source, a path or an event's name, is handled as in the traffic
 source email. The subject and the preview say less, because an inbox shows them right beside pug's own

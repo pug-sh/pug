@@ -347,9 +347,11 @@ func TestSummarizeWithRobots(t *testing.T) {
 				f.visit(c.project, on(3, 9+n, 12), c.people, c.auto, c.kind)
 			}
 		}
-		f.visit(c.project, robotsCame, c.robots, nil, "page_view")
+		// They all came from one country, which no summary may name for that.
+		singapore := map[string]string{"$country": "SG"}
+		f.visit(c.project, robotsCame, c.robots, singapore, "page_view")
 		for back := 1; back <= weeksBefore; back++ {
-			f.visit(c.project, robotsCame.AddDate(0, 0, -7*back), c.before, nil, "page_view")
+			f.visit(c.project, robotsCame.AddDate(0, 0, -7*back), c.before, singapore, "page_view")
 		}
 	}
 	alone := cases[0].project
@@ -429,6 +431,7 @@ func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 	f.store()
 	for _, c := range cases {
 		f.burstOver(c.project, annotations.Span{Start: c.edge.Add(-2 * time.Minute), End: c.edge.Add(2 * time.Minute)}, int64(c.robots), 0)
+		f.goal(c.project, "See a page", "page_view")
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -436,8 +439,8 @@ func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 			if got := outline(s); got != c.want {
 				t.Errorf("the week = %q, want %q", got, c.want)
 			}
-			if got := s.GetVisitors().GetUsualDailyVisitorCount(); got != 30 {
-				t.Errorf("%v visitors on a usual day, want 30", got)
+			if day, goal := s.GetVisitors().GetUsualDailyVisitorCount(), s.GetGoals()[0].GetUsualVisitorCount(); day != 30 || goal != 210 {
+				t.Errorf("usually %v visitors a day, and %v who see a page, want 30 and 210", day, goal)
 			}
 		})
 	}
@@ -710,6 +713,7 @@ func TestSummarizeSmall(t *testing.T) {
 		{name: "few visitors", before: []int{12, 11, 12, 13}, week: 40, auto: nepal, want: "40 beside 12, quiet, NP 40 beside 12"},
 		{name: "few visitors since its first day", first: 300, before: []int{12, 11, 13}, week: 40, want: "40 beside 12, quiet"},
 		{name: "a bad week", before: []int{120, 118, 121, 120}, week: 30, want: "30 beside 119.75, unusual"},
+		{name: "a week in which nobody came", before: []int{70, 70, 70, 70}, want: "0 beside 70, unusual"},
 	}
 	wednesday := on(3, 11, 12)
 	for i := range cases {

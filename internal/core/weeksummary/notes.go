@@ -70,14 +70,14 @@ func robotsIn(w week, bursts []annotations.BurstVisitors) robots {
 	return in
 }
 
-// averageRobots returns how many robots came in an average one of weeks, rounded up.
+// averageRobots returns how many robots came in an average one of weeks, rounded up. There is at least one.
 func averageRobots(weeks []earlierWeek) robots {
 	var in robots
 	for _, e := range weeks {
 		in.all += e.robots.all
 		in.referred += e.robots.referred
 	}
-	n := int64(max(len(weeks), 1))
+	n := int64(len(weeks))
 	return robots{all: (in.all + n - 1) / n, referred: (in.referred + n - 1) / n}
 }
 

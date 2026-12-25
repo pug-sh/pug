@@ -135,6 +135,11 @@ func TestChanges(t *testing.T) {
 			want:   []*findingsv1.WeekChange{change(country, "GB", 200, 160)},
 		},
 		{
+			name:   "a country that fell, and rose without those",
+			dims:   []*findingsv1.DimensionChange{by(country, moved("SG", 30, 200))},
+			before: robots{all: 190},
+		},
+		{
 			name:   "a source that only those may have come from, after a page that fell further",
 			dims:   []*findingsv1.DimensionChange{by(referrer, moved("robots.example", 0, 50)), by(path, moved("/pricing", 38, 226))},
 			before: robots{all: 50, referred: 50},
