@@ -60,6 +60,7 @@ const (
 	ResourceAudience   Resource = "audience"
 	ResourceDashboard  Resource = "dashboard"
 	ResourceGoal       Resource = "goal"
+	ResourceIdea       Resource = "idea"
 	ResourceInsight    Resource = "insight"
 	ResourceActivity   Resource = "activity"
 	ResourceProfile    Resource = "profile"
@@ -84,7 +85,7 @@ const (
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceIdea, ResourceInsight, ResourceActivity, ResourceProfile,
 	ResourceTrackingHealth,
 }
 

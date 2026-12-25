@@ -1,0 +1,286 @@
+package ideas
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"connectrpc.com/authn"
+	"connectrpc.com/connect"
+	"connectrpc.com/otelconnect"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/xid"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/app/server/rpc"
+	coreauth "github.com/pug-sh/pug/internal/core/auth"
+	"github.com/pug-sh/pug/internal/core/authz"
+	"github.com/pug-sh/pug/internal/core/goals"
+	coreideas "github.com/pug-sh/pug/internal/core/ideas"
+	"github.com/pug-sh/pug/internal/core/insights"
+	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1/ideasv1connect"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+func TestMain(m *testing.M) { testutil.Main(m) }
+
+// office is the API as the app reaches it, for one project. A viewer and a member work there, and the demo's user, whom
+// somebody made an admin.
+type office struct {
+	client  ideasv1connect.IdeasServiceClient
+	pg      *pgxpool.Pool
+	project string
+	tokens  map[string]string // by person
+	query   func(context.Context) error
+	nightly func() (time.Time, error)
+}
+
+// EachRow answers each ClickHouse query with no rows.
+func (o *office) EachRow(ctx context.Context, _, _, _ string, _ []any, _ func(driver.Rows) error) error {
+	return o.query(ctx)
+}
+
+func open(t *testing.T) *office {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	o := &office{
+		pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), tokens: map[string]string{},
+		query:   func(context.Context) error { return nil },
+		nightly: func() (time.Time, error) { return time.Time{}, nil },
+	}
+	org, key := xid.New().String(), []byte("test key")
+	o.exec(t, "insert into orgs (id, display_name) values ($1, 'org')", org)
+	o.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, 'project')", o.project, org)
+	for _, person := range []struct {
+		name, email string
+		role        coreorgs.Role
+	}{
+		{"viewer", "viewer@pug.example", coreorgs.RoleViewer},
+		{"member", "member@pug.example", coreorgs.RoleMember},
+		{"demo", coreauth.DemoUserEmail, coreorgs.RoleAdmin},
+	} {
+		id := xid.New().String()
+		o.exec(t, "insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, '', $2, '', '')", id, person.email)
+		o.exec(t, "insert into org_members (org_id, customer_id, role) values ($1, $2, $3)", org, id, person.role.String())
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+			Issuer: coreauth.Issuer, Subject: id, Audience: jwt.ClaimStrings{coreauth.Audience},
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		}).SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.tokens[person.name] = token
+	}
+	authorizer, err := authz.NewAuthorizer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otel, err := otelconnect.NewInterceptor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, handler := ideasv1connect.NewIdeasServiceHandler(
+		NewServer(coreideas.NewService(o.pg, o, goals.NewService(o.pg, nil)), func(context.Context) (time.Time, error) { return o.nightly() }),
+		rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
+	mux := http.NewServeMux()
+	mux.Handle(path, authn.NewMiddleware(rpc.WithJWTAuth(key, dbread.New(o.pg))).Wrap(handler))
+	server := httptest.NewServer(rpc.WithCorrelationID(mux))
+	t.Cleanup(server.Close)
+	o.client = ideasv1connect.NewIdeasServiceClient(server.Client(), server.URL)
+	return o
+}
+
+func (o *office) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := o.pg.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// ask makes a call as somebody who works on the project.
+func ask[Req, Resp any](
+	t *testing.T, o *office, person string, call func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), msg *Req,
+) (*Resp, error) {
+	req := connect.NewRequest(msg)
+	req.Header().Set("Authorization", "Bearer "+o.tokens[person])
+	req.Header().Set(rpc.HeaderProjectID, o.project)
+	resp, err := call(t.Context(), req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func does(kind string) *commonv1.EventFilter {
+	return commonv1.EventFilter_builder{Kind: &kind}.Build()
+}
+
+// before is the request for an idea: whoever does an event signs up.
+func before(event *commonv1.EventFilter) *ideasv1.CreateRequest {
+	return ideasv1.CreateRequest_builder{
+		Event: event, Outcome: ideasv1.Outcome_builder{SameDayEvent: ideasv1.SameDayEvent_builder{Event: does("signup")}.Build()}.Build(),
+	}.Build()
+}
+
+func (o *office) create(t *testing.T, kind string) string {
+	t.Helper()
+	resp, err := ask(t, o, "member", o.client.Create, before(does(kind)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.GetIdea().GetId()
+}
+
+// wantRefusal checks what a refused call reaches the client with.
+func wantRefusal(t *testing.T, what string, err error, code connect.Code, reason, message string) {
+	t.Helper()
+	refused, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		t.Errorf("%s: %v, want %v %s", what, err, code, reason)
+		return
+	}
+	var got string
+	for _, d := range refused.Details() {
+		if v, err := d.Value(); err == nil {
+			if info, ok := v.(*errdetails.ErrorInfo); ok {
+				got = info.GetReason()
+			}
+		}
+	}
+	if refused.Code() != code || got != reason || refused.Message() != message {
+		t.Errorf("%s: %v %s %q, want %v %s %q", what, refused.Code(), got, refused.Message(), code, reason, message)
+	}
+}
+
+func TestAnIdeaFromStartToEnd(t *testing.T) {
+	o := open(t)
+	created, err := ask(t, o, "member", o.client.Create, before(does("invite_sent")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := created.GetIdea()
+	if want.GetId() == "" || !proto.Equal(want.GetEvent(), does("invite_sent")) || !proto.Equal(want.GetOutcome(), before(nil).GetOutcome()) {
+		t.Errorf("Create = %v, want the idea", created)
+	}
+	want.SetDisplayName("Invite a friend")
+	if renamed, err := ask(t, o, "member", o.client.Update, ideasv1.UpdateRequest_builder{
+		Id: proto.String(want.GetId()), DisplayName: proto.String("Invite a friend"),
+	}.Build()); err != nil || !proto.Equal(renamed.GetIdea(), want) {
+		t.Errorf("Update = %v, %v, want %v", renamed, err, want)
+	}
+	tested, err := ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: proto.String(want.GetId())}.Build())
+	if test := tested.GetIdea().GetTest(); err != nil || time.Since(test.GetTestTime().AsTime()).Abs() > time.Minute {
+		t.Fatalf("Test = %v, %v, want the idea with a test of now", tested, err)
+	}
+	if listed, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{}); err != nil ||
+		!proto.Equal(listed, ideasv1.ListResponse_builder{Ideas: []*ideasv1.Idea{tested.GetIdea()}}.Build()) {
+		t.Errorf("List = %v, %v, want only %v", listed, err, tested.GetIdea())
+	}
+	if _, err := ask(t, o, "member", o.client.Delete, ideasv1.DeleteRequest_builder{Id: proto.String(want.GetId())}.Build()); err != nil {
+		t.Fatal(err)
+	}
+	if listed, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{}); err != nil || len(listed.GetIdeas()) != 0 {
+		t.Errorf("List = %v, %v, want nothing", listed, err)
+	}
+}
+
+// Whoever wrote an idea down is stored with it.
+func TestCreateStoresThePerson(t *testing.T) {
+	o := open(t)
+	id := o.create(t, "invite_sent")
+	var email string
+	if err := o.pg.QueryRow(t.Context(), "select c.email from ideas i join customers c on c.id = i.created_by where i.id = $1", id).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email != "member@pug.example" {
+		t.Errorf("the idea is by %q, want the member", email)
+	}
+}
+
+// A test costs as much as a chart over a year, and a viewer may be anybody who opened the demo.
+func TestOnlyMembersChangeAndTestIdeas(t *testing.T) {
+	o := open(t)
+	id := proto.String(o.create(t, "invite_sent"))
+	for _, person := range []string{"viewer", "demo"} {
+		if listed, err := ask(t, o, person, o.client.List, &ideasv1.ListRequest{}); err != nil || len(listed.GetIdeas()) != 1 {
+			t.Errorf("the %s lists %v, %v, want the idea", person, listed, err)
+		}
+		_, creating := ask(t, o, person, o.client.Create, before(does("search")))
+		_, renaming := ask(t, o, person, o.client.Update, ideasv1.UpdateRequest_builder{Id: id, DisplayName: proto.String("Theirs")}.Build())
+		_, testing := ask(t, o, person, o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
+		_, deleting := ask(t, o, person, o.client.Delete, ideasv1.DeleteRequest_builder{Id: id}.Build())
+		for what, err := range map[string]error{"Create": creating, "Update": renaming, "Test": testing, "Delete": deleting} {
+			wantRefusal(t, what+" by the "+person, err, connect.CodePermissionDenied, "ORG_ROLE_FORBIDDEN", "your role does not permit this action")
+		}
+	}
+}
+
+func TestIdeaErrors(t *testing.T) {
+	o := open(t)
+	id, nowhere := proto.String(o.create(t, "invite_sent")), proto.String("00000000000000000000")
+
+	const missing = "This project has no such idea."
+	_, err := ask(t, o, "member", o.client.Update, ideasv1.UpdateRequest_builder{Id: nowhere, DisplayName: proto.String("Gone")}.Build())
+	wantRefusal(t, "renaming no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
+	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: nowhere}.Build())
+	wantRefusal(t, "testing no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
+	_, err = ask(t, o, "member", o.client.Delete, ideasv1.DeleteRequest_builder{Id: nowhere}.Build())
+	wantRefusal(t, "deleting no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
+
+	_, err = ask(t, o, "member", o.client.Create, before(does("signup")))
+	wantRefusal(t, "an idea about its own outcome", err, connect.CodeInvalidArgument, "IDEA_EVENT_INVALID",
+		"This event is the outcome itself. Pick something that people do before it.")
+	o.exec(t, `insert into ideas (id, project_id, event, outcome, tried_count)
+		select lpad(n::text, 20, '0'), $1, format('{"kind": "event_%s"}', n)::jsonb, '{"secondWeekReturn": {}}', n from generate_series(1, 49) n`, o.project)
+	_, err = ask(t, o, "member", o.client.Create, before(does("search")))
+	wantRefusal(t, "a 51st idea", err, connect.CodeFailedPrecondition, "IDEA_LIMIT_REACHED",
+		"This project already has 50 ideas, the most it can have. Delete one to make room.")
+
+	// Whoever waits for a test gives up after a minute.
+	var inTime bool
+	o.query = func(ctx context.Context) error {
+		deadline, ok := ctx.Deadline()
+		inTime = ok && time.Until(deadline) <= 55*time.Second
+		return &insights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW, Message: "It ran too long."}
+	}
+	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
+	wantRefusal(t, "a test over a limit", err, connect.CodeResourceExhausted, "QUERY_TOO_SLOW", "It ran too long.")
+	if !inTime {
+		t.Error("the test had over 55 seconds, or no query ran")
+	}
+	o.query = func(context.Context) error { return context.DeadlineExceeded }
+	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
+	wantRefusal(t, "a test out of time", err, connect.CodeDeadlineExceeded, "DEADLINE_EXCEEDED", "request timed out")
+	o.query = func(context.Context) error { return errors.New("no ClickHouse here") }
+	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
+	wantRefusal(t, "a test that failed", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
+
+// The page says so when nobody tests at night, so it has to know that from a server that couldn't tell.
+func TestListSaysWhenPugTestedLast(t *testing.T) {
+	o := open(t)
+	if listed, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{}); err != nil || listed.HasNightlyTestTime() {
+		t.Errorf("List = %v, %v, want no nightly_test_time where the job never ran", listed, err)
+	}
+	last := time.Date(2026, 3, 4, 2, 30, 0, 0, time.UTC)
+	o.nightly = func() (time.Time, error) { return last, nil }
+	if listed, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{}); err != nil || !listed.GetNightlyTestTime().AsTime().Equal(last) {
+		t.Errorf("List = %v, %v, want nightly_test_time %v", listed, err, last)
+	}
+	o.nightly = func() (time.Time, error) { return time.Time{}, errors.New("no Postgres here") }
+	_, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{})
+	wantRefusal(t, "List without the job's state", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
