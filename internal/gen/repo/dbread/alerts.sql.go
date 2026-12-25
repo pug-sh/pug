@@ -35,7 +35,8 @@ func (q *Queries) GetAlertByToken(ctx context.Context, unsubscribeToken string) 
 
 const getPendingAlertEmail = `-- name: GetPendingAlertEmail :one
 select coalesce(e.annotation_id, e.week_summary_id)::text as subject_id, e.customer_id, e.unsubscribe_token,
-  e.attempt_count, e.create_time, coalesce(e.details, a.details, w.details) as details, a.details as note_details,
+  e.attempt_count, (e.attempt_count > 0 and e.error is null)::boolean as may_have_arrived, e.create_time,
+  coalesce(e.details, a.details, w.details) as details, a.details as note_details,
   coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, a.start_time, a.end_time,
   (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name, p.reporting_timezone
 from alert_emails e
@@ -50,6 +51,7 @@ type GetPendingAlertEmailRow struct {
 	CustomerID        string
 	UnsubscribeToken  string
 	AttemptCount      int32
+	MayHaveArrived    bool
 	CreateTime        pgtype.Timestamptz
 	Details           []byte
 	NoteDetails       []byte
@@ -63,7 +65,8 @@ type GetPendingAlertEmailRow struct {
 }
 
 // Its details are the note's as the email was queued, or the week's. One from before they were kept has the note's own.
-// note_details are the note's as they are now.
+// note_details are the note's as they are now. may_have_arrived is whether one of its tries left no result: it then has no
+// error.
 func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendingAlertEmailRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAlertEmail, id)
 	var i GetPendingAlertEmailRow
@@ -72,6 +75,7 @@ func (q *Queries) GetPendingAlertEmail(ctx context.Context, id string) (GetPendi
 		&i.CustomerID,
 		&i.UnsubscribeToken,
 		&i.AttemptCount,
+		&i.MayHaveArrived,
 		&i.CreateTime,
 		&i.Details,
 		&i.NoteDetails,
@@ -250,7 +254,7 @@ type ListAlertedTrafficSourcesRow struct {
 }
 
 // The traffic source notes that people were first emailed about after queued_after, or are about to be, with their details
-// as they are now. A dismissed one counts too.
+// as they are now. A dismissed one counts too, and so does one whose email may have arrived.
 func (q *Queries) ListAlertedTrafficSources(ctx context.Context, queuedAfter pgtype.Timestamptz) ([]ListAlertedTrafficSourcesRow, error) {
 	rows, err := q.db.Query(ctx, listAlertedTrafficSources, queuedAfter)
 	if err != nil {

@@ -45,8 +45,9 @@ values (@id, sqlc.narg('annotation_id'), sqlc.narg('week_summary_id'), @customer
 on conflict do nothing;
 
 -- name: StartAlertEmailTry :execrows
--- Counts a try before it is made. Writes nothing if another pass has counted one since attempt_count was read.
-update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = @next_attempt_time
+-- Counts a try before it is made. It also clears the error, which then stays empty if the try leaves no result. Writes
+-- nothing if another pass has counted one since attempt_count was read.
+update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = @next_attempt_time, error = null
 where id = @id and state = 'pending' and attempt_count = @attempt_count;
 
 -- name: SetAlertEmailState :exec

@@ -289,6 +289,55 @@ func TestPassCountsWhatPeopleHeard(t *testing.T) {
 	}
 }
 
+// An email may have arrived when a try left no result. Whatever ends it later, its
+// surge counts as one that people heard of, and holds back a smaller one that day.
+func TestPassCountsWhatMayHaveArrived(t *testing.T) {
+	down, blocked := errors.New("provider is down"), coreemail.NewPermanentError(errors.New("blocked"))
+	const automated = "most of its visitors look automated"
+	for _, tc := range []struct {
+		name  string
+		tries []error // how each of the first surge's failed, or nil for one that left no result
+		want  []string
+	}{
+		{"no result", []error{nil}, []string{hackerNews + " sent 1 " + automated}},
+		{"no result after a failure", []error{down, nil}, []string{hackerNews + " sent 2 " + automated}},
+		{"a failure after no result", []error{nil, down}, []string{hackerNews + " sent 2 " + automated}},
+		{"refused for good after no result", []error{nil, blocked}, []string{hackerNews + " sent 2 blocked"}},
+		{"failures alone", []error{down, down}, []string{hackerNews + " canceled 2 " + automated, reddit + " sent 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			began := start.Add(-time.Hour)
+			f.surge(t, hackerNews, 60, began, start)
+			var m fakeMailer
+			var after time.Duration
+			for i, fail := range tc.tries {
+				if fail == nil {
+					f.crash(t, &m, after)
+				} else {
+					m.fail = always(fail)
+					_, _ = f.pass(t, &m, after)
+				}
+				after += retryWaits[i]
+			}
+
+			// Its visitors look automated by now, and people have begun to come from elsewhere.
+			f.burst(t, f.project, 60, began)
+			f.surge(t, reddit, 30, start, start.Add(after))
+			m.fail = nil
+			for range 2 { // The first pass ends the one email, and the second can send the other.
+				if _, err := f.pass(t, &m, after); err != nil {
+					t.Fatal(err)
+				}
+				after += 5 * time.Minute
+			}
+			f.wantRows(t, `select concat_ws(' ', a.details->>'referrerDomain', e.state, e.attempt_count, e.error)
+				from alert_emails e join annotations a on a.id = e.annotation_id order by e.create_time`, tc.want...)
+		})
+	}
+}
+
 func TestPassKindsAreApart(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)

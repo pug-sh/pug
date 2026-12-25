@@ -86,6 +86,18 @@ func (f *fixture) pass(t *testing.T, m Mailer, after time.Duration) (Result, err
 	return f.svc.Pass(t.Context(), m, enabled, start.Add(after))
 }
 
+// crash makes a pass that dies while it sends an email, so the try leaves no result.
+func (f *fixture) crash(t *testing.T, m *fakeMailer, after time.Duration) {
+	t.Helper()
+	m.fail = func(string) error { panic("the job dies here") }
+	defer func() {
+		if recover() == nil {
+			t.Errorf("the pass at %s didn't reach the mailer", after)
+		}
+	}()
+	_, _ = f.pass(t, m, after)
+}
+
 // lastVisitor is when the last half hour with a visitor starts, in gapDetails.
 var lastVisitor = start.Add(-40 * time.Hour)
 
@@ -396,18 +408,9 @@ func TestPassCountsTryBeforeSending(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)
 	f.gapNote(t, f.project, start.Add(-time.Minute))
-	m := fakeMailer{fail: func(string) error { panic("the job dies here") }}
-	crash := func(after time.Duration) {
-		t.Helper()
-		defer func() {
-			if recover() == nil {
-				t.Errorf("the pass at %s didn't reach the mailer", after)
-			}
-		}()
-		_, _ = f.pass(t, &m, after)
-	}
+	var m fakeMailer
 	for i, at := range []time.Duration{0, 5, 35, 155, 515} {
-		crash(at * time.Minute)
+		f.crash(t, &m, at*time.Minute)
 		f.wantEmails(t, fmt.Sprintf("ann pending %d", i+1))
 	}
 	res, err := f.pass(t, &m, 520*time.Minute)
