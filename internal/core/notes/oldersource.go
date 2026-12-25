@@ -55,7 +55,8 @@ func (s *Service) addUsual(ctx context.Context, r reader, p Project, n *coreanno
 		res.Skipped++
 		return nil
 	}
-	counts, err := r.nextSteps(ctx, p.ID, "", question{did: []chq.Condition{goals.NextStep()}}, spans...)
+	q := question{did: []chq.Condition{goals.NextStep()}}
+	counts, err := r.nextSteps(ctx, p.ID, landing("", q), q, spans...)
 	if err != nil {
 		return failed(ctx, "read a project's usual next steps", err, attrs...)
 	}

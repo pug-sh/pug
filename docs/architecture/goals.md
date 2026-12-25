@@ -38,14 +38,16 @@ is the first page they open that day. A note counts it the same way, since it lo
 each arrival. Distinct ids that belong to one profile are one person, so a visitor who signs up and
 is identified is still the visitor who arrived.
 
-Notes count it only for people who arrived on a website, not yet for an app's own visitors: the ones
-that count goals are about visitors a site got from elsewhere, so they know an arrival only by its
-page view. What such a person then does in the app counts too.
+Two kinds of notes count goals, each for the visitors it is about. A note about a surge of visitors
+from another site counts from their first page view of it, and what such a person then does in the
+app counts too. A note about new content in an app counts from the first time a visitor opened it on
+its busiest day. There the opening can reach a goal itself, since a notification can start a film at
+once.
 
 When the first number is well above zero and the second is zero, pug can't tie the goal to visits,
 and notes can't count it. The usual cause is an event a server sends under an id the site never
 sees. The page or button before it works. In an app that sends no screens it happens to every goal,
-since nobody arrives there.
+since nobody arrives there. A note about new content still counts those goals.
 
 Two projects share no visitors. When a site and its app are two projects, notes on the site can't
 count a goal that visitors reach in the app.

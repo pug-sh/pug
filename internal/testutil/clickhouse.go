@@ -355,14 +355,36 @@ type Event struct {
 	EventID, ProjectID, DistinctID, Kind, SessionID string
 	Auto, Custom                                    map[string]string
 	OccurTime                                       time.Time
+	// InsertTime is when the event arrived. Zero leaves it to ClickHouse, which
+	// stamps the time of the insert, as it does for ingestion.
+	InsertTime time.Time
 }
 
-// InsertEvents inserts events in one batch. Each insert writes a part per table
-// and materialized view, so seeding hundreds of rows one at a time takes seconds.
+// InsertEvents inserts events in one batch, or in two when only some have an
+// InsertTime. Each insert writes a part per table and materialized view, so
+// seeding hundreds of rows one at a time takes seconds.
 func InsertEvents(ctx context.Context, t *testing.T, conn driver.Conn, events ...Event) {
 	t.Helper()
+	var stamped, rest []Event
+	for _, e := range events {
+		if e.InsertTime.IsZero() {
+			rest = append(rest, e)
+		} else {
+			stamped = append(stamped, e)
+		}
+	}
+	insertEvents(ctx, t, conn, chq.EventsInsertStmt, rest)
+	insertEvents(ctx, t, conn, "INSERT INTO events ("+chq.EventsInsertColumns+", insert_time)", stamped)
+}
 
-	batch, err := conn.PrepareBatch(ctx, chq.EventsInsertStmt)
+// insertEvents inserts events with stmt, whose last column is insert_time when
+// they have an InsertTime.
+func insertEvents(ctx context.Context, t *testing.T, conn driver.Conn, stmt string, events []Event) {
+	t.Helper()
+	if len(events) == 0 {
+		return
+	}
+	batch, err := conn.PrepareBatch(ctx, stmt)
 	if err != nil {
 		t.Fatalf("prepare event insert batch: %v", err)
 	}
@@ -387,6 +409,9 @@ func InsertEvents(ctx context.Context, t *testing.T, conn driver.Conn, events ..
 			stringMapToVariantMap(restAuto), stringMapToVariantMap(customAny)}
 		args = append(args, promoted.AppendArgs()...)
 		args = append(args, e.OccurTime, e.SessionID)
+		if !e.InsertTime.IsZero() {
+			args = append(args, e.InsertTime)
+		}
 		if err := batch.Append(args...); err != nil {
 			t.Fatalf("append event insert batch: %v", err)
 		}

@@ -495,11 +495,17 @@ func busier[T interface{ GetPeakDayVisitorCount() int64 }](stored, judged T) T {
 func outcomeNews(counted, stored *annotationsv1.TrafficSourceOutcome, days int32) bool {
 	return outcomeSentence(counted, days) != outcomeSentence(stored, days) || !stored.HasVisitorCount() ||
 		counted.HasUsualNextStepVisitorsInSpan() && !stored.HasUsualNextStepVisitorsInSpan() ||
-		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0 ||
-		!slices.EqualFunc(counted.GetGoals(), stored.GetGoals(), func(now, then *annotationsv1.GoalOutcome) bool {
-			return now.GetGoalId() == then.GetGoalId() && now.GetGoalEtag() == then.GetGoalEtag() &&
-				now.GetVisitorCount() == then.GetVisitorCount() && (now.GetPendingVisitorCount() == 0) == (then.GetPendingVisitorCount() == 0)
-		})
+		counted.GetPendingVisitorCount() == 0 && stored.GetPendingVisitorCount() > 0 || !sameGoals(counted.GetGoals(), stored.GetGoals())
+}
+
+// sameGoals reports whether counted, a note's goals now, has nothing to write over
+// stored: the project's goals are the same, as many of the note's visitors reached
+// each, and it is as before whether any still have time to.
+func sameGoals(counted, stored []*annotationsv1.GoalOutcome) bool {
+	return slices.EqualFunc(counted, stored, func(now, then *annotationsv1.GoalOutcome) bool {
+		return now.GetGoalId() == then.GetGoalId() && now.GetGoalEtag() == then.GetGoalEtag() &&
+			now.GetVisitorCount() == then.GetVisitorCount() && (now.GetPendingVisitorCount() == 0) == (then.GetPendingVisitorCount() == 0)
+	})
 }
 
 // bucketVisitors are a domain's visitors in one half hour.

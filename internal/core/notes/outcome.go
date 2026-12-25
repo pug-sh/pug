@@ -23,9 +23,10 @@ const (
 	// counts.
 	stepWindow = goals.Window
 	// pendingWindow is how long after that page view a visitor with no next step
-	// counts as pending. The last pass that judges a day runs minutes before the
-	// next day ends, and that day is an hour short when clocks go forward, so a
-	// full stepWindow would leave the day's last visitors pending for good.
+	// counts as pending. The last pass that judges a source's day runs minutes
+	// before the next day ends, and that day is an hour short when clocks go
+	// forward, so a full stepWindow would leave the day's last visitors pending
+	// for good.
 	pendingWindow = 22 * time.Hour
 )
 
@@ -50,6 +51,23 @@ func ask(projectID string, gs []goals.Goal) (question, error) {
 	return q, nil
 }
 
+// arrival is how a note's visitors arrive: with an event that events holds, whose
+// columns are those of an events scan with the alias e. reaches is whether that
+// event can reach a goal itself.
+type arrival struct {
+	events  []chq.Condition
+	reaches bool
+}
+
+// landing is how visitors arrive on a site: with a page view, from domain unless
+// it is "". Landing on a goal's page isn't reaching it.
+func landing(domain string, q question) arrival {
+	return arrival{
+		events:  []chq.Condition{chq.Eq("e.kind", "page_view"), chq.When(domain != "", chq.Eq("e.referrer_domain", domain))},
+		reaches: len(q.goals) == 0,
+	}
+}
+
 // usualCounted reports whether o has the usual numbers for a project with the goals gs, each as it is now.
 func usualCounted(o *annotationsv1.TrafficSourceOutcome, gs []goals.Goal) bool {
 	if len(gs) == 0 {
@@ -72,7 +90,7 @@ func (r reader) outcome(ctx context.Context, projectID, domain string, created t
 	if err != nil {
 		return nil, err
 	}
-	spans, err := r.nextSteps(ctx, projectID, domain, q, span)
+	spans, err := r.nextSteps(ctx, projectID, landing(domain, q), q, span)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +131,7 @@ func (r reader) usualOutcome(ctx context.Context, projectID string, created time
 	if created.After(history.Start) {
 		history.Start = created
 	}
-	counts, err := r.nextSteps(ctx, projectID, "", q, append([]coreannotations.Span{history}, earlier...)...)
+	counts, err := r.nextSteps(ctx, projectID, landing("", q), q, append([]coreannotations.Span{history}, earlier...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,14 +215,14 @@ type stepCounts struct {
 	did, didCookieless, pending []int64
 }
 
-// nextSteps counts, for each of spans, the project's distinct visitors with a
-// page view in it, from domain unless it is "", and those of them who did each
-// thing that q asks about within stepWindow of their first such page view, so up
-// to a stepWindow after the span. A visitor with page views in several spans
-// counts in each. A visitor is a distinct id, as in the note's own count, but a
-// step is its person's: identify() gives a visitor another id, under which they
-// sign up or buy. It reads events, those that ingest didn't tag as a bot's.
-func (r reader) nextSteps(ctx context.Context, projectID, domain string, q question, spans ...coreannotations.Span) ([]stepCounts, error) {
+// nextSteps counts, for each of spans, the project's distinct visitors who arrive
+// in it, as a has it, and those of them who did each thing that q asks about
+// within stepWindow of the first event they arrived with, so up to a stepWindow
+// after the span. A visitor who arrives in several spans counts in each. A
+// visitor is a distinct id, as in the note's own count, but a step is its
+// person's: identify() gives a visitor another id, under which they sign up or
+// buy. It reads events, those that ingest didn't tag as a bot's.
+func (r reader) nextSteps(ctx context.Context, projectID string, a arrival, q question, spans ...coreannotations.Span) ([]stepCounts, error) {
 	from, to := spans[0].Start, spans[0].End
 	starts, ends := make([]int64, len(spans)), make([]int64, len(spans))
 	for i, span := range spans {
@@ -216,9 +234,9 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, q quest
 			to = span.End
 		}
 	}
-	after := ">="
-	if len(q.goals) > 0 {
-		after = ">" // landing on a goal's page isn't reaching it
+	after := ">"
+	if a.reaches {
+		after = ">="
 	}
 	did, args := make([]string, len(q.did)), []any{len(q.did) + 1}
 	for i, cond := range q.did {
@@ -232,12 +250,11 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, q quest
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", projectID),
-			chq.Eq("e.kind", "page_view"),
 			chq.BotFilter(false, "e"),
-			chq.When(domain != "", chq.Eq("e.referrer_domain", domain)),
 			chq.Gte("e.occur_time", from.UTC()),
 			chq.Lt("e.occur_time", to.UTC()),
 		).
+		Where(a.events...).
 		GroupBy("distinct_id", "user_key", "span")
 	// Each arrival with each thing asked about, by its number from 1.
 	pairs := chq.NewQuery().

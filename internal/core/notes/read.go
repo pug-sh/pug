@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/pug-sh/pug/internal/autoprop"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	"github.com/pug-sh/pug/internal/core/releases"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
@@ -20,8 +22,8 @@ const readMaxMemory = 2 << 30
 const readSpillThreshold = readMaxMemory / 2
 
 // reader runs the pass's ClickHouse reads, all of them over the 30-minute
-// rollup but domainTops's and nextSteps's, which read events. It returns errors
-// without logging them; the pass logs each one once.
+// rollup but domainTops's and nextSteps's and those of content, which read
+// events. It returns errors without logging them; the pass logs each one once.
 type reader struct {
 	ch  *chdb.Conn
 	now time.Time // the pass's time
@@ -41,11 +43,22 @@ func (v views) happened(created time.Time) bool {
 	return v.visitors > 1 || (v.visitors == 1 && v.last.Add(halfHour).After(created))
 }
 
+// everyEvent picks the rollup's rows that hold each event once.
+var everyEvent = chq.Eq("dim_name", "$__total__")
+
+// appEvents picks those that hold each event of an app once.
+var appEvents = chq.And(chq.Eq("dim_name", autoprop.PropPlatform), chq.In("dim_value", releases.AppPlatforms))
+
 // totals holds every read of visitors across every kind, but for events ingest
 // tagged as a bot's, over [from, to).
 func totals(from, to time.Time, more ...chq.Condition) []chq.Condition {
+	return counted(everyEvent, from, to, more...)
+}
+
+// counted is totals over the rollup's rows that events picks.
+func counted(events chq.Condition, from, to time.Time, more ...chq.Condition) []chq.Condition {
 	return append([]chq.Condition{
-		chq.Eq("dim_name", "$__total__"),
+		events,
 		chq.BotFilter(false, ""),
 		chq.Gte("bucket", from.UTC()),
 		chq.Lt("bucket", to.UTC()),

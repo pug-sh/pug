@@ -720,17 +720,29 @@ func TestMigration045(t *testing.T) {
 	}
 }
 
-// 050 lets pug write notes of a new version, each with details and a grouping key as 041's origins have. Its down
-// deletes those notes and restores 043's checks.
+// 050 lets pug write notes of a new version, and 051 of new content.
 func TestMigration050(t *testing.T) {
+	testOneMoreOrigin(t, 50, noteKind{"ORIGIN_COOKIELESS_SHIFT", "project"}, noteKind{"ORIGIN_RELEASE", "app:2.4.0"})
+}
+
+func TestMigration051(t *testing.T) {
+	testOneMoreOrigin(t, 51, noteKind{"ORIGIN_RELEASE", "app:2.4.0"}, noteKind{"ORIGIN_CONTENT_LAUNCH", "content:0"})
+}
+
+type noteKind struct{ origin, groupKey string }
+
+// testOneMoreOrigin checks a migration that lets pug write notes of one more origin, newer, each with details and a
+// grouping key as 041's origins have. Its down deletes those notes, keeps one of an older origin and restores the checks.
+func testOneMoreOrigin(t *testing.T, version int64, older, newer noteKind) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("requires Postgres")
 	}
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	if _, err := migrations.DownTo(ctx, 49); err != nil {
-		t.Fatalf("migrate down to 049: %v", err)
+	if _, err := migrations.DownTo(ctx, version-1); err != nil {
+		t.Fatalf("migrate down to %03d: %v", version-1, err)
 	}
 	before := constraints(t, pg.PgW)
 
@@ -756,32 +768,32 @@ func TestMigration050(t *testing.T) {
 			id, project, at, at.Add(24*time.Hour), origin, details, groupKey)
 		return id, err
 	}
-	empty, whole, version := "{}", "project", "app:2.4.0"
-	shift, err := insert("ORIGIN_COOKIELESS_SHIFT", &empty, &whole)
+	empty := "{}"
+	kept, err := insert(older.origin, &empty, &older.groupKey)
 	if err != nil {
-		t.Fatalf("a cookieless shift note at 049: %v; want it stored", err)
+		t.Fatalf("an %s note at %03d: %v; want it stored", older.origin, version-1, err)
 	}
 	// Postgres applies a table's checks in the order of their names, so the old details check refuses it first.
 	var pgErr *pgconn.PgError
-	if _, err := insert("ORIGIN_RELEASE", &empty, &version); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_details_kind" {
-		t.Fatalf("a note of a new version at 049: %v; want annotations_details_kind to refuse it", err)
+	if _, err := insert(newer.origin, &empty, &newer.groupKey); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_details_kind" {
+		t.Fatalf("an %s note at %03d: %v; want annotations_details_kind to refuse it", newer.origin, version-1, err)
 	}
 
-	if _, err := migrations.UpTo(ctx, 50); err != nil {
-		t.Fatalf("migrate up to 050: %v", err)
+	if _, err := migrations.UpTo(ctx, version); err != nil {
+		t.Fatalf("migrate up to %03d: %v", version, err)
 	}
-	release, err := insert("ORIGIN_RELEASE", &empty, &version)
+	gone, err := insert(newer.origin, &empty, &newer.groupKey)
 	if err != nil {
-		t.Fatalf("a note of a new version: %v; want it stored", err)
+		t.Fatalf("an %s note: %v; want it stored", newer.origin, err)
 	}
 	for _, c := range []struct {
 		name, origin      string
 		details, groupKey *string
 		constraint        string
 	}{
-		{"a new version with no details", "ORIGIN_RELEASE", nil, &version, "annotations_details_kind"},
-		{"a new version with no group key", "ORIGIN_RELEASE", &empty, nil, "annotations_group_key_kind"},
-		{"a cookieless shift with no details", "ORIGIN_COOKIELESS_SHIFT", nil, &whole, "annotations_details_kind"},
+		{"the newer with no details", newer.origin, nil, &newer.groupKey, "annotations_details_kind"},
+		{"the newer with no group key", newer.origin, &empty, nil, "annotations_group_key_kind"},
+		{"the older with no details", older.origin, nil, &older.groupKey, "annotations_details_kind"},
 		{"an origin the list lacks", "ORIGIN_FUTURE", nil, nil, "annotations_origin_check"},
 	} {
 		_, err := insert(c.origin, c.details, c.groupKey)
@@ -790,19 +802,19 @@ func TestMigration050(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.DownTo(ctx, 49); err != nil {
-		t.Fatalf("migrate down to 049 again: %v", err)
+	if _, err := migrations.DownTo(ctx, version-1); err != nil {
+		t.Fatalf("migrate down to %03d again: %v", version-1, err)
 	}
-	var kept, gone int
+	var olderNotes, newerNotes int
 	if err := pg.PgW.QueryRow(ctx, "select count(*) filter (where id = $1), count(*) filter (where id = $2) from annotations",
-		shift, release).Scan(&kept, &gone); err != nil || kept != 1 || gone != 0 {
-		t.Errorf("after 050's down, the shift's note = %d and the new version's = %d, %v; want 1 and 0", kept, gone, err)
+		kept, gone).Scan(&olderNotes, &newerNotes); err != nil || olderNotes != 1 || newerNotes != 0 {
+		t.Errorf("after the down, notes of the older origin = %d and of the newer = %d, %v; want 1 and 0", olderNotes, newerNotes, err)
 	}
 	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
-		t.Errorf("constraints after 050's down = %v, want those before it %v", after, before)
+		t.Errorf("constraints after the down = %v, want those before the up %v", after, before)
 	}
-	if _, err := migrations.UpTo(ctx, 50); err != nil {
-		t.Fatalf("migrate up to 050 again: %v", err)
+	if _, err := migrations.UpTo(ctx, version); err != nil {
+		t.Fatalf("migrate up to %03d again: %v", version, err)
 	}
 }
 

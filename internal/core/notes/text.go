@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -36,11 +37,17 @@ func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span
 	}
 	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain()),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
-	for _, sentence := range slices.Concat(
+	return withSentences(text, slices.Concat(
 		[]string{outcomeSentence(d.GetOutcome(), d.GetDayCount())},
-		goalSentences(d.GetOutcome(), d.GetDayCount()),
+		goalSentences(d.GetOutcome().GetVisitorCount(), d.GetOutcome().GetGoals(), d.GetDayCount(), digits),
 		[]string{pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign())},
-	) {
+	)...)
+}
+
+// withSentences adds to text each of sentences that isn't "" and doesn't take it
+// past maxTextRunes.
+func withSentences(text string, sentences ...string) string {
+	for _, sentence := range sentences {
 		if sentence != "" && utf8.RuneCountInString(text)+1+utf8.RuneCountInString(sentence) <= maxTextRunes {
 			text += " " + sentence
 		}
@@ -118,24 +125,24 @@ func onTopOf(usual float64, days int32, short bool) string {
 	return fmt.Sprintf(", on top of the usual %d%s.", n, over)
 }
 
-// goalSentences words what the visitors of a traffic source note of so many days
-// did about each of the project's goals, as outcomeSentence does about a next
-// step. Only the first says "within a day", and only the first with a usual number
-// in how much time that is. A goal that pug couldn't have seen them reach has none.
-func goalSentences(o *annotationsv1.TrafficSourceOutcome, days int32) []string {
-	n := o.GetVisitorCount()
-	if n == 0 {
+// goalSentences words what a note's visitors, over so many days, did about each
+// of the project's goals, as outcomeSentence does about a next step. Only the
+// first says "within a day", and only the first with a usual number in how much
+// time that is. A goal without a visitor count has none. number writes how many
+// of them reached one, as the rest of the note writes its numbers.
+func goalSentences(visitors int64, goals []*annotationsv1.GoalOutcome, days int32, number func(int64) string) []string {
+	if visitors == 0 {
 		return nil
 	}
 	var sentences []string
 	timed := false
-	for _, g := range o.GetGoals() {
+	for _, g := range goals {
 		if !g.HasVisitorCount() {
 			continue
 		}
 		k, did := g.GetVisitorCount(), "none of them"
 		if k > 0 {
-			did = fmt.Sprintf("%d of them (%s)", k, percent(k, n))
+			did = fmt.Sprintf("%s of them (%s)", number(k), percent(k, visitors))
 		}
 		switch {
 		case g.GetPendingVisitorCount() > 0:
@@ -153,6 +160,9 @@ func goalSentences(o *annotationsv1.TrafficSourceOutcome, days int32) []string {
 	}
 	return sentences
 }
+
+// digits writes n without separators.
+func digits(n int64) string { return strconv.FormatInt(n, 10) }
 
 // percent phrases k of n, n > 0, as a whole percent rounded half up, or as
 // "under 1%" for a share above zero that rounds to none.

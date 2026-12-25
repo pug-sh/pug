@@ -24,7 +24,7 @@ Key types and functions:
 - **`clickhouse.NewQuery()`**: creates a new query builder
 - **`Condition`**: represents a WHERE clause with SQL + args; use builders like `Eq()`, `Neq()`, `Gt()`, `Lt()`, `Gte()`, `Lte()`, `RawCond()`
 - **`And()`**, **`Or()`**: combine conditions (skip zero-value conditions)
-- **`Query.Select()`**, **`Query.From()`**, **`Query.Where()`**, **`Query.GroupBy()`**, **`Query.OrderBy()`**, **`Query.Limit()`**: chain query parts
+- **`Query.Select()`**, **`Query.From()`**, **`Query.Where()`**, **`Query.GroupBy()`**, **`Query.OrderBy()`**, **`Query.LimitBy()`**, **`Query.Limit()`**: chain query parts
 - **`Query.Build()`**: returns SQL string, args, and error
 
 ## ClickHouse Events Table

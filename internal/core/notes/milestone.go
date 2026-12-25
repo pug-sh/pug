@@ -527,6 +527,11 @@ func thousands(n int64) string {
 // the starts themselves rather than ClickHouse's zone functions: a lookup a half
 // hour rather than a row, so that 400 days stay cheap.
 func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts []time.Time, end time.Time, more ...chq.Condition) (map[string]dailyCounts, error) {
+	return r.visitorsByDay(ctx, everyEvent, projectIDs, starts, end, more...)
+}
+
+// visitorsByDay is dailyVisitors over the rollup's rows that events picks.
+func (r reader) visitorsByDay(ctx context.Context, events chq.Condition, projectIDs []string, starts []time.Time, end time.Time, more ...chq.Condition) (map[string]dailyCounts, error) {
 	seconds := make([]int64, len(starts))
 	for i, start := range starts {
 		seconds[i] = start.Unix()
@@ -534,7 +539,7 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 	halves := chq.NewQuery().
 		Select("project_id", "bucket", "uniqMergeState(uniq_state) AS state").
 		From(rollup30m.Table).
-		Where(totals(starts[0], end, chq.In("project_id", projectIDs))...).
+		Where(counted(events, starts[0], end, chq.In("project_id", projectIDs))...).
 		Where(more...).
 		GroupBy("project_id", "bucket")
 	query, args, err := chq.NewQuery().

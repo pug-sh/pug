@@ -25,17 +25,18 @@ export message WeekSummary {
   bool filling = 3;
   // Nothing stood out: neither the visitors nor a goal's count is outside its usual range,
   // fewer_without_automated is unset, no event stopped, no source stood out, and Pug wrote no note
-  // that week about a new page, a milestone or a fall. Changes, notes that people wrote and goals
-  // that couldn't be counted make no difference.
+  // that week about a new page, new content in an app, a milestone or a fall. Changes, notes that
+  // people wrote and goals that couldn't be counted make no difference.
   bool quiet = 4;
   // Unset when nobody came in this week or the 4 before.
   WeekVisitors visitors = 5;
-  // What worked: sources that sent far more visitors than usual, new pages that drew many, the
-  // project's best day yet, and the first visitors from AI assistants. Sources come first, by how
-  // many of their visitors reached the first of the project's goals, or took a next step when it
-  // has none, but one that didn't stand out comes last of all. A source or a new page whose
-  // visitors mostly look automated isn't here. A note can start before the week or end after it,
-  // and its counts are about all of it: worked_sources has what a source sent in the week.
+  // What worked: sources that sent far more visitors than usual, new pages and new content in an
+  // app that drew many, the project's best day yet, and the first visitors from AI assistants.
+  // Sources come first, by how many of their visitors reached the first of the project's goals, or
+  // took a next step when it has none, but one that didn't stand out comes last of all. A source or
+  // a new page whose visitors mostly look automated isn't here. A note can start before the week or
+  // end after it. Its counts are about all of it, but new content's and a best day's are about one
+  // day. worked_sources has what a source sent in the week.
   repeated shared.annotations.v1.Annotation worked = 6;
   // What went wrong: visitors that fell far below usual, then incidents that people wrote down,
   // each the newest first.

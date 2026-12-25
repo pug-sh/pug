@@ -30,8 +30,8 @@ type PugNote struct {
 	// Details is *annotationsv1.TrafficSourceDetails,
 	// *annotationsv1.TrafficGapDetails, *annotationsv1.MilestoneDetails,
 	// *annotationsv1.PageLaunchDetails,
-	// *annotationsv1.CookielessShiftDetails or *annotationsv1.ReleaseDetails, by
-	// the note's origin.
+	// *annotationsv1.CookielessShiftDetails, *annotationsv1.ReleaseDetails or
+	// *annotationsv1.ContentLaunchDetails, by the note's origin.
 	Details proto.Message
 	// Version is the note's version as it was read. Every change to the note
 	// moves it, a dismissal too, so a write can tell the note changed since.
@@ -42,7 +42,8 @@ type PugNote struct {
 type PugNoteWrite struct {
 	ProjectID string
 	// Origin is ORIGIN_TRAFFIC_SOURCE, ORIGIN_TRAFFIC_GAP, ORIGIN_MILESTONE,
-	// ORIGIN_PAGE_LAUNCH, ORIGIN_COOKIELESS_SHIFT or ORIGIN_RELEASE.
+	// ORIGIN_PAGE_LAUNCH, ORIGIN_COOKIELESS_SHIFT, ORIGIN_RELEASE or
+	// ORIGIN_CONTENT_LAUNCH.
 	Origin annotationsv1.Origin
 	// GroupKey is what the source's notes have in common, such as
 	// referrer:<domain>.
@@ -57,6 +58,10 @@ type PugNoteWrite struct {
 	// nil when it gave none. The write applies only while that is still the key's
 	// live note, at the version read.
 	Live *PugNote
+	// OnlyIn, unless zero, holds Span.Start and is a span in which one note of
+	// Origin starts at most, dismissed or not: a new note is written only while
+	// none does.
+	OnlyIn Span
 	// Span is the whole note's, so it must cover Live's: Text and Details
 	// replace the note's and describe all of it.
 	Span Span
@@ -208,12 +213,13 @@ func pugDetails(origin annotationsv1.Origin, id string, details []byte) (proto.M
 // since, as a pass that lost its lock's connection can beside the next one, it
 // changes nothing and returns ErrChanged: the caller's numbers may not hold for
 // the note as it is now, and its next pass reads it again. When the caller read
-// none and none is there, it writes a new note. Otherwise it extends the note:
-// w's span, text and details replace the note's, and a dismissed note stays
-// dismissed. A span that doesn't cover the note's is refused. It returns
-// ErrUnknownProject when the project has no row, as when a deleted project's
-// events are still being read, or the purge job deleted the project after the
-// caller read the note.
+// none and none is there, it writes a new note, unless another starts in
+// w.OnlyIn, which is ErrChanged too. Otherwise it extends the note: w's span,
+// text and details replace the note's, and a dismissed note stays dismissed. A
+// span that doesn't cover the note's is refused. It returns ErrUnknownProject
+// when the project has no row, as when a deleted project's events are still
+// being read, or the purge job deleted the project after the caller read the
+// note.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -272,6 +278,24 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 			id, extended = live.ID, true
 			return nil
 		}
+		if !w.OnlyIn.Start.IsZero() {
+			// After the key's in every write, so that no two wait for each other.
+			if err := write.LockPugNote(ctx, dbwrite.LockPugNoteParams{ProjectID: w.ProjectID, Origin: origin, GroupKey: onlyInKey}); err != nil {
+				return err
+			}
+			taken, err := s.read.WithTx(tx).HasPugAnnotationStarting(ctx, dbread.HasPugAnnotationStartingParams{
+				ProjectID:   w.ProjectID,
+				Origin:      origin,
+				StartFrom:   postgres.NewTimestamptz(w.OnlyIn.Start),
+				StartBefore: postgres.NewTimestamptz(w.OnlyIn.End),
+			})
+			if err != nil {
+				return fmt.Errorf("look for another note in the span: %w", err)
+			}
+			if taken {
+				return ErrChanged
+			}
+		}
 		id, extended = xid.New().String(), false
 		return write.CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
 			ID:        id,
@@ -298,6 +322,11 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	}
 	return id, extended, nil
 }
+
+// onlyInKey is what every new note with an OnlyIn locks in place of a group key,
+// none of which looks like it. It doesn't name the span, since two can overlap
+// without being the same, as a day does in two time zones.
+const onlyInKey = "only in a span"
 
 // unchanged compares live, the key's note now, with read, the note the caller
 // read. It returns nil for the same note at the same version, or none in both,

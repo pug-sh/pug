@@ -50,12 +50,13 @@ const (
 // GoalsServiceClient is a client for the shared.goals.v1.GoalsService service.
 type GoalsServiceClient interface {
 	// List returns the project's goals: what its team wants visitors to do, such as signing up or opening the pricing
-	// page. Pug's notes about a surge of visitors say how many of them reached each goal within a day of arriving, and how
-	// many usually do in as much time. counts covers the last 30 days. When after_arriving_visitor_count is 0 and
-	// visitor_count isn't, pug can't tie the goal to visits, as with an event a server sends: say so, and suggest the page
-	// or button before it. In an app that sends no screen_view it is 0 for every goal. A goal's event has the form
-	// query_insights takes. With no goals, notes go by pug's own guess at what a next step is: offer suggest_goals. The
-	// goal lines on a chart are target values someone drew there, not these goals.
+	// page. Pug's notes about a surge of visitors say how many of them reached each goal within a day of arriving, and
+	// how many usually do in as much time. Its notes about new content in an app say how many of those who opened it did.
+	// counts covers the last 30 days. When after_arriving_visitor_count is 0 and visitor_count isn't, pug can't tie the
+	// goal to visits, as with an event a server sends: say so, and suggest the page or button before it. In an app that
+	// sends no screen_view it is 0 for every goal. A goal's event has the form query_insights takes. With no goals, notes
+	// about a surge go by pug's own guess at what a next step is: offer suggest_goals. The goal lines on a chart are
+	// target values someone drew there, not these goals.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Suggest returns up to 10 things that 5 or more visitors did within a day of arriving, in the last 30 days: first what
 	// looks like a goal, then the busiest. It sets nothing. Show the person the ones that fit what their business wants,
@@ -65,12 +66,12 @@ type GoalsServiceClient interface {
 	// Preview counts how many visitors did something in the last 30 days, without saving it. Use it before create_goal.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create sets a goal for the whole project: pug's notes start to count it within minutes, and finished notes stay as
-	// they are. Notes count it only for people who arrived on a website, not yet for an app's own visitors. A project has
-	// at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in
-	// both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's screen, use kind
-	// screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't a visitor's, such
-	// as a demo account, with a filter. display_name is how notes will name it, so keep it short: "Contact", "Opened
-	// pricing".
+	// they are. The notes that count it are about visitors that another site sent, and about new content in an app. A
+	// project has at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view
+	// with $pathname in both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's
+	// screen, use kind screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't
+	// a visitor's, such as a demo account, with a filter. display_name is how notes will name it, so keep it short:
+	// "Contact", "Opened pricing".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update changes a goal's name, its event or both. Send the id and etag from list_goals or your last call, and only
 	// what changes. Do it only when the person asks for it or agrees to it. Finished notes keep the name and numbers they
@@ -174,12 +175,13 @@ func (c *goalsServiceClient) Delete(ctx context.Context, req *connect.Request[v1
 // GoalsServiceHandler is an implementation of the shared.goals.v1.GoalsService service.
 type GoalsServiceHandler interface {
 	// List returns the project's goals: what its team wants visitors to do, such as signing up or opening the pricing
-	// page. Pug's notes about a surge of visitors say how many of them reached each goal within a day of arriving, and how
-	// many usually do in as much time. counts covers the last 30 days. When after_arriving_visitor_count is 0 and
-	// visitor_count isn't, pug can't tie the goal to visits, as with an event a server sends: say so, and suggest the page
-	// or button before it. In an app that sends no screen_view it is 0 for every goal. A goal's event has the form
-	// query_insights takes. With no goals, notes go by pug's own guess at what a next step is: offer suggest_goals. The
-	// goal lines on a chart are target values someone drew there, not these goals.
+	// page. Pug's notes about a surge of visitors say how many of them reached each goal within a day of arriving, and
+	// how many usually do in as much time. Its notes about new content in an app say how many of those who opened it did.
+	// counts covers the last 30 days. When after_arriving_visitor_count is 0 and visitor_count isn't, pug can't tie the
+	// goal to visits, as with an event a server sends: say so, and suggest the page or button before it. In an app that
+	// sends no screen_view it is 0 for every goal. A goal's event has the form query_insights takes. With no goals, notes
+	// about a surge go by pug's own guess at what a next step is: offer suggest_goals. The goal lines on a chart are
+	// target values someone drew there, not these goals.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Suggest returns up to 10 things that 5 or more visitors did within a day of arriving, in the last 30 days: first what
 	// looks like a goal, then the busiest. It sets nothing. Show the person the ones that fit what their business wants,
@@ -189,12 +191,12 @@ type GoalsServiceHandler interface {
 	// Preview counts how many visitors did something in the last 30 days, without saving it. Use it before create_goal.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create sets a goal for the whole project: pug's notes start to count it within minutes, and finished notes stay as
-	// they are. Notes count it only for people who arrived on a website, not yet for an app's own visitors. A project has
-	// at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in
-	// both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's screen, use kind
-	// screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't a visitor's, such
-	// as a demo account, with a filter. display_name is how notes will name it, so keep it short: "Contact", "Opened
-	// pricing".
+	// they are. The notes that count it are about visitors that another site sent, and about new content in an app. A
+	// project has at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view
+	// with $pathname in both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's
+	// screen, use kind screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't
+	// a visitor's, such as a demo account, with a filter. display_name is how notes will name it, so keep it short:
+	// "Contact", "Opened pricing".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update changes a goal's name, its event or both. Send the id and etag from list_goals or your last call, and only
 	// what changes. Do it only when the person asks for it or agrees to it. Finished notes keep the name and numbers they
