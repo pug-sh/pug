@@ -48,7 +48,8 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, firstGoal string) (wor
 			if n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT && w.overlaps(n) {
 				incidents = append(incidents, n)
 			}
-		case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE:
+		case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE,
+			annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH:
 		}
 	}
 	slices.SortStableFunc(sources, func(a, b *annotationsv1.Annotation) int {
