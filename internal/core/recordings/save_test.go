@@ -202,19 +202,19 @@ func TestASessionSplitOverBatchesPlaysInOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newSaveFixture(t, testutil.SetupClickHouse(t))
 			session, tab1, tab2 := uuid.NewString(), uuid.NewString(), uuid.NewString()
-			for seq := range int32(4) {
-				f.upload(t, f.chunk(session, tab1, seq), f.chunk(session, tab2, seq))
-			}
+			// tab1's second chunk starts as far into the second file as its first ends in the first.
+			f.upload(t, f.chunk(session, tab2, 0), f.chunk(session, tab1, 0), f.chunk(session, tab2, 1),
+				f.chunk(session, tab2, 2), f.chunk(session, tab2, 3), f.chunk(session, tab1, 1))
 
 			f.save(t, cfg)
 
-			for _, tab := range []string{tab1, tab2} {
-				if got, want := f.play(t, session, tab), played(tab, 4); !slices.Equal(got, want) {
+			for tab, n := range map[string]int{tab1: 2, tab2: 4} {
+				if got, want := f.play(t, session, tab), played(tab, n); !slices.Equal(got, want) {
 					t.Errorf("tab plays %q, want %q", got, want)
 				}
 			}
-			if objects := f.objects(t, session); len(objects) != 3 {
-				t.Errorf("the session is in %q, want a file for each of 3 batches", objects)
+			if objects := f.objects(t, session); len(objects) != 2 {
+				t.Errorf("the session is in %q, want a file for each of 2 batches", objects)
 			}
 		})
 	}
@@ -465,9 +465,10 @@ func TestSaveErasesACoveredSession(t *testing.T) {
 			f.erasure(t, tc.distinctIDs, tc.status, tc.completedAt)
 			them := *f
 			them.projectID = "another-project"
-			other := them.chunk(theirs, tab, 0)
-			other.SetReceiveTime(timestamppb.New(arrived.Add(2 * time.Hour)))
-			f.upload(t, other, f.chunk(session, tab, 1))
+			later, earlier := them.chunk(theirs, tab, 0), them.chunk(theirs, tab, 1)
+			later.SetReceiveTime(timestamppb.New(arrived.Add(2 * time.Hour)))
+			earlier.SetReceiveTime(timestamppb.New(arrived.Add(-time.Hour)))
+			f.upload(t, later, f.chunk(session, tab, 1), earlier)
 			f.save(t, wholeBatch)
 			if kept := f.kept(t, session); kept == tc.erased {
 				t.Errorf("the session is kept = %v, want %v", kept, !tc.erased)

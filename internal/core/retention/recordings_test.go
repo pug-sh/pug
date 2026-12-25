@@ -1,6 +1,8 @@
 package retention_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -71,6 +74,32 @@ func TestRecordingsDeletedAt30DaysWhateverTheSwitch(t *testing.T) {
 		if !s3.Has(t, key) {
 			t.Errorf("%s went, want kept", key)
 		}
+	}
+}
+
+type noDeletes struct{ recordings.Store }
+
+func (noDeletes) DeletePrefix(context.Context, s3store.Prefix) (int, error) {
+	return 0, errors.New("storage is down")
+}
+
+// The rows are gone by then, so nothing but the failed pass says that files outlived their 30 days.
+func TestAFailedFileDeleteFailsThePass(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	s3 := testutil.SetupS3(t)
+	gone := f.seedRecordingDay(t, s3, 31)
+	svc := f.service(t, billing.Config{}, false)
+
+	if err := svc.WithRecordings(noDeletes{s3.Store}).Pass(t.Context(), recordingsNow); err == nil {
+		t.Fatal("the delete failed, and the pass did not")
+	}
+
+	pass(t, svc.WithRecordings(s3.Store), recordingsNow)
+	if s3.Has(t, gone) {
+		t.Error("the next pass left the file")
 	}
 }
 
