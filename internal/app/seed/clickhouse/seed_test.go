@@ -293,6 +293,25 @@ func TestBlogAddsToTheDay(t *testing.T) {
 	}
 }
 
+// Someone whose browser is busy with another visit still comes from the blog, and doesn't open the app instead.
+func TestBlogVisitStaysInTheBrowser(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	ios := slices.IndexFunc(deviceProfiles, func(d deviceProfile) bool { return d.platform == "ios" })
+	u := &f.users[0]
+	u.join, u.churn = day.AddDate(-1, 0, 0), day.AddDate(1, 0, 0)
+	u.devices = []deviceProfile{deviceProfiles[0], deviceProfiles[ios]}
+	f.userPick = []int32{0} // nobody else visits
+	for range 1000 {
+		f.tracker = newUserSessionTracker()
+		f.tracker.register(u.id, "web", day, day.Add(oneDay))
+		sess := f.session(t.Context(), day, day.Add(oneDay))
+		if len(sess) > 0 && sess[0].autoProperties["$referrerDomain"] == "thedailywag.example" {
+			return
+		}
+	}
+	t.Error("none of 1000 visits came from the blog")
+}
+
 // App version adoption: picks must be released versions, and the latest
 // version must dominate a few weeks after its release.
 func TestAppVersionAdoption(t *testing.T) {

@@ -465,10 +465,10 @@ func (f *sessionFactory) session(ctx context.Context, start, end time.Time) []ev
 	u, prof, jd := f.visitAt(u, prof, sessionStart)
 
 	// If this user already has an overlapping session on this platform, try
-	// another of their devices; if all platforms are busy, tolerate overlap
-	// (rare with a 10k user pool).
+	// another of their devices; if all platforms are busy, or the visit comes
+	// from a given site, tolerate overlap (rare with a 10k user pool).
 	approxEnd := sessionStart.Add(time.Duration(len(jd.steps)) * 90 * time.Second)
-	if occupied := f.tracker.overlappingPlatforms(u.id, sessionStart, approxEnd); occupied[prof.platform] {
+	if occupied := f.tracker.overlappingPlatforms(u.id, sessionStart, approxEnd); occupied[prof.platform] && jd.referrer == "" {
 		for _, d := range u.devices {
 			if !occupied[d.platform] {
 				prof = d

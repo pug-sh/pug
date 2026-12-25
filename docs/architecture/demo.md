@@ -434,7 +434,7 @@ Six months of history, then live. A visitor should be able to read these:
 | A promo every six weeks, about 1.6x revenue | recurring | Revenue by category, Visitors by channel, Revenue by campaign, Newsletter signups |
 | An app release every three weeks. One ships a crash and slower cold starts, and a hotfix follows two days later. | recurring | App version adoption, Crashes per day, App cold start |
 | A push blast day each cycle | recurring | Push opens, Push to purchase |
-| A dog blog's post sends about 200 visitors in a day, a week after the push blast | recurring | The note pug writes about them by itself, where `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` is on |
+| A dog blog's post sends about 200 visitors in a day, a week after the push blast | recurring | The note pug writes about them by itself, where `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` is on. Older posts in the backfilled history have none, since pug judges only today and yesterday |
 | Email converts best, paid social worst | always | Which channels convert |
 | Apps convert better than web | always | Average order by platform |
 | Senior dogs buy beds and food | always | What senior dogs buy |
