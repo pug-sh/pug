@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,11 +17,15 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
+	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
+	"github.com/pug-sh/pug/internal/sdkcompat/checkcompat"
+	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
 )
 
 // The replay tests replay testdata/fixture, which TestToolRoundTrip stores with -update, against
@@ -33,14 +38,22 @@ func TestReplayFixture(t *testing.T) {
 }
 
 // A candidate that answers worse than hosted did is caught at the exchange, with the link to the
-// SDK's row on the compatibility page.
+// SDK's row on the compatibility page. Of the two packages the SDK requires, it serves
+// sdk.profiles.v1 as asked and sdk.events.v1 at too early a minor.
 func TestReplayCatchesABreak(t *testing.T) {
 	dir := copyFixture(t)
 	rewrite(t, dir, 1, true, &eventsv1.BatchCreateResponse{}, func(r *eventsv1.BatchCreateResponse) {
 		r.SetAccepted(r.GetAccepted() + 1)
 	})
-	wantProblem(t, replayed(t, dir), "sdk-fixture 0.0.0, exchange 1 (POST /sdk.events.v1.EventsService/BatchCreate): "+
+	askCompatibility(t, dir)
+	problems := replayed(t, dir)
+	wantProblem(t, problems, "sdk-fixture 0.0.0, exchange 1 (POST /sdk.events.v1.EventsService/BatchCreate): "+
 		"hosted answered 8 accepted; the candidate answered 7\n  https://compat.pugs.dev/#sdk-fixture")
+	wantProblem(t, problems, "(GET /public.protocol.v1.ProtocolService/CheckCompatibility): hosted answered sdk.events.v1 at minor 1000000, "+
+		"which the SDK needs at minor 1000000 or later; the candidate answered sdk.events.v1 at minor ")
+	if len(problems) != 2 {
+		t.Errorf("replayed with %d problems, want those 2:\n%s", len(problems), strings.Join(problems, "\n"))
+	}
 }
 
 // A capture replays the same however long ago it was made: every Timestamp it sent moves forward
@@ -184,6 +197,31 @@ func refuseFirstEvent(t *testing.T, dir string) {
 	rewrite(t, dir, 1, false, &eventsv1.BatchCreateRequest{}, func(r *eventsv1.BatchCreateRequest) {
 		r.GetEvents()[0].GetCustomProperties()["plan"] = stringValue(strings.Repeat("x", 1025))
 	})
+}
+
+// askCompatibility adds to dir's capture, last, a CheckCompatibility asked by GET, which hosted
+// answered with sdk.events.v1 at a minor no pug has.
+func askCompatibility(t *testing.T, dir string) {
+	t.Helper()
+	c, err := capture.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Exchanges = append(c.Exchanges, capture.Exchange{
+		Request: capture.Request{Method: http.MethodGet, Path: checkcompat.Path, Header: http.Header{}, Query: "connect=v1&encoding=json&message=" +
+			url.QueryEscape(`{"sdk":"sdk-fixture","requiredMinors":{"sdk.events.v1":1000000,"sdk.profiles.v1":1}}`)},
+		Response: capture.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"packages":[` +
+			`{"name":"sdk.events.v1","minor":1000000,"status":"PACKAGE_STATUS_SERVED"},{"name":"sdk.profiles.v1","minor":1,"status":"PACKAGE_STATUS_SERVED"}]}`)},
+	})
+	if err := c.Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture's descriptors are of what it calls, which CheckCompatibility isn't.
+	if err := protoset.Save(dir, protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto, sdkprofilesv1.File_sdk_profiles_v1_profiles_proto,
+		profilesv1.File_shared_profiles_v1_profiles_proto, activityv1.File_shared_activity_v1_activity_proto,
+		protocolv1.File_public_protocol_v1_protocol_proto)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // copyFixture copies testdata/fixture into a directory of the test's own.

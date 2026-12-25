@@ -97,7 +97,7 @@ const (
 // Exchange compares got, the candidate's answer to a replayed request, with the answer hosted
 // gave it, and returns each way got makes the SDK do worse, each starting "hosted answered ...;
 // the candidate answered ...". m is the request's procedure in the capture's own protos, which
-// decode both answers; a preflight or a refusal needs none.
+// decode the messages; a preflight or a refusal needs none.
 func Exchange(m protoreflect.MethodDescriptor, r *protoset.Registry, captured capture.Exchange, got capture.Response, run Run) []string {
 	hosted := captured.Response
 	if captured.Request.Method == http.MethodOptions {
@@ -115,9 +115,6 @@ func Exchange(m protoreflect.MethodDescriptor, r *protoset.Registry, captured ca
 	}
 
 	path := captured.Request.Path
-	if path == checkcompat.Path {
-		return append(problems, answered+": no comparison rule for CheckCompatibility")
-	}
 	if m == nil {
 		return append(problems, answered+": the capture's protos don't describe "+path)
 	}
@@ -131,6 +128,12 @@ func Exchange(m protoreflect.MethodDescriptor, r *protoset.Registry, captured ca
 	}
 	h, g := merge(m.Output(), hostedMsgs), merge(m.Output(), gotMsgs)
 	switch path {
+	case checkcompat.Path:
+		held, err := compatibility(m, r, captured.Request, h, g)
+		if err != nil {
+			return append(problems, fmt.Sprintf("%s: %v", answered, err))
+		}
+		return append(problems, held...)
 	case batchCreate:
 		return append(problems, writes(h, g, "event", "invalid_events")...)
 	case batchIdentify:

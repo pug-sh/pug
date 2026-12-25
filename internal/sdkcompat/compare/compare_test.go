@@ -3,6 +3,7 @@ package compare_test
 import (
 	"bytes"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
@@ -37,6 +39,7 @@ func registry(t *testing.T) *protoset.Registry {
 		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto,
 		profilesv1.File_shared_profiles_v1_profiles_proto,
 		activityv1.File_shared_activity_v1_activity_proto,
+		protocolv1.File_public_protocol_v1_protocol_proto,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -67,12 +70,17 @@ func frames(msgs ...string) capture.Response {
 // message shape.
 func check(t *testing.T, r *protoset.Registry, path string, hosted, got capture.Response, run compare.Run) []string {
 	t.Helper()
+	return checkRequest(t, r, capture.Request{Method: http.MethodPost, Path: path, Header: http.Header{}}, hosted, got, run)
+}
+
+// checkRequest is check for a request whose own message the comparison reads.
+func checkRequest(t *testing.T, r *protoset.Registry, req capture.Request, hosted, got capture.Response, run compare.Run) []string {
+	t.Helper()
 	var m protoreflect.MethodDescriptor
-	if md, err := r.Method(path); err == nil {
+	if md, err := r.Method(req.Path); err == nil {
 		m = md
 	}
-	ex := capture.Exchange{Request: capture.Request{Method: http.MethodPost, Path: path, Header: http.Header{}}, Response: hosted}
-	problems := compare.Exchange(m, r, ex, got, run)
+	problems := compare.Exchange(m, r, capture.Exchange{Request: req, Response: hosted}, got, run)
 	for _, p := range problems {
 		if !strings.HasPrefix(p, "hosted answered ") || !strings.Contains(p, "; the candidate answered ") {
 			t.Errorf("problem %q doesn't start \"hosted answered ...; the candidate answered ...\"", p)
@@ -430,9 +438,47 @@ func TestBrotliAnswer(t *testing.T) {
 		[]string{"hosted answered 2 accepted; the candidate answered 1"})
 }
 
-func TestHelloHasNoRuleYet(t *testing.T) {
-	want(t, check(t, registry(t), checkCompat, answer(200, `{}`), answer(200, `{}`), compare.Run{}),
-		[]string{"no comparison rule for CheckCompatibility"})
+// The SDK here needs sdk.events.v1 at minor 3 and sdk.profiles.v1 at minor 1, and asks by GET.
+func TestCheckCompatibility(t *testing.T) {
+	const profiles = `{"name":"sdk.profiles.v1","minor":1,"status":"PACKAGE_STATUS_SERVED"}`
+	events := func(rest string) string { return `{"name":"sdk.events.v1",` + rest + `}` }
+	packages := func(pkgs ...string) capture.Response {
+		return answer(200, `{"packages":[`+strings.Join(pkgs, ",")+`]}`)
+	}
+	hosted := answer(200, `{"packages":[`+events(`"minor":4,"status":"PACKAGE_STATUS_SERVED"`)+`,`+profiles+
+		`,{"name":"shared.goals.v1","minor":1,"status":"PACKAGE_STATUS_SERVED"}],"serverVersion":"0.0.103"}`)
+	const needed = "hosted answered sdk.events.v1 at minor 4, which the SDK needs at minor 3 or later; the candidate answered "
+	cases := []struct {
+		name string
+		got  capture.Response
+		want []string
+	}{
+		{"the same", hosted, nil},
+		// It lists no shared.goals.v1 and no version either: the SDK asked for neither.
+		{"an earlier minor the SDK still runs on", packages(profiles, events(`"minor":3,"status":"PACKAGE_STATUS_SERVED"`)), nil},
+		{"deprecated", packages(profiles, events(`"minor":4,"status":"PACKAGE_STATUS_DEPRECATED","sunsetDate":"2027-06-01"`)), nil},
+		{"too early a minor", packages(profiles, events(`"minor":2,"status":"PACKAGE_STATUS_SERVED"`)), []string{needed + "sdk.events.v1 at minor 2"}},
+		{"unlisted", packages(profiles), []string{needed + "no sdk.events.v1"}},
+		{"turned off", packages(profiles, events(`"minor":4,"status":"PACKAGE_STATUS_DISABLED"`)), []string{needed + "sdk.events.v1 turned off"}},
+		{"removed", packages(profiles, events(`"minor":4,"status":"PACKAGE_STATUS_REMOVED"`)), []string{needed + "sdk.events.v1 removed"}},
+		{"a status from a later pug", packages(profiles, events(`"minor":4,"status":5`)),
+			[]string{needed + "sdk.events.v1 with status 5, which the SDK doesn't know"}},
+		{"a status name from a later pug", packages(profiles, events(`"minor":4,"status":"PACKAGE_STATUS_PAUSED"`)),
+			[]string{needed + "sdk.events.v1 with status 0, which the SDK doesn't know"}},
+		{"every package gone", packages(), []string{needed + "no sdk.events.v1",
+			"hosted answered sdk.profiles.v1 at minor 1, which the SDK needs at minor 1 or later; the candidate answered no sdk.profiles.v1"}},
+	}
+	r := registry(t)
+	req := capture.Request{Method: http.MethodGet, Path: checkCompat, Header: http.Header{}, Query: "connect=v1&encoding=json&message=" +
+		url.QueryEscape(`{"sdk":"sdk-go","sdkVersion":"1.2.3","requiredMinors":{"sdk.events.v1":3,"sdk.profiles.v1":1}}`)}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			want(t, checkRequest(t, r, req, hosted, tc.got, compare.Run{}), tc.want)
+		})
+	}
+	// A request that can't be read says nothing the candidate can be held to, so it doesn't pass.
+	req.Query = "connect=v1"
+	want(t, checkRequest(t, r, req, hosted, hosted, compare.Run{}), []string{"unsupported query encoding"})
 }
 
 // instants is the set of Timestamps a replay moved, as compare.Run.Shifted keeps them.

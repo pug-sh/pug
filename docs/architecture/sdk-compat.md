@@ -346,8 +346,10 @@ release gates.
 5. **Each answer is held to hosted's** by what the SDK does with it. A change that makes the SDK
    do worse fails: a code it treats worse, an item hosted accepted that the stack refuses, a value
    hosted answered that the stack answers otherwise or not at all. A change toward success passes,
-   since an old SDK always meant its requests to succeed. A read is held only to what the run
-   wrote: an item counts when it carries the run ID, and in it a string the run sent and a
+   since an old SDK always meant its requests to succeed. `CheckCompatibility` is held to what the
+   SDK asked: each package it requires must be served or deprecated, at the minor it needs or a
+   later one, since the SDK holds everything that needs any other. A read is held only to what the
+   run wrote: an item counts when it carries the run ID, and in it a string the run sent and a
    property or trait under a key the run sent. What the server makes up, such as an ID or a time,
    isn't compared. Nor are the items of a project-wide read, such as the filter schema's keys,
    which carry no run ID: hosted's list holds keys earlier runs sent, which a fresh project can't
