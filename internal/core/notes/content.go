@@ -350,7 +350,7 @@ func (s *Service) contentGoals(ctx context.Context, r reader, projectID string, 
 // goalsReached is how new content's visitors did on each of gs, by c. A goal that
 // none of them reached has no count, since pug can't tell whether it would have
 // seen it. Someone can open the content between the read of its visitors and c's,
-// so no more reached a goal than visitors.
+// so those who reached a goal and those who still can are visitors at most.
 func goalsReached(gs []goals.Goal, c stepCounts, visitors int64) []*annotationsv1.GoalOutcome {
 	out := make([]*annotationsv1.GoalOutcome, len(gs))
 	for i, g := range gs {
@@ -358,7 +358,8 @@ func goalsReached(gs []goals.Goal, c stepCounts, visitors int64) []*annotationsv
 			GoalId: proto.String(g.ID), GoalEtag: proto.String(g.Etag()), DisplayName: proto.String(g.DisplayName),
 		}
 		if c.did[i] > 0 {
-			b.VisitorCount, b.PendingVisitorCount = proto.Int64(min(c.did[i], visitors)), proto.Int64(c.pending[i])
+			reached := min(c.did[i], visitors)
+			b.VisitorCount, b.PendingVisitorCount = proto.Int64(reached), proto.Int64(min(c.pending[i], visitors-reached))
 		}
 		out[i] = b.Build()
 	}

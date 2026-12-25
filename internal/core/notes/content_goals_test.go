@@ -209,9 +209,9 @@ func TestContentLaunchShareIsAtMostAll(t *testing.T) {
 
 func TestGoalsReached(t *testing.T) {
 	gs := []goals.Goal{{ID: "g1", DisplayName: "Played it"}, {ID: "g2", DisplayName: "Shared it"}, {ID: "g3", DisplayName: "Opened it"}}
-	// Someone opened the content after the day's visitors were counted, so 21 of 20 reached the last.
+	// Someone opened the content after the day's visitors were counted, so 21 of 20 reached the last goal or still can.
 	got := goalsReached(gs, stepCounts{visitors: 21, did: []int64{9, 0, 21}, pending: []int64{12, 21, 0}}, 20)
-	want := []*annotationsv1.GoalOutcome{reachedBy(gs[0], 9, 12), notReached(gs[1]), reachedBy(gs[2], 20, 0)}
+	want := []*annotationsv1.GoalOutcome{reachedBy(gs[0], 9, 11), notReached(gs[1]), reachedBy(gs[2], 20, 0)}
 	if !slices.EqualFunc(got, want, func(a, b *annotationsv1.GoalOutcome) bool { return proto.Equal(a, b) }) {
 		t.Errorf("goalsReached = %v, want %v", got, want)
 	}
