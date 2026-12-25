@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -87,12 +88,13 @@ type Alert struct {
 type Service struct {
 	read  *dbread.Queries
 	write *dbwrite.Queries
+	notes *coreannotations.Service
 }
 
 // NewService reads from the writer too, so that a choice holds from the moment
 // it is made.
 func NewService(pgW *pgxpool.Pool) *Service {
-	return &Service{read: dbread.New(pgW), write: dbwrite.New(pgW)}
+	return &Service{read: dbread.New(pgW), write: dbwrite.New(pgW), notes: coreannotations.NewService(pgW)}
 }
 
 // Subscribed returns the kinds of a project's alert emails that a person gets.

@@ -123,12 +123,12 @@ func TestBurstVisitors(t *testing.T) {
 	write := func(project, key string, n int64, from, to int) (string, BurstVisitors) {
 		t.Helper()
 		span := Span{Start: t0.Add(time.Duration(from) * time.Minute), End: t0.Add(time.Duration(to) * time.Minute)}
-		d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(n), PageViewCount: proto.Int64(2 * n)}.Build()
+		d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(n), PageViewCount: proto.Int64(2 * n), ReferredVisitorCount: proto.Int64(n / 2)}.Build()
 		id, _, err := f.svc.CreateBurstNote(ctx, project, key, "Likely automated", span, span.Start, Live{EndedAfter: span.Start}, d)
 		if err != nil {
 			t.Fatalf("CreateBurstNote: %v", err)
 		}
-		return id, BurstVisitors{Span: span, Count: n}
+		return id, BurstVisitors{Span: span, Count: n, Referred: n / 2}
 	}
 	write(f.project, "k1", 70, -30, -1) // ended before t0
 	_, first := write(f.project, "k2", 80, -30, 0)
@@ -144,7 +144,9 @@ func TestBurstVisitors(t *testing.T) {
 		t.Fatalf("BurstVisitors: %v", err)
 	}
 	want := map[string][]BurstVisitors{f.project: {first, second}, f.other: {third}}
-	same := func(a, b BurstVisitors) bool { return a.Count == b.Count && sameSpan(a.Span, b.Span) }
+	same := func(a, b BurstVisitors) bool {
+		return a.Count == b.Count && a.Referred == b.Referred && sameSpan(a.Span, b.Span)
+	}
 	if len(got) != len(want) || !slices.EqualFunc(got[f.project], want[f.project], same) || !slices.EqualFunc(got[f.other], want[f.other], same) {
 		t.Errorf("BurstVisitors = %v, want %v", got, want)
 	}

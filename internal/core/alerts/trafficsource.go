@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -23,12 +24,6 @@ const (
 	// A project gets at most sourceMaxEmails about its surges in sourceWindow.
 	sourceWindow    = 24 * time.Hour
 	sourceMaxEmails = 2
-	// usualDayPart is how much of the project's usual day a surge must have
-	// brought: at least one part in usualDayPart.
-	usualDayPart = 5
-	// A note's usual visitors came in the usualHistory before its surge, or since
-	// the project was created, but never count as less than a day's.
-	usualHistory = 28 * 24 * time.Hour
 	// sourceMaxWait is how long an email about a surge may wait to be sent, since
 	// the surge may be over by then.
 	sourceMaxWait = 3 * time.Hour
@@ -42,12 +37,10 @@ type sourceNote struct {
 	row           dbread.ListAlertNotesRow
 	id, projectID string
 	visitors      int64
-	// The project's visitors in the usualDays before the surge, and false for
-	// counted while the notes pass hasn't counted them.
-	usualVisitors int64
-	usualDays     float64
-	counted       bool
-	end, created  time.Time
+	// big is whether they are many for the project, and automated whether at least
+	// half of them look it.
+	big, automated bool
+	end, created   time.Time
 }
 
 // heardSource is a surge that people were emailed about.
@@ -58,16 +51,15 @@ type heardSource struct {
 }
 
 // emailSources calls queue for each note worth an email: of a surge that is still
-// going on, is big for its project, and isn't one of too many. A surge counts for
-// that last rule once queue reports that someone will hear of it. held is how many
-// notes only that rule leaves out.
+// going on, is big for its project, isn't mostly robots, and isn't one of too many.
+// A surge counts for that last rule once queue reports that someone will hear of
+// it. held is how many notes only that rule leaves out.
 func emailSources(notes []sourceNote, heard []heardSource, now time.Time, queue func(sourceNote) bool) (held int) {
 	// The biggest first, since a second one has to be bigger than the first.
 	notes = slices.SortedStableFunc(slices.Values(notes), func(a, b sourceNote) int { return cmp.Compare(b.visitors, a.visitors) })
 	heard = slices.Clone(heard)
 	for _, n := range notes {
-		big := n.counted && float64(n.visitors)*usualDayPart*n.usualDays >= float64(n.usualVisitors)
-		if !big || now.Sub(n.end) > sourceQuiet {
+		if !n.big || n.automated || now.Sub(n.end) > sourceQuiet {
 			continue
 		}
 		// Who already has an email about it gets no other, but someone who began to
@@ -110,21 +102,27 @@ func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotes
 			errs = append(errs, recorded(ctx, err))
 			continue
 		}
-		existed := n.StartTime.Time.Sub(n.ProjectCreateTime.Time)
 		sources = append(sources, sourceNote{
-			row:           n,
-			id:            n.ID,
-			projectID:     n.ProjectID,
-			visitors:      d.GetVisitorCount(),
-			usualVisitors: d.GetOutcome().GetUsualVisitorCount(),
-			usualDays:     min(max(existed, 24*time.Hour), usualHistory).Hours() / 24,
-			counted:       d.GetOutcome().HasUsualVisitorCount(),
-			end:           n.EndTime.Time,
-			created:       n.CreateTime.Time,
+			row:       n,
+			id:        n.ID,
+			projectID: n.ProjectID,
+			visitors:  d.GetVisitorCount(),
+			big:       coreannotations.BigSurge(d.GetVisitorCount(), d, n.StartTime.Time, n.ProjectCreateTime.Time),
+			end:       n.EndTime.Time,
+			created:   n.CreateTime.Time,
 		})
 	}
 	if len(sources) == 0 {
 		return errors.Join(errs...)
+	}
+	first := slices.MinFunc(sources, func(a, b sourceNote) int { return a.row.StartTime.Time.Compare(b.row.StartTime.Time) })
+	bursts, err := s.notes.BurstVisitors(ctx, first.row.StartTime.Time)
+	if err != nil {
+		return errors.Join(append(errs, recorded(ctx, fmt.Errorf("list the bursts beside the surges: %w", err)))...)
+	}
+	for i, n := range sources {
+		surge := coreannotations.Span{Start: n.row.StartTime.Time, End: n.end}
+		sources[i].automated = coreannotations.MostlyAutomated(n.visitors, surge, bursts[n.projectID])
 	}
 	rows, err := s.read.ListAlertedTrafficSources(ctx, postgres.NewTimestamptz(now.Add(-maxAge-sourceWindow)))
 	if err != nil {
@@ -154,8 +152,8 @@ func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotes
 	for _, n := range sources {
 		if !picked[n.id] {
 			slog.DebugContext(ctx, "no email about a surge", slog.String("annotation_id", n.id), slog.String("project_id", n.projectID),
-				slog.Int64("visitors", n.visitors), slog.Int64("usual_visitors", n.usualVisitors), slog.Float64("usual_days", n.usualDays),
-				slog.Bool("usual_counted", n.counted), slog.Time("end_time", n.end), slog.Time("create_time", n.created))
+				slog.Int64("visitors", n.visitors), slog.Bool("big", n.big), slog.Bool("automated", n.automated),
+				slog.Time("end_time", n.end), slog.Time("create_time", n.created))
 		}
 	}
 	return errors.Join(errs...)
