@@ -29,18 +29,23 @@ Landing on a goal's page isn't reaching it. An ad that links to `/pricing` would
 `List`, `Suggest` and `Preview` give two numbers for the last 30 days, bots left out:
 
 - `visitor_count`: the people who did it.
-- `after_arriving_visitor_count`: those of them who did it within a day after they arrived, which is
-  what notes count.
+- `after_arriving_visitor_count`: those of them who did it within a day after they arrived.
 
-Somebody arrives with the first page view of each of their distinct ids on each UTC day. Opening a
+Somebody arrives with the first page view of each of their distinct ids on each UTC day, and in an
+app with the first screen (`screen_view`). Whoever uses both on one day arrives twice. Opening a
 goal's page within a day after an earlier arrival is reaching it, also across midnight and when it
 is the first page they open that day. A note counts it the same way, since it looks a day ahead of
 each arrival. Distinct ids that belong to one profile are one person, so a visitor who signs up and
 is identified is still the visitor who arrived.
 
+Notes count it only for people who arrived on a website, not yet for an app's own visitors: the ones
+that count goals are about visitors a site got from elsewhere, so they know an arrival only by its
+page view. What such a person then does in the app counts too.
+
 When the first number is well above zero and the second is zero, pug can't tie the goal to visits,
 and notes can't count it. The usual cause is an event a server sends under an id the site never
-sees. The page or button before it works.
+sees. The page or button before it works. In an app that sends no screens it happens to every goal,
+since nobody arrives there.
 
 Two projects share no visitors. When a site and its app are two projects, notes on the site can't
 count a goal that visitors reach in the app.
@@ -59,6 +64,9 @@ What looks like a goal comes first, then what the most visitors did.
 - It suggests pages by path, clicks by the text of the button or link, and other events by kind.
 - It leaves out the site's root, clicked texts of over 40 characters, which are no button's, forms,
   scrolls, rage and dead clicks and crawlers' requests, and what is a goal already.
+- It leaves out what happens to an app rather than in it: opening, closing, updates, crashes, and
+  notifications that came or were dismissed. It also leaves out screens, which would take most of
+  the ten places. A screen can still be a goal: `screen_view` with its `screenName`.
 - It also leaves out what couldn't be set as it is: a path that ends in two slashes, since the
   goal's filter takes the path with one slash or none, and a clicked text or an event kind with
   nothing in it to make a name of.
