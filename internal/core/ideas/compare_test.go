@@ -268,7 +268,7 @@ func TestAFewReadAtTwoRates(t *testing.T) {
 		one := cell{did: side{1, 1}, sure: enoughOthers}
 		for range 150 {
 			if reached := rnd.Float64() < share; float64(rnd.IntN(all)) < c.others.of(reached) {
-				one.others.add(reached)
+				one.others = one.others.with(reached)
 			}
 		}
 		c.of = []cell{one}

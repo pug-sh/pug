@@ -82,7 +82,7 @@ func ask(projectID string, ideas []stored, w window) (question, error) {
 		if q.reaches, err = goals.Condition(q.outcome, projectID); err != nil {
 			return question{}, fmt.Errorf("the outcome of idea %q: %w", ideas[0].GetId(), err)
 		}
-	default:
+	case ideasv1.Outcome_Kind_not_set_case:
 		return question{}, fmt.Errorf("idea %q has an outcome that this version doesn't know", ideas[0].GetId())
 	}
 	return q, nil
@@ -196,21 +196,21 @@ func (q question) query() *chq.Query {
 		q.addNewPeople(query)
 		last = last.Add(day) // the first day of whoever came last
 	}
-	matches := fmt.Sprintf("if(opens, %d, 0)", uint64(opened))
+	matches := []string{fmt.Sprintf("if(opens, %d, 0)", uint64(opened))}
 	var args []any
 	for i, did := range q.did {
-		matches += fmt.Sprintf(" + if(ifNull(%s, 0), %d, 0)", did.SQL(), uint64(1)<<i)
+		matches = append(matches, fmt.Sprintf("if(ifNull(%s, 0), %d, 0)", did.SQL(), uint64(1)<<i))
 		args = append(args, did.Args()...)
 	}
 	for i, kind := range q.kinds {
-		matches += fmt.Sprintf(" + if(e.kind = ?, %d, 0)", uint64(1)<<(kindBit+i))
+		matches = append(matches, fmt.Sprintf("if(e.kind = ?, %d, 0)", uint64(1)<<(kindBit+i)))
 		args = append(args, kind)
 	}
 	// As walk has it: neither landing on a page is opening it, nor is opening it again.
 	const did = "bitAnd(groupBitOrIf(s.matches, s.at < c.ends AND (s.at, s.event) != c.landing), " +
 		"bitNot(bitAnd(groupBitOrIf(s.matches, (s.at, s.event) = c.landing), ?))) AS did"
 	return query.
-		With("steps", q.scan(q.from, last).SelectExpr("toUInt64("+matches+") AS matches", args...)).
+		With("steps", q.scan(q.from, last).SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...)).
 		With("arrivals", chq.NewQuery().
 			Select(
 				"s.person AS person", "s.day AS day",

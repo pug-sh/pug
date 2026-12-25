@@ -156,14 +156,14 @@ func anyOf(narrowed []uint64) uint64 {
 }
 
 // beside is how many other things of an idea's kind they did, until they did it.
-func (a arrival) beside(idea int) int {
+func (a *arrival) beside(idea int) int {
 	if idea >= len(a.besides) {
 		return 0
 	}
 	return int(a.besides[idea])
 }
 
-func (a arrival) deed(idea int) (deed, bool) {
+func (a *arrival) deed(idea int) (deed, bool) {
 	i := slices.IndexFunc(a.deeds, func(d deed) bool { return d.idea == idea })
 	if i < 0 {
 		return deed{}, false

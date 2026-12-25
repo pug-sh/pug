@@ -331,7 +331,7 @@ func (c crowd) pace(did float64, until time.Time) pace {
 	p := pace{since: c.arrivals[0].at, rates: c.rates.whoever}
 	for _, a := range c.arrivals {
 		if a.draw < p.rates.of(a.reached) {
-			p.came.add(a.reached)
+			p.came = p.came.with(a.reached)
 		}
 	}
 	if days := until.Sub(p.since).Hours() / 24; days > 0 {

@@ -39,12 +39,14 @@ func (s side) of(reached bool) float64 {
 	return s.not
 }
 
-func (s *side) add(reached bool) {
+// with is a side with one more on it.
+func (s side) with(reached bool) side {
 	if reached {
 		s.reached++
 	} else {
 		s.not++
 	}
+	return s
 }
 
 func (s side) by(t side) side { return side{s.reached * t.reached, s.not * t.not} }
@@ -196,10 +198,10 @@ func (c crowd) leavesOthers(idea int) bool {
 	didAt, othersAt := c.didAt(idea), c.othersAt(idea, asManyOfItsKind)
 	for _, a := range c.arrivals {
 		if _, ok := a.deed(idea); ok && a.draw < didAt.of(a.reached) {
-			did.add(a.reached)
+			did = did.with(a.reached)
 		}
 		if a.beside(idea) > 0 && a.draw < othersAt.of(a.reached) {
-			others.add(a.reached)
+			others = others.with(a.reached)
 		}
 	}
 	return others.n() > 0 && others.whole(othersAt).n() >= did.whole(didAt).n()/10
@@ -251,7 +253,7 @@ func (c crowd) compare(idea int, as activity) cells {
 			cellAt[p] = i
 			out.of = append(out.of, cell{group: p.group})
 		}
-		out.of[i].did.add(a.reached)
+		out.of[i].did = out.of[i].did.with(a.reached)
 	}
 	for _, a := range c.arrivals {
 		if a.landed>>idea&1 == 1 {
@@ -265,7 +267,7 @@ func (c crowd) compare(idea int, as activity) cells {
 			if !known {
 				continue
 			}
-			out.of[i].others.add(a.reached)
+			out.of[i].others = out.of[i].others.with(a.reached)
 			if a.draw < min(out.others.reached, out.others.not) {
 				out.of[i].sure++
 			}
@@ -275,7 +277,7 @@ func (c crowd) compare(idea int, as activity) cells {
 }
 
 // other is in which states somebody was one of the others for an idea.
-func (a arrival) other(idea int, as activity) []state {
+func (a *arrival) other(idea int, as activity) []state {
 	d, did := a.deed(idea)
 	n := a.beside(idea)
 	switch {

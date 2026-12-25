@@ -120,6 +120,9 @@ insert into alert_emails (id) values (@id);
 
 -- name: CreateWeekSummary :execrows
 insert into week_summaries (id) values (@id);
+
+-- name: CreateIdea :one
+insert into ideas (id) values (@id) returning *;
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"

@@ -133,7 +133,7 @@ func (c crowd) sample(r rates, seed uint64) crowd {
 }
 
 // didOneOf says whether somebody did anything of a kind that these ideas narrow, besides landing on it.
-func (a arrival) didOneOf(ideas uint64) bool {
+func (a *arrival) didOneOf(ideas uint64) bool {
 	for i := range mostIdeas {
 		if _, did := a.deed(i); ideas>>i&1 == 1 && (did || a.beside(i) > 0) {
 			return true
@@ -146,13 +146,13 @@ func (a arrival) didOneOf(ideas uint64) bool {
 func (c crowd) counts() counted {
 	n := counted{did: make([]side, len(c.rates.did)), ofKind: make([]side, len(c.narrowed))}
 	for _, a := range c.arrivals {
-		n.came.add(a.reached)
+		n.came = n.came.with(a.reached)
 		for _, d := range a.deeds {
-			n.did[d.idea].add(a.reached)
+			n.did[d.idea] = n.did[d.idea].with(a.reached)
 		}
 		for kind, ideas := range c.narrowed {
 			if a.didOneOf(ideas) {
-				n.ofKind[kind].add(a.reached)
+				n.ofKind[kind] = n.ofKind[kind].with(a.reached)
 			}
 		}
 	}

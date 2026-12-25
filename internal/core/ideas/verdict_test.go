@@ -111,10 +111,11 @@ func TestMadeUpLessonsRarelyPass(t *testing.T) {
 		c := m.crowd(500 + seed)
 		for i := range mostIdeas - 1 {
 			tried++
-			switch lookAtIdea(c, i+1).everybody.verdict {
-			case ideasv1.Verdict_VERDICT_HOLDS_UP:
+			verdict := lookAtIdea(c, i+1).everybody.verdict
+			if verdict == ideasv1.Verdict_VERDICT_HOLDS_UP {
 				up++
-			case ideasv1.Verdict_VERDICT_OTHER_WAY:
+			}
+			if verdict == ideasv1.Verdict_VERDICT_OTHER_WAY {
 				down++
 			}
 		}
