@@ -423,6 +423,10 @@ app's screen views have no bursts.
   count, such as one whose edge a burst goes over. For a goal about page views that is
   one with any burst, since nobody knows how many of them reached it. A burst makes no
   difference to any other goal, since its note only says that they saw pages.
+- **The usual day is left out** when a burst of one of those weeks went over a
+  midnight. The chart counts a visitor on each day they came, and the burst's note
+  counts them once, so pug can't tell how many to take off. The weekly email's chart
+  then has no line for a usual day.
 - **`usual` is set only when this week's make no difference**: when the count is on
   the same side of its usual range without them. A burst over the week's edge counts
   in full here, where it can only leave `usual` unset.

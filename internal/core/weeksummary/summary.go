@@ -161,11 +161,13 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, w
 	}
 	var before []int64 // the people of each earlier week that counts
 	var robotsBefore int64
+	overnight := false
 	days := w.days()
 	for _, e := range earlierWeeks(loc, finding, kind, bursts) {
 		if people, known := e.people(); known {
 			before = append(before, people)
 			robotsBefore += e.robots.whole
+			overnight = overnight || e.robots.overnight
 			days = append(days, e.week.days()...)
 		}
 	}
@@ -188,8 +190,10 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, w
 		if busy && b.Usual == nil && sideOf(total-whole, before) < 0 {
 			b.FewerWithoutAutomated = proto.Bool(true)
 		}
-		// A robot that stayed over a midnight is in two of the days, and taken off once.
-		b.UsualDailyVisitorCount = proto.Float64(float64(max(sum(counts[7:])-robotsBefore, 0)) / float64(len(counts)-7))
+		// A robot that stayed over a midnight is in two of the days, and its burst's note doesn't say how many did.
+		if !overnight {
+			b.UsualDailyVisitorCount = proto.Float64(float64(max(sum(counts[7:])-robotsBefore, 0)) / float64(len(counts)-7))
+		}
 	}
 	return finding, b.Build(), busy, nil
 }

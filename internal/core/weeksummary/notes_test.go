@@ -287,9 +287,12 @@ func TestRobotsIn(t *testing.T) {
 	}{
 		{"in the week", crowd(70, on(3, 10, 9), on(3, 10, 10)), robots{all: 270, whole: 270, referred: 100}},
 		{"from its first moment", crowd(70, on(3, 9, 0), on(3, 9, 1)), robots{all: 270, whole: 270, referred: 100}},
-		{"since the day before", crowd(70, on(3, 8, 23), on(3, 9, 1)), robots{all: 270, whole: 200, referred: 100}},
-		{"until its first moment", crowd(70, on(3, 8, 23), on(3, 9, 0)), robots{all: 270, whole: 200, referred: 100}},
-		{"until the next week's first moment", crowd(70, on(3, 15, 23), on(3, 16, 0)), robots{all: 270, whole: 200, referred: 100}},
+		{"over a midnight", crowd(70, on(3, 10, 23), on(3, 11, 1)), robots{all: 270, whole: 270, referred: 100, overnight: true}},
+		{"until a midnight", crowd(70, on(3, 10, 23), on(3, 11, 0)), robots{all: 270, whole: 270, referred: 100, overnight: true}},
+		{"since a midnight", crowd(70, on(3, 11, 0), on(3, 11, 1)), robots{all: 270, whole: 270, referred: 100}},
+		{"since the day before", crowd(70, on(3, 8, 23), on(3, 9, 1)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
+		{"until its first moment", crowd(70, on(3, 8, 23), on(3, 9, 0)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
+		{"until the next week's first moment", crowd(70, on(3, 15, 23), on(3, 16, 0)), robots{all: 270, whole: 200, referred: 100, overnight: true}},
 		{"before the week", crowd(70, on(3, 8, 22), on(3, 8, 23)), robots{all: 200, whole: 200, referred: 50}},
 		{"from the next week's first moment", crowd(70, on(3, 16, 0), on(3, 16, 1)), robots{all: 200, whole: 200, referred: 50}},
 	} {

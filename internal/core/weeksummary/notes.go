@@ -25,16 +25,17 @@ type weekSource struct {
 // robots are how many of a week's visitors look automated, and the domains of the sources that sent mostly them and the
 // paths of the new pages that drew mostly them. A burst's note doesn't say how many came on each side of a week's edge, so
 // all are the most there can be, referred how many of those came with a referrer, and whole those of the bursts that lie
-// whole in the week.
+// whole in the week. overnight is whether a burst went over a midnight, so that some may be in two of the chart's days.
 type robots struct {
 	all, whole, referred int64
+	overnight            bool
 	sources, pages       []string
 }
 
 // among returns the robots that may be among the people who sent an event of kind. Pug notes only those who saw pages.
 func (r robots) among(kind string) robots {
 	if kind != pageView {
-		r.all, r.whole, r.referred = 0, 0, 0
+		r.all, r.whole, r.referred, r.overnight = 0, 0, 0, false
 	}
 	return r
 }
@@ -65,6 +66,9 @@ func robotsIn(w week, bursts []annotations.BurstVisitors) robots {
 		in.referred += b.Referred
 		if w.holds(b.Span.Start) && w.holds(b.Span.End) {
 			in.whole += b.Count
+		}
+		for _, midnight := range w {
+			in.overnight = in.overnight || b.Span.Start.Before(midnight) && !b.Span.End.Before(midnight)
 		}
 	}
 	return in
