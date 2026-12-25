@@ -795,6 +795,8 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/dashboard.alerts.v1.AlertsService/GetSubscription":             false,
 		"/dashboard.alerts.v1.AlertsService/UpdateSubscription":          true,
 		"/shared.projects.v1.ProjectsService/List":                       false,
+		"/shared.alerts.v1.AlertsService/ListSubscriptions":              false,
+		"/shared.alerts.v1.AlertsService/UpdateSubscription":             true,
 		"/sdk.profiles.v1.ProfilesSDKService/Identify":                   false,
 		"/sdk.profiles.v1.ProfilesSDKService/BatchIdentify":              false,
 		"/sdk.events.v1.EventsService/BatchCreate":                       false,
