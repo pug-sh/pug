@@ -531,6 +531,43 @@ func TestPassJudgesAWaitingSurgeAgain(t *testing.T) {
 	}
 }
 
+// A burst that can't be read holds back the waiting emails of its own project, and of no other.
+func TestPassUnreadableBurst(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		own   bool // whether the burst is of the surge's project
+		sent  int
+		email string
+	}{
+		{"of another project", false, 1, "ann sent 2"},
+		{"of the surge's project", true, 0, "ann pending 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.person(t, "ann", member)
+			began := start.Add(-time.Hour)
+			f.surge(t, hackerNews, 27, began, start)
+			m := fakeMailer{fail: always(errors.New("provider is down"))}
+			if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 1 {
+				t.Fatalf("the first pass: %+v, %v, want one to try again", res, err)
+			}
+
+			project := f.project
+			if !tc.own {
+				project = f.newProject(t, "Another")
+			}
+			broken := f.burst(t, project, 60, began)
+			f.exec(t, `update annotations set burst = '{"newVisitorCount": "many"}' where id = $1`, broken)
+			m = fakeMailer{}
+			res, err := f.pass(t, &m, 5*time.Minute)
+			if err == nil || !strings.Contains(err.Error(), broken) || res != (Result{Notes: 1, Sent: tc.sent}) {
+				t.Errorf("Pass = %+v, %v, want %d sent, and an error that names the burst", res, err, tc.sent)
+			}
+			f.wantEmails(t, tc.email)
+		})
+	}
+}
+
 func TestPassUnreadableSurgeStopsNoOther(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", member)

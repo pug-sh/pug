@@ -132,14 +132,17 @@ func (s *Service) newVersions(ctx context.Context, projects []Project, now time.
 			apps = append(apps, p.ID)
 		}
 	}
+	var errs []error
 	if len(apps) > 0 {
 		all, err := s.releases.List(ctx, apps, time.Time{}, now)
 		if err != nil {
-			return res, fmt.Errorf("notes: %w", err)
+			errs = append(errs, fmt.Errorf("notes: %w", err))
+			for _, id := range apps { // These apps' notes wait for the next pass, and no other does.
+				versions[id] = slices.DeleteFunc(versions[id], func(v releases.Release) bool { return v.Kind == releases.App })
+			}
 		}
 		maps.Copy(versions, all)
 	}
-	var errs []error
 	for _, p := range projects {
 		notes, tooOften := releaseNotes(versions[p.ID], p.Loc, now)
 		res.Candidates += len(notes) + tooOften

@@ -100,12 +100,13 @@ where project_id = @project_id
 order by start_time, id;
 
 -- name: ListBurstAnnotations :many
--- Every project's burst notes that ended at or after ended_after, but the dismissed ones.
+-- The burst notes of every project, or of project_id alone, that ended at or after ended_after, but the dismissed ones.
 select id, project_id, start_time, end_time, burst
 from annotations
 where origin = 'ORIGIN_BURST'
   and delete_time is null
   and end_time >= @ended_after
+  and (sqlc.narg('project_id')::char(20) is null or project_id = sqlc.narg('project_id')::char(20))
 order by project_id, start_time, id;
 
 -- name: ListSourceAnnotationsWithoutUsual :many
