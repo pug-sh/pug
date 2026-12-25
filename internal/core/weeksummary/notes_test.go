@@ -158,11 +158,11 @@ func TestSourcesInOrder(t *testing.T) {
 		want            []string
 	}{
 		{"by the first goal", "first", []*annotationsv1.Annotation{
-			byGoal("A", 900, proto.Int64(2)), byGoal("B", 300, proto.Int64(12)), byGoal("C", 500, nil), byGoal("D", 100, proto.Int64(2)), byGoal("E", 90, proto.Int64(0)),
-		}, []string{"B", "A", "D", "E", "C"}},
+			byGoal("A", 100, proto.Int64(2)), byGoal("B", 300, proto.Int64(12)), byGoal("C", 500, nil), byGoal("D", 900, proto.Int64(2)), byGoal("E", 90, proto.Int64(0)),
+		}, []string{"B", "D", "A", "E", "C"}},
 		{"by next steps", "", []*annotationsv1.Annotation{
-			byStep("A", 900, proto.Int64(2)), byStep("B", 300, proto.Int64(12)), byStep("C", 500, nil), byStep("D", 100, proto.Int64(2)), byStep("E", 90, proto.Int64(0)),
-		}, []string{"B", "A", "D", "E", "C"}},
+			byStep("A", 100, proto.Int64(2)), byStep("B", 300, proto.Int64(12)), byStep("C", 500, nil), byStep("D", 900, proto.Int64(2)), byStep("E", 90, proto.Int64(0)),
+		}, []string{"B", "D", "A", "E", "C"}},
 		// Next steps aren't the goal, and a note from before the goal has nothing else.
 		{"from before the goal", "first", []*annotationsv1.Annotation{
 			byStep("A", 900, proto.Int64(50)), byGoal("B", 300, proto.Int64(0)),
