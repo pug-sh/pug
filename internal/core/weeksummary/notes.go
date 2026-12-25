@@ -203,9 +203,9 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, 
 	slices.SortStableFunc(bestDays, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Or(cmp.Compare(peak(b), peak(a)), newestFirst(a, b))
 	})
-	if len(bestDays) > 0 && visitors != nil {
+	if len(bestDays) > 0 {
 		day := w.day(bestDays[0].GetMilestone().GetBestDay().GetPeakDayStartTime().AsTime())
-		if peak(bestDays[0]) > min(visitors.GetVisitorCount(), 2*visitors.GetDailyVisitorCounts()[day]) {
+		if visitors == nil || peak(bestDays[0]) > min(visitors.GetVisitorCount(), 2*visitors.GetDailyVisitorCounts()[day]) {
 			bestDays = nil
 		}
 	}

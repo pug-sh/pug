@@ -399,8 +399,7 @@ the Tracking health page, so whoever looks further finds the same numbers:
 Of the week's best days only the best is told, and only when the chart agrees: when
 it had no more visitors than the week, and at most twice as many as the chart shows
 on that day. A best day counts everyone who sent an event, such as a server's, and
-the chart those who saw a page. Where nobody saw one in the week or the 4 before,
-there is no chart to disagree, and the day is told.
+the chart those who saw a page. So none is told where nobody saw one in the week.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
