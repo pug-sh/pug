@@ -42,7 +42,7 @@ func checkToRPC(c *healthv1.TrackingCheck) *sharedhealthv1.TrackingCheck {
 		ClocksAhead:      clocksAheadToRPC(c.GetClocksAhead()),
 		BeforeProject:    beforeProjectToRPC(c.GetBeforeProject()),
 		StoppedEvents:    stoppedEventsToRPC(c.GetStoppedEvents()),
-		NonstandardNames: nonstandardNamesToRPC(c.GetNonstandardNames()),
+		NonstandardNames: c.GetNonstandardNames(),
 	}.Build()
 }
 
@@ -114,32 +114,5 @@ func stoppedEventsToRPC(d *healthv1.StoppedEventDetails) *sharedhealthv1.Stopped
 		}),
 		StoppedEventKindCount: ifSet(d.HasStoppedEventKindCount(), d.GetStoppedEventKindCount()),
 		JudgedEventKindCount:  ifSet(d.HasJudgedEventKindCount(), d.GetJudgedEventKindCount()),
-	}.Build()
-}
-
-func nonstandardNamesToRPC(d *healthv1.NonstandardNameDetails) *sharedhealthv1.NonstandardNameDetails {
-	if d == nil {
-		return nil
-	}
-	return sharedhealthv1.NonstandardNameDetails_builder{
-		Events: each(d.GetEvents(), func(e *healthv1.NonstandardEventName) *sharedhealthv1.NonstandardEventName {
-			return sharedhealthv1.NonstandardEventName_builder{
-				EventKind:           ifSet(e.HasEventKind(), e.GetEventKind()),
-				WellKnownEventKind:  ifSet(e.HasWellKnownEventKind(), e.GetWellKnownEventKind()),
-				EventCount:          ifSet(e.HasEventCount(), e.GetEventCount()),
-				VisitorCount:        ifSet(e.HasVisitorCount(), e.GetVisitorCount()),
-				WellKnownEventCount: ifSet(e.HasWellKnownEventCount(), e.GetWellKnownEventCount()),
-				Duplicate:           ifSet(e.HasDuplicate(), e.GetDuplicate()),
-				LastEventTime:       e.GetLastEventTime(),
-			}.Build()
-		}),
-		Properties: each(d.GetProperties(), func(p *healthv1.NonstandardPropertyName) *sharedhealthv1.NonstandardPropertyName {
-			return sharedhealthv1.NonstandardPropertyName_builder{
-				EventKind:     ifSet(p.HasEventKind(), p.GetEventKind()),
-				Name:          ifSet(p.HasName(), p.GetName()),
-				WellKnownName: ifSet(p.HasWellKnownName(), p.GetWellKnownName()),
-				LastEventTime: p.GetLastEventTime(),
-			}.Build()
-		}),
 	}.Build()
 }

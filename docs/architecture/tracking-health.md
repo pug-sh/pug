@@ -189,8 +189,9 @@ only on an event that came under pug's own name. The SDKs send `productId`, and 
 
 `INFO` on any, never `WARN`: only the project's owner knows what an event of theirs means. There is
 no least number of visitors, since a wrong name is as wrong for the first one. The details list 20
-events at most, those that the most visitors sent first, and 20 properties, those on the most events
-first. Each event comes with how many events came under either name, which say what to do:
+events at most, those that the most visitors sent first, and 20 properties, the most recently sent
+first: how often a property came is only kept by month, so it would count what came before the window.
+Each event comes with how many events came under either name, which say what to do:
 
 - none came under pug's name: send that instead;
 - `duplicate`: nine in ten or more have one under pug's name from the same visitor on the same day.
@@ -229,9 +230,10 @@ read under `max_memory_usage` of 2 GiB:
   answer without a version would say that there was none. When an event is overdue that pug has
   another name for, one more read counts what came under both names, from the first day of its four
   weeks on. That one gets 3 seconds, and when it fails the event only stays on the list;
-- the names reads: the names of the window's events, and the project's property names, which have a
-  table of their own and hold bots' too. Only once an event came under another name than pug's does
-  a second read of the window's events count both names, for each visitor and day.
+- the names reads: the window's events under pug's own names and under others for them, and the
+  project's property names, which have a table of their own and hold bots' too. Only once an event
+  came under another name than pug's does a second read of the window's events count both names, for
+  each visitor and day.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the

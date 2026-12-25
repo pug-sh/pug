@@ -155,15 +155,14 @@ func namesIn(c *healthv1.TrackingCheck) (names []listedName, properties []listed
 
 func TestNonstandardNamesCheck(t *testing.T) {
 	last := on(10, 12)
-	almost, replacedAt := last.Add(2*day24-time.Minute), last.Add(2*day24)
-	pageview := func(ownEvents, twins int64, ownLast time.Time) otherName {
-		return otherName{kind: "pageview", events: 100, visitors: 40, ownEvents: ownEvents, twins: twins, last: last, ownLast: ownLast}
+	pageview := func(ownEvents, twins int64) otherName {
+		return otherName{kind: "pageview", visitors: 40, last: last, events: 100, ownEvents: ownEvents, twins: twins}
 	}
 	listed := func(ownEvents int64, duplicate bool) []listedName {
 		return []listedName{{"pageview", "page_view", 100, 40, ownEvents, duplicate, last}}
 	}
-	productID := func(property string, ownLast time.Time) otherSpelling {
-		return otherSpelling{kind: "add_to_cart", property: property, own: "productId", last: last, ownLast: ownLast}
+	productID := func(property string) []otherSpelling {
+		return []otherSpelling{{kind: "add_to_cart", property: property, last: last}}
 	}
 	for _, tc := range []struct {
 		name       string
@@ -174,19 +173,15 @@ func TestNonstandardNamesCheck(t *testing.T) {
 		properties []listedProperty
 	}{
 		{name: "nothing", want: ok},
-		{name: "pug's name never came", names: []otherName{pageview(0, 0, time.Time{})}, want: info, listed: listed(0, false)},
-		{name: "9 in 10 have a twin", names: []otherName{pageview(500, 90, last)}, want: info, listed: listed(500, true)},
-		{name: "fewer have one", names: []otherName{pageview(500, 89, last)}, want: info, listed: listed(500, false)},
-		{name: "pug's name came until almost 2 days later", names: []otherName{pageview(500, 0, almost)}, want: info, listed: listed(500, false)},
-		{name: "pug's name came until 2 days later", names: []otherName{pageview(500, 0, replacedAt)}, want: ok},
+		{name: "pug's name never came", names: []otherName{pageview(0, 0)}, want: info, listed: listed(0, false)},
+		{name: "9 in 10 have a twin", names: []otherName{pageview(500, 90)}, want: info, listed: listed(500, true)},
+		{name: "fewer have one", names: []otherName{pageview(500, 89)}, want: info, listed: listed(500, false)},
 		{
-			name: "a property, and one that was replaced", want: info,
-			spellings:  []otherSpelling{productID("ProductID", replacedAt), productID("product-id", almost), productID("Product Id", time.Time{})},
-			properties: []listedProperty{{"add_to_cart", "product-id", "productId", last}, {"add_to_cart", "Product Id", "productId", last}},
+			name: "a property", want: info,
+			spellings: productID("product-id"), properties: []listedProperty{{"add_to_cart", "product-id", "productId", last}},
 		},
 		{
-			name: "a very long property", want: info,
-			spellings:  []otherSpelling{productID("product"+strings.Repeat("_", 200)+"id", time.Time{})},
+			name: "a very long property", want: info, spellings: productID("product" + strings.Repeat("_", 200) + "id"),
 			properties: []listedProperty{{"add_to_cart", "product" + strings.Repeat("_", 121), "productId", last}},
 		},
 	} {
@@ -226,8 +221,11 @@ func TestNonstandardNamesFindsEvents(t *testing.T) {
 		sentOnce("order_completed", "customer-2", ago(4)),
 		// Never under pug's name, and once before the window.
 		sentOnce("begin_checkout", "u1", ago(31)), sentOnce("begin_checkout", "u1", ago(29)), sentOnce("begin_checkout", "u1", ago(28)),
-		// Replaced.
+		// Replaced, since pug's name came 2 days later, and not yet, a minute sooner.
 		sentOnce("Logout", "u1", ago(10)), sentOnce("signout", "u2", ago(8)),
+		sentOnce("Share", "u1", ago(7)), sentOnce("share", "u2", ago(5).Add(-time.Minute)),
+		// Followed by another wrong name alone.
+		sentOnce("refund", "u1", ago(12)), sentOnce("orderRefunded", "u1", ago(6)),
 		// Not in the window, or not yet.
 		sentOnce("login", "u1", ago(31)), sentOnce("Search", "u1", now.Add(day24)), sentOnce("pageview", "u1", now.Add(day24)),
 		// The site's own, and one that pug-web sends.
@@ -238,7 +236,10 @@ func TestNonstandardNamesFindsEvents(t *testing.T) {
 	want := []listedName{
 		{"pageview", "page_view", 3, 3, 4, true, ago(1)},
 		{"order_completed", "purchase", 2, 2, 1, false, ago(3)},
+		{"Share", "share", 1, 1, 1, false, ago(7)},
 		{"begin_checkout", "checkout_started", 2, 1, 0, false, ago(28)},
+		{"orderRefunded", "order_refunded", 1, 1, 0, false, ago(6)},
+		{"refund", "order_refunded", 1, 1, 0, false, ago(12)},
 	}
 	names, properties := namesIn(c)
 	if diff := cmp.Diff(want, names); c.GetState() != info || diff != "" || properties != nil {
@@ -305,17 +306,30 @@ func TestNonstandardNamesFindsProperties(t *testing.T) {
 		// Replaced, by either right spelling.
 		with("add_to_cart", ago(10), "Quantity", "cart-id", "product-name"),
 		with("add_to_cart", ago(8), "quantity", "cartId", "product_name"), with("add_to_cart", ago(20), "cart_id", "productName"),
+		// Not yet, a minute sooner.
+		with("signup", ago(7), "Method"), with("signup", ago(5).Add(-time.Minute), "method"),
+		// Not by another wrong spelling, another property or another event's.
+		with("purchase", ago(12), "Payment-Method"), with("purchase", ago(4), "payment method"),
+		with("purchase", ago(1), "amount"), with("purchase", ago(20), "Quantity"),
+		// The last time counts, though the names are kept by month.
+		with("purchase", on(0, 13), "Quantity"),
 		// Not in the window, or not yet.
 		with("add_to_cart", ago(31), "Brand"), with("add_to_cart", now.Add(3*day24), "Category"),
 		// By a clock that runs ahead, but in the month's days.
 		with("purchase", now.Add(day24), "Currency"),
+		with("add_to_cart", ago(1), "SKU"), with("add_to_cart", now.Add(day24+10*time.Hour), "sku"),
 		// The site's own event, another event's property, and another project's.
 		with("tour_booked", ago(1), "ProductID"), with("signup", ago(1), "ProductID"), other,
 	)
 	c := f.check(Project{}, now, nonstandardNames)
 	want := []listedProperty{
-		{"add_to_cart", "ProductID", "productId", ago(1)},
 		{"purchase", "Currency", "currency", now},
+		{"add_to_cart", "ProductID", "productId", ago(1)},
+		{"add_to_cart", "SKU", "sku", ago(1)},
+		{"purchase", "payment method", "paymentMethod", ago(4)},
+		{"signup", "Method", "method", ago(7)},
+		{"purchase", "Payment-Method", "paymentMethod", ago(12)},
+		{"purchase", "Quantity", "quantity", ago(20)},
 	}
 	names, properties := namesIn(c)
 	if diff := cmp.Diff(want, properties); c.GetState() != info || diff != "" || names != nil {
@@ -323,36 +337,31 @@ func TestNonstandardNamesFindsProperties(t *testing.T) {
 	}
 }
 
-func TestNonstandardNamesListsTheMostSent(t *testing.T) {
+// Of the events the check lists those that the most visitors sent, and of the properties
+// the latest, however many events either came on.
+func TestNonstandardNamesListsTwentyOfEach(t *testing.T) {
 	f := setup(t)
 	now := on(30, 12)
-	events := []testutil.Event{sentOnce("signup", "u1", now.Add(-time.Hour))}
+	var events []testutil.Event
 	var wantNames []listedName
 	var wantProperties []listedProperty
-	for i := range 45 {
-		// 45 visitors sent the first, with one dash, and one the last, with 45.
-		dashes, sentAt := strings.Repeat("-", i+1), now.Add(-time.Hour)
-		name, property := "page"+dashes+"view", "product"+dashes+"id"
-		for v := range int64(45 - i) {
-			e := sentOnce(name, fmt.Sprintf("u%d", v), sentAt)
-			events = append(events, e)
-			e.Kind, e.Custom = "add_to_cart", map[string]string{property: "1"}
-			events = append(events, e)
+	for i := range 2 * maxNames {
+		// The first name, with one dash, had the most visitors, and the first property came last.
+		dashes, visitors := strings.Repeat("-", i+1), int64(2*maxNames-i)
+		name, property, sentAt := "page"+dashes+"view", "product"+dashes+"id", now.Add(-time.Duration(i+1)*time.Hour)
+		for v := range visitors {
+			events = append(events, sentOnce(name, fmt.Sprintf("u%d", v), now.Add(-time.Hour)))
 		}
-		if i < 20 {
-			wantNames = append(wantNames, listedName{Kind: name, Own: "page_view", Events: int64(45 - i), Visitors: int64(45 - i), Last: sentAt})
+		cart := sentOnce("add_to_cart", "u1", sentAt)
+		cart.Custom = map[string]string{property: "1"}
+		events = append(events, cart)
+		if i < maxNames {
+			wantNames = append(wantNames, listedName{name, "page_view", visitors, visitors, 0, false, now.Add(-time.Hour)})
 			wantProperties = append(wantProperties, listedProperty{"add_to_cart", property, "productId", sentAt})
-		} else {
-			// One visitor sent the others more often than all of them sent any of those.
-			for range 60 {
-				events = append(events, sentOnce(name, "u0", sentAt))
-			}
+			continue
 		}
-		if i < 10 {
-			// More people sent these, but pug's own name replaced them.
-			for v := range 50 {
-				events = append(events, sentOnce("sign"+dashes+"up", fmt.Sprintf("u%d", v), now.Add(-3*day24)))
-			}
+		for range 60 {
+			events = append(events, sentOnce(name, "u0", now.Add(-time.Hour)), cart)
 		}
 	}
 	f.insert(events...)
@@ -365,38 +374,47 @@ func TestNonstandardNamesListsTheMostSent(t *testing.T) {
 	}
 }
 
-// Neither the names that only a crawler, another project or another month sent, nor
-// another event's properties, take the place of what the check lists.
+// Names that pug's own replaced, or that only a crawler, another project or another month
+// sent, don't take the place of what the check lists, and neither do another event's
+// properties.
 func TestNonstandardNamesLimitsOnlyWhatItLists(t *testing.T) {
 	f := setup(t)
 	now := on(30, 12)
-	sentAt := now.Add(-time.Hour)
+	sentAt, before := now.Add(-time.Hour), now.Add(-3*day24)
 	var events []testutil.Event
 	for i := range 2 * maxNames {
+		dashes := strings.Repeat("-", i+1)
 		for _, visitor := range []string{"u2", "u3"} {
-			bot := sentOnce("page"+strings.Repeat("-", i+1)+"view", visitor, sentAt)
+			bot := sentOnce("page"+dashes+"view", visitor, sentAt)
 			other, early, late := bot, bot, bot
 			bot.Auto = map[string]string{"$bot": "true"}
 			other.ProjectID = "p_other"
 			early.OccurTime = now.Add(-window - time.Hour)
 			late.OccurTime = now.Add(time.Hour)
-			events = append(events, bot, other, early, late)
+			events = append(events, bot, other, early, late, sentOnce("sign"+dashes+"up", visitor, before))
 		}
 	}
-	// A sign-up has no product, whatever way it's spelled.
-	signup := sentOnce("signup", "u1", sentAt)
-	signup.Custom = map[string]string{}
-	for i := range 1 << 11 {
-		signup.Custom["product"+strings.NewReplacer("0", "-", "1", "_").Replace(fmt.Sprintf("%011b", i))+"id"] = "1"
+	// spelled is an event of kind with a property of the two words, in 2048 spellings.
+	spelled := func(kind string, at time.Time, first, second string) testutil.Event {
+		e := sentOnce(kind, "u1", at)
+		e.Custom = map[string]string{}
+		for i := range 1 << 11 {
+			e.Custom[first+strings.NewReplacer("0", "-", "1", "_").Replace(fmt.Sprintf("%011b", i))+second] = "1"
+		}
+		return e
 	}
+	// A sign-up has no product, whatever way it's spelled.
+	signup, renamed := spelled("signup", sentAt, "product", "id"), spelled("add_to_cart", before, "cart", "id")
 	cart := sentOnce("add_to_cart", "u1", sentAt)
-	cart.Custom = map[string]string{"ProductID": "1"}
-	f.insert(append(events, signup, signup, sentOnce("PageView", "u1", sentAt), cart)...)
+	cart.Custom = map[string]string{"cartId": "1"}
+	oldest := sentOnce("add_to_cart", "u1", before.Add(-time.Hour))
+	oldest.Custom = map[string]string{"ProductID": "1"}
+	f.insert(append(events, signup, signup, renamed, renamed, cart, oldest, sentOnce("PageView", "u1", sentAt))...)
 	names, properties := namesIn(f.check(Project{}, now, nonstandardNames))
 	if diff := cmp.Diff([]listedName{{"PageView", "page_view", 1, 1, 0, false, sentAt}}, names); diff != "" {
 		t.Errorf("events (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff([]listedProperty{{"add_to_cart", "ProductID", "productId", sentAt}}, properties); diff != "" {
+	if diff := cmp.Diff([]listedProperty{{"add_to_cart", "ProductID", "productId", before.Add(-time.Hour)}}, properties); diff != "" {
 		t.Errorf("properties (-want +got):\n%s", diff)
 	}
 }
