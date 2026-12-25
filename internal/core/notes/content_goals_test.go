@@ -57,7 +57,7 @@ func TestContentLaunchGoals(t *testing.T) {
 		e.DistinctID, e.Kind = visitor, "content_played"
 		return e
 	}
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 16, "content_id"), launch)...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 16, "content_id"), launch)...)
 	for _, e := range launch[:9] {
 		f.insert(t, play(e.DistinctID, e.OccurTime.Add(5*time.Minute)), play(e.DistinctID, e.OccurTime.Add(10*time.Minute)))
 	}
@@ -107,7 +107,7 @@ func TestContentLaunchGoalsCountOnlyWhoOpenedIt(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
 	played := f.goal(t, p, "Played it", anyOf("content_played"))
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights),
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights),
 		ofKind("content_played", opens(p, "listener", 10, at(14, 11, 0), byID("content_id", "old"))), // something else, in the app
 		ofKind("content_played", tagged(opens(p, "guest", 10, at(14, 12, 0), lights), autoprop.PropPlatform, "web")))...)
 	contentPass(t, f.contentOn(), at(14, 23, 0))
@@ -127,31 +127,31 @@ func TestContentLaunchOthers(t *testing.T) {
 	on := func(d, n int, id string) []testutil.Event {
 		return opens(p, "reader", n, at(d, 10, 0), byID("content_id", id))
 	}
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 17, "content_id"), on(14, 20, "harbour-lights"), on(14, 15, "salt-road"),
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 17, "content_id"), on(14, 20, "harbour-lights"), on(14, 15, "salt-road"),
 		on(14, 16, "tin-whistle"), on(14, 14, "too-few"), on(14, 15, "https://example.com/films/1"))...) // a note can't print the last
 	svc := f.contentOn()
-	check := func(now time.Time, others *int64, want string) {
+	check := func(now time.Time, others int64, want string) { // 0 others: not counted yet
 		t.Helper()
 		contentPass(t, svc, now)
 		n := f.oneContent(t, p)
 		if n.text != want {
 			t.Errorf("at %s: text = %q, want %q", now, n.text, want)
 		}
-		if d := n.details; d.HasPeakDayOtherLaunchCount() != (others != nil) || others != nil && d.GetPeakDayOtherLaunchCount() != *others {
-			t.Errorf("at %s: others = %v, want %v", now, d, others)
+		if d := n.details; d.GetPeakDayOtherLaunchCount() != others || d.HasPeakDayOtherLaunchCount() != (others > 0) {
+			t.Errorf("at %s: details = %v, want %d others", now, d, others)
 		}
 	}
 	const first = "New content harbour-lights drew 20 visitors on Mar 14, 50% of the app's that day."
-	check(at(14, 23, 55), nil, first)
-	check(at(15, 0, 5), proto.Int64(3), first+" 3 other new ones drew 15 visitors or more.")
+	check(at(14, 23, 55), 0, first)
+	check(at(15, 0, 5), 3, first+" 3 other new ones drew 15 visitors or more.")
 	f.insert(t, on(14, 15, "late")...)
-	check(at(15, 0, 10), proto.Int64(3), first+" 3 other new ones drew 15 visitors or more.")
+	check(at(15, 0, 10), 3, first+" 3 other new ones drew 15 visitors or more.")
 
 	// A busier day has its own.
 	f.insert(t, slices.Concat(on(15, 30, "harbour-lights"), on(15, 15, "https://example.com/films/2"))...)
 	const second = "New content harbour-lights drew 30 visitors on Mar 15, 75% of the app's that day. First opened on Mar 14."
-	check(at(15, 23, 55), nil, second)
-	check(at(16, 0, 5), proto.Int64(1), second+" 1 other new one drew 15 visitors or more.")
+	check(at(15, 23, 55), 0, second)
+	check(at(16, 0, 5), 1, second+" 1 other new one drew 15 visitors or more.")
 }
 
 // A note is worth having without its goals, and one that has them doesn't lose them to a read that fails.
@@ -159,7 +159,7 @@ func TestContentLaunchFailedGoals(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
 	f.goal(t, p, "Opened it", anyOf("content_opened"))
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
 	svc := f.contentOn()
 	const (
 		fifteen = "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."

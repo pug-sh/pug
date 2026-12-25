@@ -36,14 +36,19 @@ const (
 	// contentWindowDays is the days content is new for, counting the day it was
 	// first opened.
 	contentWindowDays = 7
-	// contentScreenDays is how far back from those days a pass first looks for
-	// content's earlier events, and where it counts the days with an id.
-	contentScreenDays = 28
-	// contentMinDays is on how many of the contentScreenDays somebody must have
-	// opened content with an id: all of an app's content looks new in the first
-	// weeks after it began to send ids.
-	contentMinDays = 14
-	// contentHistoryDays is how far back a pass looks for earlier events at most.
+	// contentBegunDays is how many days before the one judged the app must have
+	// sent ids already: all of its content looks new in the first weeks after it
+	// began to. That is the same day of the week, and leaves two weeks before the
+	// window for its regular content to be opened in.
+	contentBegunDays = 21
+	// contentBegunVisitors is the fewest visitors who must have opened content
+	// with an id that day, and contentBegunShare the part of a usual day's that
+	// they must be too: one in contentBegunShare. A few people can try a version
+	// with ids for weeks before it comes out.
+	contentBegunVisitors = 5
+	contentBegunShare    = 100
+	// contentHistoryDays is how far back from the window a pass looks for
+	// content's earlier events.
 	contentHistoryDays = 90
 )
 
@@ -138,6 +143,12 @@ func (d contentDay) bar() int64 {
 	return max(contentMinVisitors, (d.usual+contentShare-1)/contentShare)
 }
 
+// begunBar is the visitors who must have opened content with an id
+// contentBegunDays before d.
+func (d contentDay) begunBar() int64 {
+	return max(contentBegunVisitors, (d.usual+contentBegunShare-1)/contentBegunShare)
+}
+
 // windowStart is when the contentWindowDays that end with d start.
 func (d contentDay) windowStart(loc *time.Location) time.Time {
 	return daysBefore(loc, d.start, contentWindowDays-1)
@@ -200,36 +211,34 @@ func notedOn(notes map[string]*coreannotations.PugNote, d contentDay) bool {
 
 // noteContent notes the one of unseen, a day's content without a note, that drew
 // the most visitors of those nobody opened in the contentHistoryDays before the
-// window. It looks at the last contentScreenDays of those first, which finds an
-// app's older content soon, and gives up when the app sent an id on fewer than
-// contentMinDays of them.
+// window. It asks first whether the app sent ids contentBegunDays before d, which
+// reads one day at most, so that an app that began lately doesn't cost a read of
+// its history on every pass.
 func (s *Service) noteContent(ctx context.Context, r reader, p Project, d contentDay, unseen []opened, res *Result) error {
 	project := slog.String("project_id", p.ID)
 	property, window := unseen[0].property, d.windowStart(p.Loc)
-	screen := daysBefore(p.Loc, window, contentScreenDays)
-	unseen, err := r.neverOpened(ctx, p.ID, property, unseen, screen, window)
+	begun, err := r.sentIDs(ctx, p.ID, property,
+		daysBefore(p.Loc, d.start, contentBegunDays), daysBefore(p.Loc, d.start, contentBegunDays-1), d.begunBar())
 	if err != nil {
-		return failed(ctx, "read content's last weeks", err, project)
+		return failed(ctx, "read whether an app sent ids three weeks before", err, project)
 	}
-	if len(unseen) == 0 {
+	if !begun {
 		return nil
 	}
-	res.Candidates++
-	days, err := r.daysWithID(ctx, p.ID, property, p.Loc, screen, window)
-	if err != nil {
-		return failed(ctx, "read the days with content", err, project)
+	ids := make([]string, len(unseen))
+	for i, o := range unseen {
+		ids[i] = o.id
 	}
-	if days < contentMinDays {
-		return nil
-	}
-	unseen, err = r.neverOpened(ctx, p.ID, property, unseen, daysBefore(p.Loc, window, contentHistoryDays), screen)
+	known, err := r.openedBefore(ctx, p.ID, property, ids, daysBefore(p.Loc, window, contentHistoryDays), window)
 	if err != nil {
 		return failed(ctx, "read content's history", err, project)
 	}
-	if len(unseen) == 0 {
+	i := slices.IndexFunc(unseen, func(o opened) bool { return !known[o.id] })
+	if i < 0 {
 		return nil
 	}
-	o := unseen[0]
+	res.Candidates++
+	o := unseen[i]
 	first, err := r.firstOpened(ctx, p.ID, o.content, window, d.until)
 	if err != nil {
 		return failed(ctx, "read content's first opening", err, project)
@@ -240,20 +249,6 @@ func (s *Service) noteContent(ctx context.Context, r reader, p Project, d conten
 	}
 	span := coreannotations.Span{Start: later(o.first, first).Truncate(halfHour), End: halfEnd(o.last.Truncate(halfHour), d.until)}
 	return errors.Join(err, s.writeContent(ctx, p, nil, span, details, res))
-}
-
-// neverOpened returns those of content, all with their id in property, that no
-// event of [from, before) opened, in their order.
-func (r reader) neverOpened(ctx context.Context, projectID, property string, content []opened, from, before time.Time) ([]opened, error) {
-	ids := make([]string, len(content))
-	for i, o := range content {
-		ids[i] = o.id
-	}
-	known, err := r.openedBefore(ctx, projectID, property, ids, from, before)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(slices.Clone(content), func(o opened) bool { return known[o.id] }), nil
 }
 
 // contentDetails returns the details of the note of o, first opened at first,

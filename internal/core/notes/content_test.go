@@ -99,7 +99,7 @@ func (f *fixture) contentTexts(t *testing.T, project string) []string {
 // Content first opened since March 8 is new.
 func TestContentLaunchRule(t *testing.T) {
 	const drew = "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."
-	usual := func(p string) []testutil.Event { return appDays(p, 40, -6, 14, "content_id") }
+	usual := func(p string) []testutil.Event { return appDays(p, 40, -7, 14, "content_id") }
 	open := func(p string, n int, props map[string]string) []testutil.Event {
 		return opens(p, "reader", n, at(14, 10, 0), props)
 	}
@@ -111,10 +111,14 @@ func TestContentLaunchRule(t *testing.T) {
 		{"fifteen open it", func(p string) []testutil.Event { return slices.Concat(usual(p), open(p, 15, lights)) }, []string{drew}},
 		{"fourteen do", func(p string) []testutil.Event { return slices.Concat(usual(p), open(p, 14, lights)) }, nil},
 		{"a quarter of a usual day's 82, rounded up", func(p string) []testutil.Event {
-			return slices.Concat(appDays(p, 82, -6, 14, "content_id"), open(p, 21, lights))
+			return slices.Concat(appDays(p, 82, -7, 14, "content_id"), open(p, 21, lights))
 		}, []string{"New content harbour-lights drew 21 visitors on Mar 14, 26% of the app's that day."}},
 		{"one under it", func(p string) []testutil.Event {
-			return slices.Concat(appDays(p, 82, -6, 14, "content_id"), open(p, 20, lights))
+			return slices.Concat(appDays(p, 82, -7, 14, "content_id"), open(p, 20, lights))
+		}, nil},
+		// A hundred used it on seven of the fourteen days before, which is a usual day then.
+		{"one under a quarter of 100", func(p string) []testutil.Event {
+			return slices.Concat(appDays(p, 40, -7, -1, "content_id"), appDays(p, 100, 0, 6, "content_id"), appDays(p, 40, 7, 14, "content_id"), open(p, 24, lights))
 		}, nil},
 		// The website's visitors aren't the app's.
 		{"on an app beside a busy website", func(p string) []testutil.Event {
@@ -130,10 +134,10 @@ func TestContentLaunchRule(t *testing.T) {
 			return slices.Concat(usual(p), ofKind("banner_impression", open(p, 15, lights)), ofKind("notification_received", open(p, 15, lights)))
 		}, nil},
 		{"with a name, as our SDKs send a product", func(p string) []testutil.Event {
-			return slices.Concat(appDays(p, 40, -6, 14, "productId"), open(p, 15, map[string]string{"productId": "10452", "productName": "Rain jacket"}))
+			return slices.Concat(appDays(p, 40, -7, 14, "productId"), open(p, 15, map[string]string{"productId": "10452", "productName": "Rain jacket"}))
 		}, []string{`New product "Rain jacket" drew 15 visitors on Mar 14, 38% of the app's that day.`}},
 		{"under two properties", func(p string) []testutil.Event {
-			return slices.Concat(appDays(p, 40, -6, 14, "content_id", "videoId"),
+			return slices.Concat(appDays(p, 40, -7, 14, "content_id", "videoId"),
 				open(p, 15, map[string]string{"content_id": "harbour-lights", "videoId": "harbour-lights"}))
 		}, []string{drew}},
 		{"first opened on March 8", func(p string) []testutil.Event {
@@ -152,9 +156,19 @@ func TestContentLaunchRule(t *testing.T) {
 		{"on a phone a month behind too", func(p string) []testutil.Event {
 			return slices.Concat(usual(p), arriving(at(14, 11, 0), opens(p, "slow-clock", 1, at(-16, 11, 0), lights)), open(p, 15, lights))
 		}, []string{drew}},
-		// All of an app's content would look new in the first weeks after it began to send ids.
-		{"thirteen days of ids before March 8, not fourteen", func(p string) []testutil.Event {
-			return slices.Concat(appDays(p, 40, -6, -6), appDays(p, 40, -5, 14, "content_id"), open(p, 15, lights))
+		// All of an app's content would look new in the first weeks after it began to send ids. Three weeks before March 14
+		// is February 21.
+		{"ids since February 22", func(p string) []testutil.Event {
+			return slices.Concat(appDays(p, 40, -7, -7), appDays(p, 40, -6, 14, "content_id"), open(p, 15, lights))
+		}, nil},
+		{"ids from five on February 21", func(p string) []testutil.Event {
+			return slices.Concat(appDays(p, 40, -7, 14), opens(p, "reader", 5, at(-7, 12, 0), byID("content_id", "old")), open(p, 15, lights))
+		}, []string{drew}},
+		{"ids from four then, who tried a version with them", func(p string) []testutil.Event {
+			return slices.Concat(appDays(p, 40, -7, 14), opens(p, "reader", 4, at(-7, 12, 0), byID("content_id", "old")), open(p, 15, lights))
+		}, nil},
+		{"ids from five then, of an app that six hundred use", func(p string) []testutil.Event {
+			return slices.Concat(appDays(p, 600, 0, 14), opens(p, "reader", 5, at(-7, 12, 0), byID("content_id", "old")), open(p, 150, lights))
 		}, nil},
 		{"two pieces of new content", func(p string) []testutil.Event {
 			return slices.Concat(usual(p), open(p, 15, lights), open(p, 20, byID("content_id", "salt-road")))
@@ -199,12 +213,20 @@ func TestContentLaunchRule(t *testing.T) {
 	}
 }
 
+func TestContentBegunBar(t *testing.T) {
+	for usual, want := range map[int64]int64{0: 5, 500: 5, 501: 6, 25_000: 250} {
+		if got := (contentDay{usual: usual}).begunBar(); got != want {
+			t.Errorf("with %d visitors on a usual day: %d, want %d", usual, got, want)
+		}
+	}
+}
+
 // In India, March 14 starts at 18:30 UTC on March 13.
 func TestContentLaunchNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "Asia/Kolkata")
 	f.insert(t, slices.Concat(
-		appDays(p, 40, -6, 14, "content_id"),
+		appDays(p, 40, -7, 14, "content_id"),
 		// A phone two hours behind dates its opening before anybody could.
 		arriving(at(13, 20, 11), opens(p, "slow-clock", 1, at(13, 18, 40), byID("content_id", "10452"))),
 		opens(p, "reader", 29, at(13, 20, 10), map[string]string{"content_id": "10452", "content_name": "Harbour Lights"}),
@@ -250,11 +272,12 @@ func TestContentKey(t *testing.T) {
 	}
 }
 
-// The note of March 14 grows on each later day that draws enough, and keeps the busiest.
+// The note of March 14 grows on each later day that draws enough, and keeps the busiest. A pass that finds nothing new
+// writes nothing.
 func TestContentLaunchGrows(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, appDays(p, 40, -6, 24, "content_id")...)
+	f.insert(t, appDays(p, 40, -7, 24, "content_id")...)
 	svc := f.contentOn()
 	step := func(day, hour int, want string, end time.Time) {
 		t.Helper()
@@ -266,6 +289,9 @@ func TestContentLaunchGrows(t *testing.T) {
 		if got[0].text != want || !got[0].start.Equal(at(14, 10, 0)) || !got[0].end.Equal(end) {
 			t.Errorf("Mar %d, %d:00: %q over [%s, %s), want %q until %s", day, hour, got[0].text, got[0].start.UTC(), got[0].end.UTC(), want, end)
 		}
+		if res := contentPass(t, svc, at(day, hour, 1)); res.Written != 0 || res.Extended != 0 {
+			t.Errorf("Mar %d, %d:01: %+v, want nothing written", day, hour, res)
+		}
 	}
 
 	f.insert(t, opens(p, "reader", 15, at(14, 10, 0), lights)...)
@@ -273,8 +299,8 @@ func TestContentLaunchGrows(t *testing.T) {
 	f.insert(t, opens(p, "reader", 20, at(14, 16, 0), lights)...)
 	step(14, 23, "New content harbour-lights drew 20 visitors on Mar 14, 50% of the app's that day.", at(14, 18, 0))
 
-	// Fewer, but enough.
-	f.insert(t, opens(p, "reader", 16, at(15, 10, 0), lights)...)
+	// As many again, which is no busier.
+	f.insert(t, opens(p, "reader", 20, at(15, 10, 0), lights)...)
 	step(15, 23, "New content harbour-lights drew 20 visitors on Mar 14, 50% of the app's that day.", at(15, 12, 0))
 	// More, with a name.
 	f.insert(t, opens(p, "reader", 30, at(16, 10, 0), map[string]string{"content_id": "harbour-lights", "content_name": "Harbour Lights"})...)
@@ -295,7 +321,7 @@ func TestContentLaunchKeepsItsNoteUnderAnotherProperty(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
 	both := map[string]string{"content_id": "harbour-lights", "contentId": "harbour-lights"}
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 14, "content_id", "contentId"), opens(p, "reader", 15, at(14, 10, 0), both),
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id", "contentId"), opens(p, "reader", 15, at(14, 10, 0), both),
 		appDays(p, 40, 15, 15, "contentId"), opens(p, "reader", 20, at(15, 10, 0), byID("contentId", "harbour-lights")))...)
 	svc := f.contentOn()
 	for _, step := range []struct {
@@ -319,7 +345,7 @@ func TestContentLaunchOneADay(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
 	road := byID("content_id", "salt-road")
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 15, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 15, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
 	svc := f.contentOn()
 	contentPass(t, svc, at(14, 13, 0))
 
@@ -331,11 +357,14 @@ func TestContentLaunchOneADay(t *testing.T) {
 	}
 
 	f.insert(t, opens(p, "reader", 20, at(15, 10, 0), road)...)
-	contentPass(t, svc, at(15, 23, 0))
 	first += " 1 other new one drew 15 visitors or more."
 	second := "New content salt-road drew 20 visitors on Mar 15, 50% of the app's that day. First opened on Mar 14."
-	if got := f.contentTexts(t, p); !slices.Equal(got, []string{first, second}) {
-		t.Errorf("notes = %q, want %q and %q", got, first, second)
+	// The second pass finds the 30 of the day before again, and that day isn't in the note.
+	for _, now := range []time.Time{at(15, 22, 0), at(15, 23, 0)} {
+		contentPass(t, svc, now)
+		if got := f.contentTexts(t, p); !slices.Equal(got, []string{first, second}) {
+			t.Errorf("at %s: notes = %q, want %q and %q", now, got, first, second)
+		}
 	}
 }
 
@@ -343,7 +372,7 @@ func TestContentLaunchOneADay(t *testing.T) {
 func TestDeletedContentLaunchStaysAway(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 15, "content_id"), opens(p, "reader", 20, at(14, 10, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 15, "content_id"), opens(p, "reader", 20, at(14, 10, 0), lights))...)
 	svc := f.contentOn()
 	contentPass(t, svc, at(14, 13, 0))
 	if _, err := f.pg.Exec(t.Context(), "update annotations set delete_time = now() where project_id = $1", p); err != nil {
@@ -366,7 +395,7 @@ func TestDeletedContentLaunchStaysAway(t *testing.T) {
 func TestContentLaunchOfYesterday(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 14, "content_id"), opens(p, "reader", 15, at(14, 22, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 22, 0), lights))...)
 	contentPass(t, f.contentOn(), at(15, 0, 5))
 	if got, want := f.contentTexts(t, p), "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."; !slices.Equal(got, []string{want}) {
 		t.Errorf("notes = %q, want %q", got, want)
@@ -376,7 +405,7 @@ func TestContentLaunchOfYesterday(t *testing.T) {
 func TestContentLaunchSwitchOffWritesNothing(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")
-	f.insert(t, slices.Concat(appDays(p, 40, -6, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 14, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights))...)
 	if res := contentPass(t, f.service(Config{PageLaunches: true}), at(14, 23, 0)); res.Written != 1 {
 		t.Errorf("result = %+v, want the note it would write", res)
 	}

@@ -146,6 +146,9 @@ func TestDayContent(t *testing.T) {
 		{"the most visitors first", func(p string) []testutil.Event {
 			return slices.Concat(opens(p, "a", 16, at(14, 0, 0), byID("content_id", "salt-road")), opens(p, "a", 17, at(14, 0, 0), lights))
 		}, []string{"content_id harbour-lights 17", "content_id salt-road 16"}},
+		{"as many each, by their ids", func(p string) []testutil.Event {
+			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), byID("content_id", "salt-road")), opens(p, "a", 15, at(14, 0, 0), lights))
+		}, []string{"content_id harbour-lights 15", "content_id salt-road 15"}},
 		{"twice each", func(p string) []testutil.Event {
 			return slices.Concat(opens(p, "a", 14, at(14, 0, 0), lights), opens(p, "a", 14, at(14, 0, 0), lights))
 		}, nil},
@@ -164,6 +167,9 @@ func TestDayContent(t *testing.T) {
 		{"with no id", func(p string) []testutil.Event {
 			return opens(p, "a", 15, at(14, 0, 0), byID("content_id", ""))
 		}, nil},
+		{"beside more visitors who sent another property empty", func(p string) []testutil.Event {
+			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), byID("videoId", "harbour-lights")), opens(p, "b", 16, at(14, 0, 0), byID("content_id", "")))
+		}, []string{"videoId harbour-lights 15"}},
 		{"with an id of 400 bytes, and with one of 401", func(p string) []testutil.Event {
 			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), byID("content_id", strings.Repeat("a", 400))),
 				opens(p, "a", 15, at(14, 0, 0), byID("content_id", strings.Repeat("b", 401))))
@@ -319,35 +325,33 @@ func TestOtherLaunches(t *testing.T) {
 	}
 }
 
-func TestDaysWithID(t *testing.T) {
-	kolkata, err := time.LoadLocation("Asia/Kolkata")
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestSentIDs(t *testing.T) {
 	r, insert := contentReader(t)
+	on := func(prefix string, n int, id string) []testutil.Event {
+		return opens("app", prefix, n, at(1, 9, 0), byID("content_id", id))
+	}
 	insert(
-		// One day in India, and two in UTC.
-		opens("app", "a", 1, at(1, 20, 0), byID("content_id", "harbour-lights")),
-		opens("app", "b", 1, at(2, 2, 0), byID("content_id", "salt-road")),
-		opens("app", "c", 1, at(4, 0, 0), byID("content_id", "salt-road")),
-		// None of these is a day with a content_id that pug had by May 8.
-		opens("app", "d", 1, at(5, 0, 0), byID("contentId", "salt-road")),
-		opens("app", "e", 1, at(5, 0, 0), byID("content_id", "")),
-		arriving(at(12, 0, 0), opens("app", "slow-clock", 1, at(5, 0, 0), byID("content_id", "salt-road"))),
-		opens("app", "f", 1, at(9, 0, 0), byID("content_id", "salt-road")),
-		opens("another", "g", 1, at(5, 0, 0), byID("content_id", "salt-road")),
+		// Five people, four of them twice, and one whose phone was offline until the next day ended.
+		on("a", 4, "harbour-lights"), on("a", 4, "salt-road"), arriving(at(2, 23, 59), on("offline", 1, "salt-road")),
+		// None of these sent a content_id that day.
+		arriving(at(3, 0, 0), on("slow-clock", 1, "salt-road")),
+		opens("app", "b", 1, at(0, 23, 59), byID("content_id", "salt-road")),
+		opens("app", "c", 1, at(2, 0, 0), byID("content_id", "salt-road")),
+		opens("app", "d", 1, at(1, 9, 0), byID("contentId", "salt-road")),
+		on("e", 1, ""),
+		opens("another", "f", 1, at(1, 9, 0), byID("content_id", "salt-road")),
+		tagged(on("g", 1, "salt-road"), autoprop.PropPlatform, "web"),
+		tagged(on("h", 1, "salt-road"), autoprop.PropBot, "true"),
+		ofKind("banner_impression", on("i", 1, "salt-road")),
 	)
 
-	for _, tc := range []struct {
-		loc  *time.Location
-		want int
-	}{{time.UTC, 3}, {kolkata, 2}} {
-		got, err := r.daysWithID(t.Context(), "app", "content_id", tc.loc, at(1, 0, 0), at(8, 0, 0))
+	for atLeast, want := range map[int64]bool{5: true, 6: false} {
+		got, err := r.sentIDs(t.Context(), "app", "content_id", at(1, 0, 0), at(2, 0, 0), atLeast)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != tc.want {
-			t.Errorf("%d days in %s, want %d", got, tc.loc, tc.want)
+		if got != want {
+			t.Errorf("at least %d sent one = %t, want %t", atLeast, got, want)
 		}
 	}
 }
@@ -398,6 +402,10 @@ func TestContentName(t *testing.T) {
 		{"the one most sent", content{"content_id", "10452"}, func(p string) []testutil.Event {
 			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), named("content_id", "10452", "content_name", "Harbour Lights")),
 				opens(p, "b", 16, at(14, 0, 0), named("content_id", "10452", "content_name", "Hafenlichter")))
+		}, "Hafenlichter"},
+		{"two, as many sent each", content{"content_id", "10452"}, func(p string) []testutil.Event {
+			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), named("content_id", "10452", "content_name", "Harbour Lights")),
+				opens(p, "b", 15, at(14, 0, 0), named("content_id", "10452", "content_name", "Hafenlichter")))
 		}, "Hafenlichter"},
 		{"in our SDKs' spelling", content{"productId", "10452"}, func(p string) []testutil.Event {
 			return slices.Concat(opens(p, "a", 15, at(14, 0, 0), named("productId", "10452", "productName", "Rain jacket")),

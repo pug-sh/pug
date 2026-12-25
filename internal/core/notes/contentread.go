@@ -233,24 +233,31 @@ func (r reader) otherLaunches(ctx context.Context, projectID string, c content, 
 	return int64(others), nil
 }
 
-// daysWithID returns on how many of loc's days over [from, before) somebody
-// opened content with an id in property. It counts the events that openedBefore
-// does.
-func (r reader) daysWithID(ctx context.Context, projectID, property string, loc *time.Location, from, before time.Time) (int, error) {
-	query, args, err := chq.NewQuery().
-		SelectExpr("uniqExact(toDate(occur_time, ?))", loc.String()).
+// sentIDs reports whether at least atLeast visitors opened content with an id in
+// property over [day, end). It counts the events that arrived within a day of
+// end: a later one is a wrong clock's or an import's, and doesn't show that the
+// app sent ids by then. It stops once it has found that many.
+func (r reader) sentIDs(ctx context.Context, projectID, property string, day, end time.Time, atLeast int64) (bool, error) {
+	visitors := chq.NewQuery().
+		Select("DISTINCT distinct_id").
 		From("events").
-		Where(openings(from, before, chq.Eq("project_id", projectID), chq.Lt("insert_time", before.UTC()), chq.Neq(chq.PropertyExpr(property), ""))...).
+		Where(openings(day, end, chq.Eq("project_id", projectID), chq.Lt("insert_time", end.Add(24*time.Hour).UTC()),
+			chq.Neq(chq.PropertyExpr(property), ""))...).
+		Limit(atLeast)
+	query, args, err := chq.NewQuery().
+		With("visitors", visitors).
+		Select("count()").
+		From("visitors").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return 0, fmt.Errorf("build the days with content query: %w", err)
+		return false, fmt.Errorf("build the earlier ids query: %w", err)
 	}
-	var days uint64
-	if err := r.ch.QueryRow(ctx, query, args...).Scan(&days); err != nil {
-		return 0, fmt.Errorf("read the days with content: %w", err)
+	var found uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&found); err != nil {
+		return false, fmt.Errorf("read whether an app sent ids: %w", err)
 	}
-	return int(days), nil
+	return int64(found) >= atLeast, nil
 }
 
 // firstOpened returns when c was first opened over [from, to), by the first event
