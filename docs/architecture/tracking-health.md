@@ -134,25 +134,31 @@ a day at most. The version must have been first seen at most a day before the ev
 server with `PUG_RELEASE_NOTES_ENABLED` off names none, and the weekly email's pass never does.
 
 An event whose name pug has its own name for, as the next check knows them, hasn't stopped when that
-name took over from it: after a rename, or once a site that sent both drops the other one. From the
-first day pug's name came after the stop, it must come at least three quarters as often for each of
-the project's visitors as the two names together did over the four weeks. What one visitor sent
-under both names on a day counts once.
+name took over from it: after a rename, or once a site that sent both drops the other one. That goes
+by how often pug's name comes from the first day it came after the stop, for each of the project's
+visitors, against the two names together over the four weeks. What one visitor sent under both names
+on a day counts once.
+
+- It must come at least three quarters as often as the two did.
+- At least half of what came under the other name must go on. Where pug's name already brought four
+  in five, it comes often enough by itself, and only what it gained tells a rename from a break.
 
 A server's `order_completed` that breaks while the browser's `purchase` goes on stays on the list:
-the two come under different visitor ids, so together they were twice as many. The server's ids go
-when its event does, though. The project then seems to have fewer visitors, and for those the
-browser's alone can look like enough. So when pug's name brought between a quarter and three
-quarters of the two, fewer visitors count only as far as those who sent something else got fewer
-too, and not at all when nobody sends anything else. With less than a quarter, what is left can't
-pass for both: an event only counts as stopped while about half of the usual visitors or more keep
-coming, and for those at least three eighths of the two would have to be left. With more than three
-quarters, the break is too small for this rule to see.
+the two come under different visitor ids, so together they were more than the browser's alone. The
+server's ids go when its event does, though. The project then seems to have fewer visitors, and for
+those the browser's can look like enough. So when pug's name brought more than a quarter of the two,
+fewer visitors count only as far as those who sent something else got fewer too, and not at all when
+nobody sends anything else. With a quarter or less, what is left can't pass for both: an event only
+counts as stopped while about half of the usual visitors or more keep coming, and for those at least
+three eighths of the two would have to be left. A site that sent both names from the same page loses
+no visitors with one of them. So where three quarters or more of what came under the other name also
+came under pug's, fewer visitors count in full.
 
-The rule can be wrong both ways. It hides a break when the other name made up less than a quarter of
-the two, and right after a rare event's rename a quiet week can show the event as stopped, until
-more of them come. When pug's name stops as well, the old one is listed again only while pug's has
-been sent for too short a time to be judged by itself.
+The rule can be wrong both ways, since how often an event comes changes from week to week. The less
+came under the other name, the closer a break and a rename look, and the more often one is taken for
+the other. Right after a rare event's rename a quiet week can show the event as stopped, until more
+of them come. When pug's name stops as well, the old one is listed again only while pug's has been
+sent for too short a time to be judged by itself.
 
 It can't see everything. An event that breaks on one page or in one app version goes on elsewhere.
 And a cookieless visitor has a new id each day, so where people decline cookies one person can count

@@ -155,7 +155,7 @@ func TestVisitedSince(t *testing.T) {
 // daysOf is an event's days under two names: each like before in the four weeks up to
 // March 13, unlike any other in the week before, and then those since.
 func daysOf(before twoNames, since ...twoNames) map[int32]twoNames {
-	weekBefore := slices.Repeat([]twoNames{{either: 90, own: 90, visitors: 500, others: 500}}, 7)
+	weekBefore := slices.Repeat([]twoNames{{either: 90, old: 90, own: 90, visitors: 500, others: 500}}, 7)
 	out := map[int32]twoNames{}
 	for i, d := range slices.Concat(weekBefore, slices.Repeat([]twoNames{before}, fourWeeks), since) {
 		out[dayNumber(on(13-34+i, 0))] = d
@@ -166,7 +166,7 @@ func daysOf(before twoNames, since ...twoNames) map[int32]twoNames {
 func TestTakenOver(t *testing.T) {
 	days := func(n int, d twoNames) []twoNames { return slices.Repeat([]twoNames{d}, n) }
 	// Sent by one in ten visitors, and by none of them under pug's own name.
-	old, none, back := twoNames{10, 0, 100, 60}, twoNames{0, 0, 100, 60}, twoNames{10, 10, 100, 60}
+	old, none, back := twoNames{10, 10, 0, 100, 60}, twoNames{0, 0, 0, 100, 60}, twoNames{10, 0, 10, 100, 60}
 	for _, tc := range []struct {
 		name   string
 		before twoNames
@@ -174,28 +174,35 @@ func TestTakenOver(t *testing.T) {
 		want   bool
 	}{
 		{"as often as before", old, days(3, back), true},
-		{"three quarters as often", old, []twoNames{{8, 8, 100, 60}, {7, 7, 100, 60}, {8, 8, 100, 60}}, true},
-		{"less", old, []twoNames{{8, 8, 100, 60}, {7, 7, 100, 60}, {7, 7, 100, 60}}, false},
+		{"three quarters as often", old, []twoNames{{8, 0, 8, 100, 60}, {7, 0, 7, 100, 60}, {8, 0, 8, 100, 60}}, true},
+		{"less", old, []twoNames{{8, 0, 8, 100, 60}, {7, 0, 7, 100, 60}, {7, 0, 7, 100, 60}}, false},
 		{"never", old, days(3, none), false},
-		{"half as often, by half the visitors", old, days(3, twoNames{5, 5, 50, 30}), true},
-		{"as often as before, by three times the visitors", old, days(3, twoNames{10, 10, 300, 180}), false},
+		{"half as often, by half the visitors", old, days(3, twoNames{5, 0, 5, 50, 30}), true},
+		{"as often as before, by three times the visitors", old, days(3, twoNames{10, 0, 10, 300, 180}), false},
 		{"back after 5 days", old, append(days(5, none), back, back), true},
-		{"back this evening", old, append(days(5, none), twoNames{3, 3, 100, 60}), false},
+		{"back this evening", old, append(days(5, none), twoNames{3, 0, 3, 100, 60}), false},
 		{"stopped again", old, append(days(2, back), none, none, none), false},
 		// Those who click make no more visitors.
-		{"replaced by autocapture, so that everyone sends clicks too", twoNames{10, 0, 100, 5}, days(3, twoNames{10, 10, 100, 95}), true},
+		{"replaced by autocapture, so that everyone sends clicks too", twoNames{10, 10, 0, 100, 5}, days(3, twoNames{10, 0, 10, 100, 95}), true},
 
 		// A server's 20 and a browser's 20, for a visitor id each.
-		{"the server's stops, and its ids go", twoNames{40, 20, 40, 20}, days(3, twoNames{20, 20, 20, 20}), false},
-		{"and nobody sends anything else", twoNames{40, 20, 40, 0}, days(3, twoNames{20, 20, 20, 0}), false},
-		{"the server sends pug's name too", twoNames{40, 20, 40, 20}, days(3, twoNames{40, 40, 40, 20}), true},
-		{"and half the visitors come", twoNames{40, 20, 40, 20}, days(3, twoNames{20, 20, 20, 10}), true},
-		{"the server's stops while three times as many visitors come", twoNames{40, 20, 100, 60}, days(3, twoNames{40, 40, 300, 180}), false},
-		{"renamed page by page, the last ones by autocapture", twoNames{40, 20, 100, 5}, days(3, twoNames{40, 40, 100, 95}), true},
+		{"the server's stops, and its ids go", twoNames{40, 20, 20, 40, 20}, days(3, twoNames{20, 0, 20, 20, 20}), false},
+		{"and nobody sends anything else", twoNames{40, 20, 20, 40, 0}, days(3, twoNames{20, 0, 20, 20, 0}), false},
+		{"the server sends pug's name too", twoNames{40, 20, 20, 40, 20}, days(3, twoNames{40, 0, 40, 40, 20}), true},
+		{"and half the visitors come", twoNames{40, 20, 20, 40, 20}, days(3, twoNames{20, 0, 20, 20, 10}), true},
+		{"the server's stops while three times as many visitors come", twoNames{40, 20, 20, 100, 60}, days(3, twoNames{40, 0, 40, 300, 180}), false},
+		{"renamed page by page, the last ones by autocapture", twoNames{40, 20, 20, 100, 5}, days(3, twoNames{40, 0, 40, 100, 95}), true},
+
+		// A server's 10 and a browser's 40, which alone come often enough for three quarters of both.
+		{"the server's few stop, and their ids go", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{40, 0, 40, 40, 40}), false},
+		{"few, and nobody sends anything else", twoNames{50, 10, 40, 50, 0}, days(3, twoNames{40, 0, 40, 40, 0}), false},
+		{"six of the ten come under pug's name", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{46, 0, 46, 46, 40}), true},
+		{"four of them", twoNames{50, 10, 40, 50, 40}, days(3, twoNames{44, 0, 44, 44, 40}), false},
 
 		// On a weekend, when four in ten come and nobody sends anything else.
-		{"renamed a week before the old name was last seen", twoNames{40, 10, 40, 0}, days(2, twoNames{16, 16, 16, 0}), true},
-		{"both names from the same page, until one was dropped", twoNames{40, 40, 40, 0}, days(2, twoNames{16, 16, 16, 0}), true},
+		{"renamed a week before the old name was last seen", twoNames{40, 30, 10, 40, 0}, days(2, twoNames{16, 0, 16, 16, 0}), true},
+		{"both names from the same page, until one was dropped", twoNames{40, 40, 40, 40, 0}, days(2, twoNames{16, 0, 16, 16, 0}), true},
+		{"and pug's was missing for one visitor in ten", twoNames{40, 40, 36, 40, 0}, days(2, twoNames{14, 0, 14, 14, 0}), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := sentBy(1).takenOver(daysOf(tc.before, tc.since...), on(14+len(tc.since), 0), time.UTC); got != tc.want {
@@ -205,10 +212,29 @@ func TestTakenOver(t *testing.T) {
 	}
 }
 
+// Whatever part of the two came under pug's own name, that name has taken over when most of what came under the other
+// goes on, and not when little of it does.
+func TestTakenOverAtAnyShare(t *testing.T) {
+	for own := int64(10); own < 1000; own += 10 {
+		// A thousand a day under the two, for a visitor id each, and a thousand other visitors.
+		before := twoNames{1000, 1000 - own, own, 2000, 1000}
+		for tenths, want := range map[int64]bool{0: false, 4: false, 6: true, 10: true} {
+			if tenths == 6 && own < 500 {
+				continue // then both would come less than three quarters as often
+			}
+			n := own + (1000-own)*tenths/10
+			since := twoNames{n, 0, n, 1000 + n, 1000}
+			if got := sentBy(1).takenOver(daysOf(before, since, since), on(16, 0), time.UTC); got != want {
+				t.Errorf("%d in 1000 under pug's name, and %d tenths of the rest go on: takenOver = %t, want %t", own, tenths, got, want)
+			}
+		}
+	}
+}
+
 // It goes by what had come by then, and today counts as much as has passed of it.
 func TestTakenOverByThen(t *testing.T) {
-	silent := twoNames{0, 0, 40, 0}
-	days := daysOf(twoNames{40, 20, 40, 0}, twoNames{40, 40, 40, 0}, twoNames{14, 14, 14, 0}, silent, silent, silent, silent)
+	silent := twoNames{0, 0, 0, 40, 0}
+	days := daysOf(twoNames{40, 20, 20, 40, 0}, twoNames{40, 0, 40, 40, 0}, twoNames{14, 0, 14, 14, 0}, silent, silent, silent, silent)
 	for now, want := range map[time.Time]bool{on(14, 0): false, on(15, 12): true, on(20, 0): false} {
 		if got := sentBy(1).takenOver(days, now, time.UTC); got != want {
 			t.Errorf("takenOver by %v = %t, want %t", now, got, want)
@@ -430,6 +456,14 @@ func TestStoppedEventsLeavesOutWhatPugsNameTookOver(t *testing.T) {
 			{kind: "order_completed", n: 8, pool: 20, first: 60, last: 10, who: "customer "},
 			{kind: "purchase", n: 8, pool: 20, first: 9, who: "customer "},
 		}, nil},
+		// Four in five come under pug's name already.
+		{"a server's few, while the browser's many go on", []daily{
+			{kind: "order_completed", n: 2, pool: 20, first: 60, last: 10, who: "customer "}, {kind: "purchase", n: 8, pool: 20, first: 60},
+		}, []string{"order_completed"}},
+		{"a server's few, renamed", []daily{
+			{kind: "order_completed", n: 2, pool: 20, first: 60, last: 10, who: "customer "}, {kind: "purchase", n: 8, pool: 20, first: 60},
+			{kind: "purchase", n: 2, pool: 20, first: 9, who: "customer "},
+		}, nil},
 		{"not sent under pug's name", []daily{old}, []string{"sign_up"}},
 		{"sent under it by a bot alone", []daily{old, bot}, []string{"sign_up"}},
 		{"pug's own name, replaced by another", []daily{
@@ -484,9 +518,9 @@ func TestActionsByDay(t *testing.T) {
 			want twoNames
 		}{
 			{"order_completed", 73, twoNames{}},
-			{"order_completed", 72, twoNames{either: 7, own: 3}},
+			{"order_completed", 72, twoNames{either: 7, old: 4, own: 3}},
 			{"order_completed", 44, twoNames{either: 3, own: 3}},
-			{"sign_up", 37, twoNames{either: 4}},
+			{"sign_up", 37, twoNames{either: 4, old: 4}},
 			{"sign_up", 9, twoNames{either: 2, own: 2}},
 		} {
 			if d := got[tc.kind][dayNumber(now)-tc.ago]; d != tc.want {

@@ -82,8 +82,8 @@ type sentKind struct {
 // pug's own.
 type twoNames struct {
 	// either is how many came under either name, where what a visitor sent under both
-	// counts once, and own how many came under pug's own.
-	either, own int64
+	// counts once, old how many under the event's, and own how many under pug's.
+	either, old, own int64
 	// visitors is how many the project had, and others how many of those sent
 	// something else.
 	visitors, others int64
@@ -91,7 +91,7 @@ type twoNames struct {
 
 // plus is what d and o brought together.
 func (d twoNames) plus(o twoNames) twoNames {
-	return twoNames{d.either + o.either, d.own + o.own, d.visitors + o.visitors, d.others + o.others}
+	return twoNames{d.either + o.either, d.old + o.old, d.own + o.own, d.visitors + o.visitors, d.others + o.others}
 }
 
 // lastDay is the day k was last seen on.
@@ -176,15 +176,19 @@ func (k sentKind) takenOver(days map[int32]twoNames, now time.Time, loc *time.Lo
 	// When a server's event breaks, the visitor ids that sent nothing else go too, and
 	// for the fewer visitors left a browser's events under pug's own name can look like
 	// enough. So where that name already brought a good part of the two, fewer visitors
-	// count only as far as those who sent something else got fewer.
-	if share := float64(before.own) / float64(before.either); share > 1-takeOverShare && share < takeOverShare {
+	// count only as far as those who sent something else got fewer. Where most of what
+	// came under k came under pug's name as well, no visitors go with it.
+	either, old, own := float64(before.either), float64(before.old), float64(before.own)
+	if own > (1-takeOverShare)*either && either-own > (1-takeOverShare)*old {
 		others := 1.0
 		if before.others > 0 {
 			others = min(change(since.others, before.others), 1)
 		}
 		visitors = max(visitors, others)
 	}
-	return change(since.either, before.either) >= takeOverShare*visitors
+	// Where pug's name already brought most of the two, it comes often enough by itself.
+	// So at least half of what came under k has to go on too.
+	return change(since.either, before.either) >= max(takeOverShare, 1-old/either/2)*visitors
 }
 
 // usual is how many visitors a day are usual in the four weeks up to the day
@@ -510,7 +514,7 @@ func (r reader) actionsByDay(ctx context.Context, kinds []sentKind, loc *time.Lo
 	}
 	query, args, err := chq.NewQuery().
 		With("sent", r.sentUnder(names, loc.String(), from)).
-		Select("name", "day", "sum(greatest(n, own_n))", "sum(own_n)").
+		Select("name", "day", "sum(greatest(n, own_n))", "sum(n)", "sum(own_n)").
 		From(eachName).
 		GroupBy("name", "day").
 		WithMaxMemoryUsage(readMaxMemory).
@@ -527,14 +531,14 @@ func (r reader) actionsByDay(ctx context.Context, kinds []sentKind, loc *time.Lo
 	for rows.Next() {
 		var kind string
 		var day int32
-		var either, own uint64
-		if err := rows.Scan(&kind, &day, &either, &own); err != nil {
+		var either, old, own uint64
+		if err := rows.Scan(&kind, &day, &either, &old, &own); err != nil {
 			return nil, fmt.Errorf("scan what came on a day: %w", err)
 		}
 		if out[kind] == nil {
 			out[kind] = map[int32]twoNames{}
 		}
-		out[kind][day] = twoNames{either: int64(either), own: int64(own)}
+		out[kind][day] = twoNames{either: int64(either), old: int64(old), own: int64(own)}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read what came on each day: %w", err)
