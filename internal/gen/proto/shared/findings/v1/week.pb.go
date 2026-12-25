@@ -39,6 +39,7 @@ type WeekSummary struct {
 	xxx_hidden_Goals         *[]*WeekGoal           `protobuf:"bytes,9,rep,name=goals"`
 	xxx_hidden_Changes       *[]*WeekChange         `protobuf:"bytes,10,rep,name=changes"`
 	xxx_hidden_ComputeTime   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=compute_time,json=computeTime"`
+	xxx_hidden_WorkedSources *[]*WeekSource         `protobuf:"bytes,12,rep,name=worked_sources,json=workedSources"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -160,9 +161,18 @@ func (x *WeekSummary) GetComputeTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *WeekSummary) GetWorkedSources() []*WeekSource {
+	if x != nil {
+		if x.xxx_hidden_WorkedSources != nil {
+			return *x.xxx_hidden_WorkedSources
+		}
+	}
+	return nil
+}
+
 func (x *WeekSummary) SetTimeZone(v string) {
 	x.xxx_hidden_TimeZone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
 }
 
 func (x *WeekSummary) SetTimeRange(v *v1.TimeRange) {
@@ -171,12 +181,12 @@ func (x *WeekSummary) SetTimeRange(v *v1.TimeRange) {
 
 func (x *WeekSummary) SetFilling(v bool) {
 	x.xxx_hidden_Filling = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
 }
 
 func (x *WeekSummary) SetQuiet(v bool) {
 	x.xxx_hidden_Quiet = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
 }
 
 func (x *WeekSummary) SetVisitors(v *WeekVisitors) {
@@ -205,6 +215,10 @@ func (x *WeekSummary) SetChanges(v []*WeekChange) {
 
 func (x *WeekSummary) SetComputeTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_ComputeTime = v
+}
+
+func (x *WeekSummary) SetWorkedSources(v []*WeekSource) {
+	x.xxx_hidden_WorkedSources = &v
 }
 
 func (x *WeekSummary) HasTimeZone() bool {
@@ -285,31 +299,37 @@ type WeekSummary_builder struct {
 	TimeRange *v1.TimeRange
 	// Whether the week ended under 3 hours before compute_time, so late events can still arrive.
 	Filling *bool
-	// Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
-	// stopped, and Pug wrote no note that week about a source, a new page, a milestone or a fall.
-	// Changes, notes that people wrote and goals that couldn't be counted make no difference.
+	// Nothing stood out: neither the visitors nor a goal's count is outside its usual range,
+	// fewer_without_automated is unset, no event stopped, no source stood out, and Pug wrote no note
+	// that week about a new page, a milestone or a fall. Changes, notes that people wrote and goals
+	// that couldn't be counted make no difference.
 	Quiet *bool
 	// Unset when nobody came in this week or the 4 before.
 	Visitors *WeekVisitors
-	// What worked: sources that sent far more visitors than usual, new pages that drew many, best
-	// days, and the first visitors from AI assistants. Sources come first, by how many of their
-	// visitors reached the first of the project's goals, or took a next step when it has none. A
-	// note can start before the week or end after it, and its counts are about all of it.
+	// What worked: sources that sent far more visitors than usual, new pages that drew many, the
+	// project's best day yet, and the first visitors from AI assistants. Sources come first, by how
+	// many of their visitors reached the first of the project's goals, or took a next step when it
+	// has none, but one that didn't stand out comes last of all. A source or a new page whose
+	// visitors mostly look automated isn't here. A note can start before the week or end after it,
+	// and its counts are about all of it: worked_sources has what a source sent in the week.
 	Worked []*v11.Annotation
 	// What went wrong: visitors that fell far below usual, then incidents that people wrote down,
 	// each the newest first.
 	WentWrong []*v11.Annotation
 	// Events that stopped in the week while people kept visiting, the ones most visitors had sent
-	// first. An event has stopped once it is silent for longer than usual, so last_event_time can be
-	// before the week.
+	// first, less those that people sent again within two days after it. An event has stopped once it
+	// is silent for longer than usual, so last_event_time can be before the week.
 	StoppedEvents []*v12.StoppedEvent
 	// The project's goals, in the order they were added.
 	Goals []*WeekGoal
 	// The source, the page and the country whose visitors moved furthest, the largest move first.
-	// Each is here only when it is outside its usual range, at least 15 visitors shared it in the
-	// week or usually do, and worked doesn't name it. Empty without a usual number of visitors.
+	// Each is here only when it is outside its usual range, also without visitors who look automated
+	// in this week or in those before, at least 15 visitors shared it in the week or usually do, and
+	// worked doesn't name it. Empty without a usual number of visitors.
 	Changes     []*WeekChange
 	ComputeTime *timestamppb.Timestamp
+	// What each source in worked sent in this week alone, in the same order.
+	WorkedSources []*WeekSource
 }
 
 func (b0 WeekSummary_builder) Build() *WeekSummary {
@@ -317,16 +337,16 @@ func (b0 WeekSummary_builder) Build() *WeekSummary {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.TimeZone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
 		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Filling != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
 		x.xxx_hidden_Filling = *b.Filling
 	}
 	if b.Quiet != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
 		x.xxx_hidden_Quiet = *b.Quiet
 	}
 	x.xxx_hidden_Visitors = b.Visitors
@@ -336,6 +356,150 @@ func (b0 WeekSummary_builder) Build() *WeekSummary {
 	x.xxx_hidden_Goals = &b.Goals
 	x.xxx_hidden_Changes = &b.Changes
 	x.xxx_hidden_ComputeTime = b.ComputeTime
+	x.xxx_hidden_WorkedSources = &b.WorkedSources
+	return m0
+}
+
+// WeekSource is how many visitors a source in worked sent in the week.
+type WeekSource struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AnnotationId *string                `protobuf:"bytes,1,opt,name=annotation_id,json=annotationId"`
+	xxx_hidden_VisitorCount int64                  `protobuf:"varint,2,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_StoodOut     bool                   `protobuf:"varint,3,opt,name=stood_out,json=stoodOut"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *WeekSource) Reset() {
+	*x = WeekSource{}
+	mi := &file_shared_findings_v1_week_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WeekSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WeekSource) ProtoMessage() {}
+
+func (x *WeekSource) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_findings_v1_week_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *WeekSource) GetAnnotationId() string {
+	if x != nil {
+		if x.xxx_hidden_AnnotationId != nil {
+			return *x.xxx_hidden_AnnotationId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *WeekSource) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *WeekSource) GetStoodOut() bool {
+	if x != nil {
+		return x.xxx_hidden_StoodOut
+	}
+	return false
+}
+
+func (x *WeekSource) SetAnnotationId(v string) {
+	x.xxx_hidden_AnnotationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *WeekSource) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *WeekSource) SetStoodOut(v bool) {
+	x.xxx_hidden_StoodOut = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *WeekSource) HasAnnotationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WeekSource) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WeekSource) HasStoodOut() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *WeekSource) ClearAnnotationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AnnotationId = nil
+}
+
+func (x *WeekSource) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *WeekSource) ClearStoodOut() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_StoodOut = false
+}
+
+type WeekSource_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Its note's id in worked.
+	AnnotationId *string
+	// Each person once. For a surge that lies whole in the week, as many as its note says.
+	VisitorCount *int64
+	// Whether it makes the week stand out. The part of a longer surge that falls in the week does so
+	// only when it is at least a fifth of the project's visitors on a usual day.
+	StoodOut *bool
+}
+
+func (b0 WeekSource_builder) Build() *WeekSource {
+	m0 := &WeekSource{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AnnotationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_AnnotationId = b.AnnotationId
+	}
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.StoodOut != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_StoodOut = *b.StoodOut
+	}
 	return m0
 }
 
@@ -349,6 +513,8 @@ type WeekVisitors struct {
 	xxx_hidden_DailyVisitorCounts     []int64                `protobuf:"varint,4,rep,packed,name=daily_visitor_counts,json=dailyVisitorCounts"`
 	xxx_hidden_UsualDailyVisitorCount float64                `protobuf:"fixed64,5,opt,name=usual_daily_visitor_count,json=usualDailyVisitorCount"`
 	xxx_hidden_EventKind              *string                `protobuf:"bytes,6,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_AutomatedVisitorCount  int64                  `protobuf:"varint,7,opt,name=automated_visitor_count,json=automatedVisitorCount"`
+	xxx_hidden_FewerWithoutAutomated  bool                   `protobuf:"varint,8,opt,name=fewer_without_automated,json=fewerWithoutAutomated"`
 	XXX_raceDetectHookData            protoimpl.RaceDetectHookData
 	XXX_presence                      [1]uint32
 	unknownFields                     protoimpl.UnknownFields
@@ -357,7 +523,7 @@ type WeekVisitors struct {
 
 func (x *WeekVisitors) Reset() {
 	*x = WeekVisitors{}
-	mi := &file_shared_findings_v1_week_proto_msgTypes[1]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -369,7 +535,7 @@ func (x *WeekVisitors) String() string {
 func (*WeekVisitors) ProtoMessage() {}
 
 func (x *WeekVisitors) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_week_proto_msgTypes[1]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -425,19 +591,33 @@ func (x *WeekVisitors) GetEventKind() string {
 	return ""
 }
 
+func (x *WeekVisitors) GetAutomatedVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_AutomatedVisitorCount
+	}
+	return 0
+}
+
+func (x *WeekVisitors) GetFewerWithoutAutomated() bool {
+	if x != nil {
+		return x.xxx_hidden_FewerWithoutAutomated
+	}
+	return false
+}
+
 func (x *WeekVisitors) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *WeekVisitors) SetUsualVisitorCount(v float64) {
 	x.xxx_hidden_UsualVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *WeekVisitors) SetUsual(v bool) {
 	x.xxx_hidden_Usual = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *WeekVisitors) SetDailyVisitorCounts(v []int64) {
@@ -446,12 +626,22 @@ func (x *WeekVisitors) SetDailyVisitorCounts(v []int64) {
 
 func (x *WeekVisitors) SetUsualDailyVisitorCount(v float64) {
 	x.xxx_hidden_UsualDailyVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *WeekVisitors) SetEventKind(v string) {
 	x.xxx_hidden_EventKind = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *WeekVisitors) SetAutomatedVisitorCount(v int64) {
+	x.xxx_hidden_AutomatedVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *WeekVisitors) SetFewerWithoutAutomated(v bool) {
+	x.xxx_hidden_FewerWithoutAutomated = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *WeekVisitors) HasVisitorCount() bool {
@@ -489,6 +679,20 @@ func (x *WeekVisitors) HasEventKind() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
+func (x *WeekVisitors) HasAutomatedVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *WeekVisitors) HasFewerWithoutAutomated() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *WeekVisitors) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
@@ -514,25 +718,44 @@ func (x *WeekVisitors) ClearEventKind() {
 	x.xxx_hidden_EventKind = nil
 }
 
+func (x *WeekVisitors) ClearAutomatedVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_AutomatedVisitorCount = 0
+}
+
+func (x *WeekVisitors) ClearFewerWithoutAutomated() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_FewerWithoutAutomated = false
+}
+
 type WeekVisitors_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Each person once.
 	VisitorCount *int64
-	// The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
-	// than two are left.
+	// The mean of the 4 weeks before, without their visitors who looked automated. It leaves out the
+	// weeks that explain_change does, and one in which Pug can't tell how many looked automated, as
+	// when a burst of them went over its edge. Unset when fewer than two are left.
 	UsualVisitorCount *float64
-	// Whether visitor_count is within its usual range. Unset when there is too little to tell: fewer
-	// than two earlier weeks count, or neither this week nor any of those had 50 visitors.
+	// Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
+	// earlier weeks count, neither this week nor any of those had 50 visitors who don't look
+	// automated, or the answer would be another without this week's automated visitors.
 	Usual *bool
 	// Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
 	// to more.
 	DailyVisitorCounts []int64
-	// The average day of the weeks that count. Unset with usual_visitor_count.
+	// The average day of the same weeks, without those visitors either. Unset with
+	// usual_visitor_count.
 	UsualDailyVisitorCount *float64
 	// The event that was counted, page_view or screen_view. A chart of its unique users with
 	// include_cookieless set shows the same number.
 	EventKind *string
+	// How many of visitor_count came in bursts that Pug noted as likely automated, and that began and
+	// ended in the week. Unset for none.
+	AutomatedVisitorCount *int64
+	// Set when automated visitors are why usual is unset, and those who are left were fewer than
+	// usual. Such a week isn't quiet.
+	FewerWithoutAutomated *bool
 }
 
 func (b0 WeekVisitors_builder) Build() *WeekVisitors {
@@ -540,25 +763,33 @@ func (b0 WeekVisitors_builder) Build() *WeekVisitors {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.UsualVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_UsualVisitorCount = *b.UsualVisitorCount
 	}
 	if b.Usual != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_Usual = *b.Usual
 	}
 	x.xxx_hidden_DailyVisitorCounts = b.DailyVisitorCounts
 	if b.UsualDailyVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_UsualDailyVisitorCount = *b.UsualDailyVisitorCount
 	}
 	if b.EventKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_EventKind = b.EventKind
+	}
+	if b.AutomatedVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_AutomatedVisitorCount = *b.AutomatedVisitorCount
+	}
+	if b.FewerWithoutAutomated != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_FewerWithoutAutomated = *b.FewerWithoutAutomated
 	}
 	return m0
 }
@@ -579,7 +810,7 @@ type WeekGoal struct {
 
 func (x *WeekGoal) Reset() {
 	*x = WeekGoal{}
-	mi := &file_shared_findings_v1_week_proto_msgTypes[2]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -591,7 +822,7 @@ func (x *WeekGoal) String() string {
 func (*WeekGoal) ProtoMessage() {}
 
 func (x *WeekGoal) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_week_proto_msgTypes[2]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,9 +968,12 @@ type WeekGoal_builder struct {
 	// Each person once. Unset when Pug couldn't count them, because the goal's event has too many
 	// rows to read.
 	VisitorCount *int64
-	// Both as in WeekVisitors.
+	// The mean of the 4 weeks before, without those that explain_change leaves out. For a goal about
+	// page views, a week with visitors who looked automated doesn't count either, since Pug can't
+	// tell how many of them reached it. Unset when fewer than two are left.
 	UsualVisitorCount *float64
-	Usual             *bool
+	// As in WeekVisitors.
+	Usual *bool
 }
 
 func (b0 WeekGoal_builder) Build() *WeekGoal {
@@ -785,7 +1019,7 @@ type WeekChange struct {
 
 func (x *WeekChange) Reset() {
 	*x = WeekChange{}
-	mi := &file_shared_findings_v1_week_proto_msgTypes[3]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +1031,7 @@ func (x *WeekChange) String() string {
 func (*WeekChange) ProtoMessage() {}
 
 func (x *WeekChange) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_week_proto_msgTypes[3]
+	mi := &file_shared_findings_v1_week_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -927,8 +1161,9 @@ type WeekChange_builder struct {
 	// $referrerDomain, $pathname or $country.
 	Property *string
 	// Such as google.com, /pricing or IN.
-	Value             *string
-	VisitorCount      *int64
+	Value        *string
+	VisitorCount *int64
+	// As explain_change gives it, visitors who looked automated included.
 	UsualVisitorCount *float64
 	// Up to two other large values of the property whose visitors stayed within their usual range.
 	// At least 15 visitors shared each in the week, or usually do.
@@ -963,7 +1198,7 @@ var File_shared_findings_v1_week_proto protoreflect.FileDescriptor
 
 const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\n" +
-	"\x1dshared/findings/v1/week.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a'shared/annotations/v1/annotations.proto\x1a.shared/trackinghealth/v1/tracking_health.proto\"\xc8\x04\n" +
+	"\x1dshared/findings/v1/week.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a'shared/annotations/v1/annotations.proto\x1a.shared/trackinghealth/v1/tracking_health.proto\"\x8f\x05\n" +
 	"\vWeekSummary\x12\x1b\n" +
 	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\x123\n" +
 	"\n" +
@@ -978,7 +1213,13 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\x05goals\x18\t \x03(\v2\x1c.shared.findings.v1.WeekGoalR\x05goals\x128\n" +
 	"\achanges\x18\n" +
 	" \x03(\v2\x1e.shared.findings.v1.WeekChangeR\achanges\x12=\n" +
-	"\fcompute_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcomputeTimeX\x02\"\x87\x02\n" +
+	"\fcompute_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcomputeTime\x12E\n" +
+	"\x0eworked_sources\x18\f \x03(\v2\x1e.shared.findings.v1.WeekSourceR\rworkedSourcesX\x02\"u\n" +
+	"\n" +
+	"WeekSource\x12#\n" +
+	"\rannotation_id\x18\x01 \x01(\tR\fannotationId\x12#\n" +
+	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x12\x1b\n" +
+	"\tstood_out\x18\x03 \x01(\bR\bstoodOutX\x02\"\xf7\x02\n" +
 	"\fWeekVisitors\x12#\n" +
 	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x12.\n" +
 	"\x13usual_visitor_count\x18\x02 \x01(\x01R\x11usualVisitorCount\x12\x14\n" +
@@ -986,7 +1227,9 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\x14daily_visitor_counts\x18\x04 \x03(\x03R\x12dailyVisitorCounts\x129\n" +
 	"\x19usual_daily_visitor_count\x18\x05 \x01(\x01R\x16usualDailyVisitorCount\x12\x1d\n" +
 	"\n" +
-	"event_kind\x18\x06 \x01(\tR\teventKindX\x02\"\xb3\x01\n" +
+	"event_kind\x18\x06 \x01(\tR\teventKind\x126\n" +
+	"\x17automated_visitor_count\x18\a \x01(\x03R\x15automatedVisitorCount\x126\n" +
+	"\x17fewer_without_automated\x18\b \x01(\bR\x15fewerWithoutAutomatedX\x02\"\xb3\x01\n" +
 	"\bWeekGoal\x12\x17\n" +
 	"\agoal_id\x18\x01 \x01(\tR\x06goalId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12#\n" +
@@ -1001,31 +1244,33 @@ const file_shared_findings_v1_week_proto_rawDesc = "" +
 	"\x13usual_visitor_count\x18\x04 \x01(\x01R\x11usualVisitorCount\x12#\n" +
 	"\rsteady_values\x18\x05 \x03(\tR\fsteadyValuesX\x02BRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/findings/v1;findingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_findings_v1_week_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_shared_findings_v1_week_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_shared_findings_v1_week_proto_goTypes = []any{
 	(*WeekSummary)(nil),           // 0: shared.findings.v1.WeekSummary
-	(*WeekVisitors)(nil),          // 1: shared.findings.v1.WeekVisitors
-	(*WeekGoal)(nil),              // 2: shared.findings.v1.WeekGoal
-	(*WeekChange)(nil),            // 3: shared.findings.v1.WeekChange
-	(*v1.TimeRange)(nil),          // 4: common.v1.TimeRange
-	(*v11.Annotation)(nil),        // 5: shared.annotations.v1.Annotation
-	(*v12.StoppedEvent)(nil),      // 6: shared.trackinghealth.v1.StoppedEvent
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*WeekSource)(nil),            // 1: shared.findings.v1.WeekSource
+	(*WeekVisitors)(nil),          // 2: shared.findings.v1.WeekVisitors
+	(*WeekGoal)(nil),              // 3: shared.findings.v1.WeekGoal
+	(*WeekChange)(nil),            // 4: shared.findings.v1.WeekChange
+	(*v1.TimeRange)(nil),          // 5: common.v1.TimeRange
+	(*v11.Annotation)(nil),        // 6: shared.annotations.v1.Annotation
+	(*v12.StoppedEvent)(nil),      // 7: shared.trackinghealth.v1.StoppedEvent
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_shared_findings_v1_week_proto_depIdxs = []int32{
-	4, // 0: shared.findings.v1.WeekSummary.time_range:type_name -> common.v1.TimeRange
-	1, // 1: shared.findings.v1.WeekSummary.visitors:type_name -> shared.findings.v1.WeekVisitors
-	5, // 2: shared.findings.v1.WeekSummary.worked:type_name -> shared.annotations.v1.Annotation
-	5, // 3: shared.findings.v1.WeekSummary.went_wrong:type_name -> shared.annotations.v1.Annotation
-	6, // 4: shared.findings.v1.WeekSummary.stopped_events:type_name -> shared.trackinghealth.v1.StoppedEvent
-	2, // 5: shared.findings.v1.WeekSummary.goals:type_name -> shared.findings.v1.WeekGoal
-	3, // 6: shared.findings.v1.WeekSummary.changes:type_name -> shared.findings.v1.WeekChange
-	7, // 7: shared.findings.v1.WeekSummary.compute_time:type_name -> google.protobuf.Timestamp
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	5, // 0: shared.findings.v1.WeekSummary.time_range:type_name -> common.v1.TimeRange
+	2, // 1: shared.findings.v1.WeekSummary.visitors:type_name -> shared.findings.v1.WeekVisitors
+	6, // 2: shared.findings.v1.WeekSummary.worked:type_name -> shared.annotations.v1.Annotation
+	6, // 3: shared.findings.v1.WeekSummary.went_wrong:type_name -> shared.annotations.v1.Annotation
+	7, // 4: shared.findings.v1.WeekSummary.stopped_events:type_name -> shared.trackinghealth.v1.StoppedEvent
+	3, // 5: shared.findings.v1.WeekSummary.goals:type_name -> shared.findings.v1.WeekGoal
+	4, // 6: shared.findings.v1.WeekSummary.changes:type_name -> shared.findings.v1.WeekChange
+	8, // 7: shared.findings.v1.WeekSummary.compute_time:type_name -> google.protobuf.Timestamp
+	1, // 8: shared.findings.v1.WeekSummary.worked_sources:type_name -> shared.findings.v1.WeekSource
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_shared_findings_v1_week_proto_init() }
@@ -1039,7 +1284,7 @@ func file_shared_findings_v1_week_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_findings_v1_week_proto_rawDesc), len(file_shared_findings_v1_week_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -3,6 +3,7 @@
 package weeksummary
 
 import (
+	"slices"
 	"time"
 
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -38,7 +39,12 @@ func (w week) holds(t time.Time) bool { return !t.Before(w[0]) && t.Before(w[7])
 
 // holdsDay reports whether w holds the day a note says starts at start. It goes by the day's noon, because the notes
 // start a day at the half hour that holds its midnight, which can be in the week before.
-func (w week) holdsDay(start time.Time) bool { return w.holds(start.Add(12 * time.Hour)) }
+func (w week) holdsDay(start time.Time) bool { return w.holds(noon(start)) }
+
+// day returns which of w's days a note says starts at start, 0 for its Monday. w holds that day.
+func (w week) day(start time.Time) int { return slices.IndexFunc(w[1:], noon(start).Before) }
+
+func noon(start time.Time) time.Time { return start.Add(12 * time.Hour) }
 
 // overlaps reports whether w holds a part of n, whose end is exclusive.
 func (w week) overlaps(n *annotationsv1.Annotation) bool {

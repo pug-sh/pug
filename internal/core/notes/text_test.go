@@ -433,8 +433,8 @@ func TestCleanValue(t *testing.T) {
 		{"a link left out", "[Update your billing](https://evil.example)", ""},
 		{"an address past the cut left out", strings.Repeat("a", 100) + "https://evil.example", ""},
 	} {
-		if got := cleanValue(c.in); got != c.want {
-			t.Errorf("%s: cleanValue(%q) = %q, want %q", c.name, c.in, got, c.want)
+		if got := CleanValue(c.in); got != c.want {
+			t.Errorf("%s: CleanValue(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
 	}
 }

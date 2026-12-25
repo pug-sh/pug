@@ -10,7 +10,7 @@ const (
 		},
 		"worked": [
 			{
-				"startTime": "2026-03-10T14:00:00Z", "endTime": "2026-03-12T00:00:00Z",
+				"id": "news", "startTime": "2026-03-10T14:00:00Z", "endTime": "2026-03-12T00:00:00Z",
 				"trafficSource": {"referrerDomain": "news.ycombinator.com", "visitorCount": "412", "outcome": {
 					"visitorCount": "412", "goals": [{"displayName": "Sign up", "visitorCount": "34", "usualVisitorsInSpan": 7}]
 				}}
@@ -21,6 +21,7 @@ const (
 				"previousBestDayVisitorCount": "301", "previousBestDayStartTime": "2026-01-14T00:00:00Z"
 			}}
 		],
+		"workedSources": [{"annotationId": "news", "visitorCount": "412", "stoodOut": true}],
 		"stoppedEvents": [{"eventKind": "checkout_started", "visitorCount": "320", "lastEventTime": "2026-03-12T17:42:00Z"}],
 		"goals": [
 			{"displayName": "Sign up", "visitorCount": "61", "usualVisitorCount": 24},

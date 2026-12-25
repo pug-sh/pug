@@ -50,6 +50,7 @@ func goodWeek() *findingsv1.WeekSummary {
 			pageNote("/blog/faster-builds", 371, at(time.March, 10, 13, 30)),
 			bestDayNote(at(time.March, 10, 0, 0), 415, at(time.January, 14, 0, 0), 301),
 		},
+		WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.ycombinator.com", 412, true)},
 		StoppedEvents: []*trackinghealthv1.StoppedEvent{stoppedEvent("checkout_started", 320, at(time.March, 12, 17, 42))},
 		Goals:         []*findingsv1.WeekGoal{weekGoal("Sign up", 61, 24.2, false), weekGoal("Book a call", 4, 5, true)},
 		Changes: []*findingsv1.WeekChange{
@@ -74,11 +75,16 @@ func fewerWeek() *findingsv1.WeekSummary {
 	}.Build()
 }
 
+// sourceNote has its domain for an id.
 func sourceNote(domain string, visitors int64, start, end *timestamppb.Timestamp, goals ...*annotationsv1.GoalOutcome) *annotationsv1.Annotation {
-	return annotationsv1.Annotation_builder{StartTime: start, EndTime: end, TrafficSource: annotationsv1.TrafficSource_builder{
+	return annotationsv1.Annotation_builder{Id: &domain, StartTime: start, EndTime: end, TrafficSource: annotationsv1.TrafficSource_builder{
 		ReferrerDomain: &domain, VisitorCount: &visitors,
 		Outcome: annotationsv1.TrafficSourceOutcome_builder{VisitorCount: &visitors, Goals: goals}.Build(),
 	}.Build()}.Build()
+}
+
+func sentInWeek(domain string, visitors int64, stoodOut bool) *findingsv1.WeekSource {
+	return findingsv1.WeekSource_builder{AnnotationId: &domain, VisitorCount: &visitors, StoodOut: &stoodOut}.Build()
 }
 
 // nextSteps is a source of a project with no goals.
@@ -219,6 +225,14 @@ func TestWeekHeadline(t *testing.T) {
 		{weekVisitors(1, 0.2, nil), "Acme Web had 1 visitor last week", dates + " Usually none."},
 		{weekVisitors(60, -1, nil), "Acme Web had 60 visitors last week", dates},
 		{weekVisitors(0, 830, proto.Bool(false)), "Acme Web had no visitors last week", dates + " Usually about 830."},
+		{withRobots(weekVisitors(1600, 700, nil), 900), "Acme Web had 1,600 visitors last week",
+			dates + " Usually about 700. About 900 of last week's visitors look automated, which leaves about 700."},
+		{withRobots(weekVisitors(960, -1, nil), 900), "Acme Web had 960 visitors last week",
+			dates + " About 900 of last week's visitors look automated, which leaves about 60."},
+		{fewerWithout(withRobots(weekVisitors(1600, 1700, nil), 900)), "Acme Web had 1,600 visitors last week",
+			dates + " Usually about 1,700. About 900 of last week's visitors look automated, which leaves about 700, fewer than usual."},
+		{fewerWithout(withRobots(weekVisitors(900, 700, nil), 900)), "Acme Web had 900 visitors last week",
+			dates + " Usually about 700. All of last week's visitors look automated."},
 		{nil, "Last week on Acme Web", dates},
 	} {
 		got := newWeek(findingsv1.WeekSummary_builder{TimeRange: weekOf(time.March, 9), Visitors: tc.visitors}.Build())
@@ -237,16 +251,35 @@ func weekVisitors(n int64, usual float64, isUsual *bool) *findingsv1.WeekVisitor
 	return b.Build()
 }
 
-// usualWeek has as many visitors as usual, so its subject is about something else.
+func withRobots(v *findingsv1.WeekVisitors, n int64) *findingsv1.WeekVisitors {
+	v.SetAutomatedVisitorCount(n)
+	return v
+}
+
+func fewerWithout(v *findingsv1.WeekVisitors) *findingsv1.WeekVisitors {
+	v.SetFewerWithoutAutomated(true)
+	return v
+}
+
+// usualWeek has as many visitors as usual, so its subject is about something else. Unless b says what its sources sent
+// in the week, it holds all of their surges.
 func usualWeek(b findingsv1.WeekSummary_builder) *findingsv1.WeekSummary {
 	b.TimeRange = weekOf(time.March, 9)
 	b.Visitors = weekVisitors(540, 550, proto.Bool(true))
+	if b.WorkedSources == nil {
+		for _, n := range b.Worked {
+			if n.HasTrafficSource() {
+				b.WorkedSources = append(b.WorkedSources, sentInWeek(n.GetId(), n.GetTrafficSource().GetVisitorCount(), true))
+			}
+		}
+	}
 	return b.Build()
 }
 
 func TestWeekSubject(t *testing.T) {
 	var (
 		source  = sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
+		sunday  = sourceNote("search.example", 340, at(time.March, 8, 20, 0), at(time.March, 9, 6, 0))
 		page    = pageNote("/launch", 371, at(time.March, 10, 13, 30))
 		best    = bestDayNote(at(time.March, 10, 0, 0), 415, at(time.January, 14, 0, 0), 301)
 		fall    = fallNote(at(time.March, 12, 14, 30), 0, 3)
@@ -285,11 +318,34 @@ func TestWeekSubject(t *testing.T) {
 		{"an event that stopped", findingsv1.WeekSummary_builder{
 			StoppedEvents: []*trackinghealthv1.StoppedEvent{event}, Worked: []*annotationsv1.Annotation{source}, Goals: []*findingsv1.WeekGoal{goal},
 		}, "checkout_started has stopped on Acme Web", "news.example sent 412."},
+		// Anyone can send one for four weeks and stop, so the subject names only what can't be an address or a sentence.
+		{"an event whose name can be an address", findingsv1.WeekSummary_builder{
+			StoppedEvents: []*trackinghealthv1.StoppedEvent{stoppedEvent("login.example.com", 320, at(time.March, 12, 17, 42))}, Goals: []*findingsv1.WeekGoal{goal},
+		}, "An event has stopped on Acme Web", "Sign up: 34, usually about 61."},
+		{"an event with a long name", findingsv1.WeekSummary_builder{
+			WentWrong:     []*annotationsv1.Annotation{fall},
+			StoppedEvents: []*trackinghealthv1.StoppedEvent{stoppedEvent(strings.Repeat("a", 33), 320, at(time.March, 12, 17, 42))},
+		}, "Visitors to Acme Web fell far below usual last week", "An event has stopped."},
+		{"an event with the longest name", findingsv1.WeekSummary_builder{
+			WentWrong:     []*annotationsv1.Annotation{fall},
+			StoppedEvents: []*trackinghealthv1.StoppedEvent{stoppedEvent(strings.Repeat("a", 30)+"-9", 320, at(time.March, 12, 17, 42))},
+		}, "Visitors to Acme Web fell far below usual last week", strings.Repeat("a", 30) + "-9 has stopped."},
 		{"a source", findingsv1.WeekSummary_builder{
 			Worked: []*annotationsv1.Annotation{source, page}, Goals: []*findingsv1.WeekGoal{goal},
-		}, "news.example sent 412 visitors to Acme Web", "/launch drew 371."},
+		}, "news.example sent 412 visitors to Acme Web", "A new page drew 371."},
+		{"a source, by what it sent in the week", findingsv1.WeekSummary_builder{
+			Worked: []*annotationsv1.Annotation{sunday}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("search.example", 140, true)},
+		}, "search.example sent 140 visitors to Acme Web", visitors},
+		{"the same beside a fall", findingsv1.WeekSummary_builder{
+			Worked: []*annotationsv1.Annotation{sunday}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("search.example", 140, true)},
+			WentWrong: []*annotationsv1.Annotation{fall},
+		}, "Visitors to Acme Web fell far below usual last week", "search.example sent 140."},
+		{"a source that didn't stand out is never a subject", findingsv1.WeekSummary_builder{
+			Worked: []*annotationsv1.Annotation{sunday}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("search.example", 4, false)},
+			Goals: []*findingsv1.WeekGoal{goal},
+		}, "Sign up on Acme Web: 34 people last week, fewer than usual", visitors},
 		{"a new page", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{page, best}},
-			"/launch drew 371 visitors on Acme Web", "Best day yet: Tuesday."},
+			"A new page drew 371 visitors on Acme Web", "Best day yet: Tuesday."},
 		{"a best day", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{best, firstAINote(18)}},
 			"Tuesday was the best day yet for Acme Web", "First visitors from AI assistants."},
 		{"a best day in over a year", findingsv1.WeekSummary_builder{Worked: []*annotationsv1.Annotation{bestCut}},
@@ -307,7 +363,7 @@ func TestWeekSubject(t *testing.T) {
 			"Acme Web had 540 visitors last week, as usual", "google.com sent 120, usually about 410."},
 		{"an incident is never a subject", findingsv1.WeekSummary_builder{
 			WentWrong: []*annotationsv1.Annotation{incidentNote("Checkout broke", at(time.March, 11, 14, 10))}, Worked: []*annotationsv1.Annotation{page},
-		}, "/launch drew 371 visitors on Acme Web", visitors},
+		}, "A new page drew 371 visitors on Acme Web", visitors},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := newWeek(usualWeek(tc.week))
@@ -324,18 +380,60 @@ func TestWeekSubject(t *testing.T) {
 	})
 }
 
+// Wherever an inbox shows how many visitors came, it says how many of them look automated.
+func TestWeekInboxWithRobots(t *testing.T) {
+	const dates = "Monday, Mar 9 to Sunday, Mar 15. Usually about 210."
+	source := sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
+	page := pageNote("/launch", 371, at(time.March, 10, 13, 30))
+	fall := fallNote(at(time.March, 11, 0, 0), 0, 0)
+	hidden, lifted := fewerWithout(withRobots(weekVisitors(333, 210, nil), 270)), withRobots(weekVisitors(480, 210, nil), 270)
+	for _, tc := range []struct {
+		name             string
+		visitors         *findingsv1.WeekVisitors
+		worked, wrong    []*annotationsv1.Annotation
+		subject, preview string
+	}{
+		{"fewer people than usual", hidden, nil, nil,
+			"Acme Web had 333 visitors last week", "About 270 of them look automated, which leaves about 63, fewer than usual. " + dates},
+		{"nobody else", fewerWithout(withRobots(weekVisitors(270, 210, nil), 270)), nil, nil,
+			"Acme Web had 270 visitors last week", "All of them look automated. " + dates},
+		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source}, nil,
+			"Acme Web had 690 visitors last week, more than usual", "About 270 of them look automated, which leaves about 420. news.example sent 412."},
+		{"fewer people than usual, and more to tell", hidden, []*annotationsv1.Annotation{source}, nil, "Acme Web had 333 visitors last week",
+			"About 270 of them look automated, which leaves about 63, fewer than usual. news.example sent 412."},
+		{"a fall that pug noted", hidden, nil, []*annotationsv1.Annotation{fall}, "Visitors to Acme Web fell far below usual last week",
+			"Acme Web had 333 visitors last week. About 270 of them look automated, which leaves about 63, fewer than usual."},
+		{"a fall that pug noted, and more to tell", hidden, []*annotationsv1.Annotation{source}, []*annotationsv1.Annotation{fall},
+			"Visitors to Acme Web fell far below usual last week", "news.example sent 412."},
+		{"another subject", lifted, []*annotationsv1.Annotation{source}, nil, "news.example sent 412 visitors to Acme Web",
+			"Acme Web had 480 visitors last week. About 270 of them look automated, which leaves about 210."},
+		{"another subject, and more to tell", lifted, []*annotationsv1.Annotation{source, page}, nil,
+			"news.example sent 412 visitors to Acme Web", "A new page drew 371."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := newWeek(findingsv1.WeekSummary_builder{
+				TimeRange: weekOf(time.March, 9), Visitors: tc.visitors, Worked: tc.worked, WentWrong: tc.wrong,
+				WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
+			}.Build())
+			if got.Subject != tc.subject || got.Preview != tc.preview {
+				t.Errorf("%q, %q; want %q, %q", got.Subject, got.Preview, tc.subject, tc.preview)
+			}
+		})
+	}
+}
+
 func TestWeekPreviewOfWhatMoved(t *testing.T) {
 	for _, tc := range []struct {
 		change *findingsv1.WeekChange
 		want   string
 	}{
 		{change("$referrerDomain", "google.com", 0, 410), "google.com sent none, usually about 410."},
-		{change("$pathname", "/pricing", 38, 126), "/pricing drew 38, usually about 126."},
+		{change("$pathname", "/pricing", 38, 126), "One page drew 38, usually about 126."},
 		{change("$country", "IN", 310, 0.4), "India: 310, usually none."},
 		{change("$referrerDomain", "IN", 310, 140), "IN sent 310, usually about 140."},
-		{change("$pathname", "/a\r\nb", 38, 126), "/ab drew 38, usually about 126."},
+		{change("$referrerDomain", "a\r\nb.example", 38, 126), "ab.example sent 38, usually about 126."},
 		// Not a country's code, so someone sent it.
-		{change("$country", "Atlantis", 310, 140), "Atlantis: 310, usually about 140."},
+		{change("$country", "Atlantis", 310, 140), "One country: 310, usually about 140."},
 	} {
 		if got := newWeek(usualWeek(findingsv1.WeekSummary_builder{Changes: []*findingsv1.WeekChange{tc.change}})); got.Preview != tc.want {
 			t.Errorf("Preview = %q, want %q", got.Preview, tc.want)
@@ -352,6 +450,8 @@ func TestWeekRows(t *testing.T) {
 		return sourceNote("news.example", 412, start, end, goals...)
 	}
 	uncounted := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Sign up")}.Build()
+	noRobots := bestDayNote(at(time.March, 10, 0, 0), 415, at(time.January, 14, 0, 0), 301)
+	noRobots.GetBestDay().SetBurstsLeftOut(true)
 	for _, tc := range []struct {
 		name string
 		note *annotationsv1.Annotation
@@ -359,8 +459,7 @@ func TestWeekRows(t *testing.T) {
 	}{
 		{"a source, for a day", source(tuesday, wednesday), sent("Tuesday.")},
 		{"for four", source(tuesday, saturday), sent("Tuesday to Friday.")},
-		{"since before the week", source(at(time.March, 6, 9, 0), at(time.March, 12, 23, 30)), sent("Mar 6 to Mar 12.")},
-		{"into the next", source(at(time.March, 15, 9, 0), at(time.March, 16, 6, 0)), sent("Mar 15 and Mar 16.")},
+		{"into the next week, with nobody new in it", source(at(time.March, 15, 9, 0), at(time.March, 16, 6, 0)), sent("Mar 15 and Mar 16.")},
 		{"with a goal that usually nobody reaches", source(tuesday, wednesday, goalOutcome("Sign up", 34, 0, 0.3)),
 			sent("Tuesday. Sign up: 34 of them, usually none.")},
 		{"with a goal they can still reach", source(tuesday, wednesday, goalOutcome("Sign up", 34, 5, -1)),
@@ -384,6 +483,10 @@ func TestWeekRows(t *testing.T) {
 			PreviousBestDayVisitorCount: proto.Int64(1301),
 		}.Build()}.Build(), templates.WeekRow{
 			Name: "Best day in over a year: Tuesday", Number: "1,415 visitors", About: "The best before was 1,301, on Dec 20, 2025.",
+		}},
+		// The chart above it shows them.
+		{"a best day beside automated visitors", noRobots, templates.WeekRow{
+			Name: "Best day yet: Tuesday", Number: "415 visitors", About: "The best before was 301, on Jan 14. Visitors who look automated aren't counted.",
 		}},
 		{"visitors from assistants", firstAINote(18),
 			templates.WeekRow{Name: "First visitors from AI assistants", Number: "18 visitors", About: "First seen on Friday."}},
@@ -415,6 +518,39 @@ func TestWeekRows(t *testing.T) {
 	}
 }
 
+// A surge that the week holds a part of says what it sent in the week, and how much that was of it. What its visitors did is
+// counted among all of them.
+func TestWeekRowOfASurgeOverItsEdge(t *testing.T) {
+	surge := func(goals ...*annotationsv1.GoalOutcome) *annotationsv1.Annotation {
+		return sourceNote("news.example", 1412, at(time.March, 6, 9, 0), at(time.March, 12, 23, 30), goals...)
+	}
+	steps := surge()
+	steps.GetTrafficSource().GetOutcome().SetNextStepVisitorCount(34)
+	steps.GetTrafficSource().GetOutcome().SetUsualNextStepVisitorsInSpan(2.4)
+	for _, tc := range []struct {
+		name string
+		note *annotationsv1.Annotation
+		did  string
+	}{
+		{"with a goal", surge(goalOutcome("Sign up", 34, 0, 7)), " Sign up: 34 of the 1,412, on top of the usual 7."},
+		{"with a goal nobody reached", surge(goalOutcome("Sign up", 0, 0, 7)), " Sign up: none of the 1,412."},
+		{"with next steps", steps, " 34 of the 1,412 took a next step, on top of the usual 2."},
+		{"with neither", surge(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := newWeek(usualWeek(findingsv1.WeekSummary_builder{
+				Worked: []*annotationsv1.Annotation{tc.note}, WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 340, true)},
+			}))
+			want := []templates.WeekRow{{
+				Name: "news.example", Number: "340 visitors", FromVisitors: true, About: "Mar 6 to Mar 12. 1,412 in all." + tc.did,
+			}}
+			if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // Pug's notes start a day at the half hour that holds its midnight, which in Kathmandu is 15 minutes early.
 func TestWeekDaysInKathmandu(t *testing.T) {
 	kathmandu := time.FixedZone("+0545", 5*60*60+45*60)
@@ -423,8 +559,9 @@ func TestWeekDaysInKathmandu(t *testing.T) {
 	}
 	monday := time.Date(2026, time.March, 9, 0, 0, 0, 0, kathmandu)
 	got := coreemail.NewWeekSummary("Acme Web", findingsv1.WeekSummary_builder{
-		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
-		Worked:    []*annotationsv1.Annotation{sourceNote("news.example", 412, day(9), day(11)), bestDayNote(day(9), 415, day(2), 301)},
+		TimeRange:     commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
+		Worked:        []*annotationsv1.Annotation{sourceNote("news.example", 412, day(9), day(11)), bestDayNote(day(9), 415, day(2), 301)},
+		WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
 	}.Build(), kathmandu, weekChartURL, weekUnsubscribeURL)
 	want := []templates.WeekRow{
 		{Name: "news.example", Number: "412 visitors", About: "Monday and Tuesday.", FromVisitors: true},
@@ -613,6 +750,9 @@ func TestWeekSummaryNames(t *testing.T) {
 	got := cap.got
 	if strings.Contains(got.HTMLBody, "<b>") || strings.ContainsAny(got.Subject, "\r\n") || strings.Contains(got.TextBody, "\nBcc:") {
 		t.Errorf("hostile names got through: %q %s\n%s", got.Subject, got.HTMLBody, got.TextBody)
+	}
+	if inbox := a.Subject + " " + a.Preview; strings.Contains(inbox, "/aaa") || strings.Contains(inbox, "login") {
+		t.Errorf("an inbox shows a page's or an event's name: %q", inbox)
 	}
 	for _, m := range regexp.MustCompile(`href="([^"]*)"`).FindAllStringSubmatch(got.HTMLBody, -1) {
 		if link := html.UnescapeString(m[1]); link != weekChartURL && link != weekUnsubscribeURL {

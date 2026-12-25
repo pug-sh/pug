@@ -22,11 +22,10 @@ func TestEmailSources(t *testing.T) {
 	const minute = time.Minute
 	ago := func(d time.Duration) time.Time { return start.Add(-d) }
 	// surge is a note written 5 minutes ago, about a source that still sends
-	// visitors to a project with 50 on a usual day.
+	// visitors, many for its project.
 	surge := func(id string, visitors int64, changes ...func(*sourceNote)) sourceNote {
 		n := sourceNote{
-			id: id, projectID: "acme", visitors: visitors,
-			usualVisitors: 28 * 50, usualDays: 28, counted: true,
+			id: id, projectID: "acme", visitors: visitors, big: true,
 			end: start, created: ago(5 * minute),
 		}
 		for _, change := range changes {
@@ -36,10 +35,8 @@ func TestEmailSources(t *testing.T) {
 	}
 	ended := func(d time.Duration) func(*sourceNote) { return func(n *sourceNote) { n.end = ago(d) } }
 	created := func(d time.Duration) func(*sourceNote) { return func(n *sourceNote) { n.created = ago(d) } }
-	usual := func(visitors int64, days float64) func(*sourceNote) {
-		return func(n *sourceNote) { n.usualVisitors, n.usualDays = visitors, days }
-	}
-	uncounted := func(n *sourceNote) { n.usualVisitors, n.counted = 0, false }
+	small := func(n *sourceNote) { n.big = false }
+	automated := func(n *sourceNote) { n.automated = true }
 	heard := func(id string, visitors int64, d time.Duration) heardSource {
 		return heardSource{id: id, projectID: "acme", visitors: visitors, queued: ago(d)}
 	}
@@ -56,11 +53,8 @@ func TestEmailSources(t *testing.T) {
 		{"a surge", []sourceNote{surge("a", 27)}, nil, "a", 0},
 		{"over an hour ago", []sourceNote{surge("a", 27, ended(60*minute))}, nil, "a", 0},
 		{"over for longer", []sourceNote{surge("a", 27, ended(61*minute))}, nil, "", 0},
-		{"a fifth of a usual day", []sourceNote{surge("a", 30, usual(28*150, 28))}, nil, "a", 0},
-		{"less than a fifth", []sourceNote{surge("a", 29, usual(28*150, 28))}, nil, "", 0},
-		{"a fifth, project 2 days old", []sourceNote{surge("a", 30, usual(300, 2))}, nil, "a", 0},
-		{"less than a fifth, project 2 days old", []sourceNote{surge("a", 29, usual(300, 2))}, nil, "", 0},
-		{"a usual day not counted yet", []sourceNote{surge("a", 27, uncounted)}, nil, "", 0},
+		{"small for its project", []sourceNote{surge("a", 27, small)}, nil, "", 0},
+		{"mostly automated", []sourceNote{surge("a", 50, automated), surge("b", 30)}, nil, "b", 0},
 		{"two in one pass", []sourceNote{surge("a", 30), surge("b", 50)}, nil, "b", 1},
 		{"as big as one today", []sourceNote{surge("a", 30)}, []heardSource{heard("b", 30, 120*minute)}, "", 1},
 		{"bigger than one today", []sourceNote{surge("a", 31)}, []heardSource{heard("b", 30, 120*minute)}, "a", 0},
@@ -403,6 +397,37 @@ func TestPassUsualDay(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Pug notes a burst of likely automated visitors apart from the source they came from.
+func TestPassLeavesOutAnAutomatedSurge(t *testing.T) {
+	f := newFixture(t)
+	f.person(t, "ann", member)
+	began := start.Add(-2 * time.Hour)
+	burst := func(project string, referred int64) string {
+		t.Helper()
+		span := coreannotations.Span{Start: began.Add(10 * time.Minute), End: began.Add(12 * time.Minute)}
+		id, _, err := coreannotations.NewService(f.pg).CreateBurstNote(t.Context(), project, "setup", "Likely automated", span, span.Start,
+			coreannotations.Live{EndedAfter: span.Start}, annotationsv1.BurstDetails_builder{
+				NewVisitorCount: proto.Int64(60), ReferredVisitorCount: &referred,
+			}.Build())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	burst(f.newProject(t, "Another"), 60)
+	robots := burst(f.project, 30)
+	var m fakeMailer
+	f.surge(t, hackerNews, 60, began, start)
+	if res, err := f.pass(t, &m, 0); err != nil || res != (Result{Notes: 1}) {
+		t.Fatalf("Pass = %+v, %v, want no email about a surge that is half robots", res, err)
+	}
+	// Ann says that they are people.
+	f.exec(t, "update annotations set delete_time = now() where id = $1", robots)
+	if res, err := f.pass(t, &m, 5*time.Minute); err != nil || res.Sent != 1 {
+		t.Fatalf("Pass = %+v, %v, want one sent", res, err)
 	}
 }
 

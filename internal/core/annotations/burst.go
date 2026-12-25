@@ -103,6 +103,8 @@ func (s *Service) BurstNoteSpans(ctx context.Context, projectID string, setupKey
 type BurstVisitors struct {
 	Span  Span
 	Count int64
+	// Referred is how many of them came with a referrer.
+	Referred int64
 }
 
 // BurstVisitors returns the new visitors of every project's undeleted burst
@@ -119,8 +121,9 @@ func (s *Service) BurstVisitors(ctx context.Context, endedAfter time.Time) (map[
 			return nil, fmt.Errorf("annotation %s: %w", r.ID, err)
 		}
 		visitors[r.ProjectID] = append(visitors[r.ProjectID], BurstVisitors{
-			Span:  Span{Start: r.StartTime.Time, End: r.EndTime.Time},
-			Count: d.GetNewVisitorCount(),
+			Span:     Span{Start: r.StartTime.Time, End: r.EndTime.Time},
+			Count:    d.GetNewVisitorCount(),
+			Referred: d.GetReferredVisitorCount(),
 		})
 	}
 	return visitors, nil

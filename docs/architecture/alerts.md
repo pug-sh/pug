@@ -16,7 +16,8 @@ the email and the chart agree. While many projects fall at once, pug itself has 
 events, so no new gap note is written and nobody is emailed.
 
 The weekly email starts from the summary that assistants get from `summarize_week`
-([findings.md](findings.md#how-a-week-went)), so those two agree as well.
+([findings.md](findings.md#how-a-week-went)), so those two agree as well. It waits too when pug may have
+lost events ([below](#a-week-in-which-pug-lost-events)).
 
 ## Who gets one
 
@@ -77,15 +78,25 @@ domain, which would lead to the stranger's site. Nothing prevents that in the pl
 
 ### The weekly email
 
-The subject is how many visitors came, when that is outside their usual range, else the first other
-thing that stood out. The body gives the week's visitors beside the usual number and a chart of its
-days, then up to four parts of at most three lines each: what worked, what went wrong, the project's
-goals and what else moved. A part with nothing to say is left out. It ends with a link to the week in
-the project's own chart.
+The subject is how many visitors came, when that is outside their usual range. It is too when visitors
+who look automated hide that fewer people came than usual, unless pug noted the fall: then that is the
+subject. Else it is the first other thing that stood out. The body gives the week's visitors beside the
+usual number and a chart of its days, then up to four parts of at most three lines each: what worked,
+what went wrong, the project's goals and what else moved. A part with nothing to say is left out. It
+ends with a link to the week in the project's own chart.
 
 Its chart is the traffic gap's, but it shows the busiest day in full: that day is often what the email
-is about. What a visitor can choose, such as a source, a path or an event's name, is handled as in the
-traffic source email.
+is about. The chart and the week's number count everyone, and the usual number leaves out visitors who
+looked automated in the weeks before. So a sentence says how many of the week's visitors look automated,
+when pug noted any, and how many that leaves. When those are certainly fewer than usual, it says so. An
+inbox that shows the number has the same sentence. A source's line has the visitors it sent in that week
+alone. When its surge began before the week or went on after it, the line also has how many it sent in
+all, and what all of those went on to do.
+
+What a visitor can choose, such as a source, a path or an event's name, is handled as in the traffic
+source email. The subject and the preview say less, because an inbox shows them right beside pug's own
+name: never a page's path or a country that is none, and an event's name only when it has at most 32
+letters, digits, dashes and underscores. Otherwise they say "a new page", "one country" or "an event".
 
 ## Which surges
 
@@ -97,13 +108,20 @@ One gets an email when all of this holds:
   day. That day is the note's `outcome.usual_visitor_count` over the days it covers, which are the 28
   before the surge, or those since the project was created and at least one. While the notes pass
   hasn't counted it, the email waits.
+- **Most of its visitors look like people.** They don't when at least half as many came with a referrer
+  in the bursts that pug noted over the same time ([annotations.md](annotations.md)). A burst's note
+  doesn't say which referrer. So a real surge gets no email either when a burst of at least half its
+  size comes with one at the same time, which is rare. A burst that is noted only after the email was
+  queued can't stop it, even while the email waits for another try. The weekly email leaves a surge out
+  by the same rule, and a new page too. For a page everyone in the bursts counts, since their notes
+  don't say which pages they saw.
 - **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
   second does only if it has brought more visitors than the first has by now, and a third doesn't. One
   whose emails all failed or were canceled doesn't count, since nobody heard of it.
 
 The 24 hours count back from when the note was written. Counted from now, a surge that was held back
-would go out a day late. When one pass finds two, the bigger goes first. Every surge stays on the
-chart.
+would go out a day late. When one pass finds two, the bigger goes first. A surge that gets big only
+when its note is over a day old gets no email. Every surge stays on the chart.
 
 ## Which weeks
 
@@ -126,6 +144,26 @@ charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX
   and would stay so.
 - **A stored week holds copies of notes**, which people may delete later. So it leaves out who wrote them
   and from which app, and a pass empties it 7 days after it was stored.
+
+### A week in which pug lost events
+
+An email about it would tell people that their visitors fell, when only pug's count of them did. So
+before a pass works out any week, it asks the traffic gap notes' own rule about each day of that week
+([notes-pass.md](notes-pass.md), "Many at once"; `notes.LostEvents`). When at least 3 projects, and at
+least half of those that can be judged, fell far below usual on the same day, no week with that day in
+it is stored, and nobody gets an email about it. The same goes when nothing can tell, as during a
+rebuild of the 30-minute rollup.
+
+The pass then fails and says why, so that the failed job raises an alert, and the next one asks again.
+There is no way to send the email anyway. If the events come back, as when a queue is drained late, the
+week goes out. Otherwise it is given up on Tuesday at 8:00 AM.
+
+- **A loss of less than about a day isn't seen**, as with the notes: a project fell on a day that kept
+  at most a fifth of its usual visitors.
+- **The four weeks after a loss** are compared with that week too, unless it had less than half of the
+  usual visitors. Their usual number then reads a few percent low, which can hide a small fall.
+
+### The switch
 
 With the setting off, the job does nothing. So nothing empties the weeks stored before either, and they
 keep their copies of notes that people may have deleted since. A day after turning it off, when no email
