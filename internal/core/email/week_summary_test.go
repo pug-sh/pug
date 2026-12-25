@@ -594,12 +594,15 @@ func TestWeekDaysInKathmandu(t *testing.T) {
 	}
 	monday := time.Date(2026, time.March, 9, 0, 0, 0, 0, kathmandu)
 	got := coreemail.NewWeekSummary("Acme Web", findingsv1.WeekSummary_builder{
-		TimeRange:     commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
-		Worked:        []*annotationsv1.Annotation{sourceNote("news.example", 412, day(9), day(11)), bestDayNote(day(9), 415, day(2), 301)},
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7))}.Build(),
+		Worked: []*annotationsv1.Annotation{
+			sourceNote("news.example", 412, day(9), day(11)), contentNote("", "10452", 1240, day(10)), bestDayNote(day(9), 415, day(2), 301),
+		},
 		WorkedSources: []*findingsv1.WeekSource{sentInWeek("news.example", 412, true)},
 	}.Build(), kathmandu, weekChartURL, weekUnsubscribeURL)
 	want := []templates.WeekRow{
 		{Name: "news.example", Number: "412 visitors", About: "Monday and Tuesday.", FromVisitors: true},
+		{Name: "10452", Number: "1,240 visitors", About: "New content in the app, on its busiest day, Tuesday.", FromVisitors: true},
 		{Name: "Best day yet: Monday", Number: "415 visitors", About: "The best before was 301, on Mar 2."},
 	}
 	if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
