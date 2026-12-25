@@ -16,6 +16,7 @@ import (
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -85,6 +86,9 @@ var toolPolicy = map[string]toolDisposition{
 	goalsv1mcp.GoalsService_CreateTool.Name:  exposeWrite("create_goal", "Set a goal"),
 	goalsv1mcp.GoalsService_UpdateTool.Name:  exposeWrite("update_goal", "Change a goal"),
 	goalsv1mcp.GoalsService_DeleteTool.Name:  exposeWrite("delete_goal", "Remove a goal"),
+
+	// tracking health
+	sharedtrackinghealthv1mcp.TrackingHealthService_GetTrackingHealthTool.Name: expose("check_tracking_health", "Check tracking health"),
 
 	// insights
 	insightsv1mcp.InsightsService_QueryTool.Name:             expose("query_insights", "Query insights"),

@@ -148,7 +148,7 @@ func Run(ctx context.Context) error {
 		err = seed.BackfillAIVisits(ctx, chDB.Conn, project.ID, project.CreateTime.Time)
 	}
 	if err == nil {
-		err = StartWorker(ctx, chDB.Conn, cfg, project.ID)
+		err = StartWorker(ctx, chDB.Conn, cfg, project)
 	}
 	if err != nil {
 		// main logs it too, but only after telemetry has shut down.
@@ -380,6 +380,8 @@ type worker struct {
 	// insertProfile writes a live profile to ClickHouse; a field so tests can
 	// substitute a fake. Defaults to seed.InsertLiveProfile in StartWorker.
 	insertProfile func(ctx context.Context, ch driver.Conn, projectID string, p seed.LiveProfile) error
+	// writeNotes stores the script's notes up to now; a field for the same reason.
+	writeNotes func(ctx context.Context, project dbread.Project, now time.Time) error
 }
 
 // liveBotShare sets the flat bot session rate as a fraction of the
@@ -389,21 +391,22 @@ type worker struct {
 // naturally rises at night when human traffic dips.
 const liveBotShare = 0.04
 
-func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, projectID string) error {
+func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread.Project) error {
 	gen := seed.NewLiveGenerator()
-	if err := gen.Recall(ctx, ch, projectID); err != nil {
+	if err := gen.Recall(ctx, ch, project.ID); err != nil {
 		return fmt.Errorf("read demo users back: %w", err)
 	}
 	w := &worker{
 		ch:            ch,
 		gen:           gen,
-		projectID:     projectID,
+		projectID:     project.ID,
 		ensured:       make(map[string]struct{}),
 		insertProfile: seed.InsertLiveProfile,
+		writeNotes:    writeNotes,
 	}
 
 	slog.InfoContext(ctx, "Starting demo traffic generator",
-		slog.String("project_id", projectID),
+		slog.String("project_id", project.ID),
 		slog.Float64("peak_sessions_per_min", cfg.PeakSessionsPerMin),
 	)
 
@@ -437,8 +440,49 @@ func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, projectID stri
 		})
 	})
 
+	loops.Go(func() { w.noteLoop(ctx, project) })
+
 	loops.Wait()
 	return nil
+}
+
+// noteLoop writes the script's notes, as the demo's owner would: those so far at
+// the start, and a new one within the hour once a sale, a push campaign or a
+// crashing app update begins. A write that fails is tried again an hour later.
+func (w *worker) noteLoop(ctx context.Context, project dbread.Project) {
+	hourly := time.NewTicker(time.Hour)
+	defer hourly.Stop()
+	for written := 0; ; {
+		now := time.Now()
+		if n := len(seed.Notes(project.CreateTime.Time, now)); n > written {
+			if err := w.writeNotes(ctx, project, now); err != nil {
+				slog.ErrorContext(ctx, "failed to write demo notes", slogx.Error(err))
+				telemetry.RecordError(ctx, err)
+			} else {
+				written = n
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-hourly.C:
+		}
+	}
+}
+
+// writeNotes opens Postgres for one write of the notes. The worker needs it only
+// some 20 times a year, so it holds no connection in between.
+func writeNotes(ctx context.Context, project dbread.Project, now time.Time) error {
+	var pgCfg postgres.Config
+	if err := envconfig.Process(ctx, &pgCfg); err != nil {
+		return err
+	}
+	pg, err := postgres.NewWriterPool(ctx, &pgCfg)
+	if err != nil {
+		return err
+	}
+	defer pg.Close()
+	return pgseed.SeedDemoNotes(ctx, pg, project, now)
 }
 
 // spawnLoop spawns sessions as a Poisson process whose rate (sessions/min)

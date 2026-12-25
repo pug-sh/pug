@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	migrateclickhouse "github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratepostgres "github.com/pug-sh/pug/internal/app/migrate/postgres"
@@ -152,6 +153,9 @@ func seedDemoData(ctx context.Context, count int64, batchSize int, clearDemoRows
 	// in place rather than cleared/recreated on the --no-reset path.
 	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
 		return fmt.Errorf("seed demo dashboards: %w", err)
+	}
+	if err := pgseed.SeedDemoNotes(ctx, pg, project, time.Now()); err != nil {
+		return fmt.Errorf("seed demo notes: %w", err)
 	}
 
 	slog.InfoContext(ctx, "demo seed complete",

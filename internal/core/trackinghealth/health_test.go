@@ -3,9 +3,12 @@ package trackinghealth
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -132,6 +135,171 @@ type fakeRow struct {
 
 func (r fakeRow) Scan(...any) error { return r.err }
 func (r fakeRow) Err() error        { return r.err }
+
+// slowClickHouse answers each read with no events, a second later, and counts each project's reads. With panics set, its
+// first read panics instead.
+type slowClickHouse struct {
+	chdriver.Conn
+	mu     sync.Mutex
+	reads  map[string]int
+	panics bool
+}
+
+func (f *slowClickHouse) read(ctx context.Context, args []any) error {
+	f.mu.Lock()
+	for _, arg := range args {
+		if id, ok := arg.(string); ok && strings.HasPrefix(id, "p_") {
+			f.reads[id]++
+			break
+		}
+	}
+	panics := f.panics
+	f.panics = false
+	f.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Second):
+	}
+	if panics {
+		panic("a bug in a check")
+	}
+	return nil
+}
+
+func (f *slowClickHouse) Query(ctx context.Context, _ string, args ...any) (chdriver.Rows, error) {
+	return fakeRows{}, f.read(ctx, args)
+}
+
+func (f *slowClickHouse) QueryRow(ctx context.Context, _ string, args ...any) chdriver.Row {
+	return fakeRow{err: f.read(ctx, args)}
+}
+
+func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		var asking sync.WaitGroup
+		for _, id := range []string{"p_shop", "p_shop", "p_shop", "p_blog"} {
+			asking.Go(func() {
+				resp, err := s.Check(t.Context(), Project{ID: id, Timezone: "UTC"}, on(10, 0))
+				if err != nil || len(resp.GetChecks()) != 5 {
+					t.Errorf("Check(%s) = %v, %v, want 5 checks", id, resp, err)
+				}
+			})
+		}
+		asking.Wait()
+		if want := map[string]int{"p_shop": 5, "p_blog": 5}; !maps.Equal(ch.reads, want) {
+			t.Errorf("reads = %v, want one run for each project: %v", ch.reads, want)
+		}
+
+		if _, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: "UTC"}, on(10, 0)); err != nil || ch.reads["p_shop"] != 10 {
+			t.Errorf("asked again: %v after %d reads, want a new run", err, ch.reads["p_shop"])
+		}
+	})
+}
+
+// A run ends with the request that started it, so another request that waits for its answer starts its own.
+func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		first, leave := context.WithCancel(t.Context())
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			if resp, err := s.Check(first, shop, on(10, 0)); !errors.Is(err, context.Canceled) {
+				t.Errorf("the request that left = %v, %v, want its cancellation", resp, err)
+			}
+		})
+		synctest.Wait()
+		asking.Go(func() {
+			resp, err := s.Check(t.Context(), shop, on(10, 0))
+			if err != nil || len(resp.GetChecks()) != 5 {
+				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			}
+		})
+		synctest.Wait()
+		leave()
+		asking.Wait()
+		if ch.reads["p_shop"] != 6 {
+			t.Errorf("%d reads, want the first request's one and a run of 5", ch.reads["p_shop"])
+		}
+	})
+}
+
+// Whoever waits for another request's run can still leave.
+func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}}})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			resp, err := s.Check(t.Context(), shop, on(10, 0))
+			if err != nil || len(resp.GetChecks()) != 5 {
+				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			}
+		})
+		synctest.Wait()
+		asked := time.Now()
+		brief, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		defer cancel()
+		resp, err := s.Check(brief, shop, on(10, 0))
+		if waited := time.Since(asked); !errors.Is(err, context.DeadlineExceeded) || waited != 1500*time.Millisecond {
+			t.Errorf("the request that left = %v, %v after %v, want its own deadline after 1.5s", resp, err, waited)
+		}
+		asking.Wait()
+	})
+}
+
+// The checks count days in the project's zone, so an answer in the zone it had before is of no use.
+func TestCheckRunsAgainInANewZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := &slowClickHouse{reads: map[string]int{}}
+		s := NewService(&chdb.Conn{Conn: ch})
+		start := time.Now()
+		var asking sync.WaitGroup
+		for _, asks := range []struct {
+			zone string
+			now  time.Time
+		}{{"UTC", on(10, 0)}, {"Asia/Kolkata", on(11, 0)}, {"Asia/Kolkata", on(11, 0)}} {
+			asking.Go(func() {
+				resp, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: asks.zone}, asks.now)
+				if err != nil || !resp.GetEndTime().AsTime().Equal(asks.now) {
+					t.Errorf("Check in %s = %v, %v, want an answer as of %v", asks.zone, resp, err, asks.now)
+				}
+			})
+			synctest.Wait()
+		}
+		asking.Wait()
+		if took := time.Since(start); ch.reads["p_shop"] != 10 || took != 10*time.Second {
+			t.Errorf("%d reads in %v, want a run of 5 for each zone, one after the other", ch.reads["p_shop"], took)
+		}
+	})
+}
+
+// A panic is its own request's alone, which can recover from it. Whoever waits for that run starts another.
+func TestCheckGoesOnAfterAPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := NewService(&chdb.Conn{Conn: &slowClickHouse{reads: map[string]int{}, panics: true}})
+		shop := Project{ID: "p_shop", Timezone: "UTC"}
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the request whose check panicked went on, want the panic")
+				}
+			}()
+			_, _ = s.Check(t.Context(), shop, on(10, 0))
+		})
+		synctest.Wait()
+		resp, err := s.Check(t.Context(), shop, on(10, 0))
+		if err != nil || len(resp.GetChecks()) != 5 {
+			t.Errorf("the request that waited = %v, %v, want 5 checks", resp, err)
+		}
+		asking.Wait()
+	})
+}
 
 func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 	for fails := range 5 {

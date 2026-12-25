@@ -443,6 +443,14 @@ Six months of history, then live. A visitor should be able to read these:
 | The apps are biggest in India, Brazil and Indonesia | always | Where the app is used |
 | Club members order about twice as often | always | Orders: members vs everyone else |
 
+**Notes.** The demo's owner, Biscuit, notes the story on the charts, as a team running the shop would: one
+note for each promo, push blast day and app update that crashes. `seed.Notes` reads them off the calendar the
+traffic follows (`episodes.go`), so the two always agree. An update that comes out as a promo or a push blast
+begins shares its note. When the worker starts it writes the notes the project doesn't have yet, and later a
+new one within the hour once something begins. `pug seed` writes them too. Promos and push blasts are in the
+Campaign category and crashes in Incident, so `explain_change` can offer them as a possible cause. It leaves
+the days of a crash with a note of its own out of its comparison ([findings.md](findings.md)).
+
 ### Generator changes
 
 | Change | Fixes or feeds | Priority |
