@@ -51,6 +51,9 @@ export message UsageDay {
   google.protobuf.Timestamp day = 1;
   string project_id = 2;
   int64 event_count = 3;
+  // Session replay recordings counted that day, by where they were made.
+  int32 web_recording_count = 4;
+  int32 app_recording_count = 5;
 }
 
 export message GetUsageResponse {
@@ -86,4 +89,8 @@ export message GetUsageResponse {
   // generator that drops the presence bit reads absence as false, which is the
   // right answer, unlike the 0 the same erasure makes of used_events.
   bool counted = 6;
+  // Session replay recordings counted across the org's projects this period, by
+  // where they were made. Meaningless unless `counted` is true, like used_events.
+  int32 used_web_recording_count = 7;
+  int32 used_app_recording_count = 8;
 }

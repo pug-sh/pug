@@ -69,6 +69,10 @@ type PeriodUsage struct {
 	EventCount      int64
 	UsageComputedAt time.Time
 	Counted         bool
+	// Session replay recordings counted this period, by where they were made.
+	// Meaningless unless Counted, like EventCount.
+	WebRecordings int64
+	AppRecordings int64
 }
 
 // GetPeriodUsage reads the pre-summed period total.
@@ -89,12 +93,14 @@ func (s *Service) GetPeriodUsage(ctx context.Context, orgID string, start time.T
 		EventCount:      row.EventCount,
 		UsageComputedAt: row.UsageComputedAt.Time,
 		Counted:         true,
+		WebRecordings:   row.WebRecordingCount,
+		AppRecordings:   row.AppRecordingCount,
 	}, nil
 }
 
 // An anniversary rollover leaves the new period rowless until the next pass. That
 // is a metered org with nothing counted yet, not an unmetered one, so it keeps the
-// org's last stamp — otherwise a dashboard reads "never metered" every time its
+// org's last stamp; otherwise a dashboard reads "never metered" every time its
 // org crosses its anchor. Counted stays false: the stamp says the meter is alive,
 // not that it has summed this period.
 func (s *Service) periodNotReached(ctx context.Context, orgID string) (PeriodUsage, error) {
@@ -113,7 +119,7 @@ func (s *Service) periodNotReached(ctx context.Context, orgID string) (PeriodUsa
 // MaxDailyRows caps one ListDailyUsage read. A row is (day x project): the
 // request's 400-day span cap bounds the days, nothing bounds the projects, so
 // without this a large org's 400-day request materializes the product. 10k rows
-// covers a year for 27 projects, or 400 days for 25 — past that the series is a
+// covers a year for 27 projects, or 400 days for 25. Past that the series is a
 // chart nobody reads, and the caller is better served by a narrower window.
 const MaxDailyRows = 10_000
 
@@ -135,9 +141,11 @@ func (s *Service) ListDailyUsage(ctx context.Context, orgID string, from, to tim
 	out := make([]DailyUsage, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, DailyUsage{
-			ProjectID:  row.ProjectID,
-			Day:        row.Day.Time,
-			EventCount: row.EventCount,
+			ProjectID:     row.ProjectID,
+			Day:           row.Day.Time,
+			EventCount:    row.EventCount,
+			WebRecordings: row.WebRecordingCount,
+			AppRecordings: row.AppRecordingCount,
 		})
 	}
 	return out, nil
