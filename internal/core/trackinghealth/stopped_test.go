@@ -151,6 +151,40 @@ func TestVisitedSince(t *testing.T) {
 	}
 }
 
+func TestTakenOver(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// actions came under either name, and visitors to the project, on each day
+		// from March 14 on. Before, 10 actions and 100 visitors came each day.
+		actions, visitors []int64
+		want              bool
+	}{
+		{"as often as before", []int64{10, 10, 10}, []int64{100, 100, 100}, true},
+		{"three quarters as often", []int64{8, 7, 8}, []int64{100, 100, 100}, true},
+		{"less", []int64{8, 7, 7}, []int64{100, 100, 100}, false},
+		{"never", nil, []int64{100, 100, 100}, false},
+		{"half as often, by half the visitors", []int64{5, 5, 5}, []int64{50, 50, 50}, true},
+		{"as often as before, by three times the visitors", []int64{10, 10, 10}, []int64{300, 300, 300}, false},
+		{"back after 5 days", []int64{0, 0, 0, 0, 0, 10, 10}, slices.Repeat([]int64{100}, 7), true},
+		{"back this evening", []int64{0, 0, 0, 0, 0, 3}, slices.Repeat([]int64{100}, 6), false},
+		{"stopped again", []int64{10, 10, 0, 0, 0}, slices.Repeat([]int64{100}, 5), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The week before the four weeks doesn't count.
+			byDay := func(weekBefore, before int64, since []int64) map[int32]int64 {
+				out := map[int32]int64{}
+				for i, n := range slices.Concat(slices.Repeat([]int64{weekBefore}, 7), slices.Repeat([]int64{before}, 28), since) {
+					out[dayNumber(on(13-34+i, 0))] = n
+				}
+				return out
+			}
+			if got := sentBy(1).takenOver(byDay(50, 10, tc.actions), byDay(100, 100, tc.visitors)); got != tc.want {
+				t.Errorf("takenOver = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 // listed is one event of a check's answer.
 type listed struct {
 	kind     string
@@ -331,6 +365,87 @@ func TestStoppedEventsJudges(t *testing.T) {
 	}
 }
 
+// An event that goes on under pug's own name for it didn't stop.
+func TestStoppedEventsLeavesOutWhatPugsNameTookOver(t *testing.T) {
+	f := setup(t)
+	now := on(10, 12)
+	visits := daily{kind: "page_view", n: 8, pool: 20, first: 60}
+	old := daily{kind: "sign_up", n: 4, pool: 20, first: 60, last: 10}
+	bot := daily{kind: "signup", n: 4, pool: 20, first: 9, auto: map[string]string{"$bot": "true"}}
+	for i, tc := range []struct {
+		name   string
+		sent   []daily
+		listed []string
+	}{
+		{"renamed", []daily{old, {kind: "signup", n: 4, pool: 20, first: 9}}, nil},
+		{"sent under both names, by the same visitors", []daily{old, {kind: "signup", n: 4, pool: 20, first: 60}}, nil},
+		{"back under pug's name a week later", []daily{old, {kind: "signup", n: 4, pool: 20, first: 3}}, nil},
+		{"another tool's name, replaced", []daily{
+			{kind: "order_completed", n: 4, pool: 20, first: 60, last: 10}, {kind: "purchase", n: 4, pool: 20, first: 9},
+		}, nil},
+		{"an app's old versions, after most people had the new one", []daily{
+			{kind: "sign_up", n: 1, pool: 20, first: 47, last: 20},
+			{kind: "signup", n: 3, pool: 20, first: 47, last: 20, who: "updated "}, {kind: "signup", n: 4, pool: 20, first: 19},
+		}, nil},
+		// Two visitor ids for one order, so nothing says that they are one.
+		{"a server's, while the browser's goes on", []daily{
+			{kind: "order_completed", n: 4, pool: 20, first: 60, last: 10, who: "customer "}, {kind: "purchase", n: 4, pool: 20, first: 60},
+		}, []string{"order_completed"}},
+		{"not sent under pug's name", []daily{old}, []string{"sign_up"}},
+		{"sent under it by a bot alone", []daily{old, bot}, []string{"sign_up"}},
+		{"pug's own name, replaced by another", []daily{
+			{kind: "signup", n: 4, pool: 20, first: 60, last: 10}, {kind: "sign_up", n: 4, pool: 20, first: 9},
+		}, []string{"signup"}},
+		{"beside one of the site's own, renamed too", []daily{
+			old, {kind: "signup", n: 4, pool: 20, first: 9},
+			{kind: "tour_booked", n: 4, pool: 20, first: 60, last: 10}, {kind: "booked_tour", n: 4, pool: 20, first: 9},
+		}, []string{"tour_booked"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("p_%d", i)
+			var events []testutil.Event
+			for _, d := range append(tc.sent, visits) {
+				events = append(events, d.events(project, now)...)
+			}
+			f.insert(events...)
+			var got []string
+			for _, e := range stoppedIn(f.check(Project{ID: project}, now, stoppedEvents)) {
+				got = append(got, e.kind)
+			}
+			if !slices.Equal(got, tc.listed) {
+				t.Errorf("events = %v, want %v", got, tc.listed)
+			}
+		})
+	}
+}
+
+// Each is judged by its own four weeks, whichever of them stopped first.
+func TestDropTakenOverReadsEveryonesWeeks(t *testing.T) {
+	f := setup(t)
+	now := on(10, 12)
+	f.insert(slices.Concat(
+		daily{kind: "order_completed", n: 4, pool: 20, first: 72, last: 45, who: "customer "}.events("", now),
+		daily{kind: "purchase", n: 4, pool: 20, first: 72}.events("", now),
+		daily{kind: "sign_up", n: 4, pool: 20, first: 37, last: 10}.events("", now),
+		daily{kind: "signup", n: 4, pool: 20, first: 9}.events("", now),
+	)...)
+	visitors := map[int32]int64{}
+	for ago := range int32(73) {
+		visitors[dayNumber(now)-ago] = 8
+	}
+	stopped := func(kind string, ago int32) sentKind {
+		return sentKind{kind: kind, days: []sentDay{{day: dayNumber(now) - ago}}}
+	}
+	broke, renamed := stopped("order_completed", 45), stopped("sign_up", 10)
+	r := reader{ch: f.ch.Conn, project: Project{ID: projectID}, to: now}
+	for _, kinds := range [][]sentKind{{broke, renamed}, {renamed, broke}} {
+		got, err := r.dropTakenOver(t.Context(), slices.Clone(kinds), visitors, time.UTC)
+		if err != nil || len(got) != 1 || got[0].kind != "order_completed" {
+			t.Errorf("dropTakenOver(%s, %s) = %v, %v, want order_completed alone", kinds[0].kind, kinds[1].kind, got, err)
+		}
+	}
+}
+
 func TestStoppedEventsCountsDaysInTheProjectZone(t *testing.T) {
 	f := setup(t)
 	now := on(10, 12)
@@ -390,6 +505,8 @@ func TestStoppedIn(t *testing.T) {
 		daily{kind: "share", n: 20, pool: 20, first: ago(2026, 3, 18), last: friday}, // over two days after the 16th began
 		every("upload", thursday), // which a bot and another project's visitor sent since
 		daily{kind: "upload", n: 1, pool: 1, first: nextTuesday, last: nextTuesday, auto: map[string]string{"$bot": "true"}},
+		every("login", thursday), // and since then under pug's own name
+		daily{kind: "signin", n: 20, pool: 20, first: ago(2026, 3, 13), last: friday, auto: web},
 		// Had stopped by the 9th, came back that day and stopped again.
 		every("import", ago(2026, 3, 6)),
 		daily{kind: "import", n: 20, pool: 20, first: ago(2026, 3, 9), last: ago(2026, 3, 9)},
@@ -443,12 +560,24 @@ func TestStoppedInFails(t *testing.T) {
 	}
 }
 
-// Only an overdue event makes the check count visitors, and only one that stopped
-// makes StoppedIn look for it later, which no read of an empty project reaches.
+// No read of an empty project reaches these: only an overdue event makes the
+// check count visitors, and only one that stopped makes it look for pug's own name
+// for it, and StoppedIn for the event itself later. Only an event under another name
+// than pug's makes the names check count it.
 func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
 	for name, read := range map[string]func(context.Context, reader) error{
 		"visitorsByDay": func(ctx context.Context, r reader) error {
 			_, err := r.visitorsByDay(ctx, time.UTC)
+			return err
+		},
+		"dropTakenOver": func(ctx context.Context, r reader) error {
+			k := sentBy(1)
+			k.kind = "pageview"
+			_, err := r.dropTakenOver(ctx, []sentKind{k}, nil, time.UTC)
+			return err
+		},
+		"countNames": func(ctx context.Context, r reader) error {
+			_, err := r.countNames(ctx, []string{"pageview"})
 			return err
 		},
 		"stillSilent": func(ctx context.Context, r reader) error {

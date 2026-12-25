@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -37,6 +38,11 @@ const (
 	// have had since an event stopped. With fewer, the event stopped because the
 	// people did.
 	keptVisiting = 0.5
+	// takeOverShare is how often pug's own name for an event must come once the event
+	// stopped, against how often both names came before, for that name to have taken
+	// over. A browser's purchase that goes on after a server's order_completed broke
+	// comes half as often.
+	takeOverShare = 0.75
 	// maxStopped is the most events the stopped events check and StoppedIn
 	// return.
 	maxStopped = 20
@@ -115,6 +121,35 @@ func (k sentKind) visitedSince(visitors map[int32]int64, now time.Time, loc *tim
 		}
 	}
 	return float64(since)/daysSince(last+1, now, loc) >= keptVisiting*usual(visitors, last)
+}
+
+// takenOver reports whether pug's own name for k took over from it, so that k
+// didn't stop but goes on under that name. actions is how many came under either
+// name on each day, and visitors the project's, since more visitors do more.
+func (k sentKind) takenOver(actions, visitors map[int32]int64) bool {
+	last := k.lastDay().day
+	// An event that broke can come back under pug's name long after.
+	first := int32(math.MaxInt32)
+	for day, n := range actions {
+		if day > last && n > 0 {
+			first = min(first, day)
+		}
+	}
+	perVisitor := func(from, to int32) float64 {
+		var came, visited int64
+		for day := range visitors {
+			if from <= day && day <= to {
+				came += actions[day]
+				visited += visitors[day]
+			}
+		}
+		if visited == 0 {
+			return 0
+		}
+		return float64(came) / float64(visited)
+	}
+	since := perVisitor(first, math.MaxInt32)
+	return since > 0 && since >= takeOverShare*perVisitor(last-fourWeeks+1, last)
 }
 
 // usual is how many visitors a day are usual in the four weeks up to the day
@@ -255,8 +290,9 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 
 // stoppedSince reads the events that had stopped by r.to while people kept
 // visiting the project, less those that already had by since and didn't come
-// back, and how many could be judged. By the zero time none had. It counts the
-// project's visitors only once an event is overdue.
+// back and those that pug's own name took over from, and how many could be
+// judged. By the zero time none had. It counts the project's visitors only once
+// an event is overdue.
 func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []sentKind, judged int, err error) {
 	loc, err := tzx.Load(r.project.Timezone)
 	if err != nil {
@@ -279,8 +315,35 @@ func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []se
 		stopped = slices.DeleteFunc(stopped, func(k sentKind) bool {
 			return !k.visitedSince(visitors, r.to, loc) || k.overdue(since, loc) && k.visitedSince(visitors, since, loc)
 		})
+		if stopped, err = r.dropTakenOver(ctx, stopped, visitors, loc); err != nil {
+			return nil, 0, err
+		}
 	}
 	return stopped, len(kinds), nil
+}
+
+// dropTakenOver returns stopped less the events that pug's own name for them took
+// over from. It reads events only for those that pug has another name for.
+func (r reader) dropTakenOver(ctx context.Context, stopped []sentKind, visitors map[int32]int64, loc *time.Location) ([]sentKind, error) {
+	var kinds []string
+	from := r.to
+	for _, k := range stopped {
+		if ownName(k.kind) == "" {
+			continue
+		}
+		kinds = append(kinds, k.kind)
+		if start := startOf(k.lastDay().day-fourWeeks+1, loc); start.Before(from) {
+			from = start
+		}
+	}
+	if len(kinds) == 0 {
+		return stopped, nil
+	}
+	actions, err := r.actionsByDay(ctx, kinds, loc, from)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(stopped, func(k sentKind) bool { return k.takenOver(actions[k.kind], visitors) }), nil
 }
 
 // readsFrom is how far back this check reads events: as long as a stop is
@@ -379,6 +442,43 @@ func (r reader) judgedKinds(ctx context.Context, loc *time.Location) ([]sentKind
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read each event's days: %w", err)
+	}
+	return out, nil
+}
+
+// actionsByDay counts what came under each of kinds or under pug's own name for it
+// on each day since from. What a visitor sent under both on a day counts once.
+func (r reader) actionsByDay(ctx context.Context, kinds []string, loc *time.Location, from time.Time) (map[string]map[int32]int64, error) {
+	query, args, err := chq.NewQuery().
+		With("sent", r.sentUnder(kinds, loc.String(), from)).
+		Select("name", "day", "sum(greatest(n, own_n))").
+		From(eachName).
+		GroupBy("name", "day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of what came on each day: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read what came on each day: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]map[int32]int64, len(kinds))
+	for rows.Next() {
+		var kind string
+		var day int32
+		var actions uint64
+		if err := rows.Scan(&kind, &day, &actions); err != nil {
+			return nil, fmt.Errorf("scan what came on a day: %w", err)
+		}
+		if out[kind] == nil {
+			out[kind] = map[int32]int64{}
+		}
+		out[kind][day] = int64(actions)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read what came on each day: %w", err)
 	}
 	return out, nil
 }
