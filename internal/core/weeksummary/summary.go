@@ -188,6 +188,7 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, w
 		if busy && b.Usual == nil && sideOf(total-whole, before) < 0 {
 			b.FewerWithoutAutomated = proto.Bool(true)
 		}
+		// A robot that stayed over a midnight is in two of the days, and taken off once.
 		b.UsualDailyVisitorCount = proto.Float64(float64(max(sum(counts[7:])-robotsBefore, 0)) / float64(len(counts)-7))
 	}
 	return finding, b.Build(), busy, nil

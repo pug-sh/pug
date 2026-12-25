@@ -399,7 +399,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
 Of the week's best days only the best is told, and only when the chart agrees: when
 it had no more visitors than the week, and at most twice as many as the chart shows
 on that day. A best day counts everyone who sent an event, such as a server's, and
-the chart those who saw a page.
+the chart those who saw a page. Where nobody saw one in the week or the 4 before,
+there is no chart to disagree, and the day is told.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
@@ -418,10 +419,11 @@ too, and `automated_visitor_count` says how many they are. It leaves out a burst
 goes over the week's edge, since the note doesn't say how many came on each side. An
 app's screen views have no bursts.
 
-- **The usual numbers of visitors and goals never have them in**, or an ordinary week
-  after some would look bad. An earlier week in which pug can't tell how many there
-  were doesn't count, such as one whose edge a burst goes over. For a goal about page
-  views that is one with any burst, since nobody knows how many of them reached it.
+- **The usual number of visitors never has them in**, or an ordinary week after some
+  would look bad. An earlier week in which pug can't tell how many there were doesn't
+  count, such as one whose edge a burst goes over. For a goal about page views that is
+  one with any burst, since nobody knows how many of them reached it. A burst makes no
+  difference to any other goal, since its note only says that they saw pages.
 - **`usual` is set only when this week's make no difference**: when the count is on
   the same side of its usual range without them. A burst over the week's edge counts
   in full here, where it can only leave `usual` unset.
@@ -466,8 +468,8 @@ ordinary week. A value isn't named when:
 - a note in `worked` already names it, for a page with or without a last slash;
 - it isn't a name. An empty one says only that the property wasn't sent. Anyone can
   send any other, so each is cleaned as the notes clean theirs
-  (`notes.CleanValue`), which leaves nothing of one with an address in it, and a
-  source has to be a domain.
+  (`notes.CleanValue`), which leaves nothing of one with `://` in it, and a source
+  has to be a domain.
 
 ## What counts can't tell
 

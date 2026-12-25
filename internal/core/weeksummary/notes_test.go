@@ -160,7 +160,7 @@ func TestTheBestDay(t *testing.T) {
 		{"with more than came in the week", came(99, 90), []string{}},
 		{"with twice as many as its chart", came(430, 50), []string{"Thursday"}},
 		{"with over twice as many", came(430, 49), []string{}},
-		{"in a week whose visitors weren't counted", nil, []string{"Thursday"}},
+		{"where nobody saw a page in five weeks", nil, []string{"Thursday"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			good, _, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{monday, thursday}, nil, tc.visitors)
