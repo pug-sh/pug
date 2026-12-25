@@ -10,7 +10,7 @@ import (
 )
 
 // Until 052 an app's version began when any version was last out on its platform, which can be days back, and so did its note.
-// 052 has both begin a pass before the one that found the version.
+// 052 has both begin a pass before the one that found the version. A note that begins or ends elsewhere isn't pug's, and stays.
 func TestMigration052(t *testing.T) {
 	f := newFixture(t)
 	id := f.keylessProject(t)
@@ -39,20 +39,28 @@ func TestMigration052(t *testing.T) {
 		values ($1, $2, 'app', 'macos', '2.4.0', $3, $3)`, xid.New().String(), id, passNow); err != nil {
 		t.Fatal(err)
 	}
+	other := f.keylessProject(t)
 	notes := []struct {
-		origin, key  string
-		before, want time.Duration
+		name, project, origin, key string
+		before, after, want        time.Duration // it starts before passNow and ends after it
 	}{
-		{"ORIGIN_RELEASE", "app:2.4.0", 9 * day, passEvery},
-		{"ORIGIN_RELEASE", "app:2.4.1", passEvery, passEvery},
-		{"ORIGIN_RELEASE", "app:2.4.2", 5 * time.Minute, 5 * time.Minute},
-		{"ORIGIN_RELEASE", "website:example.com:2026-05-04", 9 * day, 9 * day},
-		{"ORIGIN_TRAFFIC_GAP", "app:gap", 9 * day, 9 * day},
+		{"pug's, of android's version", id, "ORIGIN_RELEASE", "app:2.4.0", 9 * day, 0, passEvery},
+		{"pug's, of ios's version", id, "ORIGIN_RELEASE", "app:2.4.0", passEvery, 0, passEvery},
+		{"pug's, of linux's version", id, "ORIGIN_RELEASE", "app:2.4.0", 5 * time.Minute, 0, 5 * time.Minute},
+		{"by hand, begins elsewhere", id, "ORIGIN_RELEASE", "app:2.4.0", 8 * day, 0, 8 * day},
+		{"by hand, ends elsewhere", id, "ORIGIN_RELEASE", "app:2.4.0", 9 * day, time.Hour, 9 * day},
+		{"by hand, of a version pug never saw", id, "ORIGIN_RELEASE", "app:2.3.0", 9 * day, 0, 9 * day},
+		{"another project's", other, "ORIGIN_RELEASE", "app:2.4.0", 9 * day, 0, 9 * day},
+		{"a website's", id, "ORIGIN_RELEASE", "website:example.com:2026-05-04", 9 * day, 0, 9 * day},
+		{"a gap's", id, "ORIGIN_TRAFFIC_GAP", "app:2.4.0", 9 * day, 0, 9 * day},
 	}
-	for _, n := range notes {
+	ids := make([]string, len(notes))
+	for i, n := range notes {
+		ids[i] = xid.New().String()
 		if _, err := f.pg.Exec(t.Context(), `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
-			values ($1, $2, $3, $4, 'note', $5, '{}', $6)`, xid.New().String(), id, passNow.Add(-n.before), passNow, n.origin, n.key); err != nil {
-			t.Fatal(err)
+			values ($1, $2, $3, $4, 'note', $5, '{}', $6)`,
+			ids[i], n.project, passNow.Add(-n.before), passNow.Add(n.after), n.origin, n.key); err != nil {
+			t.Fatalf("%s: %v", n.name, err)
 		}
 	}
 
@@ -72,8 +80,8 @@ func TestMigration052(t *testing.T) {
 	for _, r := range releases {
 		began("the version of "+r.target, "select after_time from releases where target = $1", r.want, r.target)
 	}
-	for _, n := range notes {
-		began("the note "+n.key, "select start_time from annotations where group_key = $1", n.want, n.key)
+	for i, n := range notes {
+		began("the note, "+n.name+",", "select start_time from annotations where id = $1", n.want, ids[i])
 	}
 	var untouched int
 	if err := f.pg.QueryRow(t.Context(), `select count(*) from releases where adopted_time is null and

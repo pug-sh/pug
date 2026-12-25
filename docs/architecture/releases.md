@@ -181,8 +181,14 @@ else reads new versions through its `Service.List`. They hold hostnames, digests
 versions and counts, and nothing about a person. They go with their project
 ([project-deletion.md](project-deletion.md)).
 
-Migration 052 added `adopted_time`. Until then an app's version began when any version was last out on
-its platform, so 052 also moves those starts, and their notes', to 15 minutes before `seen_time`.
+Migration 052 added `adopted_time`. It leaves it empty, so a version from the 28 days before the update
+gets its note if a third of the people have it on that day or later. One that a newer version has
+replaced by then gets none.
+
+Until 052 an app's version began when any version was last out on its platform. So 052 also moves those
+starts, and those of the notes that pug wrote, to 15 minutes before `seen_time`. That is an estimate: a
+version found after the job had paused can have gone out earlier, and nothing stored says when it did.
+A note that begins or ends elsewhere than its version was put in by an operator, and stays.
 
 ## Switching it on
 
