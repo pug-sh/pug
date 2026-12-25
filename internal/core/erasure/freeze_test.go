@@ -38,11 +38,17 @@ func (a *storedAnswers) Erase(_ context.Context, projectID string) error {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureOn(t, testutil.SetupClickHouse)
+}
+
+// newFixtureOn is newFixture on the ClickHouse server setup gives.
+func newFixtureOn(t *testing.T, setup func(*testing.T) *testutil.TestClickHouse) *fixture {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	pg := testutil.SetupPostgres(t)
-	ch := testutil.SetupClickHouse(t)
+	ch := setup(t)
 	answers := &storedAnswers{}
 	f := &fixture{pg: pg, ch: ch, answers: answers, svc: NewService(pg.PgW, ch.Conn, answers), orgID: xid.New().String()}
 	if _, err := dbwrite.New(pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: f.orgID, DisplayName: "Org"}); err != nil {
