@@ -736,7 +736,9 @@ their ids. The note keeps that count.
 
 **When a read fails**, the pass reports the error. A note is written without its goals or the count of
 others when only their reads fail, and a later pass of the day adds them. One that has goals stays as
-it is rather than lose them.
+it is rather than lose them, on a busier day too: that day's numbers wait until its goals can be read.
+New content whose first opening isn't found, as when that read comes to a replica that is minutes
+behind, is a skip.
 
 **Cost.** For each zone, one read of `property_keys_event_monthly`, which tells the projects with such
 a property without reading an event, and one of the rollup for their apps' visitors on each of 16
@@ -749,6 +751,11 @@ content, and in full for new content, whose note then ends it. A note takes one 
 pass for its busiest day's goals, joined with the project's profiles as a traffic source's is, and one
 read of the 90 days for the others, once. With the switch off nothing is read but in the ten minutes
 after a day's end, and the others never are.
+
+Measured with four threads, a day's read took about half a second for a million events. The 90 days in
+full are the dearest read, at 0.1 to 0.25 seconds for each million: 10 to 25 seconds for an app with a
+million events a day. A day with something new takes it twice, for the note and, once the day is over,
+for the others.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
@@ -902,8 +909,9 @@ a week.
 
 New content is the exception. Without a note that ends it, every pass would read the same 90 days
 again. So with its switch off only a day that has just ended is judged, in the first ten minutes after
-its end, which takes two passes. They log the new content that drew the most visitors that day. On, the
-note goes to whichever passed the bar first. For the rest of the day the source reads nothing, and its
+its end, which takes two passes. They log the new content that drew the most visitors that day, while
+a note goes to whichever passed the bar first. Content that leads on three days is logged after each
+of them, where its note would have grown. For the rest of the day the source reads nothing, and its
 line in the log counts nothing.
 
 Best days leave out only the bursts that have a note, so milestones should go on once
