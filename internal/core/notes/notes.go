@@ -191,9 +191,9 @@ const minSpan = time.Minute
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res: when on, as the writer answers, and off, as extended
 // when the caller found a live note of w's key, w.Live. A project deleted since
-// the pass read it is a skip, and so is a note of w's key that another write made
-// or changed since the pass read the key: the next pass reads the note again. So
-// is a new note under minSpan, whose first half hour has only begun: the next
+// the pass read it is a skip. So is a write that another got ahead of since the
+// pass read the notes, for w's key or in w.OnlyIn: the next pass reads them again.
+// So is a new note under minSpan, whose first half hour has only begun: the next
 // pass writes it. And so is every note once a rebuild of the rollup has begun.
 func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
 	extending := w.Live != nil
@@ -227,7 +227,7 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 		}
 		if errors.Is(err, coreannotations.ErrChanged) {
 			res.Skipped++
-			slog.InfoContext(ctx, "the note changed since the pass read it, so the next pass writes it", attrs...)
+			slog.InfoContext(ctx, "the project's notes changed since the pass read them, so the next pass looks again", attrs...)
 			return nil
 		}
 		if err != nil {

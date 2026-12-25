@@ -328,6 +328,82 @@ func TestWritePugNoteWaitsForTheLock(t *testing.T) {
 	}
 }
 
+// A new note can ask to be the only one of its origin that starts in a span, such as a day.
+func TestWritePugNoteOnlyIn(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	day := Span{Start: time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC)}
+	write := func(project, key string, start time.Time, onlyIn Span) (string, error) {
+		w := sourceWrite(project, Span{Start: start, End: start.Add(2 * time.Hour)}, key, 20)
+		w.GroupKey, w.OnlyIn = key, onlyIn
+		id, _, err := f.svc.WritePugNote(ctx, w)
+		return id, err
+	}
+	// None of these starts in the day, in the project and of the origin.
+	for key, start := range map[string]time.Time{"before": day.Start.Add(-time.Hour), "after": day.End} {
+		if _, err := write(f.project, key, start, Span{}); err != nil {
+			t.Fatalf("the note %s the day: %v", key, err)
+		}
+	}
+	if _, err := write(f.other, "elsewhere", day.Start, Span{}); err != nil {
+		t.Fatalf("the other project's note: %v", err)
+	}
+	another := sourceWrite(f.project, Span{Start: day.Start, End: day.End}, "another origin", 20)
+	another.Origin, another.Details = annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, &annotationsv1.TrafficGapDetails{}
+	if _, _, err := f.svc.WritePugNote(ctx, another); err != nil {
+		t.Fatalf("the other origin's note: %v", err)
+	}
+
+	first, err := write(f.project, "first", day.Start, day)
+	if err != nil {
+		t.Fatalf("the day's first note: %v", err)
+	}
+	last := day.End.Add(-time.Minute)
+	if id, err := write(f.project, "second", last, day); !errors.Is(err, ErrChanged) {
+		t.Errorf("a second note = %q, %v; want ErrChanged", id, err)
+	}
+	if err := f.svc.Delete(ctx, f.project, first, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if id, err := write(f.project, "second", last, day); !errors.Is(err, ErrChanged) {
+		t.Errorf("a second note, with the first dismissed = %q, %v; want ErrChanged", id, err)
+	}
+	longer := sourceWrite(f.project, Span{Start: day.Start, End: day.End}, "first, longer", 40)
+	longer.GroupKey, longer.OnlyIn = "first", day
+	if id, extended, err := f.svc.WritePugNote(ctx, f.read(t, longer)); err != nil || !extended || id != first {
+		t.Errorf("extending the first note = %q, %v, %v; want %q extended", id, extended, err, first)
+	}
+	if n := f.countPugNotes(t, f.project); n != 4 {
+		t.Errorf("the project has %d pug notes, want 4", n)
+	}
+}
+
+// A pass that waits for another's lock on the span sees the note that the other wrote in it, under another key.
+func TestWritePugNoteOnlyInWaitsForTheLock(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "second", 20)
+	w.OnlyIn = Span{Start: t0.Add(-9 * time.Hour), End: t0.Add(15 * time.Hour)}
+	id, extended, err := f.writeBehind(t, w, func(tx pgx.Tx) error {
+		return dbwrite.New(tx).LockPugNote(ctx, dbwrite.LockPugNoteParams{
+			ProjectID: f.project, Origin: w.Origin.String(), GroupKey: spanKey(w.OnlyIn),
+		})
+	}, func(tx pgx.Tx) error {
+		return dbwrite.New(tx).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
+			ID: xid.New().String(), ProjectID: f.project, StartTime: postgres.NewTimestamptz(t0), EndTime: postgres.NewTimestamptz(t0.Add(time.Hour)),
+			Text: "first", Origin: w.Origin.String(), Details: []byte(`{"visitorCount":"20"}`), GroupKey: "referrer:other.example.com",
+			Emoji: w.Emoji, Category: w.Category.String(),
+		})
+	})
+	if !errors.Is(err, ErrChanged) {
+		t.Errorf("the waiting WritePugNote = %q, %v, %v; want ErrChanged", id, extended, err)
+	}
+	if n := f.countPugNotes(t, f.project); n != 1 {
+		t.Errorf("the project has %d pug notes, want 1", n)
+	}
+}
+
 func TestWritePugNoteUnchangedKeepsEtag(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

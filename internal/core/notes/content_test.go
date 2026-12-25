@@ -369,7 +369,9 @@ func TestContentLaunchOneADay(t *testing.T) {
 	contentPass(t, svc, at(14, 13, 0))
 
 	f.insert(t, opens(p, "reader", 30, at(14, 15, 0), road)...)
-	contentPass(t, svc, at(14, 23, 0))
+	if res := contentPass(t, svc, at(14, 23, 0)); res != (Result{}) {
+		t.Errorf("a pass on a day with a note: %+v, want no other content judged", res)
+	}
 	first := "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."
 	if got := f.contentTexts(t, p); !slices.Equal(got, []string{first}) {
 		t.Errorf("notes of March 14 = %q, want %q alone", got, first)
@@ -384,6 +386,29 @@ func TestContentLaunchOneADay(t *testing.T) {
 		if got := f.contentTexts(t, p); !slices.Equal(got, []string{first, second}) {
 			t.Errorf("at %s: notes = %q, want %q and %q", now, got, first, second)
 		}
+	}
+}
+
+// A pass that lost its lock can run on beside the next one, and each can find other content ahead.
+func TestContentLaunchOneADayForTwoPasses(t *testing.T) {
+	f := newFixture(t)
+	p := Project{ID: f.project(t, ""), Loc: time.UTC}
+	f.insert(t, slices.Concat(appDays(p.ID, 40, -7, 14, "content_id"), opens(p.ID, "reader", 15, at(14, 10, 0), lights))...)
+	svc := f.contentOn()
+	contentPass(t, svc, at(14, 13, 0))
+
+	f.insert(t, opens(p.ID, "reader", 30, at(14, 15, 0), byID("content_id", "salt-road"))...)
+	d := contentDay{start: at(14, 0, 0), until: at(14, 23, 0), app: 40, usual: 40}
+	var res Result
+	// It read the project's notes before the first pass wrote one: none.
+	if err := svc.contentOnDay(t.Context(), reader{ch: f.ch.Conn, now: d.until}, p, d, nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Candidates: 1, Skipped: 1}); res != want {
+		t.Errorf("%+v, want %+v", res, want)
+	}
+	if got, want := f.contentTexts(t, p.ID), "New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day."; !slices.Equal(got, []string{want}) {
+		t.Errorf("notes = %q, want %q alone", got, want)
 	}
 }
 

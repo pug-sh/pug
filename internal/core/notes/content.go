@@ -396,7 +396,9 @@ func (s *Service) extendContent(ctx context.Context, r reader, p Project, d cont
 
 // writeContent writes a content launch note over span. live is the note the pass
 // read for the content, which the write extends, or nil for a new note. Content
-// has one, ever, so any note of its key is the one to extend.
+// has one, ever, so any note of its key is the one to extend. The write checks
+// again that no other starts on a new note's day: a pass that lost the job's lock
+// can run on beside the next one.
 func (s *Service) writeContent(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	d *annotationsv1.ContentLaunchDetails, res *Result,
 ) error {
@@ -405,6 +407,7 @@ func (s *Service) writeContent(ctx context.Context, p Project, live *coreannotat
 		Origin:    annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH,
 		GroupKey:  contentKey(d.GetContentId()),
 		Live:      live,
+		OnlyIn:    dayHolding(p.Loc, span.Start),
 		Span:      span,
 		Text:      contentLaunchText(d, p.Loc),
 		Details:   d,
