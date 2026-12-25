@@ -448,9 +448,9 @@ arbitrary SQL, so this is defence in depth, not an exposed surface.
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
 own.
 
-A filter that someone saved can name a person too: in a goal, an audience or a
-dashboard tile. Erasure doesn't look there. Somebody on the project's team has to
-take the name out.
+A filter that someone saved can name a person too: in a goal, an idea, an audience
+or a dashboard tile. Erasure doesn't look there. Somebody on the project's team has
+to take the name out.
 
 ## Statuses and the API
 
