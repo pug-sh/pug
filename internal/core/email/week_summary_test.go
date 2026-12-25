@@ -553,6 +553,19 @@ func TestWeekRowOfASurgeOverItsEdge(t *testing.T) {
 	}
 }
 
+// A week stored before pug counted what each source sent in it doesn't have that number, and an email about it doesn't make
+// one up.
+func TestWeekRowOfASourceNotCountedInTheWeek(t *testing.T) {
+	note := sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0), goalOutcome("Sign up", 34, 0, 7))
+	got := newWeek(findingsv1.WeekSummary_builder{TimeRange: weekOf(time.March, 9), Worked: []*annotationsv1.Annotation{note}}.Build())
+	want := []templates.WeekRow{{
+		Name: "news.example", FromVisitors: true, About: "Tuesday. 412 in all. Sign up: 34 of the 412, on top of the usual 7.",
+	}}
+	if diff := cmp.Diff(want, got.Parts[0].Rows); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+}
+
 // Pug's notes start a day at the half hour that holds its midnight, which in Kathmandu is 15 minutes early.
 func TestWeekDaysInKathmandu(t *testing.T) {
 	kathmandu := time.FixedZone("+0545", 5*60*60+45*60)
