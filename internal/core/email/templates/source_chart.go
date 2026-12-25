@@ -15,14 +15,13 @@ type SourceChart struct {
 
 // Title says how long a column is.
 func (c SourceChart) Title() string {
-	switch c.ColumnLength {
-	case 30 * time.Minute:
+	if c.ColumnLength == 30*time.Minute {
 		return "Visitors every half hour"
-	case time.Hour:
-		return "Visitors every hour"
-	default:
-		return fmt.Sprintf("Visitors every %d hours", c.ColumnLength/time.Hour)
 	}
+	if c.ColumnLength == time.Hour {
+		return "Visitors every hour"
+	}
+	return fmt.Sprintf("Visitors every %d hours", c.ColumnLength/time.Hour)
 }
 
 // stack is one column's parts in whole pixels: the source's, on top of everyone
