@@ -1,9 +1,11 @@
 # New versions of websites and apps
 
-Status: built, off by default. It stores the versions it finds, and nothing shows them yet.
+Status: built, off by default.
 
 `pug cron releases` notices when a new version of a project's website or app goes out, so that the
-version can be put beside a chart that moved. Nobody has to tell pug. Apps send their version with
+version can be put beside a chart that moved: `pug cron notes` writes the chart notes
+([notes-pass.md](notes-pass.md#new-versions)), and `explain_change` names the versions near a change
+([findings.md](findings.md#new-versions-near-it)). Nobody has to tell pug. Apps send their version with
 every event. Websites send none, so pug reads their front page and compares the names of the files it
 loads.
 

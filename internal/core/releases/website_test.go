@@ -144,6 +144,23 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestNoteKey(t *testing.T) {
+	ist := time.FixedZone("IST", 5*60*60+30*60)
+	late := time.Date(2026, 7, 9, 23, 50, 0, 0, ist) // 18:20 UTC
+	for _, c := range []struct {
+		release Release
+		want    string
+	}{
+		{Release{Kind: Website, Target: "app.example.com", Seen: late}, "website:app.example.com:2026-07-09"},
+		{Release{Kind: Website, Target: "app.example.com", Seen: late.Add(20 * time.Minute).UTC()}, "website:app.example.com:2026-07-10"},
+		{Release{Kind: App, Target: "ios", Version: "2.4.0", Seen: late}, "app:2.4.0"},
+	} {
+		if got := c.release.NoteKey(ist); got != c.want {
+			t.Errorf("NoteKey = %q, want %q", got, c.want)
+		}
+	}
+}
+
 // Events can name any host, so pug asks a site without one of the project's keys once a week and keeps none of its versions.
 func TestStrangersSite(t *testing.T) {
 	f := newFixture(t)

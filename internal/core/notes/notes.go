@@ -21,6 +21,7 @@ import (
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	"github.com/pug-sh/pug/internal/core/releases"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -35,6 +36,7 @@ type Config struct {
 	Milestones       bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
 	PageLaunches     bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
 	CookielessShifts bool `env:"PUG_COOKIELESS_SHIFT_NOTES_ENABLED,default=false"`
+	Releases         bool `env:"PUG_RELEASE_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -54,7 +56,7 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 // source is a part of the pass, which writes one kind of note.
 type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
-	// "milestone", "page_launch", "cookieless_shift" or "older_traffic_source".
+	// "milestone", "page_launch", "cookieless_shift", "release" or "older_traffic_source".
 	name string
 	on   bool // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
@@ -65,25 +67,27 @@ const passEvery = 5 * time.Minute
 
 // Service runs notes passes.
 type Service struct {
-	ch      *chdb.Conn
-	read    *dbread.Queries
-	notes   *coreannotations.Service
-	goals   *goals.Service
-	cfg     Config
-	sources []source
+	ch       *chdb.Conn
+	read     *dbread.Queries
+	notes    *coreannotations.Service
+	goals    *goals.Service
+	releases *releases.Service
+	cfg      Config
+	sources  []source
 	// build is the 30-minute rollup's build the running pass reads, by its id.
 	// Pass sets it, so a Service runs one pass at a time.
 	build string
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
-	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, goals: goals.NewService(pg, nil), cfg: cfg}
+	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, goals: goals.NewService(pg, nil), releases: releases.NewService(ch, pg), cfg: cfg}
 	s.sources = []source{
 		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
 		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
+		{name: "release", on: cfg.Releases, run: s.newVersions},
 		// Last, so its reads can't keep any source from a new note.
 		{name: "older_traffic_source", on: cfg.TrafficSources, run: s.olderSources},
 	}

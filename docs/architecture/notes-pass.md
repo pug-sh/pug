@@ -1,12 +1,13 @@
 # The notes pass
 
-Status: built, with five sources, traffic sources, traffic gaps, milestones, page launches and
-cookieless shifts, each off by default.
+Status: built, with six sources, traffic sources, traffic gaps, milestones, page launches,
+cookieless shifts and new versions, each off by default.
 
 `pug cron notes` writes chart notes about a project's own traffic: a referrer that brought far more
 visitors than usual, visitors that fell far below usual for two days, a milestone such as the
 project's best day yet, a new page that drew many visitors, or a share of cookieless visitors that
-moved far. Each kind of note is a source.
+moved far. It also notes when a new version of the project's website or app went out. Each kind of
+note is a source.
 Burst notes, about automated traffic, have a pass of their own, `pug cron bursts`
 ([annotations.md](annotations.md)).
 
@@ -715,6 +716,54 @@ stops after the first.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
+## New versions
+
+A new version note (`ORIGIN_RELEASE`) marks when a new version of a project's website or app went out,
+so that whoever sees a number move also sees what was shipped just before. `pug cron releases` notices
+the versions ([releases.md](releases.md)), and this source decides which of them get a note. Its emoji
+is a package (U+1F4E6), in the Release category.
+
+| | Website | App |
+|---|---|---|
+| A note is about | the new versions of one day | one version, on each platform it reaches within 28 days of its first |
+| Group key | `website:<hostname>:<date>` | `app:<version>` |
+| Starts | when pug last saw the version before the day's first | when pug last saw the version not yet out on its first platform |
+| Ends | when pug first saw the day's last | when pug first saw it out there |
+| Text | "New version of app.example.com, seen at 14:20." or "7 new versions of app.example.com, 08:57 to 18:40." | "Version 2.4.0 on Android. 214 of 1,840 people had it in its first day." or "Version 2.4.0 on Android from Jul 3 and iOS from Jul 5." |
+
+Days are the project's, from midnight to midnight: a version is seen at one instant, so they need no
+whole rollup buckets.
+
+**The rule**, for each project:
+
+1. **Read:** the new versions of the last 87 days.
+2. **Versions for testers:** an app's version with one of the words alpha, beta, rc, preview, dev,
+   canary and nightly in it, such as 2.4.0-beta.3, gets no note, and doesn't count in step 4.
+3. **Fresh:** a note is judged when a version joined it today or yesterday.
+4. **Not too often:** a note is left out when its website, or the app, had new versions on more than
+   4 of the 28 days before the note's first. Where they go out that often, one more is no news. An
+   app's version counts once, on the day of its first platform.
+
+The candidates are the fresh notes, and those that step 4 leaves out are its skips.
+
+A version without a note isn't lost: `explain_change` names it when it went out near the change
+([findings.md](findings.md#new-versions-near-it)).
+
+**A note grows** as versions join it, and an app's follows its counts, which the releases pass brings
+up to date for a day. It is written again only when something in it changed, and a dismissed one stays
+dismissed. When a version reaches another platform after the switch went on, its note still starts at
+the first.
+
+A note never shrinks. Once a project changes its zone, its days hold other versions, and a day that
+now holds fewer than its note keeps the note as it was. So a version can then be in two notes.
+
+**What it doesn't say:** what is new in a version, and whether it moved anything.
+
+**Cost.** One Postgres read of every project's new versions, and one of the live note for each fresh
+note. It reads no visitors, but waits for the rollup as the whole pass does.
+
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+
 ## Switches
 
 Each source has its own switch, off by default:
@@ -726,14 +775,17 @@ Each source has its own switch, off by default:
 | Milestones | `PUG_MILESTONE_NOTES_ENABLED` |
 | Page launches | `PUG_PAGE_LAUNCH_NOTES_ENABLED` |
 | Cookieless shifts | `PUG_COOKIELESS_SHIFT_NOTES_ENABLED` |
+| New versions | `PUG_RELEASE_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
-write a note logs it again: a traffic source's, a first AI visit's and a page launch's on the next
-day too, a best day's until about an hour into it, and a cookieless shift's for a week.
+write a note logs it again: a traffic source's, a first AI visit's, a page launch's and a new
+version's on the next day too, a best day's until about an hour into it, and a cookieless shift's for
+a week.
 
 Best days leave out only the bursts that have a note, so milestones should go on once
-`PUG_BURST_NOTES_ENABLED` is.
+`PUG_BURST_NOTES_ENABLED` is. New versions are only there with `PUG_RELEASE_READER_ENABLED` on for
+`pug cron releases`.
 
 ## Cost
 
