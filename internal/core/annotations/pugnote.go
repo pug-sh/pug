@@ -280,7 +280,7 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 		}
 		if !w.OnlyIn.Start.IsZero() {
 			// After the key's in every write, so that no two wait for each other.
-			if err := write.LockPugNote(ctx, dbwrite.LockPugNoteParams{ProjectID: w.ProjectID, Origin: origin, GroupKey: spanKey(w.OnlyIn)}); err != nil {
+			if err := write.LockPugNote(ctx, dbwrite.LockPugNoteParams{ProjectID: w.ProjectID, Origin: origin, GroupKey: onlyInKey}); err != nil {
 				return err
 			}
 			taken, err := s.read.WithTx(tx).HasPugAnnotationStarting(ctx, dbread.HasPugAnnotationStartingParams{
@@ -323,9 +323,10 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	return id, extended, nil
 }
 
-// spanKey is what a write locks for its OnlyIn in place of a group key, none of
-// which looks like it.
-func spanKey(onlyIn Span) string { return "span:" + onlyIn.Start.UTC().Format(time.RFC3339) }
+// onlyInKey is what every new note with an OnlyIn locks in place of a group key,
+// none of which looks like it. It doesn't name the span, since two can overlap
+// without being the same, as a day does in two time zones.
+const onlyInKey = "only in a span"
 
 // unchanged compares live, the key's note now, with read, the note the caller
 // read. It returns nil for the same note at the same version, or none in both,

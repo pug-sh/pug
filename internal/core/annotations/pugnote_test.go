@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -107,19 +108,7 @@ func (f *fixture) writeBehind(t *testing.T, w PugNoteWrite, hold, change func(pg
 		<-done
 	}()
 
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		var waiting int
-		if err := f.pg.QueryRow(ctx, `select count(*) from pg_stat_activity
-			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatalf("read pg_stat_activity: %v", err)
-		}
-		if waiting > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("WritePugNote never waited for the lock")
-		}
-	}
+	f.awaitBlocked(t, 1)
 	if err := change(tx); err != nil {
 		t.Fatalf("change the note: %v", err)
 	}
@@ -128,6 +117,24 @@ func (f *fixture) writeBehind(t *testing.T, w PugNoteWrite, hold, change func(pg
 	}
 	<-done
 	return id, extended, err
+}
+
+// awaitBlocked returns once n writes wait for a lock.
+func (f *fixture) awaitBlocked(t *testing.T, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var waiting int
+		if err := f.pg.QueryRow(t.Context(), `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatalf("read pg_stat_activity: %v", err)
+		}
+		if waiting >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d writes wait for a lock, want %d", waiting, n)
+		}
+	}
 }
 
 // holdNote locks a note's row, so a write of it finds the note and then waits to
@@ -378,26 +385,47 @@ func TestWritePugNoteOnlyIn(t *testing.T) {
 	}
 }
 
-// A pass that waits for another's lock on the span sees the note that the other wrote in it, under another key.
+// Two spans can overlap without being the same, as a day does in two time zones. Of two writes at once, each for one of
+// them, the second waits for the first and then sees its note, under another key.
 func TestWritePugNoteOnlyInWaitsForTheLock(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "second", 20)
-	w.OnlyIn = Span{Start: t0.Add(-9 * time.Hour), End: t0.Add(15 * time.Hour)}
-	id, extended, err := f.writeBehind(t, w, func(tx pgx.Tx) error {
-		return dbwrite.New(tx).LockPugNote(ctx, dbwrite.LockPugNoteParams{
-			ProjectID: f.project, Origin: w.Origin.String(), GroupKey: spanKey(w.OnlyIn),
+	// A note's insert looks at its project's row, so each write looks for another note and then stops there.
+	tx, err := f.pg.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	var writes sync.WaitGroup
+	defer func() {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		writes.Wait()
+	}()
+	if _, err := tx.Exec(ctx, "select 1 from projects where id = $1 for update", f.project); err != nil {
+		t.Fatalf("lock the project: %v", err)
+	}
+	write := func(key string, day time.Time) <-chan error {
+		start := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+		w := sourceWrite(f.project, Span{Start: start, End: start.Add(time.Hour)}, key, 20)
+		w.GroupKey, w.OnlyIn = key, Span{Start: day, End: day.AddDate(0, 0, 1)}
+		done := make(chan error, 1)
+		writes.Go(func() {
+			_, _, err := f.svc.WritePugNote(ctx, w)
+			done <- err
 		})
-	}, func(tx pgx.Tx) error {
-		return dbwrite.New(tx).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
-			ID: xid.New().String(), ProjectID: f.project, StartTime: postgres.NewTimestamptz(t0), EndTime: postgres.NewTimestamptz(t0.Add(time.Hour)),
-			Text: "first", Origin: w.Origin.String(), Details: []byte(`{"visitorCount":"20"}`), GroupKey: "referrer:other.example.com",
-			Emoji: w.Emoji, Category: w.Category.String(),
-		})
-	})
-	if !errors.Is(err, ErrChanged) {
-		t.Errorf("the waiting WritePugNote = %q, %v, %v; want ErrChanged", id, extended, err)
+		return done
+	}
+	first := write("first", time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC))
+	f.awaitBlocked(t, 1)
+	second := write("second", time.Date(2026, 3, 4, 0, 0, 0, 0, time.FixedZone("IST", 5*60*60+30*60)))
+	f.awaitBlocked(t, 2)
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatalf("let the writes go on: %v", err)
+	}
+	if err := <-first; err != nil {
+		t.Errorf("the first WritePugNote: %v", err)
+	}
+	if err := <-second; !errors.Is(err, ErrChanged) {
+		t.Errorf("the second WritePugNote = %v, want ErrChanged", err)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)

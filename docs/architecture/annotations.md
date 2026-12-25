@@ -481,11 +481,13 @@ is the one read, the writer extends it: the pass's span, text and details replac
 `delete_time` stays, so a dismissed note stays dismissed. The text and details describe the whole
 note, so the writer refuses a span that doesn't cover the note's. A write that would change nothing
 writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
-note. New content gets one note a day, so its writes set `OnlyIn` to the day: the writer then locks
-that day as well, after the key, and answers `ErrChanged` when a note of the origin already starts on
-it, dismissed or not. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note
-without the lock: for one project and key, for one key of every project, or for every key of some
-projects. `LivePugNoteEndedBy` is the first of them for a write with an `EndedBy`.
+note. New content gets one note a day, so its writes set `OnlyIn` to the day. After the key the
+writer then locks the project's new notes of the origin too, whatever their day: a day can overlap
+another when the project's time zone changes between two passes. It answers `ErrChanged` when a note
+of the origin already starts on that day, dismissed or not. `LivePugNote`, `LivePugNotes` and
+`LivePugNotesByKey` read the same note without the lock: for one project and key, for one key of every
+project, or for every key of some projects. `LivePugNoteEndedBy` is the first of them for a write with
+an `EndedBy`.
 
 The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
 and the extension. The extension's `UPDATE` therefore names the version too. When it changes no

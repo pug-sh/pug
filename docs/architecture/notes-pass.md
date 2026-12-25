@@ -713,7 +713,7 @@ yesterday began, on yesterday and then on today:
    who tried a version with ids for weeks before it came out don't count as the app.
 5. **One a day:** the note goes to the new content that has the most visitors when a pass first finds
    any. A project gets one new note a day, and a dismissed one counts. The write checks that again
-   under a lock on the day, since a pass that lost the job's lock can run on beside the next one.
+   under a lock, since a pass that lost the job's lock can run on beside the next one.
 
 **The note** spans the half hours from the content's first opening that day to 30 minutes after the
 last, or now if that is earlier. Each later day of the window that is busy grows it to cover that day,
