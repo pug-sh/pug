@@ -239,6 +239,7 @@ func TestSummarizeWhatStandsOut(t *testing.T) {
 	}
 	plain, noted := regular("click", -30, 6), regular("click", -30, 6)
 	reached, stopped := regular("sign_up", 2, 2), regular("checkout_started", -30, 2)
+	f.visit(reached, on(3, 9-30, 13), 1, nil, "sign_up") // without an earlier one, no week would count for it
 	f.store()
 	f.source(noted, "news.example", 40, on(3, 10, 9), on(3, 11, 0), nil)
 	f.goal(reached, "Sign up", "sign_up")
