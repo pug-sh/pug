@@ -88,8 +88,8 @@ func TestGetTrackingHealthChecksTheCallersProject(t *testing.T) {
 	if end := resp.GetEndTime().AsTime(); end.Before(before.Truncate(time.Millisecond)) || end.After(time.Now()) {
 		t.Errorf("window ends at %v, want now", end)
 	}
-	if len(resp.GetChecks()) != 5 {
-		t.Fatalf("%d checks, want 5", len(resp.GetChecks()))
+	if len(resp.GetChecks()) != 6 {
+		t.Fatalf("%d checks, want 6", len(resp.GetChecks()))
 	}
 	if got := resp.GetChecks()[3].GetBeforeProject().GetProjectCreateTime().AsTime(); !got.Equal(created) {
 		t.Errorf("project create time = %v, want %v", got, created)

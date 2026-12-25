@@ -98,6 +98,10 @@ func TestUnsetStaysUnset(t *testing.T) {
 		healthv1.TrackingCheck_builder{StoppedEvents: healthv1.StoppedEventDetails_builder{
 			Events: []*healthv1.StoppedEvent{{}},
 		}.Build()}.Build(),
+		healthv1.TrackingCheck_builder{NonstandardNames: healthv1.NonstandardNameDetails_builder{
+			Events:     []*healthv1.NonstandardEventName{{}},
+			Properties: []*healthv1.NonstandardPropertyName{{}},
+		}.Build()}.Build(),
 	} {
 		app := healthv1.GetTrackingHealthResponse_builder{Checks: []*healthv1.TrackingCheck{c}}.Build()
 		if got, want := responseToRPC(app), asShared(t, app); !proto.Equal(got, want) {

@@ -26,6 +26,13 @@ import (
 func TestMain(m *testing.M) { testutil.Main(m) }
 
 const (
+	// checkCount is how many checks there are. The last one, of names, reads
+	// twice, so emptyReads is how often they read a project with no events.
+	checkCount = 6
+	emptyReads = 7
+)
+
+const (
 	ok      = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_OK
 	info    = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_INFO
 	warn    = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_WARN
@@ -49,8 +56,8 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 	second := healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES
 	passes := func(ctx context.Context) (*healthv1.TrackingCheck, error) {
 		deadline, set := ctx.Deadline()
-		if left := time.Until(deadline); !set || left > 11*time.Second || left < 9*time.Second {
-			t.Errorf("a check has %v left, set %t, want 11 seconds", left, set)
+		if left := time.Until(deadline); !set || left > 9*time.Second || left < 7*time.Second {
+			t.Errorf("a check has %v left, set %t, want 9 seconds", left, set)
 		}
 		return healthv1.TrackingCheck_builder{State: ok.Enum()}.Build(), nil
 	}
@@ -233,17 +240,17 @@ func TestCheckReadsAProjectOnceAtATime(t *testing.T) {
 		for _, id := range []string{"p_shop", "p_shop", "p_shop", "p_blog"} {
 			asking.Go(func() {
 				resp, err := s.Check(t.Context(), Project{ID: id, Timezone: "UTC"}, on(10, 0))
-				if err != nil || len(resp.GetChecks()) != 5 {
-					t.Errorf("Check(%s) = %v, %v, want 5 checks", id, resp, err)
+				if err != nil || len(resp.GetChecks()) != checkCount {
+					t.Errorf("Check(%s) = %v, %v, want %d checks", id, resp, err, checkCount)
 				}
 			})
 		}
 		asking.Wait()
-		if want := map[string]int{"p_shop": 5, "p_blog": 5}; !maps.Equal(ch.reads, want) {
+		if want := map[string]int{"p_shop": emptyReads, "p_blog": emptyReads}; !maps.Equal(ch.reads, want) {
 			t.Errorf("reads = %v, want one run for each project: %v", ch.reads, want)
 		}
 
-		if _, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: "UTC"}, on(10, 0)); err != nil || ch.reads["p_shop"] != 10 {
+		if _, err := s.Check(t.Context(), Project{ID: "p_shop", Timezone: "UTC"}, on(10, 0)); err != nil || ch.reads["p_shop"] != 2*emptyReads {
 			t.Errorf("asked again: %v after %d reads, want a new run", err, ch.reads["p_shop"])
 		}
 	})
@@ -265,15 +272,15 @@ func TestCheckOutlivesTheRequestItWaitedFor(t *testing.T) {
 		synctest.Wait()
 		asking.Go(func() {
 			resp, err := s.Check(t.Context(), shop, on(10, 0))
-			if err != nil || len(resp.GetChecks()) != 5 {
-				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			if err != nil || len(resp.GetChecks()) != checkCount {
+				t.Errorf("the request that stayed = %v, %v, want %d checks", resp, err, checkCount)
 			}
 		})
 		synctest.Wait()
 		leave()
 		asking.Wait()
-		if ch.reads["p_shop"] != 6 {
-			t.Errorf("%d reads, want the first request's one and a run of 5", ch.reads["p_shop"])
+		if ch.reads["p_shop"] != 1+emptyReads {
+			t.Errorf("%d reads, want the first request's one and a run of %d", ch.reads["p_shop"], emptyReads)
 		}
 	})
 }
@@ -286,8 +293,8 @@ func TestCheckStopsWaitingWithItsRequest(t *testing.T) {
 		var asking sync.WaitGroup
 		asking.Go(func() {
 			resp, err := s.Check(t.Context(), shop, on(10, 0))
-			if err != nil || len(resp.GetChecks()) != 5 {
-				t.Errorf("the request that stayed = %v, %v, want 5 checks", resp, err)
+			if err != nil || len(resp.GetChecks()) != checkCount {
+				t.Errorf("the request that stayed = %v, %v, want %d checks", resp, err, checkCount)
 			}
 		})
 		synctest.Wait()
@@ -322,8 +329,8 @@ func TestCheckRunsAgainInANewZone(t *testing.T) {
 			synctest.Wait()
 		}
 		asking.Wait()
-		if took := time.Since(start); ch.reads["p_shop"] != 10 || took != 10*time.Second {
-			t.Errorf("%d reads in %v, want a run of 5 for each zone, one after the other", ch.reads["p_shop"], took)
+		if took := time.Since(start); ch.reads["p_shop"] != 2*emptyReads || took != 2*emptyReads*time.Second {
+			t.Errorf("%d reads in %v, want a run of %d for each zone, one after the other", ch.reads["p_shop"], took, emptyReads)
 		}
 	})
 }
@@ -344,23 +351,23 @@ func TestCheckGoesOnAfterAPanic(t *testing.T) {
 		})
 		synctest.Wait()
 		resp, err := s.Check(t.Context(), shop, on(10, 0))
-		if err != nil || len(resp.GetChecks()) != 5 {
-			t.Errorf("the request that waited = %v, %v, want 5 checks", resp, err)
+		if err != nil || len(resp.GetChecks()) != checkCount {
+			t.Errorf("the request that waited = %v, %v, want %d checks", resp, err, checkCount)
 		}
 		asking.Wait()
 	})
 }
 
 func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
-	for fails := range 5 {
+	for fails := range emptyReads {
 		for _, partway := range []bool{false, true} {
 			fake := &fakeClickHouse{fails: fails, partway: partway}
 			resp, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0))
 			if err != nil {
 				t.Fatalf("read %d fails, partway %t: Check: %v", fails, partway, err)
 			}
-			want := []healthv1.TrackingCheckState{ok, ok, ok, ok, ok}
-			want[fails] = unknown
+			want := slices.Repeat([]healthv1.TrackingCheckState{ok}, checkCount)
+			want[min(fails, checkCount-1)] = unknown
 			if got := states(resp.GetChecks()); !slices.Equal(got, want) {
 				t.Errorf("read %d fails, partway %t: states = %v, want %v", fails, partway, got, want)
 			}
@@ -375,8 +382,8 @@ func TestEveryReadHasAMemoryLimit(t *testing.T) {
 	if _, err := NewService(&chdb.Conn{Conn: fake}, nil).Check(t.Context(), Project{ID: "p", CreateTime: on(1, 0)}, on(10, 0)); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	if len(fake.queries) != 5 {
-		t.Errorf("%d reads, want 5", len(fake.queries))
+	if len(fake.queries) != emptyReads {
+		t.Errorf("%d reads, want %d", len(fake.queries), emptyReads)
 	}
 	for _, q := range fake.queries {
 		if !strings.Contains(q, "max_memory_usage = 2147483648") {

@@ -163,6 +163,7 @@ func TestCheckOfAProjectWithNoEvents(t *testing.T) {
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS,
+		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES,
 	}
 	if len(resp.GetChecks()) != len(want) {
 		t.Fatalf("%d checks, want %d", len(resp.GetChecks()), len(want))

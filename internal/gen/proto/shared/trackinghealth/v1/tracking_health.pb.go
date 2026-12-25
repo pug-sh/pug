@@ -44,6 +44,11 @@ const (
 	// it until it comes back, or until 90 days after it was last seen. INFO when it found any, never WARN: only the
 	// project's owner can tell a break from a removal.
 	TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS TrackingCheckKind = 5
+	// Events that Pug has its own name for and that came under another one: a different spelling, as pageview or PageView
+	// for page_view, or another tool's name for the same action, as begin_checkout for checkout_started. And properties
+	// of Pug's own events that came spelled another way, though a proto spelling such as product_id for productId is
+	// right too. INFO when it found any, never WARN: Pug knows what its own names mean and can only guess at others.
+	TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES TrackingCheckKind = 6
 )
 
 // Enum value maps for TrackingCheckKind.
@@ -55,14 +60,16 @@ var (
 		3: "TRACKING_CHECK_KIND_CLOCKS_AHEAD",
 		4: "TRACKING_CHECK_KIND_BEFORE_PROJECT",
 		5: "TRACKING_CHECK_KIND_STOPPED_EVENTS",
+		6: "TRACKING_CHECK_KIND_NONSTANDARD_NAMES",
 	}
 	TrackingCheckKind_value = map[string]int32{
-		"TRACKING_CHECK_KIND_UNSPECIFIED":     0,
-		"TRACKING_CHECK_KIND_OLD_BROWSER_SDK": 1,
-		"TRACKING_CHECK_KIND_EMAIL_ADDRESSES": 2,
-		"TRACKING_CHECK_KIND_CLOCKS_AHEAD":    3,
-		"TRACKING_CHECK_KIND_BEFORE_PROJECT":  4,
-		"TRACKING_CHECK_KIND_STOPPED_EVENTS":  5,
+		"TRACKING_CHECK_KIND_UNSPECIFIED":       0,
+		"TRACKING_CHECK_KIND_OLD_BROWSER_SDK":   1,
+		"TRACKING_CHECK_KIND_EMAIL_ADDRESSES":   2,
+		"TRACKING_CHECK_KIND_CLOCKS_AHEAD":      3,
+		"TRACKING_CHECK_KIND_BEFORE_PROJECT":    4,
+		"TRACKING_CHECK_KIND_STOPPED_EVENTS":    5,
+		"TRACKING_CHECK_KIND_NONSTANDARD_NAMES": 6,
 	}
 )
 
@@ -471,6 +478,15 @@ func (x *TrackingCheck) GetStoppedEvents() *StoppedEventDetails {
 	return nil
 }
 
+func (x *TrackingCheck) GetNonstandardNames() *NonstandardNameDetails {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*trackingCheck_NonstandardNames); ok {
+			return x.NonstandardNames
+		}
+	}
+	return nil
+}
+
 func (x *TrackingCheck) SetKind(v TrackingCheckKind) {
 	x.xxx_hidden_Kind = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
@@ -532,6 +548,14 @@ func (x *TrackingCheck) SetStoppedEvents(v *StoppedEventDetails) {
 		return
 	}
 	x.xxx_hidden_Details = &trackingCheck_StoppedEvents{v}
+}
+
+func (x *TrackingCheck) SetNonstandardNames(v *NonstandardNameDetails) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &trackingCheck_NonstandardNames{v}
 }
 
 func (x *TrackingCheck) HasKind() bool {
@@ -616,6 +640,14 @@ func (x *TrackingCheck) HasStoppedEvents() bool {
 	return ok
 }
 
+func (x *TrackingCheck) HasNonstandardNames() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*trackingCheck_NonstandardNames)
+	return ok
+}
+
 func (x *TrackingCheck) ClearKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Kind = TrackingCheckKind_TRACKING_CHECK_KIND_UNSPECIFIED
@@ -673,12 +705,19 @@ func (x *TrackingCheck) ClearStoppedEvents() {
 	}
 }
 
+func (x *TrackingCheck) ClearNonstandardNames() {
+	if _, ok := x.xxx_hidden_Details.(*trackingCheck_NonstandardNames); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 const TrackingCheck_Details_not_set_case case_TrackingCheck_Details = 0
 const TrackingCheck_OldBrowserSdk_case case_TrackingCheck_Details = 6
 const TrackingCheck_EmailAddresses_case case_TrackingCheck_Details = 7
 const TrackingCheck_ClocksAhead_case case_TrackingCheck_Details = 8
 const TrackingCheck_BeforeProject_case case_TrackingCheck_Details = 9
 const TrackingCheck_StoppedEvents_case case_TrackingCheck_Details = 10
+const TrackingCheck_NonstandardNames_case case_TrackingCheck_Details = 11
 
 func (x *TrackingCheck) WhichDetails() case_TrackingCheck_Details {
 	if x == nil {
@@ -695,6 +734,8 @@ func (x *TrackingCheck) WhichDetails() case_TrackingCheck_Details {
 		return TrackingCheck_BeforeProject_case
 	case *trackingCheck_StoppedEvents:
 		return TrackingCheck_StoppedEvents_case
+	case *trackingCheck_NonstandardNames:
+		return TrackingCheck_NonstandardNames_case
 	default:
 		return TrackingCheck_Details_not_set_case
 	}
@@ -707,7 +748,8 @@ type TrackingCheck_builder struct {
 	State *TrackingCheckState
 	// How many events the check found, over what its kind counts: the window, or all time for
 	// TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on UNKNOWN. Always unset on
-	// TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come.
+	// TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come, and on
+	// TRACKING_CHECK_KIND_NONSTANDARD_NAMES, which counts the events under each name.
 	EventCount *int64
 	// When the earliest and the latest of those events were dated. Unset on OK and UNKNOWN, and wherever event_count
 	// always is.
@@ -716,11 +758,12 @@ type TrackingCheck_builder struct {
 	// What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
 
 	// Fields of oneof xxx_hidden_Details:
-	OldBrowserSdk  *OldBrowserSdkDetails
-	EmailAddresses *EmailAddressDetails
-	ClocksAhead    *ClocksAheadDetails
-	BeforeProject  *BeforeProjectDetails
-	StoppedEvents  *StoppedEventDetails
+	OldBrowserSdk    *OldBrowserSdkDetails
+	EmailAddresses   *EmailAddressDetails
+	ClocksAhead      *ClocksAheadDetails
+	BeforeProject    *BeforeProjectDetails
+	StoppedEvents    *StoppedEventDetails
+	NonstandardNames *NonstandardNameDetails
 	// -- end of xxx_hidden_Details
 }
 
@@ -756,6 +799,9 @@ func (b0 TrackingCheck_builder) Build() *TrackingCheck {
 	}
 	if b.StoppedEvents != nil {
 		x.xxx_hidden_Details = &trackingCheck_StoppedEvents{b.StoppedEvents}
+	}
+	if b.NonstandardNames != nil {
+		x.xxx_hidden_Details = &trackingCheck_NonstandardNames{b.NonstandardNames}
 	}
 	return m0
 }
@@ -794,6 +840,10 @@ type trackingCheck_StoppedEvents struct {
 	StoppedEvents *StoppedEventDetails `protobuf:"bytes,10,opt,name=stopped_events,json=stoppedEvents,oneof"`
 }
 
+type trackingCheck_NonstandardNames struct {
+	NonstandardNames *NonstandardNameDetails `protobuf:"bytes,11,opt,name=nonstandard_names,json=nonstandardNames,oneof"`
+}
+
 func (*trackingCheck_OldBrowserSdk) isTrackingCheck_Details() {}
 
 func (*trackingCheck_EmailAddresses) isTrackingCheck_Details() {}
@@ -803,6 +853,8 @@ func (*trackingCheck_ClocksAhead) isTrackingCheck_Details() {}
 func (*trackingCheck_BeforeProject) isTrackingCheck_Details() {}
 
 func (*trackingCheck_StoppedEvents) isTrackingCheck_Details() {}
+
+func (*trackingCheck_NonstandardNames) isTrackingCheck_Details() {}
 
 type OldBrowserSdkDetails struct {
 	state                        protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1861,6 +1913,526 @@ func (b0 StoppedEvent_builder) Build() *StoppedEvent {
 	return m0
 }
 
+type NonstandardNameDetails struct {
+	state                 protoimpl.MessageState      `protogen:"opaque.v1"`
+	xxx_hidden_Events     *[]*NonstandardEventName    `protobuf:"bytes,1,rep,name=events"`
+	xxx_hidden_Properties *[]*NonstandardPropertyName `protobuf:"bytes,2,rep,name=properties"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *NonstandardNameDetails) Reset() {
+	*x = NonstandardNameDetails{}
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NonstandardNameDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NonstandardNameDetails) ProtoMessage() {}
+
+func (x *NonstandardNameDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *NonstandardNameDetails) GetEvents() []*NonstandardEventName {
+	if x != nil {
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
+	}
+	return nil
+}
+
+func (x *NonstandardNameDetails) GetProperties() []*NonstandardPropertyName {
+	if x != nil {
+		if x.xxx_hidden_Properties != nil {
+			return *x.xxx_hidden_Properties
+		}
+	}
+	return nil
+}
+
+func (x *NonstandardNameDetails) SetEvents(v []*NonstandardEventName) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *NonstandardNameDetails) SetProperties(v []*NonstandardPropertyName) {
+	x.xxx_hidden_Properties = &v
+}
+
+type NonstandardNameDetails_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The events that came under another name than Pug's own, at most 20: those that the most visitors sent first.
+	Events []*NonstandardEventName
+	// The properties of Pug's own events that came spelled another way, at most 20: those on the most events first.
+	Properties []*NonstandardPropertyName
+}
+
+func (b0 NonstandardNameDetails_builder) Build() *NonstandardNameDetails {
+	m0 := &NonstandardNameDetails{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	x.xxx_hidden_Properties = &b.Properties
+	return m0
+}
+
+// An event that Pug has its own name for and that came under another one.
+type NonstandardEventName struct {
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventKind           *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_WellKnownEventKind  *string                `protobuf:"bytes,2,opt,name=well_known_event_kind,json=wellKnownEventKind"`
+	xxx_hidden_EventCount          int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	xxx_hidden_VisitorCount        int64                  `protobuf:"varint,4,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_WellKnownEventCount int64                  `protobuf:"varint,5,opt,name=well_known_event_count,json=wellKnownEventCount"`
+	xxx_hidden_Duplicate           bool                   `protobuf:"varint,6,opt,name=duplicate"`
+	xxx_hidden_LastEventTime       *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_event_time,json=lastEventTime"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
+}
+
+func (x *NonstandardEventName) Reset() {
+	*x = NonstandardEventName{}
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NonstandardEventName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NonstandardEventName) ProtoMessage() {}
+
+func (x *NonstandardEventName) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *NonstandardEventName) GetEventKind() string {
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *NonstandardEventName) GetWellKnownEventKind() string {
+	if x != nil {
+		if x.xxx_hidden_WellKnownEventKind != nil {
+			return *x.xxx_hidden_WellKnownEventKind
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *NonstandardEventName) GetEventCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_EventCount
+	}
+	return 0
+}
+
+func (x *NonstandardEventName) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *NonstandardEventName) GetWellKnownEventCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_WellKnownEventCount
+	}
+	return 0
+}
+
+func (x *NonstandardEventName) GetDuplicate() bool {
+	if x != nil {
+		return x.xxx_hidden_Duplicate
+	}
+	return false
+}
+
+func (x *NonstandardEventName) GetLastEventTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_LastEventTime
+	}
+	return nil
+}
+
+func (x *NonstandardEventName) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *NonstandardEventName) SetWellKnownEventKind(v string) {
+	x.xxx_hidden_WellKnownEventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *NonstandardEventName) SetEventCount(v int64) {
+	x.xxx_hidden_EventCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *NonstandardEventName) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *NonstandardEventName) SetWellKnownEventCount(v int64) {
+	x.xxx_hidden_WellKnownEventCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *NonstandardEventName) SetDuplicate(v bool) {
+	x.xxx_hidden_Duplicate = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *NonstandardEventName) SetLastEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastEventTime = v
+}
+
+func (x *NonstandardEventName) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NonstandardEventName) HasWellKnownEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NonstandardEventName) HasEventCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *NonstandardEventName) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *NonstandardEventName) HasWellKnownEventCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *NonstandardEventName) HasDuplicate() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *NonstandardEventName) HasLastEventTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastEventTime != nil
+}
+
+func (x *NonstandardEventName) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventKind = nil
+}
+
+func (x *NonstandardEventName) ClearWellKnownEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WellKnownEventKind = nil
+}
+
+func (x *NonstandardEventName) ClearEventCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventCount = 0
+}
+
+func (x *NonstandardEventName) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *NonstandardEventName) ClearWellKnownEventCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_WellKnownEventCount = 0
+}
+
+func (x *NonstandardEventName) ClearDuplicate() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Duplicate = false
+}
+
+func (x *NonstandardEventName) ClearLastEventTime() {
+	x.xxx_hidden_LastEventTime = nil
+}
+
+type NonstandardEventName_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The name it came under.
+	EventKind *string
+	// Pug's own name for it.
+	WellKnownEventKind *string
+	// How many events came under event_kind in the window.
+	EventCount *int64
+	// How many different visitors sent those. Past some 50,000 it is an estimate, within about 1%. A cookieless visitor
+	// counts anew each day.
+	VisitorCount *int64
+	// How many events came under well_known_event_kind in the window. Zero means that the project can send that name
+	// instead.
+	WellKnownEventCount *int64
+	// Whether the same actions come under both names: nine in ten or more of the events under event_kind have one under
+	// well_known_event_kind from the same visitor on the same day. The project can then stop sending event_kind. When it
+	// is false and well_known_event_count isn't zero, look before a change: a browser and a server may send the same
+	// action for two visitor ids, or an app's older versions still send event_kind.
+	Duplicate *bool
+	// When an event last came under event_kind.
+	LastEventTime *timestamppb.Timestamp
+}
+
+func (b0 NonstandardEventName_builder) Build() *NonstandardEventName {
+	m0 := &NonstandardEventName{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	if b.WellKnownEventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_WellKnownEventKind = b.WellKnownEventKind
+	}
+	if b.EventCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_EventCount = *b.EventCount
+	}
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.WellKnownEventCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_WellKnownEventCount = *b.WellKnownEventCount
+	}
+	if b.Duplicate != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_Duplicate = *b.Duplicate
+	}
+	x.xxx_hidden_LastEventTime = b.LastEventTime
+	return m0
+}
+
+// A property of one of Pug's own events that came spelled another way.
+type NonstandardPropertyName struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventKind     *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_Name          *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_WellKnownName *string                `protobuf:"bytes,3,opt,name=well_known_name,json=wellKnownName"`
+	xxx_hidden_LastEventTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_event_time,json=lastEventTime"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *NonstandardPropertyName) Reset() {
+	*x = NonstandardPropertyName{}
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NonstandardPropertyName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NonstandardPropertyName) ProtoMessage() {}
+
+func (x *NonstandardPropertyName) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_trackinghealth_v1_tracking_health_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *NonstandardPropertyName) GetEventKind() string {
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *NonstandardPropertyName) GetName() string {
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *NonstandardPropertyName) GetWellKnownName() string {
+	if x != nil {
+		if x.xxx_hidden_WellKnownName != nil {
+			return *x.xxx_hidden_WellKnownName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *NonstandardPropertyName) GetLastEventTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_LastEventTime
+	}
+	return nil
+}
+
+func (x *NonstandardPropertyName) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *NonstandardPropertyName) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *NonstandardPropertyName) SetWellKnownName(v string) {
+	x.xxx_hidden_WellKnownName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *NonstandardPropertyName) SetLastEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastEventTime = v
+}
+
+func (x *NonstandardPropertyName) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NonstandardPropertyName) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NonstandardPropertyName) HasWellKnownName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *NonstandardPropertyName) HasLastEventTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastEventTime != nil
+}
+
+func (x *NonstandardPropertyName) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventKind = nil
+}
+
+func (x *NonstandardPropertyName) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *NonstandardPropertyName) ClearWellKnownName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_WellKnownName = nil
+}
+
+func (x *NonstandardPropertyName) ClearLastEventTime() {
+	x.xxx_hidden_LastEventTime = nil
+}
+
+type NonstandardPropertyName_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The event's name.
+	EventKind *string
+	// The property's name as it came, cut at 128 characters.
+	Name *string
+	// The name Pug's SDKs send it under.
+	WellKnownName *string
+	// When an event last came with it.
+	LastEventTime *timestamppb.Timestamp
+}
+
+func (b0 NonstandardPropertyName_builder) Build() *NonstandardPropertyName {
+	m0 := &NonstandardPropertyName{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.WellKnownName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_WellKnownName = b.WellKnownName
+	}
+	x.xxx_hidden_LastEventTime = b.LastEventTime
+	return m0
+}
+
 var File_shared_trackinghealth_v1_tracking_health_proto protoreflect.FileDescriptor
 
 const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
@@ -1871,7 +2443,7 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12?\n" +
-	"\x06checks\x18\x03 \x03(\v2'.shared.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\x8a\x06\n" +
+	"\x06checks\x18\x03 \x03(\v2'.shared.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\xeb\x06\n" +
 	"\rTrackingCheck\x12?\n" +
 	"\x04kind\x18\x01 \x01(\x0e2+.shared.trackinghealth.v1.TrackingCheckKindR\x04kind\x12B\n" +
 	"\x05state\x18\x02 \x01(\x0e2,.shared.trackinghealth.v1.TrackingCheckStateR\x05state\x12\x1f\n" +
@@ -1884,7 +2456,8 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\fclocks_ahead\x18\b \x01(\v2,.shared.trackinghealth.v1.ClocksAheadDetailsH\x00R\vclocksAhead\x12W\n" +
 	"\x0ebefore_project\x18\t \x01(\v2..shared.trackinghealth.v1.BeforeProjectDetailsH\x00R\rbeforeProject\x12V\n" +
 	"\x0estopped_events\x18\n" +
-	" \x01(\v2-.shared.trackinghealth.v1.StoppedEventDetailsH\x00R\rstoppedEventsB\t\n" +
+	" \x01(\v2-.shared.trackinghealth.v1.StoppedEventDetailsH\x00R\rstoppedEvents\x12_\n" +
+	"\x11nonstandard_names\x18\v \x01(\v20.shared.trackinghealth.v1.NonstandardNameDetailsH\x00R\x10nonstandardNamesB\t\n" +
 	"\adetailsX\x02\"\x8f\x01\n" +
 	"\x14OldBrowserSdkDetails\x12E\n" +
 	"\bversions\x18\x01 \x03(\v2).shared.trackinghealth.v1.SdkVersionCountR\bversions\x12.\n" +
@@ -1920,14 +2493,36 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x12B\n" +
 	"\x0flast_event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTime\x12#\n" +
 	"\rauto_captured\x18\x04 \x01(\bR\fautoCaptured\x12>\n" +
-	"\flast_release\x18\x05 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02*\x82\x02\n" +
+	"\flast_release\x18\x05 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02\"\xb5\x01\n" +
+	"\x16NonstandardNameDetails\x12F\n" +
+	"\x06events\x18\x01 \x03(\v2..shared.trackinghealth.v1.NonstandardEventNameR\x06events\x12Q\n" +
+	"\n" +
+	"properties\x18\x02 \x03(\v21.shared.trackinghealth.v1.NonstandardPropertyNameR\n" +
+	"propertiesX\x02\"\xc7\x02\n" +
+	"\x14NonstandardEventName\x12\x1d\n" +
+	"\n" +
+	"event_kind\x18\x01 \x01(\tR\teventKind\x121\n" +
+	"\x15well_known_event_kind\x18\x02 \x01(\tR\x12wellKnownEventKind\x12\x1f\n" +
+	"\vevent_count\x18\x03 \x01(\x03R\n" +
+	"eventCount\x12#\n" +
+	"\rvisitor_count\x18\x04 \x01(\x03R\fvisitorCount\x123\n" +
+	"\x16well_known_event_count\x18\x05 \x01(\x03R\x13wellKnownEventCount\x12\x1c\n" +
+	"\tduplicate\x18\x06 \x01(\bR\tduplicate\x12B\n" +
+	"\x0flast_event_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTimeX\x02\"\xba\x01\n" +
+	"\x17NonstandardPropertyName\x12\x1d\n" +
+	"\n" +
+	"event_kind\x18\x01 \x01(\tR\teventKind\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12&\n" +
+	"\x0fwell_known_name\x18\x03 \x01(\tR\rwellKnownName\x12B\n" +
+	"\x0flast_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTimeX\x02*\xad\x02\n" +
 	"\x11TrackingCheckKind\x12#\n" +
 	"\x1fTRACKING_CHECK_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#TRACKING_CHECK_KIND_OLD_BROWSER_SDK\x10\x01\x12'\n" +
 	"#TRACKING_CHECK_KIND_EMAIL_ADDRESSES\x10\x02\x12$\n" +
 	" TRACKING_CHECK_KIND_CLOCKS_AHEAD\x10\x03\x12&\n" +
 	"\"TRACKING_CHECK_KIND_BEFORE_PROJECT\x10\x04\x12&\n" +
-	"\"TRACKING_CHECK_KIND_STOPPED_EVENTS\x10\x050\x02*\xb9\x01\n" +
+	"\"TRACKING_CHECK_KIND_STOPPED_EVENTS\x10\x05\x12)\n" +
+	"%TRACKING_CHECK_KIND_NONSTANDARD_NAMES\x10\x060\x02*\xb9\x01\n" +
 	"\x12TrackingCheckState\x12$\n" +
 	" TRACKING_CHECK_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17TRACKING_CHECK_STATE_OK\x10\x01\x12\x1d\n" +
@@ -1943,7 +2538,7 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\x11GetTrackingHealth\x122.shared.trackinghealth.v1.GetTrackingHealthRequest\x1a3.shared.trackinghealth.v1.GetTrackingHealthResponseBdZXgithub.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1;sharedtrackinghealthv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_trackinghealth_v1_tracking_health_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_shared_trackinghealth_v1_tracking_health_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_shared_trackinghealth_v1_tracking_health_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_shared_trackinghealth_v1_tracking_health_proto_goTypes = []any{
 	(TrackingCheckKind)(0),            // 0: shared.trackinghealth.v1.TrackingCheckKind
 	(TrackingCheckState)(0),           // 1: shared.trackinghealth.v1.TrackingCheckState
@@ -1959,38 +2554,46 @@ var file_shared_trackinghealth_v1_tracking_health_proto_goTypes = []any{
 	(*BeforeProjectDetails)(nil),      // 11: shared.trackinghealth.v1.BeforeProjectDetails
 	(*StoppedEventDetails)(nil),       // 12: shared.trackinghealth.v1.StoppedEventDetails
 	(*StoppedEvent)(nil),              // 13: shared.trackinghealth.v1.StoppedEvent
-	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
-	(*v1.Release)(nil),                // 15: common.releases.v1.Release
+	(*NonstandardNameDetails)(nil),    // 14: shared.trackinghealth.v1.NonstandardNameDetails
+	(*NonstandardEventName)(nil),      // 15: shared.trackinghealth.v1.NonstandardEventName
+	(*NonstandardPropertyName)(nil),   // 16: shared.trackinghealth.v1.NonstandardPropertyName
+	(*timestamppb.Timestamp)(nil),     // 17: google.protobuf.Timestamp
+	(*v1.Release)(nil),                // 18: common.releases.v1.Release
 }
 var file_shared_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
-	14, // 0: shared.trackinghealth.v1.GetTrackingHealthResponse.start_time:type_name -> google.protobuf.Timestamp
-	14, // 1: shared.trackinghealth.v1.GetTrackingHealthResponse.end_time:type_name -> google.protobuf.Timestamp
+	17, // 0: shared.trackinghealth.v1.GetTrackingHealthResponse.start_time:type_name -> google.protobuf.Timestamp
+	17, // 1: shared.trackinghealth.v1.GetTrackingHealthResponse.end_time:type_name -> google.protobuf.Timestamp
 	5,  // 2: shared.trackinghealth.v1.GetTrackingHealthResponse.checks:type_name -> shared.trackinghealth.v1.TrackingCheck
 	0,  // 3: shared.trackinghealth.v1.TrackingCheck.kind:type_name -> shared.trackinghealth.v1.TrackingCheckKind
 	1,  // 4: shared.trackinghealth.v1.TrackingCheck.state:type_name -> shared.trackinghealth.v1.TrackingCheckState
-	14, // 5: shared.trackinghealth.v1.TrackingCheck.oldest_event_time:type_name -> google.protobuf.Timestamp
-	14, // 6: shared.trackinghealth.v1.TrackingCheck.newest_event_time:type_name -> google.protobuf.Timestamp
+	17, // 5: shared.trackinghealth.v1.TrackingCheck.oldest_event_time:type_name -> google.protobuf.Timestamp
+	17, // 6: shared.trackinghealth.v1.TrackingCheck.newest_event_time:type_name -> google.protobuf.Timestamp
 	6,  // 7: shared.trackinghealth.v1.TrackingCheck.old_browser_sdk:type_name -> shared.trackinghealth.v1.OldBrowserSdkDetails
 	8,  // 8: shared.trackinghealth.v1.TrackingCheck.email_addresses:type_name -> shared.trackinghealth.v1.EmailAddressDetails
 	10, // 9: shared.trackinghealth.v1.TrackingCheck.clocks_ahead:type_name -> shared.trackinghealth.v1.ClocksAheadDetails
 	11, // 10: shared.trackinghealth.v1.TrackingCheck.before_project:type_name -> shared.trackinghealth.v1.BeforeProjectDetails
 	12, // 11: shared.trackinghealth.v1.TrackingCheck.stopped_events:type_name -> shared.trackinghealth.v1.StoppedEventDetails
-	7,  // 12: shared.trackinghealth.v1.OldBrowserSdkDetails.versions:type_name -> shared.trackinghealth.v1.SdkVersionCount
-	9,  // 13: shared.trackinghealth.v1.EmailAddressDetails.places:type_name -> shared.trackinghealth.v1.EmailAddressPlace
-	2,  // 14: shared.trackinghealth.v1.EmailAddressPlace.kind:type_name -> shared.trackinghealth.v1.EmailAddressPlaceKind
-	14, // 15: shared.trackinghealth.v1.EmailAddressPlace.newest_external_address_time:type_name -> google.protobuf.Timestamp
-	14, // 16: shared.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
-	14, // 17: shared.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
-	13, // 18: shared.trackinghealth.v1.StoppedEventDetails.events:type_name -> shared.trackinghealth.v1.StoppedEvent
-	14, // 19: shared.trackinghealth.v1.StoppedEvent.last_event_time:type_name -> google.protobuf.Timestamp
-	15, // 20: shared.trackinghealth.v1.StoppedEvent.last_release:type_name -> common.releases.v1.Release
-	3,  // 21: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> shared.trackinghealth.v1.GetTrackingHealthRequest
-	4,  // 22: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> shared.trackinghealth.v1.GetTrackingHealthResponse
-	22, // [22:23] is the sub-list for method output_type
-	21, // [21:22] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	14, // 12: shared.trackinghealth.v1.TrackingCheck.nonstandard_names:type_name -> shared.trackinghealth.v1.NonstandardNameDetails
+	7,  // 13: shared.trackinghealth.v1.OldBrowserSdkDetails.versions:type_name -> shared.trackinghealth.v1.SdkVersionCount
+	9,  // 14: shared.trackinghealth.v1.EmailAddressDetails.places:type_name -> shared.trackinghealth.v1.EmailAddressPlace
+	2,  // 15: shared.trackinghealth.v1.EmailAddressPlace.kind:type_name -> shared.trackinghealth.v1.EmailAddressPlaceKind
+	17, // 16: shared.trackinghealth.v1.EmailAddressPlace.newest_external_address_time:type_name -> google.protobuf.Timestamp
+	17, // 17: shared.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
+	17, // 18: shared.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
+	13, // 19: shared.trackinghealth.v1.StoppedEventDetails.events:type_name -> shared.trackinghealth.v1.StoppedEvent
+	17, // 20: shared.trackinghealth.v1.StoppedEvent.last_event_time:type_name -> google.protobuf.Timestamp
+	18, // 21: shared.trackinghealth.v1.StoppedEvent.last_release:type_name -> common.releases.v1.Release
+	15, // 22: shared.trackinghealth.v1.NonstandardNameDetails.events:type_name -> shared.trackinghealth.v1.NonstandardEventName
+	16, // 23: shared.trackinghealth.v1.NonstandardNameDetails.properties:type_name -> shared.trackinghealth.v1.NonstandardPropertyName
+	17, // 24: shared.trackinghealth.v1.NonstandardEventName.last_event_time:type_name -> google.protobuf.Timestamp
+	17, // 25: shared.trackinghealth.v1.NonstandardPropertyName.last_event_time:type_name -> google.protobuf.Timestamp
+	3,  // 26: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> shared.trackinghealth.v1.GetTrackingHealthRequest
+	4,  // 27: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> shared.trackinghealth.v1.GetTrackingHealthResponse
+	27, // [27:28] is the sub-list for method output_type
+	26, // [26:27] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_shared_trackinghealth_v1_tracking_health_proto_init() }
@@ -2004,6 +2607,7 @@ func file_shared_trackinghealth_v1_tracking_health_proto_init() {
 		(*trackingCheck_ClocksAhead)(nil),
 		(*trackingCheck_BeforeProject)(nil),
 		(*trackingCheck_StoppedEvents)(nil),
+		(*trackingCheck_NonstandardNames)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2011,7 +2615,7 @@ func file_shared_trackinghealth_v1_tracking_health_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_trackinghealth_v1_tracking_health_proto_rawDesc), len(file_shared_trackinghealth_v1_tracking_health_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

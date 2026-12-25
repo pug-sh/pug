@@ -75,6 +75,17 @@ export enum TrackingCheckKind {
   // of those is no problem. INFO when it found any, never WARN: only the
   // project's owner can tell a break from a removal.
   TRACKING_CHECK_KIND_STOPPED_EVENTS = 5;
+  // Events that pug has its own name for (common.events.v1) and that came under
+  // another one: a different spelling, as pageview or PageView for page_view,
+  // or another tool's name for the same action, as begin_checkout for
+  // checkout_started. And properties of pug's own events that came spelled
+  // another way, though a proto spelling such as product_id for productId is
+  // right too. Bots' events don't count. An event leaves the list once pug's
+  // name for it was last sent 2 days or more after the other one was, and any
+  // other 30 days after it last came; so does a property. INFO when it found
+  // any, never WARN: pug knows what its own names mean and can only guess at
+  // others.
+  TRACKING_CHECK_KIND_NONSTANDARD_NAMES = 6;
 }
 
 // What a check found.
@@ -98,7 +109,8 @@ export message TrackingCheck {
   // How many events the check found, over what its kind counts: the window, or
   // all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on
   // UNKNOWN. Always unset on TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about
-  // events that no longer come.
+  // events that no longer come, and on TRACKING_CHECK_KIND_NONSTANDARD_NAMES,
+  // which counts the events under each name.
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK
   // and UNKNOWN, and wherever event_count always is.
@@ -111,6 +123,7 @@ export message TrackingCheck {
     ClocksAheadDetails clocks_ahead = 8;
     BeforeProjectDetails before_project = 9;
     StoppedEventDetails stopped_events = 10;
+    NonstandardNameDetails nonstandard_names = 11;
   }
 }
 
@@ -216,4 +229,50 @@ export message StoppedEvent {
   // the event would usually have come again, and at most 24 hours before it was
   // last seen. Unset for none.
   common.releases.v1.Release last_release = 5;
+}
+
+export message NonstandardNameDetails {
+  // The events that came under another name than pug's own, at most 20: those
+  // that the most visitors sent first.
+  repeated NonstandardEventName events = 1;
+  // The properties of pug's own events that came spelled another way, at most
+  // 20: those on the most events first.
+  repeated NonstandardPropertyName properties = 2;
+}
+
+// An event that pug has its own name for and that came under another one.
+export message NonstandardEventName {
+  // The name it came under.
+  string event_kind = 1;
+  // Pug's own name for it.
+  string well_known_event_kind = 2;
+  // How many events came under event_kind in the window.
+  int64 event_count = 3;
+  // How many different visitors sent those. Past some 50,000 it is an estimate,
+  // within about 1%. A cookieless visitor counts anew each day.
+  int64 visitor_count = 4;
+  // How many events came under well_known_event_kind in the window. Zero means
+  // that the project can send that name instead.
+  int64 well_known_event_count = 5;
+  // Whether the same actions come under both names: nine in ten or more of the
+  // events under event_kind have one under well_known_event_kind from the same
+  // visitor on the same day. The project can then stop sending event_kind. When
+  // it is false and well_known_event_count isn't zero, look before a change: a
+  // browser and a server may send the same action for two visitor ids, or an
+  // app's older versions still send event_kind.
+  bool duplicate = 6;
+  // When an event last came under event_kind.
+  google.protobuf.Timestamp last_event_time = 7;
+}
+
+// A property of one of pug's own events that came spelled another way.
+export message NonstandardPropertyName {
+  // The event's name.
+  string event_kind = 1;
+  // The property's name as it came, cut at 128 characters.
+  string name = 2;
+  // The name pug's SDKs send it under.
+  string well_known_name = 3;
+  // When an event last came with it.
+  google.protobuf.Timestamp last_event_time = 4;
 }
