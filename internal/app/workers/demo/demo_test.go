@@ -140,14 +140,16 @@ func TestStartWorkerWritesNotes(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
+	// Something in the script can begin while the test runs.
+	scripted := func() int { return len(seed.Notes(project.CreateTime.Time, time.Now())) }
+	least, got := scripted(), 0
 	var worker sync.WaitGroup
 	worker.Go(func() {
 		if err := StartWorker(ctx, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
 			t.Error(err)
 		}
 	})
-	want, got := len(seed.Notes(project.CreateTime.Time, time.Now())), 0
-	for start := time.Now(); got < want && time.Since(start) < 30*time.Second; time.Sleep(20 * time.Millisecond) {
+	for start := time.Now(); got < least && time.Since(start) < 30*time.Second; time.Sleep(20 * time.Millisecond) {
 		if err := pg.PgW.QueryRow(ctx, "select count(*) from annotations where project_id = $1", project.ID).Scan(&got); err != nil {
 			t.Error(err)
 			break
@@ -155,19 +157,20 @@ func TestStartWorkerWritesNotes(t *testing.T) {
 	}
 	stop()
 	worker.Wait()
-	if want == 0 || got != want {
-		t.Errorf("the worker wrote %d notes, want the script's %d", got, want)
+	if most := scripted(); least == 0 || got < least || got > most {
+		t.Errorf("the worker wrote %d notes, want the script's %d to %d", got, least, most)
 	}
 }
 
 // The notes are written at the start and again within the hour when something in the script begins, which a sale does
-// here at midnight. A write that fails is tried again an hour later.
+// here at midnight. A write that fails is tried again an hour after it began, however long it took.
 func TestNoteLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2026, 12, 29, 21, 30, 0, 0, time.UTC)))
 		var writes []string
 		w := &worker{writeNotes: func(_ context.Context, _ dbread.Project, now time.Time) error {
 			writes = append(writes, now.UTC().Format(time.TimeOnly))
+			time.Sleep(10 * time.Minute)
 			if len(writes) == 1 {
 				return errors.New("boom")
 			}

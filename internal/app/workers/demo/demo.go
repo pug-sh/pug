@@ -450,6 +450,8 @@ func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread
 // the start, and a new one within the hour once a sale, a push campaign or a
 // crashing app update begins. A write that fails is tried again an hour later.
 func (w *worker) noteLoop(ctx context.Context, project dbread.Project) {
+	hourly := time.NewTicker(time.Hour)
+	defer hourly.Stop()
 	for written := 0; ; {
 		now := time.Now()
 		if n := len(seed.Notes(project.CreateTime.Time, now)); n > written {
@@ -463,7 +465,7 @@ func (w *worker) noteLoop(ctx context.Context, project dbread.Project) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Hour):
+		case <-hourly.C:
 		}
 	}
 }
