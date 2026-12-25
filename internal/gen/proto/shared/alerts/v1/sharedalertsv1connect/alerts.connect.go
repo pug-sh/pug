@@ -49,8 +49,10 @@ type AlertsServiceClient interface {
 	// TRAFFIC_GAP: one email when visitors have stayed at a tenth of usual or less for two days. A project gets none in
 	// the nine days after its first events, or while it usually has fewer than 20 visitors a day.
 	// TRAFFIC_SOURCE: one email while a source, such as another site, sends far more visitors than usual, and at least a
-	// fifth of what the project usually has in a day. At most two in 24 hours, and none about a search engine.
-	// WEEK_SUMMARY: one email on Monday, only after a week in which something stood out.
+	// fifth of what the project usually has in a day. At most two in 24 hours, none about a search engine, and none when
+	// most of those visitors look automated.
+	// WEEK_SUMMARY: one email after a week in which something stood out, and none after a quiet one. It usually comes on
+	// Monday morning in the project's time zone, and can be a day late.
 	// Pug sends no other emails about a project: none the moment one event or goal changes, and none at a limit that the
 	// person sets.
 	// Until they choose, an admin or a member gets the first two, and nobody gets WEEK_SUMMARY. The emails go to the
@@ -113,8 +115,10 @@ type AlertsServiceHandler interface {
 	// TRAFFIC_GAP: one email when visitors have stayed at a tenth of usual or less for two days. A project gets none in
 	// the nine days after its first events, or while it usually has fewer than 20 visitors a day.
 	// TRAFFIC_SOURCE: one email while a source, such as another site, sends far more visitors than usual, and at least a
-	// fifth of what the project usually has in a day. At most two in 24 hours, and none about a search engine.
-	// WEEK_SUMMARY: one email on Monday, only after a week in which something stood out.
+	// fifth of what the project usually has in a day. At most two in 24 hours, none about a search engine, and none when
+	// most of those visitors look automated.
+	// WEEK_SUMMARY: one email after a week in which something stood out, and none after a quiet one. It usually comes on
+	// Monday morning in the project's time zone, and can be a day late.
 	// Pug sends no other emails about a project: none the moment one event or goal changes, and none at a limit that the
 	// person sets.
 	// Until they choose, an admin or a member gets the first two, and nobody gets WEEK_SUMMARY. The emails go to the

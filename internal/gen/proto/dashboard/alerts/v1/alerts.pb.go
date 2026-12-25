@@ -31,7 +31,7 @@ const (
 	// A source, such as a site that linked to the project, sent it far more
 	// visitors than usual.
 	AlertKind_ALERT_KIND_TRAFFIC_SOURCE AlertKind = 2
-	// Something stood out in the project's last week. Sent on Monday.
+	// Something stood out in the project's last week. Usually sent on Monday.
 	AlertKind_ALERT_KIND_WEEK_SUMMARY AlertKind = 3
 )
 
