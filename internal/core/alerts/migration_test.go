@@ -36,3 +36,30 @@ func TestMigration046(t *testing.T) {
 	// A release before 046 would tell Vic that the project has no visitors.
 	f.wantRows(t, "select unsubscribe_token || ' ' || state from alert_emails order by 1", "gap pending", "source canceled")
 }
+
+// 048 lets an email be about a week. Its Down keeps the emails about notes.
+func TestMigration048(t *testing.T) {
+	f := newFixture(t)
+	mel := f.person(t, "mel", member)
+	f.choose(t, mel, WeekSummary, true)
+	f.email(t, mel, TrafficGap, "gap")
+	f.email(t, mel, WeekSummary, "week")
+	for _, sql := range []string{
+		"update alert_emails set week_summary_id = null where unsubscribe_token = 'week'",
+		"update alert_emails set week_summary_id = (select id from week_summaries) where unsubscribe_token = 'gap'",
+	} {
+		if _, err := f.pg.Exec(t.Context(), sql); err == nil {
+			t.Errorf("an email is about nothing, or about two things: %s", sql)
+		}
+	}
+
+	migrations := testutil.PostgresMigrations(t, &testutil.TestPostgres{PgW: f.pg})
+	if _, err := migrations.DownTo(t.Context(), 47); err != nil {
+		t.Fatalf("migrate down from 048: %v", err)
+	}
+	f.wantRows(t, "select unsubscribe_token || ' ' || state from alert_emails", "gap pending")
+	if _, err := migrations.UpTo(t.Context(), 48); err != nil {
+		t.Fatalf("migrate up to 048 again: %v", err)
+	}
+	f.wantSubscribed(t, mel, f.project, both)
+}

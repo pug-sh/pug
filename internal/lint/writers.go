@@ -29,6 +29,7 @@ var tableOwners = map[string]string{
 	"release_sites":               "internal/core/releases",
 	"releases":                    "internal/core/releases",
 	"retention_state":             "internal/core/retention",
+	"week_summaries":              "internal/core/weeksummary",
 }
 
 // mutatedTable captures the table a mutating statement targets, schema prefix

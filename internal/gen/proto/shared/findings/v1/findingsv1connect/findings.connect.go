@@ -70,11 +70,13 @@ type FindingsServiceClient interface {
 	// spec, that explains the chart the note was written on. When it can't count that chart, such as
 	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
 	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
-	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns. Ask for one event at a
+	// time: a segmentation of several is one number for all of them.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 	// SummarizeWeek says how one week went, from Monday to Sunday in the project's time zone: its
 	// visitors beside the weeks before, what worked, what went wrong, the project's goals and what
-	// else moved. Call it first for a question such as "how was last week?".
+	// else moved. Call it first for a question such as "how was last week?". Pug's Monday email, for
+	// those who get it, says the same of a week that wasn't quiet.
 	// Say first whether the week was quiet. usual tells whether a count is within what the weeks
 	// before make likely. When it is unset there is too little to compare with: give the number, and
 	// don't call it high or low. A goal without visitor_count couldn't be counted: say so instead of
@@ -157,11 +159,13 @@ type FindingsServiceHandler interface {
 	// spec, that explains the chart the note was written on. When it can't count that chart, such as
 	// one of a bounce rate, it explains visitors, and note_spec is the note's chart: ask
 	// query_insights for it over time_range and each of baseline_windows. A trends chart gives one
-	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns.
+	// figure a window as INSIGHT_TYPE_SEGMENTATION, without its breakdowns. Ask for one event at a
+	// time: a segmentation of several is one number for all of them.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 	// SummarizeWeek says how one week went, from Monday to Sunday in the project's time zone: its
 	// visitors beside the weeks before, what worked, what went wrong, the project's goals and what
-	// else moved. Call it first for a question such as "how was last week?".
+	// else moved. Call it first for a question such as "how was last week?". Pug's Monday email, for
+	// those who get it, says the same of a week that wasn't quiet.
 	// Say first whether the week was quiet. usual tells whether a count is within what the weeks
 	// before make likely. When it is unset there is too little to compare with: give the number, and
 	// don't call it high or low. A goal without visitor_count couldn't be counted: say so instead of

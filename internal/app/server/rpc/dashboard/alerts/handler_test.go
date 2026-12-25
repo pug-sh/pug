@@ -135,6 +135,7 @@ func TestSubscriptionRoundTrip(t *testing.T) {
 const (
 	gap    = alertsv1.AlertKind_ALERT_KIND_TRAFFIC_GAP
 	source = alertsv1.AlertKind_ALERT_KIND_TRAFFIC_SOURCE
+	week   = alertsv1.AlertKind_ALERT_KIND_WEEK_SUMMARY
 )
 
 func chooseKind(kind alertsv1.AlertKind, subscribed bool) *alertsv1.UpdateSubscriptionRequest {
@@ -145,7 +146,7 @@ func chooseKind(kind alertsv1.AlertKind, subscribed bool) *alertsv1.UpdateSubscr
 
 // wantEach checks what GetSubscription says of each kind. Only the traffic gap
 // emails are sent.
-func (h *harness) wantEach(t *testing.T, caller string, gapOn, sourceOn bool) {
+func (h *harness) wantEach(t *testing.T, caller string, gapOn, sourceOn, weekOn bool) {
 	t.Helper()
 	res, err := h.get(t, caller)
 	if err != nil {
@@ -154,6 +155,7 @@ func (h *harness) wantEach(t *testing.T, caller string, gapOn, sourceOn bool) {
 	want := []*alertsv1.AlertSubscription{
 		alertsv1.AlertSubscription_builder{Kind: gap.Enum(), Subscribed: proto.Bool(gapOn), DeliveryEnabled: proto.Bool(true)}.Build(),
 		alertsv1.AlertSubscription_builder{Kind: source.Enum(), Subscribed: proto.Bool(sourceOn), DeliveryEnabled: proto.Bool(false)}.Build(),
+		alertsv1.AlertSubscription_builder{Kind: week.Enum(), Subscribed: proto.Bool(weekOn), DeliveryEnabled: proto.Bool(false)}.Build(),
 	}
 	if diff := cmp.Diff(want, res.GetSubscriptions(), protocmp.Transform()); diff != "" {
 		t.Fatalf("subscriptions (-want +got):\n%s", diff)
@@ -162,27 +164,29 @@ func (h *harness) wantEach(t *testing.T, caller string, gapOn, sourceOn bool) {
 
 func TestSubscriptionsOfEachKind(t *testing.T) {
 	h := newHarness(t)
-	h.wantEach(t, h.person(t, "mel", "ORG_ROLE_MEMBER"), true, true)
-	h.wantEach(t, h.person(t, "vic", "ORG_ROLE_VIEWER"), false, false)
+	h.wantEach(t, h.person(t, "mel", "ORG_ROLE_MEMBER"), true, true, false)
+	h.wantEach(t, h.person(t, "vic", "ORG_ROLE_VIEWER"), false, false, false)
 }
 
 func TestUpdateChoosesOneKind(t *testing.T) {
 	h := newHarness(t)
 	member := h.person(t, "mel", "ORG_ROLE_MEMBER")
 	for _, step := range []struct {
-		kind            alertsv1.AlertKind
-		choice          bool
-		gapOn, sourceOn bool // afterwards
+		kind                    alertsv1.AlertKind
+		choice                  bool
+		gapOn, sourceOn, weekOn bool // afterwards
 	}{
-		{source, false, true, false},
-		{gap, false, false, false},
-		{source, true, false, true},
+		{source, false, true, false, false},
+		{week, true, true, false, true},
+		{gap, false, false, false, true},
+		{source, true, false, true, true},
+		{week, false, false, true, false},
 	} {
 		res, err := h.update(t, member, chooseKind(step.kind, step.choice))
 		if err != nil || !res.HasSubscribed() || res.GetSubscribed() != step.choice {
 			t.Fatalf("UpdateSubscription(%s, %t) = %v, %v", step.kind, step.choice, res, err)
 		}
-		h.wantEach(t, member, step.gapOn, step.sourceOn)
+		h.wantEach(t, member, step.gapOn, step.sourceOn, step.weekOn)
 	}
 }
 
@@ -193,7 +197,7 @@ func TestAnOlderClientChoosesTheGapEmails(t *testing.T) {
 	if _, err := h.update(t, member, choose(false)); err != nil {
 		t.Fatalf("UpdateSubscription: %v", err)
 	}
-	h.wantEach(t, member, false, true)
+	h.wantEach(t, member, false, true, false)
 }
 
 func TestUpdateSubscriptionTakesOneChoice(t *testing.T) {
@@ -215,7 +219,7 @@ func TestUpdateSubscriptionTakesOneChoice(t *testing.T) {
 			t.Errorf("%s: %v, want InvalidArgument", name, err)
 		}
 	}
-	h.wantEach(t, member, true, true)
+	h.wantEach(t, member, true, true, false)
 }
 
 func TestSubscriptionOfAnOutsider(t *testing.T) {

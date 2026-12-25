@@ -1,7 +1,8 @@
 // Package alerts runs one pass of alert emails: it emails a project's people
-// about each new traffic gap note, and about a source that is sending far more
-// visitors than usual, tries again what an earlier pass couldn't send, then
-// returns. Scheduling is the deployment's job (a k8s CronJob).
+// about each new traffic gap note, about a source that is sending far more
+// visitors than usual, and about how last week went, tries again what an earlier
+// pass couldn't send, then returns. Scheduling is the deployment's job (a k8s
+// CronJob).
 package alerts
 
 import (
@@ -131,7 +132,7 @@ func apiOrigin(raw string) (string, error) {
 			return origin, nil
 		}
 	}
-	return "", fmt.Errorf("PUG_ALERT_EMAILS_ENABLED or PUG_TRAFFIC_SOURCE_EMAILS_ENABLED is on, so PUG_API_BASE_URL must be the server's https origin, such as https://api.example.com, with no path, or http on localhost or 127.0.0.1 for development (got %q)", raw)
+	return "", fmt.Errorf("PUG_ALERT_EMAILS_ENABLED, PUG_TRAFFIC_SOURCE_EMAILS_ENABLED or PUG_WEEKLY_EMAILS_ENABLED is on, so PUG_API_BASE_URL must be the server's https origin, such as https://api.example.com, with no path, or http on localhost or 127.0.0.1 for development (got %q)", raw)
 }
 
 // setupFailed reports a dependency that would not come up. Wrapped so main's

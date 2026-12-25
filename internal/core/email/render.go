@@ -20,6 +20,9 @@ type TrafficGapAlert = templates.TrafficGapAlert
 // TrafficSourceAlert re-exports what the traffic source email says.
 type TrafficSourceAlert = templates.TrafficSourceAlert
 
+// WeekSummary re-exports what the weekly email says.
+type WeekSummary = templates.WeekSummary
+
 // Renderer turns typed templ components into email-safe HTML (CSS inlined by
 // go-premailer) plus a hand-written plaintext twin.
 type Renderer struct {
@@ -94,4 +97,14 @@ func (r *Renderer) TrafficSource(ctx context.Context, a TrafficSourceAlert) (htm
 		return "", "", err
 	}
 	return html, trafficSourceText(a), nil
+}
+
+// WeekSummary renders how a project's week went, whose names NewWeekSummary has
+// sanitized.
+func (r *Renderer) WeekSummary(ctx context.Context, a WeekSummary) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.Week(r.brand, a))
+	if err != nil {
+		return "", "", err
+	}
+	return html, weekSummaryText(a), nil
 }

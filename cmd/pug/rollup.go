@@ -31,9 +31,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"the cutover and the wait.\n\n" +
 			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
 			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
-			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles`,\n" +
-			"and make sure no other build or `pug migrate` is running, before passing it. An\n" +
-			"interrupted build is redone the same way.",
+			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server and on `pug cron tiles`\n" +
+			"and `pug cron weekly`, and make sure no other build or `pug migrate` is running,\n" +
+			"before passing it. An interrupted build is redone the same way.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

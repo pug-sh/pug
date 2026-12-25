@@ -25,7 +25,7 @@ import (
 // out.
 func Mount(mux *http.ServeMux, svc *corealerts.Service, dashboardURL string) {
 	h := &handler{alerts: svc, dashboardURL: strings.TrimRight(dashboardURL, "/")}
-	for _, kind := range []corealerts.Kind{corealerts.TrafficGap, corealerts.TrafficSource} {
+	for _, kind := range []corealerts.Kind{corealerts.TrafficGap, corealerts.TrafficSource, corealerts.WeekSummary} {
 		mux.HandleFunc("GET "+kind.UnsubscribePath(), h.show) // HEAD too.
 		mux.HandleFunc("POST "+kind.UnsubscribePath(), h.unsubscribe)
 	}
@@ -46,18 +46,20 @@ func (h *handler) show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(ctx, w, http.StatusOK, page{
-		Title:     fmt.Sprintf("Unsubscribe from this alert for %s?", alert.ProjectName),
+		Title:     fmt.Sprintf("Unsubscribe from these emails about %s?", alert.ProjectName),
 		Text:      fmt.Sprintf("You will no longer get an email when %s. Nobody else's emails change.", about(alert)),
 		Button:    "Unsubscribe",
-		AllButton: "Stop every alert about " + alert.ProjectName,
+		AllButton: "Stop every email about " + alert.ProjectName,
 	})
 }
 
-// about is what an alert's kind is sent for, after "when".
+// about is what an email's kind is sent for, after "when".
 func about(alert corealerts.Alert) string {
 	switch alert.Kind {
 	case corealerts.TrafficSource:
 		return fmt.Sprintf("a source sends %s far more visitors than usual", alert.ProjectName)
+	case corealerts.WeekSummary:
+		return fmt.Sprintf("something stood out on %s the week before", alert.ProjectName)
 	case corealerts.TrafficGap:
 	}
 	return fmt.Sprintf("visitors to %s fall far below usual", alert.ProjectName)
@@ -82,7 +84,7 @@ func (h *handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
 		LinkText: "Turn it back on in the project's settings",
 	}
 	if every {
-		p.Text = fmt.Sprintf("You will get no more alerts for %s.", alert.ProjectName)
+		p.Text = fmt.Sprintf("You will get no more emails about %s.", alert.ProjectName)
 		p.LinkText = "Turn them back on in the project's settings"
 	}
 	if h.dashboardURL != "" {

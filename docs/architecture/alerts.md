@@ -3,28 +3,33 @@
 Status: built, off by default.
 
 `pug cron alerts` emails a project's people about something they would want to know without opening
-pug. There are two kinds of alert, each with its own switch:
+pug. There are three kinds of email, each with its own switch:
 
 | Kind | What it is about | Setting |
 |---|---|---|
 | traffic gap | the project's visitors fell far below usual for two days, which most often means its tracking stopped | `PUG_ALERT_EMAILS_ENABLED` |
 | traffic source | a source, such as a site that linked to the project, is sending it far more visitors than usual | `PUG_TRAFFIC_SOURCE_EMAILS_ENABLED` |
+| weekly | how last week went, on Monday, when something stood out in it | `PUG_WEEKLY_EMAILS_ENABLED` |
 
-Each starts from the chart note about it ([notes-pass.md](notes-pass.md)), so the email and the chart
-agree. While many projects fall at once, pug itself has most likely lost their events, so no new gap
-note is written and nobody is emailed.
+The first two are alerts. Each starts from the chart note about it ([notes-pass.md](notes-pass.md)), so
+the email and the chart agree. While many projects fall at once, pug itself has most likely lost their
+events, so no new gap note is written and nobody is emailed.
+
+The weekly email starts from the summary that assistants get from `summarize_week`
+([findings.md](findings.md#how-a-week-went)), so those two agree as well.
 
 ## Who gets one
 
-Everyone in the project's org who is subscribed to that kind of the project's alerts. Until someone
-chooses, an admin or a member is subscribed to every kind and a viewer to none. A person's choices
-about a project are one row in `alert_subscriptions`, with a column for each kind, null until they
-choose. A choice holds whatever role the person has later, and still does if they leave the org and
-come back. An address that was never verified gets none, and neither do the two demo accounts.
+Everyone in the project's org who is subscribed to that kind of the project's emails. Until someone
+chooses, an admin or a member is subscribed to both alerts and a viewer to neither. Nobody is
+subscribed to the weekly email until they ask for it, since it can wait. A person's choices about a
+project are one row in `alert_subscriptions`, with a column for each kind, null until they choose. A
+choice holds whatever role the person has later, and still does if they leave the org and come back.
+An address that was never verified gets none, and neither do the two demo accounts.
 
 The first kind's column is just `subscribed`: a release from before there were kinds reads and writes
-that one alone. A migration that adds a kind turns it off for everyone who has every other kind off,
-since they asked for no more alerts.
+that one alone. A migration that adds an alert turns it off for everyone who has every other alert off,
+since they asked for no more.
 
 Everyone chooses for themselves, whatever their role, through `dashboard.alerts.v1.AlertsService`;
 only the demo accounts can't. `GetSubscription` lists each kind with whether the deployment sends it
@@ -37,7 +42,7 @@ One query, `ListAlertRecipients`, answers for the setting, for the queue and aga
 
 ## What it says
 
-Dates and times are in the project's reporting zone, and an email names it once.
+Dates and times are in the project's reporting zone. An alert names it once.
 
 ### A traffic gap
 
@@ -65,6 +70,18 @@ Anyone can send a project events with any referrer and path, so a stranger can c
 is escaped and cut to 120 bytes, and links to pug's chart: a mail app makes its own link of a bare
 domain, which would lead to the stranger's site. Nothing prevents that in the plain-text part.
 
+### The weekly email
+
+The subject is how many visitors came, when that is outside their usual range, else the first other
+thing that stood out. The body gives the week's visitors beside the usual number and a chart of its
+days, then up to four parts of at most three lines each: what worked, what went wrong, the project's
+goals and what else moved. A part with nothing to say is left out. It ends with a link to the week in
+the project's own chart.
+
+Its chart is the traffic gap's, but it shows the busiest day in full: that day is often what the email
+is about. What a visitor can choose, such as a source, a path or an event's name, is handled as in the
+traffic source email.
+
 ## Which surges
 
 A source note asks for 15 visitors on a site of any size, so most of a busy site's would be no news.
@@ -83,19 +100,49 @@ The 24 hours count back from when the note was written. Counted from now, a surg
 would go out a day late. When one pass finds two, the bigger goes first. Every surge stays on the
 chart.
 
+## Which weeks
+
+One in which something stood out ([findings.md](findings.md#what-makes-a-week-stand-out)). A quiet week
+gets no email, so that one always means there is something to see. Most projects get a few a year, so
+the app's switch must not promise one every Monday.
+
+`pug cron weekly` works the weeks out, as a k8s CronJob every 15 minutes (image `cron-weekly`,
+`cmd/cron/weekly`), under its own advisory lock (`cron.JobWeekly`) and a 10-minute timeout. It reads
+ClickHouse, which the alerts' pass never does, so a slow count can't hold up an alert. Its counts are the
+charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX_MEMORY_USAGE`.
+
+- **A week is due** from 8:00 AM on Monday until 8:00 AM on Tuesday, by the project's clock, when someone
+  in its org has the weekly email on. By then the late events are in.
+- **It is worked out once**, and stored in `week_summaries`, quiet or not. The row is dated by the week's
+  Monday, so a project that changes its zone that day gets no second one.
+- **A project that fails stops no other**, and the next pass tries it again. Each has 2 minutes, and each
+  pass takes them in another order, so that a few slow ones can't use up every pass before the others get
+  a turn. One whose zone doesn't load fails too, where an alert would use UTC: its days would be wrong,
+  and would stay so.
+- **A stored week holds copies of notes**, which people may delete later. So it leaves out who wrote them
+  and from which app, and a pass empties it 7 days after it was stored.
+
+With the setting off, the job does nothing. So nothing empties the weeks stored before either, and they
+keep their copies of notes that people may have deleted since. A day after turning it off, when no email
+can go out about them any more, empty them by hand: `update week_summaries set details = '{}'`.
+
 ## The pass
 
 A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
 advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone. Each pass:
 
-1. Reads the notes of both kinds created in the last 24 hours that nobody dismissed, in live projects.
+1. Reads the notes of both alerts created in the last 24 hours that nobody dismissed, in live projects.
    Extending a note doesn't make it new. A note written 3 days or more after its start, as one about
    past data is, gets no email.
-2. Adds a row to `alert_emails` for each person to email about a note, unless they have it already.
-   The row keeps the note's `details` as they are then, since later notes passes change them. Of the
-   source notes, only those worth an email get rows ("Which surges"), the biggest surge's first.
+2. Adds a row to `alert_emails` for each person to email about a note, unless they have it already. The
+   row keeps the note's `details` as they are then, since later notes passes change them. Of the source
+   notes, only those worth an email get rows ("Which surges"), the biggest surge's first.
 3. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each. Those
-   about a traffic gap go before the rest, since many about surges could take up the whole pass.
+   about a traffic gap go first, since many about surges could take up the whole pass, and the weekly
+   ones last: a Monday has many, and they can wait.
+4. Adds the rows about the weeks in live projects that were stored in the last 24 hours and weren't
+   quiet, for the next pass to send. It comes last because a Monday has many weeks, and an alert can't
+   wait for them. Someone who turns the weekly email on that Monday still gets it.
 
 Of a kind that is off, a pass only logs what it would email, and leaves its waiting rows alone.
 
@@ -104,7 +151,7 @@ Of a kind that is off, a pass only logs what it would email, and leaves its wait
 | `pending` | hasn't been sent, and is tried at `next_attempt_time` |
 | `sent` | was taken by the provider |
 | `failed` | was refused for good, or had its five tries |
-| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was too old: a day for a traffic gap, 3 hours for a traffic source |
+| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was too old: 3 hours for a traffic source, a day for the others |
 
 `error` says why for the last two, and why the last try failed for a pending one. The provider's
 words go in with the recipient's address taken out: both tables hold ids, and the address is read when
@@ -117,7 +164,7 @@ failed that could have worked. A send refused for good is logged and stored, and
 ## Retries
 
 A failed send is tried again after 5 minutes, 30 minutes, 2 hours and 6 hours, so five times in 8
-hours and 35 minutes. An outage longer than that loses the alert. A traffic source's is given up after
+hours and 35 minutes. An outage longer than that loses the email. A traffic source's is given up after
 3 hours, so after four tries, since its surge may be over by then.
 
 **A try is counted before it is made.** Otherwise a job that died after the provider took an email,
@@ -126,9 +173,10 @@ idempotency key, the row's id. SES and Cloudflare don't, so five copies is the m
 can get.
 
 **Every try sends the same email.** Resend refuses a key it has seen with other content, for good.
-So the email is made of the copy in its row, not of the note, and dates its chart link by the row's
-`create_time` instead of the clock. Some changes between two tries still show in it: a
-renamed project, another reporting zone, another sender or base URL, or a release that rewords it.
+So an alert is made of the copy in its row, not of the note, and dates its chart link by the row's
+`create_time` instead of the clock. A weekly email is made of the stored week, in the zone that its
+days were counted in. Some changes between two tries still show: a renamed project, another reporting
+zone in an alert, another sender or base URL, or a release that rewords it.
 Resend may then refuse the rest. Another provider doesn't know the key at all, so its try can be a
 second copy.
 
@@ -152,16 +200,21 @@ unsubscribe button ([email.md](email.md)). The headers need https, so in develop
 `PUG_API_BASE_URL` at http on localhost, the email has only the footer's link. The job refuses plain
 http on any other host.
 
-`internal/app/server/unsubscribe` serves the link, outside the Connect chain and with no session: a
-traffic gap email's at `/alerts/unsubscribe`, and a traffic source email's at
-`/alerts/unsubscribe/traffic-source`. Emails already sent link there, so neither can move.
+`internal/app/server/unsubscribe` serves the link, outside the Connect chain and with no session.
+Emails already sent link to these addresses, so none of them can move:
 
-- Opening it says which kind of alert it stops and for which project, and changes nothing, since mail
+| Kind | Address |
+|---|---|
+| traffic gap | `/alerts/unsubscribe` |
+| traffic source | `/alerts/unsubscribe/traffic-source` |
+| weekly | `/alerts/unsubscribe/week-summary` |
+
+- Opening it says which kind of email it stops and for which project, and changes nothing, since mail
   scanners open every link.
 - A POST, from the page's first button or from the mail app, turns off that kind for that person and
   project. The second button posts `all=1` too, which turns off every kind. A firewall in front of the
-  server must let a POST to either address through unchallenged, since a mail app can't answer one. An
-  alert that is being sent at that moment still arrives.
+  server must let a POST to any of them through unchallenged, since a mail app can't answer one. An
+  email that is being sent at that moment still arrives.
 
 The page is served whether alerts are on or off, because emails already sent keep their links. The
 token is stored whole, not hashed: every try must send the same link, and turning off one person's
@@ -169,17 +222,23 @@ alerts for one project is all it can do.
 
 ## Stored
 
-`alert_subscriptions` and `alert_emails` go with their person, project or note. Nothing else prunes
-them: a project has few such notes, and one row for each person and note.
+`alert_subscriptions` and `alert_emails` go with their person, project, note or week, and
+`week_summaries` with its project. Nothing else prunes them: a project has few such notes and at most
+one row a week, and an email's row is one for each person and note or week.
 
 ## Going back
 
-To run a release from before the traffic source alert again, keep the database as it is: that release
-works with it, and people's choices about the other kind are still there when the newer one returns.
-Migration 046's Down is for a development database, since it drops those choices.
+To run an older release again, keep the database as it is: that release works with it, and people's
+choices about the kinds it doesn't know are still there when the newer one returns. The Downs of the
+migrations that added a kind are for a development database, since they drop those choices.
 
-First cancel what waits of the other kind, as that Down does. The older release would send it as a
-traffic gap's, "No visitors to ...":
+A release from before the weekly email reads each email together with its note, so it never sees a
+weekly one, and answers its unsubscribe link with 404. There is nothing to do first. Its "Stop every
+email" button leaves the weekly email on, since that release doesn't know it. So whoever presses it
+there can get another one once the newer release is back, and can stop it from that email.
+
+Before going back to one from before the traffic source alert, cancel what waits of that kind, as
+migration 046's Down does. The older release would send it as a traffic gap's, "No visitors to ...":
 
 ```sql
 update alert_emails e set state = 'canceled', error = 'rolled back to a release without this kind'
@@ -195,19 +254,22 @@ the wrong alert and say that it worked.
 
 1. Turn on the notes for `pug cron notes`, since an alert starts from its note:
    `PUG_TRAFFIC_GAP_NOTES_ENABLED` for the traffic gap alert, `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` for
-   the traffic source alert.
+   the traffic source alert. Most of what stands out in a week is in the notes too, so the weekly email
+   wants those two, `PUG_MILESTONE_NOTES_ENABLED` and `PUG_PAGE_LAUNCH_NOTES_ENABLED`.
 2. Choose the provider and the sender, and verify the sender's domain with the provider.
 3. Send yourself one from a local database, with the settings the deployment will have (below). A
    provider can refuse a wrong token or an unverified domain for good, and the alerts due then are
    lost. In the email's source, the `h=` list of its `DKIM-Signature` must name `List-Unsubscribe` and
    `List-Unsubscribe-Post`, or mail apps show no button (RFC 8058, section 4).
 4. Deploy the CronJob with the alert's setting off. Each pass then logs "alert would be emailed" for
-   each note of the last 24 hours that it would email about, with its project and how many people.
+   each note of the last 24 hours that it would email about, with its project and how many people. The
+   weekly email has no such trial, since nobody gets it before they turn it on.
 5. Turn it on for the job, which then needs `PUG_API_BASE_URL` for the unsubscribe link and
    `PUG_DASHBOARD_BASE_URL` for the chart's. Turn it on for the server too, which tells the dashboard
    to show the setting. A server given `PUG_API_BASE_URL` also takes sign-in for `/mcp`. The first
    pass emails about the notes of the last 24 hours, and no older ones. Each pass logs its provider,
-   the setting that chose it and its sender, which is where a misspelled setting shows.
+   the setting that chose it and its sender, which is where a misspelled setting shows. The weekly
+   email's setting goes on `pug cron weekly` as well, a CronJob of its own.
 
 For step 3, sign in to a local pug with an address you read, then give your project a note:
 
@@ -230,4 +292,18 @@ values ('testsource0000000001', '<project id>', now() - interval '2 hours', now(
   'ORIGIN_TRAFFIC_SOURCE', 'CATEGORY_TRAFFIC', 'referrer:example.com',
   '{"referrerDomain": "example.com", "visitorCount": "27", "outcome": {"usualVisitorCount": "100"},
     "landingPage": {"path": "/launch", "peakDayVisitorCount": "20"}}');
+```
+
+For the weekly email, which needs no notes for this, turn on `PUG_WEEKLY_EMAILS_ENABLED`, after:
+
+```sql
+insert into alert_subscriptions (customer_id, project_id, week_summary_subscribed)
+select id, '<project id>', true from customers where email = '<your address>'
+on conflict (customer_id, project_id) do update set week_summary_subscribed = true;
+
+insert into week_summaries (id, project_id, week, quiet, create_time, details)
+values ('testweek000000000001', '<project id>', '2026-03-09', false, now(),
+  '{"timeZone": "UTC", "timeRange": {"from": "2026-03-09T00:00:00Z", "to": "2026-03-16T00:00:00Z"},
+    "visitors": {"visitorCount": "540", "usualVisitorCount": 860, "usual": false, "usualDailyVisitorCount": 130,
+      "dailyVisitorCounts": ["92", "88", "84", "80", "75", "62", "71"]}}');
 ```

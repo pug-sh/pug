@@ -26,7 +26,7 @@ import (
 var start = time.Date(2026, 5, 4, 10, 0, 0, 0, time.UTC)
 
 var enabled = PassConfig{
-	Sends:            both,
+	Sends:            Kinds{TrafficGap: true, TrafficSource: true, WeekSummary: true},
 	APIBaseURL:       "https://api.example.com",
 	DashboardBaseURL: "https://app.example.com",
 }
@@ -36,6 +36,7 @@ type mail struct {
 	to    string
 	alert coreemail.TrafficGapAlert
 	surge coreemail.TrafficSourceAlert
+	week  coreemail.WeekSummary
 	key   string
 }
 
@@ -51,6 +52,10 @@ func (m *fakeMailer) SendTrafficGap(ctx context.Context, to string, a coreemail.
 
 func (m *fakeMailer) SendTrafficSource(ctx context.Context, to string, a coreemail.TrafficSourceAlert, key string) error {
 	return m.send(ctx, mail{to: to, surge: a, key: key})
+}
+
+func (m *fakeMailer) SendWeekSummary(ctx context.Context, to string, a coreemail.WeekSummary, key string) error {
+	return m.send(ctx, mail{to: to, week: a, key: key})
 }
 
 func (m *fakeMailer) send(ctx context.Context, sent mail) error {
@@ -474,26 +479,27 @@ func TestPassDisabledOnlyLogs(t *testing.T) {
 	f := newFixture(t)
 	f.person(t, "ann", admin)
 	f.person(t, "mel", member)
-	f.person(t, "vic", viewer)
+	f.choose(t, f.person(t, "vic", viewer), WeekSummary, true)
 	gap := f.gapNote(t, f.project, start.Add(-time.Minute))
 	surge := f.surge(t, hackerNews, 27, start.Add(-time.Hour), start)
 	smaller := f.surge(t, reddit, 20, start.Add(-time.Hour), start)
+	week := f.week(t, f.project, start.Add(-time.Minute), false)
 
 	var logs bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(old)
 	res, err := f.svc.Pass(t.Context(), nil, PassConfig{DashboardBaseURL: enabled.DashboardBaseURL}, start)
-	if err != nil || res != (Result{Notes: 3, Held: 1}) {
+	if err != nil || res != (Result{Notes: 3, Weeks: 1, Held: 1}) {
 		t.Fatalf("Pass = %+v, %v", res, err)
 	}
 	f.wantEmails(t)
 	if got := logs.String(); strings.Contains(got, smaller) {
 		t.Errorf("the log says that people would be emailed about a surge that is held back:\n%s", got)
 	}
-	for _, note := range []string{gap, surge} {
-		if got := logs.String(); !strings.Contains(got, "annotation_id="+note+" project_id="+f.project+" people=2") {
-			t.Errorf("the log doesn't say who would be emailed about note %s:\n%s", note, got)
+	for subject, people := range map[string]int{"annotation_id=" + gap: 2, "annotation_id=" + surge: 2, "week_summary_id=" + week: 1} {
+		if got := logs.String(); !strings.Contains(got, fmt.Sprintf("%s project_id=%s people=%d\n", subject, f.project, people)) {
+			t.Errorf("the log doesn't say that %d would be emailed about %s:\n%s", people, subject, got)
 		}
 	}
 }

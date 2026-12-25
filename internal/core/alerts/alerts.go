@@ -31,7 +31,7 @@ var (
 )
 
 // Kind is a kind of alert email: the origin, as annotations.origin stores it, of
-// the notes it is about.
+// the notes it is about, or WeekSummary, which is about no note.
 type Kind string
 
 const (
@@ -39,6 +39,8 @@ const (
 	TrafficGap Kind = "ORIGIN_TRAFFIC_GAP"
 	// TrafficSource says that a source sends it far more visitors than usual.
 	TrafficSource Kind = "ORIGIN_TRAFFIC_SOURCE"
+	// WeekSummary says how last week went, when something stood out in it.
+	WeekSummary Kind = "WEEK_SUMMARY"
 )
 
 // UnsubscribePath is where the server answers the unsubscribe links of a kind. A
@@ -48,6 +50,8 @@ func (k Kind) UnsubscribePath() string {
 	switch k {
 	case TrafficSource:
 		return "/alerts/unsubscribe/traffic-source"
+	case WeekSummary:
+		return "/alerts/unsubscribe/week-summary"
 	case TrafficGap:
 	}
 	return "/alerts/unsubscribe"
@@ -58,6 +62,7 @@ func (k Kind) UnsubscribePath() string {
 type Kinds struct {
 	TrafficGap    bool `env:"PUG_ALERT_EMAILS_ENABLED,default=false"`
 	TrafficSource bool `env:"PUG_TRAFFIC_SOURCE_EMAILS_ENABLED,default=false"`
+	WeekSummary   bool `env:"PUG_WEEKLY_EMAILS_ENABLED,default=false"`
 }
 
 // Has reports whether kind is one of k.
@@ -67,6 +72,8 @@ func (k Kinds) Has(kind Kind) bool {
 		return k.TrafficGap
 	case TrafficSource:
 		return k.TrafficSource
+	case WeekSummary:
+		return k.WeekSummary
 	}
 	return false
 }
@@ -89,8 +96,8 @@ func NewService(pgW *pgxpool.Pool) *Service {
 }
 
 // Subscribed returns the kinds of a project's alert emails that a person gets.
-// Each is the choice they made or, without one, on for an admin or a member and
-// off for a viewer.
+// Each is the choice they made. Without one, the two alerts are on for an admin or
+// a member and off for a viewer, and the weekly email is off for everyone.
 func (s *Service) Subscribed(ctx context.Context, customerID, projectID string) (Kinds, error) {
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{
 		ProjectID:  projectID,
@@ -106,7 +113,7 @@ func (s *Service) Subscribed(ctx context.Context, customerID, projectID string) 
 }
 
 func kindsOf(r dbread.ListAlertRecipientsRow) Kinds {
-	return Kinds{TrafficGap: r.TrafficGapSubscribed, TrafficSource: r.TrafficSourceSubscribed}
+	return Kinds{TrafficGap: r.TrafficGapSubscribed, TrafficSource: r.TrafficSourceSubscribed, WeekSummary: r.WeekSummarySubscribed}
 }
 
 // SetSubscribed stores a person's choice about one kind of a project's alert
@@ -120,6 +127,8 @@ func (s *Service) SetSubscribed(ctx context.Context, customerID, projectID strin
 		params.TrafficGap = choice
 	case TrafficSource:
 		params.TrafficSource = choice
+	case WeekSummary:
+		params.WeekSummary = choice
 	}
 	n, err := s.write.SetAlertSubscription(ctx, params)
 	if err != nil {
@@ -144,7 +153,7 @@ func (s *Service) AlertByToken(ctx context.Context, token string) (Alert, error)
 	if err != nil {
 		return Alert{}, recorded(ctx, fmt.Errorf("read alert by token: %w", err))
 	}
-	return Alert{Kind: Kind(row.Origin), ProjectID: row.ProjectID, ProjectName: row.ProjectName}, nil
+	return Alert{Kind: Kind(row.Kind), ProjectID: row.ProjectID, ProjectName: row.ProjectName}, nil
 }
 
 // Unsubscribe turns off the kind of alert email that a token's email is, or every
@@ -164,7 +173,7 @@ func (s *Service) Unsubscribe(ctx context.Context, token string, every bool) (Al
 	if err != nil {
 		return Alert{}, recorded(ctx, fmt.Errorf("unsubscribe by alert token: %w", err))
 	}
-	return Alert{Kind: Kind(row.Origin), ProjectID: row.ProjectID, ProjectName: row.ProjectName}, nil
+	return Alert{Kind: Kind(row.Kind), ProjectID: row.ProjectID, ProjectName: row.ProjectName}, nil
 }
 
 // storable reports whether Postgres can hold s. It refuses text that isn't UTF-8

@@ -1,0 +1,92 @@
+package templates
+
+import "strconv"
+
+templ Week(b Brand, a WeekSummary) {
+	@Layout(b, english, a.Subject, a.Preview, a.Footer, a.UnsubscribeURL) {
+		@Heading() {
+			{ a.Headline }
+		}
+		@Paragraph() {
+			{ a.Lead }
+		}
+		if len(a.Days) > 0 {
+			@weekChart(newDayChart(a.Days, a.UsualDay, 0))
+		}
+		for _, part := range a.Parts {
+			@weekPart(part, a.ChartURL)
+		}
+		@Button("Open the chart", a.ChartURL)
+	}
+}
+
+// weekChart draws a week's days, Monday first.
+templ weekChart(c dayChart) {
+	<table role="presentation" class="chart" cellpadding="0" cellspacing="0" border="0" width="100%">
+		<tr>
+			<td class="chart-title" colspan={ strconv.Itoa(len(c.columns) + 1) }>Visitors a day</td>
+		</tr>
+		@dayRows(c)
+		<tr>
+			for _, day := range []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"} {
+				<td class="chart-label chart-dates" align="center">{ day }</td>
+			}
+			<td></td>
+		</tr>
+	</table>
+}
+
+// weekPart is a part's title over its rows, and the names it has link to the
+// chart where a visitor can make them up.
+templ weekPart(p WeekPart, chartURL string) {
+	<table role="presentation" class="part" cellpadding="0" cellspacing="0" border="0" width="100%">
+		if p.Counts {
+			<tr>
+				<td class="part-title">{ p.Title }</td>
+				<td class="part-head" width="76" align="right">Last week</td>
+				<td class="part-head" width="76" align="right">Usually</td>
+			</tr>
+			for _, r := range p.Rows {
+				<tr>
+					<td class="row row-count row-name">
+						@weekRowName(r, chartURL)
+					</td>
+					<td class="row row-count" align="right">{ r.Number }</td>
+					<td class="row row-count row-usual" align="right">{ r.Usual }</td>
+				</tr>
+			}
+			if len(p.Steady) > 0 {
+				<tr>
+					<td class="row-about row-steady" colspan="3">
+						for i, name := range p.Steady {
+							@ChartLink(name, chartURL, p.afterSteady(i))
+						}
+					</td>
+				</tr>
+			}
+		} else {
+			<tr>
+				<td class="part-title" colspan="2">{ p.Title }</td>
+			</tr>
+			for _, r := range p.Rows {
+				<tr>
+					<td class="row row-told row-name">
+						@weekRowName(r, chartURL)
+					</td>
+					<td class="row row-told row-number" align="right" valign="top">{ r.Number }</td>
+				</tr>
+				<tr>
+					<td class="row-about" colspan="2">{ r.About }</td>
+				</tr>
+			}
+		}
+	</table>
+}
+
+templ weekRowName(r WeekRow, chartURL string) {
+	if r.FromVisitors {
+		@ChartLink(r.Name, chartURL, "")
+	} else {
+		{ r.Name }
+	}
+}

@@ -50,6 +50,7 @@ func TestConfigReadsTheAlertSettings(t *testing.T) {
 	for name, want := range map[string]corealerts.Kinds{
 		"PUG_ALERT_EMAILS_ENABLED":          {TrafficGap: true},
 		"PUG_TRAFFIC_SOURCE_EMAILS_ENABLED": {TrafficSource: true},
+		"PUG_WEEKLY_EMAILS_ENABLED":         {WeekSummary: true},
 	} {
 		var cfg config
 		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
