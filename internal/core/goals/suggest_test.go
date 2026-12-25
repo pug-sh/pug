@@ -116,6 +116,46 @@ func TestSuggest(t *testing.T) {
 	}
 }
 
+// An app sends screens and no page views. Its screens, and what a phone does with it, say nothing of what a visitor wanted.
+// Installing it does, for somebody who came from the project's site: an app sends its install before its first screen.
+func TestSuggestInAnApp(t *testing.T) {
+	s := newStore(t)
+	ch := newClickHouse(t)
+	s.ch = insights.NewExecutor(ch)
+	events := doing(s.project, 5, "app_install", "", "")
+	for i := range 6 {
+		opened := at(10, 9, 10*i)
+		for n, kind := range []string{
+			"app_install", "app_open", "screen_view", "playback_started", "screen_view",
+			"app_backgrounded", "app_foregrounded", "app_crashed", "app_close", "app_update", "app_open",
+			"notification_received", "notification_dismissed",
+		} {
+			events = append(events, act(s.project, fmt.Sprintf("viewer-%d", i), kind, opened.Add(time.Duration(n)*time.Second), "", nil))
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch, events...)
+
+	suggestions, err := s.Suggest(t.Context(), s.project, at(20, 12, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type shown struct {
+		name   string
+		counts Counts
+	}
+	var got []shown
+	for _, each := range suggestions {
+		got = append(got, shown{each.DisplayName, each.Counts})
+	}
+	want := []shown{
+		{"App install", Counts{Visitors: 11, AfterArriving: 5}},
+		{"Playback started", Counts{Visitors: 6, AfterArriving: 6}},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("suggestions = %+v, want %+v", got, want)
+	}
+}
+
 // A project has no two goals of one name, so each suggestion needs its own, or setting the second would be refused.
 func TestSuggestedNamesDiffer(t *testing.T) {
 	s := newStore(t)

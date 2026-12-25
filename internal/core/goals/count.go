@@ -99,18 +99,18 @@ func doneBy(projectID string, now time.Time) *chq.Query {
 }
 
 // afterArriving counts, by the columns by of done, a doneBy query, who did it, as visitors, and who did it within Window
-// after arriving, as after_arriving. Somebody arrives with the first page view of each of their distinct ids on each UTC
-// day. One who lands on a goal's page hasn't reached it by that, unless they had arrived less than Window before: a note
-// looks a Window ahead of each arrival, so it counts that one too.
+// after arriving, as after_arriving. Somebody arrives with the first page view, or in an app the first screen, of each of
+// their distinct ids on each UTC day. One who lands on a goal's page hasn't reached it by that, unless they had arrived less
+// than Window before: a note looks a Window ahead of each arrival, so it counts that one too.
 func afterArriving(projectID string, now time.Time, done *chq.Query, by ...string) *chq.Query {
-	// From midnight, since the first of the days needs its first page view too.
+	// From midnight, since the first of the days needs its arrivals too.
 	since := now.AddDate(0, 0, -countDays).Add(-Window).UTC().Truncate(24 * time.Hour)
 	arrivals := chq.NewQuery().
 		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "min(e.occur_time) AS arrived_at").
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", projectID),
-			chq.Eq("e.kind", "page_view"),
+			chq.In("e.kind", []string{"page_view", "screen_view"}),
 			chq.BotFilter(false, "e"),
 			chq.Gte("e.occur_time", since),
 			chq.Lt("e.occur_time", now.UTC()),

@@ -192,6 +192,15 @@ func TestCount(t *testing.T) {
 			},
 		},
 		{
+			name: "an app sends screens, and its first one is the arrival",
+			did: []did{
+				{visitor: "ada", kind: "signup", at: at(10, 8, 59)},
+				{visitor: "bo", kind: "screen_view", at: at(10, 9, 0)},
+				{visitor: "bo", kind: "signup", at: at(10, 9, 1)},
+			},
+			signups: Counts{Visitors: 2, AfterArriving: 1},
+		},
+		{
 			name: "a filter on a number",
 			did: []did{
 				{visitor: "ada", kind: "page_view", at: at(10, 9, 0), path: "/"},

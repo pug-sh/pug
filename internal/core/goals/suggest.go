@@ -29,8 +29,13 @@ const (
 )
 
 // notSuggested are the kinds that say nothing of what a visitor wanted. A form's events mostly name no form, and sending
-// one isn't having it accepted.
-var notSuggested = []string{"scroll", "rage_click", "dead_click", "crawler_request", "form_start", "form_submit"}
+// one isn't having it accepted. An app's screens would take most of the places. Its install isn't here: it comes before the
+// first screen, so it is suggested only for visitors of the project's site.
+var notSuggested = []string{
+	"scroll", "rage_click", "dead_click", "crawler_request", "form_start", "form_submit",
+	"screen_view", "app_open", "app_close", "app_update", "app_backgrounded", "app_foregrounded", "app_crashed",
+	"notification_received", "notification_dismissed",
+}
 
 // Suggestion is something visitors did that could be a goal.
 type Suggestion struct {
