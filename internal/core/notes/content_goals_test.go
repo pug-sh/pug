@@ -191,7 +191,7 @@ func TestContentLaunchShareIsAtMostAll(t *testing.T) {
 	f := newFixture(t)
 	p := Project{ID: f.project(t, ""), Loc: time.UTC}
 	d := contentDay{start: at(14, 0, 0), until: at(14, 23, 0), app: 15, usual: 40}
-	o := opened{content: content{property: "content_id", id: "harbour-lights"}, visitors: 16, first: at(14, 10, 0), last: at(14, 12, 0)}
+	o := opened{property: "content_id", id: "harbour-lights", visitors: 16, first: at(14, 10, 0), last: at(14, 12, 0)}
 	got, err := f.contentOn().contentDetails(t.Context(), reader{ch: f.ch.Conn, now: d.until}, p, d, o, o.first, nil)
 	if err != nil {
 		t.Fatal(err)
