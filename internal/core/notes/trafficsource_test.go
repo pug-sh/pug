@@ -1250,7 +1250,7 @@ func TestCampaignStaysOneNote(t *testing.T) {
 	}
 	// A campaign from Mar 4, whose own days raise the later days' usual day
 	// past a fifth of its last three.
-	daily := []int{18, 26, 33, 41, 53, 29, 38, 41}
+	daily := []int{20, 40, 60, 80, 100, 40, 40, 40}
 	for i, n := range daily {
 		events = append(events, onDay(p, n, 4+i, "social.example.com")...)
 	}
@@ -1265,13 +1265,13 @@ func TestCampaignStaysOneNote(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	n := got[0]
-	// The last of Mar 11's 41 visitors came at 19:42.
+	// The last of Mar 11's 40 visitors came at 19:42.
 	checkSpan(t, n, at(4, 8, 0), at(11, 20, 0))
-	if want := "279 visitors from social.example.com, Mar 4 to 11, usually about 1 a day."; n.text != want {
+	if want := "420 visitors from social.example.com, Mar 4 to 11, usually about 1 a day."; n.text != want {
 		t.Errorf("text = %q, want %q", n.text, want)
 	}
-	if d := n.details; d.GetDayCount() != 8 || d.GetPeakDayVisitorCount() != 53 || d.GetUsualDailyVisitors() != 1 {
-		t.Errorf("details = %v, want 8 days, a peak day of 53, a usual day of 1", d)
+	if d := n.details; d.GetDayCount() != 8 || d.GetPeakDayVisitorCount() != 100 || d.GetUsualDailyVisitors() != 1 {
+		t.Errorf("details = %v, want 8 days, a peak day of 100, a usual day of 1", d)
 	}
 }
 
