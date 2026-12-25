@@ -36,9 +36,11 @@ import (
 	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
 	findingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/findings"
+	goalsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/goals"
 	"github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
 	sharedprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/profiles"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
+	sharedtrackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/trackinghealth"
 	"github.com/pug-sh/pug/internal/app/server/unsubscribe"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
@@ -52,6 +54,7 @@ import (
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
+	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
@@ -81,9 +84,11 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -203,27 +208,33 @@ func start(ctx context.Context, d *deps) error {
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
 	annotationsSvc := coreannotations.NewService(d.pgW)
+	findingsSvc := corefindings.NewService(insightsExecutor, annotationsSvc)
 	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
-		annotationsrpc.NewServer(annotationsSvc), handlerOpts)
+		annotationsrpc.NewServer(annotationsSvc, findingsSvc), handlerOpts)
 	alertsSvc := corealerts.NewService(d.pgW)
 	alertsPath, alertsHandler := alertsv1connect.NewAlertsServiceHandler(
 		alertsrpc.NewServer(alertsSvc, d.alertEmails), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
+	trackingHealthSvc := coretrackinghealth.NewService(d.ch)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
-		trackinghealthrpc.NewServer(coretrackinghealth.NewService(d.ch)), handlerOpts)
+		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 
 	// Shared
 	sharedProjectsPath, sharedProjectsHandler := sharedprojectsv1connect.NewProjectsServiceHandler(
 		sharedprojectsrpc.NewServer(queriesRo, mcpOAuth.Grants), handlerOpts)
 	sharedAnnotationsPath, sharedAnnotationsHandler := sharedannotationsv1connect.NewAnnotationsServiceHandler(
 		sharedannotationsrpc.NewServer(annotationsSvc), handlerOpts)
+	goalsPath, goalsHandler := goalsv1connect.NewGoalsServiceHandler(
+		goalsrpc.NewServer(coregoals.NewService(d.pgW, insightsExecutor)), handlerOpts)
+	sharedTrackingHealthPath, sharedTrackingHealthHandler := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(
+		sharedtrackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 	sharedDashboardsPath, sharedDashboardsHandler := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(dashboardsSvc, d.dashboardURL), handlerOpts)
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
 	findingsPath, findingsHandler := findingsv1connect.NewFindingsServiceHandler(
-		findingsrpc.NewServer(corefindings.NewService(insightsExecutor, annotationsSvc)), handlerOpts)
+		findingsrpc.NewServer(findingsSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
 	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)
@@ -281,6 +292,8 @@ func start(ctx context.Context, d *deps) error {
 	// Shared: Dashboard + private API key (CORS + dual auth)
 	handle(sharedProjectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedProjectsHandler)))
 	handle(sharedAnnotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedAnnotationsHandler)))
+	handle(goalsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(goalsHandler)))
+	handle(sharedTrackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedTrackingHealthHandler)))
 	handle(sharedDashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedDashboardsHandler)))
 	handle(insightsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(insightsHandler)))
 	handle(findingsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(findingsHandler)))

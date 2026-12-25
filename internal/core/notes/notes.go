@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -50,10 +51,10 @@ type Project struct {
 // count what it would have written.
 type Result struct{ Candidates, Written, Extended, Skipped int }
 
-// source is one kind of note the pass writes.
+// source is a part of the pass, which writes one kind of note.
 type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
-	// "milestone", "page_launch" or "cookieless_shift".
+	// "milestone", "page_launch", "cookieless_shift" or "older_traffic_source".
 	name string
 	on   bool // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
@@ -67,6 +68,7 @@ type Service struct {
 	ch      *chdb.Conn
 	read    *dbread.Queries
 	notes   *coreannotations.Service
+	goals   *goals.Service
 	cfg     Config
 	sources []source
 	// build is the 30-minute rollup's build the running pass reads, by its id.
@@ -75,13 +77,15 @@ type Service struct {
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
-	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
+	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, goals: goals.NewService(pg, nil), cfg: cfg}
 	s.sources = []source{
 		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
 		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
+		// Last, so its reads can't keep any source from a new note.
+		{name: "older_traffic_source", on: cfg.TrafficSources, run: s.olderSources},
 	}
 	return s
 }

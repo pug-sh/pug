@@ -3,8 +3,10 @@ package dashboard.annotations.v1;
 
 import "buf/validate/validate.proto";
 import "common/annotations/v1/annotations.proto";
+import "common/v1/time.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
+import "shared/findings/v1/findings.proto";
 import "shared/insights/v1/insights.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -51,6 +53,15 @@ service AnnotationsService {
   // the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
   // nothing changes.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // Compares a chart's figure after a note with the same span of the weeks
+  // before it. The span is the 7 days after a moment, or the whole hours since
+  // it when fewer have passed, at least 24; a range that is over, of at most 35
+  // days; or the days after a traffic source's surge ended, counted like a
+  // moment's. The comparison is unset when there is nothing to compare: at any
+  // other time, on the other notes pug writes, and when the chart has nothing
+  // after the note and no figure before it to set that against. A note that
+  // doesn't exist is NOT_FOUND.
+  rpc Compare(CompareRequest) returns (CompareResponse);
 }
 
 // Who wrote a note.
@@ -210,10 +221,40 @@ export message TrafficSourceOutcome {
   // came on top of these. Unset with no such hours to count since the site's
   // first page view, and on a note written before pug counted it.
   double usual_next_step_visitors_in_span = 7;
+  // How they did on each of the project's goals, in the order the goals were
+  // added. A goal takes the place of pug's guess at a next step, so with any
+  // here next_step_visitor_count, usual_next_step_visitor_count,
+  // pending_visitor_count and usual_next_step_visitors_in_span are unset.
+  repeated GoalOutcome goals = 8;
 
   // How the two shares compared, before pug counted the above.
   reserved 6;
   reserved usual_comparison;
+}
+
+// How a traffic source's visitors did on one of the project's goals, as the goal
+// was when pug last counted it.
+export message GoalOutcome {
+  // The goal's id and etag, as shared.goals.v1 has them. The goal has another
+  // etag once it changes.
+  string goal_id = 1;
+  string goal_etag = 2;
+  string display_name = 3;
+  // How many of the note's visitors reached it within a day of their first page
+  // view of the note, and after it: landing on a goal's page isn't reaching it.
+  // Unset when pug can't tell, and the note's text then says nothing of the goal:
+  // none of them did, and neither did any visitor of the project's of their kind,
+  // cookieless or not, in the 28 days before the note. People who sign in on
+  // another site get another id there, for one.
+  int64 visitor_count = 4;
+  // How many of the note's visitors hadn't when pug last wrote it but still had
+  // time to. Unset with visitor_count.
+  int64 pending_visitor_count = 5;
+  // How many of the project's visitors, from any source, usually reach it in as
+  // much time as the note covers: the average over the same hours of the days
+  // before it, up to 28 days back. The note's visitor_count came on top of these.
+  // Unset with no such hours to count since the site's first page view.
+  double usual_visitors_in_span = 6;
 }
 
 // Not used any more: usual_next_step_visitors_in_span took its place.
@@ -549,3 +590,63 @@ export message DeleteRequest {
 }
 
 export message DeleteResponse {}
+
+export message CompareRequest {
+  option (buf.validate.message).cel = {
+    id: "compare_request.one_figure"
+    message: "Compare takes a trends or segmentation chart of one event or one session metric, with no formula."
+    expression:
+      "!has(this.chart_query) || (this.chart_query.insight_type in ["
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "] && this.chart_query.formulas.size() == 0 && (has(this.chart_query.session)"
+      "  ? !(this.chart_query.session.metric in ["
+      "    shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,"
+      "    shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT"
+      "  ])"
+      "  : this.chart_query.events.size() == 1))"
+  };
+
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The chart to compare: its one event or session metric, with its filters and
+  // its bot and cookieless settings. Its breakdowns are ignored, so all their
+  // values count together.
+  shared.insights.v1.InsightQuerySpec chart_query = 2 [(buf.validate.field).required = true];
+}
+
+export message CompareResponse {
+  // Unset when there is nothing to compare.
+  Comparison comparison = 1;
+}
+
+// A chart's figure after a note and in the weeks before it.
+export message Comparison {
+  ComparedWindow after = 1;
+  // The 4 windows like it before the note, nearest first, with the ones that
+  // don't count and why.
+  repeated ComparedWindow earlier = 2;
+  // Whether after's value is within the usual range of the earlier ones that
+  // count. Unset when none does, and for a figure that isn't a count, such as a
+  // bounce rate.
+  bool usual = 3;
+  // The other notes that start up to 24 hours before after's time_range or
+  // overlap it, the nearest to its start first. At most 20: when more are near,
+  // notes people wrote are kept before those pug wrote.
+  repeated Annotation annotations = 4;
+}
+
+// A chart's figure over one span.
+export message ComparedWindow {
+  common.v1.TimeRange time_range = 1;
+  // The figure as a segmentation of the chart answers it: a count, a sum, an
+  // average or a percentage. Unset for an average or a percentage of nothing,
+  // such as the bounce rate of a day without sessions.
+  double value = 2;
+  // Why the window doesn't count. Unset when it does.
+  shared.findings.v1.Exclusion exclusion = 3;
+  // The note that left it out, with EXCLUSION_NOTE.
+  string annotation_id = 4;
+}

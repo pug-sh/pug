@@ -47,6 +47,10 @@ func TestDatabaseErrorsAreRecordedOnce(t *testing.T) {
 			_, _, err := svc.List(ctx, "p", at, at.Add(time.Hour), 0, "")
 			return err
 		},
+		"Get": func(ctx context.Context) error {
+			_, err := svc.Get(ctx, "p", "n")
+			return err
+		},
 		"Create": func(ctx context.Context) error {
 			_, err := svc.Create(ctx, "p", "a", PersonNote{Text: "Launch", Start: at})
 			return err

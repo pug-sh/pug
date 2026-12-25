@@ -1,12 +1,15 @@
 # Tracking health
 
-Status: built. `dashboard.trackinghealth.v1.TrackingHealthService`, `internal/core/trackinghealth`.
+Status: built. `internal/core/trackinghealth`, served to the app by
+`dashboard.trackinghealth.v1.TrackingHealthService` and to connected assistants and private keys by
+`shared.trackinghealth.v1.TrackingHealthService`.
 
 A project's events can be wrong in ways no chart shows. An old browser SDK leaves its bots counted
-as people, a device clock running ahead puts a day's events on a later day, and a site that sends
-people's email addresses in its events keeps data it never meant to. Tracking health checks the
-events a project already stored for these problems and says what it found, so the project's owner
-can fix what sends them.
+as people, a device clock running ahead puts a day's events on a later day, a site that sends
+people's email addresses in its events keeps data it never meant to, and a release can break the
+tracking of one event while all the others keep coming. Tracking health checks the events a project
+already stored for these problems and says what it found, so the project's owner can fix what sends
+them.
 
 ## The call
 
@@ -14,17 +17,25 @@ can fix what sends them.
 that found nothing included, in the order of `TrackingCheckKind`. Each check has a state:
 
 - `OK`: nothing to report.
-- `INFO`: worth knowing, with nothing to fix.
+- `INFO`: worth knowing. It needs no fix, or only the project's owner can tell whether it does.
 - `WARN`: something to fix.
-- `UNKNOWN`: the check could not run, because its read failed or took longer than 15 seconds. The
+- `UNKNOWN`: the check could not run, because a read failed or it took longer than 11 seconds. The
   others still answer, and the call fails only when none could run.
 
 A check that ran gives the events it found: how many, and when the earliest and the latest were
-dated. Its details say more, for its kind. The server returns numbers only; the app words them, so
-the same answer can read as a panel line or a longer explanation.
+dated. The one about events that stopped has none to give. A check's details say more, for its kind.
+The server returns numbers only; the app words them, so the same answer can read as a panel line or
+a longer explanation.
 
 Every role reads it (`authz.ResourceTrackingHealth`, on the viewer floor), and there is nothing to
-write. It needs a signed-in person: a private key can't call it, since only the app shows it.
+write.
+
+The app's call needs a signed-in person. The same call in `shared.trackinghealth.v1` also takes a
+private key, and `/mcp` exposes it as `check_tracking_health`. Its messages are copies of the app's,
+since `shared/` can never lose a field, and a test (`TestEveryFieldReachesAssistants`) fails once the
+app's answer holds something they don't. An assistant sees the fields' names but none of their
+comments, so the RPC's own comment, which becomes the tool's description, says what each check means
+and what to do about it.
 
 ## The checks
 
@@ -90,26 +101,64 @@ events, not only the window's, since an import is usually older than 30 days. `I
 never `WARN`: an import is deliberate, and the check only says why a chart starts before the
 project did.
 
+**Events that stopped.** Events that visitors sent regularly, and that stopped while people kept
+visiting. The check judges an event by the four weeks up to the day it was last seen, by the days of
+the project's reporting zone, when:
+
+- it was last seen within 90 days;
+- it was first seen on the first of those days, or before;
+- 15 different visitors or more sent it on them. Counting visitors rather than events keeps one
+  person's habit from making an event look common;
+- it isn't `rage_click` or `dead_click`, since fewer of those is no problem.
+
+An event has stopped once it has been silent for 2 days, for twice its longest silence in the four
+weeks, and for as long as 15 visitors usually take to send it: 2 days when 8 visitors a day send it,
+5 days at 3 a day, 15 days at 1 a day. What is usual is the lower of the last week's daily average
+and all four weeks'. In both a day counts for at most twice the median of the days that had any, so
+neither a launch nor busier weeks before make an event look overdue. The project must also have had
+half its usual visitors a day since then, or the event stopped because the people did. Bots count
+neither as senders nor as visitors.
+
+`INFO` on any, never `WARN`: only the project's owner can tell a break from a removal. The details
+list 20 events at most, those that the most visitors sent first, with how many stopped in all. An
+event leaves as soon as it comes back, or 90 days after it was last seen, so one removed on purpose
+needs no dismissing. They also give how many events the check could judge. With none, `OK` says
+nothing about the project, and a client should say so instead of calling it fine.
+
+It can't see everything. An event that breaks on one page or in one app version goes on elsewhere.
+And a cookieless visitor has a new id each day, so where people decline cookies one person can count
+as several.
+
 Two more were considered and left out, because events rarely carry them: property names a filter
 can't name (the filter's name pattern is stricter than what ingest stores), and a property that
 holds numbers in some events and text in others.
 
 ## Cost
 
-Four reads of the project's events, one after the other, each under `max_memory_usage` of 2 GiB and
-stopped after 15 seconds:
+The checks read the project's events one after the other, each check for at most 11 seconds and each
+read under `max_memory_usage` of 2 GiB:
 
 - the old SDK read: the window's events without a platform, and the `$sdkVersion` and `$lib` of
   those;
 - the email read: the URL and the custom properties' text values of the window's events, the
-  costliest of the four on a project that sends many properties;
+  costliest of all on a project that sends many properties;
 - the clocks read: the project's events from the window's start on, grouped by day;
 - the before-project read: the project's events dated before its creation. The table is sorted by
-  project and time, so it reads almost nothing for a project that imported nothing.
+  project and time, so it reads almost nothing for a project that imported nothing;
+- the stopped events read: the name, visitor and time of the last 118 days' events, the 90 days a
+  stop is reported for and the four weeks before. Whether an event sent only now and then was seen
+  earlier comes from the 30-minute rollup's totals, back to the project's creation: an older date is
+  an import's or a wrong clock's. Only when an event is overdue does a second read count the
+  project's visitors on each of those days.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the
 few the thresholds ask about, and past some 50,000 it is an estimate, within about 1%.
+
+On each server, a project's checks run once at a time, however many ask for them: whoever asks while
+they run gets the same answer. A run ends with the request that started it, and a request that was
+waiting for its answer then starts another. So does one whose project has changed its time zone since
+that run began, because the checks count days in it.
 
 Nothing stores the answer: each call runs the reads again. That suits a panel someone opens. A line
 on the Overview, read on every page load, would need the answer kept first, as a dashboard tile's

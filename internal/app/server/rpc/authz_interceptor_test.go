@@ -486,6 +486,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.annotations.v1.AnnotationsService/Create":         true,
 		"/dashboard.annotations.v1.AnnotationsService/Update":         true,
 		"/dashboard.annotations.v1.AnnotationsService/Delete":         true,
+		"/dashboard.annotations.v1.AnnotationsService/Compare":        true,
 		"/dashboard.audiences.v1.AudiencesService/Create":             true,
 		"/dashboard.audiences.v1.AudiencesService/Get":                true,
 		"/dashboard.audiences.v1.AudiencesService/List":               true,
@@ -510,6 +511,12 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.annotations.v1.AnnotationsService/Create":            true,
 		"/shared.annotations.v1.AnnotationsService/Update":            true,
 		"/shared.annotations.v1.AnnotationsService/Delete":            true,
+		"/shared.goals.v1.GoalsService/List":                          true,
+		"/shared.goals.v1.GoalsService/Suggest":                       true,
+		"/shared.goals.v1.GoalsService/Preview":                       true,
+		"/shared.goals.v1.GoalsService/Create":                        true,
+		"/shared.goals.v1.GoalsService/Update":                        true,
+		"/shared.goals.v1.GoalsService/Delete":                        true,
 		"/shared.dashboards.v1.DashboardsService/List":                true,
 		"/shared.dashboards.v1.DashboardsService/Get":                 true,
 		"/shared.dashboards.v1.DashboardsService/Upsert":              true,
@@ -533,6 +540,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":       true,
 
 		"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": true,
+		"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth":    true,
 	}
 
 	for proc := range roleGated {

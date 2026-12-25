@@ -162,6 +162,7 @@ func TestCheckOfAProjectWithNoEvents(t *testing.T) {
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT,
+		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS,
 	}
 	if len(resp.GetChecks()) != len(want) {
 		t.Fatalf("%d checks, want %d", len(resp.GetChecks()), len(want))
@@ -633,7 +634,7 @@ func TestClocksAheadJudgesAWholeFirstDay(t *testing.T) {
 	}
 }
 
-func TestAProjectZoneThatDoesNotLoadFailsOnlyTheClocks(t *testing.T) {
+func TestAProjectZoneThatDoesNotLoadFailsOnlyTheChecksByDay(t *testing.T) {
 	f := setup(t)
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	resp, err := f.svc.Check(t.Context(), Project{ID: projectID, CreateTime: now.Add(-60 * day24), Timezone: "Mars/Olympus"}, now)
@@ -642,7 +643,7 @@ func TestAProjectZoneThatDoesNotLoadFailsOnlyTheClocks(t *testing.T) {
 	}
 	for _, c := range resp.GetChecks() {
 		want := ok
-		if c.GetKind() == healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD {
+		if k := c.GetKind(); k == healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD || k == stoppedEvents {
 			want = unknown
 		}
 		if c.GetState() != want {

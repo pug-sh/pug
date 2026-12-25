@@ -255,6 +255,68 @@ func TestChartQueryValidation(t *testing.T) {
 	}
 }
 
+// Compare counts one figure, so it takes a chart that draws one and refuses the rest.
+func TestCompareValidation(t *testing.T) {
+	id := proto.String("0123456789abcdefghij")
+	const (
+		trends       = insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+		segmentation = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION
+		usualRange   = insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE
+	)
+	events := func(insight insightsv1.InsightType, kinds ...string) *insightsv1.InsightQuerySpec {
+		spec := insightsv1.InsightQuerySpec_builder{InsightType: insight.Enum()}
+		for _, kind := range kinds {
+			spec.Events = append(spec.Events, insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: &kind}.Build()}.Build())
+		}
+		return spec.Build()
+	}
+	session := func(insight insightsv1.InsightType, metric insightsv1.SessionMetric) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insight.Enum(), Session: insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+		}.Build()
+	}
+	by := func(property string, chart *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec {
+		chart.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: &property}.Build()})
+		return chart
+	}
+	revenue := events(trends, "purchase")
+	revenue.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
+	revenue.GetEvents()[0].SetAggregationProperty("amount")
+	scaled := events(trends, "purchase")
+	scaled.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+	for _, c := range []struct {
+		name  string
+		id    *string
+		chart *insightsv1.InsightQuerySpec
+		valid bool
+	}{
+		{"a trends chart of one event", id, events(trends, "sign_up"), true},
+		{"its segmentation", id, events(segmentation, "sign_up"), true},
+		{"a sum", id, revenue, true},
+		{"a breakdown", id, by("$country", events(trends, "sign_up")), true},
+		{"sessions", id, session(trends, insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), true},
+		{"a bounce rate", id, session(segmentation, insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE), true},
+		{"no note", nil, events(trends, "sign_up"), false},
+		{"a bad id", proto.String("bad"), events(trends, "sign_up"), false},
+		{"no chart", id, nil, false},
+		{"two events", id, events(trends, "sign_up", "purchase"), false},
+		{"a formula", id, scaled, false},
+		{"a chart's usual range", id, events(usualRange, "sign_up"), false},
+		{"entry pages, a figure for each page", id, by("$pathname", session(trends, insightsv1.SessionMetric_SESSION_METRIC_ENTRY)), false},
+		{"exit pages", id, by("$pathname", session(trends, insightsv1.SessionMetric_SESSION_METRIC_EXIT)), false},
+	} {
+		if c.chart != nil {
+			if err := protovalidate.Validate(c.chart); err != nil {
+				t.Fatalf("%s: the chart breaks a rule of its own: %v", c.name, err)
+			}
+		}
+		msg := annotationsv1.CompareRequest_builder{Id: c.id, ChartQuery: c.chart}.Build()
+		if err := protovalidate.Validate(msg); (err == nil) != c.valid {
+			t.Errorf("%s: Validate = %v, want valid %v", c.name, err, c.valid)
+		}
+	}
+}
+
 func TestEtagValidation(t *testing.T) {
 	id := proto.String("0123456789abcdefghij")
 	for _, c := range []struct {

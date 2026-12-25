@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -23,11 +24,13 @@ import (
 )
 
 const (
-	// window is how far back a check looks, before the request.
+	// window is how far back a check looks, before the request, unless its kind
+	// says otherwise.
 	window = 30 * 24 * time.Hour
 	// checkTimeout is the longest one check may take. A slower one answers
-	// UNKNOWN, and the others still run, all within the minute a client waits.
-	checkTimeout = 15 * time.Second
+	// UNKNOWN, and the others still run, all with time to spare in the minute a
+	// client waits.
+	checkTimeout = 11 * time.Second
 	// readMaxMemory is the max_memory_usage, in bytes, of each check's read.
 	readMaxMemory = 2 << 30
 
@@ -70,7 +73,18 @@ type Project struct {
 
 // Service runs the checks.
 type Service struct {
-	ch *chdb.Conn
+	ch      *chdb.Conn
+	running sync.Map // each project's *sharedRun, by the project's id
+}
+
+// sharedRun is a run of a project's checks that other requests may wait for. Its
+// answer is set once done is closed.
+type sharedRun struct {
+	zone     string // the reporting zone it counts days in
+	done     chan struct{}
+	answered bool // false when its request ended first, or a check panicked
+	resp     *healthv1.GetTrackingHealthResponse
+	err      error
 }
 
 // NewService returns a Service reading ClickHouse through ch.
@@ -83,8 +97,37 @@ func NewService(ch *chdb.Conn) *Service {
 
 // Check runs every check over the window before now. One that fails answers
 // UNKNOWN; Check returns an error only when every one failed or ctx ended. It
-// logs and records each failure.
+// logs and records each failure. A project's checks run once at a time: whoever
+// asks for them in the same zone meanwhile gets the same answer, so nobody may
+// change it.
 func (s *Service) Check(ctx context.Context, p Project, now time.Time) (*healthv1.GetTrackingHealthResponse, error) {
+	own := &sharedRun{zone: p.Timezone, done: make(chan struct{})}
+	for {
+		v, running := s.running.LoadOrStore(p.ID, own)
+		if !running {
+			// Deferred, since a panic in a check is recovered from further up. The others then start again.
+			defer close(own.done)
+			defer s.running.Delete(p.ID)
+			own.resp, own.err = s.check(ctx, p, now)
+			own.answered = own.err == nil || ctx.Err() == nil
+			return own.resp, own.err
+		}
+		other := v.(*sharedRun)
+		select {
+		case <-other.done:
+		case <-ctx.Done():
+			err := fmt.Errorf("wait for the project's running checks: %w", ctx.Err())
+			slog.ErrorContext(ctx, "wait for a tracking health run", slogx.Error(err))
+			telemetry.RecordError(ctx, err)
+			return nil, err
+		}
+		if other.answered && other.zone == p.Timezone {
+			return other.resp, other.err
+		}
+	}
+}
+
+func (s *Service) check(ctx context.Context, p Project, now time.Time) (*healthv1.GetTrackingHealthResponse, error) {
 	to := now.Truncate(time.Millisecond)
 	r := reader{ch: s.ch, project: p, from: to.Add(-window), to: to}
 	checks, err := runChecks(ctx, []check{
@@ -92,6 +135,7 @@ func (s *Service) Check(ctx context.Context, p Project, now time.Time) (*healthv
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES, r.emailAddresses},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD, r.clocksAhead},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT, r.beforeProject},
+		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS, r.stoppedEvents},
 	})
 	if err != nil {
 		return nil, err

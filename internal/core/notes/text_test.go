@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -259,6 +260,101 @@ func TestOutcomeSentence(t *testing.T) {
 				t.Errorf("outcomeSentence = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestGoalSentences(t *testing.T) {
+	goal := func(name string, visitors, pending int64, usual float64) *annotationsv1.GoalOutcome {
+		return annotationsv1.GoalOutcome_builder{
+			DisplayName: proto.String(name), VisitorCount: proto.Int64(visitors), PendingVisitorCount: proto.Int64(pending),
+			UsualVisitorsInSpan: proto.Float64(usual),
+		}.Build()
+	}
+	noUsual := func(g *annotationsv1.GoalOutcome) *annotationsv1.GoalOutcome {
+		g.ClearUsualVisitorsInSpan()
+		return g
+	}
+	unseen := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Signed in"), UsualVisitorsInSpan: proto.Float64(4)}.Build()
+	const contact, pricing = "Contact", "Pricing"
+	for _, c := range []struct {
+		name  string
+		goals []*annotationsv1.GoalOutcome
+		days  int32
+		want  []string
+	}{
+		{
+			"a day", []*annotationsv1.GoalOutcome{goal(contact, 24, 0, 6), goal(pricing, 9, 0, 2.5)}, 1,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 in that time.", "Pricing: 9 of them (4%), on top of the usual 3."},
+		},
+		{
+			"several days", []*annotationsv1.GoalOutcome{goal(contact, 24, 0, 6), goal(pricing, 9, 0, 2.5)}, 3,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 over those days.", "Pricing: 9 of them (4%), on top of the usual 3."},
+		},
+		{
+			"none of them", []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6), goal(pricing, 0, 0, 2.5)}, 1,
+			[]string{"Contact: none of them within a day.", "Pricing: none of them."},
+		},
+		{
+			"none reached the first", []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6), goal(pricing, 9, 0, 2.5), goal("Bought", 1, 0, 2)}, 1,
+			[]string{
+				"Contact: none of them within a day.", "Pricing: 9 of them (4%), on top of the usual 3 in that time.",
+				"Bought: 1 of them (under 1%), on top of the usual 2.",
+			},
+		},
+		{
+			"usually under a half", []*annotationsv1.GoalOutcome{goal(contact, 5, 0, 0.49), goal(pricing, 1, 0, 0)}, 2,
+			[]string{"Contact: 5 of them (2%) within a day; usually none do in that time.", "Pricing: 1 of them (under 1%); usually none do."},
+		},
+		{
+			"no usual counted", []*annotationsv1.GoalOutcome{noUsual(goal(contact, 5, 0, 0)), noUsual(goal(pricing, 9, 0, 0))}, 1,
+			[]string{"Contact: 5 of them (2%) within a day.", "Pricing: 9 of them (4%)."},
+		},
+		{
+			"so far", []*annotationsv1.GoalOutcome{goal(contact, 24, 9, 6), goal(pricing, 0, 9, 2.5), goal("Bought", 9, 9, 0)}, 1,
+			[]string{
+				"Contact: 24 of them (10%) so far, on top of the usual 6 in that time.", "Pricing: none of them so far.",
+				"Bought: 9 of them (4%) so far; usually none do.",
+			},
+		},
+		{
+			"one that pug couldn't see", []*annotationsv1.GoalOutcome{unseen, goal(contact, 24, 0, 6)}, 1,
+			[]string{"Contact: 24 of them (10%) within a day, on top of the usual 6 in that time."},
+		},
+		{"none that pug could see", []*annotationsv1.GoalOutcome{unseen}, 1, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(240), Goals: c.goals}.Build()
+			if got := goalSentences(o, c.days); !slices.Equal(got, c.want) {
+				t.Errorf("goalSentences = %q, want %q", got, c.want)
+			}
+		})
+	}
+	none := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(0), Goals: []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6)}}.Build()
+	if got := goalSentences(none, 1); got != nil {
+		t.Errorf("goalSentences with no visitors counted = %q, want none", got)
+	}
+}
+
+// The goals come before the landing page and the campaign, and those that don't fit are only in the details.
+func TestSourceTextWithThreeLongGoals(t *testing.T) {
+	span := coreannotations.Span{Start: at(4, 8, 0), End: at(6, 20, 0)}
+	d := sourceDetails(longDomain, 1_234_567, 1000)
+	d.SetDayCount(3)
+	d.SetLandingPage(annotationsv1.TrafficSourcePage_builder{Path: proto.String("/blog/launch")}.Build())
+	o := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(1_234_567)}.Build()
+	for _, letter := range []string{"a", "b", "c"} {
+		o.SetGoals(append(o.GetGoals(), annotationsv1.GoalOutcome_builder{
+			DisplayName: proto.String(strings.Repeat(letter, 40)), VisitorCount: proto.Int64(1_111_111), PendingVisitorCount: proto.Int64(0),
+			UsualVisitorsInSpan: proto.Float64(100_000),
+		}.Build()))
+	}
+	d.SetOutcome(o)
+	want := "1234567 visitors from " + longDomain[:100] + ", Mar 4 to 6, usually about 1000 a day. " +
+		strings.Repeat("a", 40) + ": 1111111 of them (90%) within a day, on top of the usual 100000 over those days. " +
+		strings.Repeat("b", 40) + ": 1111111 of them (90%), on top of the usual 100000. " +
+		strings.Repeat("c", 40) + ": 1111111 of them (90%), on top of the usual 100000."
+	if got := sourceText(d, span, time.UTC); got != want {
+		t.Errorf("sourceText = %q, want %q, the landing page left out", got, want)
 	}
 }
 
