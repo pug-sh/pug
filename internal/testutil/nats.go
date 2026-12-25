@@ -65,6 +65,21 @@ func SetupNATS(t *testing.T) *TestNATS {
 	return tn
 }
 
+// JetStream connects to the server until the test ends.
+func (tn *TestNATS) JetStream(t *testing.T) jetstream.JetStream {
+	t.Helper()
+	nc, err := natsgo.Connect(tn.URL)
+	if err != nil {
+		t.Fatalf("testutil: connect to nats: %v", err)
+	}
+	t.Cleanup(nc.Close)
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatalf("testutil: create jetstream: %v", err)
+	}
+	return js
+}
+
 func startNATS() (_ *sharedNATS, err error) {
 	// Background, not the triggering test's t.Context: this container is shared by
 	// the whole package and outlives whichever test started it.

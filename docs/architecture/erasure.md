@@ -459,6 +459,9 @@ pass fails naming the missing storage, because without the rows nothing would
 lead to the files. The step gets one of the pass's three minutes, so slow storage
 leaves the rest its time.
 
+A chunk saved after the freeze is `pug cron recordings`' to erase: it checks each
+batch it saves against the erasure requests ([recordings.md](recordings.md)).
+
 ### What erasure leaves
 
 Erasure deletes from the four tables that key rows by person, and from the two
