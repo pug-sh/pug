@@ -44,6 +44,10 @@ const (
 	Verdict_VERDICT_NEEDS_MORE_PEOPLE Verdict = 7
 	// It held up before, and doesn't for those who came since.
 	Verdict_VERDICT_STOPPED_HOLDING_UP Verdict = 8
+	// Only for coming back. Compared over their whole first day, those who do it come back more often than others who were
+	// as active, clearly so and by a quarter or more. Compared at the moment when they did it, that is ruled out. The two
+	// contradict each other, as with something that ends a visit, such as signing up, and more people don't help.
+	Verdict_VERDICT_CANNOT_TELL Verdict = 9
 )
 
 // Enum value maps for Verdict.
@@ -58,6 +62,7 @@ var (
 		6: "VERDICT_ALMOST_EVERYBODY",
 		7: "VERDICT_NEEDS_MORE_PEOPLE",
 		8: "VERDICT_STOPPED_HOLDING_UP",
+		9: "VERDICT_CANNOT_TELL",
 	}
 	Verdict_value = map[string]int32{
 		"VERDICT_UNSPECIFIED":        0,
@@ -69,6 +74,7 @@ var (
 		"VERDICT_ALMOST_EVERYBODY":   6,
 		"VERDICT_NEEDS_MORE_PEOPLE":  7,
 		"VERDICT_STOPPED_HOLDING_UP": 8,
+		"VERDICT_CANNOT_TELL":        9,
 	}
 )
 
@@ -209,8 +215,8 @@ type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Ideas []*Idea
-	// When pug last finished testing everybody's ideas by itself, which it does every night. Unset when this server never
-	// has, and old when nobody runs its nightly job any more.
+	// When pug last finished testing everybody's ideas by itself, which takes a nightly job. Unset until that job has run
+	// here, and old when nobody runs it any more. Ideas are then tested only when somebody asks for it.
 	NightlyTestTime *timestamppb.Timestamp
 }
 
@@ -1428,6 +1434,7 @@ type IdeaTest struct {
 	xxx_hidden_CountingStartTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=counting_start_time,json=countingStartTime"`
 	xxx_hidden_CookielessCount   int64                  `protobuf:"varint,11,opt,name=cookieless_count,json=cookielessCount"`
 	xxx_hidden_UsualStep         bool                   `protobuf:"varint,12,opt,name=usual_step,json=usualStep"`
+	xxx_hidden_HeldUp            bool                   `protobuf:"varint,13,opt,name=held_up,json=heldUp"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -1545,13 +1552,20 @@ func (x *IdeaTest) GetUsualStep() bool {
 	return false
 }
 
+func (x *IdeaTest) GetHeldUp() bool {
+	if x != nil {
+		return x.xxx_hidden_HeldUp
+	}
+	return false
+}
+
 func (x *IdeaTest) SetTestTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_TestTime = v
 }
 
 func (x *IdeaTest) SetVerdict(v Verdict) {
 	x.xxx_hidden_Verdict = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 13)
 }
 
 func (x *IdeaTest) SetComparison(v *Comparison) {
@@ -1572,12 +1586,12 @@ func (x *IdeaTest) SetEarlierComparison(v *Comparison) {
 
 func (x *IdeaTest) SetArrivalCount(v int64) {
 	x.xxx_hidden_ArrivalCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 13)
 }
 
 func (x *IdeaTest) SetReachedCount(v int64) {
 	x.xxx_hidden_ReachedCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 13)
 }
 
 func (x *IdeaTest) SetFirstArrivalTime(v *timestamppb.Timestamp) {
@@ -1590,12 +1604,17 @@ func (x *IdeaTest) SetCountingStartTime(v *timestamppb.Timestamp) {
 
 func (x *IdeaTest) SetCookielessCount(v int64) {
 	x.xxx_hidden_CookielessCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 13)
 }
 
 func (x *IdeaTest) SetUsualStep(v bool) {
 	x.xxx_hidden_UsualStep = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 13)
+}
+
+func (x *IdeaTest) SetHeldUp(v bool) {
+	x.xxx_hidden_HeldUp = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 13)
 }
 
 func (x *IdeaTest) HasTestTime() bool {
@@ -1682,6 +1701,13 @@ func (x *IdeaTest) HasUsualStep() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
 }
 
+func (x *IdeaTest) HasHeldUp() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
+}
+
 func (x *IdeaTest) ClearTestTime() {
 	x.xxx_hidden_TestTime = nil
 }
@@ -1735,6 +1761,11 @@ func (x *IdeaTest) ClearUsualStep() {
 	x.xxx_hidden_UsualStep = false
 }
 
+func (x *IdeaTest) ClearHeldUp() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
+	x.xxx_hidden_HeldUp = false
+}
+
 type IdeaTest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1773,6 +1804,8 @@ type IdeaTest_builder struct {
 	// page before signing up. That makes it a step on the way there, whatever the verdict. Never set when the outcome is
 	// coming back.
 	UsualStep *bool
+	// It held up in this test or in an earlier one, whatever the verdict is now. Somebody may have made a goal of it then.
+	HeldUp *bool
 }
 
 func (b0 IdeaTest_builder) Build() *IdeaTest {
@@ -1781,7 +1814,7 @@ func (b0 IdeaTest_builder) Build() *IdeaTest {
 	_, _ = b, x
 	x.xxx_hidden_TestTime = b.TestTime
 	if b.Verdict != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 13)
 		x.xxx_hidden_Verdict = *b.Verdict
 	}
 	x.xxx_hidden_Comparison = b.Comparison
@@ -1789,30 +1822,35 @@ func (b0 IdeaTest_builder) Build() *IdeaTest {
 	x.xxx_hidden_LaterComparison = b.LaterComparison
 	x.xxx_hidden_EarlierComparison = b.EarlierComparison
 	if b.ArrivalCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 13)
 		x.xxx_hidden_ArrivalCount = *b.ArrivalCount
 	}
 	if b.ReachedCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 13)
 		x.xxx_hidden_ReachedCount = *b.ReachedCount
 	}
 	x.xxx_hidden_FirstArrivalTime = b.FirstArrivalTime
 	x.xxx_hidden_CountingStartTime = b.CountingStartTime
 	if b.CookielessCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 13)
 		x.xxx_hidden_CookielessCount = *b.CookielessCount
 	}
 	if b.UsualStep != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 13)
 		x.xxx_hidden_UsualStep = *b.UsualStep
+	}
+	if b.HeldUp != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 13)
+		x.xxx_hidden_HeldUp = *b.HeldUp
 	}
 	return m0
 }
 
 // Those who did something beside others like them: people on the same system who came in the same month, and on a
 // website from the same source, and who had been as active until then without doing it. When the outcome is an event,
-// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. The three
-// shares are all set or all unset.
+// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. When it is
+// coming back, a verdict also takes a second comparison, with others who were as active over the whole first day. The
+// shares are those of the first one, and all four are set or all are unset.
 type Comparison struct {
 	state                         protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_DidCount           int64                  `protobuf:"varint,1,opt,name=did_count,json=didCount"`
@@ -1825,6 +1863,7 @@ type Comparison struct {
 	xxx_hidden_Thirds             *[]*ThirdComparison    `protobuf:"bytes,8,rep,name=thirds"`
 	xxx_hidden_Systems            *[]*SystemComparison   `protobuf:"bytes,9,rep,name=systems"`
 	xxx_hidden_OthersSameKind     bool                   `protobuf:"varint,10,opt,name=others_same_kind,json=othersSameKind"`
+	xxx_hidden_DidReachedShare    float64                `protobuf:"fixed64,11,opt,name=did_reached_share,json=didReachedShare"`
 	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
 	XXX_presence                  [1]uint32
 	unknownFields                 protoimpl.UnknownFields
@@ -1932,29 +1971,36 @@ func (x *Comparison) GetOthersSameKind() bool {
 	return false
 }
 
+func (x *Comparison) GetDidReachedShare() float64 {
+	if x != nil {
+		return x.xxx_hidden_DidReachedShare
+	}
+	return 0
+}
+
 func (x *Comparison) SetDidCount(v int64) {
 	x.xxx_hidden_DidCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
 }
 
 func (x *Comparison) SetReachedShare(v float64) {
 	x.xxx_hidden_ReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
 }
 
 func (x *Comparison) SetOthersReachedShare(v float64) {
 	x.xxx_hidden_OthersReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
 }
 
 func (x *Comparison) SetRestReachedShare(v float64) {
 	x.xxx_hidden_RestReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
 }
 
 func (x *Comparison) SetNeededCount(v int64) {
 	x.xxx_hidden_NeededCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 11)
 }
 
 func (x *Comparison) SetExpectedTime(v *timestamppb.Timestamp) {
@@ -1975,7 +2021,12 @@ func (x *Comparison) SetSystems(v []*SystemComparison) {
 
 func (x *Comparison) SetOthersSameKind(v bool) {
 	x.xxx_hidden_OthersSameKind = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 11)
+}
+
+func (x *Comparison) SetDidReachedShare(v float64) {
+	x.xxx_hidden_DidReachedShare = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 11)
 }
 
 func (x *Comparison) HasDidCount() bool {
@@ -2027,6 +2078,13 @@ func (x *Comparison) HasOthersSameKind() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
 }
 
+func (x *Comparison) HasDidReachedShare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
 func (x *Comparison) ClearDidCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_DidCount = 0
@@ -2061,20 +2119,27 @@ func (x *Comparison) ClearOthersSameKind() {
 	x.xxx_hidden_OthersSameKind = false
 }
 
+func (x *Comparison) ClearDidReachedShare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_DidReachedShare = 0
+}
+
 type Comparison_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// How many did it. What few do is counted in full, also in a project so big that the test looks at a sample of the
 	// others.
 	DidCount *int64
-	// How many of them reached the outcome afterwards, from 0 to 1. Unset while there are too few to say.
+	// How many of those among them who have others like them reached the outcome afterwards, from 0 to 1. Unset while there
+	// are too few to say.
 	ReachedShare *float64
 	// How many of the others like them did.
 	OthersReachedShare *float64
-	// How many of all who didn't do it reached the outcome, however active they were: what one sees at first sight.
+	// How many of all who didn't do it reached the outcome, however active they were. Beside did_reached_share, it is what
+	// one sees at first sight.
 	RestReachedShare *float64
 	// About how many have to do it for an answer, rounded up to two digits and always more than did_count. Unset once
-	// there is an answer, while fewer than ten reached the outcome, and in the rare case that pug can't tell.
+	// there is an answer, while fewer than ten reached the outcome, and in the rare case that no number is enough.
 	NeededCount *int64
 	// About when that many will have done it, at the present pace. Unset when a year of them isn't enough, since the test
 	// never looks further back.
@@ -2090,6 +2155,8 @@ type Comparison_builder struct {
 	// another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
 	// leave hardly anybody who did something else of its kind. Unset while the shares are.
 	OthersSameKind *bool
+	// How many of all who did it reached the outcome afterwards, also of those who have no others like them.
+	DidReachedShare *float64
 }
 
 func (b0 Comparison_builder) Build() *Comparison {
@@ -2097,23 +2164,23 @@ func (b0 Comparison_builder) Build() *Comparison {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.DidCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
 		x.xxx_hidden_DidCount = *b.DidCount
 	}
 	if b.ReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
 		x.xxx_hidden_ReachedShare = *b.ReachedShare
 	}
 	if b.OthersReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
 		x.xxx_hidden_OthersReachedShare = *b.OthersReachedShare
 	}
 	if b.RestReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
 		x.xxx_hidden_RestReachedShare = *b.RestReachedShare
 	}
 	if b.NeededCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 11)
 		x.xxx_hidden_NeededCount = *b.NeededCount
 	}
 	x.xxx_hidden_ExpectedTime = b.ExpectedTime
@@ -2121,8 +2188,12 @@ func (b0 Comparison_builder) Build() *Comparison {
 	x.xxx_hidden_Thirds = &b.Thirds
 	x.xxx_hidden_Systems = &b.Systems
 	if b.OthersSameKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 11)
 		x.xxx_hidden_OthersSameKind = *b.OthersSameKind
+	}
+	if b.DidReachedShare != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 11)
+		x.xxx_hidden_DidReachedShare = *b.DidReachedShare
 	}
 	return m0
 }
@@ -2522,8 +2593,8 @@ type SystemComparison_builder struct {
 
 	// A value of the $os property, such as "Android".
 	System *string
-	// What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY or
-	// VERDICT_NEEDS_MORE_PEOPLE.
+	// What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY,
+	// VERDICT_CANNOT_TELL or VERDICT_NEEDS_MORE_PEOPLE.
 	Verdict *Verdict
 }
 
@@ -2589,7 +2660,7 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\fSameDayEvent\x12\xef\x02\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xc0\x02\xbaH\xbc\x02\xba\x01J\n" +
 	"\x17idea_outcome_event_kind\x12\x1ean outcome needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xe8\x01\n" +
-	"\x1eidea_outcome_event_not_profile\x12Wan outcome is something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"\xc5\x05\n" +
+	"\x1eidea_outcome_event_not_profile\x12Wan outcome is something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"\xde\x05\n" +
 	"\bIdeaTest\x127\n" +
 	"\ttest_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\btestTime\x125\n" +
 	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdict\x12>\n" +
@@ -2606,7 +2677,8 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x11countingStartTime\x12)\n" +
 	"\x10cookieless_count\x18\v \x01(\x03R\x0fcookielessCount\x12\x1d\n" +
 	"\n" +
-	"usual_step\x18\f \x01(\bR\tusualStepX\x02\"\xf8\x03\n" +
+	"usual_step\x18\f \x01(\bR\tusualStep\x12\x17\n" +
+	"\aheld_up\x18\r \x01(\bR\x06heldUpX\x02\"\xa4\x04\n" +
 	"\n" +
 	"Comparison\x12\x1b\n" +
 	"\tdid_count\x18\x01 \x01(\x03R\bdidCount\x12#\n" +
@@ -2619,7 +2691,8 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x06thirds\x18\b \x03(\v2#.dashboard.ideas.v1.ThirdComparisonR\x06thirds\x12>\n" +
 	"\asystems\x18\t \x03(\v2$.dashboard.ideas.v1.SystemComparisonR\asystems\x12(\n" +
 	"\x10others_same_kind\x18\n" +
-	" \x01(\bR\x0eothersSameKindX\x02\"\x80\x01\n" +
+	" \x01(\bR\x0eothersSameKind\x12*\n" +
+	"\x11did_reached_share\x18\v \x01(\x01R\x0fdidReachedShareX\x02\"\x80\x01\n" +
 	"\x0fMonthComparison\x12\x14\n" +
 	"\x05month\x18\x01 \x01(\tR\x05month\x12#\n" +
 	"\rreached_share\x18\x02 \x01(\x01R\freachedShare\x120\n" +
@@ -2632,7 +2705,7 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x14others_reached_share\x18\x04 \x01(\x01R\x12othersReachedShareX\x02\"c\n" +
 	"\x10SystemComparison\x12\x16\n" +
 	"\x06system\x18\x01 \x01(\tR\x06system\x125\n" +
-	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02*\xfc\x01\n" +
+	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02*\x95\x02\n" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10VERDICT_HOLDS_UP\x10\x01\x12\x15\n" +
@@ -2642,7 +2715,8 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x16VERDICT_NOT_THROUGHOUT\x10\x05\x12\x1c\n" +
 	"\x18VERDICT_ALMOST_EVERYBODY\x10\x06\x12\x1d\n" +
 	"\x19VERDICT_NEEDS_MORE_PEOPLE\x10\a\x12\x1e\n" +
-	"\x1aVERDICT_STOPPED_HOLDING_UP\x10\b0\x022\x97\x03\n" +
+	"\x1aVERDICT_STOPPED_HOLDING_UP\x10\b\x12\x17\n" +
+	"\x13VERDICT_CANNOT_TELL\x10\t0\x022\x97\x03\n" +
 	"\fIdeasService\x12I\n" +
 	"\x04List\x12\x1f.dashboard.ideas.v1.ListRequest\x1a .dashboard.ideas.v1.ListResponse\x12O\n" +
 	"\x06Create\x12!.dashboard.ideas.v1.CreateRequest\x1a\".dashboard.ideas.v1.CreateResponse\x12O\n" +

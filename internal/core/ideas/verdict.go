@@ -24,7 +24,8 @@ const (
 	fewestReached = 10
 	// ahead is by how much those who did it have to be ahead, of the others' share: less isn't worth a goal.
 	ahead = 0.1
-	// wellAhead is what a no rules out. In between are ideas that need more people.
+	// wellAhead is what a no rules out. In between are ideas that need more people. It is also how far ahead over the whole
+	// day contradicts such a no, since keen people do more in the same time, and so nearly everything is a little ahead then.
 	wellAhead = 0.25
 	// nearlyAll is a part so big that what is left of the people is nobody to compare with, and that makes something a
 	// step on the way to an outcome.
@@ -139,6 +140,7 @@ func (c crowd) find(q asked, p pace) finding {
 		sides := views[0].sides(z, nil)
 		out.SetReachedShare(sides.share)
 		out.SetOthersReachedShare(sides.others)
+		out.SetDidReachedShare(atFirstSight.share)
 		out.SetRestReachedShare(atFirstSight.others)
 		out.SetOthersSameKind(q.ofItsKind)
 		out.SetMonths(c.months(views[0], z))
@@ -167,6 +169,8 @@ func (c crowd) find(q asked, p pace) finding {
 		verdict = ideasv1.Verdict_VERDICT_NOT_THROUGHOUT
 	case s.ahead:
 		verdict = ideasv1.Verdict_VERDICT_HOLDS_UP
+	case s.torn:
+		verdict = ideasv1.Verdict_VERDICT_CANNOT_TELL
 	case s.ruledOut && atFirstSight.signs().ahead:
 		verdict = ideasv1.Verdict_VERDICT_ONLY_KEEN
 	case s.ruledOut:
@@ -200,6 +204,8 @@ type signs struct {
 	ahead    bool // clearly, and by a tenth
 	behind   bool // clearly, and by a tenth
 	ruledOut bool // that they are a quarter ahead
+	far      bool // ahead by a quarter, clearly or not
+	torn     bool // between the moment, which rules a lead out, and the whole day, which clearly shows one
 }
 
 // of is what being ahead is measured by: how many of the others reached the outcome, or how many didn't where more than
@@ -216,21 +222,32 @@ func (s sides) signs() signs {
 		ahead:    s.low > 0 && lead >= ahead*s.of(),
 		behind:   s.high < 0 && -lead >= ahead*s.of(),
 		ruledOut: s.high < wellAhead*s.of(),
+		far:      lead >= wellAhead*s.of(),
 	}
 }
 
-// together is what all views say of the groups that in picks. To be ahead or behind, those who did it have to be so in
-// each, and one is enough to rule something out.
+// saysNo is that they are clearly not ahead by enough.
+func (s signs) saysNo() bool { return s.ruledOut && !s.ahead }
+
+// together is what the views say of the groups that in picks: the moment, and for coming back the whole day after it. To be
+// ahead or behind, those who did it have to be so in both, and one is enough for a no. Only a no of the moment doesn't stand
+// while they are a quarter ahead over the whole day: whoever does something as they leave looks worse than the others at
+// that moment, and whoever leaves because of it looks better than those whose day was as short. Once that lead is clear, more
+// people won't tell the two apart.
 func together(views []cells, z float64, in func(group int) bool) signs {
-	out := signs{enough: true, ahead: true, behind: true}
-	for _, v := range views {
-		s := v.sides(z, in).signs()
-		out.enough = out.enough && s.enough
-		out.ahead = out.ahead && s.ahead
-		out.behind = out.behind && s.behind
-		out.ruledOut = out.ruledOut || s.ruledOut
+	moment := views[0].sides(z, in).signs()
+	if len(views) == 1 {
+		return moment
 	}
-	return out
+	day := views[1].sides(z, in).signs()
+	doubted := moment.saysNo() && day.far
+	return signs{
+		enough:   moment.enough && day.enough,
+		ahead:    moment.ahead && day.ahead,
+		behind:   moment.behind && day.behind,
+		ruledOut: !doubted && (moment.saysNo() || day.saysNo()),
+		torn:     doubted && day.ahead,
+	}
 }
 
 func (c crowd) months(then cells, z float64) []*ideasv1.MonthComparison {
@@ -267,6 +284,8 @@ func (c crowd) systems(views []cells, z float64) []*ideasv1.SystemComparison {
 			verdict = ideasv1.Verdict_VERDICT_OTHER_WAY
 		case s.ahead:
 			verdict = ideasv1.Verdict_VERDICT_HOLDS_UP
+		case s.torn:
+			verdict = ideasv1.Verdict_VERDICT_CANNOT_TELL
 		case s.ruledOut:
 			verdict = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
 		}
@@ -393,7 +412,7 @@ func roundUp(n float64) int64 {
 func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 	was := before.GetVerdict()
 	out := ideasv1.IdeaTest_builder{TestTime: timestamppb.New(at), UsualStep: &f.usualStep}.Build()
-	heldUp := was == ideasv1.Verdict_VERDICT_HOLDS_UP || was == ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP
+	heldUp := before.GetHeldUp()
 	switch {
 	case answers(was, f.later.verdict):
 		// Nobody can have looked at them before, so from now on only they count.
@@ -412,6 +431,7 @@ func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 			out.SetEarlierComparison(before.GetEarlierComparison())
 		}
 	}
+	out.SetHeldUp(heldUp || out.GetVerdict() == ideasv1.Verdict_VERDICT_HOLDS_UP)
 	if !out.HasComparisonTime() {
 		out.SetComparisonTime(out.GetTestTime())
 	}
@@ -443,7 +463,8 @@ func stopped(heldUp bool, v ideasv1.Verdict) ideasv1.Verdict {
 			return ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP
 		}
 	case ideasv1.Verdict_VERDICT_UNSPECIFIED, ideasv1.Verdict_VERDICT_HOLDS_UP, ideasv1.Verdict_VERDICT_NOT_THROUGHOUT,
-		ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP:
+		ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP,
+		ideasv1.Verdict_VERDICT_CANNOT_TELL:
 	}
 	return v
 }

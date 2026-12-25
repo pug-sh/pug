@@ -49,7 +49,7 @@ func TestVerdicts(t *testing.T) {
 				t.Fatalf("verdict = %v, want %v, by %v", got.verdict, tt.want, got.comparison)
 			}
 			c := got.comparison
-			if c.HasReachedShare() != c.HasOthersReachedShare() || c.HasReachedShare() != c.HasRestReachedShare() {
+			if set := c.HasReachedShare(); c.HasOthersReachedShare() != set || c.HasDidReachedShare() != set || c.HasRestReachedShare() != set {
 				t.Errorf("some shares are set and some aren't: %v", c)
 			}
 			if c.HasNeededCount() && (got.verdict != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE || c.GetNeededCount() <= c.GetDidCount()) {
@@ -148,6 +148,88 @@ func TestALessonForThoseWhoStay(t *testing.T) {
 	}
 }
 
+// Whoever does something as they leave is less keen than the others at that moment.
+func TestTheLastThingOfADay(t *testing.T) {
+	const (
+		holds  = ideasv1.Verdict_VERDICT_HOLDS_UP
+		keen   = ideasv1.Verdict_VERDICT_ONLY_KEEN
+		same   = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
+		unsure = ideasv1.Verdict_VERDICT_CANNOT_TELL
+	)
+	tests := []struct {
+		name string
+		lift float64
+		want []ideasv1.Verdict
+	}{
+		{"it means nothing", 0, []ideasv1.Verdict{same, keen}},
+		{"it brings them back as often as the keener ones", 1.5, []ideasv1.Verdict{unsure}},
+		{"it brings them back more often than those", 2.2, []ideasv1.Verdict{holds}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := range uint64(5) {
+				c := made{n: 20_000, marks: []mark{{often: 0.2, lift: tt.lift, last: true}}}.crowd(700 + seed)
+				got := lookAt(c, 1, today).everybody
+				if !slices.Contains(tt.want, got.verdict) {
+					t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
+				}
+				for _, s := range got.comparison.GetSystems() {
+					if tt.lift == 1.5 && s.GetVerdict() != unsure {
+						t.Errorf("%s: %v, want %v", s.GetSystem(), s.GetVerdict(), unsure)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Keen people do more in the same time, so over the whole day those who did anything at all are a little ahead. With enough
+// people that is clear, and it still means nothing.
+func TestAnythingAtAllInABigProject(t *testing.T) {
+	for seed := range uint64(5) {
+		c := made{n: 40_000, marks: []mark{{often: 0.02}}}.crowd(800 + seed)
+		if day := c.compare(0, asActiveAllDay).sides(width(1), nil).signs(); !day.ahead {
+			t.Errorf("over the whole day they aren't clearly ahead: %+v. These people prove nothing", day)
+		}
+		if got := lookAt(c, 1, today).everybody; got.verdict != ideasv1.Verdict_VERDICT_ONLY_KEEN {
+			t.Errorf("verdict = %v, want that it only shows who is keen, by %v", got.verdict, got.comparison)
+		}
+	}
+}
+
+func TestTogether(t *testing.T) {
+	// each is so many hundreds who did it and as many others, with how many in 100 of either reached the outcome.
+	each := func(hundreds, did, others float64) cells {
+		part := func(share float64) side { return side{hundreds * share, hundreds * (100 - share)} }
+		return cells{of: []cell{{did: part(did), others: part(others), sure: enoughOthers}}, did: side{all, all}, others: side{all, all}}
+	}
+	view := func(did, others float64) cells { return each(100, did, others) }
+	tests := []struct {
+		name  string
+		views []cells // at that moment, and over the whole day
+		want  signs
+	}{
+		{"both show a lead", []cells{view(42, 30), view(42, 28)}, signs{enough: true, ahead: true}},
+		{"both show a small one", []cells{view(42, 37), view(42, 36)}, signs{enough: true, ahead: true}},
+		{"only the whole day does", []cells{view(42, 41), view(42, 27)}, signs{enough: true, torn: true}},
+		{"it does, and at the moment they are behind", []cells{view(35, 41), view(35, 27)}, signs{enough: true, torn: true}},
+		{"it does, but not clearly", []cells{view(42, 41), each(1, 42, 33)}, signs{enough: true}},
+		{"the whole day shows a small one", []cells{view(42, 41), view(42, 37)}, signs{enough: true, ruledOut: true}},
+		{"it does, and not clearly", []cells{view(42, 41), each(1, 42, 38)}, signs{enough: true, ruledOut: true}},
+		{"only the moment does", []cells{view(42, 27), view(42, 41)}, signs{enough: true, ruledOut: true}},
+		{"the moment shows a small one, and the whole day isn't clear", []cells{view(42, 37), each(1, 42, 38)}, signs{enough: true}},
+		{"both show that they are behind", []cells{view(30, 41), view(30, 42)}, signs{enough: true, behind: true, ruledOut: true}},
+		{"there is no whole day", []cells{view(42, 41)}, signs{enough: true, ruledOut: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := together(tt.views, width(1), nil); got != tt.want {
+				t.Errorf("%+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 // A filter that nearly everybody's event passes leaves nobody else of its kind.
 func TestAFilterThatLeavesNobody(t *testing.T) {
 	c := made{n: 6_000, marks: []mark{{often: 0.05, lift: 1.5}, {often: 0.98, of: 1}}}.crowd(11)
@@ -156,23 +238,37 @@ func TestAFilterThatLeavesNobody(t *testing.T) {
 	}
 }
 
-// Each night gives luck another chance, so after an idea's first test the range is wider.
+// Each night gives luck another chance, so after an idea's first test the ranges are wider.
 func TestTheNextTestTakesMore(t *testing.T) {
 	ask := func(c crowd, again bool) finding {
 		return look(c, asked{tries: 1, again: again, comesBack: true, written: today}, today.AddDate(0, 0, -14)).everybody
 	}
-	var first, next int
-	for seed := range uint64(40) {
-		c := made{n: 700, marks: []mark{{often: 0.03, lift: 1.3}}}.crowd(300 + seed)
-		if ask(c, false).verdict == ideasv1.Verdict_VERDICT_HOLDS_UP {
-			first++
-		}
-		if ask(c, true).verdict == ideasv1.Verdict_VERDICT_HOLDS_UP {
-			next++
-		}
+	tests := []struct {
+		name string
+		made made
+		want ideasv1.Verdict
+	}{
+		{"a real effect", made{n: 700, marks: []mark{{often: 0.03, lift: 1.3}}}, ideasv1.Verdict_VERDICT_HOLDS_UP},
+		// The range at the moment is narrow enough either way, and the one over the whole day decides.
+		{"the last thing of a day", made{n: 500, marks: []mark{{often: 0.2, lift: 1.25, last: true}}}, ideasv1.Verdict_VERDICT_CANNOT_TELL},
 	}
-	if next == 0 || first < next+5 {
-		t.Errorf("of 40 crowds with a real effect it holds up in %d at the first test and in %d at a later one, want fewer", first, next)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var first, next int
+			for seed := range uint64(40) {
+				c := tt.made.crowd(300 + seed)
+				if ask(c, false).verdict == tt.want {
+					first++
+				}
+				if ask(c, true).verdict == tt.want {
+					next++
+				}
+			}
+			t.Logf("%d at the first test, %d at a later one", first, next)
+			if next == 0 || first < next+5 {
+				t.Errorf("of 40 crowds, %v is said of %d at the first test and of %d at a later one, want fewer", tt.want, first, next)
+			}
+		})
 	}
 	// Before the first test it takes as many as after it, since the answer comes later.
 	c := made{n: 500, marks: []mark{{often: 0.03, lift: 1.25}}}.crowd(27)
@@ -206,6 +302,8 @@ func TestOfWhomItIsATenth(t *testing.T) {
 		{"27 against 25, and 29 at most", sides{did: 100, alike: 100, share: 0.27, others: 0.25, low: -0.01, high: 0.04}, signs{enough: true, ruledOut: true}},
 		{"24 against 25", sides{did: 100, alike: 100, share: 0.24, others: 0.25, low: -0.015, high: -0.005}, signs{enough: true, ruledOut: true}},
 		{"30 against 25, and nobody knows", sides{did: 100, alike: 100, share: 0.30, others: 0.25, low: -0.05, high: 0.15}, signs{enough: true}},
+		{"32 against 25, and nobody knows", sides{did: 100, alike: 100, share: 0.32, others: 0.25, low: -0.03, high: 0.17}, signs{enough: true, far: true}},
+		{"82 against 75", sides{did: 100, alike: 100, share: 0.82, others: 0.75, low: 0.02, high: 0.12}, signs{enough: true, ahead: true, far: true}},
 		{"29 have others like them", sides{did: 40, alike: 29, share: 0.30, others: 0.25, low: 0.02, high: 0.08}, signs{}},
 		{"under half have", sides{did: 100, alike: 49, share: 0.30, others: 0.25, low: 0.02, high: 0.08}, signs{}},
 	}
@@ -473,6 +571,26 @@ func TestAnIdeaStartsWithItsFirstDay(t *testing.T) {
 	}
 }
 
+// Those who have nobody like them count at first sight, and in no comparison.
+func TestFirstSightHasEverybodyWhoDidIt(t *testing.T) {
+	c := crowd{groups: []group{{system: "Android"}, {system: "iOS"}}, narrowed: make([]uint64, 1), rates: everybody(1)}
+	add := func(n, back, group int, steps ...step) {
+		for i := range n {
+			a := arrival{at: today.AddDate(0, 0, -60).Add(time.Duration(i) * time.Second), group: group, reached: i%10 < back}
+			a.walk(steps, math.MaxUint32, c.narrowed)
+			c.arrivals = append(c.arrivals, a)
+		}
+	}
+	add(1_000, 3, 0, click(0), click(minute, 0))
+	add(1_000, 2, 0, click(0), click(minute))
+	add(1_000, 9, 1, click(0), click(minute, 0)) // on a system where everybody does it
+	slices.SortStableFunc(c.arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
+	got := lookAt(c, 1, today).everybody.comparison
+	if did, reached, rest := got.GetDidReachedShare(), got.GetReachedShare(), got.GetRestReachedShare(); math.Abs(did-0.6) > 0.001 || math.Abs(reached-0.3) > 0.001 || math.Abs(rest-0.2) > 0.001 {
+		t.Errorf("%.3f of all who did it came back, %.3f of those with others like them and %.3f of the rest, want 0.6, 0.3 and 0.2", did, reached, rest)
+	}
+}
+
 func TestUsualStep(t *testing.T) {
 	// visit is somebody who took these steps and reached the outcome after them, or not.
 	visits := func(n int, reached bool, steps ...step) []arrival {
@@ -513,6 +631,46 @@ func TestUsualStep(t *testing.T) {
 	}
 }
 
+// Somebody may have made a goal of what held up once, so pug has to know it however long ago that was.
+func TestWhatHeldUpOnce(t *testing.T) {
+	const (
+		holds    = ideasv1.Verdict_VERDICT_HOLDS_UP
+		keen     = ideasv1.Verdict_VERDICT_ONLY_KEEN
+		same     = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
+		everyone = ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
+		more     = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
+		stopped  = ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP
+		unsure   = ideasv1.Verdict_VERDICT_CANNOT_TELL
+	)
+	tests := []struct {
+		name  string
+		found []ideasv1.Verdict // night after night
+		want  ideasv1.Verdict
+		held  bool
+	}{
+		{"it never did", []ideasv1.Verdict{more, keen}, keen, false},
+		{"it does", []ideasv1.Verdict{more, holds}, holds, true},
+		{"it isn't clear any more", []ideasv1.Verdict{holds, more}, holds, true},
+		{"pug can't tell any more", []ideasv1.Verdict{holds, unsure}, unsure, true},
+		{"pug couldn't tell for a while", []ideasv1.Verdict{holds, unsure, holds}, holds, true},
+		{"pug couldn't tell, and then it was only keen", []ideasv1.Verdict{holds, unsure, more, keen}, stopped, true},
+		{"almost everybody did it, and then it made no difference", []ideasv1.Verdict{holds, everyone, same}, stopped, true},
+		{"it stopped, and pug can't tell now", []ideasv1.Verdict{holds, keen, unsure}, unsure, true},
+		{"pug could never tell, and then it was only keen", []ideasv1.Verdict{unsure, keen}, keen, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := &ideasv1.IdeaTest{}
+			for i, v := range tt.found {
+				got = settle(got, found{everybody: finding{verdict: v, comparison: &ideasv1.Comparison{}}, later: finding{verdict: more}}, today.AddDate(0, 0, i))
+			}
+			if got.GetVerdict() != tt.want || got.GetHeldUp() != tt.held {
+				t.Errorf("%v, held up once: %v, want %v and %v", got.GetVerdict(), got.GetHeldUp(), tt.want, tt.held)
+			}
+		})
+	}
+}
+
 func TestSettle(t *testing.T) {
 	const (
 		holds    = ideasv1.Verdict_VERDICT_HOLDS_UP
@@ -523,6 +681,7 @@ func TestSettle(t *testing.T) {
 		everyone = ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 		more     = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
 		stopped  = ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP
+		unsure   = ideasv1.Verdict_VERDICT_CANNOT_TELL
 	)
 	then, now := today.AddDate(0, 0, -1), today
 	// Each comparison is known by how many did it.
@@ -555,6 +714,11 @@ func TestSettle(t *testing.T) {
 		{"it held up, and makes no difference now", holds, false, same, more, same, stopped, everybody, 0, true},
 		{"it held up, and goes the other way now", holds, false, other, more, other, stopped, everybody, 0, true},
 		{"it held up, and almost everybody does it now", holds, false, everyone, more, everyone, everyone, everybody, 0, true},
+		{"it held up, and pug can't tell now", holds, false, unsure, more, unsure, unsure, everybody, 0, true},
+		{"pug couldn't tell, and it holds up now", unsure, false, holds, more, holds, holds, everybody, 0, true},
+		{"pug couldn't tell, and it's only keen now", unsure, false, keen, more, keen, keen, everybody, 0, true},
+		{"pug couldn't tell, and it isn't clear now", unsure, false, more, more, more, unsure, old, 0, true},
+		{"it was only keen, and pug can't tell now", keen, false, unsure, more, unsure, unsure, everybody, 0, true},
 		{"it was only keen, and holds up now", keen, false, holds, more, holds, holds, everybody, 0, true},
 		{"it stopped, and not in one third now", stopped, false, partly, more, partly, stopped, old, 0, true},
 		{"it stopped, and is still only keen", stopped, false, keen, more, keen, stopped, everybody, 0, true},
@@ -578,6 +742,7 @@ func TestSettle(t *testing.T) {
 				before = ideasv1.IdeaTest_builder{
 					Verdict: &tt.stored, Comparison: numbers(old), ComparisonTime: timestamppb.New(then), TestTime: timestamppb.New(then),
 				}.Build()
+				before.SetHeldUp(tt.stored == holds || tt.stored == stopped)
 				if tt.decided {
 					before.SetEarlierComparison(numbers(oldEarlier))
 				}

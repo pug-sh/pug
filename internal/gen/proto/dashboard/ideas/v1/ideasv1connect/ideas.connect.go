@@ -50,16 +50,18 @@ type IdeasServiceClient interface {
 	// List returns the project's ideas, newest first, each with its last test.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-	// returns that one. A deleted one comes back with its date, its name and its last test. It gets IDEA_LIMIT_REACHED in
-	// a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the outcome's too.
+	// returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
+	// IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
+	// outcome's too.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Delete takes an idea off the list. It still counts as tried: the more ideas a project has tried for an outcome, the
-	// more it takes for the next one to hold up.
+	// Delete takes an idea off the list, and its name, event and outcome out of pug, since a filter can name a person. It
+	// still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
+	// up. Pug knows it by a hash when somebody writes it down again.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
-	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and pug tries again that night.
+	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
 }
 
@@ -146,16 +148,18 @@ type IdeasServiceHandler interface {
 	// List returns the project's ideas, newest first, each with its last test.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-	// returns that one. A deleted one comes back with its date, its name and its last test. It gets IDEA_LIMIT_REACHED in
-	// a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the outcome's too.
+	// returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
+	// IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
+	// outcome's too.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Delete takes an idea off the list. It still counts as tried: the more ideas a project has tried for an outcome, the
-	// more it takes for the next one to hold up.
+	// Delete takes an idea off the list, and its name, event and outcome out of pug, since a filter can name a person. It
+	// still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
+	// up. Pug knows it by a hash when somebody writes it down again.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
-	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and pug tries again that night.
+	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
 }
 

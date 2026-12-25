@@ -21,16 +21,18 @@ service IdeasService {
   // List returns the project's ideas, newest first, each with its last test.
   rpc List(ListRequest) returns (ListResponse);
   // Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-  // returns that one. A deleted one comes back with its date, its name and its last test. It gets IDEA_LIMIT_REACHED in
-  // a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the outcome's too.
+  // returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
+  // IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
+  // outcome's too.
   rpc Create(CreateRequest) returns (CreateResponse);
   // Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
   rpc Update(UpdateRequest) returns (UpdateResponse);
-  // Delete takes an idea off the list. It still counts as tried: the more ideas a project has tried for an outcome, the
-  // more it takes for the next one to hold up.
+  // Delete takes an idea off the list, and its name, event and outcome out of pug, since a filter can name a person. It
+  // still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
+  // up. Pug knows it by a hash when somebody writes it down again.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   // Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
-  // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and pug tries again that night.
+  // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
   rpc Test(TestRequest) returns (TestResponse);
 }
 
@@ -38,8 +40,8 @@ export message ListRequest {}
 
 export message ListResponse {
   repeated Idea ideas = 1;
-  // When pug last finished testing everybody's ideas by itself, which it does every night. Unset when this server never
-  // has, and old when nobody runs its nightly job any more.
+  // When pug last finished testing everybody's ideas by itself, which takes a nightly job. Unset until that job has run
+  // here, and old when nobody runs it any more. Ideas are then tested only when somebody asks for it.
   google.protobuf.Timestamp nightly_test_time = 2;
 }
 
@@ -183,6 +185,10 @@ export enum Verdict {
   VERDICT_NEEDS_MORE_PEOPLE = 7;
   // It held up before, and doesn't for those who came since.
   VERDICT_STOPPED_HOLDING_UP = 8;
+  // Only for coming back. Compared over their whole first day, those who do it come back more often than others who were
+  // as active, clearly so and by a quarter or more. Compared at the moment when they did it, that is ruled out. The two
+  // contradict each other, as with something that ends a visit, such as signing up, and more people don't help.
+  VERDICT_CANNOT_TELL = 9;
 }
 
 // What pug found when it last tested an idea.
@@ -222,24 +228,29 @@ export message IdeaTest {
   // page before signing up. That makes it a step on the way there, whatever the verdict. Never set when the outcome is
   // coming back.
   bool usual_step = 12;
+  // It held up in this test or in an earlier one, whatever the verdict is now. Somebody may have made a goal of it then.
+  bool held_up = 13;
 }
 
 // Those who did something beside others like them: people on the same system who came in the same month, and on a
 // website from the same source, and who had been as active until then without doing it. When the outcome is an event,
-// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. The three
-// shares are all set or all unset.
+// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. When it is
+// coming back, a verdict also takes a second comparison, with others who were as active over the whole first day. The
+// shares are those of the first one, and all four are set or all are unset.
 export message Comparison {
   // How many did it. What few do is counted in full, also in a project so big that the test looks at a sample of the
   // others.
   int64 did_count = 1;
-  // How many of them reached the outcome afterwards, from 0 to 1. Unset while there are too few to say.
+  // How many of those among them who have others like them reached the outcome afterwards, from 0 to 1. Unset while there
+  // are too few to say.
   double reached_share = 2;
   // How many of the others like them did.
   double others_reached_share = 3;
-  // How many of all who didn't do it reached the outcome, however active they were: what one sees at first sight.
+  // How many of all who didn't do it reached the outcome, however active they were. Beside did_reached_share, it is what
+  // one sees at first sight.
   double rest_reached_share = 4;
   // About how many have to do it for an answer, rounded up to two digits and always more than did_count. Unset once
-  // there is an answer, while fewer than ten reached the outcome, and in the rare case that pug can't tell.
+  // there is an answer, while fewer than ten reached the outcome, and in the rare case that no number is enough.
   int64 needed_count = 5;
   // About when that many will have done it, at the present pace. Unset when a year of them isn't enough, since the test
   // never looks further back.
@@ -255,6 +266,8 @@ export message Comparison {
   // another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
   // leave hardly anybody who did something else of its kind. Unset while the shares are.
   bool others_same_kind = 10;
+  // How many of all who did it reached the outcome afterwards, also of those who have no others like them.
+  double did_reached_share = 11;
 }
 
 // One month of a comparison, by when people came.
@@ -282,7 +295,7 @@ export message ThirdComparison {
 export message SystemComparison {
   // A value of the $os property, such as "Android".
   string system = 1;
-  // What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY or
-  // VERDICT_NEEDS_MORE_PEOPLE.
+  // What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY,
+  // VERDICT_CANNOT_TELL or VERDICT_NEEDS_MORE_PEOPLE.
   Verdict verdict = 2;
 }
