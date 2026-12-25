@@ -83,8 +83,7 @@ func Run(ctx context.Context) error {
 		return setupFailed(ctx, "entitlement service", err)
 	}
 	svc := coreretention.NewService(pgW, ch, ents, cfg)
-	// The server's storage settings. Unset, the pass expires recordings' index only,
-	// and warns.
+	// The server's storage settings. Unset, the pass fails once a recording is due.
 	var storeCfg s3store.Config
 	if err := envconfig.Process(ctx, &storeCfg); err != nil {
 		return setupFailed(ctx, "recordings storage config", err)
@@ -95,8 +94,6 @@ func Run(ctx context.Context) error {
 	}
 	if store != nil {
 		svc = svc.WithRecordings(store)
-	} else {
-		slog.WarnContext(ctx, "recording file storage is not configured: expired recordings lose their index and keep their objects")
 	}
 	err = cron.WithLock(ctx, pgW, cron.JobRetention, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())

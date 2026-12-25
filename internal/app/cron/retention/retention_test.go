@@ -1,7 +1,6 @@
 package retention
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -11,8 +10,6 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
-	"github.com/pug-sh/pug/internal/core/recordings"
-	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -148,21 +145,16 @@ func TestRunExpiresRecordingObjectsFromTheConfiguredStore(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	project := xid.New().String()
-	old := recordings.ChunkKey(time.Now().AddDate(0, 0, -40), project, uuid.NewString(), uuid.NewString(), 0)
-	recent := recordings.ChunkKey(time.Now().AddDate(0, 0, -2), project, uuid.NewString(), uuid.NewString(), 0)
-	for _, key := range []string{old, recent} {
-		if err := s3.Store.Put(t.Context(), key, []byte("chunk")); err != nil {
-			t.Fatalf("put: %v", err)
-		}
-	}
+	old := s3.PutRecording(t, project, uuid.NewString(), time.Now().AddDate(0, 0, -40))
+	recent := s3.PutRecording(t, project, uuid.NewString(), time.Now().AddDate(0, 0, -2))
 
 	if err := Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if _, err := s3.Store.Get(t.Context(), old); !errors.Is(err, s3store.ErrNotFound) {
-		t.Errorf("40-day-old object: Get err = %v, want ErrNotFound", err)
+	if s3.Has(t, old) {
+		t.Error("the 40-day-old file is still there")
 	}
-	if _, err := s3.Store.Get(t.Context(), recent); err != nil {
-		t.Errorf("2-day-old object: %v, want kept", err)
+	if !s3.Has(t, recent) {
+		t.Error("the 2-day-old file went")
 	}
 }

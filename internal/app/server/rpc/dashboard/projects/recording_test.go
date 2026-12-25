@@ -158,6 +158,9 @@ func TestUpdateMetaWithoutRecordingKeepsIt(t *testing.T) {
 	if got, want := rec.GetMonthlyCap(), int64(1000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+	if !rec.GetMaskAllText() {
+		t.Fatal("mask_all_text was saved off")
+	}
 	if !(rec.GetTriggers().GetRageClicked()) {
 		t.Fatalf("want true: rec.GetTriggers().GetRageClicked()")
 	}

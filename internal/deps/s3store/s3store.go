@@ -1,11 +1,10 @@
 // Package s3store is session replay's file storage: an S3-compatible bucket (R2 on
-// Pug Cloud; any S3-compatible store self-hosted) holding one object per uploaded
-// recording chunk. It is optional: a server without its variables doesn't serve
-// session replay.
+// Pug Cloud; any S3-compatible store self-hosted) holding each session's recording,
+// in one object per batch that saved some of it. It is optional: a server without
+// its variables doesn't serve session replay.
 package s3store
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -86,14 +85,13 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 	return &Store{client: client, bucket: cfg.Bucket}, nil
 }
 
-// Put writes data at key, replacing whatever is there.
-func (s *Store) Put(ctx context.Context, key string, data []byte) error {
+// Put writes body at key, replacing whatever is there.
+func (s *Store) Put(ctx context.Context, key string, body io.ReadSeeker) error {
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:        aws.String(s.bucket),
-		Key:           aws.String(key),
-		Body:          bytes.NewReader(data),
-		ContentLength: aws.Int64(int64(len(data))),
-		ContentType:   aws.String("application/gzip"),
+		Bucket:      aws.String(s.bucket),
+		Key:         aws.String(key),
+		Body:        body,
+		ContentType: aws.String("application/gzip"),
 	})
 	if err != nil {
 		return fmt.Errorf("s3store: put %s: %w", key, err)
@@ -101,11 +99,12 @@ func (s *Store) Put(ctx context.Context, key string, data []byte) error {
 	return nil
 }
 
-// Get reads the object at key. A missing key is ErrNotFound.
-func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
+// Get reads length bytes from offset of the object at key. A missing key is ErrNotFound.
+func (s *Store) Get(ctx context.Context, key string, offset, length int64) ([]byte, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
+		Range:  aws.String(fmt.Sprintf("bytes=%d-%d", offset, offset+length-1)),
 	})
 	if err != nil {
 		if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
@@ -114,8 +113,8 @@ func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
 		return nil, fmt.Errorf("s3store: get %s: %w", key, err)
 	}
 	defer func() { _ = out.Body.Close() }()
-	data, err := io.ReadAll(out.Body)
-	if err != nil {
+	data := make([]byte, length)
+	if _, err := io.ReadFull(out.Body, data); err != nil {
 		return nil, fmt.Errorf("s3store: read %s: %w", key, err)
 	}
 	return data, nil

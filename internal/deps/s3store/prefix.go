@@ -50,8 +50,9 @@ func SessionPrefix(day time.Time, project, session string) (Prefix, error) {
 	if err != nil {
 		return Prefix{}, err
 	}
-	if _, err := uuid.Parse(session); err != nil {
+	id, err := uuid.Parse(session)
+	if err != nil {
 		return Prefix{}, fmt.Errorf("s3store: %q is not a session id: %w", session, err)
 	}
-	return Prefix{p.path + session + "/"}, nil
+	return Prefix{p.path + id.String() + "/"}, nil
 }

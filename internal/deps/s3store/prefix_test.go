@@ -3,6 +3,7 @@ package s3store_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,10 +11,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-const (
-	session = "0193b1a2-0000-7000-8000-00000000000a"
-	stream  = "0193b1a2-0000-7000-8000-00000000000b"
-)
+const session = "0193b1a2-0000-7000-8000-00000000000a"
 
 var day = time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 
@@ -28,6 +26,7 @@ func TestPrefixesNestUnderTheDay(t *testing.T) {
 		{"day in UTC", func() (s3store.Prefix, error) { return s3store.DayPrefix(time.Date(2026, 12, 8, 1, 0, 0, 0, ist)) }, "recordings/2026-12-07/"},
 		{"project day", func() (s3store.Prefix, error) { return s3store.ProjectDayPrefix(day, "proj1") }, "recordings/2026-12-07/proj1/"},
 		{"session", func() (s3store.Prefix, error) { return s3store.SessionPrefix(day, "proj1", session) }, "recordings/2026-12-07/proj1/" + session + "/"},
+		{"session in capitals", func() (s3store.Prefix, error) { return s3store.SessionPrefix(day, "proj1", strings.ToUpper(session)) }, "recordings/2026-12-07/proj1/" + session + "/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, err := tc.build()
@@ -70,13 +69,14 @@ func TestDeletePrefixRefusesTheZeroPrefix(t *testing.T) {
 	}
 	s := testutil.SetupS3(t).Store
 	ctx := context.Background()
-	if err := s.Put(ctx, "recordings/2026-12-07/proj1/"+session+"/"+stream+"/0.gz", []byte("a")); err != nil {
+	key := "recordings/2026-12-07/proj1/" + session + "/1.gz"
+	if err := s.Put(ctx, key, strings.NewReader("a")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if _, err := s.DeletePrefix(ctx, s3store.Prefix{}); err == nil {
 		t.Fatal("deleted under the zero prefix, want an error")
 	}
-	if _, err := s.Get(ctx, "recordings/2026-12-07/proj1/"+session+"/"+stream+"/0.gz"); err != nil {
+	if _, err := s.Get(ctx, key, 0, 1); err != nil {
 		t.Fatalf("the object went: %v", err)
 	}
 }
@@ -89,10 +89,10 @@ func TestProjectDayDeleteLeavesTheNextProject(t *testing.T) {
 	}
 	s := testutil.SetupS3(t).Store
 	ctx := context.Background()
-	mine := "recordings/2026-12-07/proj1/" + session + "/" + stream + "/0.gz"
-	theirs := "recordings/2026-12-07/proj10/" + session + "/" + stream + "/0.gz"
+	mine := "recordings/2026-12-07/proj1/" + session + "/1.gz"
+	theirs := "recordings/2026-12-07/proj10/" + session + "/1.gz"
 	for _, k := range []string{mine, theirs} {
-		if err := s.Put(ctx, k, []byte("x")); err != nil {
+		if err := s.Put(ctx, k, strings.NewReader("x")); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}
@@ -107,10 +107,10 @@ func TestProjectDayDeleteLeavesTheNextProject(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("deleted %d, want 1", n)
 	}
-	if _, err := s.Get(ctx, mine); !errors.Is(err, s3store.ErrNotFound) {
+	if _, err := s.Get(ctx, mine, 0, 1); !errors.Is(err, s3store.ErrNotFound) {
 		t.Fatalf("proj1's object: error = %v, want %v", err, s3store.ErrNotFound)
 	}
-	if _, err := s.Get(ctx, theirs); err != nil {
+	if _, err := s.Get(ctx, theirs, 0, 1); err != nil {
 		t.Fatalf("proj10's object went: %v", err)
 	}
 }

@@ -184,7 +184,7 @@ func TestResolveOverridesAreIndependent(t *testing.T) {
 func TestResolveWithBillingOffHasNoQuota(t *testing.T) {
 	ent := entitlement.Resolve(created, entitlement.Record{
 		Present: true, PlanSlug: entitlement.SlugCustom, ProviderProductID: "prod_deal",
-		IncludedEventsOverride: 5_000_000,
+		IncludedEventsOverride: 5_000_000, RecordingsLimitOverride: 100,
 	}, nil, later, billingOff)
 
 	if ent.BillingEnabled {
@@ -192,6 +192,9 @@ func TestResolveWithBillingOffHasNoQuota(t *testing.T) {
 	}
 	if ent.IncludedEvents != nil {
 		t.Errorf("allowance = %d with billing off, want none", *ent.IncludedEvents)
+	}
+	if ent.RecordingsLimit != nil {
+		t.Errorf("recordings limit = %d with billing off, want none", *ent.RecordingsLimit)
 	}
 	// Same direction as the allowance: with no PUG_RETENTION_DAYS a self-hosted
 	// install bounds nothing.

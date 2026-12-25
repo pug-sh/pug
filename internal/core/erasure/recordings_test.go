@@ -16,34 +16,24 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// record stores and indexes one chunk of the session distinctID recorded from at, and returns its
-// file's key.
-func (f *fixture) record(t *testing.T, store recordings.Store, projectID, distinctID, session string, at time.Time) string {
+// record saves one chunk of the session distinctID recorded from at, and returns its file's key.
+func (f *fixture) record(t *testing.T, s3 *testutil.TestS3, projectID, distinctID, session string, at time.Time) string {
 	t.Helper()
-	stream := uuid.NewString()
 	if err := recordings.InsertChunks(t.Context(), f.ch.Conn, []recordings.ChunkRow{{
 		ProjectID: projectID, OrgID: f.orgID, SessionDay: at.UTC().Truncate(24 * time.Hour),
-		SessionID: session, StreamID: stream, DistinctID: distinctID,
+		SessionID: session, StreamID: uuid.NewString(), DistinctID: distinctID,
 		SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
 		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: at,
 	}}); err != nil {
 		t.Fatalf("insert chunk: %v", err)
 	}
-	key := recordings.ChunkKey(at, projectID, session, stream, 0)
-	if err := store.Put(t.Context(), key, []byte("chunk")); err != nil {
-		t.Fatalf("put chunk: %v", err)
-	}
-	return key
+	return s3.PutRecording(t, projectID, session, at)
 }
 
 // wantRecording checks that the file at key and the session's rows are there, or that none is.
-func (f *fixture) wantRecording(t *testing.T, store recordings.Store, projectID, session, key string, want bool) {
+func (f *fixture) wantRecording(t *testing.T, s3 *testutil.TestS3, projectID, session, key string, want bool) {
 	t.Helper()
-	_, err := store.Get(t.Context(), key)
-	if err != nil && !errors.Is(err, s3store.ErrNotFound) {
-		t.Fatalf("get %s: %v", key, err)
-	}
-	if got := err == nil; got != want {
+	if got := s3.Has(t, key); got != want {
 		t.Errorf("file %s is there: %t, want %t", key, got, want)
 	}
 	for _, tb := range recordings.SessionTables {
@@ -68,21 +58,21 @@ func (f *fixture) passAfterDeletes(t *testing.T) {
 // The server runs in Asia/Kolkata, where a Date read as a time is still the day before in UTC.
 func TestErasureTakesEveryRecordingOfThePerson(t *testing.T) {
 	f := newFixtureOn(t, testutil.SetupClickHouseIST)
-	store := testutil.SetupS3(t).Store
-	f.svc = f.svc.WithRecordings(store)
+	s3 := testutil.SetupS3(t)
+	f.svc = f.svc.WithRecordings(s3.Store)
 	pid := f.person(t, 1)
 	at := time.Now().Add(-time.Hour)
 	other := f.project(t)
 	known, anonymous, someoneElses := uuid.NewString(), uuid.NewString(), uuid.NewString()
 
 	gone := map[string]string{
-		f.record(t, store, f.projectID, "user-1", known, at):                       known,
-		f.record(t, store, f.projectID, "user-1", known, at.Add(-24*time.Hour)):    known, // a second start day
-		f.record(t, store, f.projectID, "someone", known, at):                      known, // their session goes whole
-		f.record(t, store, f.projectID, "anon-1", anonymous, at.Add(-2*time.Hour)): anonymous,
+		f.record(t, s3, f.projectID, "user-1", known, at):                       known,
+		f.record(t, s3, f.projectID, "user-1", known, at.Add(-24*time.Hour)):    known, // a second start day
+		f.record(t, s3, f.projectID, "someone", known, at):                      known, // their session goes whole
+		f.record(t, s3, f.projectID, "anon-1", anonymous, at.Add(-2*time.Hour)): anonymous,
 	}
-	kept := f.record(t, store, f.projectID, "someone", someoneElses, at)
-	twin := f.record(t, store, other, "user-1", known, at)
+	kept := f.record(t, s3, f.projectID, "someone", someoneElses, at)
+	twin := f.record(t, s3, other, "user-1", known, at)
 
 	id := f.request(t, text(pid), text("user-1"))
 	f.pass(t)             // freezes the request and puts it in a batch
@@ -91,20 +81,20 @@ func TestErasureTakesEveryRecordingOfThePerson(t *testing.T) {
 
 	f.wantCompleted(t, id)
 	for key, session := range gone {
-		f.wantRecording(t, store, f.projectID, session, key, false)
+		f.wantRecording(t, s3, f.projectID, session, key, false)
 	}
-	f.wantRecording(t, store, f.projectID, someoneElses, kept, true)
-	f.wantRecording(t, store, other, known, twin, true)
+	f.wantRecording(t, s3, f.projectID, someoneElses, kept, true)
+	f.wantRecording(t, s3, other, known, twin, true)
 }
 
 // Without file storage the rows are all that leads to the files, so both stay, and so does the
 // request, while everything else of the person goes.
 func TestRecordingsWaitForFileStorage(t *testing.T) {
 	f := newFixture(t)
-	store := testutil.SetupS3(t).Store
+	s3 := testutil.SetupS3(t)
 	pid := f.person(t, 1)
 	session := uuid.NewString()
-	key := f.record(t, store, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
+	key := f.record(t, s3, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
 	id := f.request(t, text(pid), text("user-1"))
 
 	f.pass(t)
@@ -113,16 +103,16 @@ func TestRecordingsWaitForFileStorage(t *testing.T) {
 		t.Fatalf("Pass without file storage = %v, want errNoRecordingStore", err)
 	}
 	f.wantNoRows(t, pid)
-	f.wantRecording(t, store, f.projectID, session, key, true)
+	f.wantRecording(t, s3, f.projectID, session, key, true)
 	if o := f.outcome(t, id); o.status != "processing" {
 		t.Errorf("request is %s, want processing", o.status)
 	}
 
-	f.svc = f.svc.WithRecordings(store)
+	f.svc = f.svc.WithRecordings(s3.Store)
 	f.pass(t)
 	f.passAfterDeletes(t)
 	f.wantCompleted(t, id)
-	f.wantRecording(t, store, f.projectID, session, key, false)
+	f.wantRecording(t, s3, f.projectID, session, key, false)
 }
 
 // failOnce fails the first Exec whose query holds match.
@@ -161,16 +151,16 @@ func TestAFailedRecordingDeleteIsRetried(t *testing.T) {
 	for _, step := range []string{"files", "recording_sessions", "recording_chunks"} {
 		t.Run(step, func(t *testing.T) {
 			f := newFixture(t)
-			store := testutil.SetupS3(t).Store
+			s3 := testutil.SetupS3(t)
 			if step == "files" {
-				f.svc = f.svc.WithRecordings(&failingStore{Store: store})
+				f.svc = f.svc.WithRecordings(&failingStore{Store: s3.Store})
 			} else {
-				f.svc = f.svc.WithRecordings(store)
+				f.svc = f.svc.WithRecordings(s3.Store)
 				f.svc.ch = &failOnce{Conn: f.ch.Conn, match: "ALTER TABLE " + step + " DELETE"}
 			}
 			pid := f.person(t, 1)
 			session := uuid.NewString()
-			key := f.record(t, store, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
+			key := f.record(t, s3, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
 			id := f.request(t, text(pid), text("user-1"))
 
 			f.pass(t)
@@ -184,7 +174,7 @@ func TestAFailedRecordingDeleteIsRetried(t *testing.T) {
 			f.passAfterDeletes(t)
 			f.passAfterDeletes(t)
 			f.wantCompleted(t, id)
-			f.wantRecording(t, store, f.projectID, session, key, false)
+			f.wantRecording(t, s3, f.projectID, session, key, false)
 		})
 	}
 }
@@ -193,11 +183,11 @@ func TestAFailedRecordingDeleteIsRetried(t *testing.T) {
 // leave the request open.
 func TestRecordingDeletesAreQueuedOnce(t *testing.T) {
 	f := newFixture(t)
-	store := testutil.SetupS3(t).Store
-	f.svc = f.svc.WithRecordings(store)
+	s3 := testutil.SetupS3(t)
+	f.svc = f.svc.WithRecordings(s3.Store)
 	pid := f.person(t, 1)
 	session := uuid.NewString()
-	key := f.record(t, store, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
+	key := f.record(t, s3, f.projectID, "user-1", session, time.Now().Add(-time.Hour))
 	id := f.request(t, text(pid), text("user-1"))
 
 	f.pass(t)
@@ -206,7 +196,7 @@ func TestRecordingDeletesAreQueuedOnce(t *testing.T) {
 	f.waitForDeletesOn(t, "recording_chunks")
 	f.pass(t)
 	for _, tb := range recordings.SessionTables {
-		if n := f.commands(t, tb, recordingsMarker); n != 1 {
+		if n := f.commands(t, tb, recordings.EraseMarker); n != 1 {
 			t.Errorf("%s holds %d deletes of recordings, want 1", tb, n)
 		}
 	}
@@ -217,7 +207,7 @@ func TestRecordingDeletesAreQueuedOnce(t *testing.T) {
 	f.startMerges(t, "recording_sessions")
 	f.passAfterDeletes(t)
 	f.wantCompleted(t, id)
-	f.wantRecording(t, store, f.projectID, session, key, false)
+	f.wantRecording(t, s3, f.projectID, session, key, false)
 }
 
 // A migration that adds a table with a distinct_id column adds rows about people.

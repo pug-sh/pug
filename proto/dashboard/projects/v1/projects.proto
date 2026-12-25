@@ -101,27 +101,37 @@ export message Project {
   RecordingSettings recording = 9;
 }
 
-// RecordingSettings is a project's session replay settings. Whether replay is
-// available to the project at all is GetRecordingStatus's answer, not this.
+// RecordingSettings is a project's session replay settings, which an update replaces whole. Whether
+// replay is available to the project at all is GetRecordingStatus's answer, not this.
 export message RecordingSettings {
-  bool enabled = 1;
+  bool enabled = 1 [(buf.validate.field).required = true];
   // Share of sessions to record, from 0 to 1.
-  double share = 2 [(buf.validate.field).double = {
-    gte: 0
-    lte: 1
-  }];
+  double share = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).double = {
+      gte: 0
+      lte: 1
+    }
+  ];
   // Sessions shorter than this, across all their pages, are kept until retention
   // but never listed, readable or metered.
-  google.protobuf.Duration min_duration = 3 [(buf.validate.field).duration = {
-    gte: {seconds: 0}
-    lte: {seconds: 600}
-  }];
+  google.protobuf.Duration min_duration = 3 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 0}
+      lte: {seconds: 600}
+    }
+  ];
   // Sessions to record per usage period.
-  int64 monthly_cap = 4 [(buf.validate.field).int64 = {
-    gte: 0
-    lte: 100000000
-  }];
-  bool mask_all_text = 5;
+  int64 monthly_cap = 4 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).int64 = {
+      gte: 0
+      lte: 100000000
+    }
+  ];
+  bool mask_all_text = 5 [(buf.validate.field).required = true];
+  // What records a session the share didn't pick. Left out, nothing does.
   common.v1.RecordingTriggers triggers = 6;
 }
 

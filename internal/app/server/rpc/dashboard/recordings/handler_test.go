@@ -1,6 +1,7 @@
 package recordings
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"reflect"
@@ -20,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	recordingsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -61,9 +63,11 @@ type fixture struct {
 	today time.Time
 }
 
+// newFixture's ClickHouse runs in Asia/Kolkata: a self-hosted one needn't run in UTC,
+// and a day read in its own zone is another day.
 func newFixture(t *testing.T, ent entitlement.Entitlement, withStorage bool) *fixture {
 	t.Helper()
-	ch := testutil.SetupClickHouse(t)
+	ch := testutil.SetupClickHouseIST(t)
 	rd := testutil.SetupRedis(t)
 	var store corerecordings.Store
 	var s3 *testutil.TestS3
@@ -77,7 +81,7 @@ func newFixture(t *testing.T, ent entitlement.Entitlement, withStorage bool) *fi
 	}
 	ents := &fakeEntitlements{ent: ent}
 	srv := NewServer(ch.Conn, store,
-		corerecordings.NewEligibility(ents, time.Now),
+		eligibility.New(ents, time.Now),
 		corerecordings.NewLimits(rd.Client, ch.Conn, cookieless.New(rd.Client), time.Now))
 	return &fixture{srv: srv, ch: ch, s3: s3, today: today}
 }
@@ -95,7 +99,7 @@ func asMember() context.Context {
 	})
 }
 
-// seed stores one session's chunks as the index worker would, starting at start.
+// seed writes one chunk's row, of a session starting at start.
 func (f *fixture) seed(t *testing.T, session string, start time.Time, mutate func(*corerecordings.ChunkRow)) {
 	t.Helper()
 	row := corerecordings.ChunkRow{
@@ -114,6 +118,19 @@ func (f *fixture) seed(t *testing.T, session string, start time.Time, mutate fun
 	}
 	if err := corerecordings.InsertChunks(context.Background(), f.ch.Conn, []corerecordings.ChunkRow{row}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// put stores a file, and returns a mutate for seed that places the chunk seq at offset in it.
+func (f *fixture) put(t *testing.T, object string, data []byte) func(seq uint32, offset, size int) func(*corerecordings.ChunkRow) {
+	t.Helper()
+	if err := f.s3.Store.Put(t.Context(), object, bytes.NewReader(data)); err != nil {
+		t.Fatalf("put %s: %v", object, err)
+	}
+	return func(seq uint32, offset, size int) func(*corerecordings.ChunkRow) {
+		return func(r *corerecordings.ChunkRow) {
+			r.Seq, r.Object, r.ObjectOffset, r.Bytes = seq, object, uint64(offset), uint32(size)
+		}
 	}
 }
 
@@ -269,12 +286,10 @@ func TestListRecordingChunksPagesAt4MiB(t *testing.T) {
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
 	start := f.today.Add(-2 * time.Hour)
-	big := make([]byte, 3<<19) // 1.5 MiB
-	for seq := range uint32(3) {
-		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq, r.Bytes = seq, uint32(len(big)) })
-		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), big); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	const big = 3 << 19 // 1.5 MiB
+	at := f.put(t, "recordings/1.gz", make([]byte, 3*big))
+	for seq := range 3 {
+		f.seed(t, "s1", start, at(uint32(seq), seq*big, big))
 	}
 
 	if got, want := f.chunkPages(t, "s1", "s1/t1", 0), [][]int32{{0, 1}, {2}}; !reflect.DeepEqual(got, want) {
@@ -288,11 +303,9 @@ func TestListRecordingChunksPagesByPageSize(t *testing.T) {
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
 	start := f.today.Add(-2 * time.Hour)
-	for seq := range uint32(5) {
-		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = seq })
-		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte("chunk")); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	at := f.put(t, "recordings/1.gz", []byte("01234"))
+	for seq := range 5 {
+		f.seed(t, "s1", start, at(uint32(seq), seq, 1))
 	}
 
 	if got, want := f.chunkPages(t, "s1", "s1/t1", 2), [][]int32{{0, 1}, {2, 3}, {4}}; !reflect.DeepEqual(got, want) {
@@ -360,6 +373,16 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	// With billing off there is no org limit, which mustn't read as a limit of 0.
+	noBilling := newFixture(t, entitlement.Entitlement{}, true)
+	status, err = noBilling.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !status.Msg.GetAvailable() || status.Msg.HasOrgMonthlyLimit() {
+		t.Fatalf("with billing off: %v, want available with no org limit", status.Msg)
 	}
 
 	limit := int64(20_000)
@@ -432,19 +455,15 @@ func TestReadsKeepToTheCallersProject(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
-	ctx := context.Background()
 	start := f.today.Add(-2 * time.Hour)
-	f.seed(t, "s1", start, nil)
+	f.seed(t, "s1", start, f.put(t, "recordings/mine.gz", []byte("mine"))(0, 0, 4))
+	theirsAt := f.put(t, "recordings/theirs.gz", []byte("theirs"))
 	for seq := range uint32(2) {
 		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) {
-			r.ProjectID, r.OrgID, r.Seq = "proj2", "org2", seq
+			theirsAt(seq, 0, 6)(r)
+			r.ProjectID, r.OrgID = "proj2", "org2"
 			r.DistinctID, r.PageURL = "user-other", "https://other.example/"
 		})
-	}
-	for project, data := range map[string]string{"proj1": "mine", "proj2": "theirs"} {
-		if err := f.s3.Store.Put(ctx, corerecordings.ChunkKey(start, project, uid("s1"), uid("s1/t1"), 0), []byte(data)); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
 	}
 
 	all := f.list(t, nil)
@@ -476,25 +495,31 @@ func TestReadsKeepToTheCallersProject(t *testing.T) {
 	}
 }
 
-// A chunk whose object went after it was indexed (an erasure or retention between
-// the two) is skipped, and the rest still come.
-func TestListRecordingChunksSkipsAMissingObject(t *testing.T) {
+// Chunks whose file went after their rows were read (an erasure or retention between
+// the two) are skipped, and the rest still come. With no file left, the page is an
+// error: an empty one would play as a recording with nothing in it.
+func TestListRecordingChunksWithoutTheirFiles(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
 	start := f.today.Add(-2 * time.Hour)
-	for seq := range uint32(3) {
-		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = seq })
-		if seq == 1 {
-			continue
-		}
-		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte{byte(seq)}); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	gone := func(seq uint32) func(*corerecordings.ChunkRow) {
+		return func(r *corerecordings.ChunkRow) { r.Seq, r.Object = seq, "recordings/gone.gz" }
 	}
+	f.seed(t, "s1", start, f.put(t, "recordings/1.gz", []byte("a"))(0, 0, 1))
+	f.seed(t, "s1", start, gone(1))
+	f.seed(t, "s1", start, f.put(t, "recordings/3.gz", []byte("c"))(2, 0, 1))
 	if got, want := f.chunkPages(t, "s1", "s1/t1", 0), [][]int32{{0, 2}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pages %v, want %v", got, want)
+	}
+
+	f.seed(t, "s2", start, gone(0))
+	_, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+		SessionId: proto.String(uid("s2")), StreamId: proto.String(uid("s2/t1")),
+	}.Build()))
+	if got, want := codeOf(err), connect.CodeInternal; got != want {
+		t.Fatalf("with no file left: code %v, want %v", got, want)
 	}
 }
 
@@ -532,7 +557,6 @@ func TestRecordingReadsWaitForTheMinimum(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
-	ctx := context.Background()
 	start := f.today.Add(-2 * time.Hour)
 	getRecording := func(session string) (*connect.Response[recordingsv1.GetRecordingResponse], error) {
 		return f.srv.GetRecording(asMember(), connect.NewRequest(recordingsv1.GetRecordingRequest_builder{
@@ -554,18 +578,14 @@ func TestRecordingReadsWaitForTheMinimum(t *testing.T) {
 		}
 	}
 
-	put := func(seq uint32) {
-		t.Helper()
-		if err := f.s3.Store.Put(ctx, corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte{byte(seq)}); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	}
-	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Counted = 0 })
-	put(0)
+	at := f.put(t, "recordings/1.gz", []byte("01"))
+	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) {
+		at(0, 0, 1)(r)
+		r.Counted = 0
+	})
 	notFound("below the minimum")
 
-	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = 1 })
-	put(1)
+	f.seed(t, "s1", start, at(1, 1, 1))
 	got, err := getRecording("s1")
 	if err != nil {
 		t.Fatalf("GetRecording past the minimum: %v", err)

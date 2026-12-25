@@ -18,6 +18,7 @@ import (
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	notescron "github.com/pug-sh/pug/internal/app/cron/notes"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
+	recordingscron "github.com/pug-sh/pug/internal/app/cron/recordings"
 	releasescron "github.com/pug-sh/pug/internal/app/cron/releases"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
 	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
@@ -34,7 +35,6 @@ import (
 	"github.com/pug-sh/pug/internal/app/workers/profiles/alias"
 	"github.com/pug-sh/pug/internal/app/workers/profiles/identify"
 	"github.com/pug-sh/pug/internal/app/workers/profiles/upsert"
-	recordingsworker "github.com/pug-sh/pug/internal/app/workers/recordings"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/fallback"
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -211,12 +211,6 @@ var eventsCmd = &cobra.Command{
 	Run:   run(eventsworker.Run),
 }
 
-var recordingsCmd = &cobra.Command{
-	Use:   "recordings",
-	Short: "Start the session replay recordings index worker",
-	Run:   run(recordingsworker.Run),
-}
-
 var demoWorkerCmd = &cobra.Command{
 	Use:   "demo",
 	Short: "Start the rolling demo-traffic generator (seeds the demo project on first run)",
@@ -306,7 +300,7 @@ var cronReleasesCmd = &cobra.Command{
 
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
-	Short: "Run a retention pass; with PUG_RETENTION_ENABLED off it only logs what it would delete",
+	Short: "Delete recordings past 30 days and events past their org's length; with PUG_RETENTION_ENABLED off it only logs the events",
 	Run:   run(retentioncron.Run),
 }
 
@@ -315,6 +309,13 @@ var cronTilesCmd = &cobra.Command{
 	Short: "Run a pass keeping slow dashboard tiles' stored answers recent",
 	Args:  cobra.NoArgs,
 	Run:   run(tilescron.Run),
+}
+
+var cronRecordingsCmd = &cobra.Command{
+	Use:   "recordings",
+	Short: "Run a pass saving uploaded session replay chunks; without file storage it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(recordingscron.Run),
 }
 
 var (
@@ -461,7 +462,6 @@ var devCmd = &cobra.Command{
 		fmt.Println(bold + "Workers:" + reset)
 		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
-		fmt.Println("  "+yellow+"Recordings:"+reset, "index")
 		emailEnabled, emailStatus := emailDevStatus(sigCtx)
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
 		demoEnabled := demoworker.Enabled(sigCtx)
@@ -473,10 +473,11 @@ var devCmd = &cobra.Command{
 		fmt.Println()
 
 		// Listed but not started: all are CronJobs in deploys, so dev has to say so,
-		// or usage reads back as "never metered", deleted projects keep their data
-		// and erasure requests stay pending.
+		// or usage reads back as "never metered", deleted projects keep their data,
+		// erasure requests stay pending and recordings never show up.
 		fmt.Println(bold + "Jobs:" + reset)
 		fmt.Println("  "+yellow+"Usage metering:"+reset, "not scheduled; run", cyan+"pug cron usage"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Recordings:"+reset, "not scheduled; run", cyan+"pug cron recordings"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Project purge:"+reset, "not scheduled; run", cyan+"pug cron purge"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
@@ -493,7 +494,6 @@ var devCmd = &cobra.Command{
 
 		g, ctx := errgroup.WithContext(sigCtx)
 		g.Go(func() error { return eventsworker.Run(ctx) })
-		g.Go(func() error { return recordingsworker.Run(ctx) })
 		if emailEnabled {
 			g.Go(func() error { return emailworker.Run(ctx) })
 		}
@@ -571,7 +571,6 @@ func init() {
 	profileCmd.AddCommand(profileUpsertCmd)
 	workerCmd.AddCommand(profileCmd)
 	workerCmd.AddCommand(eventsCmd)
-	workerCmd.AddCommand(recordingsCmd)
 	workerCmd.AddCommand(emailCmd)
 	workerCmd.AddCommand(demoWorkerCmd)
 
@@ -587,6 +586,7 @@ func init() {
 	cronCmd.AddCommand(cronAlertsCmd)
 	cronCmd.AddCommand(cronWeeklyCmd)
 	cronCmd.AddCommand(cronReleasesCmd)
+	cronCmd.AddCommand(cronRecordingsCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)

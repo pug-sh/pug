@@ -51,7 +51,9 @@ Four properties everything below preserves.
    `internal/core/billing` or any package under it, and none of them reads
    ClickHouse at all. A quota drives a banner; that is its entire job. This
    keeps the subsystem most likely to be misconfigured structurally incapable of
-   losing customer data.
+   losing customer data. Session replay is apart from this: its uploads do ask
+   whether the org may record (`internal/core/recordings/eligibility`), and no
+   event passes through them.
 2. **Signup never writes billing.** An org with no `billing_entitlements` row is
    the *normal* state, not a defect: it resolves free on the current plan, and
    its usage period anchors on `orgs.create_time` (section 6.1). Org creation therefore
@@ -986,7 +988,7 @@ traffic and works for custom deals too.
 
 **Retention deletes only once switched on.** Every org resolves a length (section 6),
 and `pug cron retention` deletes on it, but it ships with `PUG_RETENTION_ENABLED`
-off and only logs what it would delete ([`data-retention.md`](data-retention.md)).
+off and only logs the events it would delete ([`data-retention.md`](data-retention.md)).
 There is no ClickHouse TTL and no query clamp. Invariant 1 keeps billing out of
 *ingestion*; deletion is the larger promise, so it is its own job rather than a
 switch flipped here. Until it is on, a free org can still query year-old data,

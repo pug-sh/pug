@@ -1,7 +1,6 @@
 package purge_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -10,20 +9,8 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/purge"
 	"github.com/pug-sh/pug/internal/core/recordings"
-	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/testutil"
 )
-
-// putChunk stores one recording object of a new session of projectID that
-// started at, and returns its key.
-func putChunk(t *testing.T, store recordings.Store, projectID string, at time.Time) string {
-	t.Helper()
-	key := recordings.ChunkKey(at, projectID, uuid.NewString(), uuid.NewString(), 0)
-	if err := store.Put(t.Context(), key, []byte("chunk")); err != nil {
-		t.Fatalf("put %s: %v", key, err)
-	}
-	return key
-}
 
 // The project's objects go on every stored day, retention's 30 included or not,
 // and the deletion finishes only once a pass finds none left to delete.
@@ -32,15 +19,15 @@ func TestPurgeDeletesTheProjectsRecordingObjectsOnEveryDay(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	f := newFixture(t)
-	store := testutil.SetupS3(t).Store
-	f.svc = f.svc.WithRecordings(store)
+	s3 := testutil.SetupS3(t)
+	f.svc = f.svc.WithRecordings(s3.Store)
 	doomed := f.seedProject(t, "Doomed")
 	other := f.seedProject(t, "Other")
 	doomedKeys := []string{
-		putChunk(t, store, doomed, requestedAt.AddDate(0, 0, -45)),
-		putChunk(t, store, doomed, requestedAt.AddDate(0, 0, -2)),
+		s3.PutRecording(t, doomed, uuid.NewString(), requestedAt.AddDate(0, 0, -45)),
+		s3.PutRecording(t, doomed, uuid.NewString(), requestedAt.AddDate(0, 0, -2)),
 	}
-	otherKey := putChunk(t, store, other, requestedAt.AddDate(0, 0, -2))
+	otherKey := s3.PutRecording(t, other, uuid.NewString(), requestedAt.AddDate(0, 0, -2))
 	f.delete(t, doomed, requestedAt)
 
 	start := requestedAt.Add(time.Hour)
@@ -49,18 +36,18 @@ func TestPurgeDeletesTheProjectsRecordingObjectsOnEveryDay(t *testing.T) {
 	refreshProfileKeys(t, f.ch)
 	f.pass(t, start.Add(5*time.Minute))
 	for _, key := range doomedKeys {
-		if _, err := store.Get(t.Context(), key); !errors.Is(err, s3store.ErrNotFound) {
-			t.Errorf("%s: Get err = %v, want ErrNotFound", key, err)
+		if s3.Has(t, key) {
+			t.Errorf("%s is still there", key)
 		}
 	}
 	// It deleted objects, so it waits a pass for any still on their way.
 	if d := f.deletion(t, doomed); d.Status == "done" {
 		t.Fatalf("status done in the pass that deleted objects; want it to wait")
 	}
-	late := putChunk(t, store, doomed, requestedAt)
+	late := s3.PutRecording(t, doomed, uuid.NewString(), requestedAt)
 	f.pass(t, start.Add(10*time.Minute))
-	if _, err := store.Get(t.Context(), late); !errors.Is(err, s3store.ErrNotFound) {
-		t.Errorf("late chunk: Get err = %v, want ErrNotFound", err)
+	if s3.Has(t, late) {
+		t.Error("the late file is still there")
 	}
 	if d := f.deletion(t, doomed); d.Status == "done" {
 		t.Fatalf("status done in a pass that deleted a late object; want it to wait")
@@ -69,29 +56,24 @@ func TestPurgeDeletesTheProjectsRecordingObjectsOnEveryDay(t *testing.T) {
 	if d := f.deletion(t, doomed); d.Status != "done" {
 		t.Fatalf("status %q, want done once a pass deletes nothing", d.Status)
 	}
-	if _, err := store.Get(t.Context(), otherKey); err != nil {
-		t.Errorf("the other project's chunk: %v, want kept", err)
+	if !s3.Has(t, otherKey) {
+		t.Error("the other project's file went")
 	}
 }
 
-// indexChunk indexes one chunk of a new session of projectID, as the index worker
-// would, and stores its object.
-func indexChunk(t *testing.T, f *fixture, store recordings.Store, projectID string, at time.Time) string {
+// saveChunk saves one chunk of a new session of projectID, its row and its file.
+func saveChunk(t *testing.T, f *fixture, s3 *testutil.TestS3, projectID string, at time.Time) string {
 	t.Helper()
-	session, stream := uuid.NewString(), uuid.NewString()
+	session := uuid.NewString()
 	if err := recordings.InsertChunks(t.Context(), f.ch.Conn, []recordings.ChunkRow{{
 		ProjectID: projectID, OrgID: "org-1", SessionDay: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
-		SessionID: session, StreamID: stream, DistinctID: "visitor",
+		SessionID: session, StreamID: uuid.NewString(), DistinctID: "visitor",
 		SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
 		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: at,
 	}}); err != nil {
 		t.Fatalf("insert chunk: %v", err)
 	}
-	key := recordings.ChunkKey(at, projectID, session, stream, 0)
-	if err := store.Put(t.Context(), key, []byte("chunk")); err != nil {
-		t.Fatalf("put %s: %v", key, err)
-	}
-	return key
+	return s3.PutRecording(t, projectID, session, at)
 }
 
 func projectRecordingRows(t *testing.T, f *fixture, projectID string) uint64 {
@@ -105,7 +87,7 @@ func projectRecordingRows(t *testing.T, f *fixture, projectID string) uint64 {
 }
 
 // Without file storage a deletion can't reach the project's recording objects, and
-// once their rows went nothing would say where they were. So it keeps the rows,
+// once their rows went nothing would say that any are left. So it keeps the rows,
 // says why it is waiting, and finishes once a pass has the store.
 func TestPurgeWithoutFileStorageKeepsRecordingsAndWaits(t *testing.T) {
 	if testing.Short() {
@@ -113,9 +95,9 @@ func TestPurgeWithoutFileStorageKeepsRecordingsAndWaits(t *testing.T) {
 	}
 	f := newFixture(t)
 	f.svc = purge.NewService(f.pg.PgW, f.ch.Conn)
-	store := testutil.SetupS3(t).Store
+	s3 := testutil.SetupS3(t)
 	doomed := f.seedProject(t, "Doomed")
-	key := indexChunk(t, f, store, doomed, requestedAt.AddDate(0, 0, -2))
+	key := saveChunk(t, f, s3, doomed, requestedAt.AddDate(0, 0, -2))
 	f.delete(t, doomed, requestedAt)
 
 	start := requestedAt.Add(time.Hour)
@@ -134,7 +116,7 @@ func TestPurgeWithoutFileStorageKeepsRecordingsAndWaits(t *testing.T) {
 		t.Errorf("error %q, want it to name the missing file storage", d.Error)
 	}
 
-	f.svc = f.svc.WithRecordings(store)
+	f.svc = f.svc.WithRecordings(s3.Store)
 	for i := range 4 {
 		// Past roundEvery, so the next round queues the recording deletes.
 		f.pass(t, start.Add(2*time.Hour+time.Duration(5*i)*time.Minute))
@@ -143,7 +125,7 @@ func TestPurgeWithoutFileStorageKeepsRecordingsAndWaits(t *testing.T) {
 	if d := f.deletion(t, doomed); d.Status != "done" {
 		t.Fatalf("status %q once the store is back, want done", d.Status)
 	}
-	if _, err := store.Get(t.Context(), key); !errors.Is(err, s3store.ErrNotFound) {
-		t.Errorf("Get err = %v, want ErrNotFound", err)
+	if s3.Has(t, key) {
+		t.Error("the file is still there")
 	}
 }

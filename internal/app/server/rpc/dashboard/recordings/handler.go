@@ -16,7 +16,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
-	"github.com/pug-sh/pug/internal/deps/s3store"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	recordingsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1/recordingsv1connect"
@@ -38,14 +38,14 @@ var _ recordingsv1connect.RecordingsServiceHandler = (*Server)(nil)
 type Server struct {
 	ch     driver.Conn
 	store  corerecordings.Store
-	elig   *corerecordings.Eligibility
+	elig   *eligibility.Checker
 	limits *corerecordings.Limits
 	now    func() time.Time
 }
 
 // NewServer serves the dashboard's recordings reads. store is nil on a server
 // without file storage: the calls that need it answer FAILED_PRECONDITION.
-func NewServer(ch driver.Conn, store corerecordings.Store, elig *corerecordings.Eligibility, limits *corerecordings.Limits) *Server {
+func NewServer(ch driver.Conn, store corerecordings.Store, elig *eligibility.Checker, limits *corerecordings.Limits) *Server {
 	return &Server{ch: ch, store: store, elig: elig, limits: limits, now: time.Now}
 }
 
@@ -85,13 +85,9 @@ func (s *Server) GetRecordingStatus(
 	if err != nil {
 		return nil, internal(ctx, "read flagged recordings", err, p.ID)
 	}
-	var orgLimit int64
-	if d.OrgLimit != nil {
-		orgLimit = *d.OrgLimit
-	}
 	return connect.NewResponse(recordingsv1.GetRecordingStatusResponse_builder{
 		Available:                    new(true),
-		OrgMonthlyLimit:              new(orgLimit),
+		OrgMonthlyLimit:              d.OrgLimit,
 		OrgRecordingCount:            new(corerecordings.WireCount(orgUsed)),
 		ProjectRecordingCount:        new(corerecordings.WireCount(projectUsed)),
 		ProjectFlaggedRecordingCount: new(corerecordings.WireCount(flagged)),
@@ -243,35 +239,35 @@ func (s *Server) ListRecordingChunks(
 	}
 
 	resp := &recordingsv1.ListRecordingChunksResponse{}
-	var chunks []*recordingsv1.RecordingChunk
 	var total int64
 	for i, m := range metas {
-		// Stop at the page size, or before the chunk that would pass the byte cap
-		// unless it is the first: one chunk always fits, since an upload is at most
-		// 1 MiB.
-		if i == pageSize || (i > 0 && total+int64(m.Bytes) > maxChunksBytes) {
+		// Stop at the page size, or before the chunk that would pass the byte cap. The
+		// first always fits: an upload is at most 900 KiB.
+		if i == pageSize || total+int64(m.Bytes) > maxChunksBytes {
 			resp.SetNextPageToken(corerecordings.ChunkCursor{SessionID: sessionID, StreamID: streamID, Seq: int32(m.Seq)}.Encode())
+			metas = metas[:i]
 			break
 		}
 		total += int64(m.Bytes)
-		data, err := s.store.Get(ctx, corerecordings.ChunkKey(m.SessionDay, projectID, sessionID, streamID, m.Seq))
-		if errors.Is(err, s3store.ErrNotFound) {
-			// Deleted since it was indexed: an erasure, purge or retention between the
-			// two. Worth a look if it recurs, since the index then outlives its objects.
-			slog.WarnContext(ctx, "an indexed recording chunk has no object; skipped",
-				slog.String("project_id", projectID), slog.String("session_id", sessionID),
-				slog.String("stream_id", streamID), slog.Uint64("seq", uint64(m.Seq)))
+	}
+	data, err := corerecordings.ReadChunks(ctx, s.store, metas)
+	if err != nil {
+		return nil, internal(ctx, "fetch recording chunks", err, projectID)
+	}
+	var chunks []*recordingsv1.RecordingChunk
+	for i, m := range metas {
+		if data[i] == nil {
 			continue
-		}
-		if err != nil {
-			return nil, internal(ctx, "fetch recording chunk", err, projectID)
 		}
 		chunks = append(chunks, recordingsv1.RecordingChunk_builder{
 			SequenceNumber: new(int32(m.Seq)),
-			Data:           data,
+			Data:           data[i],
 			FirstEventTime: timestamppb.New(m.FirstEventAt),
 			LastEventTime:  timestamppb.New(m.LastEventAt),
 		}.Build())
+	}
+	if len(metas) > 0 && len(chunks) == 0 {
+		return nil, internal(ctx, "fetch recording chunks", errors.New("none of the page's files is in storage"), projectID)
 	}
 	resp.SetChunks(chunks)
 	return connect.NewResponse(resp), nil
@@ -300,9 +296,6 @@ func (s *Server) EstimateRecordings(
 // internal logs err and answers Internal with msg alone, so no query or bucket
 // detail reaches the caller.
 func internal(ctx context.Context, msg string, err error, projectID string) error {
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return rpc.ConnectCtxErr(ctxErr)
-	}
 	slog.ErrorContext(ctx, msg, slogx.Error(err), slog.String("project_id", projectID))
 	telemetry.RecordError(ctx, err)
 	return connect.NewError(connect.CodeInternal, errors.New(msg))

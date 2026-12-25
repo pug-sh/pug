@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -47,6 +49,30 @@ func (s *TestS3) Env() map[string]string {
 		"PUG_RECORDINGS_S3_SECRET_ACCESS_KEY": s.Config.SecretAccessKey,
 		"PUG_RECORDINGS_S3_PATH_STYLE":        strconv.FormatBool(s.Config.PathStyle),
 	}
+}
+
+// PutRecording stores a file of a session that started at at, and returns its key.
+func (s *TestS3) PutRecording(t *testing.T, projectID, sessionID string, at time.Time) string {
+	t.Helper()
+	folder, err := s3store.SessionPrefix(at, projectID, sessionID)
+	if err != nil {
+		t.Fatalf("testutil: name a session's folder: %v", err)
+	}
+	key := folder.String() + xid.New().String() + ".gz"
+	if err := s.Store.Put(t.Context(), key, strings.NewReader("chunk")); err != nil {
+		t.Fatalf("testutil: put %s: %v", key, err)
+	}
+	return key
+}
+
+// Has says whether the bucket holds key.
+func (s *TestS3) Has(t *testing.T, key string) bool {
+	t.Helper()
+	_, err := s.Store.Get(t.Context(), key, 0, 1)
+	if err != nil && !errors.Is(err, s3store.ErrNotFound) {
+		t.Fatalf("testutil: get %s: %v", key, err)
+	}
+	return err == nil
 }
 
 // sharedS3 is the single container backing every test in the package.

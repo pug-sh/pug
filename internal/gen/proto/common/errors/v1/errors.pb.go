@@ -425,9 +425,9 @@ const (
 	// The server has no file storage for recordings, so it has no chunks to read.
 	// Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED ErrorReason = 134
-	// The project has no counted recording of that session: it was never recorded,
-	// or it is still shorter than the project's minimum length. Connect code is
-	// NOT_FOUND.
+	// The project has no saved, counted recording of that session: it was never
+	// recorded, it is still shorter than the project's minimum length, or it isn't
+	// saved yet. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_RECORDING_NOT_FOUND ErrorReason = 135
 )
 

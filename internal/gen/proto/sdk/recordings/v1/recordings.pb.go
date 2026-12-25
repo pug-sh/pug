@@ -707,7 +707,7 @@ type UploadRecordingChunkRequest_builder struct {
 	Trigger        *v1.RecordingTrigger
 	RageClickCount *int32
 	DeadClickCount *int32
-	// The chunk, gzip-compressed.
+	// The chunk, gzip-compressed, at most 900 KiB: with its record it must fit in a NATS message, 1 MiB by default.
 	Data []byte
 }
 
@@ -820,34 +820,34 @@ const file_sdk_recordings_v1_recordings_proto_rawDesc = "" +
 	"\x05share\x18\x02 \x01(\x01R\x05share\x12&\n" +
 	"\x0fmin_duration_ms\x18\x03 \x01(\x05R\rminDurationMs\x128\n" +
 	"\btriggers\x18\x04 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggers\x12\"\n" +
-	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllTextX\x02\"\xfb\v\n" +
+	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllTextX\x02\"\x86\f\n" +
 	"\x1bUploadRecordingChunkRequest\x12*\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12(\n" +
-	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x124\n" +
-	"\x0fsequence_number\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xa0\x8d\x06(\x00R\x0esequenceNumber\x12\xe8\x02\n" +
-	"\vdistinct_id\x18\x04 \x01(\tB\xc6\x02\xbaH\xc2\x02\xba\x01\x98\x01\n" +
+	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x127\n" +
+	"\x0fsequence_number\x18\x03 \x01(\x05B\x0e\xbaH\v\xc8\x01\x01\x1a\x06\x18\xa0\x8d\x06(\x00R\x0esequenceNumber\x12\xea\x02\n" +
+	"\vdistinct_id\x18\x04 \x01(\tB\xc8\x02\xbaH\xc4\x02\xba\x01\x98\x01\n" +
 	"2upload_recording_chunk.distinct_id_reserved_prefix\x12Adistinct_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x9a\x01\n" +
-	":upload_recording_chunk.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a\x1c!this.startsWith('crawler-')\xc8\x01\x01r\x03(\x80\x04R\n" +
+	":upload_recording_chunk.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a\x1c!this.startsWith('crawler-')\xc8\x01\x01r\x05\x10\x01(\x80\x04R\n" +
 	"distinctId\x12\xfe\x01\n" +
 	"\x12session_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\xb3\x01\xbaH\xaf\x01\xba\x01\xa8\x01\n" +
 	"0upload_recording_chunk.session_start_time.window\x126the session must have started within the last 48 hours\x1a<this > now - duration('48h') && this < now + duration('24h')\xc8\x01\x01R\x10sessionStartTime\x12N\n" +
 	"\x11stream_start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x0fstreamStartTime\x12L\n" +
 	"\x10first_event_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x0efirstEventTime\x12J\n" +
 	"\x0flast_event_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\rlastEventTime\x12#\n" +
-	"\bpage_url\x18\t \x01(\tB\b\xbaH\x05r\x03(\x80\x10R\apageUrl\x12D\n" +
+	"\bpage_url\x18\t \x01(\tB\b\xbaH\x05r\x03(\x80\x10R\apageUrl\x12G\n" +
 	"\bplatform\x18\n" +
-	" \x01(\x0e2\x1c.common.v1.RecordingPlatformB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\bplatform\x12(\n" +
+	" \x01(\x0e2\x1c.common.v1.RecordingPlatformB\r\xbaH\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\bplatform\x12(\n" +
 	"\vsdk_version\x18\v \x01(\tB\a\xbaH\x04r\x02\x18@R\n" +
-	"sdkVersion\x12A\n" +
-	"\atrigger\x18\f \x01(\x0e2\x1b.common.v1.RecordingTriggerB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\atrigger\x124\n" +
+	"sdkVersion\x12D\n" +
+	"\atrigger\x18\f \x01(\x0e2\x1b.common.v1.RecordingTriggerB\r\xbaH\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\atrigger\x124\n" +
 	"\x10rage_click_count\x18\r \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\x90N(\x00R\x0erageClickCount\x124\n" +
 	"\x10dead_click_count\x18\x0e \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\x90N(\x00R\x0edeadClickCount\x12\"\n" +
-	"\x04data\x18\x0f \x01(\fB\x0e\xbaH\v\xc8\x01\x01z\x06\x10\x01\x18\x80\x80@R\x04data:\x8f\x01\xbaH\x8b\x01\x1a\x88\x01\n" +
+	"\x04data\x18\x0f \x01(\fB\x0e\xbaH\v\xc8\x01\x01z\x06\x10\x01\x18\x80\xa08R\x04data:\x8f\x01\xbaH\x8b\x01\x1a\x88\x01\n" +
 	"\"upload_recording_chunk.event_order\x123last_event_time must not be before first_event_time\x1a-this.last_event_time >= this.first_event_timeX\x02\" \n" +
 	"\x1cUploadRecordingChunkResponseX\x022\x8a\x02\n" +
 	"\x11RecordingsService\x12|\n" +

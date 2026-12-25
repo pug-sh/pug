@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -65,39 +66,53 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// A server with storage watches for a retention cron nobody scheduled, since
-// recordings would then outlive the 30 days replay promises.
-func TestWatchWarnsWhenOldestDayOverdue(t *testing.T) {
+// A server with storage watches for a job nobody scheduled: without retention's,
+// recordings outlive the 30 days replay promises, and without the saver's, NATS
+// fills up and refuses new ones.
+func TestWatchReportsAJobThatDoesNotRun(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
 	ch := testutil.SetupClickHouse(t)
-	now := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
-	seedDay(t, ch, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+	js := testutil.SetupNATS(t).JetStream(t)
+	if _, err := js.Publish(t.Context(), natsdeps.RecordingsChunksSubject+".0", []byte("chunk")); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	seedDay(t, ch, time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40))
 
 	var logs syncBuffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
+	watchWaiting(t.Context(), js, time.Now().Add(50*time.Minute))
+	if logs.String() != "" {
+		t.Fatalf("a chunk waiting 50 minutes was reported:\n%s", logs.String())
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		WatchRetention(ctx, ch.Conn, func() time.Time { return now })
+		Watch(ctx, ch.Conn, js, func() time.Time { return time.Now().Add(2 * time.Hour) })
 	}()
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(logs.String(), "recordings older than 32 days: is pug cron retention scheduled?") {
-		if time.Now().After(deadline) {
-			cancel()
-			t.Fatalf("no warning; logs:\n%s", logs.String())
+	for _, want := range []string{
+		"recordings older than 32 days: is pug cron retention scheduled?",
+		"recordings have waited over an hour to be saved: is pug cron recordings scheduled",
+	} {
+		for !strings.Contains(logs.String(), want) {
+			if time.Now().After(deadline) {
+				cancel()
+				t.Fatalf("no %q; logs:\n%s", want, logs.String())
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	cancel()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("WatchRetention did not return after its context ended")
+		t.Fatal("Watch did not return after its context ended")
 	}
 }

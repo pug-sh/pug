@@ -2,9 +2,8 @@ package retention
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
-	"regexp"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -13,6 +12,8 @@ import (
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
+var errNoRecordingStore = errors.New("recordings are past 30 days, and no file storage is configured to delete their files from")
+
 // recordingsCutoff is the first session day kept at now: the UTC date of now less
 // 30 days.
 func recordingsCutoff(now time.Time) time.Time {
@@ -20,15 +21,12 @@ func recordingsCutoff(now time.Time) time.Time {
 	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// partitionID is a recordings table's partition id: a day as yyyymmdd. It goes
-// into an ALTER statement, which takes no bound parameters.
-var partitionID = regexp.MustCompile(`^[0-9]{8}$`)
-
 // DeleteRecordingsBefore drops the recordings tables' partitions for session days
-// before cutoff, then deletes the stored objects of every day before it. The index
-// goes first: a failed object delete then leaves objects nothing lists, which the
-// next pass finds again, rather than listed recordings with no chunks. A nil store
-// skips the objects.
+// before cutoff, then deletes the stored objects of every day before it. The rows
+// go first: a failed object delete then leaves objects nothing lists, which the
+// next pass finds again, rather than listed recordings with no chunks. With a nil
+// store it drops nothing and fails if anything is due: files nothing lists would
+// then outlive their 30 days without a word.
 func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recordings.Store, cutoff time.Time) error {
 	before := cutoff.UTC().Format("20060102")
 	for _, table := range recordings.SessionTables {
@@ -39,11 +37,11 @@ func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recording
 			table, before).Scan(&ids); err != nil {
 			return failed(ctx, "list the partitions of "+table, err)
 		}
+		if store == nil && len(ids) > 0 {
+			return failed(ctx, "expire recordings", errNoRecordingStore)
+		}
 		for _, id := range ids {
-			if !partitionID.MatchString(id) {
-				return failed(ctx, "drop a partition of "+table, fmt.Errorf("unexpected partition id %q", id))
-			}
-			if err := ch.Exec(ctx, "ALTER TABLE "+table+" DROP PARTITION ID '"+id+"'"); err != nil {
+			if err := ch.Exec(ctx, "ALTER TABLE "+table+" DROP PARTITION ID ?", id); err != nil {
 				return failed(ctx, "drop partition "+id+" of "+table, err)
 			}
 			slog.InfoContext(ctx, "recordings expired", slog.String("table", table), slog.String("day", id))
@@ -73,8 +71,8 @@ func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recording
 	return nil
 }
 
-// WithRecordings returns the service deleting expired recordings' objects from
-// store too. Without it, a pass expires only their index.
+// WithRecordings returns the service expiring recordings from store. Without it, a
+// pass fails once a recording is past 30 days.
 func (s *Service) WithRecordings(store recordings.Store) *Service {
 	c := *s
 	c.recordings = store

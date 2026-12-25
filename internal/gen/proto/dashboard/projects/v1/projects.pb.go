@@ -864,8 +864,8 @@ func (b0 Project_builder) Build() *Project {
 	return m0
 }
 
-// RecordingSettings is a project's session replay settings. Whether replay is
-// available to the project at all is GetRecordingStatus's answer, not this.
+// RecordingSettings is a project's session replay settings, which an update replaces whole. Whether
+// replay is available to the project at all is GetRecordingStatus's answer, not this.
 type RecordingSettings struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Enabled     bool                   `protobuf:"varint,1,opt,name=enabled"`
@@ -1057,7 +1057,8 @@ type RecordingSettings_builder struct {
 	// Sessions to record per usage period.
 	MonthlyCap  *int64
 	MaskAllText *bool
-	Triggers    *v1.RecordingTriggers
+	// What records a session the share didn't pick. Left out, nothing does.
+	Triggers *v1.RecordingTriggers
 }
 
 func (b0 RecordingSettings_builder) Build() *RecordingSettings {
@@ -2163,15 +2164,14 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12-\n" +
 	"\x12reporting_timezone\x18\a \x01(\tR\x11reportingTimezone\x12#\n" +
 	"\rdefault_theme\x18\b \x01(\tR\fdefaultTheme\x12F\n" +
-	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xb8\x02\n" +
-	"\x11RecordingSettings\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
-	"\x05share\x18\x02 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x12K\n" +
-	"\fmin_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\r\xbaH\n" +
-	"\xaa\x01\a\"\x03\b\xd8\x042\x00R\vminDuration\x12-\n" +
-	"\vmonthly_cap\x18\x04 \x01(\x03B\f\xbaH\t\"\a\x18\x80\xc2\xd7/(\x00R\n" +
-	"monthlyCap\x12\"\n" +
-	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllText\x128\n" +
+	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xd1\x02\n" +
+	"\x11RecordingSettings\x12 \n" +
+	"\aenabled\x18\x01 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\aenabled\x120\n" +
+	"\x05share\x18\x02 \x01(\x01B\x1a\xbaH\x17\xc8\x01\x01\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x12N\n" +
+	"\fmin_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xc8\x01\x01\xaa\x01\a\"\x03\b\xd8\x042\x00R\vminDuration\x120\n" +
+	"\vmonthly_cap\x18\x04 \x01(\x03B\x0f\xbaH\f\xc8\x01\x01\"\a\x18\x80\xc2\xd7/(\x00R\n" +
+	"monthlyCap\x12*\n" +
+	"\rmask_all_text\x18\x05 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\vmaskAllText\x128\n" +
 	"\btriggers\x18\x06 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggersX\x02\"\xdb\x01\n" +
 	"\x06ApiKey\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +

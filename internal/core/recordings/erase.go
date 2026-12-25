@@ -3,9 +3,13 @@ package recordings
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
@@ -20,25 +24,54 @@ const Kept = 30 * 24 * time.Hour
 // rows, which alone hold every distinct id.
 var SessionTables = []string{"recording_sessions", "recording_chunks"}
 
-// EraseSession deletes one session's recording: its objects under its start day,
-// then its rows, so a failure part way leaves rows that lead a retry back to it. A
-// nil store skips the objects. The row deletes wait for the mutation, as an
-// erasure's must.
-func EraseSession(ctx context.Context, ch driver.Conn, store Store, projectID, sessionID string, day time.Time) error {
-	if store != nil {
-		prefix, err := s3store.SessionPrefix(day, projectID, sessionID)
-		if err != nil {
-			return fmt.Errorf("recordings: name session %s: %w", sessionID, err)
-		}
-		if _, err := store.DeletePrefix(ctx, prefix); err != nil {
-			return fmt.Errorf("recordings: delete objects of session %s: %w", sessionID, err)
-		}
+// EraseMarker names EraseSessions' deletes in system.mutations.
+const EraseMarker = "'erasure:recordings' != ''"
+
+const (
+	foldersAtOnce = 16
+	// sessionsPerDelete keeps one delete's text inside ClickHouse's max_query_size.
+	sessionsPerDelete = 1000
+)
+
+// Session is one session's recording. Day is the UTC day its files are under.
+type Session struct {
+	ProjectID, ID string
+	Day           time.Time
+}
+
+// EraseSessions deletes sessions' files, then queues the deletes of their rows, which lead a retry
+// back to files this failed to delete. It returns how many files it deleted.
+func EraseSessions(ctx context.Context, ch driver.Conn, store Store, sessions []Session) (int64, error) {
+	var files atomic.Int64
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(foldersAtOnce)
+	for _, s := range sessions {
+		g.Go(func() error {
+			folder, err := s3store.SessionPrefix(s.Day, s.ProjectID, s.ID)
+			if err != nil {
+				return err
+			}
+			n, err := store.DeletePrefix(gctx, folder)
+			files.Add(int64(n))
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return files.Load(), fmt.Errorf("recordings: delete the files of sessions: %w", err)
 	}
 	for _, table := range SessionTables {
-		if err := ch.Exec(ctx, "ALTER TABLE "+table+" DELETE WHERE project_id = ? AND session_id = toUUID(?) SETTINGS mutations_sync = 1",
-			projectID, sessionID); err != nil {
-			return fmt.Errorf("recordings: delete %s rows of session %s: %w", table, sessionID, err)
+		for run := range slices.Chunk(sessions, sessionsPerDelete) {
+			args := make([]any, 0, 2*len(run))
+			for _, s := range run {
+				args = append(args, s.ProjectID, s.ID)
+			}
+			q := "ALTER TABLE " + table + " DELETE WHERE (project_id, session_id) IN (" +
+				strings.TrimSuffix(strings.Repeat("(?, toUUID(?)), ", len(run)), ", ") +
+				") AND " + EraseMarker + " SETTINGS mutations_sync = 0"
+			if err := ch.Exec(ctx, q, args...); err != nil {
+				return files.Load(), fmt.Errorf("recordings: queue a delete of %s rows: %w", table, err)
+			}
 		}
 	}
-	return nil
+	return files.Load(), nil
 }

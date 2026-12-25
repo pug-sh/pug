@@ -20,6 +20,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/botdetect"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
@@ -42,23 +43,18 @@ func init() {
 	)
 }
 
-type indexPublisher interface {
-	Publish(ctx context.Context, rec *workerrecordingsv1.ChunkIndexed) error
-}
-
 // Server is sdk.recordings.v1.
 type Server struct {
 	sdkrecordingsv1connect.UnimplementedRecordingsServiceHandler
 
-	store  corerecordings.Store
-	pub    indexPublisher
-	elig   *corerecordings.Eligibility
+	pub    *corerecordings.ChunkPublisher
+	elig   *eligibility.Checker
 	limits *corerecordings.Limits
 	now    func() time.Time
 }
 
-func NewServer(store corerecordings.Store, pub *corerecordings.IndexPublisher, elig *corerecordings.Eligibility, limits *corerecordings.Limits) *Server {
-	return &Server{store: store, pub: pub, elig: elig, limits: limits, now: time.Now}
+func NewServer(pub *corerecordings.ChunkPublisher, elig *eligibility.Checker, limits *corerecordings.Limits) *Server {
+	return &Server{pub: pub, elig: elig, limits: limits, now: time.Now}
 }
 
 // GetRecordingSettings answers whether this project's sessions may record and, if so, with
@@ -78,7 +74,7 @@ func (s *Server) GetRecordingSettings(
 
 	d, err := s.elig.For(ctx, p)
 	if err != nil {
-		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
+		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID)
 	}
 	off := connect.NewResponse(sdkrecordingsv1.GetRecordingSettingsResponse_builder{Enabled: proto.Bool(false)}.Build())
 	if !d.Allowed {
@@ -88,7 +84,7 @@ func (s *Server) GetRecordingSettings(
 		ProjectID: p.ID, OrgID: p.OrgID, ProjectCap: d.Settings.ProjectCap, OrgLimit: d.OrgLimit, Period: d.Period,
 	})
 	if err != nil {
-		return nil, fault(ctx, "failed to read recording counters", err, p.ID, connect.CodeInternal)
+		return nil, fault(ctx, "failed to read recording counters", err, p.ID)
 	}
 	if reached {
 		return off, nil
@@ -102,9 +98,9 @@ func (s *Server) GetRecordingSettings(
 	}.Build()), nil
 }
 
-// UploadRecordingChunk stores one chunk of a session's recording, after checking, in order: that
+// UploadRecordingChunk takes one chunk of a session's recording, after checking, in order: that
 // the session may record, that it isn't a crawler's, the day's byte budget, and
-// whether it counts against the caps.
+// whether it counts against the caps. The chunk then waits in NATS to be saved.
 func (s *Server) UploadRecordingChunk(
 	ctx context.Context,
 	req *connect.Request[sdkrecordingsv1.UploadRecordingChunkRequest],
@@ -121,7 +117,7 @@ func (s *Server) UploadRecordingChunk(
 
 	d, err := s.elig.For(ctx, p)
 	if err != nil {
-		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
+		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID)
 	}
 	if !d.Allowed {
 		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingUnavailable, unavailableMsg)
@@ -152,16 +148,18 @@ func (s *Server) UploadRecordingChunk(
 		}
 	}
 
+	// A visitor who closes the tab cancels the request, and this chunk is often their last.
+	ctx = context.WithoutCancel(ctx)
 	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventTime().AsTime())
 	if err != nil {
-		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID, connect.CodeUnavailable)
+		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID)
 	}
-	// The byte budget goes before the count: an upload it refuses is never stored,
+	// The byte budget goes before the count: an upload it refuses is never saved,
 	// so it mustn't spend a cap slot.
 	data := msg.GetData()
 	reserved, within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
 	if err != nil {
-		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID, connect.CodeUnavailable)
+		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID)
 	}
 	if !within {
 		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
@@ -185,26 +183,15 @@ func (s *Server) UploadRecordingChunk(
 	}
 	result, err := s.limits.Count(ctx, count)
 	if err != nil {
-		s.giveBack(ctx, p.ID, reserved, nil)
-		return nil, fault(ctx, "failed to count the recorded session", err, p.ID, connect.CodeUnavailable)
+		s.returnBytes(ctx, p.ID, reserved)
+		return nil, fault(ctx, "failed to count the recorded session", err, p.ID)
 	}
 	if result == corerecordings.Refused {
-		s.giveBack(ctx, p.ID, reserved, nil)
+		s.returnBytes(ctx, p.ID, reserved)
 		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingUnavailable, unavailableMsg)
 	}
-	// From here a failure leaves the chunk unstored or unindexed, and the SDK
-	// retries it: it gives back its bytes and, if it counted, its count.
-	var counted *corerecordings.CountInput
-	if result == corerecordings.Counted {
-		counted = &count
-	}
 
-	key := corerecordings.ChunkKey(msg.GetSessionStartTime().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), uint32(msg.GetSequenceNumber()))
-	if err := s.store.Put(ctx, key, data); err != nil {
-		s.giveBack(ctx, p.ID, reserved, counted)
-		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
-	}
-	rec := workerrecordingsv1.ChunkIndexed_builder{
+	chunk := workerrecordingsv1.UploadedChunk_builder{
 		ProjectId:        proto.String(p.ID),
 		OrgId:            proto.String(p.OrgID),
 		SessionId:        proto.String(msg.GetSessionId()),
@@ -221,38 +208,34 @@ func (s *Server) UploadRecordingChunk(
 		Trigger:          msg.GetTrigger().Enum(),
 		RageClickCount:   proto.Int32(msg.GetRageClickCount()),
 		DeadClickCount:   proto.Int32(msg.GetDeadClickCount()),
-		SizeBytes:        proto.Int64(int64(len(data))),
+		Data:             data,
 		Counted:          proto.Bool(result == corerecordings.Counted),
 		Bot:              proto.Bool(bot),
 		ReceiveTime:      timestamppb.New(s.now()),
 	}.Build()
-	if err := s.pub.Publish(ctx, rec); err != nil {
-		s.giveBack(ctx, p.ID, reserved, counted)
-		return nil, fault(ctx, "failed to publish a recording chunk's index record", err, p.ID, connect.CodeUnavailable)
+	if err := s.pub.Publish(ctx, chunk); err != nil {
+		s.returnBytes(ctx, p.ID, reserved)
+		if result == corerecordings.Counted {
+			if err := s.limits.Release(ctx, count); err != nil {
+				slog.WarnContext(ctx, "failed to release a failed upload's count", slogx.Error(err), slog.String("project_id", p.ID))
+			}
+		}
+		return nil, fault(ctx, "failed to publish a recording chunk", err, p.ID)
 	}
 	return connect.NewResponse(&sdkrecordingsv1.UploadRecordingChunkResponse{}), nil
 }
 
-// giveBack returns what an upload that then failed reserved: its bytes and, when
-// it counted its session, the count. It runs even when the request's context has
-// ended, and a failure only logs: the upload has already failed.
-func (s *Server) giveBack(ctx context.Context, projectID string, bytes corerecordings.ByteReservation, counted *corerecordings.CountInput) {
-	ctx = context.WithoutCancel(ctx)
+// returnBytes gives back the bytes an upload reserved before it failed. A failure here only logs.
+func (s *Server) returnBytes(ctx context.Context, projectID string, bytes corerecordings.ByteReservation) {
 	if err := s.limits.ReturnBytes(ctx, bytes); err != nil {
 		slog.WarnContext(ctx, "failed to return a failed upload's bytes", slogx.Error(err), slog.String("project_id", projectID))
 	}
-	if counted == nil {
-		return
-	}
-	if err := s.limits.Release(ctx, *counted); err != nil {
-		slog.WarnContext(ctx, "failed to release a failed upload's count", slogx.Error(err), slog.String("project_id", projectID))
-	}
 }
 
-// fault logs and records an error this handler detected, and answers with code: an
-// outage of Redis, storage or NATS is Unavailable, so the SDK retries.
-func fault(ctx context.Context, msg string, err error, projectID string, code connect.Code) error {
+// fault logs and records an error this handler detected: an outage of Postgres, Redis, ClickHouse or
+// NATS. It answers Unavailable, so the SDK retries.
+func fault(ctx context.Context, msg string, err error, projectID string) error {
 	slog.ErrorContext(ctx, msg, slogx.Error(err), slog.String("project_id", projectID))
 	telemetry.RecordError(ctx, err)
-	return connect.NewError(code, errors.New(msg))
+	return connect.NewError(connect.CodeUnavailable, errors.New(msg))
 }

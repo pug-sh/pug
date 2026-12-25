@@ -48,8 +48,8 @@ type Record struct {
 	// it was made against, so a reprice never moves a deal. Never operator-written.
 	BasePlanSlug string
 
-	// 0 means no override: both columns are checked > 0, so zero cannot be a
-	// stored value and neither needs a pointer to stay distinguishable.
+	// 0 means no override: each column is checked > 0, so zero cannot be a stored
+	// value and none needs a pointer to stay distinguishable.
 	IncludedEventsOverride  int64
 	RetentionDaysOverride   int64
 	RecordingsLimitOverride int64
@@ -72,9 +72,9 @@ type Entitlement struct {
 	// an unknown plan. Never render it as zero.
 	RetentionDays *int64
 	// RecordingsLimit is how many session replay recordings the org may make per
-	// usage period, across its projects: the operator's override, whatever the
-	// switch says. nil is no limit set, which with billing on means the org can't
-	// record at all (RecordingsAllowed).
+	// usage period, across its projects: the operator's override. nil is no limit
+	// set, which with billing on means the org can't record at all
+	// (RecordingsAllowed). Always nil with billing off.
 	RecordingsLimit *int64
 	// TierUpTo is the tier layout this org's usage is split by. nil when nothing
 	// splits it: billing off, free (nothing bills it), or an unknown plan. Empty is a
@@ -133,7 +133,6 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	if !cfg.Enabled {
 		ent.Slug, ent.DisplayName, ent.Status = SlugFree, FreeDisplayName, StatusFree
 		ent.RetentionDays = retentionDays(rec, nil, cfg)
-		ent.RecordingsLimit = recordingsLimit(rec)
 		return ent
 	}
 	if sub != nil {
@@ -160,7 +159,7 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	return ent
 }
 
-// recordingsLimit is the org's override, ungated by deal, contract or switch.
+// recordingsLimit is the org's override, ungated by deal or contract.
 func recordingsLimit(rec Record) *int64 {
 	if rec.RecordingsLimitOverride > 0 {
 		return i64(rec.RecordingsLimitOverride)
@@ -170,8 +169,7 @@ func recordingsLimit(rec Record) *int64 {
 
 // RecordingsAllowed is whether an org may record sessions at all. Where billing is
 // off (self-hosted) every org may; where it's on, only an org an operator gave a
-// recordings limit. The switch decides only this: it never changes what an org
-// that may record is told.
+// recordings limit.
 func RecordingsAllowed(ent Entitlement) bool {
 	return !ent.BillingEnabled || ent.RecordingsLimit != nil
 }

@@ -47,7 +47,7 @@ type RecordingsServiceClient interface {
 	// write-only rule. It returns what an SDK needs to decide whether to record, and
 	// never why recording is off. It is a Connect GET, so a browser can send JSON.
 	GetRecordingSettings(context.Context, *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error)
-	// UploadRecordingChunk stores one chunk of a session's recording.
+	// UploadRecordingChunk takes one chunk of a session's recording.
 	UploadRecordingChunk(context.Context, *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error)
 }
 
@@ -100,7 +100,7 @@ type RecordingsServiceHandler interface {
 	// write-only rule. It returns what an SDK needs to decide whether to record, and
 	// never why recording is off. It is a Connect GET, so a browser can send JSON.
 	GetRecordingSettings(context.Context, *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error)
-	// UploadRecordingChunk stores one chunk of a session's recording.
+	// UploadRecordingChunk takes one chunk of a session's recording.
 	UploadRecordingChunk(context.Context, *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error)
 }
 
