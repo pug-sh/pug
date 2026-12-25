@@ -56,7 +56,8 @@ func TestStoppedEventRelease(t *testing.T) {
 	now := on(10, 12)
 	web := map[string]string{"$platform": "web"}
 	f.insert(slices.Concat(
-		daily{kind: "page_view", n: 8, pool: 20, first: 60, auto: web}.events("", now),
+		// Everyone who sends the others keeps visiting, or those stopped with their visitors.
+		daily{kind: "page_view", n: 48, pool: 48, first: 60, auto: web}.events("", now),
 		// Each was last seen at 11:00, and was due again after half an hour, an hour and 6 hours.
 		daily{kind: "often", n: 48, pool: 48, first: 60, last: 10, auto: web}.events("", now),
 		daily{kind: "early", n: 24, pool: 24, first: 60, last: 20, auto: web}.events("", now),
