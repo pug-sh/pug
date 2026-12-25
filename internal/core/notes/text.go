@@ -166,7 +166,7 @@ func percent(k, n int64) string {
 	return fmt.Sprintf("%d%%", int64(math.Round(p)))
 }
 
-// cleanValue readies a path or UTM value, which a client sent, for a note: it
+// CleanValue readies a path or UTM value, which a client sent, for a note: it
 // replaces bytes that aren't UTF-8, which the details' encoding refuses, removes
 // control characters (NUL among them, which Postgres refuses) and line and
 // paragraph separators, and keeps the first maxValueRunes characters. A value
@@ -177,7 +177,7 @@ func percent(k, n int64) string {
 // http:// and https:// addresses. CommonMark and GFM also link //host,
 // https:/host and www.host, so a note's text shown anywhere else, such as in
 // MCP output or an email, must be escaped or shown as plain text.
-func cleanValue(s string) string {
+func CleanValue(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
 			return -1
