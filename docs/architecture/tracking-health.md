@@ -244,7 +244,9 @@ read under `max_memory_usage` of 2 GiB:
   the versions near the events shown. When that one fails the check answers `UNKNOWN` too, since an
   answer without a version would say that there was none. When an event is overdue that pug has
   another name for, one more read counts what came under both names, from the first day of its four
-  weeks on. That one gets 3 seconds, and when it fails the check only doesn't judge that event;
+  weeks on. That one gets 3 seconds, and when it fails the check only doesn't judge that event.
+  `StoppedIn` makes the same reads, and one more to see whether an event came back. It has 15 seconds
+  for all of them, because no other check has to fit in the same minute;
 - the names reads: the window's events under pug's own names and under others for them, and the
   project's property names, which have a table of their own and hold bots' too. Only once an event
   came under another name than pug's does a second read of the window's events count both names, for

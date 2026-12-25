@@ -47,6 +47,9 @@ const (
 	// takeOverTimeout is the longest the read of what came under two names may take:
 	// the check has an answer without it, and the reads after it need their time.
 	takeOverTimeout = 3 * time.Second
+	// stoppedInTimeout is the longest StoppedIn may take. A check has less, since all of
+	// them have to fit in the minute a client waits.
+	stoppedInTimeout = 15 * time.Second
 	// maxStopped is the most events the stopped events check and StoppedIn
 	// return.
 	maxStopped = 20
@@ -290,9 +293,9 @@ type Stopped struct {
 // from is not, even if pug's name for it stopped in the span. To have that one too, it
 // would have to call each that was renamed or removed in the months before a new stop.
 //
-// It takes checkTimeout at most, and logs and records its failure.
+// It takes stoppedInTimeout at most, and logs and records its failure.
 func (s *Service) StoppedIn(ctx context.Context, p Project, from, to time.Time) (stopped []Stopped, sure bool, err error) {
-	limited, cancel := context.WithTimeout(ctx, checkTimeout)
+	limited, cancel := context.WithTimeout(ctx, stoppedInTimeout)
 	defer cancel()
 	r := reader{ch: s.ch, releases: s.releases, project: p, to: to}
 	kinds, _, sure, err := r.stoppedSince(limited, from)

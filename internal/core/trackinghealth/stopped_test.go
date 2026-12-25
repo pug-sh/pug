@@ -785,9 +785,13 @@ func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 }
 
 func TestStoppedInFails(t *testing.T) {
-	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}}, nil)
+	ch := &withoutRead{} // without any
+	svc := NewService(&chdb.Conn{Conn: ch}, nil)
 	if got, _, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
 		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
+	}
+	if len(ch.left) != 1 || ch.left[0] > 15*time.Second || ch.left[0] < 13*time.Second {
+		t.Errorf("left for its first read = %v, want 15 seconds", ch.left)
 	}
 	if got, _, err := svc.StoppedIn(t.Context(), Project{ID: projectID, Timezone: "Mars/Olympus"}, on(9, 0), on(16, 0)); err == nil {
 		t.Errorf("StoppedIn in an unknown zone = %v, want an error", got)
