@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -38,6 +39,8 @@ type Service struct {
 	ents  *entitlement.Service
 	read  *dbread.Queries
 	write *dbwrite.Queries
+	// recordings is session replay's file storage; nil when none is configured.
+	recordings recordings.Store
 }
 
 // NewService reads through the writer pool, so a pass moves on the latest state.

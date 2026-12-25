@@ -25,6 +25,22 @@ var tables = []Table{
 	{Name: "event_names"},
 	{Name: "property_keys_event_monthly"},
 	{Name: "property_keys_profile_current", Rebuilt: true},
+	{Name: "recording_chunks"},
+	{Name: "recording_sessions"},
+}
+
+// recordingTables index the project's recording objects. Without file storage
+// they are kept: once they went, nothing would say where the objects are.
+var recordingTables = map[string]bool{"recording_chunks": true, "recording_sessions": true}
+
+// ErrNoRecordingStore is why a deletion keeps a project's recordings: it has some,
+// and no file storage is configured to delete their objects.
+var ErrNoRecordingStore = errors.New("purge: the project has session recordings and no file storage is configured to delete them")
+
+// held is whether a deletion keeps t's rows for now: recording rows, while no
+// file storage is configured.
+func (s *Service) held(t Table) bool {
+	return s.recordings == nil && recordingTables[t.Name]
 }
 
 // Filter selects the rows a delete removes.
@@ -71,7 +87,8 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 }
 
 // Start queues one delete on each table that still has rows under f, no delete
-// running and no view rebuilding it, and returns the tables it queued. It never waits on ClickHouse.
+// running and no view rebuilding it, and returns the tables it queued. Without file
+// storage it leaves the recording tables. It never waits on ClickHouse.
 func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	if err := s.refuseLive(ctx, f); err != nil {
 		return nil, err
@@ -83,7 +100,7 @@ func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	where := f.where()
 	var queued []string
 	for _, t := range state {
-		if t.Rebuilt || !t.HasRows || t.Deleting {
+		if t.Rebuilt || !t.HasRows || t.Deleting || s.held(t) {
 			continue
 		}
 		// The builder only writes SELECTs.

@@ -295,7 +295,7 @@ A request is done on a table when either:
 
 A request with nothing to delete on a table, such as one without a profile id on
 `profile_aliases`, is done on it. It is `completed` when it is done on all four
-tables, and the pass has then deleted its project's stored dashboard answers that
+tables and on its recordings, and the pass has then deleted its project's stored dashboard answers that
 can hold personal data.
 The transaction that completes it clears the chart query of each note naming
 its person again: one saved since the freeze, from a chart open since before, or
@@ -308,6 +308,9 @@ none of the request's rows at all. A person still sending events gets a new row
 there with each one, so for them condition 2 never holds on that table, and
 completion there rests on condition 1. If that statement vanishes before a pass
 sees it finish, the request goes back into the next batch (see "Failures").
+
+A request is also held to its recordings, which are not one table: see
+"Recordings".
 
 Each request is judged on its own rows and its own statements, so:
 
@@ -430,9 +433,39 @@ A note saved after a request completes, on a chart filtered on the person, is
 new data in the same way. A delete by id finds the person through it, so a
 repeat call clears it.
 
+### Recordings
+
+A person's session replay recordings ([recordings.md](recordings.md)) are files
+in S3-compatible storage, with rows in `recording_chunks` and
+`recording_sessions`. Each pass's check erases them for the requests in batches:
+
+1. It reads from `recording_chunks` every session one of a request's
+   identifiers recorded in. A session goes whole, since any chunk of it can show
+   the person.
+2. It deletes each session's folder of files.
+3. It queues the deletes of the sessions' rows, in `recording_sessions` and then
+   in `recording_chunks`, with `mutations_sync = 0`.
+4. A pass that finds none of a request's sessions left, and no such delete
+   unfinished, adds `recordings` to its `done_tables`.
+
+Files go before rows, and `recording_chunks` last, because its rows lead the
+next pass back to a recording whose deletion failed part way. The deletes share
+one marker, `'erasure:recordings' != ''`, and no pass queues more while one is
+unfinished. They need no batch: the two tables are partitioned by day and keep
+30 days, so a delete rewrites little.
+
+Without file storage, a request of someone with recordings stays open and each
+pass fails naming the missing storage, because without the rows nothing would
+lead to the files. The step gets one of the pass's three minutes, so slow storage
+leaves the rest its time.
+
+A chunk indexed after the freeze is the index worker's to erase, since it checks
+each chunk it writes against the open requests.
+
 ### What erasure leaves
 
-Erasure deletes from the four tables that key rows by person. The two dashboard
+Erasure deletes from the four tables that key rows by person, and from the two
+that hold recordings. The two dashboard
 rollups, `dashboard_event_rollup_daily` and `dashboard_event_rollup_30m`, have
 no per-person key, and erasure leaves them alone. That is pseudonymisation, not
 anonymisation: their `uniq_state` is an `AggregateFunction(uniq, String)` over
@@ -503,9 +536,9 @@ Postgres gets one migration. ClickHouse is unchanged.
 - `batch_id`, referencing `erasure_batches`, `on delete set null`;
 - `first_statement` and `statement_count`, the request's statement numbers in
   its batch: one, or several consecutive ones of its own;
-- `done_tables`, the tables it is done on, by either condition. A table it has
-  nothing to delete on, such as `profile_aliases` without a profile id, goes in
-  when its batch forms.
+- `done_tables`, the tables it is done on, by either condition, and `recordings`
+  once its recordings are gone. A table it has nothing to delete on, such as
+  `profile_aliases` without a profile id, goes in when its batch forms.
 
 Requeueing a request, or reopening one, clears the three batch columns and
 `done_tables`. A check, `compliance_requests_batch_place_check`, holds a request

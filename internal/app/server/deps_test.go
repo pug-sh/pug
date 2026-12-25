@@ -25,6 +25,13 @@ func TestNewDepsFailsWithoutPostgres(t *testing.T) {
 	}
 }
 
+// A nil *s3store.Store inside a non-nil interface would read as storage configured.
+func TestRecordingsStoreWithoutStorageIsNil(t *testing.T) {
+	if recordingsStore(nil) != nil {
+		t.Fatal("recordingsStore(nil) is a non-nil interface")
+	}
+}
+
 // The settings sit in a nested struct. Unread, they would quietly put every insight back on the
 // daily rollup, and every query under the default memory limit.
 func TestConfigReadsTheInsightsSettings(t *testing.T) {

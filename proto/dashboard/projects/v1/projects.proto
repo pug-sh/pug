@@ -2,6 +2,8 @@ edition = "2024";
 package dashboard.projects.v1;
 
 import "buf/validate/validate.proto";
+import "common/v1/recording.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -95,6 +97,32 @@ export message Project {
   // ("pug-colourblind") or an https URL of a theme file, either optionally ending
   // in #light or #dark to pin the mode. Empty = no default.
   string default_theme = 8;
+  // The project's session replay settings.
+  RecordingSettings recording = 9;
+}
+
+// RecordingSettings is a project's session replay settings. Whether replay is
+// available to the project at all is GetRecordingStatus's answer, not this.
+export message RecordingSettings {
+  bool enabled = 1;
+  // Share of sessions to record, from 0 to 1.
+  double share = 2 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+  // Sessions shorter than this, across all their pages, are kept until retention
+  // but never listed, readable or metered.
+  google.protobuf.Duration min_duration = 3 [(buf.validate.field).duration = {
+    gte: {seconds: 0}
+    lte: {seconds: 600}
+  }];
+  // Sessions to record per usage period.
+  int64 monthly_cap = 4 [(buf.validate.field).int64 = {
+    gte: 0
+    lte: 100000000
+  }];
+  bool mask_all_text = 5;
+  common.v1.RecordingTriggers triggers = 6;
 }
 
 // ApiKey is one of a project's API keys. It never carries a private key's value:
@@ -188,6 +216,9 @@ export message UpdateMetaRequest {
       expression: "!this.matches('^https://([a-z0-9.-]*[.])?localhost[.]?(:[0-9]+)?([/#]|$)') && !this.matches('^https://([a-z0-9-]*[.])*([0-9]+|0x[0-9a-f]*)[.]?(:[0-9]+)?([/#]|$)')"
     }
   ];
+  // Optional: omit to leave the settings unchanged. When present it replaces every
+  // recording setting at once, so a false or a 0 in it is written.
+  RecordingSettings recording = 4;
 }
 
 export message UpdateMetaResponse {

@@ -25,6 +25,7 @@ import (
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
 	orgsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/orgs"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/projects"
+	recordingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/recordings"
 	trackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/trackinghealth"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/usage"
 	"github.com/pug-sh/pug/internal/app/server/rpc/public/auth"
@@ -59,6 +60,7 @@ import (
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	corereleases "github.com/pug-sh/pug/internal/core/releases"
 	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
@@ -75,6 +77,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1/orgsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1/projectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1/recordingsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1/trackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
@@ -209,6 +212,17 @@ func start(ctx context.Context, d *deps) error {
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
+	// Session replay. Mounted with or without file storage: without it, the status
+	// says so and only the chunk reads fail.
+	recordingsElig := corerecordings.NewEligibility(entitlementSvc, time.Now)
+	recordingsLimits := corerecordings.NewLimits(d.redis.Unwrap(), d.ch, cookieless.New(d.redis.Unwrap()), time.Now)
+	slog.InfoContext(ctx, "session replay", slog.Bool("storage", d.recordings != nil))
+	if d.recordings != nil {
+		go corerecordings.WatchRetention(ctx, d.ch, time.Now)
+	}
+	recordingsPath, recordingsHandler := recordingsv1connect.NewRecordingsServiceHandler(
+		recordingsrpc.NewServer(d.ch, recordingsStore(d.recordings), recordingsElig, recordingsLimits), handlerOpts)
+
 	annotationsSvc := coreannotations.NewService(d.pgW)
 	var releasesSvc *corereleases.Service // nil while new versions get no notes: nothing here names one then
 	if d.releaseNotes {
@@ -296,6 +310,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(mcpGrantsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(mcpGrantsHandler)))
 	handle(usagePath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(usageHandler)))
 	handle(billingPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(billingHandler)))
+	handle(recordingsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(recordingsHandler)))
 
 	// Shared: Dashboard + private API key (CORS + dual auth)
 	handle(sharedProjectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedProjectsHandler)))

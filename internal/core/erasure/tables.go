@@ -28,5 +28,15 @@ var tables = []table{
 	{name: "profiles", key: "id", insertTime: true},
 }
 
+// doneNames are what a request is done on before it completes, as done_tables names them: each
+// table, then its recordings.
+func doneNames() []string {
+	names := make([]string, 0, len(tables)+1)
+	for _, t := range tables {
+		names = append(names, t.name)
+	}
+	return append(names, recordingsDone)
+}
+
 // pair is a row's project and the value of its table's key.
 type pair struct{ project, id string }

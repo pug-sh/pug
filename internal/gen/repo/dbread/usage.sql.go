@@ -19,7 +19,7 @@ select count(*) from projects where id = any($1::text[])
 // Postgres actually knows. UpsertUsageDaily resolves project_id -> org_id in SQL,
 // so an unknown project writes nothing and still reports success; counting stored
 // rows cannot tell that apart, because cells written by earlier correct passes are
-// still there. This asks the question directly -- see docs/architecture/usage.md
+// still there. This asks the question directly; see docs/architecture/usage.md
 // section 4.
 func (q *Queries) CountKnownProjectIDs(ctx context.Context, projectIds []string) (int64, error) {
 	row := q.db.QueryRow(ctx, countKnownProjectIDs, projectIds)
@@ -42,7 +42,7 @@ type CountUsageDailyInRangeParams struct {
 // Whether live projects have days stored over a window, across every org. An
 // empty ClickHouse read while this is non-zero is a contradiction an idle
 // deployment cannot produce, which is what lets the pass tell "nothing to count"
-// apart from "counted nothing" -- see docs/architecture/usage.md section 4.
+// apart from "counted nothing"; see docs/architecture/usage.md section 4.
 // Live projects only: a deleted project's days stay stored after its events go.
 func (q *Queries) CountUsageDailyInRange(ctx context.Context, arg CountUsageDailyInRangeParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUsageDailyInRange, arg.FromDay, arg.ToDay)
@@ -56,7 +56,7 @@ select usage_computed_at from usage_periods
 where org_id = $1 order by usage_computed_at desc limit 1
 `
 
-// Fallback stamp for a period the meter has not reached yet — at a rollover the
+// Fallback stamp for a period the meter has not reached yet: at a rollover the
 // current period has no row, which is not the same as never having metered.
 //
 // Ordered by the stamp, not by period_start: an anchor_day change (or a row left
@@ -92,7 +92,7 @@ func (q *Queries) GetOrgUsageWindow(ctx context.Context, orgID string) (GetOrgUs
 }
 
 const getUsagePeriod = `-- name: GetUsagePeriod :one
-select event_count, org_id, period_end, period_start, usage_computed_at from usage_periods where org_id = $1 and period_start = $2
+select event_count, org_id, period_end, period_start, usage_computed_at, web_recording_count, app_recording_count from usage_periods where org_id = $1 and period_start = $2
 `
 
 type GetUsagePeriodParams struct {
@@ -109,6 +109,8 @@ func (q *Queries) GetUsagePeriod(ctx context.Context, arg GetUsagePeriodParams) 
 		&i.PeriodEnd,
 		&i.PeriodStart,
 		&i.UsageComputedAt,
+		&i.WebRecordingCount,
+		&i.AppRecordingCount,
 	)
 	return i, err
 }
@@ -128,7 +130,7 @@ type ListOrgUsageWindowsRow struct {
 
 // The meter's work list: every org, with what its quota window is anchored to.
 // create_time is the default anchor and anchor_day overrides it, so a period is
-// resolvable for an org that has never touched billing -- which is almost all of
+// resolvable for an org that has never touched billing, which is almost all of
 // them. Reads one column of a billing table and nothing else from it: the meter
 // needs the window, not the entitlement.
 func (q *Queries) ListOrgUsageWindows(ctx context.Context) ([]ListOrgUsageWindowsRow, error) {
@@ -152,7 +154,7 @@ func (q *Queries) ListOrgUsageWindows(ctx context.Context) ([]ListOrgUsageWindow
 }
 
 const listUsageDailyByOrgID = `-- name: ListUsageDailyByOrgID :many
-select day, event_count, org_id, project_id, update_time from usage_daily
+select day, event_count, org_id, project_id, update_time, web_recording_count, app_recording_count from usage_daily
 where org_id = $1 and day >= $2 and day < $3
 order by day asc, project_id asc
 limit $4
@@ -189,6 +191,8 @@ func (q *Queries) ListUsageDailyByOrgID(ctx context.Context, arg ListUsageDailyB
 			&i.OrgID,
 			&i.ProjectID,
 			&i.UpdateTime,
+			&i.WebRecordingCount,
+			&i.AppRecordingCount,
 		); err != nil {
 			return nil, err
 		}

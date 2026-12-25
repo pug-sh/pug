@@ -19,6 +19,10 @@ const (
 	// Events subjects
 	EventsIngestSubject = "events.ingest"
 
+	// Session replay subjects. Only the small index record of each uploaded chunk
+	// travels here; the chunk itself is in file storage.
+	RecordingsIndexSubject = "recordings.index"
+
 	// Misc subjects
 	MiscEmailJobsSubject = "misc.email.jobs"
 
@@ -32,4 +36,5 @@ const (
 	DLQProfilesIdentifySubject = "dlq.profiles.identify"
 	DLQProfilesAliasSubject    = "dlq.profiles.alias"
 	DLQProfilesUpsertSubject   = "dlq.profiles.upsert"
+	DLQRecordingsIndexSubject  = "dlq.recordings.index"
 )

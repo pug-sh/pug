@@ -34,6 +34,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/workers/profiles/alias"
 	"github.com/pug-sh/pug/internal/app/workers/profiles/identify"
 	"github.com/pug-sh/pug/internal/app/workers/profiles/upsert"
+	recordingsworker "github.com/pug-sh/pug/internal/app/workers/recordings"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/fallback"
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -208,6 +209,12 @@ var eventsCmd = &cobra.Command{
 	Use:   "events",
 	Short: "Start the events worker",
 	Run:   run(eventsworker.Run),
+}
+
+var recordingsCmd = &cobra.Command{
+	Use:   "recordings",
+	Short: "Start the session replay recordings index worker",
+	Run:   run(recordingsworker.Run),
 }
 
 var demoWorkerCmd = &cobra.Command{
@@ -454,6 +461,7 @@ var devCmd = &cobra.Command{
 		fmt.Println(bold + "Workers:" + reset)
 		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
+		fmt.Println("  "+yellow+"Recordings:"+reset, "index")
 		emailEnabled, emailStatus := emailDevStatus(sigCtx)
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
 		demoEnabled := demoworker.Enabled(sigCtx)
@@ -485,6 +493,7 @@ var devCmd = &cobra.Command{
 
 		g, ctx := errgroup.WithContext(sigCtx)
 		g.Go(func() error { return eventsworker.Run(ctx) })
+		g.Go(func() error { return recordingsworker.Run(ctx) })
 		if emailEnabled {
 			g.Go(func() error { return emailworker.Run(ctx) })
 		}
@@ -562,6 +571,7 @@ func init() {
 	profileCmd.AddCommand(profileUpsertCmd)
 	workerCmd.AddCommand(profileCmd)
 	workerCmd.AddCommand(eventsCmd)
+	workerCmd.AddCommand(recordingsCmd)
 	workerCmd.AddCommand(emailCmd)
 	workerCmd.AddCommand(demoWorkerCmd)
 

@@ -410,6 +410,25 @@ const (
 	// The windows to compare hold too many events to count. The message says what
 	// to change. Connect code is RESOURCE_EXHAUSTED.
 	ErrorReason_ERROR_REASON_FINDING_TOO_LARGE ErrorReason = 117
+	// Recordings.
+	// Recording isn't available for the session, because the project's switch is
+	// off, the org may not record, a cap or limit is reached, or the client's IP
+	// started too many sessions this hour, and the reason doesn't say which.
+	// Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_RECORDING_UNAVAILABLE ErrorReason = 131
+	// The upload came from a known crawler's user agent. Connect code is
+	// PERMISSION_DENIED.
+	ErrorReason_ERROR_REASON_RECORDING_REFUSED ErrorReason = 132
+	// The project's recording uploads for the day passed its byte budget. Connect
+	// code is RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_RECORDING_BUDGET_EXHAUSTED ErrorReason = 133
+	// The server has no file storage for recordings, so it has no chunks to read.
+	// Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED ErrorReason = 134
+	// The project has no counted recording of that session: it was never recorded,
+	// or it is still shorter than the project's minimum length. Connect code is
+	// NOT_FOUND.
+	ErrorReason_ERROR_REASON_RECORDING_NOT_FOUND ErrorReason = 135
 )
 
 // Enum value maps for ErrorReason.
@@ -546,6 +565,11 @@ var (
 		129: "ERROR_REASON_GOAL_NAME_TAKEN",
 		130: "ERROR_REASON_GOAL_EVENT_INVALID",
 		117: "ERROR_REASON_FINDING_TOO_LARGE",
+		131: "ERROR_REASON_RECORDING_UNAVAILABLE",
+		132: "ERROR_REASON_RECORDING_REFUSED",
+		133: "ERROR_REASON_RECORDING_BUDGET_EXHAUSTED",
+		134: "ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED",
+		135: "ERROR_REASON_RECORDING_NOT_FOUND",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                           0,
@@ -679,6 +703,11 @@ var (
 		"ERROR_REASON_GOAL_NAME_TAKEN":                       129,
 		"ERROR_REASON_GOAL_EVENT_INVALID":                    130,
 		"ERROR_REASON_FINDING_TOO_LARGE":                     117,
+		"ERROR_REASON_RECORDING_UNAVAILABLE":                 131,
+		"ERROR_REASON_RECORDING_REFUSED":                     132,
+		"ERROR_REASON_RECORDING_BUDGET_EXHAUSTED":            133,
+		"ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED":      134,
+		"ERROR_REASON_RECORDING_NOT_FOUND":                   135,
 	}
 )
 
@@ -708,7 +737,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xc8(\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x9f*\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -841,7 +870,12 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1fERROR_REASON_GOAL_LIMIT_REACHED\x10\x80\x01\x12!\n" +
 	"\x1cERROR_REASON_GOAL_NAME_TAKEN\x10\x81\x01\x12$\n" +
 	"\x1fERROR_REASON_GOAL_EVENT_INVALID\x10\x82\x01\x12\"\n" +
-	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u\x12'\n" +
+	"\"ERROR_REASON_RECORDING_UNAVAILABLE\x10\x83\x01\x12#\n" +
+	"\x1eERROR_REASON_RECORDING_REFUSED\x10\x84\x01\x12,\n" +
+	"'ERROR_REASON_RECORDING_BUDGET_EXHAUSTED\x10\x85\x01\x122\n" +
+	"-ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED\x10\x86\x01\x12%\n" +
+	" ERROR_REASON_RECORDING_NOT_FOUND\x10\x87\x010\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_errors_v1_errors_proto_goTypes = []any{

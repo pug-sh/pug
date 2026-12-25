@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -154,7 +156,7 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 	if d.RoundStartedAt.Valid {
 		e.since = d.RoundStartedAt.Time
 	}
-	leftover := false
+	leftover, held := false, false
 	for _, t := range state {
 		if t.FailReason != "" {
 			s.finding(ctx, d.ProjectID, fmt.Errorf("purge: delete on %s is failing: %s", t.Name, t.FailReason))
@@ -162,9 +164,16 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 		if t.HasRows || t.Deleting {
 			e.waiting = append(e.waiting, t.Name)
 		}
+		if t.HasRows && s.held(t) {
+			held = true
+			continue
+		}
 		if t.HasRows && !t.Deleting && !t.Rebuilt {
 			leftover = true
 		}
+	}
+	if held {
+		s.finding(ctx, d.ProjectID, ErrNoRecordingStore)
 	}
 	if !leftover || (d.Rounds > 0 && now.Sub(d.RoundStartedAt.Time) < roundEvery) {
 		return e, nil
@@ -202,6 +211,18 @@ func (s *Service) erasePostgres(ctx context.Context, e erasing, now, until time.
 	if !empty {
 		waiting = append(waiting, "postgres")
 	}
+	if len(waiting) == 0 && s.recordings != nil {
+		// Last, and again each pass until one deletes nothing, so an object stored
+		// in the meantime goes too.
+		n, err := deleteProjectObjects(ctx, s.recordings, e.projectID)
+		if err != nil {
+			return s.failed(ctx, e.projectID, "delete recording objects", err)
+		}
+		if n > 0 {
+			slog.InfoContext(ctx, "deleted recording objects", slog.String("project_id", e.projectID), slog.Int("objects", n))
+			waiting = append(waiting, "recordings")
+		}
+	}
 	if len(waiting) > 0 {
 		if now.Sub(e.since) >= stuckAfter {
 			s.finding(ctx, e.projectID, fmt.Errorf("purge: deletion not done %s after its last round started; waiting on %s",
@@ -226,6 +247,27 @@ func (s *Service) erasePostgres(ctx context.Context, e erasing, now, until time.
 	}
 	slog.InfoContext(ctx, "project deletion done", slog.String("project_id", e.projectID))
 	return nil
+}
+
+// deleteProjectObjects deletes the project's recording objects on every day file
+// storage holds, and reports how many it deleted.
+func deleteProjectObjects(ctx context.Context, store recordings.Store, projectID string) (deleted int, err error) {
+	days, err := store.ListDays(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("list the stored recording days: %w", err)
+	}
+	for _, day := range days {
+		prefix, err := s3store.ProjectDayPrefix(day, projectID)
+		if err != nil {
+			return deleted, err
+		}
+		n, err := store.DeletePrefix(ctx, prefix)
+		deleted += n
+		if err != nil {
+			return deleted, fmt.Errorf("delete the recordings of %s: %w", day.Format(time.DateOnly), err)
+		}
+	}
+	return deleted, nil
 }
 
 // deleteBatches deletes devices before profiles: their profile_id is on delete
