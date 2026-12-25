@@ -27,7 +27,8 @@ var saleNames = map[string]string{
 
 // Notes returns a note for each sale, push campaign and crashing app update in
 // the script that began by now, from the start of the history that a demo
-// created at created has. The oldest comes first.
+// created at created has. One already under way then has no note. The oldest
+// comes first.
 func Notes(created, now time.Time) []Note {
 	from := backfillFrom(created)
 	var notes []Note

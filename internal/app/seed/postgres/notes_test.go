@@ -1,6 +1,7 @@
 package seed_test
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -31,11 +32,17 @@ func TestSeedDemoNotes(t *testing.T) {
 	project.CreateTime.Time = time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
 	sale := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
 
-	// Pug itself noted something that starts with the sale.
+	// Pug itself noted something that starts with the sale, and so did someone else.
 	if err := dbwrite.New(db.PgW).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
 		ID: xid.New().String(), ProjectID: project.ID, Origin: "ORIGIN_MILESTONE", GroupKey: "best_day",
 		StartTime: postgres.NewTimestamptz(sale), EndTime: postgres.NewTimestamptz(sale.AddDate(0, 0, 1)),
 		Text: "Best day yet", Details: []byte(`{"bestDay":{}}`), Category: "CATEGORY_TRAFFIC",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	viewer := mustCustomer(t, ctx, dbread.New(db.PgW), coreauth.DemoViewerEmail)
+	if _, err := annotations.NewService(db.PgW).Create(ctx, project.ID, viewer.ID, annotations.PersonNote{
+		Text: "New product photos", Start: sale,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +83,33 @@ func TestSeedDemoNotes(t *testing.T) {
 	}
 	if diff := cmp.Diff(chseed.Notes(project.CreateTime.Time, sale), got); diff != "" {
 		t.Errorf("the owner's notes (-script +stored):\n%s", diff)
+	}
+}
+
+// The worker and `pug seed` can write the notes at the same time. Each note is still written once.
+func TestSeedDemoNotesAtOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	db := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	project, now := mustSeedAccount(t, ctx, db, ""), time.Now()
+
+	var runs sync.WaitGroup
+	for range 8 {
+		runs.Go(func() {
+			if err := pgseed.SeedDemoNotes(ctx, db.PgW, project, now); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	runs.Wait()
+	var got int
+	if err := db.PgW.QueryRow(ctx, "select count(*) from annotations").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := len(chseed.Notes(project.CreateTime.Time, now)); got != want {
+		t.Errorf("8 runs at once wrote %d notes, want the script's %d", got, want)
 	}
 }
 

@@ -447,8 +447,8 @@ note for each promo, push blast day and app update that crashes. `seed.Notes` re
 traffic follows (`episodes.go`), so the two always agree. An update that comes out as a promo or a push blast
 begins shares its note. When the worker starts it writes the notes the project doesn't have yet, and later a
 new one within the hour once something begins. `pug seed` writes them too. Promos and push blasts are in the
-Campaign category and crashes in Incident, so `explain_change` can offer them as a possible cause and leaves
-a crash's days out of its comparison ([findings.md](findings.md)).
+Campaign category and crashes in Incident, so `explain_change` can offer them as a possible cause. It leaves
+the days of a crash with a note of its own out of its comparison ([findings.md](findings.md)).
 
 ### Generator changes
 
