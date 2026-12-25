@@ -330,12 +330,15 @@ func TestSendTrafficSource(t *testing.T) {
 		t.Errorf("UnsubscribeURL = %q, want %q", got.UnsubscribeURL, sourceAlert.UnsubscribeURL)
 	}
 	const chart = `<a [^>]*href="https://dashboard\.example/p/p1/overview\?gr=2&amp;note=n1"[^>]*>`
+	const number = `\s*</td>\s*<td [^>]*>`
 	for _, want := range []string{
 		`<title>news\.ycombinator\.com is sending visitors to Acme Web</title>`,
-		`<span [^>]*>27 since 2:00 PM UTC\. Usually none\.</span>`, // the preview an inbox shows
-		`<h1 [^>]*>\s*` + chart + `news\.ycombinator\.com</a> is sending visitors to Acme Web</h1>`,
-		`<p [^>]*>27 since 2:00 PM UTC\. Usually none\.</p>`,
-		`<p [^>]*>Most of them landed on ` + chart + `/launch</a>\.</p>`,
+		`<span [^>]*>27 in 2 hours\. Usually none\.</span>`,                                               // the preview an inbox shows
+		`<h1 [^>]*>\s*27 visitors from ` + chart + `news\.ycombinator\.com</a> in\x{a0}2\x{a0}hours</h1>`, // never "in 2" at a line's end
+		`<p [^>]*>On Acme Web, since 2:00 PM UTC\. Usually it sends none\.</p>`,
+		`So far</td>`,
+		`Landed on ` + chart + `/launch</a>` + number + `20 of 27</td>`,
+		`Sign up` + number + `3 of 27</td>`,
 		chart + `Open the chart</a>`,
 		`You get an email when a source sends Acme Web far more visitors than usual\. <a [^>]*href="https://api\.example/alerts/unsubscribe\?token=tok"[^>]*>Unsubscribe</a>`,
 	} {
@@ -343,11 +346,19 @@ func TestSendTrafficSource(t *testing.T) {
 			t.Errorf("HTML body doesn't match %s: %s", want, got.HTMLBody)
 		}
 	}
-	if want := `news.ycombinator.com is sending visitors to Acme Web
+	if want := `27 visitors from news.ycombinator.com in 2 hours
 
-27 since 2:00 PM UTC. Usually none.
+On Acme Web, since 2:00 PM UTC. Usually it sends none.
 
-Most of them landed on /launch.
+Visitors every half hour, 10:05 AM to 4:05 PM:
+
+- news.ycombinator.com: 0, 0, 0, 0, 0, 0, 0, 1, 5, 6, 8, 9
+- everyone else: 1, 2, 1, 2, 3, 0, 2, 2, 1, 2, 3, 2
+
+So far:
+
+- Landed on /launch: 20 of 27
+- Sign up: 3 of 27
 
 While it lasts:
 
@@ -372,17 +383,20 @@ https://api.example/alerts/unsubscribe?token=tok
 	}
 }
 
-// No page has enough visitors to be named when some surges are first noted.
-func TestSendTrafficSourceWithoutAPage(t *testing.T) {
+// A note from before pug kept the chart has none to draw. When some surges are first noted, no page has enough visitors to
+// be named, and nobody has gone on to do anything.
+func TestSendTrafficSourceWithoutItsParts(t *testing.T) {
 	cap := &captureProvider{}
 	a := sourceAlert
-	a.LandingPath, a.LandingVisitorCount = "", 0
+	a.Chart, a.LandingPath, a.LandingVisitorCount, a.Goals = coreemail.SourceChart{}, "", 0, nil
 	if err := newAlertService(t, cap).SendTrafficSource(t.Context(), "to@example.com", a, "key-1"); err != nil {
 		t.Fatalf("SendTrafficSource: %v", err)
 	}
 	for part, body := range map[string]string{"HTML": cap.got.HTMLBody, "text": cap.got.TextBody} {
-		if strings.Contains(body, "landed on") || strings.Contains(body, "landing page") {
-			t.Errorf("%s body names a page: %s", part, body)
+		for _, left := range []string{"Visitors every", "everyone else", "So far", "anded on"} {
+			if strings.Contains(body, left) {
+				t.Errorf("%s body has %q: %s", part, left, body)
+			}
 		}
 	}
 }
@@ -395,6 +409,7 @@ func TestSendTrafficSourceHostileNames(t *testing.T) {
 	a.Domain = strings.Repeat("a.", 120) + "evil.example"
 	a.LandingPath = "/<script>x</script>https://evil.example/pay"
 	a.ProjectName = "Acme\r\nBcc: x"
+	a.Goals = []coreemail.GoalCount{{Name: "Sign up\r\nBcc: x", VisitorCount: 3}}
 	if err := newAlertService(t, cap).SendTrafficSource(t.Context(), "to@example.com", a, "key-1"); err != nil {
 		t.Fatalf("SendTrafficSource: %v", err)
 	}
@@ -414,10 +429,15 @@ func TestSendTrafficSourceHostileNames(t *testing.T) {
 			t.Errorf("the email links to %s", link)
 		}
 	}
+	// The title is no part of what a mail app shows.
+	bare := regexp.MustCompile(`(?s)<title>.*?</title>|<a [^>]*>.*?</a>`).ReplaceAllString(got.HTMLBody, "")
 	for _, name := range []string{a.Domain[:120], html.EscapeString(a.LandingPath)} {
-		if !regexp.MustCompile(`<a [^>]*>` + regexp.QuoteMeta(name) + `</a>`).MatchString(got.HTMLBody) {
-			t.Errorf("%q isn't inside a link to the chart, so a mail app may make its own: %s", name, got.HTMLBody)
+		if !strings.Contains(got.HTMLBody, ">"+name+"</a>") || strings.Contains(bare, name) {
+			t.Errorf("%q isn't always inside a link to the chart, so a mail app may make its own: %s", name, got.HTMLBody)
 		}
+	}
+	if name := a.Goals[0].Name; name != "Sign up\r\nBcc: x" {
+		t.Errorf("sending changed the caller's goal to %q", name)
 	}
 }
 

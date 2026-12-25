@@ -1,18 +1,19 @@
 package templates
 
 templ TrafficSource(b Brand, a TrafficSourceAlert) {
-	@Layout(b, english, a.Headline(), a.Summary(), a.Footer(), a.UnsubscribeURL) {
+	@Layout(b, english, a.Subject(), a.Preview(), a.Footer(), a.UnsubscribeURL) {
 		@Heading() {
-			@ChartLink(a.Domain, a.ChartURL, a.sending())
+			{ a.visitorsFrom() }
+			@ChartLink(a.Domain, a.ChartURL, " "+oneLine(a.took()))
 		}
 		@Paragraph() {
-			{ a.Summary() }
+			{ a.Lead() }
 		}
-		if a.LandingLead() != "" {
-			@Paragraph() {
-				{ a.LandingLead() + " " }
-				@ChartLink(a.LandingPath, a.ChartURL, ".")
-			}
+		if len(a.Chart.Visitors) > 0 {
+			@sourceColumns(a)
+		}
+		if rows := a.SoFar(); len(rows) > 0 {
+			@soFar(rows, a.ChartURL)
 		}
 		@Paragraph() {
 			While it lasts:
@@ -20,4 +21,24 @@ templ TrafficSource(b Brand, a TrafficSourceAlert) {
 		@List(SourceSteps)
 		@Button("Open the chart", a.ChartURL)
 	}
+}
+
+// soFar lists what a source's visitors did.
+templ soFar(rows []SourceRow, chartURL string) {
+	<table role="presentation" class="part" cellpadding="0" cellspacing="0" border="0" width="100%">
+		<tr>
+			<td class="part-title" colspan="2">So far</td>
+		</tr>
+		for _, r := range rows {
+			<tr>
+				<td class="row row-count row-name">
+					{ r.Name }
+					if r.Path != "" {
+						@ChartLink(r.Path, chartURL, "")
+					}
+				</td>
+				<td class="row row-count row-number" align="right" valign="top">{ r.Number }</td>
+			</tr>
+		}
+	</table>
 }

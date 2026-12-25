@@ -67,10 +67,24 @@ email with no chart and no last visitor.
 
 ### A traffic source
 
-The subject says which source is sending visitors. The body gives how many came and since when, how
-many the source usually sends, the page they landed on once 15 of them did in a day, three things to
-do while it lasts, and a link to the project's chart by the hour. That chart ends a day after the
-email, so that it also shows who comes later.
+The subject says which source is sending visitors. The preview, which an inbox shows beside it, says how
+many came in how long, and how many the source usually sends. The body opens with those numbers. Then
+come a chart of the source's visitors beside everyone else's, what the source's visitors did so far,
+three things to do while it lasts, and a link to the project's chart by the hour. That one ends a day
+later than the email's, so that it also shows who comes afterwards.
+
+All of the numbers are from the moment pug counted the note's visitors, which can be some time before
+the email is queued or sent. The email's chart ends at that moment too. Its 12 columns are half an hour
+each, or one, two or four hours when the surge began long before, so that at least two of them show the
+time before it. Only a surge of more than 40 hours can fill them all. The columns are the note's
+([notes-pass.md](notes-pass.md#traffic-sources), "Chart"), since this job doesn't read ClickHouse. The
+email about a note without them has no chart, and goes by the time it was queued.
+
+What the visitors did so far is the page they landed on, once 15 of them did in a day, and how many
+reached each of the project's goals, or took a next step when it has none. A count of 0 is left out,
+since most of the visitors still have time to add to it, and so is a goal that pug can't count. The note
+keeps the landing page's busiest day alone, so once a surge is on its second day, the email says that at
+least so many landed there.
 
 Anyone can send a project events with any referrer and path, so a stranger can choose both names. Each
 is escaped and cut to 120 bytes, and links to pug's chart: a mail app makes its own link of a bare
@@ -221,10 +235,10 @@ idempotency key, the row's id. SES and Cloudflare don't, so five copies is the m
 can get.
 
 **Every try sends the same email.** Resend refuses a key it has seen with other content, for good.
-So an alert is made of the copy in its row, not of the note, and dates its chart link by the row's
-`create_time` instead of the clock. A weekly email is made of the stored week, in the zone that its
-days were counted in. Some changes between two tries still show: a renamed project, another reporting
-zone in an alert, another sender or base URL, or a release that rewords it.
+So an alert is made of the copy in its row, not of the note, and dates its chart link by that copy or
+by the row's `create_time` instead of the clock. A weekly email is made of the stored week, in the zone
+that its days were counted in. Some changes between two tries still show: a renamed project, another
+reporting zone in an alert, another sender or base URL, or a release that rewords it.
 Resend may then refuse the rest. Another provider doesn't know the key at all, so its try can be a
 second copy.
 
