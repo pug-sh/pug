@@ -496,7 +496,7 @@ func TestStoppedEventsLeavesOutWhatPugsNameTookOver(t *testing.T) {
 }
 
 // The read holds everyone's four weeks, whichever of them was last seen first.
-func TestActionsByDay(t *testing.T) {
+func TestBothNamesByDay(t *testing.T) {
 	f := setup(t)
 	now := on(10, 12)
 	f.insert(slices.Concat(
@@ -511,9 +511,9 @@ func TestActionsByDay(t *testing.T) {
 	broke, renamed := lastSeen("order_completed", 45), lastSeen("sign_up", 10)
 	r := reader{ch: f.ch.Conn, project: Project{ID: projectID}, to: now}
 	for _, kinds := range [][]sentKind{{broke, renamed}, {renamed, broke}} {
-		got, err := r.actionsByDay(t.Context(), kinds, time.UTC)
-		if err != nil {
-			t.Fatalf("actionsByDay: %v", err)
+		got, ok := r.bothNamesByDay(t.Context(), kinds, time.UTC)
+		if !ok {
+			t.Fatal("bothNamesByDay couldn't read them")
 		}
 		for _, tc := range []struct {
 			kind string
@@ -521,40 +521,16 @@ func TestActionsByDay(t *testing.T) {
 			want twoNames
 		}{
 			{"order_completed", 73, twoNames{}},
-			{"order_completed", 72, twoNames{either: 7, old: 4, own: 3}},
-			{"order_completed", 44, twoNames{either: 3, own: 3}},
-			{"sign_up", 37, twoNames{either: 4, old: 4}},
-			{"sign_up", 9, twoNames{either: 2, own: 2}},
+			{"order_completed", 72, twoNames{either: 7, old: 4, own: 3, visitors: 11, others: 4}},
+			// Three of those who signed up on this day bought something too.
+			{"order_completed", 60, twoNames{either: 7, old: 4, own: 3, visitors: 8, others: 4}},
+			{"sign_up", 60, twoNames{either: 4, old: 4, visitors: 8, others: 7}},
+			{"order_completed", 44, twoNames{either: 3, own: 3, visitors: 7, others: 4}},
+			{"sign_up", 9, twoNames{either: 2, own: 2, visitors: 5, others: 3}},
 		} {
 			if d := got[tc.kind][dayNumber(now)-tc.ago]; d != tc.want {
 				t.Errorf("%s first, %s %d days ago = %v, want %v", kinds[0].kind, tc.kind, tc.ago, d, tc.want)
 			}
-		}
-	}
-}
-
-func TestVisitorsByDay(t *testing.T) {
-	f := setup(t)
-	at := on(10, 9)
-	f.insert(
-		sentOnce("purchase", "u1", at), sentOnce("order_completed", "customer-1", at),
-		sentOnce("page_view", "u2", at), sentOnce("purchase", "u2", at), sentOnce("page_view", "u3", at),
-	)
-	r := reader{ch: f.ch.Conn, project: Project{ID: projectID}, to: on(11, 0)}
-	visitors, days, err := r.visitorsByDay(t.Context(), []sentKind{{kind: "order_completed"}, {kind: "pageview"}}, time.UTC)
-	if err != nil {
-		t.Fatalf("visitorsByDay: %v", err)
-	}
-	day := dayNumber(on(10, 0))
-	if want := map[int32]int64{day: 4}; !maps.Equal(visitors, want) {
-		t.Errorf("visitors = %v, want %v", visitors, want)
-	}
-	for kind, want := range map[string]twoNames{
-		"order_completed": {visitors: 4, others: 2}, // u2 and u3
-		"pageview":        {visitors: 4, others: 3}, // all but u3
-	} {
-		if got := days[kind]; !maps.Equal(got, map[int32]twoNames{day: want}) {
-			t.Errorf("%s: days = %v, want %v on March 10", kind, got, want)
 		}
 	}
 }
@@ -723,8 +699,12 @@ func TestStoppedInFollowsARename(t *testing.T) {
 	}
 }
 
-// bothNames is in the SQL of the read of what came under two names, and in no other's.
-const bothNames = "greatest(n, own_n)"
+// Each is in the SQL of one of the two reads of what came under two names, and in no
+// other's.
+const (
+	sentOther = "uniqIf(distinct_id, kind NOT IN (?, ?))"
+	bothNames = "greatest(n, own_n)"
+)
 
 // withoutRead passes reads on to ClickHouse, except those whose SQL holds part: they
 // fail, and left is how long each could have taken.
@@ -743,9 +723,9 @@ func (c *withoutRead) Query(ctx context.Context, query string, args ...any) (chd
 	return nil, errRead
 }
 
-// When what came under both names can't be read, nobody knows whether an event was only
-// renamed: the check doesn't judge it, StoppedIn says that it isn't sure, and the reads
-// after that one keep their time.
+// When either read of what came under two names fails, nobody knows whether an event was
+// only renamed: the check doesn't judge it, StoppedIn says that it isn't sure, and the
+// reads after them keep their time.
 func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 	f := setup(t)
 	monday, nextMonday := on(9, 0), on(16, 0)
@@ -757,30 +737,32 @@ func TestStoppedEventsWithoutTheReadOfBothNames(t *testing.T) {
 	visits := daily{kind: "page_view", n: 8, pool: 20, first: 90}
 	booked := daily{kind: "tour_booked", n: 4, pool: 20, first: 90, last: 5}
 	insert("", visits, booked, daily{kind: "sign_up", n: 4, pool: 20, first: 90, last: 5}, daily{kind: "signup", n: 4, pool: 20, first: 4})
-	ch := &withoutRead{Conn: f.ch.Conn.Conn, part: bothNames}
-	f.svc = NewService(&chdb.Conn{Conn: ch}, nil)
-	c := f.check(Project{}, nextMonday, stoppedEvents)
-	if got := stoppedIn(c); len(got) != 1 || got[0].kind != "tour_booked" {
-		t.Errorf("events = %v, want tour_booked alone", got)
-	}
-	if d := c.GetStoppedEvents(); d.GetStoppedEventKindCount() != 1 || d.GetJudgedEventKindCount() != 2 {
-		t.Errorf("stopped = %d, judged = %d, want tour_booked, and page_view beside it", d.GetStoppedEventKindCount(), d.GetJudgedEventKindCount())
-	}
-	project := Project{ID: projectID, Timezone: "UTC"}
-	got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
-	if err != nil || sure || len(got) != 2 || got[0].Kind != "sign_up" || got[1].Kind != "tour_booked" {
-		t.Errorf("StoppedIn = %v, sure: %t, %v, want sign_up and tour_booked, and not sure", got, sure, err)
-	}
-	if len(ch.left) != 2 || slices.Max(ch.left) > takeOverTimeout {
-		t.Errorf("left for the read = %v, want %v at most, twice", ch.left, takeOverTimeout)
-	}
+	insert("p_own", visits, booked)
+	for _, part := range []string{sentOther, bothNames} {
+		ch := &withoutRead{Conn: f.ch.Conn.Conn, part: part}
+		f.svc = NewService(&chdb.Conn{Conn: ch}, nil)
+		c := f.check(Project{}, nextMonday, stoppedEvents)
+		if got := stoppedIn(c); len(got) != 1 || got[0].kind != "tour_booked" {
+			t.Errorf("without %s: events = %v, want tour_booked alone", part, got)
+		}
+		if d := c.GetStoppedEvents(); d.GetStoppedEventKindCount() != 1 || d.GetJudgedEventKindCount() != 2 {
+			t.Errorf("without %s: stopped = %d, judged = %d, want tour_booked, and page_view beside it", part, d.GetStoppedEventKindCount(), d.GetJudgedEventKindCount())
+		}
+		project := Project{ID: projectID, Timezone: "UTC"}
+		got, sure, err := f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+		if err != nil || sure || len(got) != 2 || got[0].Kind != "sign_up" || got[1].Kind != "tour_booked" {
+			t.Errorf("without %s: StoppedIn = %v, sure: %t, %v, want sign_up and tour_booked, and not sure", part, got, sure, err)
+		}
+		if len(ch.left) != 2 || slices.Max(ch.left) > takeOverTimeout {
+			t.Errorf("left for %s = %v, want %v at most, twice", part, ch.left, takeOverTimeout)
+		}
 
-	// One that pug has no name for needs no such read.
-	project.ID = "p_own"
-	insert(project.ID, visits, booked)
-	got, sure, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
-	if err != nil || !sure || len(got) != 1 || got[0].Kind != "tour_booked" || len(ch.left) != 2 {
-		t.Errorf("StoppedIn = %v, sure: %t, %v, after %d such reads, want tour_booked for sure, without one", got, sure, err, len(ch.left)-2)
+		// One that pug has no name for needs neither.
+		project.ID = "p_own"
+		got, sure, err = f.svc.StoppedIn(t.Context(), project, monday, nextMonday)
+		if err != nil || !sure || len(got) != 1 || got[0].Kind != "tour_booked" || len(ch.left) != 2 {
+			t.Errorf("StoppedIn = %v, sure: %t, %v, after %d reads of %s, want tour_booked for sure, without one", got, sure, err, len(ch.left)-2, part)
+		}
 	}
 }
 
@@ -805,14 +787,15 @@ func TestStoppedInFails(t *testing.T) {
 func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
 	for name, read := range map[string]func(context.Context, reader) error{
 		"visitorsByDay": func(ctx context.Context, r reader) error {
-			_, _, err := r.visitorsByDay(ctx, nil, time.UTC)
+			_, err := r.visitorsByDay(ctx, time.UTC)
 			return err
 		},
-		"actionsByDay": func(ctx context.Context, r reader) error {
-			k := sentBy(1)
-			k.kind = "pageview"
-			_, err := r.actionsByDay(ctx, []sentKind{k}, time.UTC)
+		"othersByDay": func(ctx context.Context, r reader) error {
+			_, err := r.othersByDay(ctx, []sentKind{{kind: "pageview"}}, on(1, 0), time.UTC)
 			return err
+		},
+		"addActions": func(ctx context.Context, r reader) error {
+			return r.addActions(ctx, nil, []sentKind{{kind: "pageview"}}, on(1, 0), time.UTC)
 		},
 		"countNames": func(ctx context.Context, r reader) error {
 			return r.countNames(ctx, []otherName{{kind: "pageview"}})

@@ -44,8 +44,8 @@ const (
 	// over. A browser's purchase that goes on after a server's order_completed broke
 	// comes half as often.
 	takeOverShare = 0.75
-	// takeOverTimeout is the longest the read of what came under two names may take:
-	// the check has an answer without it, and the reads after it need their time.
+	// takeOverTimeout is the longest the two reads of what came under two names may take:
+	// the check has an answer without them, and the reads after them need their time.
 	takeOverTimeout = 3 * time.Second
 	// stoppedInTimeout is the longest StoppedIn may take. A check has less, since all of
 	// them have to fit in the minute a client waits.
@@ -368,11 +368,11 @@ func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []se
 	if len(stopped) == 0 {
 		return nil, len(kinds), true, nil
 	}
-	visitors, days, err := r.visitorsByDay(ctx, otherNamed, loc)
+	visitors, err := r.visitorsByDay(ctx, loc)
 	if err != nil {
 		return nil, 0, false, err
 	}
-	sure = len(otherNamed) == 0 || r.addActions(ctx, days, otherNamed, loc)
+	days, sure := r.bothNamesByDay(ctx, otherNamed, loc)
 	hadStopped := func(k sentKind, now time.Time) bool {
 		if !k.overdue(now, loc) || !k.visitedSince(visitors, now, loc) {
 			return false
@@ -387,25 +387,29 @@ func (r reader) stoppedSince(ctx context.Context, since time.Time) (stopped []se
 	return stopped, len(kinds), sure, nil
 }
 
-// addActions adds to days, by event, what came under each of kinds and under pug's
-// own name for it, and reports whether it could read that. Without it each event goes by
-// its own name alone, and the caller decides what that is worth. So the failure is logged
-// and recorded here and goes no further.
-func (r reader) addActions(ctx context.Context, days map[string]map[int32]twoNames, kinds []sentKind, loc *time.Location) bool {
+// bothNamesByDay returns, by the event's name, what came under each of kinds and under
+// pug's own name for it on each day since the first of their four weeks, and how many
+// visitors there were. It isn't ok when it couldn't read that. Each event then goes by its
+// own name alone, and the caller decides what that is worth. So the failure is logged and
+// recorded here and goes no further.
+func (r reader) bothNamesByDay(ctx context.Context, kinds []sentKind, loc *time.Location) (days map[string]map[int32]twoNames, ok bool) {
+	if len(kinds) == 0 {
+		return nil, true
+	}
+	first := slices.MinFunc(kinds, func(a, b sentKind) int { return cmp.Compare(a.lastDay().day, b.lastDay().day) })
+	from := startOf(first.lastDay().day-fourWeeks+1, loc)
 	limited, cancel := context.WithTimeout(ctx, takeOverTimeout)
 	defer cancel()
-	actions, err := r.actionsByDay(limited, kinds, loc)
+	days, err := r.othersByDay(limited, kinds, from, loc)
+	if err == nil {
+		err = r.addActions(limited, days, kinds, from, loc)
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "read what came under pug's own names for events that stopped", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		return false
+		return nil, false
 	}
-	for kind, byDay := range actions {
-		for day, d := range byDay {
-			days[kind][day] = days[kind][day].plus(d)
-		}
-	}
-	return true
+	return days, true
 }
 
 // readsFrom is how far back this check reads events: as long as a stop is
@@ -508,16 +512,89 @@ func (r reader) judgedKinds(ctx context.Context, loc *time.Location) ([]sentKind
 	return out, nil
 }
 
-// actionsByDay counts what came on each day under each of kinds and under pug's own
-// name for it, from the first of their four weeks on.
-func (r reader) actionsByDay(ctx context.Context, kinds []sentKind, loc *time.Location) (map[string]map[int32]twoNames, error) {
+// visitorsByDay reads how many visitors the project had on each day that had any.
+func (r reader) visitorsByDay(ctx context.Context, loc *time.Location) (map[int32]int64, error) {
+	query, args, err := chq.NewQuery().
+		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
+		Select("uniq(distinct_id)").
+		From("events").
+		Where(r.fromPeople()...).
+		GroupBy("day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of the project's visitors: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's visitors: %w", err)
+	}
+	defer rows.Close()
+	out := map[int32]int64{}
+	for rows.Next() {
+		var day int32
+		var visitors uint64
+		if err := rows.Scan(&day, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a day's visitors: %w", err)
+		}
+		out[day] = int64(visitors)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the project's visitors: %w", err)
+	}
+	return out, nil
+}
+
+// othersByDay reads, by the name of each of kinds, how many visitors the project had on
+// each day since from that had any, and how many of those sent something else than it and
+// pug's own name for it.
+func (r reader) othersByDay(ctx context.Context, kinds []sentKind, from time.Time, loc *time.Location) (map[string]map[int32]twoNames, error) {
+	counts := []string{"uniq(distinct_id)"}
+	var names []any
+	out := make(map[string]map[int32]twoNames, len(kinds))
+	for _, k := range kinds {
+		counts = append(counts, "uniqIf(distinct_id, kind NOT IN (?, ?))")
+		names = append(names, k.kind, ownName(k.kind))
+		out[k.kind] = map[int32]twoNames{}
+	}
+	query, args, err := chq.NewQuery().
+		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
+		SelectExpr("["+strings.Join(counts, ", ")+"]", names...).
+		From("events").
+		Where(r.fromPeople(chq.Gte("occur_time", from))...).
+		GroupBy("day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the query of who sent something else: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read who sent something else: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day int32
+		var n []uint64
+		if err := rows.Scan(&day, &n); err != nil {
+			return nil, fmt.Errorf("scan who sent something else on a day: %w", err)
+		}
+		for i, k := range kinds {
+			out[k.kind][day] = twoNames{visitors: int64(n[0]), others: int64(n[i+1])}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read who sent something else: %w", err)
+	}
+	return out, nil
+}
+
+// addActions adds to days, by the name of each of kinds, what came under it and under
+// pug's own name for it on each day since from.
+func (r reader) addActions(ctx context.Context, days map[string]map[int32]twoNames, kinds []sentKind, from time.Time, loc *time.Location) error {
 	names := make([]string, len(kinds))
-	from := r.to
 	for i, k := range kinds {
 		names[i] = k.kind
-		if start := startOf(k.lastDay().day-fourWeeks+1, loc); start.Before(from) {
-			from = start
-		}
 	}
 	query, args, err := chq.NewQuery().
 		With("sent", r.sentUnder(names, loc.String(), from)).
@@ -527,73 +604,24 @@ func (r reader) actionsByDay(ctx context.Context, kinds []sentKind, loc *time.Lo
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return nil, fmt.Errorf("build the query of what came on each day: %w", err)
+		return fmt.Errorf("build the query of what came on each day: %w", err)
 	}
 	rows, err := r.ch.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("read what came on each day: %w", err)
+		return fmt.Errorf("read what came on each day: %w", err)
 	}
 	defer rows.Close()
-	out := make(map[string]map[int32]twoNames, len(kinds))
 	for rows.Next() {
 		var kind string
 		var day int32
 		var either, old, own uint64
 		if err := rows.Scan(&kind, &day, &either, &old, &own); err != nil {
-			return nil, fmt.Errorf("scan what came on a day: %w", err)
+			return fmt.Errorf("scan what came on a day: %w", err)
 		}
-		if out[kind] == nil {
-			out[kind] = map[int32]twoNames{}
-		}
-		out[kind][day] = twoNames{either: int64(either), old: int64(old), own: int64(own)}
+		days[kind][day] = days[kind][day].plus(twoNames{either: int64(either), old: int64(old), own: int64(own)})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read what came on each day: %w", err)
+		return fmt.Errorf("read what came on each day: %w", err)
 	}
-	return out, nil
-}
-
-// visitorsByDay reads how many visitors the project had on each day that had any,
-// and for each of kinds, by its name, how many of those sent something else than it
-// and pug's own name for it.
-func (r reader) visitorsByDay(ctx context.Context, kinds []sentKind, loc *time.Location) (visitors map[int32]int64, days map[string]map[int32]twoNames, err error) {
-	visitors, days = map[int32]int64{}, make(map[string]map[int32]twoNames, len(kinds))
-	counts := []string{"uniq(distinct_id)"}
-	var names []any
-	for _, k := range kinds {
-		days[k.kind] = map[int32]twoNames{}
-		counts = append(counts, "uniqIf(distinct_id, kind NOT IN (?, ?))")
-		names = append(names, k.kind, ownName(k.kind))
-	}
-	query, args, err := chq.NewQuery().
-		SelectExpr("toInt32(toDate(occur_time, ?)) AS day", loc.String()).
-		SelectExpr("["+strings.Join(counts, ", ")+"]", names...).
-		From("events").
-		Where(r.fromPeople()...).
-		GroupBy("day").
-		WithMaxMemoryUsage(readMaxMemory).
-		Build()
-	if err != nil {
-		return nil, nil, fmt.Errorf("build the query of the project's visitors: %w", err)
-	}
-	rows, err := r.ch.Query(ctx, query, args...)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read the project's visitors: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var day int32
-		var n []uint64
-		if err := rows.Scan(&day, &n); err != nil {
-			return nil, nil, fmt.Errorf("scan a day's visitors: %w", err)
-		}
-		visitors[day] = int64(n[0])
-		for i, k := range kinds {
-			days[k.kind][day] = twoNames{visitors: int64(n[0]), others: int64(n[i+1])}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("read the project's visitors: %w", err)
-	}
-	return visitors, days, nil
+	return nil
 }

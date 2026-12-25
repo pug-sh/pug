@@ -173,8 +173,8 @@ again within 2 days after the span isn't, since it only took a break. That goes 
 has when it looks. The weekly email is worked out on the Monday morning, so an event that comes back
 on the Tuesday is still in it.
 
-When the read of what came under pug's own names fails, the check doesn't judge an event that may
-only have been renamed: it is neither on the list nor among the events that the check says it judged.
+When a read of what came under pug's own names fails, the check doesn't judge an event that may only
+have been renamed: it is neither on the list nor among the events that the check says it judged.
 `StoppedIn` then goes by each event's own name alone, and says that it isn't sure. An event that was
 only renamed in the span is in its list. One that was renamed before the span is not, even if pug's
 name for it stopped in the span. To have that one too, the list would need every event that pug has
@@ -243,10 +243,11 @@ read under `max_memory_usage` of 2 GiB:
   project's visitors on each of those days, and only when one stopped does a third, of Postgres, list
   the versions near the events shown. When that one fails the check answers `UNKNOWN` too, since an
   answer without a version would say that there was none. When an event is overdue that pug has
-  another name for, one more read counts what came under both names, from the first day of its four
-  weeks on. That one gets 3 seconds, and when it fails the check only doesn't judge that event.
-  `StoppedIn` makes the same reads, and one more to see whether an event came back. It has 15 seconds
-  for all of them, because no other check has to fit in the same minute;
+  another name for, two more reads go from the first day of its four weeks on: one counts the
+  visitors who sent something else on each day, the other what came under both names. The two get 3
+  seconds together, and when one fails the check only doesn't judge that event. `StoppedIn` makes the
+  same reads, and one more to see whether an event came back. It has 15 seconds for all of them,
+  because no other check has to fit in the same minute;
 - the names reads: the window's events under pug's own names and under others for them, and the
   project's property names, which have a table of their own and hold bots' too. Only once an event
   came under another name than pug's does a second read of the window's events count both names, for
