@@ -177,6 +177,7 @@ func TestNextStepRule(t *testing.T) {
 		// The catalog's count when stepKinds has them, whatever their names.
 		"signup":                true,
 		"trial_converted":       true,
+		"subscription_renewed":  false,
 		"subscription_canceled": false,
 		"payment_failed":        false,
 		"order_refunded":        false,
