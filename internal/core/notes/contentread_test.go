@@ -289,6 +289,36 @@ func TestOpenedBefore(t *testing.T) {
 	}
 }
 
+// The day's other content is new when openedBefore wouldn't know it, and a note needn't be able to print its id.
+func TestOtherLaunches(t *testing.T) {
+	r, insert := contentReader(t)
+	on := func(n int, id string) []testutil.Event {
+		return opens("app", "a", n, at(14, 10, 0), byID("content_id", id))
+	}
+	insert(
+		on(40, "harbour-lights"), on(15, "salt-road"), on(16, "tin-whistle"), on(15, "https://example.com/films/1"),
+		on(15, "days-old"), opens("app", "a", 1, at(9, 0, 0), byID("content_id", "days-old")),
+		on(15, "dated-wrong"), arriving(at(14, 11, 0), opens("app", "slow-clock", 1, at(-10, 0, 0), byID("content_id", "dated-wrong"))),
+		// None of these counts.
+		on(40, "old"), opens("app", "a", 1, at(-20, 0, 0), byID("content_id", "old")),
+		on(14, "too-few"), on(40, ""), on(15, strings.Repeat("x", maxContentIDBytes+1)),
+		opens("app", "a", 15, at(13, 10, 0), byID("content_id", "the-day-before")),
+		opens("app", "a", 15, at(14, 10, 0), byID("contentId", "other-property")),
+		opens("another", "a", 15, at(14, 10, 0), byID("content_id", "other-project")),
+		tagged(on(15, "website"), autoprop.PropPlatform, "web"),
+		tagged(on(15, "robot"), autoprop.PropBot, "true"),
+		ofKind("banner_impression", on(15, "only-shown")),
+	)
+
+	got, err := r.otherLaunches(t.Context(), "app", content{"content_id", "harbour-lights"}, at(14, 0, 0), at(15, 0, 0), at(-60, 0, 0), at(8, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 5 {
+		t.Errorf("%d others, want 5", got)
+	}
+}
+
 func TestDaysWithID(t *testing.T) {
 	kolkata, err := time.LoadLocation("Asia/Kolkata")
 	if err != nil {

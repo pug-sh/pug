@@ -82,17 +82,35 @@ func (r reader) appVisitors(ctx context.Context, projectIDs []string, starts []t
 	return r.visitorsByDay(ctx, appEvents, projectIDs, starts, end)
 }
 
+// openedInApp holds for an event that opened content in an app. prefix is the
+// alias of the events scan and a dot, or "" for a scan without one.
+func openedInApp(prefix string) chq.Condition {
+	kind := prefix + "kind"
+	return chq.And(
+		chq.In(prefix+"platform", releases.AppPlatforms),
+		chq.RawCond("NOT has(?, "+kind+")", onlyShows),
+		chq.RawCond("NOT match("+goals.Words(kind)+", ?)", onlyShowsName),
+	)
+}
+
 // openings holds every read of the events that opened content in an app, over
 // [from, to), but for those that ingest tagged as a bot's.
 func openings(from, to time.Time, more ...chq.Condition) []chq.Condition {
 	return append([]chq.Condition{
 		chq.BotFilter(false, ""),
-		chq.In("platform", releases.AppPlatforms),
-		chq.RawCond("NOT has(?, kind)", onlyShows),
-		chq.RawCond("NOT match("+goals.Words("kind")+", ?)", onlyShowsName),
+		openedInApp(""),
 		chq.Gte("occur_time", from.UTC()),
 		chq.Lt("occur_time", to.UTC()),
 	}, more...)
+}
+
+// openingOf is how c's visitors arrive: with an event that opened it, which can
+// reach a goal itself, since a notification can start a film at once.
+func openingOf(c content) arrival {
+	return arrival{
+		events:  []chq.Condition{openedInApp("e."), chq.Eq(chq.PropertyExprAliased(c.property, "e"), c.id)},
+		reaches: true,
+	}
 }
 
 // dayContent returns the content that at least atLeast visitors opened in the
@@ -179,6 +197,40 @@ func (r reader) openedBefore(ctx context.Context, projectID, property string, id
 		out[id] = true
 	}
 	return out, nil
+}
+
+// otherLaunches counts the content besides c, with an id in c's property, that at
+// least contentMinVisitors opened over [day, until) and that is new: no event of
+// [from, before) opened it, by the events that openedBefore counts.
+func (r reader) otherLaunches(ctx context.Context, projectID string, c content, day, until, from, before time.Time) (int64, error) {
+	project, id := chq.Eq("project_id", projectID), chq.PropertyExpr(c.property)
+	busy := chq.NewQuery().
+		Select(id+" AS id").
+		From("events").
+		Where(openings(day, until, project, chq.Neq("id", ""), chq.Neq("id", c.id), chq.RawCond("length(id) <= ?", maxContentIDBytes))...).
+		GroupBy("id").
+		HavingExpr("uniqExact(distinct_id) >= ?", contentMinVisitors)
+	known := chq.NewQuery().
+		Select("DISTINCT " + id + " AS id").
+		From("events").
+		Where(openings(from, before, project, chq.Lt("insert_time", before.UTC()), chq.RawCond("id IN (SELECT id FROM busy)"))...)
+	query, args, err := chq.NewQuery().
+		With("busy", busy).
+		With("known", known).
+		Select("count()").
+		From("busy").
+		Where(chq.RawCond("id NOT IN (SELECT id FROM known)")).
+		WithMaxMemoryUsage(readMaxMemory).
+		WithSpillThreshold(readSpillThreshold).
+		Build()
+	if err != nil {
+		return 0, fmt.Errorf("build the other launches query: %w", err)
+	}
+	var others uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&others); err != nil {
+		return 0, fmt.Errorf("read the other launches: %w", err)
+	}
+	return int64(others), nil
 }
 
 // daysWithID returns on how many of loc's days over [from, before) somebody

@@ -22,10 +22,8 @@ const (
 
 // Counts are a project's visitors over the last countDays days.
 type Counts struct {
-	Visitors int64 // who did it
-	// AfterArriving are those of them who did it within Window after arriving. Notes count that only for people who
-	// arrived on a website.
-	AfterArriving int64
+	Visitors      int64 // who did it
+	AfterArriving int64 // those of them who did it within Window after arriving
 }
 
 // Count counts the visitors behind each of events, bots left out. It fails with what the reader failed with.

@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/goals"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
@@ -96,36 +97,39 @@ func (s *Service) contentInZone(ctx context.Context, r reader, z zoneProjects, n
 	if err != nil {
 		return failed(ctx, "read the apps' visitors", err, zone)
 	}
-	notes, err := s.notes.LivePugNotesByKey(ctx, annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH, ids, time.Time{})
-	if err != nil {
-		return failed(ctx, "look up the content launch notes", err, zone)
-	}
 	var errs []error
-	for _, id := range z.ids {
-		visitors := counts[id].visitors
-		if len(visitors) == 0 {
-			continue
+	for i, until := range []time.Time{starts[contentUsualDays+1], now} {
+		if ctx.Err() != nil {
+			break
 		}
-		p := Project{ID: id, Loc: z.loc, Created: z.created[id]}
-		for i, until := range []time.Time{starts[contentUsualDays+1], now} {
-			if ctx.Err() != nil {
-				return errors.Join(errs...)
+		// Again for the second day, since the first can have changed a note that goes on.
+		notes, err := s.notes.LivePugNotesByKey(ctx, annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH, ids, time.Time{})
+		if err != nil {
+			return errors.Join(append(errs, failed(ctx, "look up the content launch notes", err, zone))...)
+		}
+		for _, id := range z.ids {
+			visitors := counts[id].visitors
+			if len(visitors) == 0 || ctx.Err() != nil {
+				continue
 			}
 			day := contentDay{
 				start: starts[contentUsualDays+i],
 				until: until,
+				over:  i == 0,
 				app:   visitors[contentUsualDays+i],
 				usual: upperMedian(visitors[i : contentUsualDays+i]),
 			}
-			errs = append(errs, s.contentOnDay(ctx, r, p, day, notes[id], res))
+			errs = append(errs, s.contentOnDay(ctx, r, Project{ID: id, Loc: z.loc, Created: z.created[id]}, day, notes[id], res))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// contentDay is one of a project's days, up to until: that day's end, or now.
+// contentDay is one of a project's days, up to until: that day's end once it is
+// over, or now.
 type contentDay struct {
 	start, until time.Time
+	over         bool
 	app, usual   int64 // the app's visitors on it, and on a usual day before it
 }
 
@@ -230,12 +234,12 @@ func (s *Service) noteContent(ctx context.Context, r reader, p Project, d conten
 	if err != nil {
 		return failed(ctx, "read content's first opening", err, project)
 	}
-	name, err := r.contentName(ctx, p.ID, o.content, d.start, d.until)
-	if err != nil {
-		return failed(ctx, "read content's name", err, project)
+	details, err := s.contentDetails(ctx, r, p, d, o, first, nil)
+	if details == nil {
+		return err
 	}
 	span := coreannotations.Span{Start: later(o.first, first).Truncate(halfHour), End: halfEnd(o.last.Truncate(halfHour), d.until)}
-	return s.writeContent(ctx, p, nil, span, contentDetails(o, d, first, name), res)
+	return errors.Join(err, s.writeContent(ctx, p, nil, span, details, res))
 }
 
 // neverOpened returns those of content, all with their id in property, that no
@@ -252,21 +256,99 @@ func (r reader) neverOpened(ctx context.Context, projectID, property string, con
 	return slices.DeleteFunc(slices.Clone(content), func(o opened) bool { return known[o.id] }), nil
 }
 
-// contentDetails are the details of the note of o, whose busiest day is d.
-func contentDetails(o opened, d contentDay, first time.Time, name string) *annotationsv1.ContentLaunchDetails {
+// contentDetails returns the details of the note of o, first opened at first,
+// whose busiest day is d. stored are the note's until now, or nil. With an error
+// they lack what couldn't be read, which a later pass of the day reads again. They
+// are nil when the note is better left as it is: past the pass's deadline, and
+// when it would lose goals that fit its number of visitors.
+func (s *Service) contentDetails(ctx context.Context, r reader, p Project, d contentDay, o opened, first time.Time,
+	stored *annotationsv1.ContentLaunchDetails,
+) (*annotationsv1.ContentLaunchDetails, error) {
+	project := slog.String("project_id", p.ID)
+	if !stored.GetPeakDayStartTime().AsTime().Equal(d.start) {
+		stored = nil // what it says is of another day
+	}
+	name := stored.GetDisplayName()
+	if name == "" {
+		var err error
+		if name, err = r.contentName(ctx, p.ID, o.content, d.start, d.until); err != nil {
+			return nil, failed(ctx, "read content's name", err, project)
+		}
+	}
+	reached, goalsErr := s.contentGoals(ctx, r, p.ID, d, o)
+	if goalsErr != nil && (ctx.Err() != nil || len(stored.GetGoals()) > 0) {
+		return nil, goalsErr
+	}
+	if sameGoals(reached, stored.GetGoals()) {
+		reached = stored.GetGoals()
+	}
 	b := annotationsv1.ContentLaunchDetails_builder{
 		IdProperty:             proto.String(o.property),
 		ContentId:              proto.String(o.id),
 		FirstEventTime:         timestamppb.New(first),
 		PeakDayVisitorCount:    proto.Int64(o.visitors),
 		PeakDayStartTime:       timestamppb.New(d.start),
-		PeakDayAppVisitorCount: proto.Int64(d.app),
+		PeakDayAppVisitorCount: proto.Int64(max(d.app, o.visitors)), // d.app was read first, so o can have a few more
 		UsualDailyVisitorCount: proto.Int64(d.usual),
+		Goals:                  reached,
 	}
 	if name != "" {
 		b.DisplayName = proto.String(name)
 	}
-	return b.Build()
+	var othersErr error
+	switch {
+	case stored.HasPeakDayOtherLaunchCount():
+		b.PeakDayOtherLaunchCount = proto.Int64(stored.GetPeakDayOtherLaunchCount())
+	case d.over && s.cfg.ContentLaunches: // switched off, no note would keep the count, and every pass would read it again
+		window := d.windowStart(p.Loc)
+		others, err := r.otherLaunches(ctx, p.ID, o.content, d.start, d.until, daysBefore(p.Loc, window, contentHistoryDays), window)
+		if err != nil {
+			othersErr = failed(ctx, "count the other new content", err, project)
+			break
+		}
+		b.PeakDayOtherLaunchCount = proto.Int64(others)
+	}
+	return b.Build(), errors.Join(goalsErr, othersErr)
+}
+
+// contentGoals counts how o's visitors did on each of the project's goals, each
+// within stepWindow of the first time they opened it on d.
+func (s *Service) contentGoals(ctx context.Context, r reader, projectID string, d contentDay, o opened) ([]*annotationsv1.GoalOutcome, error) {
+	project := slog.String("project_id", projectID)
+	gs, err := s.goals.List(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("notes: read a content launch's goals: %w", err) // List logged it
+	}
+	if len(gs) == 0 {
+		return nil, nil
+	}
+	q, err := ask(projectID, gs)
+	if err != nil {
+		return nil, failed(ctx, "read a content launch's goals", err, project)
+	}
+	counts, err := r.nextSteps(ctx, projectID, openingOf(o.content), q, coreannotations.Span{Start: d.start, End: d.until})
+	if err != nil {
+		return nil, failed(ctx, "read what new content's visitors did next", err, project)
+	}
+	return goalsReached(gs, counts[0], o.visitors), nil
+}
+
+// goalsReached is how new content's visitors did on each of gs, by c. A goal that
+// none of them reached has no count, since pug can't tell whether it would have
+// seen it. Someone can open the content between the read of its visitors and c's,
+// so no more reached a goal than visitors.
+func goalsReached(gs []goals.Goal, c stepCounts, visitors int64) []*annotationsv1.GoalOutcome {
+	out := make([]*annotationsv1.GoalOutcome, len(gs))
+	for i, g := range gs {
+		b := annotationsv1.GoalOutcome_builder{
+			GoalId: proto.String(g.ID), GoalEtag: proto.String(g.Etag()), DisplayName: proto.String(g.DisplayName),
+		}
+		if c.did[i] > 0 {
+			b.VisitorCount, b.PendingVisitorCount = proto.Int64(min(c.did[i], visitors)), proto.Int64(c.pending[i])
+		}
+		out[i] = b.Build()
+	}
+	return out
 }
 
 // extendContent grows content's note n to cover d, on which o says who opened
@@ -276,22 +358,18 @@ func contentDetails(o opened, d contentDay, first time.Time, name string) *annot
 func (s *Service) extendContent(ctx context.Context, r reader, p Project, d contentDay, n *coreannotations.PugNote, o opened, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.ContentLaunchDetails)
 	details := stored
-	same := stored.GetPeakDayStartTime().AsTime().Equal(d.start)
-	if same || o.visitors > stored.GetPeakDayVisitorCount() {
-		name := stored.GetDisplayName()
-		if !same || name == "" {
-			var err error
-			if name, err = r.contentName(ctx, p.ID, o.content, d.start, d.until); err != nil {
-				return failed(ctx, "read content's name", err, slog.String("project_id", p.ID))
-			}
+	var readErr error
+	if stored.GetPeakDayStartTime().AsTime().Equal(d.start) || o.visitors > stored.GetPeakDayVisitorCount() {
+		details, readErr = s.contentDetails(ctx, r, p, d, o, stored.GetFirstEventTime().AsTime(), stored)
+		if details == nil {
+			return readErr
 		}
-		details = contentDetails(o, d, stored.GetFirstEventTime().AsTime(), name)
 	}
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(o.last.Truncate(halfHour), d.until))}
 	if sameSpan(span, n.Span) && proto.Equal(details, stored) {
-		return nil
+		return readErr
 	}
-	return s.writeContent(ctx, p, n, span, details, res)
+	return errors.Join(readErr, s.writeContent(ctx, p, n, span, details, res))
 }
 
 // writeContent writes a content launch note over span. live is the note the pass
@@ -314,8 +392,9 @@ func (s *Service) writeContent(ctx context.Context, p Project, live *coreannotat
 }
 
 // contentLaunchText words a content launch note: what is new, its busiest day's
-// visitors and their share of the app's and, when it came on an earlier day, the
-// day it was first opened.
+// visitors and their share of the app's, when it came on an earlier day the day it
+// was first opened, which goals its visitors reached, and how many other new ones
+// drew enough to be named.
 func contentLaunchText(d *annotationsv1.ContentLaunchDetails, loc *time.Location) string {
 	peakDay := d.GetPeakDayStartTime().AsTime()
 	text := fmt.Sprintf("%s drew %s visitors on %s, %s of the app's that day.", newContent(d), thousands(d.GetPeakDayVisitorCount()),
@@ -323,7 +402,20 @@ func contentLaunchText(d *annotationsv1.ContentLaunchDetails, loc *time.Location
 	if first := d.GetFirstEventTime().AsTime(); !localDate(loc, first).Equal(localDate(loc, peakDay)) {
 		text += " First opened on " + dayDate(loc, first, peakDay) + "."
 	}
-	return text
+	return withSentences(text, append(goalSentences(d.GetPeakDayVisitorCount(), d.GetGoals(), 1, thousands), othersSentence(d))...)
+}
+
+// othersSentence says how many other new ones drew enough on the busiest day to
+// be named, or is "" for none and while nobody has counted them.
+func othersSentence(d *annotationsv1.ContentLaunchDetails) string {
+	switch n := d.GetPeakDayOtherLaunchCount(); n {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("1 other new one drew %d visitors or more.", contentMinVisitors)
+	default:
+		return fmt.Sprintf("%s other new ones drew %d visitors or more.", thousands(n), contentMinVisitors)
+	}
 }
 
 // newContent says what is new: by its name, else by an id that people can read,

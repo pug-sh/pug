@@ -42,6 +42,21 @@ func TestContentLaunchText(t *testing.T) {
 		}
 	}
 
+	said := launch("content_id", "harbour-lights", "")
+	played := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Played it"), VisitorCount: proto.Int64(1100), PendingVisitorCount: proto.Int64(0)}.Build()
+	shared := annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Shared it")}.Build() // nobody did
+	said.SetGoals([]*annotationsv1.GoalOutcome{played, shared})
+	const reached = " Played it: 1,100 of them (89%) within a day."
+	for _, tc := range []struct {
+		others int64
+		want   string
+	}{{0, ""}, {1, " 1 other new one drew 15 visitors or more."}, {12, " 12 other new ones drew 15 visitors or more."}} {
+		said.SetPeakDayOtherLaunchCount(tc.others)
+		if got, want := contentLaunchText(said, time.UTC), "New content harbour-lights"+drew+reached+tc.want; got != want {
+			t.Errorf("with %d others:\n got %q\nwant %q", tc.others, got, want)
+		}
+	}
+
 	earlier := launch("content_id", "harbour-lights", "")
 	earlier.SetFirstEventTime(timestamppb.New(at(12, 20, 0)))
 	if got, want := contentLaunchText(earlier, time.UTC), "New content harbour-lights"+drew+" First opened on Mar 12."; got != want {

@@ -323,14 +323,12 @@ func TestGoalSentences(t *testing.T) {
 		{"none that pug could see", []*annotationsv1.GoalOutcome{unseen}, 1, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			o := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(240), Goals: c.goals}.Build()
-			if got := goalSentences(o, c.days); !slices.Equal(got, c.want) {
+			if got := goalSentences(240, c.goals, c.days, digits); !slices.Equal(got, c.want) {
 				t.Errorf("goalSentences = %q, want %q", got, c.want)
 			}
 		})
 	}
-	none := annotationsv1.TrafficSourceOutcome_builder{VisitorCount: proto.Int64(0), Goals: []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6)}}.Build()
-	if got := goalSentences(none, 1); got != nil {
+	if got := goalSentences(0, []*annotationsv1.GoalOutcome{goal(contact, 0, 0, 6)}, 1, digits); got != nil {
 		t.Errorf("goalSentences with no visitors counted = %q, want none", got)
 	}
 }

@@ -332,6 +332,7 @@ func TestContentLaunchOneADay(t *testing.T) {
 
 	f.insert(t, opens(p, "reader", 20, at(15, 10, 0), road)...)
 	contentPass(t, svc, at(15, 23, 0))
+	first += " 1 other new one drew 15 visitors or more."
 	second := "New content salt-road drew 20 visitors on Mar 15, 50% of the app's that day. First opened on Mar 14."
 	if got := f.contentTexts(t, p); !slices.Equal(got, []string{first, second}) {
 		t.Errorf("notes = %q, want %q and %q", got, first, second)
