@@ -1810,8 +1810,9 @@ func (b0 IdeaTest_builder) Build() *IdeaTest {
 }
 
 // Those who did something beside others like them: people on the same system who came in the same month, and on a
-// website from the same source, and who had been as active until then without doing it. The three shares are all set or
-// all unset.
+// website from the same source, and who had been as active until then without doing it. When the outcome is an event,
+// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. The three
+// shares are all set or all unset.
 type Comparison struct {
 	state                         protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_DidCount           int64                  `protobuf:"varint,1,opt,name=did_count,json=didCount"`
@@ -1823,6 +1824,7 @@ type Comparison struct {
 	xxx_hidden_Months             *[]*MonthComparison    `protobuf:"bytes,7,rep,name=months"`
 	xxx_hidden_Thirds             *[]*ThirdComparison    `protobuf:"bytes,8,rep,name=thirds"`
 	xxx_hidden_Systems            *[]*SystemComparison   `protobuf:"bytes,9,rep,name=systems"`
+	xxx_hidden_OthersSameKind     bool                   `protobuf:"varint,10,opt,name=others_same_kind,json=othersSameKind"`
 	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
 	XXX_presence                  [1]uint32
 	unknownFields                 protoimpl.UnknownFields
@@ -1923,29 +1925,36 @@ func (x *Comparison) GetSystems() []*SystemComparison {
 	return nil
 }
 
+func (x *Comparison) GetOthersSameKind() bool {
+	if x != nil {
+		return x.xxx_hidden_OthersSameKind
+	}
+	return false
+}
+
 func (x *Comparison) SetDidCount(v int64) {
 	x.xxx_hidden_DidCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *Comparison) SetReachedShare(v float64) {
 	x.xxx_hidden_ReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
 }
 
 func (x *Comparison) SetOthersReachedShare(v float64) {
 	x.xxx_hidden_OthersReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *Comparison) SetRestReachedShare(v float64) {
 	x.xxx_hidden_RestReachedShare = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *Comparison) SetNeededCount(v int64) {
 	x.xxx_hidden_NeededCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *Comparison) SetExpectedTime(v *timestamppb.Timestamp) {
@@ -1962,6 +1971,11 @@ func (x *Comparison) SetThirds(v []*ThirdComparison) {
 
 func (x *Comparison) SetSystems(v []*SystemComparison) {
 	x.xxx_hidden_Systems = &v
+}
+
+func (x *Comparison) SetOthersSameKind(v bool) {
+	x.xxx_hidden_OthersSameKind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
 }
 
 func (x *Comparison) HasDidCount() bool {
@@ -2006,6 +2020,13 @@ func (x *Comparison) HasExpectedTime() bool {
 	return x.xxx_hidden_ExpectedTime != nil
 }
 
+func (x *Comparison) HasOthersSameKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
 func (x *Comparison) ClearDidCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_DidCount = 0
@@ -2035,6 +2056,11 @@ func (x *Comparison) ClearExpectedTime() {
 	x.xxx_hidden_ExpectedTime = nil
 }
 
+func (x *Comparison) ClearOthersSameKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_OthersSameKind = false
+}
+
 type Comparison_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2058,8 +2084,12 @@ type Comparison_builder struct {
 	// The thirds that a verdict looks at, the oldest first: those who did it in three equal parts, in the order they
 	// came, each beside the others of its own time. Empty while there are too few to say.
 	Thirds []*ThirdComparison
-	// System by system, first the one on which most did it.
+	// System by system, first the one on which most did it, and at most ten.
 	Systems []*SystemComparison
+	// The others are those who had done as many other things of the same kind by then, such as open another page or start
+	// another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
+	// leave hardly anybody who did something else of its kind. Unset while the shares are.
+	OthersSameKind *bool
 }
 
 func (b0 Comparison_builder) Build() *Comparison {
@@ -2067,29 +2097,33 @@ func (b0 Comparison_builder) Build() *Comparison {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.DidCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_DidCount = *b.DidCount
 	}
 	if b.ReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
 		x.xxx_hidden_ReachedShare = *b.ReachedShare
 	}
 	if b.OthersReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_OthersReachedShare = *b.OthersReachedShare
 	}
 	if b.RestReachedShare != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_RestReachedShare = *b.RestReachedShare
 	}
 	if b.NeededCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_NeededCount = *b.NeededCount
 	}
 	x.xxx_hidden_ExpectedTime = b.ExpectedTime
 	x.xxx_hidden_Months = &b.Months
 	x.xxx_hidden_Thirds = &b.Thirds
 	x.xxx_hidden_Systems = &b.Systems
+	if b.OthersSameKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_OthersSameKind = *b.OthersSameKind
+	}
 	return m0
 }
 
@@ -2572,7 +2606,7 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x11countingStartTime\x12)\n" +
 	"\x10cookieless_count\x18\v \x01(\x03R\x0fcookielessCount\x12\x1d\n" +
 	"\n" +
-	"usual_step\x18\f \x01(\bR\tusualStepX\x02\"\xce\x03\n" +
+	"usual_step\x18\f \x01(\bR\tusualStepX\x02\"\xf8\x03\n" +
 	"\n" +
 	"Comparison\x12\x1b\n" +
 	"\tdid_count\x18\x01 \x01(\x03R\bdidCount\x12#\n" +
@@ -2583,7 +2617,9 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\rexpected_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fexpectedTime\x12;\n" +
 	"\x06months\x18\a \x03(\v2#.dashboard.ideas.v1.MonthComparisonR\x06months\x12;\n" +
 	"\x06thirds\x18\b \x03(\v2#.dashboard.ideas.v1.ThirdComparisonR\x06thirds\x12>\n" +
-	"\asystems\x18\t \x03(\v2$.dashboard.ideas.v1.SystemComparisonR\asystemsX\x02\"\x80\x01\n" +
+	"\asystems\x18\t \x03(\v2$.dashboard.ideas.v1.SystemComparisonR\asystems\x12(\n" +
+	"\x10others_same_kind\x18\n" +
+	" \x01(\bR\x0eothersSameKindX\x02\"\x80\x01\n" +
 	"\x0fMonthComparison\x12\x14\n" +
 	"\x05month\x18\x01 \x01(\tR\x05month\x12#\n" +
 	"\rreached_share\x18\x02 \x01(\x01R\freachedShare\x120\n" +

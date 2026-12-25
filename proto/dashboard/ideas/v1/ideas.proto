@@ -225,8 +225,9 @@ export message IdeaTest {
 }
 
 // Those who did something beside others like them: people on the same system who came in the same month, and on a
-// website from the same source, and who had been as active until then without doing it. The three shares are all set or
-// all unset.
+// website from the same source, and who had been as active until then without doing it. When the outcome is an event,
+// both had come before, both came for the first time, or both came without cookies, so that pug can't tell. The three
+// shares are all set or all unset.
 export message Comparison {
   // How many did it. What few do is counted in full, also in a project so big that the test looks at a sample of the
   // others.
@@ -248,8 +249,12 @@ export message Comparison {
   // The thirds that a verdict looks at, the oldest first: those who did it in three equal parts, in the order they
   // came, each beside the others of its own time. Empty while there are too few to say.
   repeated ThirdComparison thirds = 8;
-  // System by system, first the one on which most did it.
+  // System by system, first the one on which most did it, and at most ten.
   repeated SystemComparison systems = 9;
+  // The others are those who had done as many other things of the same kind by then, such as open another page or start
+  // another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
+  // leave hardly anybody who did something else of its kind. Unset while the shares are.
+  bool others_same_kind = 10;
 }
 
 // One month of a comparison, by when people came.
