@@ -145,8 +145,11 @@ func TestCount(t *testing.T) {
 			signups:    Counts{Visitors: 1, AfterArriving: 1},
 		},
 		{
-			name:    "sent by a server",
-			did:     []did{{visitor: "ada@example.com", kind: "signup", at: at(10, 9, 10)}},
+			name: "sent by a server, whose events are no arrivals",
+			did: []did{
+				{visitor: "ada@example.com", kind: "purchase", at: at(10, 9, 0)},
+				{visitor: "ada@example.com", kind: "signup", at: at(10, 9, 10)},
+			},
 			signups: Counts{Visitors: 1},
 		},
 		{
@@ -199,6 +202,15 @@ func TestCount(t *testing.T) {
 				{visitor: "bo", kind: "signup", at: at(10, 9, 1)},
 			},
 			signups: Counts{Visitors: 2, AfterArriving: 1},
+		},
+		{
+			name: "in the app in the morning, and over a day later but within a day of a visit to the site",
+			did: []did{
+				{visitor: "ada", kind: "screen_view", at: at(10, 8, 0)},
+				{visitor: "ada", kind: "page_view", at: at(10, 20, 0), path: "/"},
+				{visitor: "ada", kind: "signup", at: at(11, 9, 0)},
+			},
+			signups: Counts{Visitors: 1, AfterArriving: 1},
 		},
 		{
 			name: "a filter on a number",

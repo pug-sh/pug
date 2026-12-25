@@ -23,7 +23,8 @@ const (
 // Counts are a project's visitors over the last countDays days.
 type Counts struct {
 	Visitors int64 // who did it
-	// AfterArriving are those of them who did it within Window after arriving, which is what notes can count.
+	// AfterArriving are those of them who did it within Window after arriving. Notes count that only for people who
+	// arrived on a website.
 	AfterArriving int64
 }
 
@@ -99,9 +100,9 @@ func doneBy(projectID string, now time.Time) *chq.Query {
 }
 
 // afterArriving counts, by the columns by of done, doneBy queries, who did it, as visitors, and who did it within Window
-// after arriving, as after_arriving. Somebody arrives with the first page view, or in an app the first screen, of each of
-// their distinct ids on each UTC day. One who lands on a goal's page hasn't reached it by that, unless they had arrived less
-// than Window before: a note looks a Window ahead of each arrival, so it counts that one too.
+// after arriving, as after_arriving. Somebody arrives with the first page view, and in an app with the first screen, of each
+// of their distinct ids on each UTC day. One who lands on a goal's page hasn't reached it by that, unless they had arrived
+// less than Window before: a note looks a Window ahead of each arrival, so it counts that one too.
 func afterArriving(projectID string, now time.Time, done *chq.UnionQuery, by ...string) *chq.Query {
 	// From midnight, since the first of the days needs its arrivals too.
 	since := now.AddDate(0, 0, -countDays).Add(-Window).UTC().Truncate(24 * time.Hour)
@@ -115,7 +116,8 @@ func afterArriving(projectID string, now time.Time, done *chq.UnionQuery, by ...
 			chq.Gte("e.occur_time", since),
 			chq.Lt("e.occur_time", now.UTC()),
 		).
-		GroupBy("e.distinct_id", "user_key", "toDate(e.occur_time, 'UTC')")
+		// By kind too: a visit to the site in the evening is an arrival after a morning in the app.
+		GroupBy("e.distinct_id", "user_key", "e.kind", "toDate(e.occur_time, 'UTC')")
 	return profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
 		WithUnion("done", done).
