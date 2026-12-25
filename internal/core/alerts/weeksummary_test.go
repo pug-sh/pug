@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -53,24 +54,33 @@ func (f *fixture) week(t *testing.T, project string, created time.Time, quiet bo
 	return id
 }
 
+// queueWeeks runs the pass before the one at start. It queues the emails about the weeks, and the next one sends them.
+func (f *fixture) queueWeeks(t *testing.T) {
+	t.Helper()
+	if res, err := f.pass(t, &fakeMailer{}, -5*time.Minute); err != nil || res.Queued == 0 || res.Sent != 0 {
+		t.Fatalf("the pass before = %+v, %v, want emails queued and none sent", res, err)
+	}
+}
+
 func TestPassEmailsAWeek(t *testing.T) {
 	f := newFixture(t)
 	ann, mel, vic := f.person(t, "ann", admin), f.person(t, "mel", member), f.person(t, "vic", viewer)
 	f.choose(t, mel, WeekSummary, true)
 	f.choose(t, vic, WeekSummary, true)
-	f.week(t, f.project, start.Add(-time.Minute), false)
+	f.week(t, f.project, start.Add(-10*time.Minute), false)
 	quiet, old := f.newProject(t, "Quiet"), f.newProject(t, "Old")
 	for _, project := range []string{quiet, old} {
 		if err := f.svc.SetSubscribed(t.Context(), mel, project, WeekSummary, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	f.week(t, quiet, start.Add(-time.Minute), true)
+	f.week(t, quiet, start.Add(-10*time.Minute), true)
 	f.week(t, old, start.Add(-25*time.Hour), false)
+	f.queueWeeks(t)
 
 	var m fakeMailer
 	res, err := f.pass(t, &m, 0)
-	if want := (Result{Weeks: 1, Queued: 2, Sent: 2}); err != nil || res != want || m.recipients() != "mel vic" {
+	if want := (Result{Weeks: 1, Sent: 2}); err != nil || res != want || m.recipients() != "mel vic" {
 		t.Fatalf("Pass = %+v, %v, to %q, want %+v to the two who turned it on", res, err, m.recipients(), want)
 	}
 	if m.mails[0].key == m.mails[1].key || m.mails[0].week.UnsubscribeURL == m.mails[1].week.UnsubscribeURL {
@@ -79,8 +89,13 @@ func TestPassEmailsAWeek(t *testing.T) {
 
 	// Ann turns it on hours later, and the others don't get theirs again.
 	f.choose(t, ann, WeekSummary, true)
-	if res, err := f.pass(t, &m, 4*time.Hour); err != nil || res.Sent != 1 || m.recipients() != "mel vic ann" {
-		t.Fatalf("a later pass = %+v, %v, to %q, want ann's alone", res, err, m.recipients())
+	for _, want := range []Result{{Weeks: 1, Queued: 1}, {Weeks: 1, Sent: 1}} {
+		if res, err := f.pass(t, &m, 4*time.Hour); err != nil || res != want {
+			t.Fatalf("a later pass = %+v, %v, want %+v", res, err, want)
+		}
+	}
+	if m.recipients() != "mel vic ann" {
+		t.Fatalf("sent to %q, want ann's alone after the first two", m.recipients())
 	}
 	if res, err := f.pass(t, &m, 25*time.Hour); err != nil || res != (Result{}) {
 		t.Fatalf("a day later: %+v, %v, want nothing", res, err)
@@ -93,7 +108,8 @@ func TestPassWeekTriesSayTheSame(t *testing.T) {
 	f.choose(t, f.person(t, "vic", viewer), WeekSummary, true)
 	note := f.surge(t, hackerNews, 27, start.AddDate(0, 0, -6), start.AddDate(0, 0, -5))
 	f.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", f.project)
-	f.week(t, f.project, start.Add(-time.Minute), false, note)
+	f.week(t, f.project, start.Add(-10*time.Minute), false, note)
+	f.queueWeeks(t)
 	m := fakeMailer{fail: always(errors.New("provider is down"))}
 	if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 1 {
 		t.Fatalf("the first pass = %+v, %v, want one to try again", res, err)
@@ -144,7 +160,8 @@ func TestPassWeekUnwanted(t *testing.T) {
 			f := newFixture(t)
 			vic := f.person(t, "vic", viewer)
 			f.choose(t, vic, WeekSummary, true)
-			f.week(t, f.project, start.Add(-time.Minute), false)
+			f.week(t, f.project, start.Add(-10*time.Minute), false)
+			f.queueWeeks(t)
 			m := fakeMailer{fail: always(errors.New("provider is down"))}
 			if _, err := f.pass(t, &m, 0); err == nil {
 				t.Fatal("the first pass succeeded")
@@ -163,7 +180,8 @@ func TestPassWeekUnwanted(t *testing.T) {
 func TestPassSendsWeeksLast(t *testing.T) {
 	f := newFixture(t)
 	f.choose(t, f.person(t, "ann", member), WeekSummary, true)
-	f.week(t, f.project, start.Add(-time.Minute), false)
+	f.week(t, f.project, start.Add(-10*time.Minute), false)
+	f.queueWeeks(t)
 	f.surge(t, hackerNews, 27, start.Add(-time.Hour), start)
 	m := fakeMailer{fail: always(errors.New("provider is down"))}
 	if res, err := f.pass(t, &m, 0); err == nil || res.Retried != 2 {
@@ -189,4 +207,34 @@ func TestPassSendsWeeksLast(t *testing.T) {
 	if got, want := strings.Join(about, ", "), "the fall, "+hackerNews+", "+reddit+", the week"; got != want {
 		t.Errorf("sent %s, want %s", got, want)
 	}
+}
+
+// A Monday has many weeks, and an alert can't wait until their emails are queued.
+func TestPassQueuesWeeksLast(t *testing.T) {
+	f := newFixture(t)
+	f.choose(t, f.person(t, "ann", member), WeekSummary, true)
+	f.gapNote(t, f.project, start.Add(-time.Minute))
+	stuck := f.week(t, f.project, start.Add(-10*time.Minute), false)
+	left := f.week(t, f.newProject(t, "Later"), start.Add(-5*time.Minute), false)
+	holder, err := f.pg.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
+	// No email about the week can be stored until this lets go of it.
+	if _, err := holder.Exec(t.Context(), "select from week_summaries where id = $1 for update", stuck); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	m := fakeMailer{fail: func(string) error { time.AfterFunc(50*time.Millisecond, cancel); return nil }}
+	res, err := f.svc.Pass(ctx, &m, enabled, start)
+	if want := (Result{Notes: 1, Weeks: 2, Queued: 1, Sent: 1}); !errors.Is(err, context.Canceled) || res != want {
+		t.Fatalf("Pass = %+v, %v, want %+v and %v", res, err, want, context.Canceled)
+	}
+	if says := err.Error(); !strings.Contains(says, stuck) || !strings.Contains(says, "cut short") || strings.Contains(says, left) {
+		t.Errorf("Pass: %v, want the week it was at, and one error for all that is left", err)
+	}
+	f.wantEmails(t, "ann sent 1")
 }

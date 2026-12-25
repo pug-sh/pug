@@ -89,9 +89,10 @@ func noteNews(n dbread.ListAlertNotesRow) news {
 
 // Pass emails everyone who gets a kind of a project's alerts about each of its new
 // notes of that kind, or its last week, once, and tries again what an earlier pass
-// couldn't send. Its error says that a read or a write failed, or a send that could
-// have worked. A send the provider refused for good is only counted. Of a kind that
-// isn't in cfg.Sends it writes and sends nothing, and with none in it m may be nil.
+// couldn't send. The emails about a week it only queues, for the next pass to send.
+// Its error says that a read or a write failed, or a send that could have worked. A
+// send the provider refused for good is only counted. Of a kind that isn't in
+// cfg.Sends it writes and sends nothing, and with none in it m may be nil.
 func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.Time) (Result, error) {
 	var res Result
 	notes, err := s.read.ListAlertNotes(ctx, postgres.NewTimestamptz(now.Add(-maxAge)))
@@ -111,17 +112,6 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 	if err := s.queueSurges(ctx, notes, cfg.Sends.Has(TrafficSource), now, &res); err != nil {
 		errs = append(errs, err)
 	}
-	weeks, err := s.read.ListAlertWeeks(ctx, postgres.NewTimestamptz(now.Add(-maxAge)))
-	if err != nil {
-		errs = append(errs, recorded(ctx, fmt.Errorf("list weeks: %w", err)))
-	}
-	res.Weeks = len(weeks)
-	for _, w := range weeks {
-		n := news{kind: WeekSummary, projectID: w.ProjectID, id: w.ID}
-		if _, err := s.queue(ctx, n, cfg.Sends.Has(WeekSummary), now, &res); err != nil {
-			errs = append(errs, err)
-		}
-	}
 	var sends []string
 	for _, kind := range []Kind{TrafficGap, TrafficSource, WeekSummary} {
 		if cfg.Sends.Has(kind) {
@@ -137,15 +127,23 @@ func (s *Service) Pass(ctx context.Context, m Mailer, cfg PassConfig, now time.T
 			errs = append(errs, recorded(ctx, fmt.Errorf("list due emails: %w", err)))
 		}
 		for _, id := range due {
-			// One error for a pass out of time, not one for each email left.
-			if err := ctx.Err(); err != nil {
-				errs = append(errs, recorded(ctx, fmt.Errorf("cut short: %w", err)))
+			if ctx.Err() != nil {
 				break
 			}
 			if err := s.deliver(ctx, m, cfg, id, now, &res); err != nil {
 				errs = append(errs, fmt.Errorf("email %s: %w", id, err))
 			}
 		}
+	}
+	// After the sending: a Monday has many weeks, and an alert can't wait for them.
+	if ctx.Err() == nil {
+		if err := s.queueWeeks(ctx, cfg.Sends.Has(WeekSummary), now, &res); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	// One error for a pass out of time, not one for each email or week left.
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, recorded(ctx, fmt.Errorf("cut short: %w", err)))
 	}
 	slog.InfoContext(ctx, "alerts pass", slog.String("sends", strings.Join(sends, " ")), slog.Int("notes", res.Notes),
 		slog.Int("held", res.Held), slog.Int("weeks", res.Weeks), slog.Int("queued", res.Queued), slog.Int("sent", res.Sent),

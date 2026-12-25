@@ -131,16 +131,18 @@ can go out about them any more, empty them by hand: `update week_summaries set d
 A k8s CronJob runs it every 5 minutes (image `cron-alerts`, `cmd/cron/alerts`), under its own
 advisory lock (`cron.JobAlerts`) and a 3-minute timeout. It reads Postgres alone. Each pass:
 
-1. Reads the notes of both alerts created in the last 24 hours that nobody dismissed, and the weeks
-   stored in the last 24 hours that weren't quiet, in live projects. Extending a note doesn't make it
-   new. A note written 3 days or more after its start, as one about past data is, gets no email.
-2. Adds a row to `alert_emails` for each person to email about a note or a week, unless they have it
-   already. So someone who turns the weekly email on that Monday still gets it. The row keeps a note's
-   `details` as they are then, since later notes passes change them. A week's don't change. Of the
-   source notes, only those worth an email get rows ("Which surges"), the biggest surge's first.
+1. Reads the notes of both alerts created in the last 24 hours that nobody dismissed, in live projects.
+   Extending a note doesn't make it new. A note written 3 days or more after its start, as one about
+   past data is, gets no email.
+2. Adds a row to `alert_emails` for each person to email about a note, unless they have it already. The
+   row keeps the note's `details` as they are then, since later notes passes change them. Of the source
+   notes, only those worth an email get rows ("Which surges"), the biggest surge's first.
 3. Sends the rows that are due, oldest first, one at a time and for at most 30 seconds each. Those
    about a traffic gap go first, since many about surges could take up the whole pass, and the weekly
    ones last: a Monday has many, and they can wait.
+4. Adds the rows about the weeks in live projects that were stored in the last 24 hours and weren't
+   quiet, for the next pass to send. It comes last because a Monday has many weeks, and an alert can't
+   wait for them. Someone who turns the weekly email on that Monday still gets it.
 
 Of a kind that is off, a pass only logs what it would email, and leaves its waiting rows alone.
 
@@ -231,7 +233,9 @@ choices about the kinds it doesn't know are still there when the newer one retur
 migrations that added a kind are for a development database, since they drop those choices.
 
 A release from before the weekly email reads each email together with its note, so it never sees a
-weekly one, and answers its unsubscribe link with 404. There is nothing to do first.
+weekly one, and answers its unsubscribe link with 404. There is nothing to do first. Its "Stop every
+email" button leaves the weekly email on, since that release doesn't know it. So whoever presses it
+there can get another one once the newer release is back, and can stop it from that email.
 
 Before going back to one from before the traffic source alert, cancel what waits of that kind, as
 migration 046's Down does. The older release would send it as a traffic gap's, "No visitors to ...":
