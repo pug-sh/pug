@@ -102,7 +102,7 @@ func (g *LiveGenerator) LiveSession(now time.Time) []LiveEvent {
 	// get their signup journey as they cross their join time.
 	u, _, _ := g.f.pickActiveUser(now, now.Add(time.Minute))
 	prof := u.devices[rand.IntN(len(u.devices))]
-	jd := g.f.journeyFor(u, prof, now)
+	u, prof, jd := g.f.visitAt(u, prof, now)
 	return toLiveEvents(buildSession(u, prof, jd, now, now.Add(time.Hour), g.f.memory(u), g.f.aiShare(now)))
 }
 

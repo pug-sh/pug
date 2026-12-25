@@ -462,7 +462,7 @@ func (f *sessionFactory) session(ctx context.Context, start, end time.Time) []ev
 	prof := u.devices[rand.IntN(len(u.devices))]
 
 	sessionStart := f.sampleStart(ctx, u.geo, prof.mobile, activeStart, activeEnd)
-	jd := f.journeyFor(u, prof, sessionStart)
+	u, prof, jd := f.visitAt(u, prof, sessionStart)
 
 	// If this user already has an overlapping session on this platform, try
 	// another of their devices; if all platforms are busy, tolerate overlap
@@ -501,6 +501,22 @@ func (f *sessionFactory) sampleStart(ctx context.Context, geo geoEntry, mobile b
 		}
 	}
 	return candidate
+}
+
+// visitAt returns who starts a session at t, on which device and to do what:
+// u on prof, unless it is one of the visits that a blog's post adds to its day.
+// Those are drawn whatever the device, so that the others stay a usual day's.
+func (f *sessionFactory) visitAt(u *userProfile, prof deviceProfile, t time.Time) (*userProfile, deviceProfile, journeyDef) {
+	fromBlog := blogActive(t) && rand.Float64() < 1-1/blogTrafficMult
+	for fromBlog && prof.platform != "web" {
+		u, _, _ = f.pickActiveUser(t, t.Add(time.Minute))
+		prof = u.devices[rand.IntN(len(u.devices))]
+	}
+	jd := f.journeyFor(u, prof, t)
+	if fromBlog {
+		jd.referrer = blogReferrer
+	}
+	return u, prof, jd
 }
 
 // journeyFor selects a journey. Forced selections, in priority order: the

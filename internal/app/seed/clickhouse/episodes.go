@@ -40,7 +40,6 @@ const (
 
 	// A dog blog's post sends about 200 visitors on its day. The demo writes no
 	// note about it: pug's own check finds it, as it would on any site.
-	blogShare    = 0.10 // of the day's web sessions
 	blogReferrer = "https://thedailywag.example/"
 )
 
