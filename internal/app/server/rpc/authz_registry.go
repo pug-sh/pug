@@ -79,10 +79,11 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
 
 	// --- dashboard.annotations.v1.AnnotationsService ---
-	"/dashboard.annotations.v1.AnnotationsService/List":   authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
-	"/dashboard.annotations.v1.AnnotationsService/Create": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
-	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
-	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/List":    authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/dashboard.annotations.v1.AnnotationsService/Create":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+	"/dashboard.annotations.v1.AnnotationsService/Update":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
+	"/dashboard.annotations.v1.AnnotationsService/Delete":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/Compare": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
 
 	// --- dashboard.alerts.v1.AlertsService ---
 	"/dashboard.alerts.v1.AlertsService/GetSubscription":    authzspec.SelfRead("the caller's own choice, on a project they can read"),
@@ -145,6 +146,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.goals.v1.GoalsService/Create":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionCreate),
 	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
 	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
+
+	// --- shared.trackinghealth.v1.TrackingHealthService ---
+	"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
 
 	// --- shared.dashboards.v1.DashboardsService ---
 	"/shared.dashboards.v1.DashboardsService/List":   authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),

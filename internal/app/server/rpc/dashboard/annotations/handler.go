@@ -4,6 +4,7 @@ package annotations
 import (
 	"context"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -12,17 +13,26 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-type Server struct {
-	service *coreannotations.Service
+// comparer is *corefindings.Service, but in tests.
+type comparer interface {
+	Compare(ctx context.Context, projectID, timezone string, req *annotationsv1.CompareRequest, now time.Time) (*annotationsv1.CompareResponse, error)
 }
 
-func NewServer(service *coreannotations.Service) *Server { return &Server{service: service} }
+type Server struct {
+	service  *coreannotations.Service
+	findings comparer
+}
+
+func NewServer(service *coreannotations.Service, findings *corefindings.Service) *Server {
+	return &Server{service: service, findings: findings}
+}
 
 func (s *Server) List(ctx context.Context, req *connect.Request[annotationsv1.ListRequest]) (*connect.Response[annotationsv1.ListResponse], error) {
 	principal, err := rpc.MustGetPrincipalWithProject(ctx)
@@ -157,6 +167,25 @@ func (s *Server) Delete(ctx context.Context, req *connect.Request[annotationsv1.
 		return nil, annotationError(err)
 	}
 	return connect.NewResponse(&annotationsv1.DeleteResponse{}), nil
+}
+
+// Compare answers in the project's own time zone, as its charts are drawn.
+func (s *Server) Compare(ctx context.Context, req *connect.Request[annotationsv1.CompareRequest]) (*connect.Response[annotationsv1.CompareResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := coreinsights.CheckSpecSize(req.Msg.GetChartQuery()); err != nil {
+		return nil, rpc.InsightErr(err)
+	}
+	resp, err := s.findings.Compare(ctx, principal.Project.ID, principal.Project.ReportingTimezone, req.Msg, time.Now())
+	if errors.Is(err, coreannotations.ErrNotFound) {
+		return nil, annotationError(err)
+	}
+	if err != nil {
+		return nil, rpc.InsightErr(err)
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // annotationError translates a service error. The service logged and recorded

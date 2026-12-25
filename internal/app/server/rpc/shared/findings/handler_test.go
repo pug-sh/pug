@@ -13,6 +13,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
@@ -130,6 +131,10 @@ func TestExplain_Errors(t *testing.T) {
 			"That span hasn't run for a minute yet. Pick an earlier one."},
 		"a filter its builder refuses": {fmt.Errorf("explain: %w", invalid), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery,
 			"invalid query parameters: " + invalid.Error()},
+		"a note with nothing to compare": {&corefindings.NoteError{Message: "Ask again tomorrow."}, connect.CodeInvalidArgument,
+			apperr.ReasonInvalidInsightQuery, "Ask again tomorrow."},
+		"a note that isn't there": {fmt.Errorf("explain: %w", coreannotations.ErrNotFound), connect.CodeNotFound,
+			apperr.ReasonAnnotationNotFound, "annotation not found"},
 		"a query with no turn": {&coreinsights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_TOO_MANY_QUERIES, Message: "Wait."},
 			connect.CodeResourceExhausted, "TOO_MANY_QUERIES", "Wait."},
 		"a query at its limit": {fmt.Errorf("explain: %w", overLimit), connect.CodeResourceExhausted, "QUERY_TOO_MUCH_MEMORY", insightstest.TooMuchMemory},

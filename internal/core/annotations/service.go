@@ -225,6 +225,13 @@ func parsePageToken(token string) (time.Time, string, error) {
 	return time.UnixMicro(n), id, nil
 }
 
+// Get returns one of the project's notes. It returns ErrNotFound for one that
+// isn't there, was dismissed, or has an origin this server doesn't know.
+func (s *Service) Get(ctx context.Context, projectID, id string) (_ *annotationsv1.Annotation, err error) {
+	defer func() { recordFailure(ctx, "get", err) }()
+	return s.get(ctx, projectID, id)
+}
+
 // Create adds a person's note, written by authorID. It returns
 // ErrUnsupportedEmoji for an emoji Twemoji doesn't draw.
 func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (_ *annotationsv1.Annotation, err error) {
