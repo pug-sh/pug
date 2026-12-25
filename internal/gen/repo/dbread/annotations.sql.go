@@ -475,6 +475,54 @@ func (q *Queries) ListLivePugAnnotationsByKey(ctx context.Context, arg ListLiveP
 	return items, nil
 }
 
+const listPugAnnotationsByKeys = `-- name: ListPugAnnotationsByKeys :many
+select id, group_key::text as group_key, details, (delete_time is not null)::boolean as dismissed
+from annotations
+where project_id = $1
+  and origin = $2
+  and group_key = any($3::text[])
+order by start_time, id
+`
+
+type ListPugAnnotationsByKeysParams struct {
+	ProjectID string
+	Origin    string
+	GroupKeys []string
+}
+
+type ListPugAnnotationsByKeysRow struct {
+	ID        string
+	GroupKey  string
+	Details   []byte
+	Dismissed bool
+}
+
+// A project's notes of an origin under any of group_keys, dismissed ones too, the earliest first.
+func (q *Queries) ListPugAnnotationsByKeys(ctx context.Context, arg ListPugAnnotationsByKeysParams) ([]ListPugAnnotationsByKeysRow, error) {
+	rows, err := q.db.Query(ctx, listPugAnnotationsByKeys, arg.ProjectID, arg.Origin, arg.GroupKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPugAnnotationsByKeysRow
+	for rows.Next() {
+		var i ListPugAnnotationsByKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GroupKey,
+			&i.Details,
+			&i.Dismissed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourceAnnotationsWithoutUsual = `-- name: ListSourceAnnotationsWithoutUsual :many
 select id, project_id, start_time, end_time, details, version
 from annotations

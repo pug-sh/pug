@@ -26,10 +26,11 @@ service FindingsService {
   // If observed.usual is true, say first that the count is within its usual range: there may be
   // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
   // The numbers show where a change is, not why: start from them to find the cause. nearby lists
-  // the notes near the window, and hypotheses are guesses built from the notes near it, past the
-  // ones nearby shows too. Check each against the numbers, and follow the values that moved with
-  // query_insights and explore_events. Then say what most likely caused the change, what points to
-  // it, what doesn't fit, and how sure you are.
+  // the notes near the window, releases the new versions of the project's websites and apps that went
+  // out near it, and hypotheses are guesses built from the notes near it, past the ones nearby shows
+  // too. Check each against the numbers, and follow the values that moved with query_insights and
+  // explore_events. Then say what most likely caused the change, what points to it, what doesn't fit,
+  // and how sure you are.
   // observed.lead is the value furthest from moving as the whole did. Its controls, other large
   // values of the same property, show whether those moved too: when they held steady, say the lead
   // may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -230,6 +231,28 @@ export message Finding {
   // exclusion is about the visitors, unless it is EXCLUSION_NOTE. Unset when spec is that chart, the
   // note has none, or the request named a spec.
   shared.insights.v1.InsightQuerySpec note_spec = 13;
+  // New versions of the project's websites and apps that went out from 24 hours before time_range to
+  // its end, the nearest to its start first. At most 20. Some have no note: an app's alphas and betas,
+  // and those of a website or an app that gets new versions often. One that went out just before a
+  // change may be its cause: check it against the numbers.
+  repeated Release releases = 14;
+}
+
+// Release is a new version of a website or an app. Pug notices a website's when the script files that
+// its front page names change, and an app's once 15 people, and a tenth of all on its platform, have
+// it within a day.
+export message Release {
+  // A website's, without a leading www. Empty for an app.
+  string hostname = 1;
+  // An app's, as events name it in $platform, such as "android". Empty for a website.
+  string platform = 2;
+  // An app's, as the app sends it. Empty for a website, whose versions have no name.
+  string version = 3;
+  // It went out between these: when pug last saw the version before it, and when pug first saw it.
+  google.protobuf.Timestamp earliest_time = 4;
+  google.protobuf.Timestamp latest_time = 5;
+  // The note pug wrote about it, which nearby may list too. Empty when pug wrote none.
+  string annotation_id = 6;
 }
 
 // Hypothesis is one sentence, built from a fixed template over this finding's own numbers and

@@ -16,6 +16,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/findings"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/releases"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -121,7 +122,7 @@ func (c chart) explain(ctx context.Context, t *testing.T, x *insights.Executor, 
 	if notes == nil {
 		notes = annotations.NewService(testutil.SetupPostgres(t).PgW)
 	}
-	got, err := findings.NewService(x, notes).Explain(ctx, project, c.tz, findingsv1.ExplainRequest_builder{
+	got, err := findings.NewService(x, notes, nil).Explain(ctx, project, c.tz, findingsv1.ExplainRequest_builder{
 		Spec: c.spec(""), Series: series, Granularity: c.granularity.Enum(),
 		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build(),
 	}.Build(), now)
@@ -555,7 +556,7 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		t.Run(fmt.Sprintf("rollup=%v", on), func(t *testing.T) {
 			x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
-			service := findings.NewService(x, notes)
+			service := findings.NewService(x, notes, nil)
 			compare := func(chart *insightsv1.InsightQuerySpec) *annotationsv1.Comparison {
 				t.Helper()
 				resp, err := service.Compare(ctx, project, "", annotationsv1.CompareRequest_builder{Id: proto.String(release.GetId()), ChartQuery: chart}.Build(), now)
@@ -614,5 +615,73 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The versions come from the reader's table, and their notes by the key that the notes pass writes them under, whose date
+// is the project's own.
+func TestExplainNamesTheStoredVersions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch, pg := testutil.SetupClickHouse(t), testutil.SetupPostgres(t).PgW
+	project, org := xid.New().String(), xid.New().String()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pg.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec("insert into orgs (id, display_name) values ($1, 'org')", org)
+	exec("insert into projects (id, org_id, display_name) values ($1, $2, 'project')", project, org)
+	seen := time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC) // 01:30 on the 15th in Kolkata
+	version := func(kind, target, version string, seen time.Time) {
+		t.Helper()
+		exec(`insert into releases (id, project_id, kind, target, version, after_time, seen_time, last_seen_time)
+			values ($1, $2, $3, $4, $5, $6, $7, $7)`, xid.New().String(), project, kind, target, version, seen.Add(-15*time.Minute), seen)
+	}
+	version("website", "example.com", "0123456789abcdef", seen)
+	version("app", "android", "2.4.0-beta.3", seen.Add(8*time.Hour))
+	notes := annotations.NewService(pg)
+	note, _, err := notes.WritePugNote(ctx, annotations.PugNoteWrite{
+		ProjectID: project, Origin: annotationsv1.Origin_ORIGIN_RELEASE, GroupKey: "website:example.com:2026-12-15", EndedAfter: seen,
+		Span: annotations.Span{Start: seen.Add(-15 * time.Minute), End: seen}, Text: "New version of example.com, seen at 01:30.",
+		Details: annotationsv1.ReleaseDetails_builder{Website: annotationsv1.WebsiteRelease_builder{
+			Hostname: proto.String("example.com"), VersionCount: proto.Int64(1),
+		}.Build()}.Build(),
+		Emoji: string(rune(0x1F4E6)), Category: commonannotationsv1.Category_CATEGORY_RELEASE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	from := seen.Add(10 * time.Hour)
+	testutil.InsertEvents(ctx, t, ch.Conn, stored(project, "sign_up", from, nil))
+	for name, c := range map[string]struct {
+		versions *releases.Service
+		want     []string
+	}{
+		"on":  {releases.NewService(ch.Conn, pg), []string{`android 2.4.0-beta.3 ""`, fmt.Sprintf("example.com %q", note)}},
+		"off": {nil, nil},
+	} {
+		got, err := findings.NewService(insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)), notes, c.versions).Explain(ctx, project, "Asia/Kolkata", findingsv1.ExplainRequest_builder{
+			Spec: chart{}.spec(""), Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+			TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.Add(time.Hour))}.Build(),
+		}.Build(), from.AddDate(0, 0, 2))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var named []string
+		for _, r := range got.GetReleases() {
+			what := r.GetHostname()
+			if r.HasPlatform() {
+				what = r.GetPlatform() + " " + r.GetVersion()
+			}
+			named = append(named, fmt.Sprintf("%s %q", what, r.GetAnnotationId()))
+		}
+		if !slices.Equal(named, c.want) {
+			t.Errorf("with the versions %s: %q, want %q", name, named, c.want)
+		}
 	}
 }

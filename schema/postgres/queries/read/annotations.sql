@@ -80,6 +80,15 @@ where project_id = any(@project_ids::char(20)[])
   and end_time >= @ended_after
 order by project_id, group_key, end_time desc, id desc;
 
+-- name: ListPugAnnotationsByKeys :many
+-- A project's notes of an origin under any of group_keys, dismissed ones too, the earliest first.
+select id, group_key::text as group_key, details, (delete_time is not null)::boolean as dismissed
+from annotations
+where project_id = @project_id
+  and origin = @origin
+  and group_key = any(@group_keys::text[])
+order by start_time, id;
+
 -- name: ListBurstAnnotations :many
 -- Every project's burst notes that ended at or after ended_after, but the dismissed ones.
 select id, project_id, start_time, end_time, burst

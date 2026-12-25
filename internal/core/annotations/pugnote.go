@@ -133,9 +133,50 @@ func (s *Service) LivePugNotesByKey(ctx context.Context, origin annotationsv1.Or
 	return notes, nil
 }
 
-// pugNote decodes a note's row as decode does, dropping the fields of its
-// details that a newer pass wrote.
+// KeyedNote is a note pug wrote, as PugNotesByKey finds it.
+type KeyedNote struct {
+	ID string
+	// Details is what PugNote's is.
+	Details proto.Message
+	// Dismissed is whether someone deleted the note.
+	Dismissed bool
+}
+
+// PugNotesByKey returns the project's notes of origin under each of keys, the
+// earliest first, dismissed ones too. It is for the server, unlike the
+// LivePugNote methods above, so it records its failure.
+func (s *Service) PugNotesByKey(ctx context.Context, projectID string, origin annotationsv1.Origin, keys []string) (_ map[string][]KeyedNote, err error) {
+	defer func() { recordFailure(ctx, "lookup by key", err) }()
+	rows, err := s.read.ListPugAnnotationsByKeys(ctx, dbread.ListPugAnnotationsByKeysParams{
+		ProjectID: projectID,
+		Origin:    origin.String(),
+		GroupKeys: keys,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list %s annotations by key: %w", origin, err)
+	}
+	notes := make(map[string][]KeyedNote)
+	for _, r := range rows {
+		d, err := pugDetails(origin, r.ID, r.Details)
+		if err != nil {
+			return nil, err
+		}
+		notes[r.GroupKey] = append(notes[r.GroupKey], KeyedNote{ID: r.ID, Details: d, Dismissed: r.Dismissed})
+	}
+	return notes, nil
+}
+
 func pugNote(origin annotationsv1.Origin, id string, start, end pgtype.Timestamptz, details []byte, version int64) (*PugNote, error) {
+	d, err := pugDetails(origin, id, details)
+	if err != nil {
+		return nil, err
+	}
+	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Details: d, Version: version}, nil
+}
+
+// pugDetails decodes a note's details as decode does, dropping the fields that
+// a newer pass wrote.
+func pugDetails(origin annotationsv1.Origin, id string, details []byte) (proto.Message, error) {
 	d := detailsMessage(origin)
 	if d == nil {
 		return nil, fmt.Errorf("annotation %s: origin %s keeps no details", id, origin)
@@ -143,7 +184,7 @@ func pugNote(origin annotationsv1.Origin, id string, start, end pgtype.Timestamp
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
 		return nil, fmt.Errorf("annotation %s: decode %s details: %w", id, origin, err)
 	}
-	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Details: d, Version: version}, nil
+	return d, nil
 }
 
 // WritePugNote writes the note for one episode of a source, and returns its id

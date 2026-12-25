@@ -630,3 +630,57 @@ func TestLivePugNoteKeepsLandingPageAndCampaign(t *testing.T) {
 		t.Errorf("the note's details = %v; want %v", n.Details, w.Details)
 	}
 }
+
+func TestPugNotesByKey(t *testing.T) {
+	f := newFixture(t)
+	at := time.Date(2026, 7, 3, 9, 0, 0, 0, time.UTC)
+	write := func(project string, origin annotationsv1.Origin, key string, start time.Time) string {
+		t.Helper()
+		w := sourceWrite(project, Span{Start: start, End: start.Add(time.Hour)}, "text", 1)
+		w.Origin, w.GroupKey = origin, key
+		if origin == annotationsv1.Origin_ORIGIN_RELEASE {
+			w.Details = annotationsv1.ReleaseDetails_builder{App: annotationsv1.AppRelease_builder{Version: proto.String(key)}.Build()}.Build()
+		}
+		id, _, err := f.svc.WritePugNote(t.Context(), w)
+		if err != nil {
+			t.Fatalf("write %s: %v", key, err)
+		}
+		return id
+	}
+	later := write(f.project, annotationsv1.Origin_ORIGIN_RELEASE, "app:2.4.0", at.AddDate(0, 0, 30))
+	dismissed := write(f.project, annotationsv1.Origin_ORIGIN_RELEASE, "website:example.com:2026-07-03", at)
+	if err := f.svc.Delete(t.Context(), f.project, dismissed, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(f.project, annotationsv1.Origin_ORIGIN_RELEASE, "app:2.5.0", at)
+	write(f.project, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, "app:2.4.0", at)
+	write(f.other, annotationsv1.Origin_ORIGIN_RELEASE, "app:2.4.0", at)
+	// Written last, so that no order but the notes' own gives it first.
+	earlier := xid.New().String()
+	if _, err := f.pg.Exec(t.Context(), `insert into annotations (id, project_id, start_time, end_time, text, origin, group_key, details)
+		values ($1, $2, $3, $4, 'text', 'ORIGIN_RELEASE', 'app:2.4.0', '{"app": {"version": "app:2.4.0", "fromANewerPug": 1}}')`,
+		earlier, f.project, at, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.svc.PugNotesByKey(t.Context(), f.project, annotationsv1.Origin_ORIGIN_RELEASE, []string{"app:2.4.0", "website:example.com:2026-07-03", "app:3.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make(map[string][]string)
+	for key, notes := range got {
+		for _, n := range notes {
+			ids[key] = append(ids[key], n.ID)
+			if d, ok := n.Details.(*annotationsv1.ReleaseDetails); !ok || d.GetApp().GetVersion() != key {
+				t.Errorf("%s: details %v, want the note's own", key, n.Details)
+			}
+			if n.Dismissed != (n.ID == dismissed) {
+				t.Errorf("%s: dismissed = %t", key, n.Dismissed)
+			}
+		}
+	}
+	want := map[string][]string{"app:2.4.0": {earlier, later}, "website:example.com:2026-07-03": {dismissed}}
+	if !maps.EqualFunc(ids, want, slices.Equal) {
+		t.Errorf("notes by key = %v, want %v", ids, want)
+	}
+}

@@ -25,6 +25,9 @@ type fakeNotes struct {
 	notes []*annotationsv1.Annotation
 	err   error // List's
 
+	keyed    map[string][]annotations.KeyedNote // what PugNotesByKey finds, by key
+	keyedErr error
+
 	mu         sync.Mutex
 	start, end time.Time
 }
@@ -58,6 +61,19 @@ func (f *fakeNotes) Get(_ context.Context, _, id string) (*annotationsv1.Annotat
 		}
 	}
 	return nil, annotations.ErrNotFound
+}
+
+func (f *fakeNotes) PugNotesByKey(_ context.Context, _ string, origin annotationsv1.Origin, keys []string) (map[string][]annotations.KeyedNote, error) {
+	if origin != annotationsv1.Origin_ORIGIN_RELEASE {
+		return nil, fmt.Errorf("asked for %s notes", origin)
+	}
+	out := make(map[string][]annotations.KeyedNote)
+	for _, key := range keys {
+		if notes, ok := f.keyed[key]; ok {
+			out[key] = notes
+		}
+	}
+	return out, f.keyedErr
 }
 
 // note is a person's note: a point when end is zero, otherwise a range.

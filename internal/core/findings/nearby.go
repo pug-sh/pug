@@ -30,6 +30,7 @@ const (
 type noteReader interface {
 	annotations.Lister
 	Get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error)
+	PugNotesByKey(ctx context.Context, projectID string, origin annotationsv1.Origin, keys []string) (map[string][]annotations.KeyedNote, error)
 }
 
 // noteSpan returns the instants a note covers, [from, to): from == to for a point, and open for a

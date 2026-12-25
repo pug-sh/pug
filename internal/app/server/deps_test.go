@@ -63,3 +63,19 @@ func TestConfigReadsTheAlertSettings(t *testing.T) {
 		}
 	}
 }
+
+// The notes pass reads the same variable. Unread here, no finding would name a new version that has a note.
+func TestConfigReadsTheReleaseNotesSetting(t *testing.T) {
+	for value, want := range map[string]bool{"true": true, "false": false, "": false} {
+		var cfg config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target:   &cfg,
+			Lookuper: envconfig.MapLookuper(map[string]string{"PUG_JWT_SECRET_KEY": "key", "PUG_RELEASE_NOTES_ENABLED": value}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ReleaseNotesEnabled != want {
+			t.Errorf("PUG_RELEASE_NOTES_ENABLED=%q reads as %t, want %t", value, cfg.ReleaseNotesEnabled, want)
+		}
+	}
+}
