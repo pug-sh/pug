@@ -38,9 +38,12 @@ type Release struct {
 	Target string
 	// Version is the app's $appVersion. A website's versions have no name.
 	Version string
-	// The version went out between After, when pug last saw one before it, and Seen, when pug first saw this one. An app's
+	// The version went out between After, the last time pug looked and it wasn't out, and Seen, when pug first saw it. An app's
 	// is out once a tenth of its platform's people have it.
 	After, Seen time.Time
+	// Adopted is when a third of its platform's people first had an app's version (docs/architecture/releases.md, "The
+	// versions that get a note"), and zero for one that hasn't got that far.
+	Adopted time.Time
 	// Visitors had an app's version, of its platform's PlatformVisitors, in the 24 hours before the last pass of its first
 	// day that found it out. Both are 0 for a website.
 	Visitors, PlatformVisitors int64
@@ -94,7 +97,7 @@ func (s *Service) List(ctx context.Context, projectIDs []string, from, to time.T
 	out := make(map[string][]Release)
 	for _, r := range rows {
 		v := Release{
-			Kind: Kind(r.Kind), Target: r.Target, After: r.AfterTime.Time, Seen: r.SeenTime.Time,
+			Kind: Kind(r.Kind), Target: r.Target, After: r.AfterTime.Time, Seen: r.SeenTime.Time, Adopted: r.AdoptedTime.Time,
 			Visitors: r.VisitorCount.Int64, PlatformVisitors: r.PlatformVisitorCount.Int64,
 		}
 		if v.Kind == App {

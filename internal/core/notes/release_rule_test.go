@@ -24,12 +24,24 @@ func site(host string, seen time.Time) releases.Release {
 	return releases.Release{Kind: releases.Website, Target: host, After: seen.Add(-15 * time.Minute), Seen: seen}
 }
 
-// app is a new version of an app that was out on platform at seen, and wasn't 15 minutes before.
+// app is a new version of an app that was out on platform at seen, and wasn't 15 minutes before. A third of the people there
+// had it at once.
 func app(platform, version string, seen time.Time) releases.Release {
+	return thirdAt(few(platform, version, seen), seen)
+}
+
+// few is app, but a third of the people never had the version.
+func few(platform, version string, seen time.Time) releases.Release {
 	return releases.Release{
 		Kind: releases.App, Target: platform, Version: version, After: seen.Add(-15 * time.Minute), Seen: seen,
 		Visitors: 214, PlatformVisitors: 1840,
 	}
+}
+
+// thirdAt is v, which a third of its platform's people had first at at.
+func thirdAt(v releases.Release, at time.Time) releases.Release {
+	v.Adopted = at
+	return v
 }
 
 // threeADay is three versions of host on each of the days of July.
@@ -137,17 +149,49 @@ func TestReleaseNotes(t *testing.T) {
 			want:     []string{"app:2.4.0 | Jul 30 09:45 to Jul 30 10:00 | Version 2.4.0 on iOS. 214 of 1,840 people had it in its first day."},
 		},
 		{
-			name: "alphas and betas",
-			versions: []releases.Release{
-				app("android", "2.4.0-beta.3", july(9, 9, 0)), app("android", "2.4.0rc1", july(9, 10, 0)), app("ios", "2.5.0-alpha", july(9, 11, 0)),
-			},
-			now: july(9, 12, 0),
+			name:     "that few people had",
+			versions: []releases.Release{few("android", "2.4.0", july(9, 9, 0))},
+			now:      july(9, 12, 0),
 		},
 		{
-			name:     "a hyphen makes no beta",
-			versions: []releases.Release{app("android", "2.4.0-release", july(9, 9, 0))},
+			name:     "a beta that a third had",
+			versions: []releases.Release{app("android", "2.4.0-beta.3", july(9, 9, 0))},
 			now:      july(9, 12, 0),
-			want:     []string{"app:2.4.0-release | Jul 9 08:45 to Jul 9 09:00 | Version 2.4.0-release on Android. 214 of 1,840 people had it in its first day."},
+			want:     []string{"app:2.4.0-beta.3 | Jul 9 08:45 to Jul 9 09:00 | Version 2.4.0-beta.3 on Android. 214 of 1,840 people had it in its first day."},
+		},
+		{
+			name:     "a third on one platform, few on the next",
+			versions: []releases.Release{app("android", "2.4.0", july(3, 11, 0)), few("ios", "2.4.0", july(5, 16, 0))},
+			now:      july(5, 17, 0),
+			want:     []string{"app:2.4.0 | Jul 3 10:45 to Jul 3 11:00 | Version 2.4.0 on Android from Jul 3 and iOS from Jul 5."},
+		},
+		{
+			name:     "few on the first platform, a third on the next",
+			versions: []releases.Release{few("android", "2.4.0", july(3, 11, 0)), app("ios", "2.4.0", july(5, 16, 0))},
+			now:      july(5, 17, 0),
+			want:     []string{"app:2.4.0 | Jul 3 10:45 to Jul 3 11:00 | Version 2.4.0 on Android from Jul 3 and iOS from Jul 5."},
+		},
+		{
+			name:     "a third 20 days later: a note at its own time",
+			versions: []releases.Release{thirdAt(few("android", "2.4.0", july(1, 11, 0)), july(21, 9, 0))},
+			now:      july(21, 9, 5),
+			want:     []string{"app:2.4.0 | Jul 1 10:45 to Jul 1 11:00 | Version 2.4.0 on Android. 214 of 1,840 people had it in its first day."},
+		},
+		{
+			name:     "a third 20 days later on the first of two platforms",
+			versions: []releases.Release{thirdAt(few("android", "2.4.0", july(1, 11, 0)), july(21, 9, 0)), few("ios", "2.4.0", july(5, 16, 0))},
+			now:      july(22, 23, 55),
+			want:     []string{"app:2.4.0 | Jul 1 10:45 to Jul 1 11:00 | Version 2.4.0 on Android from Jul 1 and iOS from Jul 5."},
+		},
+		{
+			name:     "a third the day before yesterday",
+			versions: []releases.Release{thirdAt(few("android", "2.4.0", july(1, 11, 0)), july(21, 9, 0))},
+			now:      july(23, 0, 0),
+		},
+		{
+			name:     "a third on one platform, and few on another 29 days later: no note of its own",
+			versions: []releases.Release{app("android", "2.4.0", july(1, 11, 0)), few("ios", "2.4.0", july(30, 10, 0))},
+			now:      july(30, 17, 0),
 		},
 		{
 			name:     "a website with versions on 5 of the 28 days before",
@@ -199,10 +243,10 @@ func TestReleaseNotes(t *testing.T) {
 			tooOften: 1,
 		},
 		{
-			name: "betas on five days don't count",
+			name: "versions that few had, on five days, don't count",
 			versions: []releases.Release{
-				app("android", "2.4.0-beta.1", july(6, 9, 0)), app("android", "2.4.0-beta.2", july(9, 9, 0)), app("android", "2.4.0-beta.3", july(14, 9, 0)),
-				app("android", "2.4.0-beta.4", july(18, 9, 0)), app("android", "2.4.0-rc.1", july(24, 9, 0)), app("android", "2.4.0", july(30, 9, 0)),
+				few("android", "2.3.1", july(6, 9, 0)), few("android", "2.3.2", july(9, 9, 0)), few("android", "2.3.3", july(14, 9, 0)),
+				few("android", "2.3.4", july(18, 9, 0)), few("android", "2.3.5", july(24, 9, 0)), app("android", "2.4.0", july(30, 9, 0)),
 			},
 			now:  july(30, 13, 0),
 			want: []string{"app:2.4.0 | Jul 30 08:45 to Jul 30 09:00 | Version 2.4.0 on Android. 214 of 1,840 people had it in its first day."},
@@ -315,18 +359,6 @@ func TestReleaseText(t *testing.T) {
 	} {
 		if got := releaseText(c.versions, ist); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-func TestIsPrerelease(t *testing.T) {
-	for version, want := range map[string]bool{
-		"2.4.0-beta.3": true, "2.4.0-BETA": true, "2.4.0beta3": true, "2.4.0rc1": true, "2.4.0-rc": true, "2.5.0-alpha": true,
-		"2.5.0_preview2": true, "2.5.0-dev": true, "2.5.0+nightly.7": true, "canary-1842": true,
-		"2.4.0": false, "2.4.0-release": false, "2.4.0-hotfix.1": false, "2.4.0-arch64": false, "2.4.0-device": false, "2.4.0b3": false, "1842": false,
-	} {
-		if got := isPrerelease(version); got != want {
-			t.Errorf("isPrerelease(%q) = %t, want %t", version, got, want)
 		}
 	}
 }

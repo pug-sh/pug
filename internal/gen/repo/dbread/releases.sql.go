@@ -12,7 +12,7 @@ import (
 )
 
 const listNewReleases = `-- name: ListNewReleases :many
-select id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count from releases
+select id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count, adopted_time from releases
 where project_id = any($1::text[]) and after_time is not null and seen_time >= $2 and seen_time < $3
 order by seen_time, id
 `
@@ -45,6 +45,7 @@ func (q *Queries) ListNewReleases(ctx context.Context, arg ListNewReleasesParams
 			&i.LastSeenTime,
 			&i.VisitorCount,
 			&i.PlatformVisitorCount,
+			&i.AdoptedTime,
 		); err != nil {
 			return nil, err
 		}
@@ -124,7 +125,7 @@ func (q *Queries) ListReleaseSites(ctx context.Context, hostnames []string) ([]R
 }
 
 const listSeenReleases = `-- name: ListSeenReleases :many
-select id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count from releases
+select id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, visitor_count, platform_visitor_count, adopted_time from releases
 where project_id = $1 and kind = $2 and target = $3 and last_seen_time >= $4
 order by seen_time, id
 `
@@ -163,6 +164,7 @@ func (q *Queries) ListSeenReleases(ctx context.Context, arg ListSeenReleasesPara
 			&i.LastSeenTime,
 			&i.VisitorCount,
 			&i.PlatformVisitorCount,
+			&i.AdoptedTime,
 		); err != nil {
 			return nil, err
 		}

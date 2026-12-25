@@ -121,6 +121,11 @@ out once at least 15 people, and a tenth of all people on its platform, had it i
 person is a distinct id, without bots. The platforms are `android`, `fuchsia`, `ios`, `linux`, `macos`
 and `windows`, each judged by itself.
 
+A new version went out between `after_time`, the pass before the one that found it out, and
+`seen_time`, that pass. Each pass that looks at every app and doesn't fail keeps its time for the next
+(`cron_state`, `releases.apps`). So the two are 15 minutes apart, or as long as the job paused. When any
+version was last out says less: where few people use an app, none may be for days.
+
 A version that is out for the first time is new, with two exceptions:
 
 - None is new when pug knows no version of the last 30 days to compare with, as in the first pass over a
@@ -134,6 +139,21 @@ pulled back isn't out any more: they cover 24 hours, so they would soon say that
 A version is up to 32 letters, digits, dots, pluses, underscores and dashes, with a digit among them.
 Anything else is left out: anyone with the public key can send one, and people and assistants read it.
 
+### The versions that get a note
+
+15 people and a tenth of a platform are enough to name a version beside a change, but builds for a few
+testers can get that far one after the other. So `adopted_time` says when at least a third of the people
+on its platform first had a version in 24 hours, and
+[an app's version gets a note](notes-pass.md#new-versions) once it is set on one platform. It is set
+once, up to 28 days after `seen_time`, and never for
+
+- a version that isn't new,
+- a test build: one with the word alpha, nightly, dev or canary in it, such as 2.4.0-alpha.3. Beta, rc
+  and preview say less, since some apps give everyone versions they call beta;
+- the first version on its platform that is no test build. Until then only testers had the app, so
+  everyone else comes to it with this version, and that most people have it says nothing about it. Pug
+  needs one from before it, among those it remembers from the last 30 days.
+
 ## The version before a fall
 
 A new version can leave pug out, or break the one event a chart counts. So `LastBefore` names the last
@@ -142,7 +162,7 @@ version that went out before a moment, for three things: a note about visitors t
 ([tracking-health.md](tracking-health.md)).
 
 Pug first sees a version at its next read, which can come after the fall that the version caused. So
-what counts is when pug last saw the version before it: if that was before the moment, the new one can
+what counts is when pug last looked and the version wasn't out: if that was before the moment, it can
 have gone out before it too. The last such version is the one named, unless pug first saw it more than
 a day before. A version that pug first saw 30 minutes past the moment or later (`releases.Late`, two
 reads) doesn't count, as when it couldn't read the site for hours: beside a fall it would read as one
@@ -160,6 +180,15 @@ the one it names.
 else reads new versions through its `Service.List`. They hold hostnames, digests of file names,
 versions and counts, and nothing about a person. They go with their project
 ([project-deletion.md](project-deletion.md)).
+
+Migration 052 added `adopted_time`. It leaves it empty, so a version from the 28 days before the update
+gets its note if a third of the people have it on that day or later. One that a newer version has
+replaced by then gets none.
+
+Until 052 an app's version began when any version was last out on its platform. So 052 also moves those
+starts, and those of the notes that pug wrote, to 15 minutes before `seen_time`. That is an estimate: a
+version found after the job had paused can have gone out earlier, and nothing stored says when it did.
+A note that begins or ends elsewhere than its version was put in by an operator, and stays.
 
 ## Switching it on
 

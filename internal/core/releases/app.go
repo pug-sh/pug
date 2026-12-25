@@ -27,6 +27,11 @@ const (
 	appWindow   = 24 * time.Hour
 	appVisitors = 15
 	appShare    = 10
+	// It is adopted once one in adoptShare of them had it in appWindow, up to AdoptDays after pug first saw it.
+	adoptShare = 3
+	AdoptDays  = 28
+	// appsLook is the cron_state task that has when a pass last looked at every app, named as cron.State names the job's.
+	appsLook = "releases.apps"
 )
 
 // AppPlatforms are the values of $platform that are an app's.
@@ -40,6 +45,12 @@ func isVersion(v string) bool {
 	return versionShape.MatchString(v) && strings.ContainsAny(v, "0123456789")
 }
 
+// testBuild matches a build for testers by a word in its version that no other letter touches: 2.4.0-alpha.3 and 2.4.0dev3, but
+// not 2.4.0-device. A beta isn't one, since some apps give everyone versions they call beta.
+var testBuild = regexp.MustCompile(`(?i)(^|[^a-z])(alpha|nightly|dev|canary)([^a-z]|$)`)
+
+func isTestBuild(version string) bool { return testBuild.MatchString(version) }
+
 // app is a project's app on one platform.
 type app struct{ project, platform string }
 
@@ -49,11 +60,23 @@ type appVersion struct {
 	visitors, platformVisitors int64
 }
 
+// adopted reports whether v, a new version that pug first saw at seen, is adopted at now. released is when pug first saw a
+// version of the app that is no test build, and zero for none. If that wasn't before v, only testers had the app until then, and
+// everyone else comes to it with v: that most have it says nothing about it.
+func (v appVersion) adopted(seen, released, now time.Time) bool {
+	return !isTestBuild(v.name) && !released.IsZero() && released.Before(seen) &&
+		now.Sub(seen) <= AdoptDays*24*time.Hour && v.visitors*adoptShare >= v.platformVisitors
+}
+
 // apps stores the versions of the live projects' apps that are out.
 func (s *Service) apps(ctx context.Context, now time.Time) (Result, error) {
 	ids, err := s.liveProjects(ctx)
 	if err != nil {
 		return Result{}, err
+	}
+	look, err := s.read.GetCronState(ctx, appsLook)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) { // The first pass finds none, and goes on with a zero time.
+		return Result{}, failed(ctx, "read when pug last looked at the apps", err)
 	}
 	out := make(map[app][]appVersion)
 	for some := range slices.Chunk(ids, readProjects) {
@@ -66,11 +89,18 @@ func (s *Service) apps(ctx context.Context, now time.Time) (Result, error) {
 	for _, a := range slices.SortedFunc(maps.Keys(out), func(a, b app) int {
 		return cmp.Or(cmp.Compare(a.project, b.project), cmp.Compare(a.platform, b.platform))
 	}) {
-		fresh, err := s.saveAppVersions(ctx, a, out[a], now)
+		fresh, err := s.saveAppVersions(ctx, a, out[a], look.LastRunAt.Time, now)
 		res.AppVersions += fresh
 		errs = append(errs, err)
 	}
-	return res, errors.Join(errs...)
+	// A pass that failed is no look: a version it couldn't store was out by then.
+	if err := errors.Join(errs...); err != nil {
+		return res, err
+	}
+	if err := s.write.MarkCronRun(ctx, dbwrite.MarkCronRunParams{Task: appsLook, LastRunAt: postgres.NewTimestamptz(now)}); err != nil {
+		return res, failed(ctx, "save when pug last looked at the apps", err)
+	}
+	return res, nil
 }
 
 // versionsOut adds the versions of projectIDs' apps that are out to out. It counts an app's people after its versions'.
@@ -124,8 +154,8 @@ func (s *Service) versionsOut(ctx context.Context, out map[app][]appVersion, pro
 }
 
 // saveAppVersions stores an app's versions that are out, and returns how many of them are new. None is when pug knows no version
-// of the last rememberFor to compare them with, as in the first pass over an app.
-func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVersion, now time.Time) (int, error) {
+// of the last rememberFor to compare them with, as in the first pass over an app. looked is when a pass last looked at every app.
+func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVersion, looked, now time.Time) (int, error) {
 	attrs := []any{slog.String("project_id", a.project), slog.String("platform", a.platform)}
 	stored, err := s.read.ListSeenReleases(ctx, dbread.ListSeenReleasesParams{
 		ProjectID: a.project, Kind: string(App), Target: a.platform, SeenSince: postgres.NewTimestamptz(now.Add(-rememberFor)),
@@ -134,11 +164,15 @@ func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVers
 		return 0, failed(ctx, "list an app's versions", err, attrs...)
 	}
 	known := make(map[string]dbread.Release, len(stored))
-	var last time.Time // when a version pug knows was last out
+	after := looked        // when the new versions weren't out yet
+	var released time.Time // when pug first saw a version that is no test build
 	for _, r := range stored {
 		known[r.Version] = r
-		if r.LastSeenTime.Time.After(last) {
-			last = r.LastSeenTime.Time
+		if r.LastSeenTime.Time.After(after) { // by a pass that stored this app's versions and then failed
+			after = r.LastSeenTime.Time
+		}
+		if released.IsZero() && !isTestBuild(r.Version) {
+			released = r.SeenTime.Time
 		}
 	}
 	var unknown []string
@@ -164,6 +198,9 @@ func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVers
 				if now.Before(r.SeenTime.Time.Add(appWindow)) {
 					again.VisitorCount, again.PlatformVisitorCount = visitors, all
 				}
+				if r.AfterTime.Valid && v.adopted(r.SeenTime.Time, released, now) {
+					again.AdoptedTime = postgres.NewTimestamptz(now)
+				}
 				if err := write.SeeReleaseAgain(ctx, again); err != nil {
 					return fmt.Errorf("save that a version is still out: %w", err)
 				}
@@ -174,7 +211,10 @@ func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVers
 				SeenTime: postgres.NewTimestamptz(now), LastSeenTime: postgres.NewTimestamptz(now), VisitorCount: visitors, PlatformVisitorCount: all,
 			}
 			if len(stored) > 0 && !old[v.name] {
-				release.AfterTime = postgres.NewTimestamptz(last)
+				release.AfterTime = postgres.NewTimestamptz(after)
+				if v.adopted(now, released, now) {
+					release.AdoptedTime = postgres.NewTimestamptz(now)
+				}
 				fresh = append(fresh, v)
 			}
 			if err := write.CreateRelease(ctx, release); err != nil {
