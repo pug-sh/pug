@@ -1,9 +1,10 @@
 -- name: ListReleaseSites :many
-select * from release_sites where project_id = any(@project_ids::text[]);
+-- The sites of every project, also of one that no longer counts on them: a site that turned PugBot away is left alone for all.
+select * from release_sites where hostname = any(@hostnames::text[]);
 
 -- name: ListPublicApiKeys :many
 -- The keys a project's own sites can carry.
-select project_id, token from api_keys
+select id, project_id, token from api_keys
 where project_id = any(@project_ids::text[]) and kind = 'public'
 order by create_time, id;
 

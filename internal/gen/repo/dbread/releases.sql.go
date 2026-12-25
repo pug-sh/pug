@@ -57,12 +57,13 @@ func (q *Queries) ListNewReleases(ctx context.Context, arg ListNewReleasesParams
 }
 
 const listPublicApiKeys = `-- name: ListPublicApiKeys :many
-select project_id, token from api_keys
+select id, project_id, token from api_keys
 where project_id = any($1::text[]) and kind = 'public'
 order by create_time, id
 `
 
 type ListPublicApiKeysRow struct {
+	ID        string
 	ProjectID string
 	Token     string
 }
@@ -77,7 +78,7 @@ func (q *Queries) ListPublicApiKeys(ctx context.Context, projectIds []string) ([
 	var items []ListPublicApiKeysRow
 	for rows.Next() {
 		var i ListPublicApiKeysRow
-		if err := rows.Scan(&i.ProjectID, &i.Token); err != nil {
+		if err := rows.Scan(&i.ID, &i.ProjectID, &i.Token); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -89,11 +90,12 @@ func (q *Queries) ListPublicApiKeys(ctx context.Context, projectIds []string) ([
 }
 
 const listReleaseSites = `-- name: ListReleaseSites :many
-select project_id, hostname, look_time, key_found_time, read_time, read_version, turned_away_time from release_sites where project_id = any($1::text[])
+select project_id, hostname, look_time, key_found_time, found_key_id, read_time, read_version, turned_away_time from release_sites where hostname = any($1::text[])
 `
 
-func (q *Queries) ListReleaseSites(ctx context.Context, projectIds []string) ([]ReleaseSite, error) {
-	rows, err := q.db.Query(ctx, listReleaseSites, projectIds)
+// The sites of every project, also of one that no longer counts on them: a site that turned PugBot away is left alone for all.
+func (q *Queries) ListReleaseSites(ctx context.Context, hostnames []string) ([]ReleaseSite, error) {
+	rows, err := q.db.Query(ctx, listReleaseSites, hostnames)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +108,7 @@ func (q *Queries) ListReleaseSites(ctx context.Context, projectIds []string) ([]
 			&i.Hostname,
 			&i.LookTime,
 			&i.KeyFoundTime,
+			&i.FoundKeyID,
 			&i.ReadTime,
 			&i.ReadVersion,
 			&i.TurnedAwayTime,

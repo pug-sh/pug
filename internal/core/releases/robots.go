@@ -1,6 +1,8 @@
 package releases
 
 import (
+	"encoding/hex"
+	"fmt"
 	"strings"
 )
 
@@ -38,7 +40,7 @@ func robotsAllow(robots []byte, path string) bool {
 			if value == "" {
 				continue // "Disallow:" keeps nothing back
 			}
-			rule := robotsRule{allow: key == "allow", pattern: value}
+			rule := robotsRule{allow: key == "allow", pattern: normalized(value)}
 			if inOurs {
 				ours = append(ours, rule)
 			}
@@ -51,6 +53,7 @@ func robotsAllow(robots []byte, path string) bool {
 	if named {
 		rules = ours
 	}
+	path = literal.Replace(normalized(path))
 	allowed, longest := true, 0
 	for _, r := range rules {
 		if n := len(r.pattern); robotsMatch(r.pattern, path) && (n > longest || (n == longest && r.allow)) {
@@ -59,6 +62,30 @@ func robotsAllow(robots []byte, path string) bool {
 	}
 	return allowed
 }
+
+// normalized is a rule's or a page's path with each character written the one way that RFC 9309 compares: a letter, a digit
+// and any of -._~ as itself, a byte outside ASCII as its escape, and any other as path has it, its escape in upper case.
+func normalized(path string) string {
+	var out strings.Builder
+	for i := 0; i < len(path); i++ {
+		c, escaped := path[i], false
+		if c == '%' && i+2 < len(path) {
+			if b, err := hex.DecodeString(path[i+1 : i+3]); err == nil {
+				c, escaped, i = b[0], true, i+2
+			}
+		}
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', strings.IndexByte("-._~", c) >= 0, !escaped && c < 0x80:
+			out.WriteByte(c)
+		default:
+			fmt.Fprintf(&out, "%%%02X", c)
+		}
+	}
+	return out.String()
+}
+
+// literal escapes the two characters that mean something else in a rule.
+var literal = strings.NewReplacer("*", "%2A", "$", "%24")
 
 // productToken is a robot's name without its version, which some files give too.
 func productToken(value string) string {
@@ -75,7 +102,7 @@ func productToken(value string) string {
 // path's end.
 func robotsMatch(pattern, path string) bool {
 	pattern, toEnd := strings.CutSuffix(pattern, "$")
-	parts := strings.Split(pattern, "*")
+	parts := strings.Split(strings.ReplaceAll(pattern, "$", "%24"), "*")
 	rest, ok := strings.CutPrefix(path, parts[0])
 	if !ok {
 		return false

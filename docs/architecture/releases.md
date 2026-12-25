@@ -18,8 +18,9 @@ minutes slow sites could use up. With `PUG_RELEASE_READER_ENABLED` off, the defa
 and returns: no site is asked for anything, and nothing is stored.
 
 Each pass looks at the apps, then at the websites, since slow sites can use up its time. When one of
-the two fails, the other still runs, and the pass exits non-zero. A site that doesn't answer is no failure. But when a pass asked 5 or more
-sites and none answered, pug itself most likely can't reach the web, and the pass fails.
+the two fails, the other still runs, and the pass exits non-zero. A site that doesn't answer is no
+failure. But when a pass asked 5 or more sites and none answered, pug itself most likely can't reach the
+web, and the pass fails.
 
 At its end a pass logs one line:
 
@@ -49,15 +50,24 @@ finds one is read with every pass for 14 days after that look. The version that 
 tracking often takes the key away too, and it is the one people most need to see. Any other site gets
 the weekly look and nothing else.
 
+Pug keeps which key it found. Deleting a key, such as one that is on somebody else's site too, takes
+those 14 days away: the next pass looks again, and the site stays the project's only if another of its
+keys is there.
+
 A look needs a page that names files. When a site that had a key doesn't give one, the look waits for
-its next read, and any other site waits a week. A script that answers 429 ends the look.
+its next read, and any other site waits a week.
+
+A look ends when a script answers 429 or a Cloudflare challenge, or when the robots.txt of its host
+does. The site isn't left alone for that, since it gave its page, and nothing asks for its scripts
+again before the next look. A script that robots.txt keeps is only left out.
 
 ## Reading a site
 
 PugBot, whose user agent links to a page that says what it does, asks for `/robots.txt` and then, if
 that lets it, for `/`. It asks for robots.txt every time, so a new rule there holds from the next pass
-on. A site that turns PugBot away is then left alone for a day, for all of its projects. While it stays
-that way, no look finds a key, so 14 days after the last one that did, it is asked only once a week.
+on. A site that turns PugBot away is then left alone for a day, for every project, whichever it was
+asked for. While it stays that way, no look finds a key, so 14 days after the last one that did, it is
+asked only once a week.
 
 - **robots.txt** is read as RFC 9309 has it: the rules of the groups that name PugBot, or else those
   for every robot. A site without one has no rules. A site whose robots.txt fails isn't asked for
@@ -111,11 +121,15 @@ out once at least 15 people, and a tenth of all people on its platform, had it i
 person is a distinct id, without bots. The platforms are `android`, `fuchsia`, `ios`, `linux`, `macos`
 and `windows`, each judged by itself.
 
-A version that is out for the first time is new, with two exceptions: those the first pass over a
-platform finds, and one that someone had 30 to 60 days ago, which is an old version that is back.
+A version that is out for the first time is new, with two exceptions:
 
-`visitor_count` and `platform_visitor_count` follow every pass for the version's first 24 hours, and
-then stay, so they say how far it got in a day.
+- None is new when pug knows no version of the last 30 days to compare with, as in the first pass over a
+  platform. Pug can't tell then how long the ones it finds have been out.
+- One that someone had 30 to 60 days ago is an old version that is back.
+
+`visitor_count` and `platform_visitor_count` follow every pass that finds the version out in its first
+24 hours, and then stay, so they say how far it got in a day. They stay too once a version that was
+pulled back isn't out any more: they cover 24 hours, so they would soon say that nobody had it.
 
 A version is up to 32 letters, digits, dots, pluses, underscores and dashes, with a digit among them.
 Anything else is left out: anyone with the public key can send one, and people and assistants read it.

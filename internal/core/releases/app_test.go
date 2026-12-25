@@ -38,7 +38,7 @@ func (p people) events(project string) []testutil.Event {
 
 func TestAppVersions(t *testing.T) {
 	const pass = passEvery
-	passes := []time.Duration{0, pass, 2 * pass, 3 * pass, 2 * day, 3 * day}
+	passes := []time.Duration{0, pass, 2 * pass, 3 * pass, 2 * day, 3 * day, 32 * day}
 	before := func(n int) time.Duration { return passes[n-1] - time.Minute } // in time for the nth pass
 	android := func(version string, to, n int) people {
 		return people{platform: "android", version: version, to: to, at: before(n)}
@@ -62,6 +62,7 @@ func TestAppVersions(t *testing.T) {
 			people: []people{android("2.3.0", 20, 1), {platform: "ios", version: "2.3.0", to: 20, at: before(1)}, android("2.4.0", 20, 2), {platform: "ios", version: "2.4.0", to: 20, at: before(2)}}},
 		{name: "falls and is back", stored: 2, want: []string{"2.4.0 on android in pass 2 after 1, 24 of 200"},
 			people: []people{android("2.3.0", 200, 1), android("2.4.0", 24, 2), android("2.3.0", 200, 5), android("2.4.0", 10, 5), android("2.3.0", 200, 6), android("2.4.0", 24, 6)}},
+		{name: "none for 30 days", stored: 2, people: []people{android("2.3.0", 20, 1), android("2.4.0", 20, 7)}},
 		{name: "no app", people: []people{
 			{platform: "web", version: "2.3.0", to: 20, at: before(1)}, {platform: "server", version: "2.3.0", to: 20, at: before(1)}, {platform: "toaster", version: "2.3.0", to: 20, at: before(1)},
 			{platform: "web", version: "2.4.0", to: 20, at: before(2)}, {platform: "server", version: "2.4.0", to: 20, at: before(2)}, {platform: "toaster", version: "2.4.0", to: 20, at: before(2)}}},
@@ -92,7 +93,7 @@ func TestAppVersions(t *testing.T) {
 	for _, tt := range cases {
 		fresh -= len(tt.want)
 		t.Run(tt.name, func(t *testing.T) {
-			found, err := f.svc.List(t.Context(), []string{tt.id}, passNow, passNow.Add(4*day))
+			found, err := f.svc.List(t.Context(), []string{tt.id}, passNow, passNow.Add(33*day))
 			if err != nil {
 				t.Fatal(err)
 			}

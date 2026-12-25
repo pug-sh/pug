@@ -123,8 +123,8 @@ func (s *Service) versionsOut(ctx context.Context, out map[app][]appVersion, pro
 	})
 }
 
-// saveAppVersions stores an app's versions that are out, and returns how many of them are new. In the first pass over an app
-// none is, since there is nothing to compare them with.
+// saveAppVersions stores an app's versions that are out, and returns how many of them are new. None is when pug knows no version
+// of the last rememberFor to compare them with, as in the first pass over an app.
 func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVersion, now time.Time) (int, error) {
 	attrs := []any{slog.String("project_id", a.project), slog.String("platform", a.platform)}
 	stored, err := s.read.ListSeenReleases(ctx, dbread.ListSeenReleasesParams{

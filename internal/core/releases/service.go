@@ -42,7 +42,7 @@ type Release struct {
 	// is out once a tenth of its platform's people have it.
 	After, Seen time.Time
 	// Visitors had an app's version, of its platform's PlatformVisitors, in the 24 hours before the last pass of its first
-	// day. Both are 0 for a website.
+	// day that found it out. Both are 0 for a website.
 	Visitors, PlatformVisitors int64
 }
 
@@ -155,7 +155,7 @@ func (s *Service) scan(ctx context.Context, op string, q *chq.Query, each func(s
 	}
 	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
-		return failed(ctx, op, err)
+		return queryFailed(ctx, op, err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
@@ -164,7 +164,7 @@ func (s *Service) scan(ctx context.Context, op string, q *chq.Query, each func(s
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return failed(ctx, op, err)
+		return queryFailed(ctx, op, err)
 	}
 	return nil
 }
@@ -174,5 +174,12 @@ func failed(ctx context.Context, op string, err error, attrs ...any) error {
 	err = fmt.Errorf("releases: %s: %w", op, err)
 	slog.ErrorContext(ctx, "releases step failed", append(attrs, slogx.Error(err))...)
 	telemetry.RecordError(ctx, err)
+	return err
+}
+
+// queryFailed is failed for a query of ClickHouse, whose own span has the error.
+func queryFailed(ctx context.Context, op string, err error) error {
+	err = fmt.Errorf("releases: %s: %w", op, err)
+	slog.ErrorContext(ctx, "releases step failed", slogx.Error(err)) // puglint:exempt (recorded on the query's span)
 	return err
 }

@@ -8,7 +8,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/xid"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -32,6 +36,40 @@ func TestOffDoesNothing(t *testing.T) {
 	}
 	if err := Run(t.Context()); err != nil {
 		t.Errorf("by default, the pass did something: %v", err)
+	}
+}
+
+// The pools record their own failures on the pass's span.
+func TestRunRecordsAPoolFailureOnce(t *testing.T) {
+	if _, err := telemetry.SetupSDK(t.Context()); err != nil { // Its first call sets the provider, so before the test does.
+		t.Fatalf("SetupSDK: %v", err)
+	}
+	t.Setenv("PUG_RELEASE_READER_ENABLED", "true")
+	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
+	for name, url := range map[string]string{
+		"a Postgres address that can't be read": "postgres://127.0.0.1:port/pug",
+		"no ClickHouse":                         "postgres://127.0.0.1:1/pug",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", url)
+			spans := tracetest.NewInMemoryExporter()
+			old := otel.GetTracerProvider()
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
+			defer otel.SetTracerProvider(old)
+
+			if err := Run(t.Context()); err == nil {
+				t.Fatal("Run = nil, want an error")
+			}
+			recorded := 0
+			for _, span := range spans.GetSpans() {
+				if span.Name == "releases.pass" {
+					recorded += len(span.Events)
+				}
+			}
+			if recorded != 1 {
+				t.Errorf("the pass's span has %d errors, want the failure once", recorded)
+			}
+		})
 	}
 }
 

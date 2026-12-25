@@ -518,6 +518,7 @@ type ReleaseSite struct {
 	Hostname       string
 	LookTime       pgtype.Timestamptz
 	KeyFoundTime   pgtype.Timestamptz
+	FoundKeyID     pgtype.Text
 	ReadTime       pgtype.Timestamptz
 	ReadVersion    string
 	TurnedAwayTime pgtype.Timestamptz
