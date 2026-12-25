@@ -24,30 +24,46 @@ export message WeekSummary {
   // Whether the week ended under 3 hours before compute_time, so late events can still arrive.
   bool filling = 3;
   // Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
-  // stopped, and Pug wrote no note that week about a source, a new page, a milestone or a fall.
-  // Changes, notes that people wrote and goals that couldn't be counted make no difference.
+  // stopped, no source stood out, and Pug wrote no note that week about a new page, a milestone or
+  // a fall. Changes, notes that people wrote and goals that couldn't be counted make no difference.
   bool quiet = 4;
   // Unset when nobody came in this week or the 4 before.
   WeekVisitors visitors = 5;
-  // What worked: sources that sent far more visitors than usual, new pages that drew many, best
-  // days, and the first visitors from AI assistants. Sources come first, by how many of their
-  // visitors reached the first of the project's goals, or took a next step when it has none. A
-  // note can start before the week or end after it, and its counts are about all of it.
+  // What worked: sources that sent far more visitors than usual, new pages that drew many, the
+  // project's best day yet, and the first visitors from AI assistants. Sources come first, by how
+  // many of their visitors reached the first of the project's goals, or took a next step when it
+  // has none, but one that didn't stand out comes last of all. A source whose visitors mostly look
+  // automated isn't here. A note can start before the week or end after it, and its counts are
+  // about all of it: worked_sources has what a source sent in the week.
   repeated shared.annotations.v1.Annotation worked = 6;
   // What went wrong: visitors that fell far below usual, then incidents that people wrote down,
   // each the newest first.
   repeated shared.annotations.v1.Annotation went_wrong = 7;
   // Events that stopped in the week while people kept visiting, the ones most visitors had sent
-  // first. An event has stopped once it is silent for longer than usual, so last_event_time can be
-  // before the week.
+  // first, less those that people sent again within two days after it. An event has stopped once it
+  // is silent for longer than usual, so last_event_time can be before the week.
   repeated shared.trackinghealth.v1.StoppedEvent stopped_events = 8;
   // The project's goals, in the order they were added.
   repeated WeekGoal goals = 9;
   // The source, the page and the country whose visitors moved furthest, the largest move first.
-  // Each is here only when it is outside its usual range, at least 15 visitors shared it in the
-  // week or usually do, and worked doesn't name it. Empty without a usual number of visitors.
+  // Each is here only when it is outside its usual range, also without visitors who look automated,
+  // at least 15 visitors shared it in the week or usually do, and worked doesn't name it. Empty
+  // without a usual number of visitors.
   repeated WeekChange changes = 10;
   google.protobuf.Timestamp compute_time = 11;
+  // What each source in worked sent in this week alone, in the same order.
+  repeated WeekSource worked_sources = 12;
+}
+
+// WeekSource is how many visitors a source in worked sent in the week.
+export message WeekSource {
+  // Its note's id in worked.
+  string annotation_id = 1;
+  // Each person once. For a surge that lies whole in the week, as many as its note says.
+  int64 visitor_count = 2;
+  // Whether it makes the week stand out. The part of a longer surge that falls in the week does so
+  // only when it is at least a fifth of the project's visitors on a usual day.
+  bool stood_out = 3;
 }
 
 // WeekVisitors is how many people came in the week, as the project's Overview counts them: bots
@@ -58,8 +74,9 @@ export message WeekVisitors {
   // The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
   // than two are left.
   double usual_visitor_count = 2;
-  // Whether visitor_count is within its usual range. Unset when there is too little to tell: fewer
-  // than two earlier weeks count, or neither this week nor any of those had 50 visitors.
+  // Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
+  // earlier weeks count, neither this week nor any of those had 50 visitors, or only visitors who
+  // look automated take it out of that range.
   bool usual = 3;
   // Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
   // to more.
@@ -69,6 +86,8 @@ export message WeekVisitors {
   // The event that was counted, page_view or screen_view. A chart of its unique users with
   // include_cookieless set shows the same number.
   string event_kind = 6;
+  // How many of visitor_count came in bursts that Pug noted as likely automated. Unset for none.
+  int64 automated_visitor_count = 7;
 }
 
 // WeekGoal is how many people reached one of the project's goals in the week.
