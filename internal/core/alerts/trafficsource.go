@@ -182,16 +182,35 @@ func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg Pass
 	}
 	loc := zone(ctx, e)
 	since, asOf := e.StartTime.Time, e.CreateTime.Time
+	var chart coreemail.SourceChart
+	if c := d.GetChart(); c != nil {
+		chart = coreemail.SourceChart{
+			ColumnLength: c.GetColumnDuration().AsDuration(),
+			Visitors:     c.GetVisitorCounts(),
+			Others:       c.GetOtherVisitorCounts(),
+		}
+		// The last column ends when pug counted the visitors, and the note can wait
+		// for its email.
+		asOf = c.GetStartTime().AsTime().Add(time.Duration(len(chart.Visitors)) * chart.ColumnLength)
+	}
+	var goals []coreemail.GoalCount
+	for _, g := range d.GetOutcome().GetGoals() {
+		goals = append(goals, coreemail.GoalCount{Name: g.GetDisplayName(), VisitorCount: g.GetVisitorCount()})
+	}
 	return coreemail.TrafficSourceAlert{
-		ProjectName:         e.ProjectName,
-		Domain:              d.GetReferrerDomain(),
-		VisitorCount:        d.GetVisitorCount(),
-		Since:               since.In(loc),
-		AsOf:                asOf.In(loc),
-		UsualDailyVisitors:  d.GetUsualDailyVisitors(),
-		LandingPath:         d.GetLandingPage().GetPath(),
-		LandingVisitorCount: d.GetLandingPage().GetPeakDayVisitorCount(),
-		ChartURL:            cfg.noteURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
-		UnsubscribeURL:      cfg.unsubscribeURL(e),
+		ProjectName:          e.ProjectName,
+		Domain:               d.GetReferrerDomain(),
+		VisitorCount:         d.GetVisitorCount(),
+		Since:                since.In(loc),
+		AsOf:                 asOf.In(loc),
+		UsualDailyVisitors:   d.GetUsualDailyVisitors(),
+		DayCount:             d.GetDayCount(),
+		LandingPath:          d.GetLandingPage().GetPath(),
+		LandingVisitorCount:  d.GetLandingPage().GetPeakDayVisitorCount(),
+		Goals:                goals,
+		NextStepVisitorCount: d.GetOutcome().GetNextStepVisitorCount(),
+		Chart:                chart,
+		ChartURL:             cfg.noteURL(e, since.Add(-chartMargin), asOf.Add(chartMargin), insightsv1.Granularity_GRANULARITY_HOUR),
+		UnsubscribeURL:       cfg.unsubscribeURL(e),
 	}, nil
 }

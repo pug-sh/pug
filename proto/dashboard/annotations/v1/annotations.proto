@@ -5,6 +5,7 @@ import "buf/validate/validate.proto";
 import "common/annotations/v1/annotations.proto";
 import "common/releases/v1/releases.proto";
 import "common/v1/time.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/findings/v1/findings.proto";
@@ -202,6 +203,25 @@ export message TrafficSourceDetails {
   // the project's visitors usually do. Unset on a note written before pug
   // counted them, and when the count failed as pug last wrote the note.
   TrafficSourceOutcome outcome = 8;
+  // Its visitors beside everyone else's. Unset on a note written before pug kept
+  // it, and when the count failed as pug last wrote the note.
+  TrafficSourceChart chart = 9;
+}
+
+// A traffic source's visitors beside everyone else's, in columns of one length.
+// The last column ends at the moment up to which pug counted the note's
+// visitors, rather than on the hour, so none is cut short.
+export message TrafficSourceChart {
+  // When the first column starts.
+  google.protobuf.Timestamp start_time = 1;
+  // How long a column is: half an hour, or longer when the visitors began to
+  // come long before pug counted them.
+  google.protobuf.Duration column_duration = 2;
+  // Distinct visitors from the referrer in each column, the earliest first.
+  repeated int64 visitor_counts = 3;
+  // Distinct visitors in the same columns with no page view from the referrer in
+  // that column.
+  repeated int64 other_visitor_counts = 4;
 }
 
 // What a traffic source's visitors did after arriving. A next step is an event,

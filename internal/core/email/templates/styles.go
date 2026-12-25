@@ -26,6 +26,11 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .chart-title { font-family:` + FontSans + `; font-size:13px; line-height:18px; color:` + ColorMutedForeground + `; padding-bottom:8px; }
 .chart-label { font-family:` + FontSans + `; font-size:12px; line-height:15px; color:` + ColorMutedForeground + `; white-space:nowrap; }
 .chart-dates { padding-top:4px; }
+.chart-end { padding-left:8px; }
+.chart-key { font-family:` + FontSans + `; font-size:13px; line-height:18px; color:` + ColorForeground + `; padding-bottom:10px; word-break:break-word; }
+.key { display:inline-block; width:8px; height:8px; font-size:8px; line-height:8px; border-radius:2px; margin-right:4px; }
+.key-source { background-color:` + ColorChart + `; }
+.key-others { background-color:` + ColorOthers + `; margin-left:12px; }
 .usual { padding-left:8px; }
 .day { font-size:0; line-height:0; }
 .day-usual { border-top:1px dashed ` + ColorMutedForeground + `; border-bottom:1px solid ` + ColorBorder + `; }
@@ -35,7 +40,9 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .day-foot { border-bottom:1px solid ` + ColorBorder + `; }
 .column { font-size:0; line-height:0; background-color:` + ColorChart + `; }
 .column-fall { background-color:` + ColorFall + `; }
+.column-others { background-color:` + ColorOthers + `; }
 .column-end { border-radius:3px 3px 0 0; }
+.column-line { font-size:0; line-height:0; }
 .part { margin:0 0 20px; }
 .part-title { font-family:` + FontSans + `; font-size:16px; line-height:22px; font-weight:500; color:` + ColorHeading + `; padding-bottom:6px; }
 .part-head { font-family:` + FontSans + `; font-size:12px; line-height:18px; color:` + ColorMutedForeground + `; padding-bottom:6px; white-space:nowrap; }

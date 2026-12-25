@@ -10,12 +10,17 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
 func TestEmailSources(t *testing.T) {
@@ -84,9 +89,13 @@ const (
 	lobsters   = "lobste.rs"
 )
 
+// The half hours of every surge's chart.
+var fromSource, fromElsewhere = []int64{0, 0, 0, 0, 0, 0, 0, 1, 5, 6, 8, 9}, []int64{1, 2, 1, 2, 3, 0, 2, 2, 1, 2, 3, 2}
+
 // surge has domain send the project visitors since began, as a notes pass at now
 // writes it: in a new note, or in the one that domain has. The project has 50
-// visitors on a usual day.
+// visitors on a usual day, and two goals, of which pug can't tell for one whether
+// such visitors reach it.
 func (f *fixture) surge(t *testing.T, domain string, visitors int64, began, now time.Time) string {
 	t.Helper()
 	notes := coreannotations.NewService(f.pg)
@@ -106,11 +115,24 @@ func (f *fixture) surge(t *testing.T, domain string, visitors int64, began, now 
 		Details: annotationsv1.TrafficSourceDetails_builder{
 			ReferrerDomain:     proto.String(domain),
 			VisitorCount:       proto.Int64(visitors),
+			DayCount:           proto.Int32(1),
 			UsualDailyVisitors: proto.Float64(0.5),
 			LandingPage: annotationsv1.TrafficSourcePage_builder{
 				Path: proto.String("/launch"), PeakDayVisitorCount: proto.Int64(visitors - 4),
 			}.Build(),
-			Outcome: annotationsv1.TrafficSourceOutcome_builder{UsualVisitorCount: proto.Int64(28 * 50)}.Build(),
+			Outcome: annotationsv1.TrafficSourceOutcome_builder{
+				UsualVisitorCount: proto.Int64(28 * 50),
+				Goals: []*annotationsv1.GoalOutcome{
+					annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Sign up"), VisitorCount: proto.Int64(3)}.Build(),
+					annotationsv1.GoalOutcome_builder{DisplayName: proto.String("Buy")}.Build(),
+				},
+			}.Build(),
+			Chart: annotationsv1.TrafficSourceChart_builder{
+				StartTime:          timestamppb.New(now.Add(-6 * time.Hour)),
+				ColumnDuration:     durationpb.New(30 * time.Minute),
+				VisitorCounts:      fromSource,
+				OtherVisitorCounts: fromElsewhere,
+			}.Build(),
 		}.Build(),
 		Emoji:    string(rune(0x1F4C8)),
 		Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
@@ -129,8 +151,8 @@ func TestPassEmailsASurge(t *testing.T) {
 	f.person(t, "mel", member)
 	f.person(t, "vic", viewer)
 	f.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", f.project)
-	began := start.Add(-150 * time.Minute)
-	note := f.surge(t, hackerNews, 27, began, start.Add(-time.Minute))
+	began, counted := start.Add(-150*time.Minute), start.Add(-time.Minute)
+	note := f.surge(t, hackerNews, 27, began, counted)
 
 	var m fakeMailer
 	res, err := f.pass(t, &m, 0)
@@ -146,12 +168,15 @@ func TestPassEmailsASurge(t *testing.T) {
 		Domain:              hackerNews,
 		VisitorCount:        27,
 		Since:               began,
-		AsOf:                start,
+		AsOf:                counted,
 		UsualDailyVisitors:  0.5,
+		DayCount:            1,
 		LandingPath:         "/launch",
 		LandingVisitorCount: 23,
+		Goals:               []coreemail.GoalCount{{Name: "Sign up", VisitorCount: 3}, {Name: "Buy"}},
+		Chart:               coreemail.SourceChart{ColumnLength: 30 * time.Minute, Visitors: fromSource, Others: fromElsewhere},
 		ChartURL: fmt.Sprintf("https://app.example.com/p/%s/overview?tf=%d&tt=%d&gr=2&note=%s",
-			f.project, began.AddDate(0, 0, -1).UnixMilli(), start.AddDate(0, 0, 1).UnixMilli(), note),
+			f.project, began.AddDate(0, 0, -1).UnixMilli(), counted.AddDate(0, 0, 1).UnixMilli(), note),
 		UnsubscribeURL: "https://api.example.com/alerts/unsubscribe/traffic-source?token=" + token,
 	}
 	got := m.mails[0]
@@ -170,6 +195,35 @@ func TestPassEmailsASurge(t *testing.T) {
 		if _, err := f.pass(t, &m, after); err != nil || len(m.mails) != 1 {
 			t.Fatalf("after %s: %v, %d sends, want the first alone", after, err, len(m.mails))
 		}
+	}
+}
+
+// A note from before pug kept the chart doesn't say when pug counted its visitors,
+// so its email goes by its own time.
+func TestSourceAlertWithoutAChart(t *testing.T) {
+	details, err := protojson.Marshal(annotationsv1.TrafficSourceDetails_builder{
+		ReferrerDomain: proto.String(hackerNews),
+		VisitorCount:   proto.Int64(27),
+		DayCount:       proto.Int32(2),
+		Outcome:        annotationsv1.TrafficSourceOutcome_builder{NextStepVisitorCount: proto.Int64(4)}.Build(),
+	}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	began := start.Add(-20 * time.Hour)
+	got, err := sourceAlert(t.Context(), dbread.GetPendingAlertEmailRow{
+		ProjectName: "Acme Web", Details: details,
+		StartTime: postgres.NewTimestamptz(began), CreateTime: postgres.NewTimestamptz(start),
+	}, PassConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := coreemail.TrafficSourceAlert{
+		ProjectName: "Acme Web", Domain: hackerNews, VisitorCount: 27, Since: began, AsOf: start, DayCount: 2, NextStepVisitorCount: 4,
+		ChartURL: got.ChartURL, UnsubscribeURL: got.UnsubscribeURL,
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
 	}
 }
 

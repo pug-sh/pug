@@ -24,7 +24,7 @@ func trafficGapText(a TrafficGapAlert) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Summary())
 	if days := a.DailyVisitorCounts; len(days) > 0 {
-		fmt.Fprintf(&sb, "Visitors a day, last %d days: %s\n\n", len(days), dayList(days))
+		fmt.Fprintf(&sb, "Visitors a day, last %d days: %s\n\n", len(days), countList(days))
 	}
 	if last := a.LastVisitor(); last != "" {
 		fmt.Fprintf(&sb, "Last visitor: %s\n\n", last)
@@ -48,9 +48,22 @@ func trafficGapText(a TrafficGapAlert) string {
 // trafficSourceText is the plaintext twin of the traffic source alert.
 func trafficSourceText(a TrafficSourceAlert) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Summary())
-	if lead := a.LandingLead(); lead != "" {
-		fmt.Fprintf(&sb, "%s %s.\n\n", lead, a.LandingPath)
+	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline(), a.Lead())
+	if c := a.Chart; len(c.Visitors) > 0 {
+		start, _, end := a.ChartTimes()
+		fmt.Fprintf(&sb, "%s, %s to %s:\n\n", c.Title(), start, end)
+		fmt.Fprintf(&sb, "- %s: %s\n- everyone else: %s\n\n", a.Domain, countList(c.Visitors), countList(c.Others))
+	}
+	if rows := a.SoFar(); len(rows) > 0 {
+		sb.WriteString("So far:\n\n")
+		for _, r := range rows {
+			name := r.Name
+			if r.Path != "" {
+				name += " " + r.Path
+			}
+			fmt.Fprintf(&sb, "- %s: %s\n", name, r.Number)
+		}
+		sb.WriteString("\n")
 	}
 	sb.WriteString("While it lasts:\n\n")
 	for _, step := range templates.SourceSteps {
@@ -61,10 +74,10 @@ func trafficSourceText(a TrafficSourceAlert) string {
 	return sb.String()
 }
 
-// dayList writes each day's visitors, as 58, 1064, 71.
-func dayList(days []int64) string {
+// countList writes a chart's counts in order, as 58, 1064, 71.
+func countList(counts []int64) string {
 	var sb strings.Builder
-	for i, n := range days {
+	for i, n := range counts {
 		if i > 0 {
 			sb.WriteString(", ")
 		}
@@ -78,7 +91,7 @@ func weekSummaryText(a WeekSummary) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s\n\n%s\n\n", a.Headline, a.Lead)
 	if len(a.Days) > 0 {
-		fmt.Fprintf(&sb, "Visitors a day, Monday to Sunday: %s", dayList(a.Days))
+		fmt.Fprintf(&sb, "Visitors a day, Monday to Sunday: %s", countList(a.Days))
 		if a.UsualDay > 0 {
 			fmt.Fprintf(&sb, ". Usually %d.", a.UsualDay)
 		}

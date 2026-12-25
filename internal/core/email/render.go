@@ -20,6 +20,12 @@ type TrafficGapAlert = templates.TrafficGapAlert
 // TrafficSourceAlert re-exports what the traffic source email says.
 type TrafficSourceAlert = templates.TrafficSourceAlert
 
+// SourceChart re-exports the chart of the traffic source email.
+type SourceChart = templates.SourceChart
+
+// GoalCount re-exports how many of a source's visitors reached a goal.
+type GoalCount = templates.GoalCount
+
 // WeekSummary re-exports what the weekly email says.
 type WeekSummary = templates.WeekSummary
 

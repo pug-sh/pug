@@ -336,7 +336,8 @@ and that many visitors share, as a path and UTM values are, never one that descr
 visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
 step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
 project's visitors usually do in as much time (`notes-pass.md`, "Outcome"). For a project with goals
-it counts those for each goal instead.
+it counts those for each goal instead. Its `chart` holds the source's visitors and everyone else's in the
+12 columns that end when pug counted them (`notes-pass.md`, "Chart").
 
 `TrafficGapDetails` carries the usual day the fall was judged against, and the distinct visitors
 over the note's span and on its average day. As counted when pug first wrote the note, it also
@@ -438,7 +439,8 @@ what only the dashboard needs can change without changing what apps read.
   `explain_change` answers with a chart anyway, so it names the note's there when it can't count it
   ([findings.md](findings.md), "After a note"). And how many visitors the project had over the 28
   days before a traffic source's, and how many of those took a next step: from both an assistant
-  would work out a share, and by that a surge that brought many next steps looks bad.
+  would work out a share, and by that a surge that brought many next steps looks bad. Nor a traffic
+  source's `chart`, which is made for an email: an assistant can ask for one of any length itself.
 - **The approval.** The first approval page said an app could read, and create and edit dashboards,
   and couldn't change anything else. An app approved there keeps to that: a change to a note is
   refused with `MCP_APPROVAL_OUTDATED`, which tells the assistant to have its person connect the app

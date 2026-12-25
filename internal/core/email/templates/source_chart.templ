@@ -1,0 +1,67 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// sourceColumns draws a source's visitors on top of everyone else's.
+templ sourceColumns(a TrafficSourceAlert) {
+	{{ stacks := a.Chart.stacks() }}
+	{{ n := strconv.Itoa(len(stacks)) }}
+	{{ width := fmt.Sprintf("%.2f%%", 100/float64(len(stacks))) }}
+	{{ start, middle, end := a.ChartTimes() }}
+	<table role="presentation" class="chart" cellpadding="0" cellspacing="0" border="0" width="100%">
+		<tr>
+			<td class="chart-title" colspan={ n }>{ a.Chart.Title() }</td>
+		</tr>
+		<tr>
+			<td class="chart-key" colspan={ n }>
+				<span class="key key-source">&nbsp;</span>
+				@ChartLink(a.Domain, a.ChartURL, "")
+				<span class="key key-others">&nbsp;</span>everyone else
+			</td>
+		</tr>
+		<tr>
+			for _, s := range stacks {
+				<td class="day day-foot" width={ width } height={ strconv.Itoa(chartHeight) } valign="bottom">
+					@stackedColumn(s)
+				</td>
+			}
+		</tr>
+		<tr>
+			<td colspan={ n }>
+				// A table of their own, or a long time would widen the columns above it.
+				<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+					<tr>
+						<td class="chart-label chart-dates" width="50%">{ start }</td>
+						<td class="chart-label chart-dates">{ middle }</td>
+						<td class="chart-label chart-dates chart-end" align="right">{ end }</td>
+					</tr>
+				</table>
+			</td>
+		</tr>
+	</table>
+}
+
+// stackedColumn is a column's parts, rounded where the column ends. The line
+// between them has no color of its own, so that the card shows through.
+templ stackedColumn(s stack) {
+	<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="66%" align="center">
+		if s.source > 0 {
+			<tr>
+				<td class="column column-end" height={ strconv.Itoa(s.source) }>&nbsp;</td>
+			</tr>
+		}
+		if s.source > 0 && s.others > 0 {
+			<tr>
+				<td class="column-line" height="1">&nbsp;</td>
+			</tr>
+		}
+		if s.others > 0 {
+			<tr>
+				<td class={ "column", "column-others", templ.KV("column-end", s.source == 0) } height={ strconv.Itoa(s.others) }>&nbsp;</td>
+			</tr>
+		}
+	</table>
+}

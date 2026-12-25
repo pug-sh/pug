@@ -281,6 +281,15 @@ of them (10%) within a day, on top of the usual 6 in that time. Pricing: 9 of th
 the usual 3." Only the first says how long a visitor had, and only the first with a usual number says
 over what time that is.
 
+**Chart.** The details also hold the domain's visitors beside everyone else's in 12 columns
+(`TrafficSourceChart`), for the email about the note ([alerts.md](alerts.md#a-traffic-source)). The last
+column ends when the note's visitors were counted rather than on the hour, so that none is cut short. A
+column is half an hour, or the shortest of one, two and four hours with which the surge fits in the last
+ten, so that the first two show the time before it. One that began over 40 hours before gets columns of
+four. A visitor counts once in each column, as the domain's when any of their page views in it came from
+there. A pass counts the columns only for a note it is about to write: they are no reason to write one,
+since everyone else's visitors come all day.
+
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
 
@@ -300,7 +309,9 @@ of the 30-minute rollup. For each of the two days:
   the project's first page view, and one of events for the next steps or goals of its visitors over the
   28 days before the note and over each stretch in them. Such a read of events joins each visitor's
   first page view with the next step after it, and both sides with the project's profiles and aliases,
-  which it holds in memory: a project with millions of profiles can run past the limit.
+  which it holds in memory: a project with millions of profiles can run past the limit;
+- for each note about to be written, one read of events for its chart, over the project's page views in
+  its 12 columns, so in 48 hours at most.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
@@ -308,7 +319,8 @@ would otherwise keep passes that are cut short from ever getting to a new one.
 
 A read of next steps or goals that fails costs a note only its sentences and its counts of them, until
 a later pass can read them. The pass reports the error. It leaves a note as it is when it has nothing
-else new, or has counts of the same time, which it would lose.
+else new, or has counts of the same time, which it would lose. A read of its chart that fails costs it
+the chart alone, until it is written again.
 
 ## Traffic gaps
 

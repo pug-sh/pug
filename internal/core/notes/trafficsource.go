@@ -363,7 +363,8 @@ func surging(visitors int64, usual float64) bool {
 // starts, up to until: a new note, or c's live note extended to cover the day.
 // It writes a live note only when its end moves, it has more visitors, a busier
 // day, or a landing page or campaign with more, or the counts of their next steps
-// have news.
+// have news. Its chart, which everyone else's visitors change too, is only counted
+// for a write.
 func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, c surge, res *Result) error {
 	key, live := sourceKey(c.domain), c.live
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
@@ -438,6 +439,15 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 	if !changed && visitors <= stored.GetVisitorCount() && (outcomeErr != nil || !outcomeNews(outcome, stored.GetOutcome(), days)) {
 		return outcomeErr
 	}
+	// The note's visitors are counted up to until, or to its end when it runs on into
+	// the next day.
+	chart, chartErr := r.sourceChart(ctx, c.projectID, c.domain, span.Start, later(span.End, until))
+	if chartErr != nil {
+		chartErr = failed(ctx, "read a traffic source's chart", chartErr, attrs...)
+		if ctx.Err() != nil {
+			return errors.Join(outcomeErr, chartErr)
+		}
+	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),
 		VisitorCount:        proto.Int64(visitors),
@@ -447,6 +457,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 		LandingPage:         page,
 		Campaign:            campaign,
 		Outcome:             outcome,
+		Chart:               chart,
 	}.Build()
 	err = s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,
@@ -460,7 +471,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, star
 		Emoji:      sourceEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
 	}, res)
-	return errors.Join(outcomeErr, err)
+	return errors.Join(outcomeErr, chartErr, err)
 }
 
 // sourceOutcome is reader.outcome for the note of c over span, by the project's goals as they are now.

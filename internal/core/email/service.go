@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -163,6 +164,10 @@ func (s *Service) SendTrafficSource(ctx context.Context, emailAddr string, a Tra
 	a.ProjectName = sanitizeDisplay(a.ProjectName)
 	a.Domain = sanitizeDisplay(a.Domain)
 	a.LandingPath = sanitizeDisplay(a.LandingPath)
+	a.Goals = slices.Clone(a.Goals)
+	for i := range a.Goals {
+		a.Goals[i].Name = sanitizeDisplay(a.Goals[i].Name)
+	}
 	htmlBody, text, err := s.renderer.TrafficSource(ctx, a)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
@@ -171,7 +176,7 @@ func (s *Service) SendTrafficSource(ctx context.Context, emailAddr string, a Tra
 		return err
 	}
 	msg := s.baseMessage(idempotencyKey, emailAddr)
-	msg.Subject = a.Headline()
+	msg.Subject = a.Subject()
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
 	msg.UnsubscribeURL = a.UnsubscribeURL

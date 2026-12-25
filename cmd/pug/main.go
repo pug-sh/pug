@@ -389,10 +389,17 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			VisitorCount:        27,
 			Since:               since,
 			AsOf:                since.Add(2 * time.Hour),
+			DayCount:            1,
 			LandingPath:         "/launch",
 			LandingVisitorCount: 20,
-			ChartURL:            sampleLink,
-			UnsubscribeURL:      sampleLink,
+			Goals:               []coreemail.GoalCount{{Name: "Sign up", VisitorCount: 3}},
+			Chart: coreemail.SourceChart{
+				ColumnLength: 30 * time.Minute,
+				Visitors:     []int64{0, 0, 0, 0, 0, 0, 0, 0, 4, 6, 8, 9},
+				Others:       []int64{1, 2, 1, 2, 3, 1, 2, 2, 1, 2, 3, 2},
+			},
+			ChartURL:       sampleLink,
+			UnsubscribeURL: sampleLink,
 		})
 	case "week_summary", "week_summary_fewer":
 		sample := sampleWeek

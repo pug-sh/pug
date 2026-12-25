@@ -197,6 +197,28 @@ func TestRenderTrafficGapRelease(t *testing.T) {
 	}
 }
 
+func TestRenderTrafficSourceChart(t *testing.T) {
+	html, _, err := newTestRenderer().TrafficSource(t.Context(), sourceAlert)
+	if err != nil {
+		t.Fatalf("TrafficSource: %v", err)
+	}
+	for _, want := range []string{"Visitors every half hour", "everyone else", ">10:05 AM<", ">1:05 PM<", ">4:05 PM<"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML body lacks %q: %s", want, html)
+		}
+	}
+	// Five columns have visitors from the source and eleven have others, one has nobody, and the key has a mark of each color.
+	for color, want := range map[string]int{templates.ColorChart: 5 + 1, templates.ColorOthers: 11 + 1 + 1} {
+		if got := strings.Count(html, "background-color:"+color); got != want {
+			t.Errorf("%d marks in %s, want %d: %s", got, color, want, html)
+		}
+	}
+	// A line of one pixel parts the two in each of the five.
+	if got := strings.Count(html, `height="1"`); got != 5 {
+		t.Errorf("%d lines between a column's parts, want 5: %s", got, html)
+	}
+}
+
 func TestRenderTrafficGapChecks(t *testing.T) {
 	html, _, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
 	if err != nil {
@@ -217,7 +239,7 @@ func TestEmailsUseOnlyThePalette(t *testing.T) {
 		templates.ColorPrimary, templates.ColorPrimaryForeground, templates.ColorHeading,
 		templates.ColorForeground, templates.ColorMutedForeground, templates.ColorBackground,
 		templates.ColorCard, templates.ColorBorder, templates.ColorMutedBackground,
-		templates.ColorChart, templates.ColorFall, templates.ColorFallBackground,
+		templates.ColorChart, templates.ColorOthers, templates.ColorFall, templates.ColorFallBackground,
 	}
 	hex := regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
 	for name, html := range renderAll(t) {
@@ -283,11 +305,18 @@ var sourceAlert = coreemail.TrafficSourceAlert{
 	Domain:              "news.ycombinator.com",
 	VisitorCount:        27,
 	Since:               time.Date(2026, time.December, 24, 14, 0, 0, 0, time.UTC),
-	AsOf:                time.Date(2026, time.December, 24, 16, 30, 0, 0, time.UTC),
+	AsOf:                time.Date(2026, time.December, 24, 16, 5, 0, 0, time.UTC),
+	DayCount:            1,
 	LandingPath:         "/launch",
-	LandingVisitorCount: 14,
-	ChartURL:            "https://dashboard.example/p/p1/overview?gr=2&note=n1",
-	UnsubscribeURL:      "https://api.example/alerts/unsubscribe?token=tok",
+	LandingVisitorCount: 20,
+	Goals:               []coreemail.GoalCount{{Name: "Sign up", VisitorCount: 3}, {Name: "Buy"}},
+	Chart: coreemail.SourceChart{
+		ColumnLength: 30 * time.Minute,
+		Visitors:     []int64{0, 0, 0, 0, 0, 0, 0, 1, 5, 6, 8, 9},
+		Others:       []int64{1, 2, 1, 2, 3, 0, 2, 2, 1, 2, 3, 2},
+	},
+	ChartURL:       "https://dashboard.example/p/p1/overview?gr=2&note=n1",
+	UnsubscribeURL: "https://api.example/alerts/unsubscribe?token=tok",
 }
 
 // gapAlert is an alert with every part an email can show.
