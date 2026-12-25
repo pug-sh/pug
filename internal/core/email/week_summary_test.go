@@ -385,7 +385,7 @@ func TestWeekInboxWithRobots(t *testing.T) {
 	const dates = "Monday, Mar 9 to Sunday, Mar 15. Usually about 210."
 	source := sourceNote("news.example", 412, at(time.March, 10, 14, 0), at(time.March, 11, 0, 0))
 	page := pageNote("/launch", 371, at(time.March, 10, 13, 30))
-	hidden := fewerWithout(withRobots(weekVisitors(333, 210, nil), 270))
+	hidden, lifted := fewerWithout(withRobots(weekVisitors(333, 210, nil), 270)), withRobots(weekVisitors(480, 210, nil), 270)
 	for _, tc := range []struct {
 		name             string
 		visitors         *findingsv1.WeekVisitors
@@ -398,10 +398,11 @@ func TestWeekInboxWithRobots(t *testing.T) {
 			"Acme Web had 270 visitors last week", "All of them look automated. " + dates},
 		{"a good week", withRobots(weekVisitors(690, 210, proto.Bool(false)), 270), []*annotationsv1.Annotation{source},
 			"Acme Web had 690 visitors last week, more than usual", "About 270 of them look automated, which leaves about 420. news.example sent 412."},
-		{"another subject", hidden, []*annotationsv1.Annotation{source},
-			"news.example sent 412 visitors to Acme Web",
-			"Acme Web had 333 visitors last week. About 270 of them look automated, which leaves about 63, fewer than usual."},
-		{"another subject, and more to tell", hidden, []*annotationsv1.Annotation{source, page},
+		{"fewer people than usual, and more to tell", hidden, []*annotationsv1.Annotation{source}, "Acme Web had 333 visitors last week",
+			"About 270 of them look automated, which leaves about 63, fewer than usual. news.example sent 412."},
+		{"another subject", lifted, []*annotationsv1.Annotation{source}, "news.example sent 412 visitors to Acme Web",
+			"Acme Web had 480 visitors last week. About 270 of them look automated, which leaves about 210."},
+		{"another subject, and more to tell", lifted, []*annotationsv1.Annotation{source, page},
 			"news.example sent 412 visitors to Acme Web", "A new page drew 371."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

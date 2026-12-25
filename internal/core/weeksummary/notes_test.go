@@ -297,7 +297,9 @@ func TestRobotsIn(t *testing.T) {
 	}
 }
 
-func TestPeopleBefore(t *testing.T) {
+// A week that a burst reaches into over its edge tells nothing of how many people came, nor does one whose chart has fewer
+// visitors than its bursts.
+func TestEarlierWeeks(t *testing.T) {
 	earlier := func(monday time.Time, visitors int64) findingsv1.BaselineWindow_builder {
 		return findingsv1.BaselineWindow_builder{UserCount: &visitors, TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(monday), To: timestamppb.New(monday.AddDate(0, 0, 7)),
@@ -308,23 +310,37 @@ func TestPeopleBefore(t *testing.T) {
 	visitors := findingsv1.Finding_builder{BaselineWindows: []*findingsv1.BaselineWindow{
 		earlier(on(3, 2, 0), 480).Build(), earlier(on(2, 23, 0), 400).Build(), leftOut.Build(), earlier(on(2, 9, 0), 100).Build(),
 	}}.Build()
-	bursts := []annotations.BurstVisitors{
-		crowd(500, on(2, 10, 9), on(2, 10, 10)), // more than that week's chart has
-		crowd(60, on(3, 1, 23), on(3, 2, 1)),    // which reaches into two weeks
-		crowd(270, on(3, 3, 14), on(3, 3, 15)),
-	}
-	for _, c := range []struct {
-		kind          string
-		bursts        []annotations.BurstVisitors
-		people, clean []int64
+	inOne, overAnEdge := crowd(270, on(3, 3, 14), on(3, 3, 15)), crowd(60, on(3, 1, 23), on(3, 2, 1))
+	all, tooMany := crowd(100, on(2, 10, 9), on(2, 10, 10)), crowd(101, on(2, 10, 9), on(2, 10, 10))
+	for _, tc := range []struct {
+		name    string
+		kind    string
+		bursts  []annotations.BurstVisitors
+		people  []int64 // of the weeks that tell
+		average robots
 	}{
-		{"page_view", bursts, []int64{150, 340, 0}, nil},
-		{"page_view", bursts[:1], []int64{480, 400, 0}, []int64{480, 400}},
-		{"screen_view", bursts, []int64{480, 400, 100}, []int64{480, 400, 100}},
+		{"no robots", "page_view", nil, []int64{480, 400, 100}, robots{}},
+		{"in one", "page_view", []annotations.BurstVisitors{inOne}, []int64{210, 400, 100}, robots{all: 90, referred: 17}},
+		{"over an edge", "page_view", []annotations.BurstVisitors{overAnEdge}, []int64{100}, robots{all: 40, referred: 34}},
+		{"nobody else", "page_view", []annotations.BurstVisitors{all}, []int64{480, 400, 0}, robots{all: 34, referred: 17}},
+		{"more than its chart has", "page_view", []annotations.BurstVisitors{tooMany}, []int64{480, 400}, robots{all: 34, referred: 17}},
+		{"another event", "screen_view", []annotations.BurstVisitors{inOne, overAnEdge, tooMany}, []int64{480, 400, 100}, robots{}},
 	} {
-		if people, clean := peopleBefore(time.UTC, visitors, c.kind, c.bursts); !slices.Equal(people, c.people) || !slices.Equal(clean, c.clean) {
-			t.Errorf("peopleBefore by %s beside %d bursts = %v and %v, want %v and %v", c.kind, len(c.bursts), people, clean, c.people, c.clean)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			weeks := earlierWeeks(time.UTC, visitors, tc.kind, tc.bursts)
+			var people []int64
+			for _, e := range weeks {
+				if n, known := e.people(); known {
+					people = append(people, n)
+				}
+			}
+			if !slices.Equal(people, tc.people) {
+				t.Errorf("the people = %v, want %v", people, tc.people)
+			}
+			if diff := cmp.Diff(tc.average, averageRobots(weeks), cmp.AllowUnexported(robots{})); diff != "" {
+				t.Errorf("averageRobots (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

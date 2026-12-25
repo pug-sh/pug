@@ -70,7 +70,7 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 	visitors := w.GetVisitors()
 	headline, dates := p.headline(visitors), p.dates(visitors)
 	subject := headline
-	if !visitors.HasUsual() || visitors.GetUsual() {
+	if unusual := visitors.HasUsual() && !visitors.GetUsual(); !unusual && !visitors.GetFewerWithoutAutomated() {
 		for _, it := range slices.Concat(wrong, worked, goals) {
 			if it.subject != "" {
 				subject = it.subject

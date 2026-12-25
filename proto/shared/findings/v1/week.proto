@@ -47,9 +47,9 @@ export message WeekSummary {
   // The project's goals, in the order they were added.
   repeated WeekGoal goals = 9;
   // The source, the page and the country whose visitors moved furthest, the largest move first.
-  // Each is here only when it is outside its usual range, also without visitors who look automated,
-  // at least 15 visitors shared it in the week or usually do, and worked doesn't name it. Empty
-  // without a usual number of visitors.
+  // Each is here only when it is outside its usual range, also without visitors who look automated
+  // in this week or in those before, at least 15 visitors shared it in the week or usually do, and
+  // worked doesn't name it. Empty without a usual number of visitors.
   repeated WeekChange changes = 10;
   google.protobuf.Timestamp compute_time = 11;
   // What each source in worked sent in this week alone, in the same order.
@@ -72,17 +72,19 @@ export message WeekSource {
 export message WeekVisitors {
   // Each person once.
   int64 visitor_count = 1;
-  // The mean of the 4 weeks before, without those that explain_change leaves out. Unset when fewer
-  // than two are left.
+  // The mean of the 4 weeks before, without their visitors who looked automated. It leaves out the
+  // weeks that explain_change does, and one in which Pug can't tell how many looked automated, as
+  // when a burst of them went over its edge. Unset when fewer than two are left.
   double usual_visitor_count = 2;
   // Whether visitor_count is within its usual range. Unset when that can't be told: fewer than two
   // earlier weeks count, neither this week nor any of those had 50 visitors who don't look
-  // automated, or those who do make the difference, be it in this week or in the earlier ones.
+  // automated, or this week's who do make the difference.
   bool usual = 3;
   // Each day's visitors, Monday first. Someone who came on two days is in both, so they can add up
   // to more.
   repeated int64 daily_visitor_counts = 4;
-  // The average day of the weeks that count. Unset with usual_visitor_count.
+  // The average day of the same weeks, without those visitors either. Unset with
+  // usual_visitor_count.
   double usual_daily_visitor_count = 5;
   // The event that was counted, page_view or screen_view. A chart of its unique users with
   // include_cookieless set shows the same number.
@@ -91,7 +93,7 @@ export message WeekVisitors {
   // ended in the week. Unset for none.
   int64 automated_visitor_count = 7;
   // Set when automated visitors are why usual is unset, and those who are left were fewer than
-  // usual, also beside earlier weeks without theirs. Such a week isn't quiet.
+  // usual. Such a week isn't quiet.
   bool fewer_without_automated = 8;
 }
 
@@ -103,8 +105,11 @@ export message WeekGoal {
   // Each person once. Unset when Pug couldn't count them, because the goal's event has too many
   // rows to read.
   int64 visitor_count = 3;
-  // Both as in WeekVisitors.
+  // The mean of the 4 weeks before, without those that explain_change leaves out. For a goal about
+  // page views, a week with visitors who looked automated doesn't count either, since Pug can't
+  // tell how many of them reached it. Unset when fewer than two are left.
   double usual_visitor_count = 4;
+  // As in WeekVisitors.
   bool usual = 5;
 }
 
@@ -115,6 +120,7 @@ export message WeekChange {
   // Such as google.com, /pricing or IN.
   string value = 2;
   int64 visitor_count = 3;
+  // As explain_change gives it, visitors who looked automated included.
   double usual_visitor_count = 4;
   // Up to two other large values of the property whose visitors stayed within their usual range.
   // At least 15 visitors shared each in the week, or usually do.

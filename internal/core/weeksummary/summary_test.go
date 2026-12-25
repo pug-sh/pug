@@ -318,20 +318,18 @@ func TestSummarizeWithRobots(t *testing.T) {
 		{name: "in an ordinary week", kind: "page_view", people: 30, robots: 6, want: "216 beside 210, 6 automated, usual, quiet"},
 		{
 			name: "in every week, beside as many people as always", kind: "page_view", people: 30, robots: 270, before: 270,
-			want: "480 beside 480, 270 automated, quiet",
+			want: "480 beside 210, 270 automated, quiet",
 		},
 		{
 			name: "in every week, beside fewer people", kind: "page_view", people: 9, robots: 400, before: 270,
-			want: "463 beside 480, 400 automated, fewer without them",
+			want: "463 beside 210, 400 automated, fewer without them",
 		},
 		{
 			name: "only in the weeks before, beside as many people as always", kind: "page_view", people: 30, before: 270,
-			want: "210 beside 480, quiet",
+			want: "210 beside 210, usual, quiet",
 		},
-		{
-			name: "only in the weeks before, beside fewer people", kind: "page_view", people: 9, before: 270,
-			want: "63 beside 480, unusual",
-		},
+		{name: "only in the weeks before, beside fewer people", kind: "page_view", people: 9, before: 270, want: "63 beside 210, unusual"},
+		{name: "only in the weeks before, beside more people", kind: "page_view", people: 60, before: 270, want: "420 beside 210, unusual"},
 		{name: "whom the chart has fewer of than the note", kind: "page_view", people: 9, robots: 30, noted: 500, want: "93 beside 210, 93 automated, unusual"},
 		{
 			name: "on the web site of an app", kind: "screen_view", people: 60, robots: 420, auto: map[string]string{"$country": "NP"},
@@ -369,8 +367,12 @@ func TestSummarizeWithRobots(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := outline(f.summarize(t, c.project, time.Time{}, on(3, 16, 8))); got != c.want {
+			s := f.summarize(t, c.project, time.Time{}, on(3, 16, 8))
+			if got := outline(s); got != c.want {
 				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+			if got := s.GetVisitors().GetUsualDailyVisitorCount(); got != 30 {
+				t.Errorf("%v visitors on a usual day, want 30", got)
 			}
 		})
 	}
@@ -391,14 +393,14 @@ func TestSummarizeWithRobots(t *testing.T) {
 }
 
 // A burst's note doesn't say how many of its visitors came before a midnight. So a week that one reaches into gives no number,
-// and compares itself with others only as far as they make no difference.
+// and compares itself with others only as far as they make no difference. An earlier one isn't compared with.
 func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 	f := setup(t)
 	monday, next := on(3, 9, 0), on(3, 16, 0)
 	cases := []struct {
 		name           string
-		people, robots int       // in the week, as above
-		edge           time.Time // the midnight that they came around, the robots all within the week
+		people, robots int       // so many people a day in the week, as above, and the robots at once
+		edge           time.Time // the midnight that the robots came around, a minute from it
 		want           string
 		project        Project
 	}{
@@ -406,6 +408,7 @@ func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 		{name: "out of a good week", people: 30, robots: 60, edge: next, want: "270 beside 210, quiet"},
 		{name: "that may hide how few came", people: 9, robots: 150, edge: next, want: "213 beside 210, quiet"},
 		{name: "into a bad week", people: 9, robots: 30, edge: monday, want: "93 beside 210, unusual"},
+		{name: "between two weeks before", people: 30, robots: 150, edge: on(3, 2, 0), want: "210 beside 210, usual, quiet"},
 	}
 	for i := range cases {
 		c := &cases[i]
@@ -429,8 +432,12 @@ func TestSummarizeRobotsOverAnEdge(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := outline(f.summarize(t, c.project, time.Time{}, on(3, 16, 8))); got != c.want {
+			s := f.summarize(t, c.project, time.Time{}, on(3, 16, 8))
+			if got := outline(s); got != c.want {
 				t.Errorf("the week = %q, want %q", got, c.want)
+			}
+			if got := s.GetVisitors().GetUsualDailyVisitorCount(); got != 30 {
+				t.Errorf("%v visitors on a usual day, want 30", got)
 			}
 		})
 	}
@@ -447,7 +454,7 @@ func TestSummarizeAFewPeopleBesideRobots(t *testing.T) {
 		project                Project
 	}{
 		{name: "in the week", people: 10, robots: 70, want: "80 beside 40, 70 automated, quiet"},
-		{name: "in every week before", people: 40, before: 70, want: "40 beside 110, quiet"},
+		{name: "in every week before", people: 40, before: 70, want: "40 beside 40, quiet"},
 	}
 	for i := range cases {
 		c := &cases[i]
@@ -487,8 +494,8 @@ func TestSummarizeAFewPeopleBesideRobots(t *testing.T) {
 	}
 }
 
-// Nobody knows how many robots reached a goal about page views. An earlier week with some is left out beside two without any,
-// and otherwise all of them may have. They reached no goal about another event.
+// Nobody knows how many robots reached a goal about page views, so an earlier week with some doesn't count for one. They
+// reached no goal about another event.
 func TestSummarizeAGoalAfterRobots(t *testing.T) {
 	f := setup(t)
 	tuesday, wednesday := on(3, 10, 14), on(3, 11, 12)
@@ -501,9 +508,9 @@ func TestSummarizeAGoalAfterRobots(t *testing.T) {
 		want    string
 		project Project
 	}{
-		{name: "that reached it each week", reached: 40, weeks: 4, saw: pricing, want: "prices 40 beside 310, sign up 40 beside 40 usual"},
+		{name: "that reached it each week", reached: 40, weeks: 4, saw: pricing, want: "prices 40, sign up 40 beside 40 usual"},
 		{name: "in two weeks", reached: 10, weeks: 2, want: "prices 10 beside 40 unusual, sign up 10 beside 40 unusual"},
-		{name: "in three weeks", reached: 10, weeks: 3, want: "prices 10 beside 40, sign up 10 beside 40 unusual"},
+		{name: "in three weeks", reached: 10, weeks: 3, want: "prices 10, sign up 10 beside 40 unusual"},
 	}
 	for i := range cases {
 		c := &cases[i]
@@ -536,7 +543,10 @@ func TestSummarizeAGoalAfterRobots(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var parts []string
 			for _, g := range f.summarize(t, c.project, time.Time{}, on(3, 16, 8)).GetGoals() {
-				part := fmt.Sprintf("%s %d beside %v", g.GetDisplayName(), g.GetVisitorCount(), g.GetUsualVisitorCount())
+				part := fmt.Sprintf("%s %d", g.GetDisplayName(), g.GetVisitorCount())
+				if g.HasUsualVisitorCount() {
+					part += fmt.Sprintf(" beside %v", g.GetUsualVisitorCount())
+				}
 				if g.HasUsual() {
 					part += " " + usualOrNot[g.GetUsual()]
 				}
@@ -603,8 +613,8 @@ func TestSummarizeRobotsOnANewPage(t *testing.T) {
 		{name: "all of its visitors", robots: 200, came: tuesday, want: "410 beside 210, 200 automated, quiet"},
 		{name: "half of them", robots: 100, came: tuesday, want: "410 beside 210, 100 automated, unusual"},
 		{name: "less than half", robots: 99, came: tuesday, want: "410 beside 210, 99 automated, unusual", worked: 1},
-		{name: "half of them, on the Sunday before", robots: 100, came: on(3, 8, 14), want: "310 beside 235, quiet"},
-		{name: "all of its visitors, a week before", robots: 200, came: tuesday.AddDate(0, 0, -7), want: "210 beside 260, usual, quiet"},
+		{name: "half of them, on the Sunday before", robots: 100, came: on(3, 8, 14), want: "310 beside 210, unusual"},
+		{name: "all of its visitors, a week before", robots: 200, came: tuesday.AddDate(0, 0, -7), want: "210 beside 210, usual, quiet"},
 	}
 	for i := range cases {
 		p := f.project("")

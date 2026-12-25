@@ -362,7 +362,8 @@ holds `date`. It refuses one that isn't over.
 the Tracking health page, so whoever looks further finds the same numbers:
 
 - **Visitors** are Explain's finding about the project's visitors over the week,
-  with each day's count beside it, and how many of them look automated (below).
+  with each day's count beside it, and how many of them look automated. Those of the
+  weeks before are taken out of the usual number, which Explain's has in it (below).
 - **Goals** are the same finding about the people who reached each one. It leaves
   out the read of which values moved, which takes longest and which a goal doesn't
   show. A goal whose event has too many rows to read has no count, and can't make
@@ -408,31 +409,30 @@ people more or less would make a week stand out.
 A burst note says that a crowd of new visitors looked automated
 ([annotations.md](annotations.md)). The charts count them, so `visitor_count` does
 too, and `automated_visitor_count` says how many they are. It leaves out a burst that
-goes over the week's edge, since the note doesn't say how many came on each side. But
-they must not make a week look good, or hide a bad one:
+goes over the week's edge, since the note doesn't say how many came on each side. An
+app's screen views have no bursts.
 
-- **`usual` is set only when they make no difference**: when the count is on the
-  same side of its usual range without this week's, and beside earlier weeks without
-  theirs. A burst over a week's edge counts in full here, where it can only leave
-  `usual` unset. An app's screen views have no bursts.
-- **A goal about page views is judged like that too**, though pug can't tell how many
-  of them reached it. So an earlier week with some counts only when fewer than two
-  are left without. Otherwise one burst would hide a goal's fall for four weeks.
+- **The usual numbers of visitors and goals never have them in**, or an ordinary week
+  after some would look bad. An earlier week in which pug can't tell how many there
+  were doesn't count, such as one whose edge a burst goes over. For a goal about page
+  views that is one with any burst, since nobody knows how many of them reached it.
+- **`usual` is set only when this week's make no difference**: when the count is on
+  the same side of its usual range without them. A burst over the week's edge counts
+  in full here, where it can only leave `usual` unset.
 - **A fall that they hide still makes the week stand out.** Where they are why `usual`
   is unset, `fewer_without_automated` says that those who are left were fewer than
-  usual. It compares them with the earlier weeks without theirs, or a site that has
-  some every week would look bad in every ordinary one. A burst over an edge is taken
-  off the earlier weeks and not off this one, so the answer holds whichever side its
-  visitors came on.
+  usual. A burst over the week's edge isn't taken off here, so fewer is certain.
 - **A source is left out** when at least half as many visitors as it sent in the
   week came with a referrer in the bursts of the same time, the surge email's rule.
 - **A new page is left out** by the same rule, against everyone in the bursts while
   its note ran. The note stays on the chart. What else moved doesn't name the page
   either, in that week or the four after, when its usual number would be theirs.
 - **What else moved** names a value only when it is on the same side of its usual
-  range without as many visitors as came in the bursts, or for a source, without
-  those who came with a referrer. A note doesn't say what they saw or where they
-  came from, so a real move beside a large burst goes untold.
+  range without as many visitors as came in the week's bursts, and beside a usual
+  number without as many as came in an average earlier week's. For a source, only
+  those who came with a referrer matter. A note doesn't say what they saw or where
+  they came from, so a real move beside a large burst goes untold. The usual number
+  shown is Explain's.
 
 ### Which week a note belongs to
 

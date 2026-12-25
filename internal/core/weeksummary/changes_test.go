@@ -43,6 +43,7 @@ func TestChanges(t *testing.T) {
 		lead      *findingsv1.Lead
 		worked    []*annotationsv1.Annotation
 		automated robots
+		before    robots // in an average week before
 		want      []*findingsv1.WeekChange
 	}{
 		{
@@ -128,6 +129,24 @@ func TestChanges(t *testing.T) {
 			want:      []*findingsv1.WeekChange{change(referrer, "bing.com", 20, 100)},
 		},
 		{
+			name:   "a country that only automated visitors of the weeks before may have come from",
+			dims:   []*findingsv1.DimensionChange{by(country, moved("SG", 0, 50), moved("GB", 200, 160))},
+			before: robots{all: 50, referred: 50},
+			want:   []*findingsv1.WeekChange{change(country, "GB", 200, 160)},
+		},
+		{
+			name:   "a source that only those may have come from, after a page that fell further",
+			dims:   []*findingsv1.DimensionChange{by(referrer, moved("robots.example", 0, 50)), by(path, moved("/pricing", 38, 226))},
+			before: robots{all: 50, referred: 50},
+			want:   []*findingsv1.WeekChange{change(path, "/pricing", 38, 226)},
+		},
+		{
+			name:   "a source beside those of the weeks before that no site sent",
+			dims:   []*findingsv1.DimensionChange{by(referrer, moved("google.com", 120, 410))},
+			before: robots{all: 400, referred: 50},
+			want:   []*findingsv1.WeekChange{change(referrer, "google.com", 120, 410)},
+		},
+		{
 			name:      "a source that sent mostly automated visitors",
 			dims:      []*findingsv1.DimensionChange{by(referrer, moved("robots.example", 900, 0), moved("google.com", 120, 410))},
 			automated: robots{sources: []string{"robots.example"}},
@@ -159,6 +178,13 @@ func TestChanges(t *testing.T) {
 			want:      []*findingsv1.WeekChange{change(country, "US", 1, 500, "FR")},
 		},
 		{
+			name:   "beside values that hold steady without those of the weeks before too",
+			dims:   []*findingsv1.DimensionChange{by(country, moved("US", 1, 500))},
+			lead:   lead(country, "US", moved("IN", 500, 510), moved("DE", 300, 290), moved("FR", 1000, 1010)),
+			before: robots{all: 100},
+			want:   []*findingsv1.WeekChange{change(country, "US", 1, 500, "FR")},
+		},
+		{
 			name: "beside steady values as pug's notes write them",
 			dims: []*findingsv1.DimensionChange{by(path, moved("/pricing", 38, 126))},
 			lead: lead(path, "/pricing", moved("https://evil.example", 90, 91), moved("/do\x00cs", 80, 81), moved("/", 70, 71)),
@@ -181,7 +207,7 @@ func TestChanges(t *testing.T) {
 			finding := findingsv1.Finding_builder{
 				Observed: findingsv1.Observed_builder{Dimensions: tc.dims, Lead: tc.lead}.Build(),
 			}.Build()
-			if diff := cmp.Diff(tc.want, changes(finding, tc.worked, tc.automated), protocmp.Transform()); diff != "" {
+			if diff := cmp.Diff(tc.want, changes(finding, tc.worked, tc.automated, tc.before), protocmp.Transform()); diff != "" {
 				t.Errorf("changes (-want +got):\n%s", diff)
 			}
 		})

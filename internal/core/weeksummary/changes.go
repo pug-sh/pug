@@ -31,8 +31,9 @@ const (
 )
 
 // changes returns the source, the page and the country of visitors that moved furthest, less those that worked names, the
-// sources and pages of automated, and what only automated visitors may have moved.
-func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, automated robots) []*findingsv1.WeekChange {
+// sources and pages of automated, and what robots alone may have moved. automated are the week's robots, and before those
+// of an average week before it.
+func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, automated, before robots) []*findingsv1.WeekChange {
 	type named struct{ property, value string }
 	told := map[named]bool{}
 	for _, domain := range automated.sources {
@@ -52,10 +53,10 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, a
 	observed := visitors.GetObserved()
 	var out []*findingsv1.WeekChange
 	for _, d := range observed.GetDimensions() {
-		property, inBursts := d.GetProperty(), automated.all
+		property, robotsNow, robotsBefore := d.GetProperty(), automated.all, before.all
 		switch property {
 		case referrerProperty:
-			inBursts = automated.referred
+			robotsNow, robotsBefore = automated.referred, before.referred
 		case pathProperty, countryProperty:
 		default:
 			continue
@@ -63,7 +64,7 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, a
 		// A finding lists the largest moves first.
 		i := slices.IndexFunc(d.GetValues(), func(v *findingsv1.ValueChange) bool {
 			name := nameOf(property, v)
-			side, sure := judgeValue(v, inBursts)
+			side, sure := judgeValue(v, robotsNow, robotsBefore)
 			return name != "" && side != 0 && sure && !told[named{property, bare(name)}]
 		})
 		if i < 0 {
@@ -77,7 +78,7 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, a
 			UsualVisitorCount: proto.Float64(v.GetBaseline()),
 		}
 		if lead := observed.GetLead(); lead.GetProperty() == property && lead.GetValue().GetValue() == v.GetValue() {
-			c.SteadyValues = steady(lead, inBursts)
+			c.SteadyValues = steady(lead, robotsNow, robotsBefore)
 		}
 		out = append(out, c.Build())
 	}
@@ -104,11 +105,11 @@ func distance(c *findingsv1.WeekChange) float64 {
 }
 
 // steady returns the large values that held steady beside lead's value, as judgeValue judges them.
-func steady(lead *findingsv1.Lead, automated int64) []string {
+func steady(lead *findingsv1.Lead, robotsNow, robotsBefore int64) []string {
 	var out []string
 	for _, c := range lead.GetControls() {
 		name := nameOf(lead.GetProperty(), c)
-		if side, sure := judgeValue(c, automated); name != "" && side == 0 && sure && len(out) < maxSteady {
+		if side, sure := judgeValue(c, robotsNow, robotsBefore); name != "" && side == 0 && sure && len(out) < maxSteady {
 			out = append(out, name)
 		}
 	}
@@ -116,11 +117,12 @@ func steady(lead *findingsv1.Lead, automated int64) []string {
 }
 
 // judgeValue returns on which side of its usual range the number of people who had v in the week is, as sideOf does. It isn't
-// sure when that would change without the automated visitors, any of whom may have had it.
-func judgeValue(v *findingsv1.ValueChange, automated int64) (side int, sure bool) {
-	usually := []int64{int64(math.Round(v.GetBaseline()))}
-	side = sideOf(v.GetUserCount(), usually)
-	return side, side == sideOf(max(v.GetUserCount()-automated, 0), usually)
+// sure when that would change without the robots of the week, or without those of an average week before it. Any of them may
+// have had it.
+func judgeValue(v *findingsv1.ValueChange, robotsNow, robotsBefore int64) (side int, sure bool) {
+	n, usually := v.GetUserCount(), int64(math.Round(v.GetBaseline()))
+	side = sideOf(n, []int64{usually})
+	return side, side == sideOf(max(n-robotsNow, 0), []int64{usually}) && side == sideOf(n, []int64{max(usually-robotsBefore, 0)})
 }
 
 // sideOf returns on which side of its usual range n is, by the counts of earlier weeks: -1 below, 0 in it and 1 above.

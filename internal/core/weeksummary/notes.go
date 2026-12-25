@@ -70,6 +70,17 @@ func robotsIn(w week, bursts []annotations.BurstVisitors) robots {
 	return in
 }
 
+// averageRobots returns how many robots came in an average one of weeks, rounded up.
+func averageRobots(weeks []earlierWeek) robots {
+	var in robots
+	for _, e := range weeks {
+		in.all += e.robots.all
+		in.referred += e.robots.referred
+	}
+	n := int64(max(len(weeks), 1))
+	return robots{all: (in.all + n - 1) / n, referred: (in.referred + n - 1) / n}
+}
+
 // withoutAutomatedPages returns notes less those about new pages that drew mostly robots, whose paths it returns.
 func withoutAutomatedPages(notes []*annotationsv1.Annotation, bursts []annotations.BurstVisitors) (rest []*annotationsv1.Annotation, automated []string) {
 	for _, n := range notes {

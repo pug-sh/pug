@@ -73,18 +73,19 @@ domain, which would lead to the stranger's site. Nothing prevents that in the pl
 
 ### The weekly email
 
-The subject is how many visitors came, when that is outside their usual range, else the first other
-thing that stood out. The body gives the week's visitors beside the usual number and a chart of its
-days, then up to four parts of at most three lines each: what worked, what went wrong, the project's
-goals and what else moved. A part with nothing to say is left out. It ends with a link to the week in
-the project's own chart.
+The subject is how many visitors came, when that is outside their usual range or when visitors who look
+automated hide that fewer people came than usual. Else it is the first other thing that stood out. The
+body gives the week's visitors beside the usual number and a chart of its days, then up to four parts of
+at most three lines each: what worked, what went wrong, the project's goals and what else moved. A part
+with nothing to say is left out. It ends with a link to the week in the project's own chart.
 
 Its chart is the traffic gap's, but it shows the busiest day in full: that day is often what the email
-is about. The chart and the number count everyone, so a sentence says how many of the week's visitors
-look automated, when pug noted any, and how many that leaves. When those are certainly fewer than usual,
-it says so. An inbox that shows the number has the same sentence. A source's line has the visitors it
-sent in that week alone. When its surge began before the week or went on after it, the line also has how
-many it sent in all, and what all of those went on to do.
+is about. The chart and the week's number count everyone, and the usual number leaves out visitors who
+looked automated in the weeks before. So a sentence says how many of the week's do, when pug noted any,
+and how many that leaves. When those are certainly fewer than usual, it says so. An inbox that shows the
+number has the same sentence. A source's line has the visitors it sent in that week alone. When its surge
+began before the week or went on after it, the line also has how many it sent in all, and what all of
+those went on to do.
 
 What a visitor can choose, such as a source, a path or an event's name, is handled as in the traffic
 source email. The subject and the preview say less, because an inbox shows them right beside pug's own

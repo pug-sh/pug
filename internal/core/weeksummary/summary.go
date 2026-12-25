@@ -133,7 +133,8 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 		ComputeTime:   timestamppb.New(now),
 	}
 	if visitors.HasUsualVisitorCount() {
-		out.Changes = changes(finding, worked, automated.among(visitors.GetEventKind()))
+		kind := visitors.GetEventKind()
+		out.Changes = changes(finding, worked, automated.among(kind), averageRobots(earlierWeeks(loc, finding, kind, bursts)))
 	}
 	return out.Build(), nil
 }
@@ -150,60 +151,72 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, w
 	if err != nil {
 		return nil, nil, false, err
 	}
-	days, came := w.days(), finding.GetObserved().GetUserCount() > 0
+	kind, total := spec.GetEvents()[0].GetEvent().GetKind(), finding.GetObserved().GetUserCount()
+	came := total
 	for _, b := range finding.GetBaselineWindows() {
-		came = came || b.GetUserCount() > 0
-		if !b.HasExclusion() {
-			days = append(days, weekFrom(loc, b.GetTimeRange()).days()...)
-		}
+		came += b.GetUserCount()
 	}
-	if !came {
+	if came == 0 {
 		return finding, nil, false, nil
+	}
+	var before []int64 // the people of each earlier week that counts
+	var robotsBefore int64
+	days := w.days()
+	for _, e := range earlierWeeks(loc, finding, kind, bursts) {
+		if people, known := e.people(); known {
+			before = append(before, people)
+			robotsBefore += e.robots.whole
+			days = append(days, e.week.days()...)
+		}
 	}
 	chart := insightsv1.QueryRequest_builder{Spec: spec, Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(), Timezone: &p.Timezone}.Build()
 	counts, err := s.counts.CountWindows(ctx, p.ID, chart, nil, days, now)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	kind, total := spec.GetEvents()[0].GetEvent().GetKind(), finding.GetObserved().GetUserCount()
 	b := findingsv1.WeekVisitors_builder{VisitorCount: &total, DailyVisitorCounts: counts[:7], EventKind: &kind}
 	automated := robotsIn(w, bursts).among(kind)
-	before, _ := peopleBefore(loc, finding, kind, bursts)
 	// A chart can have fewer visitors than a note counted: it estimates a large site's, and events get deleted.
 	whole := min(automated.whole, total)
 	if whole > 0 {
 		b.AutomatedVisitorCount = &whole
 	}
 	busy := slices.Max(append(before, total-automated.all)) >= busyWeek
-	b.UsualVisitorCount, b.Usual = compared(finding, busy, automated.all, before)
-	// A burst over a week's edge is taken off the weeks before and not off this one, so fewer is certain.
-	if busy && b.UsualVisitorCount != nil && b.Usual == nil && sideOf(total-whole, before) < 0 {
-		b.FewerWithoutAutomated = proto.Bool(true)
-	}
+	b.UsualVisitorCount, b.Usual = compared(total, automated.all, before, busy)
 	if b.UsualVisitorCount != nil {
-		var sum int64
-		for _, n := range counts[7:] {
-			sum += n
+		// The robots of a burst over the week's edge are still among these, so fewer is certain.
+		if busy && b.Usual == nil && sideOf(total-whole, before) < 0 {
+			b.FewerWithoutAutomated = proto.Bool(true)
 		}
-		b.UsualDailyVisitorCount = proto.Float64(float64(sum) / float64(len(counts)-7))
+		b.UsualDailyVisitorCount = proto.Float64(float64(max(sum(counts[7:])-robotsBefore, 0)) / float64(len(counts)-7))
 	}
 	return finding, b.Build(), busy, nil
 }
 
-// peopleBefore returns how many of the people f counts, by an event of kind, came in each earlier week that counts, less the
-// robots of every burst that reaches into it. clean has only the weeks that none reaches into.
-func peopleBefore(loc *time.Location, f *findingsv1.Finding, kind string, bursts []annotations.BurstVisitors) (people, clean []int64) {
+// earlierWeek is a week that a finding compares another with.
+type earlierWeek struct {
+	week     week
+	visitors int64 // robots included
+	robots   robots
+}
+
+// earlierWeeks returns the weeks that count for f, a finding about the people who sent an event of kind.
+func earlierWeeks(loc *time.Location, f *findingsv1.Finding, kind string, bursts []annotations.BurstVisitors) []earlierWeek {
+	var weeks []earlierWeek
 	for _, b := range f.GetBaselineWindows() {
-		if b.HasExclusion() {
-			continue
-		}
-		n, automated := b.GetUserCount(), robotsIn(weekFrom(loc, b.GetTimeRange()), bursts).among(kind).all
-		people = append(people, max(n-automated, 0))
-		if automated == 0 {
-			clean = append(clean, n)
+		if !b.HasExclusion() {
+			w := weekFrom(loc, b.GetTimeRange())
+			weeks = append(weeks, earlierWeek{week: w, visitors: b.GetUserCount(), robots: robotsIn(w, bursts).among(kind)})
 		}
 	}
-	return people, clean
+	return weeks
+}
+
+// people returns how many of e's visitors weren't robots. That isn't known when a burst goes over the week's edge, or when
+// the chart has fewer visitors than the bursts.
+func (e earlierWeek) people() (n int64, known bool) {
+	n = e.visitors - e.robots.whole
+	return n, n >= 0 && e.robots.whole == e.robots.all
 }
 
 // sent returns how many visitors referrer sent in part, each once, as pug's note about it counts them.
@@ -234,13 +247,16 @@ func (s *Service) goalCounts(ctx context.Context, p Project, loc *time.Location,
 		case err != nil:
 			return nil, "", err
 		default:
-			kind := g.Event.GetKind()
-			before, clean := peopleBefore(loc, finding, kind, bursts)
-			if len(clean) >= minWeeks {
-				before = clean // since nobody knows how many robots reached the goal in the others
+			kind, reached := g.Event.GetKind(), finding.GetObserved().GetUserCount()
+			var before []int64
+			for _, e := range earlierWeeks(loc, finding, kind, bursts) {
+				// Nobody knows how many robots reached the goal.
+				if e.robots.all == 0 {
+					before = append(before, e.visitors)
+				}
 			}
-			b.VisitorCount = proto.Int64(finding.GetObserved().GetUserCount())
-			b.UsualVisitorCount, b.Usual = compared(finding, judged, robotsIn(w, bursts).among(kind).all, before)
+			b.VisitorCount = &reached
+			b.UsualVisitorCount, b.Usual = compared(reached, robotsIn(w, bursts).among(kind).all, before, judged)
 		}
 		counts = append(counts, b.Build())
 	}
@@ -269,26 +285,25 @@ func about(spec *insightsv1.InsightQuerySpec, w week) *findingsv1.ExplainRequest
 	}.Build()
 }
 
-// compared returns the usual number of the people f counts and, when judged, whether the week's is within its usual
-// range. Both are nil when fewer than minWeeks of the weeks before count. The second is also nil when robots make the
-// difference: when it would be another without automated of the week's people, or beside before, the weeks before without
-// theirs.
-func compared(f *findingsv1.Finding, judged bool, automated int64, before []int64) (usualCount *float64, isUsual *bool) {
-	var weeks []int64
-	for _, b := range f.GetBaselineWindows() {
-		if !b.HasExclusion() {
-			weeks = append(weeks, b.GetUserCount())
-		}
-	}
-	if len(weeks) < minWeeks {
+// compared returns the usual number of people, by before, those of each earlier week that counts, and when judged, whether
+// n, the week's, is within its usual range. Both are nil with fewer than minWeeks of those. The second is also nil when it
+// would be another without automated of the week's people.
+func compared(n, automated int64, before []int64, judged bool) (usualCount *float64, isUsual *bool) {
+	if len(before) < minWeeks {
 		return nil, nil
 	}
-	n := f.GetObserved().GetUserCount()
-	side := sideOf(n, weeks)
-	if judged && side == sideOf(max(n-automated, 0), weeks) && side == sideOf(n, before) {
+	if side := sideOf(n, before); judged && side == sideOf(max(n-automated, 0), before) {
 		isUsual = proto.Bool(side == 0)
 	}
-	return proto.Float64(f.GetObserved().GetBaseline()), isUsual
+	return proto.Float64(float64(sum(before)) / float64(len(before))), isUsual
+}
+
+func sum(counts []int64) int64 {
+	var total int64
+	for _, n := range counts {
+		total += n
+	}
+	return total
 }
 
 func toShared(notes []*annotationsv1.Annotation) []*sharedannotationsv1.Annotation {
