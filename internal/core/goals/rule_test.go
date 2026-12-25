@@ -220,6 +220,8 @@ func TestNextStepRule(t *testing.T) {
 	} {
 		add(fmt.Sprintf("click %q to %q", click.text, click.href), click.want, "click", "/", map[string]string{"text": click.text, "href": click.href})
 	}
+	// Only a click is judged by its text and its link.
+	add("angry click on a call to action", false, "rage_click", "/", map[string]string{"text": "Book now", "href": "https://wa.me/redacted"})
 	for _, form := range []struct {
 		path, action string
 		want         bool
