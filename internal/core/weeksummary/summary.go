@@ -137,10 +137,10 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, d
 		return nil, nil, err
 	}
 	days, came := w.days(), finding.GetObserved().GetUserCount() > 0
-	for i, b := range finding.GetBaselineWindows() {
+	for _, b := range finding.GetBaselineWindows() {
 		came = came || b.GetUserCount() > 0
 		if !b.HasExclusion() {
-			days = append(days, back(i+1).days()...)
+			days = append(days, weekFrom(loc, b.GetTimeRange()).days()...)
 		}
 	}
 	if !came {
@@ -262,6 +262,16 @@ func toStoppedEvents(stopped []trackinghealth.Stopped) []*sharedtrackinghealthv1
 
 func (w week) timeRange() *commonv1.TimeRange {
 	return commonv1.TimeRange_builder{From: timestamppb.New(w[0]), To: timestamppb.New(w[7])}.Build()
+}
+
+// weekFrom returns r, a week that a finding compared another with. Its ends are r's, which are at 1:00 where the other's
+// are, for a Monday whose midnight the clocks skipped.
+func weekFrom(loc *time.Location, r *commonv1.TimeRange) week {
+	from := r.GetFrom().AsTime()
+	y, m, d := from.In(loc).Date()
+	w := weekOf(loc, time.Date(y, m, d, 0, 0, 0, 0, time.UTC))
+	w[0], w[7] = from, r.GetTo().AsTime()
+	return w
 }
 
 // days returns the seven days of w.

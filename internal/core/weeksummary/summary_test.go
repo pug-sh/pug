@@ -69,7 +69,7 @@ func (f *fixture) exec(sql string, args ...any) {
 // project adds a project that was created long before its events.
 func (f *fixture) project(timezone string) Project {
 	f.t.Helper()
-	p := Project{ID: xid.New().String(), CreateTime: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), Timezone: timezone}
+	p := Project{ID: xid.New().String(), CreateTime: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Timezone: timezone}
 	f.exec("insert into projects (id, org_id, display_name) values ($1, $2, $3)", p.ID, f.org, p.ID)
 	return p
 }
@@ -335,6 +335,30 @@ func TestSummarizeLooksPastOrdinaryMoves(t *testing.T) {
 	f.store()
 	if got, want := outline(f.summarize(t, p, time.Time{}, on(3, 16, 8))), "1081 beside 1000, usual, quiet, NP 30 beside 0"; got != want {
 		t.Errorf("the week = %q, want %q", got, want)
+	}
+}
+
+// Tehran's clocks skipped midnight on Monday, March 22, 2021. The week before ends at 1:00, so findings compare it with
+// every other week, up to 1:00 too, or two would overlap. A usual day is one of those weeks.
+func TestSummarizeAWeekThatEndsLate(t *testing.T) {
+	f := setup(t)
+	p := f.project("Asia/Tehran")
+	tehran := zone(t, p.Timezone)
+	march := func(d, hh, mm int) time.Time { return time.Date(2021, 3, d, hh, mm, 0, 0, tehran) }
+	f.visit(p, march(17, 12, 0), 70, nil, "page_view")
+	for back := 14; back <= 56; back += 14 {
+		f.visit(p, march(17-back, 12, 0), 63, nil, "page_view")
+		f.visit(p, march(22-back, 0, 30), 7, nil, "page_view")
+		f.visit(p, march(24-back, 12, 0), 140, nil, "page_view") // in the week after, which it isn't compared with
+	}
+	f.visit(p, march(13-56, 12, 0), 1, nil, "page_view") // its first day, whose week doesn't count
+	f.store()
+	s := f.summarize(t, p, time.Time{}, march(22, 8, 0))
+	if got, want := outline(s), "70 beside 70, usual, quiet"; got != want {
+		t.Errorf("the week = %q, want %q", got, want)
+	}
+	if got := s.GetVisitors().GetUsualDailyVisitorCount(); got != 10 {
+		t.Errorf("%v visitors on a usual day, want 10", got)
 	}
 }
 
