@@ -48,8 +48,7 @@ type Project struct {
 
 // explainer is *findings.Service, but in tests.
 type explainer interface {
-	Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error)
-	Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error)
+	Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error)
 	Visitors(ctx context.Context, projectID string, span insights.TimeWindow) (*insightsv1.InsightQuerySpec, error)
 }
 
@@ -133,7 +132,7 @@ func (s *Service) visitors(ctx context.Context, p Project, loc *time.Location, d
 	if err != nil {
 		return nil, nil, err
 	}
-	finding, err := s.findings.Explain(ctx, p.ID, p.Timezone, about(spec, w), now)
+	finding, err := s.findings.Count(ctx, p.ID, p.Timezone, about(spec, w), now, movedValues)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,7 +184,7 @@ func (s *Service) goalCounts(ctx context.Context, p Project, w week, judged bool
 			}.Build()},
 			IncludeCookieless: proto.Bool(true),
 		}.Build()
-		finding, err := s.findings.Count(ctx, p.ID, p.Timezone, about(people, w), now)
+		finding, err := s.findings.Count(ctx, p.ID, p.Timezone, about(people, w), now, 0)
 		switch {
 		case errors.Is(err, insights.ErrTooManyRows): // it stays uncounted
 		case err != nil:

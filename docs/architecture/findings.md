@@ -331,10 +331,13 @@ the Tracking health page, so whoever looks further finds the same numbers:
   with each day's count beside it.
 - **Goals** are the same finding about the people who reached each one. It leaves
   out the read of which values moved, which takes longest and which a goal doesn't
-  show. A goal whose event has too many rows to read has no count.
-- **Stopped events** are tracking health's: those it would have listed when the
-  week ended and not yet when it began. An event that few people send has to be
-  silent for longer to count, so it can have been last sent before the week.
+  show. A goal whose event has too many rows to read has no count, and can't make
+  the week stand out.
+- **Stopped events** are tracking health's: those that counted as stopped when the
+  week ended and not yet when it began, at most 20. An event that few people send
+  has to be silent for longer to count, so it can have been last sent before the
+  week. One that had stopped before, came back and stopped again counts too, since
+  that stop is the week's.
 - **Notes** are the ones on the project's charts.
 
 ### What makes a week stand out
@@ -370,11 +373,13 @@ its note.
 `changes` names at most one source, one page and one country, each the furthest
 from its usual number of those outside their usual range. That range is drawn
 around the mean of the earlier weeks, since a finding doesn't count a value week
-by week. A value isn't named when:
+by week. Each is looked for among the 50 values of its property that moved
+furthest: Explain lists only 5, and a few large countries can fill those in an
+ordinary week. A value isn't named when:
 
 - fewer than 15 visitors share it, in the week and usually, so that a summary
-  never tells of one person;
-- a note in `worked` already names it;
+  never tells of one person. `steady_values` leaves those out too;
+- a note in `worked` already names it, for a page with or without a last slash;
 - it is empty, which says only that the property wasn't sent.
 
 ## What counts can't tell

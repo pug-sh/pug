@@ -202,7 +202,7 @@ func TestSummarize(t *testing.T) {
 	}
 
 	// What an assistant gets when it goes on to ask about the same count.
-	finding, err := f.findings.Explain(t.Context(), p.ID, p.Timezone, findingsv1.ExplainRequest_builder{
+	finding, err := f.findings.(*findings.Service).Explain(t.Context(), p.ID, p.Timezone, findingsv1.ExplainRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
@@ -320,6 +320,24 @@ func TestSummarizeSmall(t *testing.T) {
 	})
 }
 
+// Five large countries have an ordinary week, and each still moves further than the one that doesn't.
+func TestSummarizeLooksPastOrdinaryMoves(t *testing.T) {
+	f := setup(t)
+	p, wednesday := f.project(""), on(3, 11, 12)
+	f.visit(p, wednesday.AddDate(0, 0, -7*4-3), 1, nil, "page_view") // its first day, whose week doesn't count
+	for country, n := range map[string]int{"US": 239, "IN": 239, "BR": 239, "DE": 167, "FR": 167, "NP": 30} {
+		auto := map[string]string{"$country": country}
+		f.visit(p, wednesday, n, auto, "page_view")
+		for k := 1; k <= 4 && country != "NP"; k++ {
+			f.visit(p, wednesday.AddDate(0, 0, -7*k), 200, auto, "page_view")
+		}
+	}
+	f.store()
+	if got, want := outline(f.summarize(t, p, time.Time{}, on(3, 16, 8))), "1081 beside 1000, usual, quiet, NP 30 beside 0"; got != want {
+		t.Errorf("the week = %q, want %q", got, want)
+	}
+}
+
 // outline is a summary's visitors, whether it was quiet and what else moved, in words.
 func outline(s *findingsv1.WeekSummary) string {
 	v := s.GetVisitors()
@@ -350,11 +368,11 @@ type failing struct {
 	err  error
 }
 
-func (f failing) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
+func (f failing) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error) {
 	if req.GetSpec().GetEvents()[0].GetEvent().GetKind() == f.kind {
 		return nil, fmt.Errorf("count: %w", f.err)
 	}
-	return f.explainer.Count(ctx, projectID, timezone, req, now)
+	return f.explainer.Count(ctx, projectID, timezone, req, now, values)
 }
 
 func TestSummarizeAGoalThatFails(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -17,6 +18,9 @@ const (
 	pathProperty     = "$pathname"
 	countryProperty  = "$country"
 
+	// movedValues is how many values of a property a summary looks through, those that moved furthest first. A large
+	// project's largest ones move far in any week.
+	movedValues = 50
 	// changeMinVisitors is the fewest visitors who must share a value for a summary to name it, so that it never tells
 	// of one person.
 	changeMinVisitors = 15
@@ -29,8 +33,12 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) [
 	type named struct{ property, value string }
 	told := map[named]bool{}
 	for _, n := range worked {
-		told[named{referrerProperty, n.GetTrafficSource().GetReferrerDomain()}] = true
-		told[named{pathProperty, n.GetPageLaunch().GetPath()}] = true
+		switch {
+		case n.HasTrafficSource():
+			told[named{referrerProperty, n.GetTrafficSource().GetReferrerDomain()}] = true
+		case n.HasPageLaunch():
+			told[named{pathProperty, bare(n.GetPageLaunch().GetPath())}] = true
+		}
 	}
 	observed := visitors.GetObserved()
 	var out []*findingsv1.WeekChange
@@ -41,8 +49,7 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) [
 		}
 		// A finding lists the largest moves first.
 		i := slices.IndexFunc(d.GetValues(), func(v *findingsv1.ValueChange) bool {
-			return !usual(v) && max(float64(v.GetUserCount()), v.GetBaseline()) >= changeMinVisitors &&
-				v.GetValue() != "" && !told[named{property, v.GetValue()}]
+			return !usual(v) && nameable(v) && !told[named{property, bare(v.GetValue())}]
 		})
 		if i < 0 {
 			continue
@@ -60,6 +67,15 @@ func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation) [
 	return out
 }
 
+// bare is a path without its last slash, since a note counts a page's views with and without one together. No source or
+// country ends with one.
+func bare(value string) string { return strings.TrimRight(value, "/") }
+
+// nameable reports whether a summary may name v: enough visitors shared it in the week, or usually do.
+func nameable(v *findingsv1.ValueChange) bool {
+	return v.GetValue() != "" && max(float64(v.GetUserCount()), v.GetBaseline()) >= changeMinVisitors
+}
+
 func distance(c *findingsv1.WeekChange) float64 {
 	return math.Abs(float64(c.GetVisitorCount()) - c.GetUsualVisitorCount())
 }
@@ -71,7 +87,7 @@ func steady(lead *findingsv1.Lead, property, value string) []string {
 	}
 	var out []string
 	for _, c := range lead.GetControls() {
-		if c.GetValue() != "" && usual(c) && len(out) < maxSteady {
+		if nameable(c) && usual(c) && len(out) < maxSteady {
 			out = append(out, c.GetValue())
 		}
 	}

@@ -71,6 +71,18 @@ func TestChanges(t *testing.T) {
 			want:   []*findingsv1.WeekChange{change(referrer, "google.com", 120, 410), change(path, "/pricing", 38, 126)},
 		},
 		{
+			name:   "a page that worked names, with and without its last slash",
+			dims:   []*findingsv1.DimensionChange{by(path, moved("/launch/", 300, 0), moved("/docs", 240, 0), moved("/pricing/", 38, 126))},
+			worked: []*annotationsv1.Annotation{launch.Build(), page("/docs/", 240, on(3, 10, 0), on(3, 11, 0), on(3, 10, 0)).Build()},
+			want:   []*findingsv1.WeekChange{change(path, "/pricing/", 38, 126)},
+		},
+		{
+			name:   "the home page, beside notes that name no page",
+			dims:   []*findingsv1.DimensionChange{by(path, moved("/", 40, 200))},
+			worked: []*annotationsv1.Annotation{news.Build(), bestDay("best", on(3, 10, 0), on(3, 11, 0), on(3, 10, 0)).Build()},
+			want:   []*findingsv1.WeekChange{change(path, "/", 40, 200)},
+		},
+		{
 			name: "an empty value names nothing",
 			dims: []*findingsv1.DimensionChange{by(referrer, moved("", 900, 90), moved("google.com", 120, 410)), by(country, moved("", 300, 90))},
 			want: []*findingsv1.WeekChange{change(referrer, "google.com", 120, 410)},
@@ -80,6 +92,12 @@ func TestChanges(t *testing.T) {
 			dims: []*findingsv1.DimensionChange{by(country, moved("US", 1, 500)), by(path, moved("/pricing", 38, 126))},
 			lead: lead(country, "US", controls...),
 			want: []*findingsv1.WeekChange{change(country, "US", 1, 500, "IN", "DE"), change(path, "/pricing", 38, 126)},
+		},
+		{
+			name: "beside steady values that 14, 15 and usually 15 share",
+			dims: []*findingsv1.DimensionChange{by(country, moved("US", 1, 100))},
+			lead: lead(country, "US", moved("AT", 14, 14), moved("CH", 15, 14), moved("BE", 9, 15)),
+			want: []*findingsv1.WeekChange{change(country, "US", 1, 100, "CH", "BE")},
 		},
 		{
 			name: "beside those of another value",

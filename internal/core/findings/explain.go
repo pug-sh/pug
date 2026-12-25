@@ -32,7 +32,7 @@ var ErrTooEarly = errors.New("findings: under a minute of the window has passed"
 const (
 	// defaultBaselineWindows is how many earlier windows a request that doesn't say compares with.
 	defaultBaselineWindows = 4
-	// shownValues is how many values a property lists, and maxControls how many a lead does.
+	// shownValues is how many values a property lists in Explain, and maxControls how many a lead does.
 	shownValues = 5
 	maxControls = 3
 	// minControlShare is the least part of the baseline a control has to be.
@@ -82,16 +82,13 @@ func NewService(x *insights.Executor, notes *annotations.Service) *Service {
 // too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
 // compare.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
-	return s.explain(ctx, projectID, timezone, req, now, true)
+	return s.Count(ctx, projectID, timezone, req, now, shownValues)
 }
 
-// Count is Explain without the read of which values moved, the one that takes longest: its finding
-// has no dimensions and no lead.
-func (s *Service) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
-	return s.explain(ctx, projectID, timezone, req, now, false)
-}
-
-func (s *Service) explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values bool) (*findingsv1.Finding, error) {
+// Count is Explain for a caller that says how many values each property lists. With 0 it leaves out
+// the read of which values moved, the one that takes longest, so the finding has no dimensions and no
+// lead.
+func (s *Service) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error) {
 	loc, err := location(ctx, projectID, timezone)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
@@ -173,8 +170,8 @@ func (s *Service) explain(ctx context.Context, projectID, timezone string, req *
 	// How the chart moved, so that the read can pick the values that moved least like it.
 	charted := insights.ValueCount{Count: counts[0], Baseline: keptTotal}
 	total, dims := charted, []insights.DimensionCounts(nil)
-	if values {
-		total, dims, err = s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, apart, shownValues, maxControls+1, charted, now)
+	if values > 0 {
+		total, dims, err = s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, apart, values, maxControls+1, charted, now)
 		if err != nil {
 			return nil, fmt.Errorf("explain: %w", err)
 		}

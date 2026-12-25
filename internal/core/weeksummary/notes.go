@@ -40,7 +40,9 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, firstGoal string) (wor
 		case annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
 			if w.overlaps(n) {
 				falls = append(falls, n)
-				reason = reason || w.holds(n.GetStartTime().AsTime().Add(fallSeenAfter))
+				// Seen just as a week ends, all of it is in that week.
+				seen := n.GetStartTime().AsTime().Add(fallSeenAfter)
+				reason = reason || seen.After(w[0]) && !seen.After(w[7])
 			}
 		case annotationsv1.Origin_ORIGIN_PERSON:
 			if n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT && w.overlaps(n) {
