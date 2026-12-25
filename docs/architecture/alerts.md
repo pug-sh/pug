@@ -173,9 +173,10 @@ charts', so it needs the servers' `PUG_ROLLUP_30M_ENABLED` and `PUG_INSIGHTS_MAX
   and would stay so.
 - **A week fails too when an event in it may only have been renamed.** Whether one that stopped goes on
   under pug's own name takes a read of its own, which has 3 seconds
-  ([tracking-health.md](tracking-health.md#the-checks)). In the last 6 hours, from 2:00 AM on Tuesday,
-  the week is stored without it, so that a read that never works doesn't cost a project its email. That
-  email can call a rename a stop.
+  ([tracking-health.md](tracking-health.md#the-checks)). For 2 hours the passes put such a week off.
+  From 10:00 AM on it is stored without that read, so that one that never works doesn't cost a project
+  its email. That email can call a rename a stop. A longer wait could lose the week: someone may move
+  the project to a zone further east in the meantime, where it is no longer due.
 - **A stored week holds copies of notes**, which people may delete later. So it leaves out who wrote them
   and from which app, and a pass empties it 7 days after it was stored.
 

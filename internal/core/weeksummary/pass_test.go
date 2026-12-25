@@ -202,6 +202,18 @@ func (c withoutNames) Query(ctx context.Context, query string, args ...any) (chd
 	return c.Conn.Query(ctx, query, args...)
 }
 
+// rename stores visits to p up to March 15, whose sign_up is called signup from the 12th on.
+func (f *fixture) rename(p Project) {
+	for n := -30; n < 7; n++ {
+		kind := "sign_up"
+		if n > 2 {
+			kind = "signup"
+		}
+		f.visit(p, on(3, 9+n, 7), 10, nil, "page_view", kind)
+	}
+	f.store()
+}
+
 // An event that was only renamed must not be stored as one that stopped, unless the read that would tell never works.
 func TestPassAsksAgainAboutARename(t *testing.T) {
 	f := setup(t)
@@ -209,17 +221,10 @@ func TestPassAsksAgainAboutARename(t *testing.T) {
 	renamed, other := f.project("Asia/Kolkata"), f.project("Asia/Kolkata")
 	f.wants(f.ada, renamed)
 	f.wants(f.ada, other)
-	for n := -30; n < 7; n++ {
-		kind := "sign_up"
-		if n > 2 {
-			kind = "signup"
-		}
-		f.visit(renamed, on(3, 9+n, 7), 10, nil, "page_view", kind)
-	}
-	f.store()
+	f.rename(renamed)
 	whole, unread := f.health, trackinghealth.NewService(&chdb.Conn{Conn: withoutNames{f.ch.Conn.Conn}}, nil)
 	monday := on(3, 16, 2).Add(30 * time.Minute) // 8:00 AM in Kolkata
-	late := monday.Add(18 * time.Hour)           // 2:00 AM on Tuesday
+	ten := monday.Add(2 * time.Hour)
 
 	f.health = unread
 	// Whoever asks for the week gets no answer either.
@@ -233,21 +238,43 @@ func TestPassAsksAgainAboutARename(t *testing.T) {
 	if says := err.Error(); !strings.Contains(says, renamed.ID) || strings.Contains(says, other.ID) {
 		t.Errorf("Pass: %v, want it to name %s alone", err, renamed.ID)
 	}
-	if res, err := job.Pass(t.Context(), late.Add(-time.Minute)); err == nil || res != (Result{Due: 1, Failed: 1}) {
-		t.Errorf("a pass at 1:59 AM = %+v, %v, want the week to fail again", res, err)
+	if res, err := job.Pass(t.Context(), ten.Add(-time.Minute)); err == nil || res != (Result{Due: 1, Failed: 1}) {
+		t.Errorf("a pass at 9:59 AM = %+v, %v, want the week to fail again", res, err)
 	}
 	f.wantWeeks(other.ID + " 2026-03-09 true")
 
 	f.health = whole
-	if res, err := job.Pass(t.Context(), late.Add(-time.Minute)); err != nil || res != (Result{Due: 1, Stored: 1, Quiet: 1}) {
+	if res, err := job.Pass(t.Context(), ten.Add(-time.Minute)); err != nil || res != (Result{Due: 1, Stored: 1, Quiet: 1}) {
 		t.Errorf("a pass that can tell = %+v, %v, want the week stored, and quiet", res, err)
 	}
 	f.exec("delete from week_summaries where project_id = $1", renamed.ID)
 	f.health = unread
-	if res, err := job.Pass(t.Context(), late); err != nil || res != (Result{Due: 1, Stored: 1}) {
-		t.Errorf("a pass at 2:00 AM = %+v, %v, want the week stored as it is", res, err)
+	if res, err := job.Pass(t.Context(), ten); err != nil || res != (Result{Due: 1, Stored: 1}) {
+		t.Errorf("a pass at 10:00 AM = %+v, %v, want the week stored as it is", res, err)
 	}
 	f.wantWeeks(renamed.ID+" 2026-03-09 false", other.ID+" 2026-03-09 true")
+}
+
+// A project that moves east skips hours of the day its week is due. A week that was put off must be stored by then.
+func TestPassStoresAWeekPutOffBeforeAMove(t *testing.T) {
+	f := setup(t)
+	job, _ := f.job()
+	p := f.project("Pacific/Honolulu")
+	f.wants(f.ada, p)
+	f.rename(p)
+	f.health = trackinghealth.NewService(&chdb.Conn{Conn: withoutNames{f.ch.Conn.Conn}}, nil)
+	monday := on(3, 16, 18) // 8:00 AM in Honolulu
+	for n := range 5 {
+		if _, err := job.Pass(t.Context(), monday.Add(time.Duration(n)*2*time.Hour)); n == 0 && err == nil {
+			t.Fatal("the pass at 8:00 AM stored the week, want it put off")
+		}
+	}
+	f.exec("update projects set reporting_timezone = 'Australia/Sydney' where id = $1", p.ID)
+	// 6:00 PM in Honolulu is 3:00 PM on Tuesday in Sydney.
+	if res, err := job.Pass(t.Context(), monday.Add(10*time.Hour)); err != nil || res != (Result{}) {
+		t.Errorf("the pass after the move = %+v, %v, want nothing due", res, err)
+	}
+	f.wantWeeks(p.ID + " 2026-03-09 false")
 }
 
 // Pug lost events in the week, or can't tell, and nobody may get an email that calls its own loss theirs.
