@@ -301,6 +301,7 @@ func TestTurnedAway(t *testing.T) {
 		{day, true},
 		{day + passEvery, false},
 		{2 * day, true},
+		{2*day + passEvery, false}, // the other project's row still has the no of the day before
 		{13 * day, true},
 		{14 * day, true},
 		{15 * day, false},
