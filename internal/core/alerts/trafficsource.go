@@ -166,12 +166,12 @@ func (s *Service) nowAutomated(ctx context.Context, e dbread.GetPendingAlertEmai
 	if err := decode(e.SubjectID, e.NoteDetails, d); err != nil {
 		return false, recorded(ctx, err)
 	}
-	bursts, err := s.notes.BurstVisitors(ctx, e.StartTime.Time)
+	bursts, err := s.notes.ProjectBurstVisitors(ctx, e.ProjectID, e.StartTime.Time)
 	if err != nil {
 		return false, recorded(ctx, fmt.Errorf("list the bursts beside the surge: %w", err))
 	}
 	surge := coreannotations.Span{Start: e.StartTime.Time, End: e.EndTime.Time}
-	return coreannotations.MostlyAutomated(d.GetVisitorCount(), surge, bursts[e.ProjectID]), nil
+	return coreannotations.MostlyAutomated(d.GetVisitorCount(), surge, bursts), nil
 }
 
 // sourceAlert is what an email about a surge says.

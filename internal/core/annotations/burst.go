@@ -110,7 +110,21 @@ type BurstVisitors struct {
 // BurstVisitors returns the new visitors of every project's undeleted burst
 // notes that ended at or after endedAfter, by project id, in one read.
 func (s *Service) BurstVisitors(ctx context.Context, endedAfter time.Time) (map[string][]BurstVisitors, error) {
-	rows, err := s.read.ListBurstAnnotations(ctx, postgres.NewTimestamptz(endedAfter))
+	return s.burstVisitors(ctx, dbread.ListBurstAnnotationsParams{EndedAfter: postgres.NewTimestamptz(endedAfter)})
+}
+
+// ProjectBurstVisitors is BurstVisitors for one project. A note of another
+// project that can't be read doesn't fail it.
+func (s *Service) ProjectBurstVisitors(ctx context.Context, projectID string, endedAfter time.Time) ([]BurstVisitors, error) {
+	visitors, err := s.burstVisitors(ctx, dbread.ListBurstAnnotationsParams{
+		EndedAfter: postgres.NewTimestamptz(endedAfter),
+		ProjectID:  postgres.NewText(projectID),
+	})
+	return visitors[projectID], err
+}
+
+func (s *Service) burstVisitors(ctx context.Context, which dbread.ListBurstAnnotationsParams) (map[string][]BurstVisitors, error) {
+	rows, err := s.read.ListBurstAnnotations(ctx, which)
 	if err != nil {
 		return nil, fmt.Errorf("list burst annotations: %w", err)
 	}
