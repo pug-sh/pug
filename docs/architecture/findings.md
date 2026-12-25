@@ -70,6 +70,9 @@ note decides the window, and the rest is as above:
 - **A traffic source's surge:** the same days as after a moment, from the surge's
   end. The note tells of the surge, so what is left to ask is whether anyone
   stayed.
+- **A new version:** the same days, from the moment pug saw it out. For a website
+  that shipped several times that day it is the last of them, and for an app the
+  first platform.
 
 A surge must not end up in its own baseline, so its weeks are ones that were
 over when it began. After a whole week those are the four right before it: a
@@ -213,7 +216,8 @@ source or a gap, that covers at least a tenth of a week's window leaves it out, 
 the note's `annotation_id`. A milestone or a page launch note never does: a project
 that grows has one in most weeks, and would lose its baseline to them. Nor does a
 cookieless shift's: a shift lasts, so the weeks either side of its note differ as
-much as the note's own. A point covers nothing, and an ongoing note covers
+much as the note's own. Nor does a new version's, which says nothing about the
+traffic. A point covers nothing, and an ongoing note covers
 everything after its start. The rule
 runs after the one above, so a week from before the first day stays
 `EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
@@ -288,7 +292,8 @@ that, never what the pass saw, since API keys and assistants read findings too. 
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
 far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
-visitors" for a page launch, and "Cookieless share shifted" for a cookieless shift.
+visitors" for a page launch, "Cookieless share shifted" for a cookieless shift, and
+"A new version went out" for a new version of a website or an app.
 Explain reads the notes from the oldest baseline window on, for the rule above, in
 one paged read beside the counts.
 
@@ -352,7 +357,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
-they say that a count can't be trusted, not how the week went.
+they say that a count can't be trusted, not how the week went. So are notes about
+a new version, which is only what someone did.
 
 A usual number needs two earlier weeks that count, and `usual` also needs 50
 visitors, in the week or in one of those. With fewer, a few people more or less

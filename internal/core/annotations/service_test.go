@@ -1203,6 +1203,8 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	gap := insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_GAP", "project", span, `{"usualDailyVisitorCount":"170"}`)
 	best := insertPugNote(t, f.pg, f.project, "ORIGIN_MILESTONE", "best-day", span, `{"bestDay":{"peakDayVisitorCount":"240"}}`)
 	launch := insertPugNote(t, f.pg, f.project, "ORIGIN_PAGE_LAUNCH", "page:0", span, `{"path":"/blog/launch","visitorCount":"24"}`)
+	app := insertPugNote(t, f.pg, f.project, "ORIGIN_RELEASE", "app:2.4.0", span,
+		`{"app":{"version":"2.4.0","platforms":[{"platform":"android","visitorCount":"214"}]}}`)
 	got, _, err := f.svc.List(t.Context(), f.project, t0, t0.Add(time.Hour), 0, "")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -1234,6 +1236,12 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	}
 	if o := byID[launch].GetOrigin(); o != annotationsv1.Origin_ORIGIN_PAGE_LAUNCH {
 		t.Errorf("the page launch note's origin = %v", o)
+	}
+	if d := byID[app].GetRelease().GetApp(); d.GetVersion() != "2.4.0" || len(d.GetPlatforms()) != 1 || d.GetPlatforms()[0].GetVisitorCount() != 214 {
+		t.Errorf("the new version's details = %v, want 2.4.0 on one platform with 214 visitors", byID[app].GetRelease())
+	}
+	if o := byID[app].GetOrigin(); o != annotationsv1.Origin_ORIGIN_RELEASE {
+		t.Errorf("the new version's origin = %v", o)
 	}
 }
 

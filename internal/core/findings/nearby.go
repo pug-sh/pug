@@ -146,14 +146,14 @@ func title(n *annotationsv1.Annotation) string {
 // the baseline: a person's incident note does, and a note pug wrote of a burst, a traffic source or
 // a gap. A milestone or a page launch doesn't: a project that grows has them in most of its weeks.
 // Nor does a cookieless shift: it lasts, so the weeks either side of its note differ as much as the
-// note's own.
+// note's own. A new version says nothing about the traffic.
 func marksWeek(n *annotationsv1.Annotation) bool {
 	switch n.GetOrigin() {
 	case annotationsv1.Origin_ORIGIN_BURST, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
 		return true
 	case annotationsv1.Origin_ORIGIN_MILESTONE, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH,
-		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
+		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE:
 		return false
 	case annotationsv1.Origin_ORIGIN_PERSON:
 		return n.GetCategory() == commonannotationsv1.Category_CATEGORY_INCIDENT

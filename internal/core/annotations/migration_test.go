@@ -720,6 +720,92 @@ func TestMigration045(t *testing.T) {
 	}
 }
 
+// 050 lets pug write notes of a new version, each with details and a grouping key as 041's origins have. Its down
+// deletes those notes and restores 043's checks.
+func TestMigration050(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	migrations := testutil.PostgresMigrations(t, pg)
+	if _, err := migrations.DownTo(ctx, 49); err != nil {
+		t.Fatalf("migrate down to 049: %v", err)
+	}
+	before := constraints(t, pg.PgW)
+
+	org, project := xid.New().String(), xid.New().String()
+	at := time.Date(2026, 3, 9, 0, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+	// insert writes a day-long note of origin.
+	insert := func(origin string, details, groupKey *string) (string, error) {
+		id := xid.New().String()
+		_, err := pg.PgW.Exec(ctx, `insert into annotations
+			(id, project_id, start_time, end_time, text, origin, details, group_key)
+			values ($1, $2, $3, $4, 'note', $5, $6::text::jsonb, $7)`,
+			id, project, at, at.Add(24*time.Hour), origin, details, groupKey)
+		return id, err
+	}
+	empty, whole, version := "{}", "project", "app:2.4.0"
+	shift, err := insert("ORIGIN_COOKIELESS_SHIFT", &empty, &whole)
+	if err != nil {
+		t.Fatalf("a cookieless shift note at 049: %v; want it stored", err)
+	}
+	// Postgres applies a table's checks in the order of their names, so the old details check refuses it first.
+	var pgErr *pgconn.PgError
+	if _, err := insert("ORIGIN_RELEASE", &empty, &version); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_details_kind" {
+		t.Fatalf("a note of a new version at 049: %v; want annotations_details_kind to refuse it", err)
+	}
+
+	if _, err := migrations.UpTo(ctx, 50); err != nil {
+		t.Fatalf("migrate up to 050: %v", err)
+	}
+	release, err := insert("ORIGIN_RELEASE", &empty, &version)
+	if err != nil {
+		t.Fatalf("a note of a new version: %v; want it stored", err)
+	}
+	for _, c := range []struct {
+		name, origin      string
+		details, groupKey *string
+		constraint        string
+	}{
+		{"a new version with no details", "ORIGIN_RELEASE", nil, &version, "annotations_details_kind"},
+		{"a new version with no group key", "ORIGIN_RELEASE", &empty, nil, "annotations_group_key_kind"},
+		{"a cookieless shift with no details", "ORIGIN_COOKIELESS_SHIFT", nil, &whole, "annotations_details_kind"},
+		{"an origin the list lacks", "ORIGIN_FUTURE", nil, nil, "annotations_origin_check"},
+	} {
+		_, err := insert(c.origin, c.details, c.groupKey)
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != c.constraint {
+			t.Errorf("%s: %v; want %s to refuse it", c.name, err, c.constraint)
+		}
+	}
+
+	if _, err := migrations.DownTo(ctx, 49); err != nil {
+		t.Fatalf("migrate down to 049 again: %v", err)
+	}
+	var kept, gone int
+	if err := pg.PgW.QueryRow(ctx, "select count(*) filter (where id = $1), count(*) filter (where id = $2) from annotations",
+		shift, release).Scan(&kept, &gone); err != nil || kept != 1 || gone != 0 {
+		t.Errorf("after 050's down, the shift's note = %d and the new version's = %d, %v; want 1 and 0", kept, gone, err)
+	}
+	if after := constraints(t, pg.PgW); !maps.Equal(after, before) {
+		t.Errorf("constraints after 050's down = %v, want those before it %v", after, before)
+	}
+	if _, err := migrations.UpTo(ctx, 50); err != nil {
+		t.Fatalf("migrate up to 050 again: %v", err)
+	}
+}
+
 // constraints maps each constraint on annotations to its definition.
 func constraints(t *testing.T, pg *pgxpool.Pool) map[string]string {
 	t.Helper()

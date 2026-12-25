@@ -241,6 +241,8 @@ export message Annotation {
     FirstAiVisit first_ai_visit = 17;
     PageLaunch page_launch = 18;
     CookielessShift cookieless_shift = 19;
+    WebsiteRelease website_release = 20;
+    AppRelease app_release = 21;
   }
 }
 
@@ -401,4 +403,34 @@ export message CookielessShift {
   int64 previous_cookieless_visitor_count = 4;
   // How many days before were counted, 14 at most.
   int32 previous_day_count = 5;
+}
+
+// The new versions of one of the project's websites on one of its days. Pug noticed them when the script files that the
+// site's front page names changed.
+export message WebsiteRelease {
+  // Without a leading www.
+  string hostname = 1;
+  // How many versions went out in the note's time.
+  int64 version_count = 2;
+}
+
+// A new version of the project's app. The note is at its start on the first system it came out on.
+export message AppRelease {
+  // As the app sends it.
+  string version = 1;
+  // The systems it is out on, the first one first. One that gets it more than 28 days after the first has a note of its
+  // own.
+  repeated AppReleasePlatform platforms = 2;
+}
+
+// A new version on one system.
+export message AppReleasePlatform {
+  // The system, as events name it in $platform, such as "android".
+  string platform = 1;
+  // When Pug first saw it out: at least 15 people, and a tenth of all on the system, had it within a day.
+  google.protobuf.Timestamp release_time = 2;
+  // Distinct visitors on the system who had it in the 24 hours after that, and until those are over in the last 24.
+  int64 visitor_count = 3;
+  // The same for every version.
+  int64 platform_visitor_count = 4;
 }

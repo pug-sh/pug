@@ -429,8 +429,8 @@ type ExplainRequest_builder struct {
 	BaselineWindowCount *int32
 	// A note, to explain what changed after it, in place of time_range: the 7 days after a moment,
 	// or the whole hours since it when fewer have passed, at least 24; a range that is over, of at
-	// most 35 days; or the days after a traffic source's surge ended, counted like a moment's. The
-	// other notes pug writes have no before and after, and are refused.
+	// most 35 days; or the days after a traffic source's surge ended or a new version went out,
+	// counted like a moment's. The other notes pug writes have no before and after, and are refused.
 	AnnotationId *string
 }
 
@@ -1447,8 +1447,8 @@ type NearbyNote_builder struct {
 	// The note's first line, cut at 100 characters. A note pug wrote has a fixed title instead, as
 	// its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
 	// source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
-	// milestone, "A new page drew many visitors" for a page launch, and "Cookieless share shifted"
-	// for a cookieless shift.
+	// milestone, "A new page drew many visitors" for a page launch, "Cookieless share shifted" for a
+	// cookieless shift, and "A new version went out" for a new version of a website or an app.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp
