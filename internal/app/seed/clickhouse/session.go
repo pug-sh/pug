@@ -52,7 +52,7 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 		user: u, prof: prof, start: sessionStart, mem: mem,
 		page: "/", pageTitle: "Pug & Pals — By dogs, for dogs",
 	}
-	stableProps := buildSessionProps(u, prof, sessionStart, aiShare)
+	stableProps := buildSessionProps(u, prof, sessionStart, aiShare, jd.referrer)
 	sessionID := uuid.New().String()
 
 	occur := sessionStart
@@ -123,7 +123,7 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 }
 
 // buildSessionProps returns auto-props that stay constant within a session.
-func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Time, aiShare float64) map[string]any {
+func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Time, aiShare float64, referrer string) map[string]any {
 	props := map[string]any{
 		"$platform":   prof.platform,
 		"$os":         prof.os,
@@ -160,7 +160,9 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 		if promo {
 			acquisition = promoAcquisitionShare
 		}
-		if rand.Float64() < acquisition {
+		if referrer != "" {
+			props["$referrerCandidate"] = referrer
+		} else if rand.Float64() < acquisition {
 			utm := utmEntries[rand.IntN(len(utmEntries))]
 			props["$utmSource"] = utm.source
 			props["$utmMedium"] = utm.medium

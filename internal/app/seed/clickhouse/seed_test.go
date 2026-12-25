@@ -228,6 +228,100 @@ func TestEpisodesDeterministicAndActive(t *testing.T) {
 	}
 }
 
+// On one day of each cycle a dog blog sends the shop about 200 visitors, enough for pug to write a note about them. It
+// sends none on any other day, so the note can say "usually none".
+func TestBlogSendsVisitors(t *testing.T) {
+	const sessions = 3400 // about what the worker starts on a Wednesday
+	gen, f := NewLiveGenerator(), newSessionFactory()
+	day := time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	for way, session := range map[string]func(day time.Time, i int) []LiveEvent{
+		"live": func(day time.Time, i int) []LiveEvent {
+			return gen.LiveSession(day.Add(time.Duration(i) * oneDay / sessions))
+		},
+		"history": func(day time.Time, _ int) []LiveEvent {
+			return toLiveEvents(f.session(t.Context(), day, day.Add(oneDay)))
+		},
+	} {
+		visitors := func(day time.Time) int {
+			people := map[string]bool{}
+			for i := range sessions {
+				for _, e := range session(day, i) {
+					if e.AutoProperties["$referrerDomain"] != "thedailywag.example" {
+						continue
+					}
+					people[e.DistinctID] = true
+					if e.AutoProperties["$channel"] != "Referral" || e.AutoProperties["$utmSource"] != nil {
+						t.Fatalf("%s: a visit from the blog books to %v, with source %v", way, e.AutoProperties["$channel"], e.AutoProperties["$utmSource"])
+					}
+				}
+			}
+			return len(people)
+		}
+		if n := visitors(day); n < 120 || n > 300 {
+			t.Errorf("%s: %d visitors from the blog on its day, want about 200", way, n)
+		}
+		for _, other := range []time.Time{day.AddDate(0, 0, -1), day.AddDate(0, 0, 1)} {
+			if n := visitors(other); n > 0 {
+				t.Errorf("%s: %d visitors from the blog on %s, want none", way, n, other.Format(time.DateOnly))
+			}
+		}
+	}
+}
+
+// The blog's visitors come on top: its day has more sessions, and on every device as many as on a usual day are not from
+// the blog.
+func TestBlogAddsToTheDay(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2027, 1, 20, 12, 0, 0, 0, time.UTC)
+	more := TrafficFactor(day) / TrafficFactor(day.AddDate(0, 0, 7)) // nothing happens in the script a week later
+	if more < 1.05 || more > 1.1 {
+		t.Errorf("the blog's day has %.2f times the sessions of a week later, want about 1.07", more)
+	}
+	for _, prof := range deviceProfiles {
+		const drawn = 20_000
+		others := 0
+		for range drawn {
+			u, _, _ := f.pickActiveUser(day, day.Add(time.Minute))
+			if _, on, jd := f.visitAt(u, prof, day); jd.referrer == "" {
+				others++
+			} else if on.platform != "web" || slices.ContainsFunc(appJourneys, func(d journeyDef) bool { return d.name == jd.name }) {
+				t.Fatalf("a visit from the blog on %s, to %s", on.platform, jd.name)
+			}
+		}
+		if usual := more * float64(others) / drawn; usual < 0.99 || usual > 1.01 {
+			t.Errorf("the blog's day has %.1f%% of the usual sessions on %s, %s", 100*usual, prof.platform, prof.os)
+		}
+	}
+}
+
+// Someone whose browser is busy with another visit still comes from the blog in it. For any other visit they open the app.
+func TestBlogVisitStaysInTheBrowser(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	ios := slices.IndexFunc(deviceProfiles, func(d deviceProfile) bool { return d.platform == "ios" })
+	u := &f.users[0]
+	u.join, u.churn = day.AddDate(-1, 0, 0), day.AddDate(1, 0, 0)
+	u.devices = []deviceProfile{deviceProfiles[0], deviceProfiles[ios]}
+	f.userPick = []int32{0} // nobody else visits
+	fromBlog := 0
+	for range 1000 {
+		f.tracker = newUserSessionTracker()
+		f.tracker.register(u.id, "web", day, day.Add(oneDay))
+		sess := f.session(t.Context(), day, day.Add(oneDay))
+		if len(sess) == 0 || sess[0].distinctID != u.id {
+			continue // a bot's
+		}
+		blog := sess[0].autoProperties["$referrerDomain"] == "thedailywag.example"
+		if platform := sess[0].autoProperties["$platform"]; (platform == "web") != blog {
+			t.Fatalf("a visit on %v, from the blog: %t", platform, blog)
+		}
+		if blog {
+			fromBlog++
+		}
+	}
+	if fromBlog == 0 {
+		t.Error("none of 1000 visits came from the blog")
+	}
+}
+
 // App version adoption: picks must be released versions, and the latest
 // version must dominate a few weeks after its release.
 func TestAppVersionAdoption(t *testing.T) {
