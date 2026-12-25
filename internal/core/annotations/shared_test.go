@@ -258,6 +258,40 @@ func TestPugNoteFields(t *testing.T) {
 				PreviousVisitorCount: proto.Int64(2800), PreviousCookielessVisitorCount: proto.Int64(280), PreviousDayCount: proto.Int32(14),
 			}.Build()},
 		},
+		{
+			"new versions of a website", annotationsv1.Origin_ORIGIN_RELEASE,
+			annotationsv1.Annotation_builder{Release: annotationsv1.ReleaseDetails_builder{Website: annotationsv1.WebsiteRelease_builder{
+				Hostname: proto.String("app.example.com"), VersionCount: proto.Int64(7),
+			}.Build()}.Build()},
+			sharedannotationsv1.Annotation_builder{WebsiteRelease: sharedannotationsv1.WebsiteRelease_builder{
+				Hostname: proto.String("app.example.com"), VersionCount: proto.Int64(7),
+			}.Build()},
+		},
+		{
+			"a new version of an app", annotationsv1.Origin_ORIGIN_RELEASE,
+			annotationsv1.Annotation_builder{Release: annotationsv1.ReleaseDetails_builder{App: annotationsv1.AppRelease_builder{
+				Version: proto.String("2.4.0"),
+				Platforms: []*annotationsv1.AppReleasePlatform{
+					annotationsv1.AppReleasePlatform_builder{
+						Platform: proto.String("android"), ReleaseTime: earlier, VisitorCount: proto.Int64(214), PlatformVisitorCount: proto.Int64(1840),
+					}.Build(),
+					annotationsv1.AppReleasePlatform_builder{
+						Platform: proto.String("ios"), ReleaseTime: day, VisitorCount: proto.Int64(96), PlatformVisitorCount: proto.Int64(700),
+					}.Build(),
+				},
+			}.Build()}.Build()},
+			sharedannotationsv1.Annotation_builder{AppRelease: sharedannotationsv1.AppRelease_builder{
+				Version: proto.String("2.4.0"),
+				Platforms: []*sharedannotationsv1.AppReleasePlatform{
+					sharedannotationsv1.AppReleasePlatform_builder{
+						Platform: proto.String("android"), ReleaseTime: earlier, VisitorCount: proto.Int64(214), PlatformVisitorCount: proto.Int64(1840),
+					}.Build(),
+					sharedannotationsv1.AppReleasePlatform_builder{
+						Platform: proto.String("ios"), ReleaseTime: day, VisitorCount: proto.Int64(96), PlatformVisitorCount: proto.Int64(700),
+					}.Build(),
+				},
+			}.Build()},
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			c.note.Origin = c.origin.Enum()

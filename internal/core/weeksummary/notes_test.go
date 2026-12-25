@@ -103,6 +103,7 @@ func TestSortNotes(t *testing.T) {
 		{"a release", person("release", commonannotationsv1.Category_CATEGORY_RELEASE, on(3, 11, 14), time.Time{}), neither, false},
 		{"automated traffic", note("burst", annotationsv1.Origin_ORIGIN_BURST, on(3, 11, 14), on(3, 11, 15)), neither, false},
 		{"a cookieless shift", note("shift", annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, on(3, 11, 0), on(3, 12, 0)), neither, false},
+		{"a new version", note("version", annotationsv1.Origin_ORIGIN_RELEASE, on(3, 11, 14), on(3, 11, 15)), neither, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			good, bad, reason := sortNotes(weekOf(time.UTC, on(3, 11, 0)), []*annotationsv1.Annotation{tc.note.Build()}, "")

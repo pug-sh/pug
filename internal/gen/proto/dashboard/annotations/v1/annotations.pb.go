@@ -49,6 +49,9 @@ const (
 	// Pug wrote it when the share of the project's visitors that are cookieless
 	// moved far, two days running.
 	Origin_ORIGIN_COOKIELESS_SHIFT Origin = 7
+	// Pug wrote it when a new version of one of the project's websites or apps
+	// went out.
+	Origin_ORIGIN_RELEASE Origin = 8
 )
 
 // Enum value maps for Origin.
@@ -62,6 +65,7 @@ var (
 		5: "ORIGIN_MILESTONE",
 		6: "ORIGIN_PAGE_LAUNCH",
 		7: "ORIGIN_COOKIELESS_SHIFT",
+		8: "ORIGIN_RELEASE",
 	}
 	Origin_value = map[string]int32{
 		"ORIGIN_UNSPECIFIED":      0,
@@ -72,6 +76,7 @@ var (
 		"ORIGIN_MILESTONE":        5,
 		"ORIGIN_PAGE_LAUNCH":      6,
 		"ORIGIN_COOKIELESS_SHIFT": 7,
+		"ORIGIN_RELEASE":          8,
 	}
 )
 
@@ -309,6 +314,15 @@ func (x *Annotation) GetCookielessShift() *CookielessShiftDetails {
 	return nil
 }
 
+func (x *Annotation) GetRelease() *ReleaseDetails {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*annotation_Release); ok {
+			return x.Release
+		}
+	}
+	return nil
+}
+
 func (x *Annotation) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_CreateTime
@@ -469,6 +483,14 @@ func (x *Annotation) SetCookielessShift(v *CookielessShiftDetails) {
 	x.xxx_hidden_Details = &annotation_CookielessShift{v}
 }
 
+func (x *Annotation) SetRelease(v *ReleaseDetails) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_Release{v}
+}
+
 func (x *Annotation) SetCreateTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_CreateTime = v
 }
@@ -613,6 +635,14 @@ func (x *Annotation) HasCookielessShift() bool {
 	return ok
 }
 
+func (x *Annotation) HasRelease() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*annotation_Release)
+	return ok
+}
+
 func (x *Annotation) HasCreateTime() bool {
 	if x == nil {
 		return false
@@ -751,6 +781,12 @@ func (x *Annotation) ClearCookielessShift() {
 	}
 }
 
+func (x *Annotation) ClearRelease() {
+	if _, ok := x.xxx_hidden_Details.(*annotation_Release); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 func (x *Annotation) ClearCreateTime() {
 	x.xxx_hidden_CreateTime = nil
 }
@@ -805,6 +841,7 @@ const Annotation_TrafficGap_case case_Annotation_Details = 17
 const Annotation_Milestone_case case_Annotation_Details = 18
 const Annotation_PageLaunch_case case_Annotation_Details = 19
 const Annotation_CookielessShift_case case_Annotation_Details = 20
+const Annotation_Release_case case_Annotation_Details = 23
 
 func (x *Annotation) WhichDetails() case_Annotation_Details {
 	if x == nil {
@@ -823,6 +860,8 @@ func (x *Annotation) WhichDetails() case_Annotation_Details {
 		return Annotation_PageLaunch_case
 	case *annotation_CookielessShift:
 		return Annotation_CookielessShift_case
+	case *annotation_Release:
+		return Annotation_Release_case
 	default:
 		return Annotation_Details_not_set_case
 	}
@@ -859,6 +898,8 @@ type Annotation_builder struct {
 	PageLaunch *PageLaunchDetails
 	// What pug saw when the cookieless share moved.
 	CookielessShift *CookielessShiftDetails
+	// What pug saw of the new version.
+	Release *ReleaseDetails
 	// -- end of xxx_hidden_Details
 	CreateTime *timestamppb.Timestamp
 	UpdateTime *timestamppb.Timestamp
@@ -926,6 +967,9 @@ func (b0 Annotation_builder) Build() *Annotation {
 	}
 	if b.CookielessShift != nil {
 		x.xxx_hidden_Details = &annotation_CookielessShift{b.CookielessShift}
+	}
+	if b.Release != nil {
+		x.xxx_hidden_Details = &annotation_Release{b.Release}
 	}
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
@@ -1005,6 +1049,11 @@ type annotation_CookielessShift struct {
 	CookielessShift *CookielessShiftDetails `protobuf:"bytes,20,opt,name=cookieless_shift,json=cookielessShift,oneof"`
 }
 
+type annotation_Release struct {
+	// What pug saw of the new version.
+	Release *ReleaseDetails `protobuf:"bytes,23,opt,name=release,oneof"`
+}
+
 func (*annotation_Burst) isAnnotation_Details() {}
 
 func (*annotation_TrafficSource) isAnnotation_Details() {}
@@ -1016,6 +1065,8 @@ func (*annotation_Milestone) isAnnotation_Details() {}
 func (*annotation_PageLaunch) isAnnotation_Details() {}
 
 func (*annotation_CookielessShift) isAnnotation_Details() {}
+
+func (*annotation_Release) isAnnotation_Details() {}
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
 // baselines the burst was judged against.
@@ -3748,6 +3799,559 @@ func (b0 CookielessShiftDetails_builder) Build() *CookielessShiftDetails {
 	return m0
 }
 
+// What pug saw of a new version.
+type ReleaseDetails struct {
+	state             protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Target isReleaseDetails_Target `protobuf_oneof:"target"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ReleaseDetails) Reset() {
+	*x = ReleaseDetails{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseDetails) ProtoMessage() {}
+
+func (x *ReleaseDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ReleaseDetails) GetWebsite() *WebsiteRelease {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Target.(*releaseDetails_Website); ok {
+			return x.Website
+		}
+	}
+	return nil
+}
+
+func (x *ReleaseDetails) GetApp() *AppRelease {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Target.(*releaseDetails_App); ok {
+			return x.App
+		}
+	}
+	return nil
+}
+
+func (x *ReleaseDetails) SetWebsite(v *WebsiteRelease) {
+	if v == nil {
+		x.xxx_hidden_Target = nil
+		return
+	}
+	x.xxx_hidden_Target = &releaseDetails_Website{v}
+}
+
+func (x *ReleaseDetails) SetApp(v *AppRelease) {
+	if v == nil {
+		x.xxx_hidden_Target = nil
+		return
+	}
+	x.xxx_hidden_Target = &releaseDetails_App{v}
+}
+
+func (x *ReleaseDetails) HasTarget() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Target != nil
+}
+
+func (x *ReleaseDetails) HasWebsite() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Target.(*releaseDetails_Website)
+	return ok
+}
+
+func (x *ReleaseDetails) HasApp() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Target.(*releaseDetails_App)
+	return ok
+}
+
+func (x *ReleaseDetails) ClearTarget() {
+	x.xxx_hidden_Target = nil
+}
+
+func (x *ReleaseDetails) ClearWebsite() {
+	if _, ok := x.xxx_hidden_Target.(*releaseDetails_Website); ok {
+		x.xxx_hidden_Target = nil
+	}
+}
+
+func (x *ReleaseDetails) ClearApp() {
+	if _, ok := x.xxx_hidden_Target.(*releaseDetails_App); ok {
+		x.xxx_hidden_Target = nil
+	}
+}
+
+const ReleaseDetails_Target_not_set_case case_ReleaseDetails_Target = 0
+const ReleaseDetails_Website_case case_ReleaseDetails_Target = 1
+const ReleaseDetails_App_case case_ReleaseDetails_Target = 2
+
+func (x *ReleaseDetails) WhichTarget() case_ReleaseDetails_Target {
+	if x == nil {
+		return ReleaseDetails_Target_not_set_case
+	}
+	switch x.xxx_hidden_Target.(type) {
+	case *releaseDetails_Website:
+		return ReleaseDetails_Website_case
+	case *releaseDetails_App:
+		return ReleaseDetails_App_case
+	default:
+		return ReleaseDetails_Target_not_set_case
+	}
+}
+
+type ReleaseDetails_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Target:
+	Website *WebsiteRelease
+	App     *AppRelease
+	// -- end of xxx_hidden_Target
+}
+
+func (b0 ReleaseDetails_builder) Build() *ReleaseDetails {
+	m0 := &ReleaseDetails{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Website != nil {
+		x.xxx_hidden_Target = &releaseDetails_Website{b.Website}
+	}
+	if b.App != nil {
+		x.xxx_hidden_Target = &releaseDetails_App{b.App}
+	}
+	return m0
+}
+
+type case_ReleaseDetails_Target protoreflect.FieldNumber
+
+func (x case_ReleaseDetails_Target) String() string {
+	md := file_dashboard_annotations_v1_annotations_proto_msgTypes[13].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isReleaseDetails_Target interface {
+	isReleaseDetails_Target()
+}
+
+type releaseDetails_Website struct {
+	Website *WebsiteRelease `protobuf:"bytes,1,opt,name=website,oneof"`
+}
+
+type releaseDetails_App struct {
+	App *AppRelease `protobuf:"bytes,2,opt,name=app,oneof"`
+}
+
+func (*releaseDetails_Website) isReleaseDetails_Target() {}
+
+func (*releaseDetails_App) isReleaseDetails_Target() {}
+
+// The new versions of one of the project's websites on one of its days. Pug
+// noticed them when the script files that the site's front page names changed.
+type WebsiteRelease struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Hostname     *string                `protobuf:"bytes,1,opt,name=hostname"`
+	xxx_hidden_VersionCount int64                  `protobuf:"varint,2,opt,name=version_count,json=versionCount"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *WebsiteRelease) Reset() {
+	*x = WebsiteRelease{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebsiteRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebsiteRelease) ProtoMessage() {}
+
+func (x *WebsiteRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *WebsiteRelease) GetHostname() string {
+	if x != nil {
+		if x.xxx_hidden_Hostname != nil {
+			return *x.xxx_hidden_Hostname
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *WebsiteRelease) GetVersionCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VersionCount
+	}
+	return 0
+}
+
+func (x *WebsiteRelease) SetHostname(v string) {
+	x.xxx_hidden_Hostname = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WebsiteRelease) SetVersionCount(v int64) {
+	x.xxx_hidden_VersionCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WebsiteRelease) HasHostname() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WebsiteRelease) HasVersionCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WebsiteRelease) ClearHostname() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Hostname = nil
+}
+
+func (x *WebsiteRelease) ClearVersionCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_VersionCount = 0
+}
+
+type WebsiteRelease_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Without a leading www.
+	Hostname *string
+	// How many versions went out in the note's time.
+	VersionCount *int64
+}
+
+func (b0 WebsiteRelease_builder) Build() *WebsiteRelease {
+	m0 := &WebsiteRelease{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Hostname != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Hostname = b.Hostname
+	}
+	if b.VersionCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_VersionCount = *b.VersionCount
+	}
+	return m0
+}
+
+// A new version of the project's app. The note is at its start on the first
+// system it came out on.
+type AppRelease struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Version     *string                `protobuf:"bytes,1,opt,name=version"`
+	xxx_hidden_Platforms   *[]*AppReleasePlatform `protobuf:"bytes,2,rep,name=platforms"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AppRelease) Reset() {
+	*x = AppRelease{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppRelease) ProtoMessage() {}
+
+func (x *AppRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AppRelease) GetVersion() string {
+	if x != nil {
+		if x.xxx_hidden_Version != nil {
+			return *x.xxx_hidden_Version
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AppRelease) GetPlatforms() []*AppReleasePlatform {
+	if x != nil {
+		if x.xxx_hidden_Platforms != nil {
+			return *x.xxx_hidden_Platforms
+		}
+	}
+	return nil
+}
+
+func (x *AppRelease) SetVersion(v string) {
+	x.xxx_hidden_Version = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AppRelease) SetPlatforms(v []*AppReleasePlatform) {
+	x.xxx_hidden_Platforms = &v
+}
+
+func (x *AppRelease) HasVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppRelease) ClearVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Version = nil
+}
+
+type AppRelease_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// As the app sends it.
+	Version *string
+	// The systems it is out on, the first one first. One that gets it more than
+	// 28 days after the first has a note of its own.
+	Platforms []*AppReleasePlatform
+}
+
+func (b0 AppRelease_builder) Build() *AppRelease {
+	m0 := &AppRelease{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Version != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Version = b.Version
+	}
+	x.xxx_hidden_Platforms = &b.Platforms
+	return m0
+}
+
+// A new version on one system.
+type AppReleasePlatform struct {
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Platform             *string                `protobuf:"bytes,1,opt,name=platform"`
+	xxx_hidden_ReleaseTime          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=release_time,json=releaseTime"`
+	xxx_hidden_VisitorCount         int64                  `protobuf:"varint,3,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PlatformVisitorCount int64                  `protobuf:"varint,4,opt,name=platform_visitor_count,json=platformVisitorCount"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
+}
+
+func (x *AppReleasePlatform) Reset() {
+	*x = AppReleasePlatform{}
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppReleasePlatform) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppReleasePlatform) ProtoMessage() {}
+
+func (x *AppReleasePlatform) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *AppReleasePlatform) GetPlatform() string {
+	if x != nil {
+		if x.xxx_hidden_Platform != nil {
+			return *x.xxx_hidden_Platform
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *AppReleasePlatform) GetReleaseTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ReleaseTime
+	}
+	return nil
+}
+
+func (x *AppReleasePlatform) GetVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_VisitorCount
+	}
+	return 0
+}
+
+func (x *AppReleasePlatform) GetPlatformVisitorCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PlatformVisitorCount
+	}
+	return 0
+}
+
+func (x *AppReleasePlatform) SetPlatform(v string) {
+	x.xxx_hidden_Platform = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *AppReleasePlatform) SetReleaseTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ReleaseTime = v
+}
+
+func (x *AppReleasePlatform) SetVisitorCount(v int64) {
+	x.xxx_hidden_VisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *AppReleasePlatform) SetPlatformVisitorCount(v int64) {
+	x.xxx_hidden_PlatformVisitorCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *AppReleasePlatform) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppReleasePlatform) HasReleaseTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ReleaseTime != nil
+}
+
+func (x *AppReleasePlatform) HasVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AppReleasePlatform) HasPlatformVisitorCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AppReleasePlatform) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Platform = nil
+}
+
+func (x *AppReleasePlatform) ClearReleaseTime() {
+	x.xxx_hidden_ReleaseTime = nil
+}
+
+func (x *AppReleasePlatform) ClearVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_VisitorCount = 0
+}
+
+func (x *AppReleasePlatform) ClearPlatformVisitorCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlatformVisitorCount = 0
+}
+
+type AppReleasePlatform_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The system, as events name it in $platform, such as "android".
+	Platform *string
+	// When pug first saw it out: at least 15 people, and a tenth of all on the
+	// system, had it within a day.
+	ReleaseTime *timestamppb.Timestamp
+	// Distinct visitors on the system who had it in the 24 hours after that, and
+	// until those are over in the last 24.
+	VisitorCount *int64
+	// The same for every version.
+	PlatformVisitorCount *int64
+}
+
+func (b0 AppReleasePlatform_builder) Build() *AppReleasePlatform {
+	m0 := &AppReleasePlatform{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Platform = b.Platform
+	}
+	x.xxx_hidden_ReleaseTime = b.ReleaseTime
+	if b.VisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_VisitorCount = *b.VisitorCount
+	}
+	if b.PlatformVisitorCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlatformVisitorCount = *b.PlatformVisitorCount
+	}
+	return m0
+}
+
 type ListRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime"`
@@ -3762,7 +4366,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3774,7 +4378,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[13]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3923,7 +4527,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3935,7 +4539,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[14]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4024,7 +4628,7 @@ type CreateRequest struct {
 
 func (x *CreateRequest) Reset() {
 	*x = CreateRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4036,7 +4640,7 @@ func (x *CreateRequest) String() string {
 func (*CreateRequest) ProtoMessage() {}
 
 func (x *CreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[15]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4307,7 +4911,7 @@ type CreateResponse struct {
 
 func (x *CreateResponse) Reset() {
 	*x = CreateResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4319,7 +4923,7 @@ func (x *CreateResponse) String() string {
 func (*CreateResponse) ProtoMessage() {}
 
 func (x *CreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[16]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4387,7 +4991,7 @@ type UpdateRequest struct {
 
 func (x *UpdateRequest) Reset() {
 	*x = UpdateRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4399,7 +5003,7 @@ func (x *UpdateRequest) String() string {
 func (*UpdateRequest) ProtoMessage() {}
 
 func (x *UpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[17]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4768,7 +5372,7 @@ type UpdateResponse struct {
 
 func (x *UpdateResponse) Reset() {
 	*x = UpdateResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4780,7 +5384,7 @@ func (x *UpdateResponse) String() string {
 func (*UpdateResponse) ProtoMessage() {}
 
 func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[18]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4839,7 +5443,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4851,7 +5455,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[19]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4947,7 +5551,7 @@ type DeleteResponse struct {
 
 func (x *DeleteResponse) Reset() {
 	*x = DeleteResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4959,7 +5563,7 @@ func (x *DeleteResponse) String() string {
 func (*DeleteResponse) ProtoMessage() {}
 
 func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[20]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4994,7 +5598,7 @@ type CompareRequest struct {
 
 func (x *CompareRequest) Reset() {
 	*x = CompareRequest{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5006,7 +5610,7 @@ func (x *CompareRequest) String() string {
 func (*CompareRequest) ProtoMessage() {}
 
 func (x *CompareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[21]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5097,7 +5701,7 @@ type CompareResponse struct {
 
 func (x *CompareResponse) Reset() {
 	*x = CompareResponse{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5109,7 +5713,7 @@ func (x *CompareResponse) String() string {
 func (*CompareResponse) ProtoMessage() {}
 
 func (x *CompareResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[22]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5172,7 +5776,7 @@ type Comparison struct {
 
 func (x *Comparison) Reset() {
 	*x = Comparison{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5184,7 +5788,7 @@ func (x *Comparison) String() string {
 func (*Comparison) ProtoMessage() {}
 
 func (x *Comparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[23]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5313,7 +5917,7 @@ type ComparedWindow struct {
 
 func (x *ComparedWindow) Reset() {
 	*x = ComparedWindow{}
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[24]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5325,7 +5929,7 @@ func (x *ComparedWindow) String() string {
 func (*ComparedWindow) ProtoMessage() {}
 
 func (x *ComparedWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[24]
+	mi := &file_dashboard_annotations_v1_annotations_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5473,7 +6077,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/findings/v1/findings.proto\x1a!shared/insights/v1/insights.proto\"\x9d\t\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/findings/v1/findings.proto\x1a!shared/insights/v1/insights.proto\"\xe3\t\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -5490,7 +6094,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\tmilestone\x18\x12 \x01(\v2*.dashboard.annotations.v1.MilestoneDetailsH\x00R\tmilestone\x12N\n" +
 	"\vpage_launch\x18\x13 \x01(\v2+.dashboard.annotations.v1.PageLaunchDetailsH\x00R\n" +
 	"pageLaunch\x12]\n" +
-	"\x10cookieless_shift\x18\x14 \x01(\v20.dashboard.annotations.v1.CookielessShiftDetailsH\x00R\x0fcookielessShift\x12;\n" +
+	"\x10cookieless_shift\x18\x14 \x01(\v20.dashboard.annotations.v1.CookielessShiftDetailsH\x00R\x0fcookielessShift\x12D\n" +
+	"\arelease\x18\x17 \x01(\v2(.dashboard.annotations.v1.ReleaseDetailsH\x00R\arelease\x12;\n" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -5592,7 +6197,23 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x18cookieless_visitor_count\x18\x02 \x01(\x03R\x16cookielessVisitorCount\x124\n" +
 	"\x16previous_visitor_count\x18\x03 \x01(\x03R\x14previousVisitorCount\x12I\n" +
 	"!previous_cookieless_visitor_count\x18\x04 \x01(\x03R\x1epreviousCookielessVisitorCount\x12,\n" +
-	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"\xe5\x02\n" +
+	"\x12previous_day_count\x18\x05 \x01(\x05R\x10previousDayCountX\x02\"\x9c\x01\n" +
+	"\x0eReleaseDetails\x12D\n" +
+	"\awebsite\x18\x01 \x01(\v2(.dashboard.annotations.v1.WebsiteReleaseH\x00R\awebsite\x128\n" +
+	"\x03app\x18\x02 \x01(\v2$.dashboard.annotations.v1.AppReleaseH\x00R\x03appB\b\n" +
+	"\x06targetX\x02\"S\n" +
+	"\x0eWebsiteRelease\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12#\n" +
+	"\rversion_count\x18\x02 \x01(\x03R\fversionCountX\x02\"t\n" +
+	"\n" +
+	"AppRelease\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12J\n" +
+	"\tplatforms\x18\x02 \x03(\v2,.dashboard.annotations.v1.AppReleasePlatformR\tplatformsX\x02\"\xcc\x01\n" +
+	"\x12AppReleasePlatform\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12=\n" +
+	"\frelease_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vreleaseTime\x12#\n" +
+	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x124\n" +
+	"\x16platform_visitor_count\x18\x04 \x01(\x03R\x14platformVisitorCountX\x02\"\xe5\x02\n" +
 	"\vListRequest\x12A\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
@@ -5674,7 +6295,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12;\n" +
 	"\texclusion\x18\x03 \x01(\x0e2\x1d.shared.findings.v1.ExclusionR\texclusion\x12#\n" +
-	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02*\xc5\x01\n" +
+	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02*\xd9\x01\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rORIGIN_PERSON\x10\x01\x12\x10\n" +
@@ -5683,7 +6304,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x12ORIGIN_TRAFFIC_GAP\x10\x04\x12\x14\n" +
 	"\x10ORIGIN_MILESTONE\x10\x05\x12\x16\n" +
 	"\x12ORIGIN_PAGE_LAUNCH\x10\x06\x12\x1b\n" +
-	"\x17ORIGIN_COOKIELESS_SHIFT\x10\a0\x02*\xe5\x01\n" +
+	"\x17ORIGIN_COOKIELESS_SHIFT\x10\a\x12\x12\n" +
+	"\x0eORIGIN_RELEASE\x10\b0\x02*\xe5\x01\n" +
 	"\x0fUsualComparison\x12 \n" +
 	"\x1cUSUAL_COMPARISON_UNSPECIFIED\x10\x00\x12%\n" +
 	"!USUAL_COMPARISON_TOO_FEW_VISITORS\x10\x01\x12\x1c\n" +
@@ -5699,7 +6321,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\aCompare\x12(.dashboard.annotations.v1.CompareRequest\x1a).dashboard.annotations.v1.CompareResponseB[ZOgithub.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_annotations_v1_annotations_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_dashboard_annotations_v1_annotations_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
 	(Origin)(0),                    // 0: dashboard.annotations.v1.Origin
 	(UsualComparison)(0),           // 1: dashboard.annotations.v1.UsualComparison
@@ -5716,28 +6338,32 @@ var file_dashboard_annotations_v1_annotations_proto_goTypes = []any{
 	(*FirstAiVisit)(nil),           // 12: dashboard.annotations.v1.FirstAiVisit
 	(*PageLaunchDetails)(nil),      // 13: dashboard.annotations.v1.PageLaunchDetails
 	(*CookielessShiftDetails)(nil), // 14: dashboard.annotations.v1.CookielessShiftDetails
-	(*ListRequest)(nil),            // 15: dashboard.annotations.v1.ListRequest
-	(*ListResponse)(nil),           // 16: dashboard.annotations.v1.ListResponse
-	(*CreateRequest)(nil),          // 17: dashboard.annotations.v1.CreateRequest
-	(*CreateResponse)(nil),         // 18: dashboard.annotations.v1.CreateResponse
-	(*UpdateRequest)(nil),          // 19: dashboard.annotations.v1.UpdateRequest
-	(*UpdateResponse)(nil),         // 20: dashboard.annotations.v1.UpdateResponse
-	(*DeleteRequest)(nil),          // 21: dashboard.annotations.v1.DeleteRequest
-	(*DeleteResponse)(nil),         // 22: dashboard.annotations.v1.DeleteResponse
-	(*CompareRequest)(nil),         // 23: dashboard.annotations.v1.CompareRequest
-	(*CompareResponse)(nil),        // 24: dashboard.annotations.v1.CompareResponse
-	(*Comparison)(nil),             // 25: dashboard.annotations.v1.Comparison
-	(*ComparedWindow)(nil),         // 26: dashboard.annotations.v1.ComparedWindow
-	(*timestamppb.Timestamp)(nil),  // 27: google.protobuf.Timestamp
-	(v1.Category)(0),               // 28: common.annotations.v1.Category
-	(*v11.InsightQuerySpec)(nil),   // 29: shared.insights.v1.InsightQuerySpec
-	(*fieldmaskpb.FieldMask)(nil),  // 30: google.protobuf.FieldMask
-	(*v12.TimeRange)(nil),          // 31: common.v1.TimeRange
-	(v13.Exclusion)(0),             // 32: shared.findings.v1.Exclusion
+	(*ReleaseDetails)(nil),         // 15: dashboard.annotations.v1.ReleaseDetails
+	(*WebsiteRelease)(nil),         // 16: dashboard.annotations.v1.WebsiteRelease
+	(*AppRelease)(nil),             // 17: dashboard.annotations.v1.AppRelease
+	(*AppReleasePlatform)(nil),     // 18: dashboard.annotations.v1.AppReleasePlatform
+	(*ListRequest)(nil),            // 19: dashboard.annotations.v1.ListRequest
+	(*ListResponse)(nil),           // 20: dashboard.annotations.v1.ListResponse
+	(*CreateRequest)(nil),          // 21: dashboard.annotations.v1.CreateRequest
+	(*CreateResponse)(nil),         // 22: dashboard.annotations.v1.CreateResponse
+	(*UpdateRequest)(nil),          // 23: dashboard.annotations.v1.UpdateRequest
+	(*UpdateResponse)(nil),         // 24: dashboard.annotations.v1.UpdateResponse
+	(*DeleteRequest)(nil),          // 25: dashboard.annotations.v1.DeleteRequest
+	(*DeleteResponse)(nil),         // 26: dashboard.annotations.v1.DeleteResponse
+	(*CompareRequest)(nil),         // 27: dashboard.annotations.v1.CompareRequest
+	(*CompareResponse)(nil),        // 28: dashboard.annotations.v1.CompareResponse
+	(*Comparison)(nil),             // 29: dashboard.annotations.v1.Comparison
+	(*ComparedWindow)(nil),         // 30: dashboard.annotations.v1.ComparedWindow
+	(*timestamppb.Timestamp)(nil),  // 31: google.protobuf.Timestamp
+	(v1.Category)(0),               // 32: common.annotations.v1.Category
+	(*v11.InsightQuerySpec)(nil),   // 33: shared.insights.v1.InsightQuerySpec
+	(*fieldmaskpb.FieldMask)(nil),  // 34: google.protobuf.FieldMask
+	(*v12.TimeRange)(nil),          // 35: common.v1.TimeRange
+	(v13.Exclusion)(0),             // 36: shared.findings.v1.Exclusion
 }
 var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
-	27, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
-	27, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
+	31, // 0: dashboard.annotations.v1.Annotation.start_time:type_name -> google.protobuf.Timestamp
+	31, // 1: dashboard.annotations.v1.Annotation.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: dashboard.annotations.v1.Annotation.origin:type_name -> dashboard.annotations.v1.Origin
 	3,  // 3: dashboard.annotations.v1.Annotation.burst:type_name -> dashboard.annotations.v1.BurstDetails
 	4,  // 4: dashboard.annotations.v1.Annotation.traffic_source:type_name -> dashboard.annotations.v1.TrafficSourceDetails
@@ -5745,57 +6371,62 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	10, // 6: dashboard.annotations.v1.Annotation.milestone:type_name -> dashboard.annotations.v1.MilestoneDetails
 	13, // 7: dashboard.annotations.v1.Annotation.page_launch:type_name -> dashboard.annotations.v1.PageLaunchDetails
 	14, // 8: dashboard.annotations.v1.Annotation.cookieless_shift:type_name -> dashboard.annotations.v1.CookielessShiftDetails
-	27, // 9: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
-	27, // 10: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
-	28, // 11: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
-	29, // 12: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	7,  // 13: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
-	8,  // 14: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
-	5,  // 15: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
-	6,  // 16: dashboard.annotations.v1.TrafficSourceOutcome.goals:type_name -> dashboard.annotations.v1.GoalOutcome
-	27, // 17: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
-	11, // 18: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
-	12, // 19: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
-	27, // 20: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	27, // 21: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
-	27, // 22: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	27, // 23: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
-	27, // 24: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	27, // 25: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	2,  // 26: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	27, // 27: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	28, // 28: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	27, // 29: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	29, // 30: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 31: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	27, // 32: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	28, // 33: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	30, // 34: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	27, // 35: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	29, // 36: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	2,  // 37: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	29, // 38: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	25, // 39: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
-	26, // 40: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
-	26, // 41: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
-	2,  // 42: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
-	31, // 43: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
-	32, // 44: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	15, // 45: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	17, // 46: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	19, // 47: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	21, // 48: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	23, // 49: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
-	16, // 50: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	18, // 51: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	20, // 52: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	22, // 53: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	24, // 54: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
-	50, // [50:55] is the sub-list for method output_type
-	45, // [45:50] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	15, // 9: dashboard.annotations.v1.Annotation.release:type_name -> dashboard.annotations.v1.ReleaseDetails
+	31, // 10: dashboard.annotations.v1.Annotation.create_time:type_name -> google.protobuf.Timestamp
+	31, // 11: dashboard.annotations.v1.Annotation.update_time:type_name -> google.protobuf.Timestamp
+	32, // 12: dashboard.annotations.v1.Annotation.category:type_name -> common.annotations.v1.Category
+	33, // 13: dashboard.annotations.v1.Annotation.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	7,  // 14: dashboard.annotations.v1.TrafficSourceDetails.landing_page:type_name -> dashboard.annotations.v1.TrafficSourcePage
+	8,  // 15: dashboard.annotations.v1.TrafficSourceDetails.campaign:type_name -> dashboard.annotations.v1.TrafficSourceCampaign
+	5,  // 16: dashboard.annotations.v1.TrafficSourceDetails.outcome:type_name -> dashboard.annotations.v1.TrafficSourceOutcome
+	6,  // 17: dashboard.annotations.v1.TrafficSourceOutcome.goals:type_name -> dashboard.annotations.v1.GoalOutcome
+	31, // 18: dashboard.annotations.v1.TrafficGapDetails.last_visitor_time:type_name -> google.protobuf.Timestamp
+	11, // 19: dashboard.annotations.v1.MilestoneDetails.best_day:type_name -> dashboard.annotations.v1.BestDay
+	12, // 20: dashboard.annotations.v1.MilestoneDetails.first_ai_visit:type_name -> dashboard.annotations.v1.FirstAiVisit
+	31, // 21: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	31, // 22: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
+	31, // 23: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
+	31, // 24: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	16, // 25: dashboard.annotations.v1.ReleaseDetails.website:type_name -> dashboard.annotations.v1.WebsiteRelease
+	17, // 26: dashboard.annotations.v1.ReleaseDetails.app:type_name -> dashboard.annotations.v1.AppRelease
+	18, // 27: dashboard.annotations.v1.AppRelease.platforms:type_name -> dashboard.annotations.v1.AppReleasePlatform
+	31, // 28: dashboard.annotations.v1.AppReleasePlatform.release_time:type_name -> google.protobuf.Timestamp
+	31, // 29: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	31, // 30: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 31: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	31, // 32: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 33: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	31, // 34: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	33, // 35: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 36: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	31, // 37: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 38: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	34, // 39: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	31, // 40: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	33, // 41: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	2,  // 42: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	33, // 43: dashboard.annotations.v1.CompareRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	29, // 44: dashboard.annotations.v1.CompareResponse.comparison:type_name -> dashboard.annotations.v1.Comparison
+	30, // 45: dashboard.annotations.v1.Comparison.after:type_name -> dashboard.annotations.v1.ComparedWindow
+	30, // 46: dashboard.annotations.v1.Comparison.earlier:type_name -> dashboard.annotations.v1.ComparedWindow
+	2,  // 47: dashboard.annotations.v1.Comparison.annotations:type_name -> dashboard.annotations.v1.Annotation
+	35, // 48: dashboard.annotations.v1.ComparedWindow.time_range:type_name -> common.v1.TimeRange
+	36, // 49: dashboard.annotations.v1.ComparedWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	19, // 50: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	21, // 51: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	23, // 52: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	25, // 53: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	27, // 54: dashboard.annotations.v1.AnnotationsService.Compare:input_type -> dashboard.annotations.v1.CompareRequest
+	20, // 55: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	22, // 56: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	24, // 57: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	26, // 58: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	28, // 59: dashboard.annotations.v1.AnnotationsService.Compare:output_type -> dashboard.annotations.v1.CompareResponse
+	55, // [55:60] is the sub-list for method output_type
+	50, // [50:55] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }
@@ -5810,10 +6441,15 @@ func file_dashboard_annotations_v1_annotations_proto_init() {
 		(*annotation_Milestone)(nil),
 		(*annotation_PageLaunch)(nil),
 		(*annotation_CookielessShift)(nil),
+		(*annotation_Release)(nil),
 	}
 	file_dashboard_annotations_v1_annotations_proto_msgTypes[8].OneofWrappers = []any{
 		(*milestoneDetails_BestDay)(nil),
 		(*milestoneDetails_FirstAiVisit)(nil),
+	}
+	file_dashboard_annotations_v1_annotations_proto_msgTypes[13].OneofWrappers = []any{
+		(*releaseDetails_Website)(nil),
+		(*releaseDetails_App)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -5821,7 +6457,7 @@ func file_dashboard_annotations_v1_annotations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_annotations_v1_annotations_proto_rawDesc), len(file_dashboard_annotations_v1_annotations_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   25,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

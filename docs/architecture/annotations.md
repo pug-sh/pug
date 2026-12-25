@@ -110,7 +110,7 @@ A Postgres migration (036) creates `annotations`:
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
 | `end_time` | `timestamptz` | a burst's last event, or the end of any other range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
-| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH` or `ORIGIN_COOKIELESS_SHIFT` |
+| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`, `ORIGIN_COOKIELESS_SHIFT` or `ORIGIN_RELEASE` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
 | `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
 | `setup_key` | `text` | a burst note's setup digest, which later passes match on |
@@ -124,8 +124,8 @@ A Postgres migration (036) creates `annotations`:
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
-| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails` or `CookielessShiftDetails` |
-| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch |
+| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails`, `CookielessShiftDetails` or `ReleaseDetails` |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch, `website:<hostname>:<date>` for a website's new versions of one day and `app:<version>` for an app's new version |
 | `client_host` | `text` not null default `''` | the host of the app that added a person's note over MCP; `''` on every other note |
 | `uri_set_by_client` | `boolean` not null default false | an app connected over MCP chose `uri` |
 
@@ -183,6 +183,8 @@ Migration 043 adds one more on the same terms, `ORIGIN_COOKIELESS_SHIFT`: a serv
 
 Migration 045 adds `client_host` and `uri_set_by_client`, and `full_access` on `mcp_grants`. Its down
 keeps every note, and forgets which app added it and whether an app chose its link.
+
+Migration 050 adds one more origin on 043's terms, `ORIGIN_RELEASE`.
 
 Check constraints:
 - `origin` is one of the names above.
@@ -288,13 +290,13 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`,
   `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`,
-  `ORIGIN_COOKIELESS_SHIFT`);
+  `ORIGIN_COOKIELESS_SHIFT`, `ORIGIN_RELEASE`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
   leaves it, goes by the part of their email before the @, as the dashboard's member list names
   them. It is empty on a note pug wrote and once the author is deleted;
 - the oneof `details`: `burst` on a burst note, `traffic_source` on a traffic source note,
-  `traffic_gap` on a gap note, `milestone` on a milestone note, `page_launch` on a page launch note
-  and `cookieless_shift` on a cookieless shift note;
+  `traffic_gap` on a gap note, `milestone` on a milestone note, `page_launch` on a page launch note,
+  `cookieless_shift` on a cookieless shift note and `release` on a note about a new version;
 - `create_time` and `update_time`;
 - `etag` (output only), which changes on every write to the note's row. The author's display
   name, read from their account, can change without it;
@@ -355,6 +357,11 @@ more.
 `CookielessShiftDetails` carries the visitors of the note's day and the day after it, those of the
 days before that they were judged against, the cookieless ones among each, and how many days before
 there were, 14 at most. Each day's visitors are counted on their own, then summed.
+
+`ReleaseDetails` carries what went out. `WebsiteRelease` carries the site's hostname and how many
+versions of it went out in the note's time. `AppRelease` carries the version's name and each platform
+it is out on, the first one first: when pug saw it out there, and how many of the platform's
+visitors had it in the 24 hours after that.
 
 Validation stays in protovalidate:
 - the text's length;
@@ -451,9 +458,11 @@ The other notes pug writes, of the origins `pug cron notes` writes, share one wr
 `WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
 and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
 burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
-`EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
-write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNotes` or `LivePugNotesByKey`), at the
-`version` read, or none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+`EndedAfter`, dismissed or not. A source whose key can have two live notes sets `EndedBy` too, which
+leaves out a note that ended later: new versions do for an app. That must still be the note the pass
+read before it worked the write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNoteEndedBy`,
+`LivePugNotes` or `LivePugNotesByKey`), at the `version` read, or none when it read none. Otherwise
+another write made, changed or dismissed a note of the key since,
 as a pass that lost its job lock's connection can beside the next pass, and the write changes
 nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
 now, or another episode. The pass skips it, and its next pass reads the note again. When the note
@@ -463,6 +472,7 @@ note, so the writer refuses a span that doesn't cover the note's. A write that w
 writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
 note. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note without the lock:
 for one project and key, for one key of every project, or for every key of some projects.
+`LivePugNoteEndedBy` is the first of them for a write with an `EndedBy`.
 
 The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
 and the extension. The extension's `UPDATE` therefore names the version too. When it changes no

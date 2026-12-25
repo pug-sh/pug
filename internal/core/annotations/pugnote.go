@@ -29,8 +29,9 @@ type PugNote struct {
 	Span Span
 	// Details is *annotationsv1.TrafficSourceDetails,
 	// *annotationsv1.TrafficGapDetails, *annotationsv1.MilestoneDetails,
-	// *annotationsv1.PageLaunchDetails or
-	// *annotationsv1.CookielessShiftDetails, by the note's origin.
+	// *annotationsv1.PageLaunchDetails,
+	// *annotationsv1.CookielessShiftDetails or *annotationsv1.ReleaseDetails, by
+	// the note's origin.
 	Details proto.Message
 	// Version is the note's version as it was read. Every change to the note
 	// moves it, a dismissal too, so a write can tell the note changed since.
@@ -41,17 +42,20 @@ type PugNote struct {
 type PugNoteWrite struct {
 	ProjectID string
 	// Origin is ORIGIN_TRAFFIC_SOURCE, ORIGIN_TRAFFIC_GAP, ORIGIN_MILESTONE,
-	// ORIGIN_PAGE_LAUNCH or ORIGIN_COOKIELESS_SHIFT.
+	// ORIGIN_PAGE_LAUNCH, ORIGIN_COOKIELESS_SHIFT or ORIGIN_RELEASE.
 	Origin annotationsv1.Origin
 	// GroupKey is what the source's notes have in common, such as
 	// referrer:<domain>.
 	GroupKey string
 	// EndedAfter makes a note of the key that ended at or after it this
-	// episode's, to extend rather than write again.
-	EndedAfter time.Time
-	// Live is the note LivePugNote, LivePugNotes or LivePugNotesByKey gave the
-	// caller for the key by EndedAfter, or nil when it gave none. The write
-	// applies only while that is still the key's live note, at the version read.
+	// episode's, to extend rather than write again. EndedBy, unless zero, leaves
+	// out those that ended after it, for a key whose episodes can be live at the
+	// same time.
+	EndedAfter, EndedBy time.Time
+	// Live is the note LivePugNote, LivePugNoteEndedBy, LivePugNotes or
+	// LivePugNotesByKey gave the caller for the key by EndedAfter and EndedBy, or
+	// nil when it gave none. The write applies only while that is still the key's
+	// live note, at the version read.
 	Live *PugNote
 	// Span is the whole note's, so it must cover Live's: Text and Details
 	// replace the note's and describe all of it.
@@ -66,15 +70,22 @@ type PugNoteWrite struct {
 // LivePugNote returns the project's note of origin and groupKey with the latest
 // end at or after endedAfter, dismissed or not, or nil when there is none.
 func (s *Service) LivePugNote(ctx context.Context, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter time.Time) (*PugNote, error) {
-	return livePugNote(ctx, s.read, projectID, origin, groupKey, endedAfter)
+	return s.LivePugNoteEndedBy(ctx, projectID, origin, groupKey, endedAfter, time.Time{})
 }
 
-func livePugNote(ctx context.Context, read *dbread.Queries, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter time.Time) (*PugNote, error) {
+// LivePugNoteEndedBy is LivePugNote among the notes that ended at or before
+// endedBy, or among all when that is zero.
+func (s *Service) LivePugNoteEndedBy(ctx context.Context, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter, endedBy time.Time) (*PugNote, error) {
+	return livePugNote(ctx, s.read, projectID, origin, groupKey, endedAfter, endedBy)
+}
+
+func livePugNote(ctx context.Context, read *dbread.Queries, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter, endedBy time.Time) (*PugNote, error) {
 	row, err := read.GetLivePugAnnotation(ctx, dbread.GetLivePugAnnotationParams{
 		ProjectID:  projectID,
 		Origin:     origin.String(),
 		GroupKey:   groupKey,
 		EndedAfter: postgres.NewTimestamptz(endedAfter),
+		EndedBy:    postgres.NewOptionalTimestamptz(endedBy),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -132,9 +143,53 @@ func (s *Service) LivePugNotesByKey(ctx context.Context, origin annotationsv1.Or
 	return notes, nil
 }
 
-// pugNote decodes a note's row as decode does, dropping the fields of its
-// details that a newer pass wrote.
+// KeyedNote is a note pug wrote, as PugNotesByKey finds it.
+type KeyedNote struct {
+	ID string
+	// Span and Details are what PugNote's are.
+	Span    Span
+	Details proto.Message
+	// Dismissed is whether someone deleted the note.
+	Dismissed bool
+}
+
+// PugNotesByKey returns the project's notes of origin under each of keys, the
+// earliest first, dismissed ones too. It is for the server, unlike the
+// LivePugNote methods above, so it records its failure.
+func (s *Service) PugNotesByKey(ctx context.Context, projectID string, origin annotationsv1.Origin, keys []string) (_ map[string][]KeyedNote, err error) {
+	defer func() { recordFailure(ctx, "lookup by key", err) }()
+	rows, err := s.read.ListPugAnnotationsByKeys(ctx, dbread.ListPugAnnotationsByKeysParams{
+		ProjectID: projectID,
+		Origin:    origin.String(),
+		GroupKeys: keys,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list %s annotations by key: %w", origin, err)
+	}
+	notes := make(map[string][]KeyedNote)
+	for _, r := range rows {
+		d, err := pugDetails(origin, r.ID, r.Details)
+		if err != nil {
+			return nil, err
+		}
+		notes[r.GroupKey] = append(notes[r.GroupKey], KeyedNote{
+			ID: r.ID, Span: Span{Start: r.StartTime.Time, End: r.EndTime.Time}, Details: d, Dismissed: r.Dismissed,
+		})
+	}
+	return notes, nil
+}
+
 func pugNote(origin annotationsv1.Origin, id string, start, end pgtype.Timestamptz, details []byte, version int64) (*PugNote, error) {
+	d, err := pugDetails(origin, id, details)
+	if err != nil {
+		return nil, err
+	}
+	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Details: d, Version: version}, nil
+}
+
+// pugDetails decodes a note's details as decode does, dropping the fields that
+// a newer pass wrote.
+func pugDetails(origin annotationsv1.Origin, id string, details []byte) (proto.Message, error) {
 	d := detailsMessage(origin)
 	if d == nil {
 		return nil, fmt.Errorf("annotation %s: origin %s keeps no details", id, origin)
@@ -142,22 +197,23 @@ func pugNote(origin annotationsv1.Origin, id string, start, end pgtype.Timestamp
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
 		return nil, fmt.Errorf("annotation %s: decode %s details: %w", id, origin, err)
 	}
-	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Details: d, Version: version}, nil
+	return d, nil
 }
 
 // WritePugNote writes the note for one episode of a source, and returns its id
 // and whether it extended a note already there. Under a lock on the project,
-// origin and key, it looks again for the key's note live by w.EndedAfter, which
-// must still be w.Live, the note the caller read, at the version read. When
-// another write made, changed or dismissed a note of the key since, as a pass
-// that lost its lock's connection can beside the next one, it changes nothing
-// and returns ErrChanged: the caller's numbers may not hold for the note as it
-// is now, and its next pass reads it again. When the caller read none and none
-// is there, it writes a new note. Otherwise it extends the note: w's span, text
-// and details replace the note's, and a dismissed note stays dismissed. A span
-// that doesn't cover the note's is refused. It returns ErrUnknownProject when the
-// project has no row, as when a deleted project's events are still being read,
-// or the purge job deleted the project after the caller read the note.
+// origin and key, it looks again for the key's note live by w.EndedAfter and
+// w.EndedBy, which must still be w.Live, the note the caller read, at the
+// version read. When another write made, changed or dismissed a note of the key
+// since, as a pass that lost its lock's connection can beside the next one, it
+// changes nothing and returns ErrChanged: the caller's numbers may not hold for
+// the note as it is now, and its next pass reads it again. When the caller read
+// none and none is there, it writes a new note. Otherwise it extends the note:
+// w's span, text and details replace the note's, and a dismissed note stays
+// dismissed. A span that doesn't cover the note's is refused. It returns
+// ErrUnknownProject when the project has no row, as when a deleted project's
+// events are still being read, or the purge job deleted the project after the
+// caller read the note.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -181,7 +237,7 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 		if err := write.LockPugNote(ctx, dbwrite.LockPugNoteParams{ProjectID: w.ProjectID, Origin: origin, GroupKey: w.GroupKey}); err != nil {
 			return err
 		}
-		live, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+		live, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter, w.EndedBy)
 		if err != nil {
 			return err
 		}
@@ -205,7 +261,7 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 				// The write had nothing to change, or the note changed or went
 				// after the lookup above: the lock keeps out neither a dismissal
 				// nor the purge job.
-				again, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+				again, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter, w.EndedBy)
 				if err != nil {
 					return err
 				}

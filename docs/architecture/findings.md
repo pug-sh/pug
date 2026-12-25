@@ -70,6 +70,9 @@ note decides the window, and the rest is as above:
 - **A traffic source's surge:** the same days as after a moment, from the surge's
   end. The note tells of the surge, so what is left to ask is whether anyone
   stayed.
+- **A new version:** the same days, from the moment pug saw it out. For a website
+  that shipped several times that day it is the last of them, and for an app the
+  first platform.
 
 A surge must not end up in its own baseline, so its weeks are ones that were
 over when it began. After a whole week those are the four right before it: a
@@ -213,7 +216,8 @@ source or a gap, that covers at least a tenth of a week's window leaves it out, 
 the note's `annotation_id`. A milestone or a page launch note never does: a project
 that grows has one in most weeks, and would lose its baseline to them. Nor does a
 cookieless shift's: a shift lasts, so the weeks either side of its note differ as
-much as the note's own. A point covers nothing, and an ongoing note covers
+much as the note's own. Nor does a new version's, which says nothing about the
+traffic. A point covers nothing, and an ongoing note covers
 everything after its start. The rule
 runs after the one above, so a week from before the first day stays
 `EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
@@ -288,12 +292,38 @@ that, never what the pass saw, since API keys and assistants read findings too. 
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
 far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
-visitors" for a page launch, and "Cookieless share shifted" for a cookieless shift.
+visitors" for a page launch, "Cookieless share shifted" for a cookieless shift, and
+"A new version went out" for a new version of a website or an app.
 Explain reads the notes from the oldest baseline window on, for the rule above, in
 one paged read beside the counts.
 
 A note can't say when a change began inside the window, so nothing says "began 40
 minutes after": only how far each note is from the window's start.
+
+## New versions near it
+
+`releases` lists the new versions of the project's websites and apps
+([releases.md](releases.md)) that pug first saw from 24 hours before the window to
+its end, at most 20, the nearest to its start first. Each has its website's
+hostname, or its app's platform and version, and the two times it went out
+between. `annotation_id` is the note pug wrote about it, which `nearby` can list
+too. Some have none: an app's alphas and betas, and the versions of a website or an
+app that gets new ones often ([notes-pass.md](notes-pass.md#new-versions)). Those
+can cause a change as well, so an assistant is told of them here.
+
+A version whose note someone deleted isn't listed, since they don't want to see it.
+An app's note names each platform that got the version, so deleting it leaves out
+those platforms alone. A website's note has the version in its span. Its key says a
+day in the zone the project had when pug wrote it, which can have changed, so
+Explain asks for the keys of the version's UTC date and of the days before and
+after. After such a change a version can be in two notes, and then one that is still
+on the charts counts.
+
+Explain reads the versions once the counts are in, and then their notes: two small
+Postgres reads. When one of them fails, so does the call, since an answer without
+the versions would read as if there were none. A server with
+`PUG_RELEASE_NOTES_ENABLED` off, the default, names none. `SummarizeWeek` doesn't
+read them.
 
 ## What might explain it
 
@@ -314,6 +344,8 @@ true or unset.
 - Otherwise, for a note that starts before the window: "Winter sale may explain
   the drop: it started 3 hours before this window." A note inside the window,
   with nothing in the numbers to tie it to, gets none.
+
+A new version without a note gets no sentence either.
 
 Counts are whole events, or users on a chart of them, an empty value reads "not
 set", and a note without an emoji starts with its title. Each sentence says "may
@@ -352,7 +384,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
-they say that a count can't be trusted, not how the week went.
+they say that a count can't be trusted, not how the week went. So are notes about
+a new version, which is only what someone did.
 
 A usual number needs two earlier weeks that count, and `usual` also needs 50
 visitors, in the week or in one of those. With fewer, a few people more or less

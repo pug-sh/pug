@@ -408,10 +408,10 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 // where it was met, so the handler only translates it. ErrNotFound,
 // ErrNotEditable, ErrUnsupportedEmoji, ErrInvalidRange and ErrChanged are
 // answers, not failures. The methods a pass calls to write pug's notes, the
-// burst notes' and LivePugNote, LivePugNotes, LivePugNotesByKey and
-// WritePugNote, return their errors unrecorded: the pass logs and records each
-// failure itself, with the step and project, so recording here too would record
-// it twice. It skips WritePugNote's ErrChanged, which is an answer there too.
+// burst notes', WritePugNote and those whose names start with LivePugNote,
+// return their errors unrecorded: the pass logs and records each failure
+// itself, with the step and project, so recording here too would record it
+// twice. It skips WritePugNote's ErrChanged, which is an answer there too.
 func recordFailure(ctx context.Context, op string, err error) {
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
 		errors.Is(err, ErrInvalidRange) || errors.Is(err, ErrChanged) || errors.Is(err, ErrInvalidChartQuery) {
@@ -500,6 +500,8 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 			b.PageLaunch = d
 		case *annotationsv1.CookielessShiftDetails:
 			b.CookielessShift = d
+		case *annotationsv1.ReleaseDetails:
+			b.Release = d
 		}
 	}
 	if r.ChartQuery != nil {
@@ -528,6 +530,8 @@ func detailsMessage(origin annotationsv1.Origin) proto.Message {
 		return &annotationsv1.PageLaunchDetails{}
 	case annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT:
 		return &annotationsv1.CookielessShiftDetails{}
+	case annotationsv1.Origin_ORIGIN_RELEASE:
+		return &annotationsv1.ReleaseDetails{}
 	case annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
 		// A person's note has no details, and a burst's are in the burst column.
 	}

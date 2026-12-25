@@ -127,6 +127,13 @@ func TestAroundNote(t *testing.T) {
 			after: "Dec 6 16:30 to Dec 8 16:30 (48h)",
 			weeks: []string{"Nov 22 16:30 to Nov 24 16:30 (48h)", "Nov 15 16:30 to Nov 17 16:30 (48h)"},
 		},
+		{
+			name:  "a new version pug saw at 14:20: the 7 days from then, against those right before the version it replaced was last seen",
+			note:  pugNote("n", annotationsv1.Origin_ORIGIN_RELEASE, december(1, 14, 5), december(1, 14, 20)),
+			now:   december(20, 0, 0),
+			after: "Dec 1 14:20 to Dec 8 14:20 (168h)",
+			weeks: []string{"Nov 24 14:05 to Dec 1 14:05 (168h)", "Nov 17 14:05 to Nov 24 14:05 (168h)"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -59,6 +59,7 @@ import (
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	corereleases "github.com/pug-sh/pug/internal/core/releases"
 	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/core/weeksummary"
@@ -209,7 +210,11 @@ func start(ctx context.Context, d *deps) error {
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
 	annotationsSvc := coreannotations.NewService(d.pgW)
-	findingsSvc := corefindings.NewService(insightsExecutor, annotationsSvc)
+	var releasesSvc *corereleases.Service // nil while new versions get no notes: a finding then names none
+	if d.releaseNotes {
+		releasesSvc = corereleases.NewService(d.ch, d.pgW)
+	}
+	findingsSvc := corefindings.NewService(insightsExecutor, annotationsSvc, releasesSvc)
 	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
 		annotationsrpc.NewServer(annotationsSvc, findingsSvc), handlerOpts)
 	alertsSvc := corealerts.NewService(d.pgW)

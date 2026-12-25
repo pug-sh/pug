@@ -46,6 +46,30 @@ type Release struct {
 	Visitors, PlatformVisitors int64
 }
 
+// NoteKey returns the group key of the chart note about r (docs/architecture/notes-pass.md, "New versions"). The versions of a
+// website on one day in loc share a note, and so does an app's version on every platform it reaches within 28 days.
+func (r Release) NoteKey(loc *time.Location) string {
+	if r.Kind == Website {
+		return "website:" + r.Target + ":" + r.Seen.In(loc).Format(time.DateOnly)
+	}
+	return "app:" + r.Version
+}
+
+// NoteKeys returns every key that a note about r can have. A website's has the day in the zone the project had when pug wrote
+// the note, and that can have changed since. No zone's date is more than a day from UTC's.
+func (r Release) NoteKeys() []string {
+	if r.Kind == App {
+		return []string{r.NoteKey(time.UTC)}
+	}
+	seen := r.Seen
+	keys := make([]string, 0, 3)
+	for _, shift := range []time.Duration{-24 * time.Hour, 0, 24 * time.Hour} {
+		r.Seen = seen.Add(shift)
+		keys = append(keys, r.NoteKey(time.UTC))
+	}
+	return keys
+}
+
 // Service looks for new versions, and lists the ones it found.
 type Service struct {
 	ch    *chdb.Conn

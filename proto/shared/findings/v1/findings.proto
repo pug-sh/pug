@@ -26,10 +26,11 @@ service FindingsService {
   // If observed.usual is true, say first that the count is within its usual range: there may be
   // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
   // The numbers show where a change is, not why: start from them to find the cause. nearby lists
-  // the notes near the window, and hypotheses are guesses built from the notes near it, past the
-  // ones nearby shows too. Check each against the numbers, and follow the values that moved with
-  // query_insights and explore_events. Then say what most likely caused the change, what points to
-  // it, what doesn't fit, and how sure you are.
+  // the notes near the window, releases the new versions of the project's websites and apps that went
+  // out near it, and hypotheses are guesses built from the notes near it, past the ones nearby shows
+  // too. Check each against the numbers, and follow the values that moved with query_insights and
+  // explore_events. Then say what most likely caused the change, what points to it, what doesn't fit,
+  // and how sure you are.
   // observed.lead is the value furthest from moving as the whole did. Its controls, other large
   // values of the same property, show whether those moved too: when they held steady, say the lead
   // may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -179,8 +180,8 @@ export message ExplainRequest {
   }];
   // A note, to explain what changed after it, in place of time_range: the 7 days after a moment,
   // or the whole hours since it when fewer have passed, at least 24; a range that is over, of at
-  // most 35 days; or the days after a traffic source's surge ended, counted like a moment's. The
-  // other notes pug writes have no before and after, and are refused.
+  // most 35 days; or the days after a traffic source's surge ended or a new version went out,
+  // counted like a moment's. The other notes pug writes have no before and after, and are refused.
   string annotation_id = 6 [(buf.validate.field).string.pattern = "^[0-9a-v]{20}$"];
 }
 
@@ -232,6 +233,28 @@ export message Finding {
   // exclusion is about the visitors, unless it is EXCLUSION_NOTE. Unset when spec is that chart, the
   // note has none, or the request named a spec.
   shared.insights.v1.InsightQuerySpec note_spec = 13;
+  // New versions of the project's websites and apps that went out from 24 hours before time_range to
+  // its end, the nearest to its start first. At most 20. Some have no note: an app's alphas and betas,
+  // and those of a website or an app that gets new versions often. One that went out just before a
+  // change may be its cause: check it against the numbers.
+  repeated Release releases = 14;
+}
+
+// Release is a new version of a website or an app. Pug notices a website's when the script files that
+// its front page names change, and an app's once 15 people, and a tenth of all on its platform, have
+// it within a day.
+export message Release {
+  // A website's, without a leading www. Empty for an app.
+  string hostname = 1;
+  // An app's, as events name it in $platform, such as "android". Empty for a website.
+  string platform = 2;
+  // An app's, as the app sends it. Empty for a website, whose versions have no name.
+  string version = 3;
+  // It went out between these: when pug last saw the version before it, and when pug first saw it.
+  google.protobuf.Timestamp earliest_time = 4;
+  google.protobuf.Timestamp latest_time = 5;
+  // The note pug wrote about it, which nearby may list too. Empty when pug wrote none.
+  string annotation_id = 6;
 }
 
 // Hypothesis is one sentence, built from a fixed template over this finding's own numbers and
@@ -254,8 +277,8 @@ export message NearbyNote {
   // The note's first line, cut at 100 characters. A note pug wrote has a fixed title instead, as
   // its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
   // source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
-  // milestone, "A new page drew many visitors" for a page launch, and "Cookieless share shifted"
-  // for a cookieless shift.
+  // milestone, "A new page drew many visitors" for a page launch, "Cookieless share shifted" for a
+  // cookieless shift, and "A new version went out" for a new version of a website or an app.
   string title = 3;
   common.annotations.v1.Category category = 4;
   google.protobuf.Timestamp start_time = 5;

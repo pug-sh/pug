@@ -83,11 +83,11 @@ type AnnotationsServiceClient interface {
 	// Compares a chart's figure after a note with the same span of the weeks
 	// before it. The span is the 7 days after a moment, or the whole hours since
 	// it when fewer have passed, at least 24; a range that is over, of at most 35
-	// days; or the days after a traffic source's surge ended, counted like a
-	// moment's. The comparison is unset when there is nothing to compare: at any
-	// other time, on the other notes pug writes, and when the chart has nothing
-	// after the note and no figure before it to set that against. A note that
-	// doesn't exist is NOT_FOUND.
+	// days; or the days after a traffic source's surge ended or a new version
+	// went out, counted like a moment's. The comparison is unset when there is
+	// nothing to compare: at any other time, on the other notes pug writes, and
+	// when the chart has nothing after the note and no figure before it to set
+	// that against. A note that doesn't exist is NOT_FOUND.
 	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
@@ -205,11 +205,11 @@ type AnnotationsServiceHandler interface {
 	// Compares a chart's figure after a note with the same span of the weeks
 	// before it. The span is the 7 days after a moment, or the whole hours since
 	// it when fewer have passed, at least 24; a range that is over, of at most 35
-	// days; or the days after a traffic source's surge ended, counted like a
-	// moment's. The comparison is unset when there is nothing to compare: at any
-	// other time, on the other notes pug writes, and when the chart has nothing
-	// after the note and no figure before it to set that against. A note that
-	// doesn't exist is NOT_FOUND.
+	// days; or the days after a traffic source's surge ended or a new version
+	// went out, counted like a moment's. The comparison is unset when there is
+	// nothing to compare: at any other time, on the other notes pug writes, and
+	// when the chart has nothing after the note and no figure before it to set
+	// that against. A note that doesn't exist is NOT_FOUND.
 	Compare(context.Context, *connect.Request[v1.CompareRequest]) (*connect.Response[v1.CompareResponse], error)
 }
 
