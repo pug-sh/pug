@@ -41,9 +41,9 @@ func sourceWrite(project string, span Span, text string, visitors int64) PugNote
 // read gives w the key's live note, as a pass reads it before it writes.
 func (f *fixture) read(t *testing.T, w PugNoteWrite) PugNoteWrite {
 	t.Helper()
-	n, err := f.svc.LivePugNote(t.Context(), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+	n, err := f.svc.LivePugNoteEndedBy(t.Context(), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter, w.EndedBy)
 	if err != nil {
-		t.Fatalf("LivePugNote: %v", err)
+		t.Fatalf("LivePugNoteEndedBy: %v", err)
 	}
 	w.Live = n
 	return w
@@ -497,6 +497,39 @@ func TestLivePugNote(t *testing.T) {
 	}
 }
 
+// A key can have two live notes, as an app's version does when it reaches a platform long after its first. Each episode has the
+// note that ended with it, whichever is the latest, both when a pass reads it and when the write looks again.
+func TestPugNoteOfAnEpisodeThatIsNotTheLatest(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	write := func(end time.Time, text string) (string, bool) {
+		t.Helper()
+		w := sourceWrite(f.project, Span{Start: end.Add(-time.Hour), End: end}, text, 20)
+		w.EndedAfter, w.EndedBy = end, end
+		id, extended, err := f.svc.WritePugNote(t.Context(), f.read(t, w))
+		if err != nil {
+			t.Fatalf("write %q: %v", text, err)
+		}
+		return id, extended
+	}
+	latest, _ := write(t0.Add(48*time.Hour), "the latest")
+	older, extended := write(t0, "the older")
+	if extended || older == latest {
+		t.Fatalf("the older episode got note %s, extended = %t; want one of its own beside %s", older, extended, latest)
+	}
+	for range 2 { // the second time with nothing to change
+		if id, extended := write(t0, "the older, again"); id != older || !extended {
+			t.Errorf("written again: note %s, extended = %t; want %s extended", id, extended, older)
+		}
+	}
+	if a, b := f.stored(t, older).text, f.stored(t, latest).text; a != "the older, again" || b != "the latest" {
+		t.Errorf("the notes say %q and %q", a, b)
+	}
+	if n, err := f.svc.LivePugNote(t.Context(), f.project, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, sourceKey, t0); err != nil || n == nil || n.ID != latest {
+		t.Errorf("LivePugNote = %+v, %v; want the latest, %s", n, err, latest)
+	}
+}
+
 func TestLivePugNotesByProject(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -676,6 +709,13 @@ func TestPugNotesByKey(t *testing.T) {
 			}
 			if n.Dismissed != (n.ID == dismissed) {
 				t.Errorf("%s: dismissed = %t", key, n.Dismissed)
+			}
+			start := at
+			if n.ID == later {
+				start = at.AddDate(0, 0, 30)
+			}
+			if !sameSpan(n.Span, Span{Start: start, End: start.Add(time.Hour)}) {
+				t.Errorf("%s: spans %v, want the hour from %s", key, n.Span, start)
 			}
 		}
 	}

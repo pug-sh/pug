@@ -774,7 +774,8 @@ A version without a note isn't lost: `explain_change` names it when it went out 
 **A note grows** as versions join it, and an app's follows its counts, which the releases pass brings
 up to date for a day. It is written again only when something in it changed, and a dismissed one stays
 dismissed. When a version reaches another platform after the switch went on, its note still starts at
-the first.
+the first. An app's version can have two live notes under its key, so the pass takes the one that ends
+when the note's first platform got it, and not the latest. A website's day has one.
 
 A note never shrinks. Once a project changes its zone, its days hold other versions, and a day that
 now holds fewer than its note keeps the note as it was. So a version can then be in two notes.

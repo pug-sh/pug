@@ -461,9 +461,11 @@ The other notes pug writes, of the origins `pug cron notes` writes, share one wr
 `WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
 and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
 burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
-`EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
-write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNotes` or `LivePugNotesByKey`), at the
-`version` read, or none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+`EndedAfter`, dismissed or not. A source whose key can have two live notes sets `EndedBy` too, which
+leaves out a note that ended later: new versions do for an app. That must still be the note the pass
+read before it worked the write out (`PugNoteWrite.Live`, from `LivePugNote`, `LivePugNoteEndedBy`,
+`LivePugNotes` or `LivePugNotesByKey`), at the `version` read, or none when it read none. Otherwise
+another write made, changed or dismissed a note of the key since,
 as a pass that lost its job lock's connection can beside the next pass, and the write changes
 nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
 now, or another episode. The pass skips it, and its next pass reads the note again. When the note
@@ -473,6 +475,7 @@ note, so the writer refuses a span that doesn't cover the note's. A write that w
 writes no row, so the note's etag holds. When the pass read none and none is there, it writes a new
 note. `LivePugNote`, `LivePugNotes` and `LivePugNotesByKey` read the same note without the lock:
 for one project and key, for one key of every project, or for every key of some projects.
+`LivePugNoteEndedBy` is the first of them for a write with an `EndedBy`.
 
 The lock keeps out neither a dismissal nor the purge job, so either can commit between that look
 and the extension. The extension's `UPDATE` therefore names the version too. When it changes no

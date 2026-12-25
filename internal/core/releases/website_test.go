@@ -161,6 +161,26 @@ func TestNoteKey(t *testing.T) {
 	}
 }
 
+// A note keeps the key it was written under, so whatever zone the project had then, its key is among these.
+func TestNoteKeys(t *testing.T) {
+	for _, clock := range []time.Duration{0, 9*time.Hour + 59*time.Minute, 10 * time.Hour, 12 * time.Hour, 23*time.Hour + 59*time.Minute} {
+		r := Release{Kind: Website, Target: "app.example.com", Seen: time.Date(2026, 7, 9, 0, 0, 0, 0, time.UTC).Add(clock)}
+		keys := r.NoteKeys()
+		if want := []string{"website:app.example.com:2026-07-08", "website:app.example.com:2026-07-09", "website:app.example.com:2026-07-10"}; !slices.Equal(keys, want) {
+			t.Errorf("seen at %s UTC: %q, want %q", clock, keys, want)
+		}
+		for _, hours := range []float64{-12, -8, 0, 5.5, 14} { // the furthest zones either way, and three between
+			loc := time.FixedZone("", int(hours*60*60))
+			if key := r.NoteKey(loc); !slices.Contains(keys, key) {
+				t.Errorf("seen at %s UTC, its note %.1f hours ahead has %q, not one of %q", clock, hours, key, keys)
+			}
+		}
+	}
+	if got := (Release{Kind: App, Target: "ios", Version: "2.4.0", Seen: passNow}).NoteKeys(); !slices.Equal(got, []string{"app:2.4.0"}) {
+		t.Errorf("an app's: %q, want its one key", got)
+	}
+}
+
 // Events can name any host, so pug asks a site without one of the project's keys once a week and keeps none of its versions.
 func TestStrangersSite(t *testing.T) {
 	f := newFixture(t)

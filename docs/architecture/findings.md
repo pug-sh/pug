@@ -313,7 +313,11 @@ can cause a change as well, so an assistant is told of them here.
 
 A version whose note someone deleted isn't listed, since they don't want to see it.
 An app's note names each platform that got the version, so deleting it leaves out
-those platforms alone.
+those platforms alone. A website's note has the version in its span. Its key says a
+day in the zone the project had when pug wrote it, which can have changed, so
+Explain asks for the keys of the version's UTC date and of the days before and
+after. After such a change a version can be in two notes, and then one that is still
+on the charts counts.
 
 Explain reads the versions once the counts are in, and then their notes: two small
 Postgres reads. When one of them fails, so does the call, since an answer without
