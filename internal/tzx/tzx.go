@@ -93,8 +93,8 @@ func Load(name string) (*time.Location, error) {
 }
 
 // DayStart returns when the day y-m-d starts in loc: its first instant, which
-// isn't midnight when the clocks skip that. A day out of its month's range
-// normalizes, as time.Date's does.
+// isn't midnight when the clocks skip that, and is the first one when they show
+// it twice. A day out of its month's range normalizes, as time.Date's does.
 func DayStart(loc *time.Location, y int, m time.Month, d int) time.Time {
 	y, m, d = time.Date(y, m, d, 12, 0, 0, 0, time.UTC).Date()
 	t := time.Date(y, m, d, 0, 0, 0, 0, loc)
@@ -102,6 +102,15 @@ func DayStart(loc *time.Location, y int, m time.Month, d int) time.Time {
 		// Go placed the skipped midnight on the day before: the day starts where
 		// the skip ends.
 		_, t = t.ZoneBounds()
+	}
+	if change, _ := t.ZoneBounds(); !change.IsZero() {
+		// Of two midnights, Go picks the second east of UTC. The first is midnight
+		// by the offset before the change, if that comes before the change.
+		_, offset := t.Zone()
+		_, before := change.Add(-time.Nanosecond).Zone()
+		if first := t.Add(time.Duration(offset-before) * time.Second); first.Before(change) {
+			t = first
+		}
 	}
 	return t
 }

@@ -105,6 +105,9 @@ func TestDayStart(t *testing.T) {
 		{"America/Santiago", 2026, 9, 6, time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC)},
 		{"America/Santiago", 2026, 8, 37, time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC)},
 		{"UTC", 2026, 3, 0, time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC)},
+		// Their clocks go back to midnight on that day. Go picks the second one in Vostok, and the first in Havana.
+		{"Antarctica/Vostok", 2023, 12, 18, time.Date(2023, 12, 17, 17, 0, 0, 0, time.UTC)},
+		{"America/Havana", 2025, 11, 2, time.Date(2025, 11, 2, 4, 0, 0, 0, time.UTC)},
 	} {
 		loc, err := time.LoadLocation(c.zone)
 		if err != nil {
