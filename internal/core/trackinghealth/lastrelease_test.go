@@ -152,8 +152,12 @@ func TestStoppedEventsFailWithoutTheirVersions(t *testing.T) {
 		daily{kind: "signup", n: 4, pool: 20, first: 60, last: 10}.events("", now),
 	)...)
 	f.svc.releases = &fakeReleases{err: errRead}
+	logs := captureLogs(t)
 	if c := f.check(Project{}, now, stoppedEvents); c.GetState() != unknown {
 		t.Errorf("state = %v, want UNKNOWN", c.GetState())
+	}
+	if logs.Len() > 0 {
+		t.Errorf("the check logged what the releases service had logged and recorded: %s", logs)
 	}
 	if got, err := f.svc.StoppedIn(t.Context(), longAgo, on(-5, 0), on(9, 0)); !errors.Is(err, errRead) {
 		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)

@@ -161,8 +161,12 @@ type check struct {
 	run  func(context.Context) (*healthv1.TrackingCheck, error)
 }
 
+// errRecorded marks a check's failure that was logged and recorded where it
+// happened.
+var errRecorded = errors.New("recorded where it happened")
+
 // runChecks runs each check in turn, so that one that fails costs only its own
-// answer.
+// answer. It logs and records each failure that isn't errRecorded.
 func runChecks(ctx context.Context, checks []check) ([]*healthv1.TrackingCheck, error) {
 	out := make([]*healthv1.TrackingCheck, 0, len(checks))
 	var failed []error
@@ -170,8 +174,10 @@ func runChecks(ctx context.Context, checks []check) ([]*healthv1.TrackingCheck, 
 		answer, err := c.answer(ctx)
 		if err != nil {
 			err = fmt.Errorf("%v: %w", c.kind, err)
-			slog.ErrorContext(ctx, "run a tracking health check", slogx.Error(err))
-			telemetry.RecordError(ctx, err)
+			if !errors.Is(err, errRecorded) {
+				slog.ErrorContext(ctx, "run a tracking health check", slogx.Error(err))
+				telemetry.RecordError(ctx, err)
+			}
 			if ctx.Err() != nil {
 				return nil, err
 			}

@@ -244,7 +244,7 @@ func (r reader) stoppedEvents(ctx context.Context) (*healthv1.TrackingCheck, err
 	}
 	// mostSent sorts stopped itself, so these are the ones the check lists.
 	if err := r.nameReleases(ctx, mostSent(stopped)); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errRecorded, err) // by the releases service
 	}
 	return stoppedEventsCheck(stopped, judged), nil
 }
