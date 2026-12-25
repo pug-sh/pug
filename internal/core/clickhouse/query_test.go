@@ -663,6 +663,28 @@ func TestSettingsHelpers(t *testing.T) {
 		chq.NewQuery().WithMaxRowsToRead(0)
 	})
 
+	t.Run("WithMaxBlockSize bounds a block's rows", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithMaxBlockSize(1000),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS max_block_size = 1000"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxBlockSize panics on zero", func(t *testing.T) {
+		defer func() {
+			if msg := fmt.Sprint(recover()); !strings.Contains(msg, "rows must be positive") {
+				t.Errorf("recovered %q, want a refusal of 0", msg)
+			}
+		}()
+		chq.NewQuery().WithMaxBlockSize(0)
+	})
+
 	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().
