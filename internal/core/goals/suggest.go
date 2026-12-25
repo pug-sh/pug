@@ -55,22 +55,27 @@ func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	text := chq.PropertyExprAliased("text", "e")
-	guess, page := NextStep(), goalPage("what")
-	done := doneBy(projectID, now).
-		Select("e.kind AS kind",
-			"multiIf(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind = 'click', "+text+", e.kind) AS what").
-		SelectExpr(guess.SQL()+" AS guess", guess.Args()...).
-		Where(
-			chq.RawCond("NOT has(?, e.kind)", notSuggested),
-			chq.RawCond("trimBoth(what) != ''"),
-			chq.RawCond("isValidUTF8(what)"), // a URL can hold any bytes, and an answer with others couldn't be sent
-			// suggested's paths don't match one with two slashes at its end.
-			chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"),
-			chq.RawCond("(e.kind != 'click' OR lengthUTF8(what) <= ?)", maxActionRunes),
-		)
+	click := wantedClick()
+	// Clicks are read apart: only theirs needs an event's properties, which are most of what there is to read.
+	done := chq.UnionAll(
+		doneBy(projectID, now).
+			Select("e.kind AS kind", "if(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind) AS what", "0 AS wanted").
+			Where(
+				chq.RawCond("NOT has(?, e.kind)", append([]string{"click"}, notSuggested...)),
+				// suggested's paths don't match one with two slashes at its end.
+				chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"),
+			),
+		doneBy(projectID, now).
+			Select("e.kind AS kind", chq.PropertyExprAliased("text", "e")+" AS what").
+			SelectExpr(click.SQL()+" AS wanted", click.Args()...).
+			Where(chq.Eq("e.kind", "click"), chq.RawCond("lengthUTF8(what) <= ?", maxActionRunes)),
+	)
+	// Once for each kind and each page, not for each event.
+	guess := chq.Or(conversion("kind"), chq.And(chq.Eq("kind", "page_view"), goalPage("what")))
 	query, args, err := afterArriving(projectID, now, done, "kind", "what").
-		SelectExpr("max(guess) OR (kind = 'page_view' AND "+page.SQL()+") AS looks_like_goal", page.Args()...).
+		SelectExpr("max(wanted) OR "+guess.SQL()+" AS looks_like_goal", guess.Args()...).
+		Having("trimBoth(what) != ''").
+		Having("isValidUTF8(what)"). // a URL can hold any bytes, and an answer with others couldn't be sent
 		HavingExpr("after_arriving >= ?", minSuggested).
 		OrderBy("looks_like_goal DESC", "after_arriving DESC", "kind", "what").
 		Limit(maxSuggestions + MaxPerProject). // the project's goals may be among them

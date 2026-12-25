@@ -46,7 +46,7 @@ func (s *Service) Count(ctx context.Context, projectID string, events []*commonv
 	did := doneBy(projectID, now).
 		SelectExpr("toUInt64(arrayJoin(arrayFilter((n, reached) -> reached, range(1, ?), ["+strings.Join(reached, ", ")+"]))) AS goal", args...).
 		Where(chq.RawCond("has(?, e.kind)", kinds))
-	query, queryArgs, err := afterArriving(projectID, now, did, "goal").Build()
+	query, queryArgs, err := afterArriving(projectID, now, chq.UnionAll(did), "goal").Build()
 	if err != nil {
 		return nil, queryError(ctx, "count", err)
 	}
@@ -98,11 +98,11 @@ func doneBy(projectID string, now time.Time) *chq.Query {
 		)
 }
 
-// afterArriving counts, by the columns by of done, a doneBy query, who did it, as visitors, and who did it within Window
+// afterArriving counts, by the columns by of done, doneBy queries, who did it, as visitors, and who did it within Window
 // after arriving, as after_arriving. Somebody arrives with the first page view, or in an app the first screen, of each of
 // their distinct ids on each UTC day. One who lands on a goal's page hasn't reached it by that, unless they had arrived less
 // than Window before: a note looks a Window ahead of each arrival, so it counts that one too.
-func afterArriving(projectID string, now time.Time, done *chq.Query, by ...string) *chq.Query {
+func afterArriving(projectID string, now time.Time, done *chq.UnionQuery, by ...string) *chq.Query {
 	// From midnight, since the first of the days needs its arrivals too.
 	since := now.AddDate(0, 0, -countDays).Add(-Window).UTC().Truncate(24 * time.Hour)
 	arrivals := chq.NewQuery().
@@ -118,7 +118,7 @@ func afterArriving(projectID string, now time.Time, done *chq.Query, by ...strin
 		GroupBy("e.distinct_id", "user_key", "toDate(e.occur_time, 'UTC')")
 	return profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
-		With("done", done).
+		WithUnion("done", done).
 		Select(by...).
 		Select("uniqExact(d.user_key) AS visitors").
 		SelectExpr("uniqExactIf(d.user_key, d.occur_time < a.arrived_at + toIntervalSecond(?)) AS after_arriving", int64(Window/time.Second)).

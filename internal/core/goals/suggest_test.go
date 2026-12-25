@@ -54,6 +54,7 @@ func TestSuggest(t *testing.T) {
 		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
 		{visitors: 8, kind: "trial_started"},
+		{visitors: 5, kind: "tour_booked"},
 	} {
 		events = append(events, doing(s.project, d.visitors, d.kind, d.path, d.text)...)
 	}
@@ -78,6 +79,7 @@ func TestSuggest(t *testing.T) {
 			}.Build()},
 		}.Build(), Counts: n(6), LooksLikeGoal: true},
 		{DisplayName: "/thank-you", Event: page("/thank-you", "/thank-you/"), Counts: n(5), LooksLikeGoal: true},
+		{DisplayName: "Tour booked", Event: commonv1.EventFilter_builder{Kind: proto.String("tour_booked")}.Build(), Counts: n(5), LooksLikeGoal: true},
 		blog,
 	}
 	check := func(when string, want []Suggestion) {
@@ -109,7 +111,7 @@ func TestSuggest(t *testing.T) {
 		event *commonv1.EventFilter
 	}{{"as suggested", blog.Event}, {"without a source", visited("/blog", "/blog/")}, {"the other way round", page("/blog/", "/blog")}, {"with an empty value", empty}} {
 		g := s.create(t, "Blog", set.event)
-		check("with a goal on the blog, set "+set.how, want[:3])
+		check("with a goal on the blog, set "+set.how, want[:4])
 		if err := s.Delete(t.Context(), s.project, g.ID, g.Version); err != nil {
 			t.Fatal(err)
 		}

@@ -88,13 +88,32 @@ func words(expr string) string {
 	return "replaceRegexpAll(" + expr + `, '([a-z])([A-Z])|[^A-Za-z]+', '\\1 \\2')`
 }
 
-// ownConversion is an event of the site's own whose kind reads as a conversion
-// that went through.
-func ownConversion() chq.Condition {
-	return chq.And(
-		chq.RawCond("NOT has(?, e.kind)", catalogKinds),
-		chq.RawCond("match("+words("e.kind")+", ?)", conversionName),
-		chq.RawCond("NOT match("+words("e.kind")+", ?)", notConvertedName),
+// conversion matches a kind that is a next step whatever its event says: a
+// conversion of pug's catalog, or a kind of the site's own that reads as one that
+// went through. kind is SQL for it.
+func conversion(kind string) chq.Condition {
+	return chq.Or(
+		chq.RawCond("has(?, "+kind+")", stepKinds),
+		chq.And(
+			chq.RawCond("NOT has(?, "+kind+")", catalogKinds),
+			chq.RawCond("match("+words(kind)+", ?)", conversionName),
+			chq.RawCond("NOT match("+words(kind)+", ?)", notConvertedName),
+		),
+	)
+}
+
+// wantedClick matches a click that is a next step, by its text and its link. Its
+// columns are those of an events scan with the alias e.
+func wantedClick() chq.Condition {
+	text, href := chq.PropertyExprAliased("text", "e"), chq.PropertyExprAliased("href", "e")
+	return chq.Or(
+		chq.And(
+			chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
+			chq.RawCond("match("+text+", ?)", callToAction),
+			chq.RawCond("NOT match("+text+", ?)", shareText),
+			chq.RawCond("NOT match("+href+", ?)", shareLink),
+		),
+		chq.RawCond("match("+href+", ?)", contactLink),
 	)
 }
 
@@ -108,23 +127,10 @@ func ownConversion() chq.Condition {
 // site's forms, and reads a click's text and href only to judge it. Its columns
 // are those of an events scan with the alias e.
 func NextStep() chq.Condition {
-	text, href, action := chq.PropertyExprAliased("text", "e"), chq.PropertyExprAliased("href", "e"), chq.PropertyExprAliased("action", "e")
-	form := "concat(e.pathname, ' ', replaceRegexpOne(" + action + ", '^[A-Za-z]+://[^/]*', ''))"
+	form := "concat(e.pathname, ' ', replaceRegexpOne(" + chq.PropertyExprAliased("action", "e") + ", '^[A-Za-z]+://[^/]*', ''))"
 	return chq.Or(
-		chq.RawCond("has(?, e.kind)", stepKinds),
-		ownConversion(),
-		chq.And(
-			chq.Eq("e.kind", "click"),
-			chq.Or(
-				chq.And(
-					chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
-					chq.RawCond("match("+text+", ?)", callToAction),
-					chq.RawCond("NOT match("+text+", ?)", shareText),
-					chq.RawCond("NOT match("+href+", ?)", shareLink),
-				),
-				chq.RawCond("match("+href+", ?)", contactLink),
-			),
-		),
+		conversion("e.kind"),
+		chq.And(chq.Eq("e.kind", "click"), wantedClick()),
 		chq.And(
 			chq.Eq("e.kind", "form_submit"),
 			chq.RawCond("NOT match("+words(form)+", ?)", notAGoalForm),
