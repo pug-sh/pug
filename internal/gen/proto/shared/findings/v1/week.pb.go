@@ -287,7 +287,7 @@ type WeekSummary_builder struct {
 	Filling *bool
 	// Nothing stood out: neither the visitors nor a goal's count is outside its usual range, no event
 	// stopped, and Pug wrote no note that week about a source, a new page, a milestone or a fall.
-	// Neither changes nor a note that a person wrote make a difference.
+	// Changes, notes that people wrote and goals that couldn't be counted make no difference.
 	Quiet *bool
 	// Unset when nobody came in this week or the 4 before.
 	Visitors *WeekVisitors
@@ -931,6 +931,7 @@ type WeekChange_builder struct {
 	VisitorCount      *int64
 	UsualVisitorCount *float64
 	// Up to two other large values of the property whose visitors stayed within their usual range.
+	// At least 15 visitors shared each in the week, or usually do.
 	SteadyValues []string
 }
 
