@@ -43,6 +43,8 @@ type releaseNote struct {
 	// day is the date of the first version, as dateIn gives it.
 	day      time.Time
 	versions []releases.Release // the earliest first
+	// midway is halfway from the first version of the note before it with this key to its own. Zero for the first such note.
+	midway time.Time
 }
 
 // releaseNotes is the rule. It sorts a project's versions, given the earliest first, into notes, and returns those with a
@@ -58,6 +60,10 @@ func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time
 			continue
 		}
 		n := &releaseNote{key: key, day: day, versions: []releases.Release{v}}
+		if before := last[key]; before != nil {
+			first := before.versions[0].Seen
+			n.midway = first.Add(v.Seen.Sub(first) / 2)
+		}
 		notes, last[key] = append(notes, n), n
 	}
 	// An app's version that no platform adopted gets no note, and isn't one of those that go out too often either.
@@ -155,17 +161,18 @@ func (s *Service) newVersions(ctx context.Context, projects []Project, now time.
 }
 
 // writeRelease writes n, or brings the note already there up to date. A note never shrinks: once the project's zone changes,
-// a day can have fewer versions than its note, which then stays as it was. So does a note that someone added by hand and that n
+// a day can have fewer versions than its note, which then stays as it was. So does a note that an operator put in and that n
 // doesn't cover.
 func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, res *Result) error {
 	seen, span, details := n.versions[0].Seen, releaseSpan(n.versions), releaseDetails(n.versions)
 	// A website's day has one live note, which can start after n does once the zone changed. An app's version can have two. Pug's
-	// end when their first platform got the version, more than appSpreadDays apart, and one added by hand ends whenever it says.
-	// So the note that ended nearer than that is n's.
+	// end when their first platform got the version, more than appSpreadDays apart, and one that an operator put in, for a version
+	// from before pug looked, ends whenever it says. So the note that ended nearer than that is n's, unless it is nearer still to
+	// the version's note before n. A person's note never is.
 	endedAfter, endedBy := seen, time.Time{}
 	if n.versions[0].Kind == releases.App {
 		const near = (appSpreadDays - 1) * 24 * time.Hour
-		endedAfter, endedBy = seen.Add(-near), seen.Add(near)
+		endedAfter, endedBy = later(seen.Add(-near), n.midway), seen.Add(near)
 	}
 	live, err := s.notes.LivePugNoteEndedBy(ctx, p.ID, annotationsv1.Origin_ORIGIN_RELEASE, n.key, endedAfter, endedBy)
 	if err != nil {

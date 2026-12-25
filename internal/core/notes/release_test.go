@@ -206,8 +206,23 @@ func TestAppNoteWaitsForAThird(t *testing.T) {
 	checkRelease(t, f.releaseNotes(t, p, 1)[0], july(1, 8, 45), july(1, 9, 0), "Version 2.4.0 on Android from Jul 1 and iOS from Jul 3.")
 }
 
-// A version that has a note gets no second one, whoever wrote the first: a note can be added by hand, for a version that went
-// out before pug looked for them, and may say another time.
+// noteByHand puts a release note about version 2.4.0 of project's app into the database, as an operator can, and returns its id.
+func (f *fixture) noteByHand(t *testing.T, project string, start, end time.Time) string {
+	t.Helper()
+	id, _, err := f.notes.WritePugNote(t.Context(), coreannotations.PugNoteWrite{
+		ProjectID: project, Origin: annotationsv1.Origin_ORIGIN_RELEASE, GroupKey: "app:2.4.0", EndedAfter: start,
+		Span: coreannotations.Span{Start: start, End: end}, Text: "Version 2.4.0",
+		Details:  annotationsv1.ReleaseDetails_builder{App: annotationsv1.AppRelease_builder{Version: proto.String("2.4.0")}.Build()}.Build(),
+		Category: commonannotationsv1.Category_CATEGORY_RELEASE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// A version that has a release note gets no second one, even if pug didn't write the first: an operator can put one into the
+// database, for a version from before pug looked, and it may say another time.
 func TestVersionWithANoteGetsNoSecond(t *testing.T) {
 	f := newFixture(t)
 	svc := f.releasesOn()
@@ -215,7 +230,8 @@ func TestVersionWithANoteGetsNoSecond(t *testing.T) {
 		name       string
 		start, end time.Time
 		deleted    bool
-		want       string // its text after the pass
+		first      time.Time // when another platform got the version, or zero
+		want       string    // its text after the pass
 	}{
 		{name: "by hand, at the same time", start: july(9, 10, 45), end: july(9, 11, 0), want: "Version 2.4.0 on Android. 214 of 1,840 people had it in its first day."},
 		{name: "by hand, within its time", start: july(9, 10, 50), end: july(9, 10, 55), want: "Version 2.4.0 on Android. 214 of 1,840 people had it in its first day."},
@@ -224,17 +240,14 @@ func TestVersionWithANoteGetsNoSecond(t *testing.T) {
 		{name: "by hand, two weeks before", start: july(9, 11, 0).AddDate(0, 0, -14), end: july(9, 12, 0).AddDate(0, 0, -14), want: "Version 2.4.0"},
 		{name: "by hand, and deleted", start: july(9, 10, 40), end: july(9, 10, 50), deleted: true, want: "Version 2.4.0"},
 		{name: "by a pug that had it start days before", start: july(1, 9, 0), end: july(9, 11, 0), want: "Version 2.4.0"},
+		{name: "by hand, nine days before, and 24 after another platform", start: july(9, 11, 0).AddDate(0, 0, -9), end: july(9, 12, 0).AddDate(0, 0, -9),
+			first: july(9, 11, 0).AddDate(0, 0, -33), want: "Version 2.4.0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := f.project(t, "Asia/Kolkata")
-			id, _, err := f.notes.WritePugNote(t.Context(), coreannotations.PugNoteWrite{
-				ProjectID: p, Origin: annotationsv1.Origin_ORIGIN_RELEASE, GroupKey: "app:2.4.0", EndedAfter: c.start,
-				Span: coreannotations.Span{Start: c.start, End: c.end}, Text: "Version 2.4.0",
-				Details:  annotationsv1.ReleaseDetails_builder{App: annotationsv1.AppRelease_builder{Version: proto.String("2.4.0")}.Build()}.Build(),
-				Category: commonannotationsv1.Category_CATEGORY_RELEASE,
-			})
-			if err != nil {
-				t.Fatal(err)
+			id := f.noteByHand(t, p, c.start, c.end)
+			if !c.first.IsZero() {
+				f.release(t, p, few("ios", "2.4.0", c.first))
 			}
 			if c.deleted {
 				if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
@@ -250,6 +263,42 @@ func TestVersionWithANoteGetsNoSecond(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A version gets a note of its own on a platform that it reaches more than 28 days after the first. A note that an operator put in
+// for the first, dated days later, keeps no other away.
+func TestNoteByHandKeepsNoLaterOneAway(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kolkata")
+	svc := f.releasesOn()
+	f.noteByHand(t, p, july(10, 9, 0), july(10, 10, 0))
+
+	f.release(t, p, thirdAt(few("android", "2.4.0", july(1, 11, 0)), july(12, 9, 0)))
+	if res, want := releasePass(t, svc, july(12, 9, 5)), (Result{Candidates: 1}); res != want {
+		t.Errorf("on Android: result = %+v, want %+v", res, want)
+	}
+	august3 := july(34, 9, 0)
+	f.release(t, p, app("ios", "2.4.0", august3))
+	if res, want := releasePass(t, svc, august3.Add(5*time.Minute)), (Result{Candidates: 1, Written: 1}); res != want {
+		t.Errorf("on iOS: result = %+v, want %+v", res, want)
+	}
+	checkRelease(t, f.releaseNotes(t, p, 2)[1], august3.Add(-15*time.Minute), august3, "Version 2.4.0 on iOS. 214 of 1,840 people had it in its first day.")
+}
+
+// A person's note can say anything, so it never keeps pug's away.
+func TestPersonNoteKeepsNoReleaseNoteAway(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kolkata")
+	if _, err := f.pg.Exec(t.Context(), `insert into annotations (id, project_id, start_time, end_time, text, origin, category)
+		values ($1, $2, $3, $4, 'Version 2.4.0 on Android', 'ORIGIN_PERSON', 'CATEGORY_RELEASE')`,
+		xid.New().String(), p, july(9, 10, 45), july(9, 11, 0)); err != nil {
+		t.Fatal(err)
+	}
+	f.release(t, p, app("android", "2.4.0", july(9, 11, 0)))
+	if res, want := releasePass(t, f.releasesOn(), july(9, 11, 5)), (Result{Candidates: 1, Written: 1}); res != want {
+		t.Errorf("result = %+v, want %+v", res, want)
+	}
+	checkRelease(t, f.releaseNotes(t, p, 1)[0], july(9, 10, 45), july(9, 11, 0), "Version 2.4.0 on Android. 214 of 1,840 people had it in its first day.")
 }
 
 // On Android on July 1, iOS on July 29 and macOS on July 30, a version has two notes. While the reader still counts who got it

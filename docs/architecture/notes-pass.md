@@ -897,10 +897,16 @@ A version without a note isn't lost: `explain_change` names it when it went out 
 **A note grows** as versions join it, and an app's follows its counts, which the releases pass brings
 up to date for a day. It is written again only when something in it changed, and a dismissed one stays
 dismissed. When a version reaches another platform after the switch went on, its note still starts at
-the first. An app's version can have two live notes under its key, more than 28 days apart. So the pass
-takes the one that ended within 27 days of when the note's first platform got it. That one can have been
-added by hand, and say another time: it stays as it is, and the version gets no second one. A website's
-day has one.
+the first.
+
+A website's day has one live note, and an app's version can have two, more than 28 days apart. So the
+pass takes the one that ended within 27 days of when the note's first platform got the version, unless
+it is nearer to the version's note before that. An operator can have put that one into the database, for
+a version from before pug looked. Where it says another time, it stays as it is, and the version gets no
+second one.
+
+A person's note about a version never keeps pug's away. It can say anything, so pug's goes beside it, as
+its other notes do.
 
 A note never shrinks. Once a project changes its zone, its days hold other versions, and a day that
 now holds fewer than its note keeps the note as it was. So a version can then be in two notes.
