@@ -66,9 +66,10 @@ order by case a.origin when 'ORIGIN_TRAFFIC_GAP' then 1 when 'ORIGIN_TRAFFIC_SOU
 
 -- name: GetPendingAlertEmail :one
 -- Its details are the note's as the email was queued, or the week's. One from before they were kept has the note's own.
+-- note_details are the note's as they are now.
 select coalesce(e.annotation_id, e.week_summary_id)::text as subject_id, e.customer_id, e.unsubscribe_token,
-  e.attempt_count, e.create_time, coalesce(e.details, a.details, w.details) as details,
-  coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, a.start_time,
+  e.attempt_count, e.create_time, coalesce(e.details, a.details, w.details) as details, a.details as note_details,
+  coalesce(a.origin, 'WEEK_SUMMARY')::text as kind, p.id as project_id, a.start_time, a.end_time,
   (a.delete_time is not null)::boolean as note_dismissed, p.display_name as project_name, p.reporting_timezone
 from alert_emails e
 left join annotations a on a.id = e.annotation_id

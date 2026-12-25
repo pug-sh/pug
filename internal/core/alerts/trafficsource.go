@@ -159,6 +159,21 @@ func (s *Service) queueSurges(ctx context.Context, notes []dbread.ListAlertNotes
 	return errors.Join(errs...)
 }
 
+// nowAutomated reports whether most visitors of an email's surge look automated by now. Pug can note a burst while the email
+// waits for another try, so this goes by the note as it is, and not by the email's copy.
+func (s *Service) nowAutomated(ctx context.Context, e dbread.GetPendingAlertEmailRow) (bool, error) {
+	d := &annotationsv1.TrafficSourceDetails{}
+	if err := decode(e.SubjectID, e.NoteDetails, d); err != nil {
+		return false, recorded(ctx, err)
+	}
+	bursts, err := s.notes.BurstVisitors(ctx, e.StartTime.Time)
+	if err != nil {
+		return false, recorded(ctx, fmt.Errorf("list the bursts beside the surge: %w", err))
+	}
+	surge := coreannotations.Span{Start: e.StartTime.Time, End: e.EndTime.Time}
+	return coreannotations.MostlyAutomated(d.GetVisitorCount(), surge, bursts[e.ProjectID]), nil
+}
+
 // sourceAlert is what an email about a surge says.
 func sourceAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassConfig) (coreemail.TrafficSourceAlert, error) {
 	d := &annotationsv1.TrafficSourceDetails{}

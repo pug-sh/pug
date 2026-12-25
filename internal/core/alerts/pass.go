@@ -291,6 +291,15 @@ func (s *Service) recipient(ctx context.Context, e dbread.GetPendingAlertEmailRo
 	case now.Sub(e.CreateTime.Time) > maxWait:
 		return "", "no longer news", nil
 	}
+	if kind == TrafficSource {
+		automated, err := s.nowAutomated(ctx, e)
+		if err != nil {
+			return "", "", err
+		}
+		if automated {
+			return "", "most of its visitors look automated", nil
+		}
+	}
 	rows, err := s.read.ListAlertRecipients(ctx, dbread.ListAlertRecipientsParams{
 		ProjectID:  e.ProjectID,
 		CustomerID: postgres.NewText(e.CustomerID),

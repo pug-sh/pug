@@ -111,10 +111,10 @@ One gets an email when all of this holds:
 - **Most of its visitors look like people.** They don't when at least half as many came with a referrer
   in the bursts that pug noted over the same time ([annotations.md](annotations.md)). A burst's note
   doesn't say which referrer. So a real surge gets no email either when a burst of at least half its
-  size comes with one at the same time, which is rare. A burst that is noted only after the email was
-  queued can't stop it, even while the email waits for another try. The weekly email leaves a surge out
-  by the same rule, and a new page too. For a page everyone in the bursts counts, since their notes
-  don't say which pages they saw.
+  size comes with one at the same time, which is rare. Pug can note a burst while the email waits for
+  another try, so before each try the surge is judged again, by what its note and the bursts say then.
+  The weekly email leaves a surge out by the same rule, and a new page too. For a page everyone in the
+  bursts counts, since their notes don't say which pages they saw.
 - **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
   second does only if it has brought more visitors than the first has by now, and a third doesn't. One
   whose emails all failed or were canceled doesn't count, since nobody heard of it.
@@ -194,7 +194,7 @@ Of a kind that is off, a pass only logs what it would email, and leaves its wait
 | `pending` | hasn't been sent, and is tried at `next_attempt_time` |
 | `sent` | was taken by the provider |
 | `failed` | was refused for good, or had its five tries |
-| `canceled` | wasn't wanted any more: the note was dismissed, the project deleted, the person unsubscribed or left, or it was too old: 3 hours for a traffic source, a day for the others |
+| `canceled` | wasn't wanted any more: the note was dismissed, most of a surge's visitors look automated by now, the project was deleted, the person unsubscribed or left, or it was too old: 3 hours for a traffic source, a day for the others |
 
 `error` says why for the last two, and why the last try failed for a pending one. The provider's
 words go in with the recipient's address taken out: both tables hold ids, and the address is read when
