@@ -356,6 +356,7 @@ func (s *server) GetProfileSessions(
 			Device:     proto.String(sess.Device),
 			Platform:   proto.String(sess.Platform),
 			Bot:        proto.Bool(sess.Bot),
+			Recorded:   proto.Bool(sess.HasRecording),
 		}.Build()
 	}
 	if nextCursor != nil {
