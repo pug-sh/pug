@@ -2218,10 +2218,11 @@ type NonstandardEventName_builder struct {
 	// How many events came under well_known_event_kind in the window. Zero means that the project can send that name
 	// instead.
 	WellKnownEventCount *int64
-	// Whether the same actions come under both names: nine in ten or more of the events under event_kind have one under
-	// well_known_event_kind from the same visitor on the same day. The project can then stop sending event_kind. When it
-	// is false and well_known_event_count isn't zero, look before a change: a browser and a server may send the same
-	// action for two visitor ids, or an app's older versions still send event_kind.
+	// Whether the same actions probably come under both names: nine in ten or more of the events under event_kind have
+	// one under well_known_event_kind from the same visitor on the same day. If one action does send both, the project
+	// can stop sending event_kind. When it is false and well_known_event_count isn't zero, look before a change: a
+	// browser and a server may send the same action for two visitor ids, or an app's older versions still send
+	// event_kind.
 	Duplicate *bool
 	// When an event last came under event_kind.
 	LastEventTime *timestamppb.Timestamp

@@ -80,11 +80,11 @@ export enum TrackingCheckKind {
   // or another tool's name for the same action, as begin_checkout for
   // checkout_started. And properties of pug's own events that came spelled
   // another way, though a proto spelling such as product_id for productId is
-  // right too. Bots' events don't count. An event leaves the list once pug's
-  // name for it was last sent 2 days or more after the other one was, and any
-  // other 30 days after it last came; so does a property. INFO when it found
-  // any, never WARN: pug knows what its own names mean and can only guess at
-  // others.
+  // right too. Bots' events don't count, but a property's name can come from
+  // one. An event leaves the list once pug's name for it was last sent 2 days or
+  // more after the other one was, and any other 30 days after it last came; so
+  // does a property. INFO when it found any, never WARN: pug knows what its own
+  // names mean and can only guess at others.
   TRACKING_CHECK_KIND_NONSTANDARD_NAMES = 6;
 }
 
@@ -254,12 +254,12 @@ export message NonstandardEventName {
   // How many events came under well_known_event_kind in the window. Zero means
   // that the project can send that name instead.
   int64 well_known_event_count = 5;
-  // Whether the same actions come under both names: nine in ten or more of the
-  // events under event_kind have one under well_known_event_kind from the same
-  // visitor on the same day. The project can then stop sending event_kind. When
-  // it is false and well_known_event_count isn't zero, look before a change: a
-  // browser and a server may send the same action for two visitor ids, or an
-  // app's older versions still send event_kind.
+  // Whether the same actions probably come under both names: nine in ten or more
+  // of the events under event_kind have one under well_known_event_kind from the
+  // same visitor on the same day. If one action does send both, the project can
+  // stop sending event_kind. When it is false and well_known_event_count isn't
+  // zero, look before a change: a browser and a server may send the same action
+  // for two visitor ids, or an app's older versions still send event_kind.
   bool duplicate = 6;
   // When an event last came under event_kind.
   google.protobuf.Timestamp last_event_time = 7;
