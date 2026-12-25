@@ -111,6 +111,9 @@ insert into alert_subscriptions (customer_id) values (@customer_id);
 
 -- name: CreateAlertEmail :execrows
 insert into alert_emails (id) values (@id);
+
+-- name: CreateWeekSummary :execrows
+insert into week_summaries (id) values (@id);
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"

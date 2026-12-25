@@ -21,6 +21,7 @@ import (
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
 	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
+	weeklycron "github.com/pug-sh/pug/internal/app/cron/weekly"
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
 	"github.com/pug-sh/pug/internal/app/migrate/postgres"
@@ -279,6 +280,13 @@ var cronAlertsCmd = &cobra.Command{
 	Short: "Run a pass of alert emails; of a kind whose setting is off it only logs what it would email",
 	Args:  cobra.NoArgs,
 	Run:   run(alertscron.Run),
+}
+
+var cronWeeklyCmd = &cobra.Command{
+	Use:   "weekly",
+	Short: "Work out last week for the weekly email; with PUG_WEEKLY_EMAILS_ENABLED off it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(weeklycron.Run),
 }
 
 var cronRetentionCmd = &cobra.Command{
@@ -556,6 +564,7 @@ func init() {
 	cronCmd.AddCommand(cronBurstsCmd)
 	cronCmd.AddCommand(cronNotesCmd)
 	cronCmd.AddCommand(cronAlertsCmd)
+	cronCmd.AddCommand(cronWeeklyCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)
