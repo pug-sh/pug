@@ -156,6 +156,7 @@ type BillingEntitlement struct {
 	UpdateTime             pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingEntitlementHistory struct {
@@ -173,6 +174,7 @@ type BillingEntitlementHistory struct {
 	TrialEndsAt            pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingMeterPeriod struct {
@@ -459,15 +461,21 @@ type ProfileDevice struct {
 }
 
 type Project struct {
-	CreateTime        pgtype.Timestamptz
-	DisplayName       string
-	FcmServiceJson    pgtype.Text
-	ID                string
-	OrgID             string
-	ReportingTimezone string
-	UpdateTime        pgtype.Timestamptz
-	DeletionTime      pgtype.Timestamptz
-	DefaultTheme      string
+	CreateTime             pgtype.Timestamptz
+	DisplayName            string
+	FcmServiceJson         pgtype.Text
+	ID                     string
+	OrgID                  string
+	ReportingTimezone      string
+	UpdateTime             pgtype.Timestamptz
+	DeletionTime           pgtype.Timestamptz
+	DefaultTheme           string
+	RecordingEnabled       bool
+	RecordingShare         float64
+	RecordingMinDurationMs int32
+	RecordingMonthlyCap    int64
+	RecordingMaskAllText   bool
+	RecordingTriggers      []byte
 }
 
 type ProjectDeletion struct {

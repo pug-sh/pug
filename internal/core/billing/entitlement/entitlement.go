@@ -39,11 +39,12 @@ var (
 	ErrClearWouldStrandSubscription = errors.New("billing: this org has a live custom subscription; cancel it with the provider first")
 	ErrAnchorDayRange               = errors.New("billing: anchor day must be between 1 and 31")
 	// ErrDealAllowanceZero is --events 0 on a deal, which would clear the override and
-	// fall back to its plan's allowance — the opposite of "bill from the first event".
-	ErrDealAllowanceZero = errors.New("billing: --events 0 on a deal falls back to its plan's free allowance; pass --events 1 to bill from the first event, or the allowance itself")
-	ErrQuotaNegative     = errors.New("billing: the events override must be positive")
-	ErrRetentionNegative = errors.New("billing: the retention override must be positive")
-	ErrDisplayNameLong   = errors.New("billing: the display name override is too long")
+	// fall back to its plan's allowance, the opposite of "bill from the first event".
+	ErrDealAllowanceZero       = errors.New("billing: --events 0 on a deal falls back to its plan's free allowance; pass --events 1 to bill from the first event, or the allowance itself")
+	ErrQuotaNegative           = errors.New("billing: the events override must be positive")
+	ErrRetentionNegative       = errors.New("billing: the retention override must be positive")
+	ErrRecordingsLimitNegative = errors.New("billing: the recordings limit must be positive")
+	ErrDisplayNameLong         = errors.New("billing: the display name override is too long")
 	// ErrNoEntitlement is a clear that found nothing stored. The org is already on
 	// the free allowance, but nothing was deleted.
 	ErrNoEntitlement = errors.New("billing: no entitlement stored for this org")
@@ -161,6 +162,9 @@ func recordFromRow(row dbread.GetOrgEntitlementRow) Record {
 	if row.RetentionDaysOverride.Valid {
 		rec.RetentionDaysOverride = row.RetentionDaysOverride.Int64
 	}
+	if row.RecordingsMonthlyLimit.Valid {
+		rec.RecordingsLimitOverride = row.RecordingsMonthlyLimit.Int64
+	}
 	return rec
 }
 
@@ -169,12 +173,13 @@ func recordFromRow(row dbread.GetOrgEntitlementRow) Record {
 const MaxDisplayNameLen = 150
 
 // Change is one operator edit. PlanSlug is required; every other field is nil to
-// leave the stored value alone, or a value to write — the zero value clearing it.
+// leave the stored value alone, or a value to write, the zero value clearing it.
 // Nil keeps, because the common re-set is a renewal on unchanged terms.
 type Change struct {
 	PlanSlug          string
 	IncludedEvents    *int64
 	RetentionDays     *int64
+	RecordingsLimit   *int64
 	DisplayName       *string
 	AnchorDay         *int
 	ContractEndsAt    *time.Time
@@ -218,7 +223,7 @@ func (s *Service) SetPlan(ctx context.Context, orgID, actor string, change Chang
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	next := applyChange(cur, change)
-	// A deal's price is its product, and a product names a deal and nothing else —
+	// A deal's price is its product, and a product names a deal and nothing else:
 	// the rule the custom_needs_product constraint holds too, said as a sentence.
 	if next.PlanSlug == SlugCustom && next.ProviderProductID == "" {
 		return Record{}, ErrCustomNeedsProduct
@@ -245,6 +250,9 @@ func (s *Service) SetPlan(ctx context.Context, orgID, actor string, change Chang
 	}
 	if next.RetentionDaysOverride < 0 {
 		return Record{}, ErrRetentionNegative
+	}
+	if next.RecordingsLimitOverride < 0 {
+		return Record{}, ErrRecordingsLimitNegative
 	}
 	if next.AnchorDay < 0 || next.AnchorDay > 31 {
 		return Record{}, ErrAnchorDayRange
@@ -455,6 +463,9 @@ func recordFromWriteRow(row dbwrite.BillingEntitlement) Record {
 	if row.RetentionDaysOverride.Valid {
 		rec.RetentionDaysOverride = row.RetentionDaysOverride.Int64
 	}
+	if row.RecordingsMonthlyLimit.Valid {
+		rec.RecordingsLimitOverride = row.RecordingsMonthlyLimit.Int64
+	}
 	return rec
 }
 
@@ -464,6 +475,7 @@ func applyChange(cur Record, c Change) Record {
 	next.PlanSlug = c.PlanSlug
 	next.IncludedEventsOverride = orKeep(c.IncludedEvents, cur.IncludedEventsOverride)
 	next.RetentionDaysOverride = orKeep(c.RetentionDays, cur.RetentionDaysOverride)
+	next.RecordingsLimitOverride = orKeep(c.RecordingsLimit, cur.RecordingsLimitOverride)
 	next.DisplayNameOverride = orKeep(c.DisplayName, cur.DisplayNameOverride)
 	next.AnchorDay = orKeep(c.AnchorDay, cur.AnchorDay)
 	next.ContractEndsAt = orKeep(c.ContractEndsAt, cur.ContractEndsAt)
@@ -472,8 +484,8 @@ func applyChange(cur Record, c Change) Record {
 
 	if next.PlanSlug == SlugFree && (c.ContractEndsAt == nil || c.ContractEndsAt.IsZero()) {
 		// The contract belongs to the deal, so free ends it and the overrides it gated.
-		// A real date here is a comped grant and keeps them. Retention's is ungated,
-		// so it stays until --retention-days 0 or a clear.
+		// A real date here is a comped grant and keeps them. Retention's and the
+		// recordings limit are ungated, so they stay until set to 0 or a clear.
 		next.ContractEndsAt = time.Time{}
 		next.IncludedEventsOverride = orKeep(c.IncludedEvents, 0)
 		next.DisplayNameOverride = orKeep(c.DisplayName, "")
@@ -506,6 +518,7 @@ func upsertParams(orgID string, rec Record) dbwrite.UpsertBillingEntitlementPara
 		PlanSlug:               rec.PlanSlug,
 		ProviderProductID:      postgres.NewOptionalText(rec.ProviderProductID),
 		RetentionDaysOverride:  postgres.NewOptionalInt8(rec.RetentionDaysOverride),
+		RecordingsMonthlyLimit: postgres.NewOptionalInt8(rec.RecordingsLimitOverride),
 	}
 }
 
@@ -523,6 +536,7 @@ func appendHistory(ctx context.Context, w *dbwrite.Queries, orgID, actor string,
 		PlanSlug:               postgres.NewOptionalText(rec.PlanSlug),
 		ProviderProductID:      postgres.NewOptionalText(rec.ProviderProductID),
 		RetentionDaysOverride:  postgres.NewOptionalInt8(rec.RetentionDaysOverride),
+		RecordingsMonthlyLimit: postgres.NewOptionalInt8(rec.RecordingsLimitOverride),
 	}
 	if err := w.InsertBillingEntitlementHistory(ctx, params); err != nil {
 		slog.ErrorContext(ctx, "failed to append the entitlement history", slogx.Error(err),
@@ -547,7 +561,7 @@ type HistoryEntry struct {
 // times a year, so this is decades of it.
 const MaxHistoryRows = 200
 
-// History is operator and support data — no RPC serves it.
+// History is operator and support data: no RPC serves it.
 func (s *Service) History(ctx context.Context, orgID string) ([]HistoryEntry, error) {
 	rows, err := s.read.ListBillingEntitlementHistory(ctx, dbread.ListBillingEntitlementHistoryParams{
 		OrgID:    orgID,
@@ -576,6 +590,9 @@ func (s *Service) History(ctx context.Context, orgID string) ([]HistoryEntry, er
 		}
 		if row.RetentionDaysOverride.Valid {
 			rec.RetentionDaysOverride = row.RetentionDaysOverride.Int64
+		}
+		if row.RecordingsMonthlyLimit.Valid {
+			rec.RecordingsLimitOverride = row.RecordingsMonthlyLimit.Int64
 		}
 		out = append(out, HistoryEntry{
 			Actor: row.Actor, ChangedAt: row.ChangedAt.Time, Record: rec, TrialEndsAt: row.TrialEndsAt.Time,
