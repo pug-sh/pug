@@ -1754,16 +1754,17 @@ type IdeaTest_builder struct {
 	EarlierComparison *Comparison
 	// How many came in the time that the test looks at, whatever they did: visits when the outcome is an event, and new
 	// people when it is coming back, without those of the last 14 days, whose second week isn't over. That time is the
-	// last 90 days, or up to a year for an idea that needs more people. The number is exact, except in a project with so
-	// many that the test looks at a sample. There it is worked out from the sample.
+	// last 90 days, or up to a year for an idea that needs more people. The number is exact, also in a project with so
+	// many that the test compares only a sample of them.
 	ArrivalCount *int64
-	// How many of them reached the outcome. As exact as arrival_count.
+	// How many of them reached the outcome, just as exactly.
 	ReachedCount *int64
 	// When the first of them came.
 	FirstArrivalTime *timestamppb.Timestamp
 	// From when on new people count, when the outcome is coming back: 28 days after the project's first ones came, since
 	// everybody looks new at first. Nobody counts while it is still to come, or less than 14 days ago. Unset when the
-	// outcome is an event, and in a project where nobody has come yet.
+	// outcome is an event, and when nobody came in that time whom pug can recognize later, as in a project whose visitors
+	// all come without cookies.
 	CountingStartTime *timestamppb.Timestamp
 	// Visitors without cookies in that time, counted once a day. When the outcome is coming back, they aren't among the
 	// arrivals. When it is an event they are, though pug can't tell whether they had done it on an earlier day.
@@ -2046,8 +2047,8 @@ type Comparison_builder struct {
 	OthersReachedShare *float64
 	// How many of all who didn't do it reached the outcome, however active they were: what one sees at first sight.
 	RestReachedShare *float64
-	// About how many have to do it for an answer. Unset once there is one, and while too few reached the outcome to tell
-	// how many it takes.
+	// About how many have to do it for an answer, rounded up to two digits and always more than did_count. Unset once
+	// there is an answer, while fewer than ten reached the outcome, and in the rare case that pug can't tell.
 	NeededCount *int64
 	// About when that many will have done it, at the present pace. Unset when a year of them isn't enough, since the test
 	// never looks further back.
