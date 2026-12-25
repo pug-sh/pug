@@ -102,7 +102,7 @@ func (q *Queries) SetAlertSubscription(ctx context.Context, arg SetAlertSubscrip
 }
 
 const startAlertEmailTry = `-- name: StartAlertEmailTry :execrows
-update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = $1
+update alert_emails set attempt_count = attempt_count + 1, next_attempt_time = $1, error = null
 where id = $2 and state = 'pending' and attempt_count = $3
 `
 
@@ -112,7 +112,8 @@ type StartAlertEmailTryParams struct {
 	AttemptCount    int32
 }
 
-// Counts a try before it is made. Writes nothing if another pass has counted one since attempt_count was read.
+// Counts a try before it is made. It also clears the error, which then stays empty if the try leaves no result. Writes
+// nothing if another pass has counted one since attempt_count was read.
 func (q *Queries) StartAlertEmailTry(ctx context.Context, arg StartAlertEmailTryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, startAlertEmailTry, arg.NextAttemptTime, arg.ID, arg.AttemptCount)
 	if err != nil {
