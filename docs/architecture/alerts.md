@@ -93,10 +93,14 @@ inbox that shows the number has the same sentence. A source's line has the visit
 alone. When its surge began before the week or went on after it, the line also has how many it sent in
 all, and what all of those went on to do.
 
-What a visitor can choose, such as a source, a path or an event's name, is handled as in the traffic
-source email. The subject and the preview say less, because an inbox shows them right beside pug's own
-name: never a page's path or a country that is none, and an event's name only when it has at most 32
-letters, digits, dashes and underscores. Otherwise they say "a new page", "one country" or "an event".
+New content in an app has a line too: its name, or an id that people can read, its busiest day's
+visitors, and how many of them reached the first goal that any did.
+
+What a visitor can choose, such as a source, a path, content's name or an event's, is handled as in the
+traffic source email. The subject and the preview say less, because an inbox shows them right beside
+pug's own name: never a page's path, content's name or id or a country that is none, and an event's name
+only when it has at most 32 letters, digits, dashes and underscores. Otherwise they say "a new page",
+"new content", "one country" or "an event".
 
 ## Which surges
 
@@ -298,7 +302,8 @@ the wrong alert and say that it worked.
 1. Turn on the notes for `pug cron notes`, since an alert starts from its note:
    `PUG_TRAFFIC_GAP_NOTES_ENABLED` for the traffic gap alert, `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` for
    the traffic source alert. Most of what stands out in a week is in the notes too, so the weekly email
-   wants those two, `PUG_MILESTONE_NOTES_ENABLED` and `PUG_PAGE_LAUNCH_NOTES_ENABLED`.
+   wants those two, `PUG_MILESTONE_NOTES_ENABLED`, `PUG_PAGE_LAUNCH_NOTES_ENABLED` and
+   `PUG_CONTENT_LAUNCH_NOTES_ENABLED`.
 2. Choose the provider and the sender, and verify the sender's domain with the provider.
 3. Send yourself one from a local database, with the settings the deployment will have (below). A
    provider can refuse a wrong token or an unverified domain for good, and the alerts due then are

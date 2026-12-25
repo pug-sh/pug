@@ -395,7 +395,8 @@ the Tracking health page, so whoever looks further finds the same numbers:
 - A source stood out: its surge lies whole in the week, or the week's part of it is
   big enough for the surge email, at least a fifth of the project's usual day
   ([alerts.md](alerts.md#which-surges)). A smaller part is told last.
-- Pug wrote a note that week about a new page, a milestone or a fall.
+- Pug wrote a note that week about a new page, new content in an app, a milestone or
+  a fall.
 
 Of the week's best days only the best is told, and only when the chart agrees: when
 it had no more visitors than the week, and at most twice as many as the chart shows
@@ -448,7 +449,7 @@ app's screen views have no bursts.
 | Note | Its week |
 |---|---|
 | A source, a fall or an incident | every one that holds a part of it |
-| A new page or a best day | the one with its busiest day |
+| A new page, new content or a best day | the one with its busiest day |
 | The first visitors from AI assistants | the one they came in |
 
 So a fall that lasts is in `went_wrong` each week. It makes only one of them stand

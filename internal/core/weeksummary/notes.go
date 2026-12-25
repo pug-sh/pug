@@ -154,18 +154,22 @@ func sortSources(sources []weekSource, firstGoal string) {
 // sortNotes returns the notes that belong to w, in the summary's order, and whether one makes the week stand out. sources
 // are those that sourcesIn found, in their order, and visitors what the summary says of the week's, nil when nobody came.
 //
-// A fall or an incident belongs to every week that holds a part of it, a best day or a new page to the week of its busiest
-// day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one in which pug could
-// first write it. Of a week's best days only the best is told, and not even that one when visitors has fewer than it in the
-// whole week, or under half as many on the day itself. A best day counts people who sent any event, such as a server's, and
-// the week those who saw a page.
+// A fall or an incident belongs to every week that holds a part of it, a best day, a new page or new content to the week
+// of its busiest day, and the first AI visitors to the week they came in. A fall makes only one week stand out: the one in
+// which pug could first write it. Of a week's best days only the best is told, and not even that one when visitors has
+// fewer than it in the whole week, or under half as many on the day itself. A best day counts people who sent any event,
+// such as a server's, and the week those who saw a page.
 func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, visitors *findingsv1.WeekVisitors) (worked, wentWrong []*annotationsv1.Annotation, reason bool) {
-	var pages, bestDays, firstAI, falls, incidents, left []*annotationsv1.Annotation
+	var pages, content, bestDays, firstAI, falls, incidents, left []*annotationsv1.Annotation
 	for _, n := range notes {
 		switch n.GetOrigin() {
 		case annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
 			if w.holdsDay(n.GetPageLaunch().GetPeakDayStartTime().AsTime()) {
 				pages = append(pages, n)
+			}
+		case annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH:
+			if w.holdsDay(n.GetContentLaunch().GetPeakDayStartTime().AsTime()) {
+				content = append(content, n)
 			}
 		case annotationsv1.Origin_ORIGIN_MILESTONE:
 			switch m := n.GetMilestone(); {
@@ -186,8 +190,7 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, 
 				incidents = append(incidents, n)
 			}
 		case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_BURST,
-			annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE,
-			annotationsv1.Origin_ORIGIN_CONTENT_LAUNCH:
+			annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT, annotationsv1.Origin_ORIGIN_RELEASE:
 		}
 	}
 	for _, s := range sources {
@@ -199,6 +202,9 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, 
 	}
 	slices.SortStableFunc(pages, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Compare(b.GetPageLaunch().GetVisitorCount(), a.GetPageLaunch().GetVisitorCount())
+	})
+	slices.SortStableFunc(content, func(a, b *annotationsv1.Annotation) int {
+		return cmp.Compare(b.GetContentLaunch().GetPeakDayVisitorCount(), a.GetContentLaunch().GetPeakDayVisitorCount())
 	})
 	peak := func(n *annotationsv1.Annotation) int64 { return n.GetMilestone().GetBestDay().GetPeakDayVisitorCount() }
 	slices.SortStableFunc(bestDays, func(a, b *annotationsv1.Annotation) int {
@@ -213,7 +219,7 @@ func sortNotes(w week, notes []*annotationsv1.Annotation, sources []weekSource, 
 	for _, part := range [][]*annotationsv1.Annotation{falls, incidents} {
 		slices.SortStableFunc(part, newestFirst)
 	}
-	worked = slices.Concat(worked, pages, bestDays[:min(len(bestDays), 1)], firstAI)
+	worked = slices.Concat(worked, pages, content, bestDays[:min(len(bestDays), 1)], firstAI)
 	reason = reason || len(worked) > 0
 	return append(worked, left...), slices.Concat(falls, incidents), reason
 }
