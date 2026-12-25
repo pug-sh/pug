@@ -865,7 +865,7 @@ is a package (U+1F4E6), in the Release category.
 |---|---|---|
 | A note is about | the new versions of one day | one version, on each platform it reaches within 28 days of its first |
 | Group key | `website:<hostname>:<date>` | `app:<version>` |
-| Starts | when pug last saw the version before the day's first | when pug last saw the version not yet out on its first platform |
+| Starts | when pug last saw the version before the day's first | when pug last looked and the version wasn't out on its first platform |
 | Ends | when pug first saw the day's last | when pug first saw it out there |
 | Text | "New version of app.example.com, seen at 14:20." or "7 new versions of app.example.com, 08:57 to 18:40." | "Version 2.4.0 on Android. 214 of 1,840 people had it in its first day." or "Version 2.4.0 on Android from Jul 3 and iOS from Jul 5." |
 
@@ -874,13 +874,17 @@ whole rollup buckets.
 
 **The rule**, for each project:
 
-1. **Read:** the new versions of the last 31 days. Where an app's version reached a platform today or
-   yesterday, all of the project's versions are read, however old. Which platforms share a note
-   depends on when the version reached the first of them, and a read that begins later would split
-   them up in another way.
-2. **Versions for testers:** an app's version with one of the words alpha, beta, rc, preview, dev,
-   canary and nightly in it, such as 2.4.0-beta.3, gets no note, and doesn't count in step 4.
-3. **Fresh:** a note is judged when a version joined it today or yesterday.
+1. **Read:** the new versions of the last 31 days. Where an app's version reached a platform, or a
+   third of the people there, today or yesterday, all of the project's versions are read, however old.
+   Which platforms share a note depends on when the version reached the first of them, and a read that
+   begins later would split them up in another way.
+2. **A third of the people:** an app's version gets a note once a third of the people on one of the
+   note's platforms had it in 24 hours, up to 28 days after it went out there. Test builds never get
+   one, and neither does an app's first version after nothing but those
+   ([releases.md](releases.md#the-versions-that-get-a-note)). The note names every platform the version
+   is out on, and sits where it went out on the first. Step 4 doesn't count versions that get no note.
+   A website's needs no third: everyone who opens a site gets its newest version.
+3. **Fresh:** a note is judged when a version joined it, or got its third, today or yesterday.
 4. **Not too often:** a note is left out when its website, or the app, had new versions on more than
    4 of the 28 days before the note's first. Where they go out that often, one more is no news. An
    app's version counts once, on the day of its first platform.
@@ -893,8 +897,10 @@ A version without a note isn't lost: `explain_change` names it when it went out 
 **A note grows** as versions join it, and an app's follows its counts, which the releases pass brings
 up to date for a day. It is written again only when something in it changed, and a dismissed one stays
 dismissed. When a version reaches another platform after the switch went on, its note still starts at
-the first. An app's version can have two live notes under its key, so the pass takes the one that ends
-when the note's first platform got it, and not the latest. A website's day has one.
+the first. An app's version can have two live notes under its key, more than 28 days apart. So the pass
+takes the one that ended within 27 days of when the note's first platform got it. That one can have been
+added by hand, and say another time: it stays as it is, and the version gets no second one. A website's
+day has one.
 
 A note never shrinks. Once a project changes its zone, its days hold other versions, and a day that
 now holds fewer than its note keeps the note as it was. So a version can then be in two notes.
@@ -902,7 +908,7 @@ now holds fewer than its note keeps the note as it was. So a version can then be
 **What it doesn't say:** what is new in a version, and whether it moved anything.
 
 **Cost.** One Postgres read of every project's new versions, one more of all the versions of those
-projects whose app has a new one that day, and one of the live note for each fresh note. It reads no
+projects whose app has one that is fresh, and one of the live note for each fresh note. It reads no
 visitors, but waits for the rollup as the whole pass does.
 
 Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. When only

@@ -244,9 +244,10 @@ export message Finding {
   // note has none, or the request named a spec.
   shared.insights.v1.InsightQuerySpec note_spec = 13;
   // New versions of the project's websites and apps that went out from 24 hours before time_range to
-  // its end, the nearest to its start first. At most 20. Some have no note: an app's alphas and betas,
-  // and those of a website or an app that gets new versions often. One that went out just before a
-  // change may be its cause: check it against the numbers.
+  // its end, the nearest to its start first. At most 20. Some have no note: an app's test builds, any
+  // other of its versions until a third of the people on one of its platforms have it, and those of a
+  // website or an app that gets new versions often. One that went out just before a change may be its
+  // cause: check it against the numbers.
   repeated Release releases = 14;
 }
 
@@ -260,7 +261,7 @@ export message Release {
   string platform = 2;
   // An app's, as the app sends it. Empty for a website, whose versions have no name.
   string version = 3;
-  // It went out between these: when pug last saw the version before it, and when pug first saw it.
+  // It went out between these: when pug last looked and it wasn't out, and when pug first saw it.
   google.protobuf.Timestamp earliest_time = 4;
   google.protobuf.Timestamp latest_time = 5;
   // The note pug wrote about it, which nearby may list too. Empty when pug wrote none.

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -29,19 +28,13 @@ const (
 	// doesn't get it: where they go out that often, one more is no news.
 	releaseDaysBefore = 28
 	releaseMaxDays    = 4
-	// releaseReadDays are the days of versions that each pass reads of every project: today, yesterday and the days before
-	// a note that count. One day more makes up for clocks that change.
-	releaseReadDays = 2 + releaseDaysBefore + 1
+	// releaseReadDays are the days of versions that each pass reads of every project: today, yesterday, and as many before
+	// them as count for a note or as a version can take to be adopted. One day more makes up for clocks that change.
+	releaseReadDays = 2 + max(releaseDaysBefore, releases.AdoptDays) + 1
 )
 
 // releaseEmoji is a package.
 var releaseEmoji = string(rune(0x1F4E6))
-
-// prerelease matches a version for testers by a word in it that no other letter touches: 2.4.0-beta.3 and 2.4.0rc1, but not
-// 2.4.0-device.
-var prerelease = regexp.MustCompile(`(?i)(^|[^a-z])(alpha|beta|rc|preview|dev|canary|nightly)([^a-z]|$)`)
-
-func isPrerelease(version string) bool { return prerelease.MatchString(version) }
 
 // releaseNote is what one note tells of: the new versions of a website on one of the project's days, or a new version of its
 // app on each platform it reached.
@@ -52,16 +45,13 @@ type releaseNote struct {
 	versions []releases.Release // the earliest first
 }
 
-// releaseNotes is the rule. It sorts a project's versions, given the earliest first, into notes, and returns those that a
-// version joined today or yesterday in loc. tooOften is how many more there would be if new versions of their website or app
-// went out less often.
+// releaseNotes is the rule. It sorts a project's versions, given the earliest first, into notes, and returns those with a
+// version that was first seen, or adopted, today or yesterday in loc. tooOften is how many more there would be if new versions
+// of their website or app went out less often.
 func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time) (fresh []releaseNote, tooOften int) {
 	var notes []*releaseNote
 	last := make(map[string]*releaseNote) // by key
 	for _, v := range versions {
-		if v.Kind == releases.App && isPrerelease(v.Version) {
-			continue
-		}
 		key, day := v.NoteKey(loc), dateIn(loc, v.Seen)
 		if n := last[key]; n != nil && day.Sub(n.day) <= appSpreadDays*24*time.Hour {
 			n.versions = append(n.versions, v)
@@ -70,9 +60,13 @@ func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time
 		n := &releaseNote{key: key, day: day, versions: []releases.Release{v}}
 		notes, last[key] = append(notes, n), n
 	}
+	// An app's version that no platform adopted gets no note, and isn't one of those that go out too often either.
+	notes = slices.DeleteFunc(notes, func(n *releaseNote) bool {
+		return n.versions[0].Kind == releases.App && !slices.ContainsFunc(n.versions, func(v releases.Release) bool { return !v.Adopted.IsZero() })
+	})
 	for _, n := range notes {
 		switch {
-		case !isFresh(n.versions[len(n.versions)-1], loc, now):
+		case !slices.ContainsFunc(n.versions, func(v releases.Release) bool { return isFresh(v, loc, now) }):
 		case n.tooOften(notes):
 			tooOften++
 		default:
@@ -82,9 +76,10 @@ func releaseNotes(versions []releases.Release, loc *time.Location, now time.Time
 	return fresh, tooOften
 }
 
-// isFresh reports whether v was first seen today or yesterday in loc.
+// isFresh reports whether v was first seen, or adopted, today or yesterday in loc.
 func isFresh(v releases.Release, loc *time.Location, now time.Time) bool {
-	return !dateIn(loc, v.Seen).Before(dateIn(loc, now).AddDate(0, 0, -1))
+	yesterday := dateIn(loc, now).AddDate(0, 0, -1)
+	return !dateIn(loc, v.Seen).Before(yesterday) || !dateIn(loc, v.Adopted).Before(yesterday)
 }
 
 // tooOften reports whether n's website or app has notes on too many of the days before n's, among all.
@@ -160,16 +155,19 @@ func (s *Service) newVersions(ctx context.Context, projects []Project, now time.
 }
 
 // writeRelease writes n, or brings the note already there up to date. A note never shrinks: once the project's zone changes,
-// a day can have fewer versions than its note, which then stays as it was.
+// a day can have fewer versions than its note, which then stays as it was. So does a note that someone added by hand and that n
+// doesn't cover.
 func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, res *Result) error {
 	seen, span, details := n.versions[0].Seen, releaseSpan(n.versions), releaseDetails(n.versions)
-	// An app's version can have two live notes, and each ends when its first platform got the version. A website's day has one,
-	// which can start after n does once the zone changed.
-	var endedBy time.Time
+	// A website's day has one live note, which can start after n does once the zone changed. An app's version can have two. Pug's
+	// end when their first platform got the version, more than appSpreadDays apart, and one added by hand ends whenever it says.
+	// So the note that ended nearer than that is n's.
+	endedAfter, endedBy := seen, time.Time{}
 	if n.versions[0].Kind == releases.App {
-		endedBy = seen
+		const near = (appSpreadDays - 1) * 24 * time.Hour
+		endedAfter, endedBy = seen.Add(-near), seen.Add(near)
 	}
-	live, err := s.notes.LivePugNoteEndedBy(ctx, p.ID, annotationsv1.Origin_ORIGIN_RELEASE, n.key, seen, endedBy)
+	live, err := s.notes.LivePugNoteEndedBy(ctx, p.ID, annotationsv1.Origin_ORIGIN_RELEASE, n.key, endedAfter, endedBy)
 	if err != nil {
 		return failed(ctx, "look up a new version's note", err, slog.String("project_id", p.ID),
 			slog.String("group_key_digest", keyDigest(n.key)))
@@ -184,7 +182,7 @@ func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, re
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_RELEASE,
 		GroupKey:   n.key,
-		EndedAfter: seen,
+		EndedAfter: endedAfter,
 		EndedBy:    endedBy,
 		Live:       live,
 		Span:       span,
@@ -195,7 +193,7 @@ func (s *Service) writeRelease(ctx context.Context, p Project, n releaseNote, re
 	}, res)
 }
 
-// releaseSpan returns the span of the note about versions: from when pug last saw the version before the first, to when it saw
+// releaseSpan returns the span of the note about versions: from when pug last looked and the first wasn't out, to when it saw
 // the last of a website's or the first of an app's. It starts at least a minute before the first, since a note can't span less.
 func releaseSpan(versions []releases.Release) coreannotations.Span {
 	first := versions[0]
