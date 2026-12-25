@@ -7,6 +7,7 @@
 package trackinghealthv1
 
 import (
+	v1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1702,6 +1703,7 @@ type StoppedEvent struct {
 	xxx_hidden_VisitorCount  int64                  `protobuf:"varint,2,opt,name=visitor_count,json=visitorCount"`
 	xxx_hidden_LastEventTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_event_time,json=lastEventTime"`
 	xxx_hidden_AutoCaptured  bool                   `protobuf:"varint,4,opt,name=auto_captured,json=autoCaptured"`
+	xxx_hidden_LastRelease   *v1.Release            `protobuf:"bytes,5,opt,name=last_release,json=lastRelease"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -1764,14 +1766,21 @@ func (x *StoppedEvent) GetAutoCaptured() bool {
 	return false
 }
 
+func (x *StoppedEvent) GetLastRelease() *v1.Release {
+	if x != nil {
+		return x.xxx_hidden_LastRelease
+	}
+	return nil
+}
+
 func (x *StoppedEvent) SetEventKind(v string) {
 	x.xxx_hidden_EventKind = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *StoppedEvent) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *StoppedEvent) SetLastEventTime(v *timestamppb.Timestamp) {
@@ -1780,7 +1789,11 @@ func (x *StoppedEvent) SetLastEventTime(v *timestamppb.Timestamp) {
 
 func (x *StoppedEvent) SetAutoCaptured(v bool) {
 	x.xxx_hidden_AutoCaptured = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *StoppedEvent) SetLastRelease(v *v1.Release) {
+	x.xxx_hidden_LastRelease = v
 }
 
 func (x *StoppedEvent) HasEventKind() bool {
@@ -1811,6 +1824,13 @@ func (x *StoppedEvent) HasAutoCaptured() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *StoppedEvent) HasLastRelease() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastRelease != nil
+}
+
 func (x *StoppedEvent) ClearEventKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_EventKind = nil
@@ -1830,6 +1850,10 @@ func (x *StoppedEvent) ClearAutoCaptured() {
 	x.xxx_hidden_AutoCaptured = false
 }
 
+func (x *StoppedEvent) ClearLastRelease() {
+	x.xxx_hidden_LastRelease = nil
+}
+
 type StoppedEvent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1845,6 +1869,10 @@ type StoppedEvent_builder struct {
 	// unless its autoCapture option leaves it out: a page view, a click, a scroll
 	// or a form event.
 	AutoCaptured *bool
+	// The new version of the project's websites and apps that went out last before
+	// the event would usually have come again, and at most 24 hours before it was
+	// last seen. Unset for none.
+	LastRelease *v1.Release
 }
 
 func (b0 StoppedEvent_builder) Build() *StoppedEvent {
@@ -1852,18 +1880,19 @@ func (b0 StoppedEvent_builder) Build() *StoppedEvent {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.EventKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_EventKind = b.EventKind
 	}
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	x.xxx_hidden_LastEventTime = b.LastEventTime
 	if b.AutoCaptured != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_AutoCaptured = *b.AutoCaptured
 	}
+	x.xxx_hidden_LastRelease = b.LastRelease
 	return m0
 }
 
@@ -1871,7 +1900,7 @@ var File_dashboard_trackinghealth_v1_tracking_health_proto protoreflect.FileDesc
 
 const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\n" +
-	"1dashboard/trackinghealth/v1/tracking_health.proto\x12\x1bdashboard.trackinghealth.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1c\n" +
+	"1dashboard/trackinghealth/v1/tracking_health.proto\x12\x1bdashboard.trackinghealth.v1\x1a!common/releases/v1/releases.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1c\n" +
 	"\x18GetTrackingHealthRequestX\x02\"\xd3\x01\n" +
 	"\x19GetTrackingHealthResponse\x129\n" +
 	"\n" +
@@ -1919,13 +1948,14 @@ const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\x13StoppedEventDetails\x12A\n" +
 	"\x06events\x18\x01 \x03(\v2).dashboard.trackinghealth.v1.StoppedEventR\x06events\x127\n" +
 	"\x18stopped_event_kind_count\x18\x02 \x01(\x03R\x15stoppedEventKindCount\x125\n" +
-	"\x17judged_event_kind_count\x18\x03 \x01(\x03R\x14judgedEventKindCountX\x02\"\xbd\x01\n" +
+	"\x17judged_event_kind_count\x18\x03 \x01(\x03R\x14judgedEventKindCountX\x02\"\xfd\x01\n" +
 	"\fStoppedEvent\x12\x1d\n" +
 	"\n" +
 	"event_kind\x18\x01 \x01(\tR\teventKind\x12#\n" +
 	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x12B\n" +
 	"\x0flast_event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTime\x12#\n" +
-	"\rauto_captured\x18\x04 \x01(\bR\fautoCapturedX\x02*\x82\x02\n" +
+	"\rauto_captured\x18\x04 \x01(\bR\fautoCaptured\x12>\n" +
+	"\flast_release\x18\x05 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02*\x82\x02\n" +
 	"\x11TrackingCheckKind\x12#\n" +
 	"\x1fTRACKING_CHECK_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#TRACKING_CHECK_KIND_OLD_BROWSER_SDK\x10\x01\x12'\n" +
@@ -1965,6 +1995,7 @@ var file_dashboard_trackinghealth_v1_tracking_health_proto_goTypes = []any{
 	(*StoppedEventDetails)(nil),       // 12: dashboard.trackinghealth.v1.StoppedEventDetails
 	(*StoppedEvent)(nil),              // 13: dashboard.trackinghealth.v1.StoppedEvent
 	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
+	(*v1.Release)(nil),                // 15: common.releases.v1.Release
 }
 var file_dashboard_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	14, // 0: dashboard.trackinghealth.v1.GetTrackingHealthResponse.start_time:type_name -> google.protobuf.Timestamp
@@ -1987,13 +2018,14 @@ var file_dashboard_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	14, // 17: dashboard.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
 	13, // 18: dashboard.trackinghealth.v1.StoppedEventDetails.events:type_name -> dashboard.trackinghealth.v1.StoppedEvent
 	14, // 19: dashboard.trackinghealth.v1.StoppedEvent.last_event_time:type_name -> google.protobuf.Timestamp
-	3,  // 20: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> dashboard.trackinghealth.v1.GetTrackingHealthRequest
-	4,  // 21: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> dashboard.trackinghealth.v1.GetTrackingHealthResponse
-	21, // [21:22] is the sub-list for method output_type
-	20, // [20:21] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	15, // 20: dashboard.trackinghealth.v1.StoppedEvent.last_release:type_name -> common.releases.v1.Release
+	3,  // 21: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> dashboard.trackinghealth.v1.GetTrackingHealthRequest
+	4,  // 22: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> dashboard.trackinghealth.v1.GetTrackingHealthResponse
+	22, // [22:23] is the sub-list for method output_type
+	21, // [21:22] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_trackinghealth_v1_tracking_health_proto_init() }

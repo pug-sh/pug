@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
@@ -100,6 +101,12 @@ func gapDetails(usual, first, second, visitors int64, daily float64) *annotation
 	}.Build()
 }
 
+// after is d with last as the version that went out before it.
+func after(last *commonreleasesv1.Release, d *annotationsv1.TrafficGapDetails) *annotationsv1.TrafficGapDetails {
+	d.SetLastRelease(last)
+	return d
+}
+
 func TestGapText(t *testing.T) {
 	kolkata := mustLoad(t, "Asia/Kolkata")
 	sixDays := coreannotations.Span{Start: at(4, 12, 0), End: at(10, 12, 0)}
@@ -117,6 +124,17 @@ func TestGapText(t *testing.T) {
 		{
 			"the zone's day", gapDetails(170, 6, 1, 7, 3.5), coreannotations.Span{Start: at(4, 20, 0), End: at(6, 20, 0)}, kolkata,
 			"Visitors fell to 6 and 1 in two days from Mar 5, usually about 170 a day. Tracking may have stopped.",
+		},
+		{
+			"after a new version", after(lastWeb("example.com", at(4, 11, 20)), gapDetails(170, 6, 1, 7, 3.5)),
+			coreannotations.Span{Start: at(4, 12, 0), End: at(6, 12, 0)}, time.UTC,
+			"Visitors fell to 6 and 1 in two days from Mar 4, usually about 170 a day. Tracking may have stopped. " +
+				"A new version of example.com went out on Mar 4 around 11:20.",
+		},
+		{
+			"extended, after a new version", after(lastPhone("android", "2.4.0", at(4, 11, 20)), gapDetails(170, 6, 1, 12, 2)), sixDays, kolkata,
+			"Visitors far below usual from Mar 4 to 10, about 2 a day, usually about 170. Tracking may have stopped. " +
+				"Version 2.4.0 on Android went out on Mar 4 around 16:50.",
 		},
 		{
 			"an hour past two days", gapDetails(100, 3, 3, 6, 3), coreannotations.Span{Start: at(12, 12, 0), End: at(14, 13, 0)}, time.UTC,

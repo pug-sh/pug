@@ -255,6 +255,7 @@ func toStoppedEvents(stopped []trackinghealth.Stopped) []*sharedtrackinghealthv1
 			VisitorCount:  &e.Visitors,
 			LastEventTime: timestamppb.New(e.LastSeen),
 			AutoCaptured:  &e.AutoCaptured,
+			LastRelease:   e.LastRelease,
 		}.Build())
 	}
 	return out

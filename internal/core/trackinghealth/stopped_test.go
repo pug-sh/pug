@@ -69,6 +69,23 @@ func TestOverdue(t *testing.T) {
 	}
 }
 
+func TestDueAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		counts []int64
+		want   time.Duration
+	}{
+		{"8 a day", weeks(8, 8, 8, 8, 8, 8, 8), 3 * time.Hour},
+		{"100 a day, as long as pug takes to see a version", weeks(100, 100, 100, 100, 100, 100, 100), 30 * time.Minute},
+		{"1 a day", weeks(1, 1, 1, 1, 1, 1, 1), day24},
+		{"1 a week, a day at most", weeks(0, 0, 0, 0, 0, 0, 1), day24},
+	} {
+		if got := sentBy(tc.counts...).dueAgain().Sub(on(13, 18)); got != tc.want {
+			t.Errorf("%s: due again after %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestOverdueCountsFromTheProjectsMidnight(t *testing.T) {
 	k, last, kolkata := sentBy(append(make([]int64, 26), 100, 100)...), on(13, 18), zone(t, "Asia/Kolkata")
 	// Midnight in Kolkata is 5.5 hours before UTC's.
@@ -405,7 +422,7 @@ func TestStoppedIn(t *testing.T) {
 }
 
 func TestStoppedInFails(t *testing.T) {
-	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}})
+	svc := NewService(&chdb.Conn{Conn: &fakeClickHouse{}}, nil)
 	if got, err := svc.StoppedIn(t.Context(), Project{ID: projectID}, on(9, 0), on(16, 0)); !errors.Is(err, errRead) {
 		t.Errorf("StoppedIn = %v, %v, want the read's error", got, err)
 	}

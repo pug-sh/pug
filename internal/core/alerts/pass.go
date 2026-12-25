@@ -14,9 +14,11 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -367,6 +369,7 @@ func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassCon
 	if d.HasLastVisitorTime() {
 		last = d.GetLastVisitorTime().AsTime().In(loc)
 	}
+	version, released := lastRelease(d.GetLastRelease(), loc)
 	to := e.CreateTime.Time
 	return coreemail.TrafficGapAlert{
 		ProjectName:              e.ProjectName,
@@ -377,9 +380,24 @@ func gapAlert(ctx context.Context, e dbread.GetPendingAlertEmailRow, cfg PassCon
 		// The note starts with the second to last of the days.
 		FirstDay:        e.StartTime.Time.Add(time.Duration(2-len(days)) * 24 * time.Hour).In(loc),
 		LastVisitorTime: last,
+		ReleaseName:     version,
+		ReleaseTime:     released,
 		ChartURL:        cfg.noteURL(e, to.AddDate(0, 0, -chartDays), to, insightsv1.Granularity_GRANULARITY_DAY),
 		UnsubscribeURL:  cfg.unsubscribeURL(e),
 	}, nil
+}
+
+// lastRelease names the version that went out last before a gap, and gives when pug
+// first saw it, in loc. Both are zero for none.
+func lastRelease(r *commonreleasesv1.Release, loc *time.Location) (string, time.Time) {
+	if r == nil {
+		return "", time.Time{}
+	}
+	name := r.GetHostname()
+	if !r.HasHostname() {
+		name = r.GetVersion() + " on " + coreannotations.PlatformName(r.GetPlatform())
+	}
+	return name, r.GetReleaseTime().AsTime().In(loc)
 }
 
 // store writes what became of an email, also once the pass is cut short: an

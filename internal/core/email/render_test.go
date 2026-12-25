@@ -170,6 +170,33 @@ func TestRenderTrafficGapWithoutDays(t *testing.T) {
 	}
 }
 
+// The name links to the chart, since a mail app would link a bare domain to the site, and a stranger can choose the name.
+func TestRenderTrafficGapRelease(t *testing.T) {
+	const line = "Last new version: example.com, Sat, Mar 14, around 1:50 PM UTC"
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	link := regexp.MustCompile(`Last new version: <a [^>]*href="https://app\.example/p/p1/overview"[^>]*>example\.com</a>, Sat, Mar 14, around 1:50 PM UTC`)
+	if !link.MatchString(html) {
+		t.Errorf("HTML body doesn't match %s: %s", link, html)
+	}
+	if want := "\n\nLast visitor: Sat, Mar 14, around 2:00 PM UTC\n\n" + line + "\n\n"; !strings.Contains(text, want) {
+		t.Errorf("text body lacks %q: %s", want, text)
+	}
+
+	a := gapAlert
+	a.ReleaseName, a.ReleaseTime = "", time.Time{}
+	if html, text, err = newTestRenderer().TrafficGap(t.Context(), a); err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": html, "text": text} {
+		if strings.Contains(body, "Last new version") {
+			t.Errorf("%s body names a version when pug saw none: %s", part, body)
+		}
+	}
+}
+
 func TestRenderTrafficGapChecks(t *testing.T) {
 	html, _, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
 	if err != nil {
@@ -271,6 +298,8 @@ var gapAlert = coreemail.TrafficGapAlert{
 	DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
 	FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
 	LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
+	ReleaseName:             "example.com",
+	ReleaseTime:             time.Date(2026, time.March, 14, 13, 50, 0, 0, time.UTC),
 	ChartURL:                "https://app.example/p/p1/overview",
 	UnsubscribeURL:          "https://api.example/alerts/unsubscribe?token=tok",
 }

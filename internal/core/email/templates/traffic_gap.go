@@ -32,7 +32,12 @@ type TrafficGapAlert struct {
 	FirstDay           time.Time
 	// When the last half hour with a visitor starts, in the project's zone, and
 	// zero for such a note.
-	LastVisitorTime          time.Time
+	LastVisitorTime time.Time
+	// The new version that went out last before the fall: a website's hostname, or
+	// an app's version and platform, both of which a stranger can make up. And when
+	// pug first saw it, in the project's zone. Empty when pug saw none.
+	ReleaseName              string
+	ReleaseTime              time.Time
 	ChartURL, UnsubscribeURL string
 }
 
@@ -72,7 +77,16 @@ func (a TrafficGapAlert) LastVisitor() string {
 	if a.LastVisitorTime.IsZero() {
 		return ""
 	}
-	return a.LastVisitorTime.Format("Mon, Jan 2, around 3:04 PM ") + zoneName(a.LastVisitorTime)
+	return moment(a.LastVisitorTime)
+}
+
+// Released is what follows the name of the version that went out last before the
+// fall: when that was.
+func (a TrafficGapAlert) Released() string { return ", " + moment(a.ReleaseTime) }
+
+// moment is a time that pug knows to half an hour or less. It names the zone.
+func moment(t time.Time) string {
+	return t.Format("Mon, Jan 2, around 3:04 PM ") + zoneName(t)
 }
 
 // Footer says why someone gets this email.

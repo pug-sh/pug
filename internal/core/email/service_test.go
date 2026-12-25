@@ -271,8 +271,11 @@ func TestSendTrafficGapHostileName(t *testing.T) {
 	err = svc.SendTrafficGap(context.Background(), "to@example.com", coreemail.TrafficGapAlert{
 		ProjectName:            "A\r\nBcc: x <b>" + strings.Repeat("y", 150),
 		UsualDailyVisitorCount: 60,
-		ChartURL:               "https://dashboard.example/p/p1/overview",
-		UnsubscribeURL:         "https://api.example/alerts/unsubscribe?token=tok",
+		// Anyone can send events with a version of their own making.
+		ReleaseName:    "B\r\nCc: x <b>" + strings.Repeat("z", 150),
+		ReleaseTime:    time.Date(2026, 12, 19, 14, 20, 0, 0, time.UTC),
+		ChartURL:       "https://dashboard.example/p/p1/overview",
+		UnsubscribeURL: "https://api.example/alerts/unsubscribe?token=tok",
 	}, "key-1")
 	if err != nil {
 		t.Fatalf("SendTrafficGap: %v", err)
@@ -288,10 +291,13 @@ func TestSendTrafficGapHostileName(t *testing.T) {
 		t.Errorf("Subject = %q, want the name shortened and the rest kept", subject)
 	}
 	if strings.Contains(cap.got.HTMLBody, "<b>") {
-		t.Errorf("HTML body has the name's markup: %s", cap.got.HTMLBody)
+		t.Errorf("HTML body has a name's markup: %s", cap.got.HTMLBody)
 	}
-	if strings.Contains(cap.got.TextBody, "\nBcc:") {
-		t.Errorf("text body has the name's line break: %s", cap.got.TextBody)
+	if strings.Contains(cap.got.TextBody, "\nBcc:") || strings.Contains(cap.got.TextBody, "\nCc:") {
+		t.Errorf("text body has a name's line break: %s", cap.got.TextBody)
+	}
+	if n := strings.Count(cap.got.TextBody, "z"); n > 120 {
+		t.Errorf("text body has %d characters of the version, want at most 120", n)
 	}
 }
 

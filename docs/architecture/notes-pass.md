@@ -414,6 +414,25 @@ note changes only those last two: the rest stays as counted when pug first wrote
 about the gap relies on. A note from before pug kept the days has neither them nor the last visitor,
 and one from before pug kept the average doesn't have it.
 
+**The version before it.** A new version of the website or app that leaves pug out is a likely cause
+of a gap. So a new note names the last one that went out before visitors fell, while
+`PUG_RELEASE_NOTES_ENABLED` is on: "Tracking may have stopped. A new version of app.example.com went
+out on Mar 4 around 14:20." It is any of the versions that `pug cron releases` stores
+([releases.md](releases.md)), those that get no note of their own included.
+
+- **When visitors fell:** at the end of the last half hour with a visitor, if block 0 has none.
+  Otherwise two hours into the note: its first day holds at most a tenth of a usual one, which is
+  about what two hours bring.
+- **Which version:** the last whose predecessor pug last saw before then, so that it can have gone out
+  before. Pug may see it only at its next read, so up to half an hour after the fall counts. It counts
+  for 24 hours.
+- **What it says:** the version's own time, not how long before the fall it was. The last visitor is
+  known to half an hour only, and the time helps to find the deploy.
+
+`last_release` in the details keeps it, and extending the note doesn't change it. The version is an
+extra: when pug can't read the versions, it writes the note without one, so that neither the note nor
+the email about it waits.
+
 **Late events.** An app that sends a day's events late lowers block 0 for a while. The two-day rule
 keeps that from starting a note. A live note can still run on over a recovery whose events come late,
 and it doesn't shrink once they do. When they all come more than a day late and visitors have stopped
@@ -699,8 +718,13 @@ in late, and a dismissed one counts as noted. When a note can't be written, the 
 wait for the next pass too: a pass looks only after the project's last note, so a later shift's note
 would hide the one that failed.
 
+**The version before it.** A new version can change the consent banner, so the note names the last one
+that went out by the end of its day, as a traffic gap's does: "A new version of app.example.com went
+out on Mar 9 around 14:20." It looks back to the start of the day before, since one that went out
+late on that day first shows in the note's. It doesn't wait for a version that can't be read either.
+
 Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
-them, the cookieless ones among each, and how many days before were counted.
+them, the cookieless ones among each, how many days before were counted, and that version.
 
 **What it doesn't say.** Pug sees the share move, not why, so the text says what may have changed.
 The other sources count cookieless visitors, so a change in how visitors are counted can look like
