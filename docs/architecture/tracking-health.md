@@ -1,6 +1,8 @@
 # Tracking health
 
-Status: built. `dashboard.trackinghealth.v1.TrackingHealthService`, `internal/core/trackinghealth`.
+Status: built. `internal/core/trackinghealth`, served to the app by
+`dashboard.trackinghealth.v1.TrackingHealthService` and to connected assistants and private keys by
+`shared.trackinghealth.v1.TrackingHealthService`.
 
 A project's events can be wrong in ways no chart shows. An old browser SDK leaves its bots counted
 as people, a device clock running ahead puts a day's events on a later day, a site that sends
@@ -26,7 +28,14 @@ The server returns numbers only; the app words them, so the same answer can read
 a longer explanation.
 
 Every role reads it (`authz.ResourceTrackingHealth`, on the viewer floor), and there is nothing to
-write. It needs a signed-in person: a private key can't call it, since only the app shows it.
+write.
+
+The app's call needs a signed-in person. The same call in `shared.trackinghealth.v1` also takes a
+private key, and `/mcp` exposes it as `check_tracking_health`. Its messages are copies of the app's,
+since `shared/` can never lose a field, and a test (`TestEveryFieldReachesAssistants`) fails once the
+app's answer holds something they don't. An assistant sees the fields' names but none of their
+comments, so the RPC's own comment, which becomes the tool's description, says what each check means
+and what to do about it.
 
 ## The checks
 
@@ -145,6 +154,11 @@ read under `max_memory_usage` of 2 GiB:
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the
 few the thresholds ask about, and past some 50,000 it is an estimate, within about 1%.
+
+On each server, a project's checks run once at a time, however many ask for them: whoever asks while
+they run gets the same answer. A run ends with the request that started it, and a request that was
+waiting for its answer then starts another. So does one whose project has changed its time zone since
+that run began, because the checks count days in it.
 
 Nothing stores the answer: each call runs the reads again. That suits a panel someone opens. A line
 on the Overview, read on every page load, would need the answer kept first, as a dashboard tile's

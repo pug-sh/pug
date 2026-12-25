@@ -32,6 +32,8 @@ import (
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
 )
 
@@ -68,6 +70,7 @@ Project-wide questions ("how many", "what is trending", "where do users drop off
 - When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
 - When someone asks what a release or a campaign changed, call explain_change with the annotation_id of its note. For a session figure, an average or a sum, ask query_insights about the windows it answers with.
 - explore_events browses the raw event stream across all users.
+- check_tracking_health says what is wrong with a project's events, like one that stopped.
 
 Individual users:
 - get_profile looks up one user by any id: a pug profile id, the id your application assigned, or an anonymous id. get_profile_by_external_id matches only the id your application assigned.
@@ -150,6 +153,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		sharedannotationsv1connect.NewAnnotationsServiceClient(client, loopbackBaseURL), filter, project)
 	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
 		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
+	sharedtrackinghealthv1mcp.ForwardToConnectTrackingHealthServiceClient(srv,
+		sharedtrackinghealthv1connect.NewTrackingHealthServiceClient(client, loopbackBaseURL), filter, project)
 	shareddashboardsv1mcp.ForwardToConnectDashboardsServiceClient(srv,
 		shareddashboardsv1connect.NewDashboardsServiceClient(client, loopbackBaseURL), filter, project)
 	insightsv1mcp.ForwardToConnectInsightsServiceClient(srv,

@@ -40,6 +40,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
 	sharedprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/profiles"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
+	sharedtrackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/trackinghealth"
 	"github.com/pug-sh/pug/internal/app/server/unsubscribe"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
@@ -87,6 +88,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -214,8 +216,9 @@ func start(ctx context.Context, d *deps) error {
 		alertsrpc.NewServer(alertsSvc, d.alertEmails), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
+	trackingHealthSvc := coretrackinghealth.NewService(d.ch)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
-		trackinghealthrpc.NewServer(coretrackinghealth.NewService(d.ch)), handlerOpts)
+		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 
 	// Shared
 	sharedProjectsPath, sharedProjectsHandler := sharedprojectsv1connect.NewProjectsServiceHandler(
@@ -224,6 +227,8 @@ func start(ctx context.Context, d *deps) error {
 		sharedannotationsrpc.NewServer(annotationsSvc), handlerOpts)
 	goalsPath, goalsHandler := goalsv1connect.NewGoalsServiceHandler(
 		goalsrpc.NewServer(coregoals.NewService(d.pgW, insightsExecutor)), handlerOpts)
+	sharedTrackingHealthPath, sharedTrackingHealthHandler := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(
+		sharedtrackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 	sharedDashboardsPath, sharedDashboardsHandler := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(dashboardsSvc, d.dashboardURL), handlerOpts)
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
@@ -288,6 +293,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(sharedProjectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedProjectsHandler)))
 	handle(sharedAnnotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedAnnotationsHandler)))
 	handle(goalsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(goalsHandler)))
+	handle(sharedTrackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedTrackingHealthHandler)))
 	handle(sharedDashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedDashboardsHandler)))
 	handle(insightsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(insightsHandler)))
 	handle(findingsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(findingsHandler)))
