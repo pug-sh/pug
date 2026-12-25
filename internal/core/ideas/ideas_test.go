@@ -1,6 +1,8 @@
 package ideas
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -215,19 +217,46 @@ func TestTheSameIdea(t *testing.T) {
 // A deleted idea is known only by its keys, so those have to stay what they are from one version to the next.
 func TestKeys(t *testing.T) {
 	const project, other = "d0000000000000000001", "d0000000000000000002"
-	event := inOrder(does("page_view", is("length", "short"), in("$pathname", "/tour", "/guide")))
+	page := words(does("page_view", is("length", "short"), in("$pathname", "/tour", "/guide")))
+	const inPage = "9:page_view" + "9:$pathname2:110:1:26:/guide5:/tour" + "6:length1:15:short1:0"
 	for _, c := range []struct {
 		name, project string
-		of            proto.Message
-		want          string
+		words         []string
+		in            string // the words as they go into the hash
 	}{
-		{"an event", project, event, "b2db10ea33b39dea435dc7a385e5eb9898e1709df3a4e0a34c25b7b1f6a3b60b"},
-		{"the same in another project", other, event, "20c36e623189aa83cdd65e5c3d1e9bf0c54484a0d4852b875431610947ddb068"},
-		{"an outcome", project, outcomeInOrder(reaches(does("signup", in("plan", "small", "large")))), "93cc52bd89ba655edb9c166ded5959c82dfb2fee564d7d1cb0f12f3fa250da18"},
-		{"coming back", project, outcomeInOrder(comesBack()), "1c557334c724432ced93d98f371236dd195e1cb1129b84a5e377ce2c6b74be85"},
+		{"an event", project, page, inPage},
+		{"the same in another project", other, page, inPage},
+		{"a range", project, words(does("scrolled", filter("depth", commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN, "9", "10"))), "8:scrolled" + "5:depth2:130:1:21:92:10"},
+		{"an outcome", project, outcomeWords(reaches(does("signup", in("plan", "small", "large")))), "1:2" + "6:signup" + "4:plan2:110:1:25:large5:small"},
+		{"coming back", project, outcomeWords(comesBack()), "1:1"},
 	} {
-		if got, err := key(c.project, c.of); err != nil || hex.EncodeToString(got) != c.want {
-			t.Errorf("%s: key = %x, %v, want %s", c.name, got, err, c.want)
+		want := sha256.Sum256([]byte("20:" + c.project + c.in))
+		if got := key(c.project, c.words); !bytes.Equal(got, want[:]) {
+			t.Errorf("%s: key = %x, want %x, for %q", c.name, got, want, c.words)
+		}
+	}
+}
+
+// A field that words leaves out would make two different ideas the same. Whoever adds one decides there whether it makes
+// another idea, and those without it have to keep their keys.
+func TestKeysKnowEveryField(t *testing.T) {
+	for _, c := range []struct {
+		message proto.Message
+		fields  string
+	}{
+		{&commonv1.EventFilter{}, "kind filters"},
+		{&commonv1.PropertyFilter{}, "property operator value values source"},
+		{&ideasv1.Outcome{}, "second_week_return same_day_event"},
+		{&ideasv1.SecondWeekReturn{}, ""},
+		{&ideasv1.SameDayEvent{}, "event"},
+	} {
+		var names []string
+		fields := c.message.ProtoReflect().Descriptor().Fields()
+		for i := range fields.Len() {
+			names = append(names, string(fields.Get(i).Name()))
+		}
+		if got := strings.Join(names, " "); got != c.fields {
+			t.Errorf("%T has the fields %q, and words knows %q", c.message, got, c.fields)
 		}
 	}
 }

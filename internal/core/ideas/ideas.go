@@ -109,14 +109,7 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 	if err != nil {
 		return nil, err
 	}
-	eventKey, err := key(projectID, inOrder(event))
-	if err != nil {
-		return nil, broken(ctx, err)
-	}
-	outcomeKey, err := key(projectID, outcomeInOrder(outcome))
-	if err != nil {
-		return nil, broken(ctx, err)
-	}
+	eventKey, outcomeKey := key(projectID, words(event)), key(projectID, outcomeWords(outcome))
 	wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the idea is stored
 	if err != nil {
 		return nil, err

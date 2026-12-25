@@ -82,7 +82,7 @@ func (l *lab) together(t *testing.T, outcome *ideasv1.Outcome, now time.Time) []
 	}
 	var trials []*trial
 	for _, idea := range saved {
-		if proto.Equal(outcomeInOrder(idea.GetOutcome()), outcomeInOrder(outcome)) {
+		if proto.Equal(idea.GetOutcome(), outcome) {
 			trials = append(trials, &trial{stored: idea})
 		}
 	}

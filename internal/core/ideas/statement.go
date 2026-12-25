@@ -1,60 +1,56 @@
 package ideas
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"slices"
-
-	"google.golang.org/protobuf/proto"
+	"strconv"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 )
 
 // same says whether two events are the same, whatever order their filters and the values of a list are in.
-func same(a, b *commonv1.EventFilter) bool { return proto.Equal(inOrder(a), inOrder(b)) }
+func same(a, b *commonv1.EventFilter) bool { return slices.Equal(words(a), words(b)) }
 
-// key is what an event or an outcome is known by once its words are gone: a hash of it, in the form that it has in common
-// with every other that says the same. The project is in it, so that nobody sees from it whether two projects had one idea.
-func key(projectID string, common proto.Message) ([]byte, error) {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(common)
-	if err != nil {
-		return nil, fmt.Errorf("work out a key: %w", err)
+// key is what an event or an outcome is known by once its words are gone: a hash of them. The project is in it, so that
+// nobody sees from it whether two projects had one idea. A key is stored for good, and a library may change how it writes
+// things down. So each word goes in as it is, after its length.
+func key(projectID string, words []string) []byte {
+	var data []byte
+	for _, word := range slices.Concat([]string{projectID}, words) {
+		data = fmt.Appendf(data, "%d:%s", len(word), word)
 	}
-	sum := sha256.Sum256(append([]byte(projectID), data...))
-	return sum[:], nil
+	sum := sha256.Sum256(data)
+	return sum[:]
 }
 
-// outcomeInOrder is inOrder for outcomes.
-func outcomeInOrder(outcome *ideasv1.Outcome) *ideasv1.Outcome {
-	if !outcome.HasSameDayEvent() {
-		return outcome
+// outcomeWords is words for outcomes.
+func outcomeWords(outcome *ideasv1.Outcome) []string {
+	out := []string{strconv.Itoa(int(outcome.WhichKind()))}
+	if outcome.HasSameDayEvent() {
+		out = append(out, words(outcome.GetSameDayEvent().GetEvent())...)
 	}
-	event := inOrder(outcome.GetSameDayEvent().GetEvent())
-	return ideasv1.Outcome_builder{SameDayEvent: ideasv1.SameDayEvent_builder{Event: event}.Build()}.Build()
+	return out
 }
 
-// inOrder is the form that an event has in common with every other that says the same.
-func inOrder(event *commonv1.EventFilter) *commonv1.EventFilter {
-	var filters []*commonv1.PropertyFilter
+// words is all that an event says, alike for any two that say the same. Keys are made of it, so what it returns for an
+// event must never change.
+func words(event *commonv1.EventFilter) []string {
+	var filters [][]string
 	for _, f := range event.GetFilters() {
-		f = proto.CloneOf(f)
+		value, values := f.GetValue(), f.GetValues()
 		if op := f.GetOperator(); op == commonv1.FilterOperator_FILTER_OPERATOR_IN || op == commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN {
 			// Those of a range stay: they are its start and its end.
-			f.SetValues(slices.Compact(slices.Sorted(slices.Values(f.GetValues()))))
+			values = slices.Compact(slices.Sorted(slices.Values(values)))
 		}
-		if len(f.GetValues()) > 0 {
-			f.SetValue("") // nothing reads it beside a list or a range
+		if len(values) > 0 {
+			value = "" // nothing reads it beside a list or a range
 		}
-		f.SetValue(f.GetValue()) // an empty one is as good as none
-		f.ClearSource()          // the property's name says where to read it, as an idea has no filter by a profile
-		filters = append(filters, f)
+		// The filter's source is left out. The property's name says where to read it, as an idea has no filter by a profile.
+		filters = append(filters, append([]string{f.GetProperty(), strconv.Itoa(int(f.GetOperator())), value, strconv.Itoa(len(values))}, values...))
 	}
-	slices.SortFunc(filters, func(a, b *commonv1.PropertyFilter) int {
-		return cmp.Or(cmp.Compare(a.GetProperty(), b.GetProperty()), cmp.Compare(a.GetOperator(), b.GetOperator()),
-			cmp.Compare(a.GetValue(), b.GetValue()), slices.Compare(a.GetValues(), b.GetValues()))
-	})
-	filters = slices.CompactFunc(filters, func(a, b *commonv1.PropertyFilter) bool { return proto.Equal(a, b) })
-	return commonv1.EventFilter_builder{Kind: proto.String(event.GetKind()), Filters: filters}.Build()
+	slices.SortFunc(filters, slices.Compare)
+	filters = slices.CompactFunc(filters, slices.Equal)
+	return append([]string{event.GetKind()}, slices.Concat(filters...)...)
 }
