@@ -456,9 +456,21 @@ func TestRunningNoteCountsNextStepsOnceAPass(t *testing.T) {
 	}
 }
 
-// passWithoutSteps runs svc's pass at now with its reads of next steps failing. Only those join the profiles, so they
-// alone fail on a project with too many of them, or here with no table of them.
+// passWithoutSteps runs svc's pass at now with its reads of next steps failing, and returns what the traffic source did.
 func (f *fixture) passWithoutSteps(t *testing.T, svc *Service, now time.Time) Result {
+	t.Helper()
+	return f.failingSteps(t, svc, now)["traffic_source"]
+}
+
+// contentPassWithoutGoals is passWithoutSteps for the content launch source.
+func (f *fixture) contentPassWithoutGoals(t *testing.T, svc *Service, now time.Time) Result {
+	t.Helper()
+	return f.failingSteps(t, svc, now)["content_launch"]
+}
+
+// failingSteps runs svc's pass at now with its reads of next steps failing. Only those join the profiles, so they alone
+// fail on a project with too many of them, or here with no table of them.
+func (f *fixture) failingSteps(t *testing.T, svc *Service, now time.Time) map[string]Result {
 	t.Helper()
 	rename := func(from, to string) {
 		t.Helper()
@@ -472,7 +484,7 @@ func (f *fixture) passWithoutSteps(t *testing.T, svc *Service, now time.Time) Re
 	if err == nil {
 		t.Errorf("the pass at %s reports no failed read", now)
 	}
-	return res["traffic_source"]
+	return res
 }
 
 // A note is worth having without the sentence about its visitors' next steps.

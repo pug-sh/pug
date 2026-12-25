@@ -1703,7 +1703,8 @@ type NearbyNote_builder struct {
 	// its text says what a pass saw: "Likely automated traffic" for a burst, "Traffic from one
 	// source" for a traffic source, "Visitors far below usual" for a gap, "A milestone" for a
 	// milestone, "A new page drew many visitors" for a page launch, "Cookieless share shifted" for a
-	// cookieless shift, and "A new version went out" for a new version of a website or an app.
+	// cookieless shift, "A new version went out" for a new version of a website or an app, and "New
+	// content drew many visitors" for new content in an app.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp

@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
@@ -20,11 +22,17 @@ import (
 // maxWeekRows is the most rows a part of the weekly email has.
 const maxWeekRows = 3
 
+// inboxKind is the shape of an event's name that a subject or a preview may show: no address, and nothing long. Anyone can
+// send an event, and an inbox shows its name right beside the sender's.
+var inboxKind = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+
 // weekItem is something that happened in a week: its row, and what the email's subject and preview say of it, both ""
-// for something that is never a reason to send one.
+// for something that is never a reason to send one. Those two never name a page, new content, or a country that is none,
+// since anyone can make those up.
 type weekItem struct {
 	row              templates.WeekRow
 	subject, preview string
+	fall             bool // whether it is a fall in visitors that pug noted
 }
 
 // NewWeekSummary words how a project's week went. loc is the week's zone.
@@ -34,7 +42,7 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 		from:    w.GetTimeRange().GetFrom().AsTime().In(loc),
 		to:      w.GetTimeRange().GetTo().AsTime().In(loc),
 	}
-	worked, wrong := p.worked(w.GetWorked()), p.wentWrong(w)
+	worked, wrong := p.worked(w), p.wentWrong(w)
 	var goals, moved []weekItem
 	for _, g := range w.GetGoals() {
 		if g.HasVisitorCount() {
@@ -62,25 +70,33 @@ func NewWeekSummary(projectName string, w *findingsv1.WeekSummary, loc *time.Loc
 	}
 
 	visitors := w.GetVisitors()
-	headline, lead := p.headline(visitors), p.lead(visitors)
-	subject, rest := headline, lead
-	if !visitors.HasUsual() || visitors.GetUsual() {
+	headline, dates := p.headline(visitors), p.dates(visitors)
+	subject := headline
+	// The number of visitors comes first when it is unusual. One that hides a fall does too, unless pug noted that fall.
+	if unusual := visitors.HasUsual() && !visitors.GetUsual(); !unusual {
 		for _, it := range slices.Concat(wrong, worked, goals) {
-			if it.subject != "" {
-				subject, rest = it.subject, headline+"."
+			if it.subject != "" && (it.fall || !visitors.GetFewerWithoutAutomated()) {
+				subject = it.subject
 				break
 			}
 		}
 	}
+	// It goes on from the subject: the first thing that worked and the first that went wrong, else what moved or a goal.
+	preview := cmp.Or(
+		join(previewOf(worked, subject), previewOf(wrong, subject)), previewOf(moved, subject), previewOf(goals, subject),
+	)
+	// The headline counts robots, so an inbox that shows it says so.
+	robots := automatedText(visitors, "them")
+	if subject == headline {
+		preview = join(robots, cmp.Or(preview, dates))
+	} else if preview == "" {
+		preview = join(headline+".", robots)
+	}
 	return WeekSummary{
-		Subject: subject,
-		// It goes on from the subject: the first thing that worked and the first that went wrong, else what moved or a goal.
-		Preview: cmp.Or(
-			strings.TrimSpace(previewOf(worked, subject)+" "+previewOf(wrong, subject)),
-			previewOf(moved, subject), previewOf(goals, subject), rest,
-		),
+		Subject:        subject,
+		Preview:        preview,
 		Headline:       headline,
-		Lead:           lead,
+		Lead:           join(dates, automatedText(visitors, "last week's visitors")),
 		Days:           visitors.GetDailyVisitorCounts(),
 		UsualDay:       int64(math.Round(visitors.GetUsualDailyVisitorCount())),
 		Parts:          slices.DeleteFunc(parts, func(part templates.WeekPart) bool { return len(part.Rows) == 0 }),
@@ -129,22 +145,48 @@ func (p projectWeek) headline(v *findingsv1.WeekVisitors) string {
 	return fmt.Sprintf("%s had %s last week%s", p.project, visitorsText(came), beside)
 }
 
-func (p projectWeek) lead(v *findingsv1.WeekVisitors) string {
+// dates says when the week was, and how many visitors usually come in one.
+func (p projectWeek) dates(v *findingsv1.WeekVisitors) string {
 	dates := p.from.Format("Monday, Jan 2") + " to " + p.to.Add(-1).Format("Monday, Jan 2") + "."
-	if !v.HasUsualVisitorCount() {
-		return dates
+	if v.HasUsualVisitorCount() {
+		dates += " " + sentence(usually(v.GetUsualVisitorCount()))
 	}
-	return dates + " " + sentence(usually(v.GetUsualVisitorCount()))
+	return dates
 }
 
-func (p projectWeek) worked(notes []*annotationsv1.Annotation) []weekItem {
+// automatedText says how many of the week's visitors, called them, look automated, and how many that leaves. It is "" for none.
+func automatedText(v *findingsv1.WeekVisitors, them string) string {
+	n := v.GetAutomatedVisitorCount()
+	left := v.GetVisitorCount() - n
+	switch {
+	case n == 0:
+		return ""
+	case left <= 0:
+		return "All of " + them + " look automated."
+	}
+	fewer := ""
+	if v.GetFewerWithoutAutomated() {
+		fewer = ", fewer than usual"
+	}
+	return fmt.Sprintf("About %s of %s look automated, which leaves about %s%s.", templates.Count(n), them, templates.Count(left), fewer)
+}
+
+func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
+	inWeek := map[string]*findingsv1.WeekSource{}
+	for _, s := range w.GetWorkedSources() {
+		inWeek[s.GetAnnotationId()] = s
+	}
 	var items []weekItem
-	for _, n := range notes {
+	content := "New content"
+	for _, n := range w.GetWorked() {
 		switch {
 		case n.HasTrafficSource():
-			items = append(items, p.source(n))
+			items = append(items, p.source(n, inWeek[n.GetId()]))
 		case n.HasPageLaunch():
 			items = append(items, p.newPage(n.GetPageLaunch()))
+		case n.HasContentLaunch():
+			items = append(items, p.newContent(n.GetContentLaunch(), content))
+			content = "Other new content" // the preview gets to a second one only after a subject about the first
 		case n.HasBestDay():
 			items = append(items, p.bestDay(n.GetBestDay()))
 		case n.HasFirstAiVisit():
@@ -170,28 +212,54 @@ func (p projectWeek) wentWrong(w *findingsv1.WeekSummary) []weekItem {
 	return items[:min(len(items), maxWeekRows)]
 }
 
-func (p projectWeek) source(n *annotationsv1.Annotation) weekItem {
-	s := n.GetTrafficSource()
-	domain, sent := sanitizeDisplay(s.GetReferrerDomain()), s.GetVisitorCount()
-	return weekItem{
-		row: templates.WeekRow{
-			Name: domain, Number: visitorsText(sent), FromVisitors: true,
-			About: strings.TrimSpace(p.days(n) + ". " + outcome(s.GetOutcome())),
-		},
-		subject: fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project),
-		preview: fmt.Sprintf("%s sent %s.", domain, templates.Count(sent)),
+// source words a source's note by inWeek, what the source sent in the week.
+func (p projectWeek) source(n *annotationsv1.Annotation, inWeek *findingsv1.WeekSource) weekItem {
+	s, sent := n.GetTrafficSource(), inWeek.GetVisitorCount()
+	domain, about, them := sanitizeDisplay(s.GetReferrerDomain()), p.days(n)+".", "them"
+	if all := s.GetVisitorCount(); all > sent {
+		about += " " + templates.Count(all) + " in all."
+		them = "the " + templates.Count(all)
 	}
+	it := weekItem{row: templates.WeekRow{
+		Name: domain, Number: visitorsText(sent), FromVisitors: true, About: join(about, outcome(s.GetOutcome(), them)),
+	}}
+	if inWeek.GetStoodOut() {
+		it.subject = fmt.Sprintf("%s sent %s to %s", domain, visitorsText(sent), p.project)
+		it.preview = fmt.Sprintf("%s sent %s.", domain, templates.Count(sent))
+	}
+	return it
 }
 
 func (p projectWeek) newPage(l *annotationsv1.PageLaunch) weekItem {
-	path, drew := sanitizeDisplay(l.GetPath()), l.GetVisitorCount()
+	drew := l.GetVisitorCount()
 	return weekItem{
 		row: templates.WeekRow{
-			Name: path, Number: visitorsText(drew), FromVisitors: true,
+			Name: sanitizeDisplay(l.GetPath()), Number: visitorsText(drew), FromVisitors: true,
 			About: fmt.Sprintf("A new page, first seen on %s.", p.day(p.dayOf(l.GetFirstViewTime()))),
 		},
-		subject: fmt.Sprintf("%s drew %s on %s", path, visitorsText(drew), p.project),
-		preview: fmt.Sprintf("%s drew %s.", path, templates.Count(drew)),
+		subject: fmt.Sprintf("A new page drew %s on %s", visitorsText(drew), p.project),
+		preview: fmt.Sprintf("A new page drew %s.", templates.Count(drew)),
+	}
+}
+
+// newContent words new content by its busiest day, and names it by its name, else by an id that people can read. inbox is
+// what a subject or a preview calls it. Its visitors are the app's, while the week's can be those of a website.
+func (p projectWeek) newContent(l *annotationsv1.ContentLaunch, inbox string) weekItem {
+	drew, id := l.GetPeakDayVisitorCount(), l.GetContentId()
+	name, about := sanitizeDisplay(l.GetDisplayName()), "New content in the app, on its busiest day, "
+	if name == "" && annotations.ReadableID(id) {
+		name = sanitizeDisplay(id)
+	}
+	if name == "" {
+		name, about = "New content", "In the app, on its busiest day, "
+	}
+	return weekItem{
+		row: templates.WeekRow{
+			Name: name, Number: visitorsText(drew), FromVisitors: true,
+			About: join(about+p.day(p.dayOf(l.GetPeakDayStartTime()))+".", goalReached(l.GetGoals(), "them")),
+		},
+		subject: fmt.Sprintf("%s drew %s on %s", inbox, visitorsText(drew), p.project),
+		preview: fmt.Sprintf("%s drew %s.", inbox, templates.Count(drew)),
 	}
 }
 
@@ -205,11 +273,12 @@ func (p projectWeek) bestDay(b *annotationsv1.BestDay) weekItem {
 		layout = "Jan 2, 2006"
 	}
 	name := fmt.Sprintf("Best day %s: %s", since, p.day(peak))
+	about := fmt.Sprintf("The best before was %s, on %s.", templates.Count(b.GetPreviousBestDayVisitorCount()), before.Format(layout))
+	if b.GetBurstsLeftOut() {
+		about += " Visitors who look automated aren't counted."
+	}
 	return weekItem{
-		row: templates.WeekRow{
-			Name: name, Number: visitorsText(b.GetPeakDayVisitorCount()),
-			About: fmt.Sprintf("The best before was %s, on %s.", templates.Count(b.GetPreviousBestDayVisitorCount()), before.Format(layout)),
-		},
+		row:     templates.WeekRow{Name: name, Number: visitorsText(b.GetPeakDayVisitorCount()), About: about},
 		subject: fmt.Sprintf("%s was the best day %s for %s", p.day(peak), since, p.project),
 		preview: name + ".",
 	}
@@ -232,7 +301,7 @@ func (p projectWeek) firstAI(n *annotationsv1.Annotation) weekItem {
 
 func (p projectWeek) fall(n *annotationsv1.Annotation) weekItem {
 	g, start := n.GetTrafficGap(), p.local(n.GetStartTime())
-	it := weekItem{row: templates.WeekRow{
+	it := weekItem{fall: true, row: templates.WeekRow{
 		Name: "Visitors fell far below usual",
 		About: sentence(fmt.Sprintf("%s in the 24 hours from %s, and %s in the next", orNone(g.GetFirstDayVisitorCount()), p.time(start), orNone(g.GetSecondDayVisitorCount()))) +
 			fmt.Sprintf(" Usually about %s a day.", templates.Count(g.GetUsualDailyVisitorCount())),
@@ -246,14 +315,17 @@ func (p projectWeek) fall(n *annotationsv1.Annotation) weekItem {
 }
 
 func (p projectWeek) stopped(e *trackinghealthv1.StoppedEvent) weekItem {
-	name := sanitizeDisplay(e.GetEventKind()) + " has stopped"
+	inbox := "An event has stopped"
+	if kind := e.GetEventKind(); inboxKind.MatchString(kind) {
+		inbox = kind + " has stopped"
+	}
 	return weekItem{
 		row: templates.WeekRow{
-			Name: name, FromVisitors: true,
+			Name: sanitizeDisplay(e.GetEventKind()) + " has stopped", FromVisitors: true,
 			About: fmt.Sprintf("Last seen on %s. %s sent it in the 4 weeks before.", p.day(p.local(e.GetLastEventTime())), visitorsText(e.GetVisitorCount())),
 		},
-		subject: fmt.Sprintf("%s on %s", name, p.project),
-		preview: name + ".",
+		subject: fmt.Sprintf("%s on %s", inbox, p.project),
+		preview: inbox + ".",
 	}
 }
 
@@ -291,18 +363,20 @@ func (p projectWeek) goal(g *findingsv1.WeekGoal) weekItem {
 func change(c *findingsv1.WeekChange) weekItem {
 	name, fromVisitors := valueName(c.GetProperty(), c.GetValue())
 	now, usual := c.GetVisitorCount(), c.GetUsualVisitorCount()
-	did := ":"
-	switch c.GetProperty() {
-	case "$referrerDomain":
-		did = " sent"
-	case "$pathname":
-		did = " drew"
+	inbox := name + ":"
+	switch property := c.GetProperty(); {
+	case property == "$referrerDomain":
+		inbox = name + " sent"
+	case property == "$pathname":
+		inbox = "One page drew"
+	case property == "$country" && fromVisitors:
+		inbox = "One country:"
 	}
 	return weekItem{
 		row: templates.WeekRow{
 			Name: name, Number: templates.Count(now), Usual: templates.Count(int64(math.Round(usual))), FromVisitors: fromVisitors,
 		},
-		preview: fmt.Sprintf("%s%s %s, %s.", name, did, orNone(now), usually(usual)),
+		preview: fmt.Sprintf("%s %s, %s.", inbox, orNone(now), usually(usual)),
 	}
 }
 
@@ -314,22 +388,11 @@ func valueName(property, value string) (name string, fromVisitors bool) {
 	return sanitizeDisplay(value), true
 }
 
-// outcome words what a source's visitors went on to do about the first of the project's goals that any of them reached,
-// or how many took a next step when it has no goals. It is "" where pug can't say, or where nobody ever takes one.
-func outcome(o *annotationsv1.TrafficSourceOutcome) string {
-	var goal *annotationsv1.GoalOutcome
-	for _, g := range o.GetGoals() {
-		if g.HasVisitorCount() && (goal == nil || goal.GetVisitorCount() == 0 && g.GetVisitorCount() > 0) {
-			goal = g
-		}
-	}
-	if goal != nil {
-		reached, soFar := goal.GetVisitorCount(), ""
-		if goal.GetPendingVisitorCount() > 0 {
-			soFar = " so far"
-		}
-		return fmt.Sprintf("%s: %s of them%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), soFar,
-			onTopOf(reached, goal.HasUsualVisitorsInSpan(), goal.GetUsualVisitorsInSpan()))
+// outcome words what a source's visitors, called them, went on to do about the first of the project's goals that any of them
+// reached, or how many took a next step when it has no goals. It is "" where pug can't say, or where nobody ever takes one.
+func outcome(o *annotationsv1.TrafficSourceOutcome, them string) string {
+	if goal := goalReached(o.GetGoals(), them); goal != "" {
+		return goal
 	}
 	took, usual := o.GetNextStepVisitorCount(), o.GetUsualNextStepVisitorsInSpan()
 	if !o.HasNextStepVisitorCount() || took == 0 && math.Round(usual) == 0 {
@@ -343,7 +406,27 @@ func outcome(o *annotationsv1.TrafficSourceOutcome) string {
 	default:
 		did = "has taken a next step so far"
 	}
-	return sentence(fmt.Sprintf("%s of them %s%s", orNone(took), did, onTopOf(took, o.HasUsualNextStepVisitorsInSpan(), usual)))
+	return sentence(fmt.Sprintf("%s of %s %s%s", orNone(took), them, did, onTopOf(took, o.HasUsualNextStepVisitorsInSpan(), usual)))
+}
+
+// goalReached words how many visitors, called them, reached the first of goals that any of them did. It is "" where pug
+// counted none of the goals.
+func goalReached(goals []*annotationsv1.GoalOutcome, them string) string {
+	var goal *annotationsv1.GoalOutcome
+	for _, g := range goals {
+		if g.HasVisitorCount() && (goal == nil || goal.GetVisitorCount() == 0 && g.GetVisitorCount() > 0) {
+			goal = g
+		}
+	}
+	if goal == nil {
+		return ""
+	}
+	reached, soFar := goal.GetVisitorCount(), ""
+	if goal.GetPendingVisitorCount() > 0 {
+		soFar = " so far"
+	}
+	return fmt.Sprintf("%s: %s of %s%s%s.", sanitizeDisplay(goal.GetDisplayName()), orNone(reached), them, soFar,
+		onTopOf(reached, goal.HasUsualVisitorsInSpan(), goal.GetUsualVisitorsInSpan()))
 }
 
 // onTopOf ends a sentence on how many of a source's visitors did something with how many usually do, where that is known.
@@ -424,6 +507,9 @@ func besideUsual(n int64, usual float64) string {
 	}
 	return ", more than usual"
 }
+
+// join puts two sentences beside each other, either of which can be "".
+func join(a, b string) string { return strings.TrimSpace(a + " " + b) }
 
 // sentence makes one of words that start with a plain letter or a digit.
 func sentence(words string) string { return strings.ToUpper(words[:1]) + words[1:] + "." }

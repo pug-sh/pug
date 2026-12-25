@@ -30,7 +30,7 @@ A session records only when all three switches are on:
 - **The project admin's.** `RecordingSettings` on `dashboard.projects.v1` (`Get`, and the
   admin-only `UpdateMeta`): on or off, the share of sessions to record (default 0.1), the minimum
   length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off), as
-  migration 051's column defaults. A present message replaces all six columns, and an absent one
+  migration 052's column defaults. A present message replaces all six columns, and an absent one
   leaves them.
 
 The SDK applies the share, picking sessions at random. Triggers record a session the share
@@ -189,7 +189,7 @@ recording.
 
 `pug cron usage` counts recordings beside events: sessions whose recording counted, per project
 and per day the session started, split by platform, in `web_recording_count` and
-`app_recording_count` on `usage_daily` and `usage_periods` (migration 053). `GetUsage` returns
+`app_recording_count` on `usage_daily` and `usage_periods` (migration 054). `GetUsage` returns
 them, and nothing bills on them. [`usage.md`](usage.md) section 2.1 has how they merge with the
 events' counts.
 

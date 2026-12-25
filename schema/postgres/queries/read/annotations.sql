@@ -47,6 +47,15 @@ select exists (
   where a.project_id = @project_id and a.chart_query is not null
     and jsonb_typeof(v) = 'string' and v #>> '{}' = @id::text) as named;
 
+-- name: HasPugAnnotationStarting :one
+-- Whether a note of an origin starts in a project at or after start_from and before start_before, dismissed or not.
+select exists (
+  select 1 from annotations
+  where project_id = @project_id
+    and origin = @origin
+    and start_time >= @start_from
+    and start_time < @start_before) as starting;
+
 -- name: GetLivePugAnnotation :one
 -- The latest note of an origin and key that ended at or after ended_after, and at or before ended_by
 -- unless that is null, dismissed or not, through annotations_group_idx. A pass extends it, instead of

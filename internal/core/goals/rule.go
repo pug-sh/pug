@@ -81,10 +81,10 @@ func catalog() []string {
 	return kinds
 }
 
-// words is the SQL of an expression's words with one space between them, so that
+// Words is the SQL of an expression's words with one space between them, so that
 // a pattern's \b finds where a word starts and ends: tour_booked, tourBooked and
 // tour-booked are all "tour booked".
-func words(expr string) string {
+func Words(expr string) string {
 	return "replaceRegexpAll(" + expr + `, '([a-z])([A-Z])|[^A-Za-z]+', '\\1 \\2')`
 }
 
@@ -96,8 +96,8 @@ func conversion(kind string) chq.Condition {
 		chq.RawCond("has(?, "+kind+")", stepKinds),
 		chq.And(
 			chq.RawCond("NOT has(?, "+kind+")", catalogKinds),
-			chq.RawCond("match("+words(kind)+", ?)", conversionName),
-			chq.RawCond("NOT match("+words(kind)+", ?)", notConvertedName),
+			chq.RawCond("match("+Words(kind)+", ?)", conversionName),
+			chq.RawCond("NOT match("+Words(kind)+", ?)", notConvertedName),
 		),
 	)
 }
@@ -133,7 +133,7 @@ func NextStep() chq.Condition {
 		chq.And(chq.Eq("e.kind", "click"), wantedClick()),
 		chq.And(
 			chq.Eq("e.kind", "form_submit"),
-			chq.RawCond("NOT match("+words(form)+", ?)", notAGoalForm),
+			chq.RawCond("NOT match("+Words(form)+", ?)", notAGoalForm),
 		),
 	)
 }
@@ -142,7 +142,7 @@ func NextStep() chq.Condition {
 // way to it: the last part of its path, of at most three words, is a goalPageName or
 // reads as a conversion. path is SQL for a path with no slash at its end.
 func goalPage(path string) chq.Condition {
-	name := "trimBoth(" + words("arrayElement(splitByChar('/', "+path+"), -1)") + ")"
+	name := "trimBoth(" + Words("arrayElement(splitByChar('/', "+path+"), -1)") + ")"
 	return chq.And(
 		chq.RawCond("countSubstrings("+name+", ' ') < 3"),
 		chq.Or(

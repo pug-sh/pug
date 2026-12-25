@@ -3,6 +3,7 @@ package notes
 import (
 	"time"
 
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
@@ -31,6 +32,13 @@ func dayOf(loc *time.Location, t time.Time) (int, time.Month, int) {
 		return time.Date(y, m, d+1, 12, 0, 0, 0, time.UTC).Date()
 	}
 	return y, m, d
+}
+
+// dayHolding returns the local day in loc that holds t: dayOf's, so one that
+// starts before its midnight holds those minutes too.
+func dayHolding(loc *time.Location, t time.Time) coreannotations.Span {
+	y, m, d := dayOf(loc, t)
+	return coreannotations.Span{Start: dayStart(loc, y, m, d), End: dayStart(loc, y, m, d+1)}
 }
 
 // maxNoteDays is how many of a project's days a note judged day by day holds at

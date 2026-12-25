@@ -129,10 +129,10 @@ func checkLaunch(t *testing.T, n storedLaunch, path string, start, end time.Time
 		t.Errorf("group key %q, emoji %q, category %s; want %q, a rocket and traffic", n.groupKey, n.emoji, n.category, key)
 	}
 	d := n.details
-	if d.GetPath() != cleanValue(path) || !d.GetFirstViewTime().AsTime().Equal(first) || d.GetVisitorCount() != visitors ||
+	if d.GetPath() != CleanValue(path) || !d.GetFirstViewTime().AsTime().Equal(first) || d.GetVisitorCount() != visitors ||
 		d.GetPeakDayVisitorCount() != peak || !d.GetPeakDayStartTime().AsTime().Equal(peakDay) {
 		t.Errorf("details = %v; want %q first viewed at %s, %d visitors, peak %d on %s",
-			d, cleanValue(path), first, visitors, peak, peakDay)
+			d, CleanValue(path), first, visitors, peak, peakDay)
 	}
 }
 
@@ -402,7 +402,7 @@ func TestPageLaunch(t *testing.T) {
 		f.insert(t, launchDay(p, path, 15, 14)...)
 		launchPass(t, f.launchesOn(), now)
 		checkLaunch(t, f.oneLaunch(t, p), path, at(14, 10, 0), end,
-			"New page "+cleanValue(path)+" drew 15 visitors on Mar 14.", at(14, 10, 0), 15, 15, at(14, 0, 0))
+			"New page "+CleanValue(path)+" drew 15 visitors on Mar 14.", at(14, 10, 0), 15, 15, at(14, 0, 0))
 	})
 
 	t.Run("the day grows", func(t *testing.T) {

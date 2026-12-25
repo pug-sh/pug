@@ -213,7 +213,7 @@ only weeks that start after it count.
 
 **`EXCLUSION_NOTE`.** An incident note, or one pug wrote of a burst, a traffic
 source or a gap, that covers at least a tenth of a week's window leaves it out, with
-the note's `annotation_id`. A milestone or a page launch note never does: a project
+the note's `annotation_id`. A milestone, a page launch or a content launch note never does: a project
 that grows has one in most weeks, and would lose its baseline to them. Nor does a
 cookieless shift's: a shift lasts, so the weeks either side of its note differ as
 much as the note's own. Nor does a new version's, which says nothing about the
@@ -292,8 +292,9 @@ that, never what the pass saw, since API keys and assistants read findings too. 
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
 far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
-visitors" for a page launch, "Cookieless share shifted" for a cookieless shift, and
-"A new version went out" for a new version of a website or an app.
+visitors" for a page launch, "New content drew many visitors" for new content in an
+app, "Cookieless share shifted" for a cookieless shift, and "A new version went out"
+for a new version of a website or an app.
 Explain reads the notes from the oldest baseline window on, for the rule above, in
 one paged read beside the counts.
 
@@ -367,7 +368,8 @@ holds `date`. It refuses one that isn't over.
 the Tracking health page, so whoever looks further finds the same numbers:
 
 - **Visitors** are Explain's finding about the project's visitors over the week,
-  with each day's count beside it.
+  with each day's count beside it, and how many of them look automated. Those of the
+  weeks before are taken out of the usual number, which Explain's has in it (below).
 - **Goals** are the same finding about the people who reached each one. It leaves
   out the read of which values moved, which takes longest and which a goal doesn't
   show. A goal whose event has too many rows to read has no count, and can't make
@@ -376,17 +378,33 @@ the Tracking health page, so whoever looks further finds the same numbers:
   week ended and not yet when it began, at most 20. An event that few people send
   has to be silent for longer to count, so it can have been last sent before the
   week. One that had stopped before, came back and stopped again counts too, since
-  that stop is the week's. Each names the new version that went out last before it
-  ([releases.md](releases.md#the-version-before-a-fall)).
-- **Notes** are the ones on the project's charts.
+  that stop is the week's. One that people sent again within two days after the
+  week doesn't, since it only took a break. Each names the new version that went
+  out last before it ([releases.md](releases.md#the-version-before-a-fall)).
+- **Notes** are the ones on the project's charts. A source's counts all of its
+  surge, which can go over the week's edge, so `worked_sources` has how many
+  visitors each sent in this week, counted as the note counts them. New content's
+  counts the app's visitors on one day. Where the week's number is a website's, they
+  aren't a part of it.
 
 ### What makes a week stand out
 
 `quiet` is false when one of these is true:
 
 - Visitors, or the people who reached a goal, are outside their usual range.
+- Fewer visitors than usual are left without those who look automated (below).
 - An event stopped while people kept visiting.
-- Pug wrote a note that week about a source, a new page, a milestone or a fall.
+- A source stood out: its surge lies whole in the week, or the week's part of it is
+  big enough for the surge email, at least a fifth of the project's usual day
+  ([alerts.md](alerts.md#which-surges)). A smaller part is told last.
+- Pug wrote a note that week about a new page, new content in an app, a milestone or
+  a fall.
+
+Of the week's best days only the best is told, and only when the chart agrees: when
+it had no more visitors than the week, and at most twice as many as the chart shows
+on that day. A best day counts everyone who sent an event, such as a server's, and
+the chart those who saw a page. Where nobody saw one in the week or the 4 before,
+there is no chart to disagree, and the day is told.
 
 An incident that a person wrote down is in `went_wrong`, but it is no news to the
 team, so it doesn't count. Notes about a burst or a cookieless shift are left out:
@@ -394,15 +412,46 @@ they say that a count can't be trusted, not how the week went. So are notes abou
 a new version, which is only what someone did.
 
 A usual number needs two earlier weeks that count, and `usual` also needs 50
-visitors, in the week or in one of those. With fewer, a few people more or less
-would make a week stand out.
+visitors who don't look automated, in the week or in one of those. With fewer, a few
+people more or less would make a week stand out.
+
+### Visitors who look automated
+
+A burst note says that a crowd of new visitors looked automated
+([annotations.md](annotations.md)). The charts count them, so `visitor_count` does
+too, and `automated_visitor_count` says how many they are. It leaves out a burst that
+goes over the week's edge, since the note doesn't say how many came on each side. An
+app's screen views have no bursts.
+
+- **The usual number of visitors never has them in**, or an ordinary week after some
+  would look bad. An earlier week in which pug can't tell how many there were doesn't
+  count, such as one whose edge a burst goes over. For a goal about page views that is
+  one with any burst, since nobody knows how many of them reached it. A burst makes no
+  difference to any other goal, since its note only says that they saw pages.
+- **`usual` is set only when this week's make no difference**: when the count is on
+  the same side of its usual range without them. A burst over the week's edge counts
+  in full here, where it can only leave `usual` unset.
+- **A fall that they hide still makes the week stand out.** Where they are why `usual`
+  is unset, `fewer_without_automated` says that those who are left were fewer than
+  usual. A burst over the week's edge isn't taken off here, so fewer is certain.
+- **A source is left out** when at least half as many visitors as it sent in the
+  week came with a referrer in the bursts of the same time, the surge email's rule.
+- **A new page is left out** by the same rule, against everyone in the bursts while
+  its note ran. The note stays on the chart. What else moved doesn't name the page
+  either, in that week or the four after, when its usual number would be theirs.
+- **What else moved** names a value only when it is on the same side of its usual
+  range without as many visitors as came in the week's bursts, and beside a usual
+  number without as many as came in an average earlier week's. For a source, only
+  those who came with a referrer matter. A note doesn't say what they saw or where
+  they came from, so a real move beside a large burst goes untold. The usual number
+  shown is Explain's.
 
 ### Which week a note belongs to
 
 | Note | Its week |
 |---|---|
 | A source, a fall or an incident | every one that holds a part of it |
-| A new page or a best day | the one with its busiest day |
+| A new page, new content or a best day | the one with its busiest day |
 | The first visitors from AI assistants | the one they came in |
 
 So a fall that lasts is in `went_wrong` each week. It makes only one of them stand
@@ -421,7 +470,10 @@ ordinary week. A value isn't named when:
 - fewer than 15 visitors share it, in the week and usually, so that a summary
   never tells of one person. `steady_values` leaves those out too;
 - a note in `worked` already names it, for a page with or without a last slash;
-- it is empty, which says only that the property wasn't sent.
+- it isn't a name. An empty one says only that the property wasn't sent. Anyone can
+  send any other, so each is cleaned as the notes clean theirs
+  (`notes.CleanValue`), which leaves nothing of one with `://` in it, and a source
+  has to be a domain.
 
 ## What counts can't tell
 
