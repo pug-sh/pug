@@ -26,3 +26,14 @@ returning *;
 update ideas
 set delete_time = now()
 where project_id = @project_id and id = @id and delete_time is null;
+
+-- name: LockIdeaTest :one
+-- The test that a new one is about to replace. It stays as it is until the transaction ends.
+select test, test_time from ideas
+where project_id = @project_id and id = @id and delete_time is null
+for update;
+
+-- name: SaveIdeaTest :exec
+update ideas
+set test = @test, test_time = @test_time
+where project_id = @project_id and id = @id;

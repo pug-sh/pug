@@ -60,12 +60,13 @@ type reader interface {
 
 // Service keeps the ideas of projects, and tests them.
 type Service struct {
-	pg     *pgxpool.Pool
-	reads  *dbread.Queries
-	writes *dbwrite.Queries
-	ch     reader
-	goals  *goals.Service
-	room   *semaphore.Weighted // for the people that all tests hold in memory
+	pg      *pgxpool.Pool
+	reads   *dbread.Queries
+	writes  *dbwrite.Queries
+	ch      reader
+	goals   *goals.Service
+	testing runs                // by the idea
+	room    *semaphore.Weighted // for the people that all tests hold in memory
 }
 
 // NewService reads from the primary too, so an idea lists as soon as it is written down.

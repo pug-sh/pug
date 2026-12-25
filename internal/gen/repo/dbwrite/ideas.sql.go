@@ -71,6 +71,30 @@ func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const lockIdeaTest = `-- name: LockIdeaTest :one
+select test, test_time from ideas
+where project_id = $1 and id = $2 and delete_time is null
+for update
+`
+
+type LockIdeaTestParams struct {
+	ProjectID string
+	ID        string
+}
+
+type LockIdeaTestRow struct {
+	Test     []byte
+	TestTime pgtype.Timestamptz
+}
+
+// The test that a new one is about to replace. It stays as it is until the transaction ends.
+func (q *Queries) LockIdeaTest(ctx context.Context, arg LockIdeaTestParams) (LockIdeaTestRow, error) {
+	row := q.db.QueryRow(ctx, lockIdeaTest, arg.ProjectID, arg.ID)
+	var i LockIdeaTestRow
+	err := row.Scan(&i.Test, &i.TestTime)
+	return i, err
+}
+
 const lockProjectForIdeas = `-- name: LockProjectForIdeas :exec
 select 1 from projects
 where id = $1
@@ -145,4 +169,27 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 		&i.DeleteTime,
 	)
 	return i, err
+}
+
+const saveIdeaTest = `-- name: SaveIdeaTest :exec
+update ideas
+set test = $1, test_time = $2
+where project_id = $3 and id = $4
+`
+
+type SaveIdeaTestParams struct {
+	Test      []byte
+	TestTime  pgtype.Timestamptz
+	ProjectID string
+	ID        string
+}
+
+func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) error {
+	_, err := q.db.Exec(ctx, saveIdeaTest,
+		arg.Test,
+		arg.TestTime,
+		arg.ProjectID,
+		arg.ID,
+	)
+	return err
 }
