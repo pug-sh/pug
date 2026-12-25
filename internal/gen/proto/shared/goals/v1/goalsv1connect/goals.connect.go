@@ -65,11 +65,12 @@ type GoalsServiceClient interface {
 	// Preview counts how many visitors did something in the last 30 days, without saving it. Use it before create_goal.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create sets a goal for the whole project: pug's notes start to count it within minutes, and finished notes stay as
-	// they are. No note counts an app's goals yet. A project has at most 3. Set one only when the person asks for it or
-	// agrees to it. For a page, use kind page_view with $pathname in both forms, "/pricing" and "/pricing/". For a button,
-	// use kind click with its text. For an app's screen, use kind screen_view with its screenName. For anything else, use
-	// the event's own kind. Leave out what isn't a visitor's, such as a demo account, with a filter. display_name is how
-	// notes will name it, so keep it short: "Contact", "Opened pricing".
+	// they are. Notes count it only for people who arrived on a website, not yet for an app's own visitors. A project has
+	// at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in
+	// both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's screen, use kind
+	// screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't a visitor's, such
+	// as a demo account, with a filter. display_name is how notes will name it, so keep it short: "Contact", "Opened
+	// pricing".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update changes a goal's name, its event or both. Send the id and etag from list_goals or your last call, and only
 	// what changes. Do it only when the person asks for it or agrees to it. Finished notes keep the name and numbers they
@@ -188,11 +189,12 @@ type GoalsServiceHandler interface {
 	// Preview counts how many visitors did something in the last 30 days, without saving it. Use it before create_goal.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create sets a goal for the whole project: pug's notes start to count it within minutes, and finished notes stay as
-	// they are. No note counts an app's goals yet. A project has at most 3. Set one only when the person asks for it or
-	// agrees to it. For a page, use kind page_view with $pathname in both forms, "/pricing" and "/pricing/". For a button,
-	// use kind click with its text. For an app's screen, use kind screen_view with its screenName. For anything else, use
-	// the event's own kind. Leave out what isn't a visitor's, such as a demo account, with a filter. display_name is how
-	// notes will name it, so keep it short: "Contact", "Opened pricing".
+	// they are. Notes count it only for people who arrived on a website, not yet for an app's own visitors. A project has
+	// at most 3. Set one only when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in
+	// both forms, "/pricing" and "/pricing/". For a button, use kind click with its text. For an app's screen, use kind
+	// screen_view with its screenName. For anything else, use the event's own kind. Leave out what isn't a visitor's, such
+	// as a demo account, with a filter. display_name is how notes will name it, so keep it short: "Contact", "Opened
+	// pricing".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update changes a goal's name, its event or both. Send the id and etag from list_goals or your last call, and only
 	// what changes. Do it only when the person asks for it or agrees to it. Finished notes keep the name and numbers they
