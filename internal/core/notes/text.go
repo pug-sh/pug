@@ -212,9 +212,10 @@ func usually(perDay float64) string {
 
 // gapText words a traffic gap note, its dates in loc. While its span is two
 // blocks at most, it gives the two quiet blocks; after that, the average of its
-// days' visitors. Both give the usual day, and say what it most often means.
+// days' visitors. Both give the usual day, say what it most often means, and name
+// the version that went out before it.
 func gapText(d *annotationsv1.TrafficGapDetails, span coreannotations.Span, loc *time.Location) string {
-	const stopped = " Tracking may have stopped."
+	stopped := " Tracking may have stopped." + lastReleaseText(d.GetLastRelease(), loc)
 	if span.End.Sub(span.Start) <= 2*blockLen {
 		return fmt.Sprintf("Visitors fell to %d and %d in two days from %s, usually about %d a day.%s",
 			d.GetFirstWindowVisitorCount(), d.GetSecondWindowVisitorCount(), localDate(loc, span.Start).Format("Jan 2"),

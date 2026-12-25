@@ -204,12 +204,17 @@ func (s *Service) shiftsInZone(ctx context.Context, r reader, z zoneProjects, no
 // new note: the write leaves one that ended since that day started to the pass
 // that wrote it.
 func (s *Service) writeShift(ctx context.Context, p Project, sh shift, span coreannotations.Span, res *Result) error {
+	last, err := s.lastRelease(ctx, p, span.Start.Add(-lastReleaseWithin), span.End)
+	if err != nil {
+		return err
+	}
 	details := annotationsv1.CookielessShiftDetails_builder{
 		VisitorCount:                   proto.Int64(sh.visitors),
 		CookielessVisitorCount:         proto.Int64(sh.cookieless),
 		PreviousVisitorCount:           proto.Int64(sh.visitorsBefore),
 		PreviousCookielessVisitorCount: proto.Int64(sh.cookielessBefore),
 		PreviousDayCount:               proto.Int32(int32(sh.daysBefore)),
+		LastRelease:                    last,
 	}.Build()
 	return s.note(ctx, s.cfg.CookielessShifts, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
@@ -246,9 +251,10 @@ func shiftText(d *annotationsv1.CookielessShiftDetails, span coreannotations.Spa
 	}
 	return fmt.Sprintf("From %s, %d%% of visitors are cookieless, %s from %d%%. "+
 		"Without them, visitors went from %s a day; with them, from %s to %s. "+
-		"The consent banner or SDK setup may have changed.",
+		"The consent banner or SDK setup may have changed.%s",
 		localDate(loc, span.Start).Format("Jan 2"), share, way, shareBefore,
-		without, thousands(ratio(visitorsBefore, daysBefore)), thousands(ratio(visitors, days)))
+		without, thousands(ratio(visitorsBefore, daysBefore)), thousands(ratio(visitors, days)),
+		lastReleaseText(d.GetLastRelease(), loc))
 }
 
 // ratio returns a over b, rounded half up.

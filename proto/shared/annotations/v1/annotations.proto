@@ -4,6 +4,7 @@ package shared.annotations.v1;
 
 import "buf/validate/validate.proto";
 import "common/annotations/v1/annotations.proto";
+import "common/releases/v1/releases.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -347,6 +348,9 @@ export message TrafficGap {
   google.protobuf.Timestamp last_visitor_time = 6;
   // The average of the distinct visitors in each whole 24 hours of the note's span. Unset when Pug never kept it.
   double average_daily_visitors = 7;
+  // The new version of the project's websites and apps that went out last before visitors fell. It may have left Pug out.
+  // Unset when Pug saw none in the 24 hours before.
+  common.releases.v1.Release last_release = 8;
 }
 
 // A day, or days running, each the project's best yet.
@@ -403,6 +407,9 @@ export message CookielessShift {
   int64 previous_cookieless_visitor_count = 4;
   // How many days before were counted, 14 at most.
   int32 previous_day_count = 5;
+  // The new version of the project's websites and apps that went out last before the end of the note's day. It may have
+  // changed the consent banner. Unset when Pug saw none on that day or the one before.
+  common.releases.v1.Release last_release = 6;
 }
 
 // The new versions of one of the project's websites on one of its days. Pug noticed them when the script files that the

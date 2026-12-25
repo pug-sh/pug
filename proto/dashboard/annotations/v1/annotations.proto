@@ -3,6 +3,7 @@ package dashboard.annotations.v1;
 
 import "buf/validate/validate.proto";
 import "common/annotations/v1/annotations.proto";
+import "common/releases/v1/releases.proto";
 import "common/v1/time.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
@@ -318,6 +319,10 @@ export message TrafficGapDetails {
   // span. 0 is a real average, so check whether it is set: a note written before
   // pug kept it has none.
   double average_daily_visitors = 7;
+  // The new version of the project's websites and apps that went out last before
+  // the fall, kept as when pug first wrote the note. Unset when pug saw none in
+  // the 24 hours before it.
+  common.releases.v1.Release last_release = 8;
 }
 
 // What pug saw at a milestone of the project's own.
@@ -400,6 +405,10 @@ export message CookielessShiftDetails {
   int64 previous_cookieless_visitor_count = 4;
   // How many days before were counted, 14 at most.
   int32 previous_day_count = 5;
+  // The new version of the project's websites and apps that went out last before
+  // the end of the note's day. Unset when pug saw none on that day or the one
+  // before it.
+  common.releases.v1.Release last_release = 6;
 }
 
 // What pug saw of a new version.

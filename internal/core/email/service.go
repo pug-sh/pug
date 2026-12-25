@@ -138,6 +138,7 @@ func (s *Service) SendTrafficGap(ctx context.Context, emailAddr string, a Traffi
 		return err
 	}
 	a.ProjectName = sanitizeDisplay(a.ProjectName)
+	a.ReleaseName = sanitizeDisplay(a.ReleaseName)
 	htmlBody, text, err := s.renderer.TrafficGap(ctx, a)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),

@@ -275,13 +275,29 @@ func noteDue(ctx context.Context, r reader, p Project, j judgedGap, end time.Tim
 // noteGap writes a new gap note over blocks 1 and 0.
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, j judgedGap, end time.Time, res *Result) error {
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
+	fell := j.counts.fallenBy(end)
+	last, err := s.lastRelease(ctx, p, fell.Add(-lastReleaseWithin), fell)
+	if err != nil {
+		return err
+	}
 	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(j.usual),
 		FirstWindowVisitorCount:  proto.Int64(j.counts.blocks[1]),
 		SecondWindowVisitorCount: proto.Int64(j.counts.blocks[0]),
 		DailyVisitorCounts:       j.counts.daily(end),
 		LastVisitorTime:          timestamppb.New(j.counts.last),
+		LastRelease:              last,
 	}.Build(), res)
+}
+
+// fallenBy returns when the project's visitors had fallen, for blocks that make a gap. With none in block 0, that is the end of
+// the last half hour with one. Otherwise it is two hours into block 1, which holds a tenth of a usual day at most, and that is
+// about what two hours bring.
+func (c gapCounts) fallenBy(end time.Time) time.Time {
+	if c.blocks[0] == 0 {
+		return c.last.Add(halfHour)
+	}
+	return blockStart(end, 1).Add(2 * time.Hour)
 }
 
 // extendGap moves a live gap note's end to end while the project is quiet in
@@ -317,6 +333,7 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
 		DailyVisitorCounts:       stored.GetDailyVisitorCounts(),
 		LastVisitorTime:          stored.GetLastVisitorTime(),
+		LastRelease:              stored.GetLastRelease(),
 	}.Build(), res)
 }
 

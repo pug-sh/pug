@@ -4,8 +4,9 @@ Status: built, off by default.
 
 `pug cron releases` notices when a new version of a project's website or app goes out, so that the
 version can be put beside a chart that moved: `pug cron notes` writes the chart notes
-([notes-pass.md](notes-pass.md#new-versions)), and `explain_change` names the versions near a change
-([findings.md](findings.md#new-versions-near-it)). Nobody has to tell pug. Apps send their version with
+([notes-pass.md](notes-pass.md#new-versions)), `explain_change` names the versions near a change
+([findings.md](findings.md#new-versions-near-it)), and what pug says about a sudden fall names the version
+before it ([below](#the-version-before-a-fall)). Nobody has to tell pug. Apps send their version with
 every event. Websites send none, so pug reads their front page and compares the names of the files it
 loads.
 
@@ -118,6 +119,23 @@ then stay, so they say how far it got in a day.
 
 A version is up to 32 letters, digits, dots, pluses, underscores and dashes, with a digit among them.
 Anything else is left out: anyone with the public key can send one, and people and assistants read it.
+
+## The version before a fall
+
+A new version can leave pug out, or break the one event a chart counts. So `LastBefore` names the last
+version that went out before a moment, for three things: a note about visitors that fell
+([notes-pass.md](notes-pass.md#traffic-gaps)), one about cookieless visitors, and an event that stopped
+([tracking-health.md](tracking-health.md)).
+
+Pug first sees a version at its next read, which can come after the fall that the version caused. So
+what counts is when pug last saw the version before it: if that was before the moment, the new one can
+have gone out before it too. The last such version is the one named, unless pug first saw it more than
+a day before. A version that pug first saw 30 minutes past the moment or later (`releases.Late`, two
+reads) doesn't count, as when it couldn't read the site for hours: beside a fall it would read as one
+that came after it.
+
+The answer (`common.releases.v1.Release`) says what went out and when pug first saw it, never that it was
+the cause.
 
 ## Stored
 

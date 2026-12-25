@@ -339,7 +339,9 @@ it counts those for each goal instead.
 `TrafficGapDetails` carries the usual day the fall was judged against, and the distinct visitors
 over the note's span and on its average day. As counted when pug first wrote the note, it also
 carries the distinct visitors in each of its first two 24 hours and in each of the 14 that end with
-them, and when the last half hour with a visitor starts.
+them, when the last half hour with a visitor starts, and the new version of the project's websites
+and apps that went out last before the fall (`common.releases.v1.Release`: a website's hostname, or an
+app's platform and version, and when pug first saw it).
 
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
 best of the note's days and that day's start, the best day before the note's first and that day's
@@ -355,8 +357,9 @@ wrote it, and its busiest day's visitors and that day's start, of the days a pas
 more.
 
 `CookielessShiftDetails` carries the visitors of the note's day and the day after it, those of the
-days before that they were judged against, the cookieless ones among each, and how many days before
-there were, 14 at most. Each day's visitors are counted on their own, then summed.
+days before that they were judged against, the cookieless ones among each, how many days before
+there were, 14 at most, and the new version that went out last by the end of the note's day. Each
+day's visitors are counted on their own, then summed.
 
 `ReleaseDetails` carries what went out. `WebsiteRelease` carries the site's hostname and how many
 versions of it went out in the note's time. `AppRelease` carries the version's name and each platform
