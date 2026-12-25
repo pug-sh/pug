@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,7 +70,7 @@ func (f *fixture) exec(sql string, args ...any) {
 func (f *fixture) project(timezone string) Project {
 	f.t.Helper()
 	p := Project{ID: xid.New().String(), CreateTime: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), Timezone: timezone}
-	f.exec("insert into projects (id, org_id, display_name) values ($1, $2, 'project')", p.ID, f.org)
+	f.exec("insert into projects (id, org_id, display_name) values ($1, $2, $3)", p.ID, f.org, p.ID)
 	return p
 }
 
@@ -320,23 +322,24 @@ func TestSummarizeSmall(t *testing.T) {
 // outline is a summary's visitors, whether it was quiet and what else moved, in words.
 func outline(s *findingsv1.WeekSummary) string {
 	v := s.GetVisitors()
-	out := "none"
+	visitors := "none"
 	if s.HasVisitors() {
-		out = fmt.Sprint(v.GetVisitorCount())
+		visitors = strconv.FormatInt(v.GetVisitorCount(), 10)
 	}
 	if v.HasUsualVisitorCount() {
-		out += fmt.Sprintf(" beside %v", v.GetUsualVisitorCount())
+		visitors += fmt.Sprintf(" beside %v", v.GetUsualVisitorCount())
 	}
+	parts := []string{visitors}
 	if v.HasUsual() {
-		out += map[bool]string{true: ", usual", false: ", unusual"}[v.GetUsual()]
+		parts = append(parts, map[bool]string{true: "usual", false: "unusual"}[v.GetUsual()])
 	}
 	if s.GetQuiet() {
-		out += ", quiet"
+		parts = append(parts, "quiet")
 	}
 	for _, c := range s.GetChanges() {
-		out += fmt.Sprintf(", %s %d beside %v", c.GetValue(), c.GetVisitorCount(), c.GetUsualVisitorCount())
+		parts = append(parts, fmt.Sprintf("%s %d beside %v", c.GetValue(), c.GetVisitorCount(), c.GetUsualVisitorCount()))
 	}
-	return out
+	return strings.Join(parts, ", ")
 }
 
 // failing fails to count kind.
