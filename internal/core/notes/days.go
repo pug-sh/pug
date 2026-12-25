@@ -34,7 +34,8 @@ func dayOf(loc *time.Location, t time.Time) (int, time.Month, int) {
 	return y, m, d
 }
 
-// dayHolding returns the local day in loc that holds t, as dayStarts has it.
+// dayHolding returns the local day in loc that holds t: dayOf's, so one that
+// starts before its midnight holds those minutes too.
 func dayHolding(loc *time.Location, t time.Time) coreannotations.Span {
 	y, m, d := dayOf(loc, t)
 	return coreannotations.Span{Start: dayStart(loc, y, m, d), End: dayStart(loc, y, m, d+1)}

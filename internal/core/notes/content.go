@@ -272,6 +272,7 @@ func (s *Service) noteContent(ctx context.Context, r reader, p Project, d conten
 	if details == nil {
 		return err
 	}
+	// d starts on a half hour too, so the note never starts before it.
 	span := coreannotations.Span{Start: later(o.first, first).Truncate(halfHour), End: halfEnd(o.last.Truncate(halfHour), d.until)}
 	return errors.Join(err, s.writeContent(ctx, p, nil, span, details, res))
 }

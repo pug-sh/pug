@@ -412,6 +412,30 @@ func TestContentLaunchOneADayForTwoPasses(t *testing.T) {
 	}
 }
 
+// Kathmandu's midnight is at 18:15 UTC and its days start at 18:00, and so does the note of content first opened at 0:05.
+// It is that day's one note, and the day before has its own.
+func TestContentLaunchOneADayInKathmandu(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "Asia/Kathmandu")
+	f.insert(t, slices.Concat(appDays(p, 40, -7, 15, "content_id"), opens(p, "reader", 15, at(14, 10, 0), lights),
+		opens(p, "reader", 20, at(14, 18, 20), byID("content_id", "salt-road")),
+		opens(p, "reader", 30, at(15, 10, 0), byID("content_id", "tin-whistle")))...)
+	svc := f.contentOn()
+	for _, now := range []time.Time{at(14, 17, 0), at(14, 21, 0), at(15, 17, 0)} {
+		contentPass(t, svc, now)
+	}
+	want := []string{
+		"New content harbour-lights drew 15 visitors on Mar 14, 38% of the app's that day.",
+		"New content salt-road drew 20 visitors on Mar 15, 50% of the app's that day.",
+	}
+	if got := f.contentTexts(t, p); !slices.Equal(got, want) {
+		t.Fatalf("notes = %q, want %q", got, want)
+	}
+	if got, want := f.contentNotes(t, p)[1].start, at(14, 18, 0); !got.Equal(want) {
+		t.Errorf("the second note starts at %s, want %s", got, want)
+	}
+}
+
 // Someone deleted the note, so neither it nor another of that day comes back.
 func TestDeletedContentLaunchStaysAway(t *testing.T) {
 	f := newFixture(t)
