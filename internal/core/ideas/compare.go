@@ -117,7 +117,7 @@ func sampling(n counted, tries []int, narrowed []uint64) rates {
 		}
 		out.ofKind = append(out.ofKind, others(n.ofKind[kind], latest))
 	}
-	for out.reads(n) > mostRead {
+	for out.most(n) > mostRead {
 		out = out.times(0.95)
 	}
 	return out
@@ -133,6 +133,13 @@ func (r rates) reads(n counted) float64 {
 		read += n.ofKind[kind].read(rate).n()
 	}
 	return min(n.came.n(), read)
+}
+
+// most is how many people get room at these rates. Who is in a sample is chance, and a few can come between the count and
+// the read, so there are more than reads says now and then, but hardly ever by six standard deviations.
+func (r rates) most(n counted) int {
+	expected := r.reads(n)
+	return int(math.Ceil(expected + 6*math.Sqrt(expected)))
 }
 
 func (r rates) times(by float64) rates {

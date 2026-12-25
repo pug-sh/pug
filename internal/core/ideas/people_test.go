@@ -27,6 +27,8 @@ type mark struct {
 	lift float64
 	// only is the system on which people do it. Unset, they do it on every one.
 	only string
+	// last is for what people only do as the last thing that day.
+	last bool
 	// until is the part of the time after which its effect is then instead. Unset, it never changes.
 	until, then float64
 	// of is which mark it is one of, counted from 1: each time they do that one, it is this with its probability, and else
@@ -73,10 +75,11 @@ func (m made) crowd(seed uint64) crowd {
 		var steps []step
 		var ms float64
 		var did uint64
-		for s := range min(300, 1+int(12*keen)) {
-			next := step{ms: uint32(ms), event: uint32(s)}
+		length := min(300, 1+int(12*keen))
+		for s := range length {
+			next := step{ms: uint32(ms)}
 			for j, k := range m.marks {
-				if k.of > 0 && next.matches>>(k.of-1)&1 == 0 {
+				if k.of > 0 && next.matches>>(k.of-1)&1 == 0 || k.last && s < length-1 {
 					continue
 				}
 				if (k.only == "" || k.only == g.system) && rnd.Float64() < k.often {

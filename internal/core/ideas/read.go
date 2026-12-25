@@ -24,8 +24,11 @@ const (
 	settlingIn = 28 * day
 	// mostSteps is how many steps of somebody's day are read. Few take more, and one more tells little by then.
 	mostSteps = 300
-	// rowsAtOnce is how many rows come at once, each with somebody's steps. That is at most 40 MB, where ClickHouse would
-	// send 300.
+	// mostCopies is how often an event is expected to be stored at most. An SDK can send one again, and NATS hands it over
+	// up to five times. A limit on rows leaves room for so many of each.
+	mostCopies = 10
+	// rowsAtOnce is how many rows come at once, each with somebody's steps. That is at most 30 MB, where ClickHouse would
+	// send 240.
 	rowsAtOnce = 8192
 	// mostSQL is how long their conditions may be together. ClickHouse takes no query of more than 256 KiB, and the
 	// outcome's stands in it too.
@@ -128,7 +131,7 @@ func (s *Service) read(ctx context.Context, projectID string, ideas []stored, w 
 		see(crowd{narrowed: q.narrowed, rates: r}, n)
 		return nil
 	}
-	most := int(r.reads(n))
+	most := r.most(n)
 	if err := s.room.Acquire(ctx, int64(most)); err != nil {
 		return broken(ctx, fmt.Errorf("wait for the tests of other ideas: %w", err))
 	}
@@ -245,13 +248,13 @@ func (q question) addVisits(query *chq.Query) {
 			SelectExpr("ifNull("+q.reaches.SQL()+", 0) AS reaches", q.reaches.Args()...)).
 		With("outcomes", chq.NewQuery().
 			Select("person",
-				"groupArraySortedIf(5)((at, event), reaches) AS first_ones",
+				fmt.Sprintf("groupArraySortedIf(%d)((at, event), reaches) AS first_ones", mostCopies+1),
 				"argMinIf(event, (at, event), arrives) AS arrival",
 				"argMinIf(event, (at, event), opens) AS landing").
 			From("reaching").
 			GroupBy("person", "day")).
-		// Neither what a day began with nor its landing is reaching anything. Of five one is left, though an event can be
-		// stored twice.
+		// Neither what a day began with nor its landing is reaching anything. An outcome has one kind, so only one of the two
+		// can be among the first ones.
 		With("reached", chq.NewQuery().
 			Select("person", "min(o.1) AS reached_at").
 			From("outcomes ARRAY JOIN arrayFilter(x -> x.2 != arrival AND x.2 != landing, first_ones) AS o").
@@ -349,8 +352,8 @@ func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error)
 	return int64(n), err
 }
 
-// arrivals is who is in the sample at these rates, about most people. Whose turn it is goes by who they are, so it stays the
-// same people from night to night.
+// arrivals is who is in the sample at these rates. Whose turn it is goes by who they are, so it stays the same people from
+// night to night. It fails when more than most people come, which is all there is room for.
 func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (crowd, error) {
 	drawn := func(rate side) chq.Condition {
 		most := func(rate float64) int64 { return int64(math.Ceil(min(all, rate))) }
@@ -363,8 +366,9 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 	for i, rate := range r.ofKind {
 		read = chq.Or(read, chq.And(chq.RawCond("bitTest(did, ?)", kindBit+i), drawn(rate)))
 	}
-	// ClickHouse works the same array out once.
-	theirs := fmt.Sprintf("groupArraySorted(%d)((toUInt32(s.at - c.came), s.event, s.matches))", mostSteps)
+	// A copy of a step stands right beside it. ClickHouse works the same array out once.
+	theirs := fmt.Sprintf("arraySlice(arrayCompact(groupArraySorted(%d)((toUInt32(s.at - c.came), s.event, s.matches))), 1, %d)",
+		mostSteps*mostCopies, mostSteps)
 	query := q.query().
 		With("chosen", chq.NewQuery().
 			Select("person", "day", "came", "visitor", "reached", "ends", "os", "channel", "toUInt32(cityHash64(person, day) % 1000000) AS draw").
@@ -372,7 +376,7 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 			Where(read)).
 		Select(
 			"any(c.came)", "any(c.visitor)", "any(c.reached)", "any(c.ends)", "any(c.draw)", "any(c.os)", "any(c.channel)",
-			"tupleElement("+theirs+", 1)", "tupleElement("+theirs+", 2)", "tupleElement("+theirs+", 3)").
+			"tupleElement("+theirs+", 1)", "tupleElement("+theirs+", 3)").
 		From("steps AS s INNER JOIN chosen AS c ON c.person = s.person AND c.day = s.day").
 		Where(chq.RawCond(sameDay)).
 		GroupBy("s.person", "s.day").
@@ -386,10 +390,13 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 			visits, reached uint8
 			draw            uint32
 			system, channel string
-			ms, event       []uint32
+			ms              []uint32
 			matches         []uint64
 		)
-		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &system, &channel, &ms, &event, &matches); err != nil {
+		if len(c.arrivals) == most {
+			return fmt.Errorf("more people came than the %d there is room for", most)
+		}
+		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &system, &channel, &ms, &matches); err != nil {
 			return err
 		}
 		a := arrival{at: time.UnixMilli(came).UTC(), draw: float64(draw), reached: reached == 1}
@@ -401,7 +408,7 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 		a.group = groups[g]
 		steps := make([]step, len(ms))
 		for i := range steps {
-			steps[i] = step{ms: ms[i], event: event[i], matches: matches[i]}
+			steps[i] = step{ms: ms[i], matches: matches[i]}
 		}
 		a.walk(steps, uint32(ends-came), q.narrowed)
 		c.arrivals = append(c.arrivals, a)

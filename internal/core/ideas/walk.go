@@ -27,7 +27,6 @@ const (
 // step is something somebody did on the day they came.
 type step struct {
 	ms      uint32 // since they came
-	event   uint32 // a hash of its event id, by which a copy is known, since an event can be stored twice
 	matches uint64 // bit i: it is what idea i says. kindBit+k: it is of kind k. opened: it is a page or a screen
 }
 
@@ -90,12 +89,9 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 	var done uint64       // what they did, or landed on
 	var onlyThat []uint64 // by stretch, the ideas that say all there is in it
 	last := uint32(0)
-	for i, s := range steps {
+	for _, s := range steps {
 		if s.ms >= until {
 			break
-		}
-		if i > 0 && s.ms == steps[i-1].ms && s.event == steps[i-1].event {
-			continue
 		}
 		ideas := s.matches & allIdeas
 		lands := s.matches&opened != 0 && !landed

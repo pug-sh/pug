@@ -20,7 +20,7 @@ func walked(until uint32, steps ...step) arrival {
 
 // click is a step that is what the ideas say.
 func click(ms uint32, ideas ...int) step {
-	s := step{ms: ms, event: ms}
+	s := step{ms: ms}
 	for _, i := range ideas {
 		s.matches |= 1 << i
 	}
@@ -58,8 +58,6 @@ func TestWalk(t *testing.T) {
 			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}}, day: 1}},
 		{"landing on a page isn't opening it, coming back to it isn't either", math.MaxUint32, []step{page(0, 0), page(second), page(2*second, 0)},
 			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, day: 1}},
-		{"nor when the landing is stored twice", math.MaxUint32, []step{page(0, 0), page(0, 0), click(second)},
-			arrival{path: []state{after(0, 1), after(1, 1)}, landed: 1, day: 1}},
 		{"an app opens before its first screen", math.MaxUint32, []step{click(0), page(second, 0), page(2*second, 1)},
 			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, deeds: []deed{{idea: 1, at: 2, rest: 1}}, day: 1}},
 		{"only what comes before the outcome", 2 * second, []step{page(0), click(second), click(2*second, 0), click(3 * second)},
@@ -68,8 +66,8 @@ func TestWalk(t *testing.T) {
 			arrival{path: []state{after(0, 1), after(1, 2), after(2, 2), after(3, 3), after(4, 3)}, deeds: []deed{{idea: 0, at: 1, rest: 2}}, day: 3}},
 		{"two ideas at once", math.MaxUint32, []step{page(0), click(second, 0, 1)},
 			arrival{path: []state{after(0, 1), after(1, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}, {idea: 1, at: 1, rest: 1}}, day: 1}},
-		{"other pages before it, without the landing and without copies", math.MaxUint32,
-			[]step{page(0).ofKind(), page(second).ofKind(), page(second).ofKind(), page(2 * second).ofKind(), page(3*second, 0).ofKind(), page(4 * second).ofKind(), click(5 * second)},
+		{"other pages before it, without the landing", math.MaxUint32,
+			[]step{page(0).ofKind(), page(second).ofKind(), page(2 * second).ofKind(), page(3*second, 0).ofKind(), page(4 * second).ofKind(), click(5 * second)},
 			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1)}, deeds: []deed{{idea: 0, at: 3, rest: 1}}, besides: []uint16{2, 4}, day: 1}},
 		{"whoever landed on it isn't beside it", math.MaxUint32, []step{page(0, 0).ofKind(), page(second).ofKind()},
 			arrival{path: []state{after(0, 1), after(1, 1)}, landed: 1, besides: []uint16{0, 1}, day: 1}},

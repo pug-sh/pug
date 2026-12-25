@@ -334,8 +334,8 @@ func TestSamplingIsLimited(t *testing.T) {
 		n.did, n.ofKind, narrowed = append(n.did, came), append(n.ofKind, came), append(narrowed, 1<<i)
 	}
 	together := sampling(n, slices.Repeat([]int{tries}, mostIdeas), narrowed)
-	if got := together.reads(n); got > mostRead || got < 0.9*mostRead {
-		t.Errorf("%.0f people are read for %d ideas, want nearly %d", got, mostIdeas, mostRead)
+	if got, room := together.reads(n), together.most(n); room > mostRead || got < 0.9*mostRead {
+		t.Errorf("%.0f people are read for %d ideas, with room for %d, want nearly %d", got, mostIdeas, room, mostRead)
 	}
 	one := counted{came: came, did: n.did[:1], ofKind: n.ofKind[:1]}
 	alone := sampling(one, []int{tries}, narrowed[:1])

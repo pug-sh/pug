@@ -311,17 +311,22 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 	ch := newClickHouse(t)
 	s := reads(insights.NewExecutor(ch))
 	for _, c := range []struct {
-		name    string
-		did     []testutil.Event
-		outcome string // the page's path, "/pricing" unless it is set
-		twice   bool
-		want    []string
+		name   string
+		did    []testutil.Event
+		copies int // of each event, beside the first
+		want   []string
 	}{
 		{
-			name:  "landing on it isn't reaching it, also when it is stored twice",
-			did:   []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/")},
-			twice: true,
-			want:  []string{"10 09:00"},
+			name:   "landing on it isn't reaching it, however often that is stored",
+			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/")},
+			copies: mostCopies - 1,
+			want:   []string{"10 09:00"},
+		},
+		{
+			name:   "opening it again is, however often the landing is stored",
+			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 6), "/pricing")},
+			copies: mostCopies - 1,
+			want:   []string{"10 09:00 reached"},
 		},
 		{
 			name: "opening it again is",
@@ -339,8 +344,8 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			id := project(t, ch, c.did)
-			if c.twice {
-				testutil.InsertEvents(t.Context(), t, ch, c.did...)
+			for range c.copies {
+				insert(t, ch, id, c.did)
 			}
 			ideas := about(does("page_view", is("$pathname", "/pricing")), does("search"))
 			got, n := s.see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
@@ -461,17 +466,54 @@ func TestReadNewPeople(t *testing.T) {
 	}
 }
 
+// Only so many steps of a day are read. Copies of them don't take the others' places.
+func TestReadALongDay(t *testing.T) {
+	ch := newClickHouse(t)
+	var events []testutil.Event
+	for who, others := range map[string]int{"ada": mostSteps - 2, "bo": mostSteps - 1} {
+		events = append(events, sees(who, at(10, 9, 0), "/"))
+		for i := range others { // two at a time, which aren't copies of each other
+			events = append(events, acts(who, at(10, 9, 1).Add(time.Duration(i/2)*time.Second), "scrolled"))
+		}
+		events = append(events, acts(who, at(10, 10, 0), "search"))
+	}
+	id := project(t, ch, events)
+	for range 2 {
+		insert(t, ch, id, events)
+	}
+	c, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)})
+	got := inWords(c, "search")
+	slices.Sort(got)
+	if want := []string{"10 09:00", "10 09:00 search"}; !slices.Equal(got, want) {
+		t.Errorf("visits = %q, want %q: one searches as the last step that is read, the other a step later", got, want)
+	}
+}
+
 // The query says in bits what somebody did, and walk goes through their steps. Both have to say the same, also on days that
-// nobody would write a test about: several events in one millisecond, some stored up to three times, a server's among them.
+// nobody would write a test about: several events in one millisecond, some stored up to three times, a server's among them,
+// and as many steps as are read.
 func TestReadRandomDays(t *testing.T) {
 	ch := newClickHouse(t)
 	source := rand.NewChaCha8([32]byte{1})
 	r := rand.New(source)
 	stored := make([][]testutil.Event, 3) // the events, and further copies of some
+	store := func(e testutil.Event) {
+		e.EventID = uuid.Must(uuid.NewRandomFromReader(source)).String()
+		for copies := range stored {
+			if copies == 0 || r.IntN(4) == 0 {
+				stored[copies] = append(stored[copies], e)
+			}
+		}
+	}
 	for i := range 2000 {
 		who := fmt.Sprintf("visitor-%d", i)
-		for range 1 + r.IntN(12) {
-			when := at([]int{10, 11, 18}[r.IntN(3)], 9, 0).Add(time.Duration(r.IntN(20)) * time.Millisecond)
+		days, steps := []int{10, 11, 18}, 1+r.IntN(12)
+		if i%50 == 0 {
+			days, steps = days[:1], mostSteps-1
+			store(acts(who, at(10, 9, 1), "search")) // the last step
+		}
+		for range steps {
+			when := at(days[r.IntN(len(days))], 9, 0).Add(time.Duration(r.IntN(20)) * time.Millisecond)
 			e := acts(who, when, "signup")
 			switch r.IntN(5) {
 			case 0:
@@ -483,12 +525,7 @@ func TestReadRandomDays(t *testing.T) {
 			case 3:
 				e = plays(who, when, []string{"one", "two"}[r.IntN(2)])
 			}
-			e.EventID = uuid.Must(uuid.NewRandomFromReader(source)).String()
-			for copies := range stored {
-				if copies == 0 || r.IntN(4) == 0 {
-					stored[copies] = append(stored[copies], e)
-				}
-			}
+			store(e)
 		}
 	}
 	id := project(t, ch, stored[0])
@@ -501,7 +538,7 @@ func TestReadRandomDays(t *testing.T) {
 		"a page": pricing, "any page": does("page_view"), "a screen": plans, "any screen": does("screen_view"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			ideas := about(outcome, pricing, does("page_view"), plans, does("app_open"), one, does("play"))
+			ideas := about(outcome, pricing, does("page_view"), plans, does("app_open"), one, does("play"), does("search"))
 			got, n := s.see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
 			if n.came.reached < 100 || n.came.not < 100 {
 				t.Errorf("%v came, too few to say anything", n.came)
@@ -600,12 +637,15 @@ func TestReadWaitsForRoom(t *testing.T) {
 	id := project(t, ch, []testutil.Event{sees("ada", at(10, 9, 0), "/"), sees("bo", at(11, 9, 0), "/")})
 	s := reads(insights.NewExecutor(ch))
 	ideas, w := about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)}
-	if err := s.room.Acquire(t.Context(), mostRead-1); err != nil {
+	const needed = 11 // for two people, and for those who may come before they are read
+	if err := s.room.Acquire(t.Context(), mostRead-needed+1); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	see := func(crowd, counted) { t.Error("two people were read into the room for one") }
+	see := func(crowd, counted) {
+		t.Errorf("they were read into room for %d, want them to wait for %d", needed-1, needed)
+	}
 	if err := s.read(ctx, id, ideas, w, see); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("read = %v, want the end of its time", err)
 	}
@@ -617,8 +657,50 @@ func TestReadWaitsForRoom(t *testing.T) {
 	}); err != nil {
 		t.Error(err)
 	}
-	if !s.room.TryAcquire(2) {
+	if !s.room.TryAcquire(needed) {
 		t.Error("the room of a test that is over is still taken")
+	}
+}
+
+// later is a reader before whose second query something happens.
+type later struct {
+	reader
+	asked   int
+	happens func()
+}
+
+func (l *later) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
+	if l.asked++; l.asked == 2 {
+		l.happens()
+	}
+	return l.reader.EachRow(ctx, what, projectID, sql, args, scan)
+}
+
+// Late events can bring a few more people than were counted, and an import can bring many, for whom there is no room.
+func TestReadPeopleWhoCameMeanwhile(t *testing.T) {
+	ch := newClickHouse(t)
+	came := func(n int) []testutil.Event {
+		var events []testutil.Event
+		for i := range n {
+			events = append(events, sees(uuid.NewString(), at(10, 9, i%60), "/"))
+		}
+		return events
+	}
+	for _, c := range []struct {
+		more int
+		fits bool
+	}{{3, true}, {200, false}} {
+		id := project(t, ch, came(10))
+		s := reads(&later{reader: insights.NewExecutor(ch), happens: func() { insert(t, ch, id, came(c.more)) }})
+		var read int
+		see := func(c crowd, _ counted) { read = len(c.arrivals) }
+		err := s.read(t.Context(), id, about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)}, see)
+		if c.fits && (err != nil || read != 10+c.more) || !c.fits && (err == nil || read != 0) {
+			t.Errorf("%d more than were counted: read %d, %v, want it to fail: %t", c.more, read, err, !c.fits)
+		}
+		if !s.room.TryAcquire(mostRead) {
+			t.Errorf("%d more than were counted: their room is still taken", c.more)
+		}
 	}
 }
 
@@ -652,7 +734,7 @@ func TestReadASample(t *testing.T) {
 		t.Fatal(err)
 	}
 	thin := rates{whoever: side{300_000, 99_999.5}, did: []side{{all, 500_000}, {}}, ofKind: []side{{600_000, 700_000}}}
-	got, err := s.arrivals(t.Context(), q, thin, 1000)
+	got, err := s.arrivals(t.Context(), q, thin, len(everybody.arrivals))
 	if err != nil {
 		t.Fatal(err)
 	}
