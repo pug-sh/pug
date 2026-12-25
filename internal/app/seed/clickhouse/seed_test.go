@@ -293,7 +293,7 @@ func TestBlogAddsToTheDay(t *testing.T) {
 	}
 }
 
-// Someone whose browser is busy with another visit still comes from the blog, and doesn't open the app instead.
+// Someone whose browser is busy with another visit still comes from the blog in it. For any other visit they open the app.
 func TestBlogVisitStaysInTheBrowser(t *testing.T) {
 	f, day := newSessionFactory(), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
 	ios := slices.IndexFunc(deviceProfiles, func(d deviceProfile) bool { return d.platform == "ios" })
@@ -301,15 +301,25 @@ func TestBlogVisitStaysInTheBrowser(t *testing.T) {
 	u.join, u.churn = day.AddDate(-1, 0, 0), day.AddDate(1, 0, 0)
 	u.devices = []deviceProfile{deviceProfiles[0], deviceProfiles[ios]}
 	f.userPick = []int32{0} // nobody else visits
+	fromBlog := 0
 	for range 1000 {
 		f.tracker = newUserSessionTracker()
 		f.tracker.register(u.id, "web", day, day.Add(oneDay))
 		sess := f.session(t.Context(), day, day.Add(oneDay))
-		if len(sess) > 0 && sess[0].autoProperties["$referrerDomain"] == "thedailywag.example" {
-			return
+		if len(sess) == 0 || sess[0].distinctID != u.id {
+			continue // a bot's
+		}
+		blog := sess[0].autoProperties["$referrerDomain"] == "thedailywag.example"
+		if platform := sess[0].autoProperties["$platform"]; (platform == "web") != blog {
+			t.Fatalf("a visit on %v, from the blog: %t", platform, blog)
+		}
+		if blog {
+			fromBlog++
 		}
 	}
-	t.Error("none of 1000 visits came from the blog")
+	if fromBlog == 0 {
+		t.Error("none of 1000 visits came from the blog")
+	}
 }
 
 // App version adoption: picks must be released versions, and the latest
