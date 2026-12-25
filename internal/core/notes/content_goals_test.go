@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/autoprop"
 	"github.com/pug-sh/pug/internal/core/goals"
@@ -249,6 +250,30 @@ func TestContentLaunchShareIsAtMostAll(t *testing.T) {
 	}
 	if got.GetPeakDayVisitorCount() != 16 || got.GetPeakDayAppVisitorCount() != 16 {
 		t.Errorf("%d of the app's %d visitors, want 16 of 16", got.GetPeakDayVisitorCount(), got.GetPeakDayAppVisitorCount())
+	}
+}
+
+// Somebody's data was erased since the last pass, so one visitor fewer can still reach a goal.
+func TestContentLaunchGoalsOfFewerVisitors(t *testing.T) {
+	f := newFixture(t)
+	p := Project{ID: f.project(t, ""), Loc: time.UTC}
+	played := f.goal(t, p.ID, "Played it", anyOf("content_played"))
+	launch := opens(p.ID, "reader", 19, at(14, 10, 0), lights)
+	f.insert(t, launch...)
+	for _, e := range launch[:9] {
+		f.insert(t, plays(p.ID, e.DistinctID, e.OccurTime.Add(5*time.Minute)))
+	}
+	d := contentDay{start: at(14, 0, 0), until: at(14, 23, 0), app: 40, usual: 40}
+	o := opened{property: "content_id", id: "harbour-lights", visitors: 19, first: at(14, 10, 0), last: at(14, 12, 0)}
+	stored := annotationsv1.ContentLaunchDetails_builder{
+		PeakDayStartTime: timestamppb.New(d.start), PeakDayVisitorCount: proto.Int64(20), Goals: []*annotationsv1.GoalOutcome{reachedBy(played, 9, 11)},
+	}.Build()
+	got, err := f.contentOn().contentDetails(t.Context(), reader{ch: f.ch.Conn, now: d.until}, p, d, o, o.first, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := reachedBy(played, 9, 10); len(got.GetGoals()) != 1 || !proto.Equal(got.GetGoals()[0], want) {
+		t.Errorf("goals = %v, want %v", got.GetGoals(), want)
 	}
 }
 

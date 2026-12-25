@@ -300,7 +300,8 @@ func (s *Service) contentDetails(ctx context.Context, r reader, p Project, d con
 	if goalsErr != nil && (ctx.Err() != nil || hasGoals) {
 		return nil, goalsErr
 	}
-	if sameGoals(reached, stored.GetGoals()) {
+	// That fewer still have time is no news by itself. When the visitors changed, the note is written anyway.
+	if o.visitors == stored.GetPeakDayVisitorCount() && sameGoals(reached, stored.GetGoals()) {
 		reached = stored.GetGoals()
 	}
 	b := annotationsv1.ContentLaunchDetails_builder{
