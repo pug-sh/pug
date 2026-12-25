@@ -31,12 +31,15 @@ const (
 )
 
 // changes returns the source, the page and the country of visitors that moved furthest, less those that worked names, the
-// sources of automated, and what only automated visitors may have moved.
+// sources and pages of automated, and what only automated visitors may have moved.
 func changes(visitors *findingsv1.Finding, worked []*annotationsv1.Annotation, automated robots) []*findingsv1.WeekChange {
 	type named struct{ property, value string }
 	told := map[named]bool{}
 	for _, domain := range automated.sources {
 		told[named{referrerProperty, domain}] = true
+	}
+	for _, path := range automated.pages {
+		told[named{pathProperty, bare(path)}] = true
 	}
 	for _, n := range worked {
 		switch {

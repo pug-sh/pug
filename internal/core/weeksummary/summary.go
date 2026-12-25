@@ -89,6 +89,7 @@ func (s *Service) Summarize(ctx context.Context, p Project, date, now time.Time)
 		return nil, fmt.Errorf("sum up a week: %w", err)
 	}
 	bursts, automated := burstsIn(notes)
+	notes, automated.pages = withoutAutomatedPages(notes, bursts)
 	finding, visitors, err := s.visitors(ctx, p, loc, date, now, automated)
 	if err != nil {
 		return nil, fmt.Errorf("sum up a week: visitors: %w", err)

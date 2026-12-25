@@ -398,6 +398,45 @@ func TestSummarizeRobotsWithAReferrer(t *testing.T) {
 	}
 }
 
+// They all opened a page that nobody had before, so pug notes that too.
+func TestSummarizeRobotsOnANewPage(t *testing.T) {
+	f := setup(t)
+	came := on(3, 10, 14)
+	cases := []struct {
+		name    string
+		robots  int64 // of the page's 200 visitors
+		want    string
+		worked  int
+		project Project
+	}{
+		{name: "all of its visitors", robots: 200, want: "410 beside 210, 200 automated, quiet"},
+		{name: "half of them", robots: 100, want: "410 beside 210, 100 automated, unusual"},
+		{name: "less than half", robots: 99, want: "410 beside 210, 99 automated, unusual", worked: 1},
+	}
+	for i := range cases {
+		p := f.project("")
+		for n := -30; n < 7; n++ {
+			f.visit(p, on(3, 9+n, 12), 30, nil, "page_view")
+		}
+		f.visit(p, came, 200, map[string]string{"$pathname": "/new"}, "page_view")
+		f.burst(p, came, cases[i].robots, 0)
+		f.pugNote(p, annotationsv1.Origin_ORIGIN_PAGE_LAUNCH, came, came.Add(30*time.Minute), annotationsv1.PageLaunchDetails_builder{
+			Path: proto.String("/new"), VisitorCount: proto.Int64(200), PeakDayVisitorCount: proto.Int64(200),
+			FirstViewTime: timestamppb.New(came), PeakDayStartTime: timestamppb.New(on(3, 10, 0)),
+		}.Build())
+		cases[i].project = p
+	}
+	f.store()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := f.summarize(t, c.project, time.Time{}, on(3, 16, 8))
+			if got := outline(s); got != c.want || len(s.GetWorked()) != c.worked {
+				t.Errorf("the week = %q, and %d notes about what worked, want %q and %d", got, len(s.GetWorked()), c.want, c.worked)
+			}
+		})
+	}
+}
+
 // Sunday's surge went on into Monday, and each week tells its own part of it.
 func TestSummarizeASurgeOverMidnight(t *testing.T) {
 	f := setup(t)

@@ -413,6 +413,8 @@ week look good, or hide a bad one:
   about page views too. An app's screen views have no bursts.
 - **A source is left out** when at least half as many visitors as it sent in the
   week came with a referrer in the bursts of the same time, the surge email's rule.
+- **A new page is left out** by the same rule, against everyone in the bursts while
+  its note ran. The note stays on the chart.
 - **What else moved** names a value only when it is on the same side of its usual
   range without as many visitors as came in the bursts, or for a source, without
   those who came with a referrer. A note doesn't say what they saw or where they

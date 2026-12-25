@@ -134,6 +134,12 @@ func TestChanges(t *testing.T) {
 			want:      []*findingsv1.WeekChange{change(referrer, "google.com", 120, 410)},
 		},
 		{
+			name:      "a new page that drew mostly automated visitors",
+			dims:      []*findingsv1.DimensionChange{by(path, moved("/robots/", 900, 0), moved("/pricing", 38, 126))},
+			automated: robots{pages: []string{"/robots"}},
+			want:      []*findingsv1.WeekChange{change(path, "/pricing", 38, 126)},
+		},
+		{
 			name: "beside values that held steady",
 			dims: []*findingsv1.DimensionChange{by(country, moved("US", 1, 500)), by(path, moved("/pricing", 38, 126))},
 			lead: lead(country, "US", controls...),

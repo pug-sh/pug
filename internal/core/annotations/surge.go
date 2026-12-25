@@ -28,11 +28,28 @@ func BigSurge(visitors int64, d *annotationsv1.TrafficSourceDetails, began, proj
 // automated: as many as came with a referrer in the project's bursts over the
 // same time. A burst's note doesn't tell which referrer.
 func MostlyAutomated(visitors int64, surge Span, bursts []BurstVisitors) bool {
-	var referred int64
+	_, referred := inBursts(surge, bursts)
+	return atLeastHalf(referred, visitors)
+}
+
+// MostlyAutomatedPage is the same for a new page and its note's span. A burst's
+// note doesn't tell the pages either, so any of its visitors may be the page's.
+func MostlyAutomatedPage(visitors int64, during Span, bursts []BurstVisitors) bool {
+	all, _ := inBursts(during, bursts)
+	return atLeastHalf(all, visitors)
+}
+
+func atLeastHalf(automated, visitors int64) bool { return automated > 0 && 2*automated >= visitors }
+
+// inBursts returns how many visitors came in the bursts that reach into during,
+// and how many of them with a referrer.
+func inBursts(during Span, bursts []BurstVisitors) (all, referred int64) {
 	for _, b := range bursts {
-		if !b.Span.End.Before(surge.Start) && b.Span.Start.Before(surge.End) {
+		// A burst ends when its last visitor came.
+		if !b.Span.End.Before(during.Start) && b.Span.Start.Before(during.End) {
+			all += b.Count
 			referred += b.Referred
 		}
 	}
-	return referred > 0 && 2*referred >= visitors
+	return all, referred
 }

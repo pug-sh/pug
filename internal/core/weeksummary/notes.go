@@ -21,11 +21,11 @@ type weekSource struct {
 	stoodOut bool
 }
 
-// robots are how many of a week's visitors look automated, how many of those came with a referrer, and the domains of the
-// sources that sent mostly them.
+// robots are how many of a week's visitors look automated, how many of those came with a referrer, the domains of the
+// sources that sent mostly them, and the paths of the new pages that drew mostly them.
 type robots struct {
-	all, referred int64
-	sources       []string
+	all, referred  int64
+	sources, pages []string
 }
 
 // among returns the robots that may be among the people who sent an event of kind. Pug notes only those who saw pages.
@@ -53,6 +53,19 @@ func burstsIn(notes []*annotationsv1.Annotation) ([]annotations.BurstVisitors, r
 		in.referred += b.Referred
 	}
 	return bursts, in
+}
+
+// withoutAutomatedPages returns notes less those about new pages that drew mostly robots, whose paths it returns.
+func withoutAutomatedPages(notes []*annotationsv1.Annotation, bursts []annotations.BurstVisitors) (rest []*annotationsv1.Annotation, automated []string) {
+	for _, n := range notes {
+		during := annotations.Span{Start: n.GetStartTime().AsTime(), End: n.GetEndTime().AsTime()}
+		if n.HasPageLaunch() && annotations.MostlyAutomatedPage(n.GetPageLaunch().GetVisitorCount(), during, bursts) {
+			automated = append(automated, n.GetPageLaunch().GetPath())
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	return rest, automated
 }
 
 // sourcesIn returns the sources with a surge in w, less those that sent mostly robots, which it returns by their domains.

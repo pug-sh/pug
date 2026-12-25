@@ -251,6 +251,22 @@ func TestBurstsIn(t *testing.T) {
 	}
 }
 
+func TestWithoutAutomatedPages(t *testing.T) {
+	tuesday, thursday := on(3, 10, 0), on(3, 12, 0)
+	notes := []*annotationsv1.Annotation{
+		page("/robots", 100, tuesday, thursday, tuesday).Build(),
+		page("/people", 101, tuesday, thursday, tuesday).Build(),
+		page("/later", 40, thursday, on(3, 13, 0), thursday).Build(),
+		source(tuesday, thursday).Build(),
+	}
+	rest, automated := withoutAutomatedPages(notes, []annotations.BurstVisitors{
+		{Span: annotations.Span{Start: on(3, 11, 9), End: on(3, 11, 10)}, Count: 50},
+	})
+	if want := []string{"/people", "/later", "source"}; !slices.Equal(ids(rest), want) || !slices.Equal(automated, []string{"/robots"}) {
+		t.Errorf("withoutAutomatedPages = %v and %v, want %v and /robots", ids(rest), automated, want)
+	}
+}
+
 func TestSortSources(t *testing.T) {
 	// sent has all of its surge in the week, and most of its visitors reached a second goal.
 	sent := func(id string, visitors int64, o annotationsv1.TrafficSourceOutcome_builder) weekSource {

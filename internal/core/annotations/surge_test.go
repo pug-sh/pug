@@ -71,3 +71,30 @@ func TestMostlyAutomated(t *testing.T) {
 		})
 	}
 }
+
+// Whether anyone sent a burst's visitors says nothing about the pages they saw.
+func TestMostlyAutomatedPage(t *testing.T) {
+	first := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	week := Span{Start: first, End: first.AddDate(0, 0, 6)}
+	burst := func(visitors int64, day int) BurstVisitors {
+		at := first.AddDate(0, 0, day)
+		return BurstVisitors{Span: Span{Start: at, End: at.Add(time.Minute)}, Count: visitors, Referred: 1}
+	}
+	for _, tc := range []struct {
+		name     string
+		visitors int64
+		bursts   []BurstVisitors
+		want     bool
+	}{
+		{"half of them, in two bursts", 100, []BurstVisitors{burst(20, 1), burst(30, 3)}, true},
+		{"less than half", 101, []BurstVisitors{burst(20, 1), burst(30, 3)}, false},
+		{"a burst from before the page", 100, []BurstVisitors{burst(50, -1)}, false},
+		{"no burst", 100, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := MostlyAutomatedPage(tc.visitors, week, tc.bursts); got != tc.want {
+				t.Errorf("MostlyAutomatedPage = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

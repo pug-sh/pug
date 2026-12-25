@@ -103,7 +103,8 @@ One gets an email when all of this holds:
   in the bursts that pug noted over the same time ([annotations.md](annotations.md)). A burst's note
   doesn't say which referrer. So a real surge gets no email either when a burst of at least half its
   size comes with one at the same time, which is rare. A burst that is noted only after the email went
-  out can't stop it.
+  out can't stop it. The weekly email leaves a surge out by the same rule, and a new page too. For a
+  page everyone in the bursts counts, since their notes don't say which pages they saw.
 - **People haven't heard of a bigger one that day.** The first surge in 24 hours gets an email. A
   second does only if it has brought more visitors than the first has by now, and a third doesn't. One
   whose emails all failed or were canceled doesn't count, since nobody heard of it.
