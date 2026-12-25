@@ -9,6 +9,7 @@ import (
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
@@ -78,6 +79,10 @@ var toolPolicy = map[string]toolDisposition{
 	sharedannotationsv1mcp.AnnotationsService_CreateTool.Name: exposeWrite("create_annotation", "Add a chart note"),
 	sharedannotationsv1mcp.AnnotationsService_UpdateTool.Name: exposeWrite("update_annotation", "Edit a chart note"),
 	sharedannotationsv1mcp.AnnotationsService_DeleteTool.Name: exposeWrite("delete_annotation", "Delete a chart note"),
+
+	// alert emails
+	sharedalertsv1mcp.AlertsService_ListSubscriptionsTool.Name:  expose("list_email_subscriptions", "List email subscriptions"),
+	sharedalertsv1mcp.AlertsService_UpdateSubscriptionTool.Name: exposeWrite("update_email_subscription", "Turn an email on or off"),
 
 	// goals
 	goalsv1mcp.GoalsService_ListTool.Name:    expose("list_goals", "List goals"),

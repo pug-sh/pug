@@ -38,8 +38,8 @@ const (
 // appRPCs answers for each RPC only the app calls. What a person can do in the app, their assistant should be able to do
 // the same day or within days, so a row that says later or partly is a debt.
 var appRPCs = map[string]reach{
-	"/dashboard.alerts.v1.AlertsService/GetSubscription":    later("say whether the person gets a project's alert emails"),
-	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": later("turn a project's alert emails on or off for the person"),
+	"/dashboard.alerts.v1.AlertsService/GetSubscription":    by("list_email_subscriptions"),
+	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": by("update_email_subscription"),
 
 	// A session figure, an average or a sum comes from query_insights: explain_change names the note's chart and the windows.
 	"/dashboard.annotations.v1.AnnotationsService/Compare": by("explain_change"),
