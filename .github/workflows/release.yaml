@@ -43,6 +43,7 @@ jobs:
           - { name: cron-alerts,             cmd: cron/alerts,              target: app }
           - { name: cron-weekly,             cmd: cron/weekly,              target: app }
           - { name: cron-releases,           cmd: cron/releases,            target: app }
+          - { name: cron-ideas,              cmd: cron/ideas,               target: app }
           - { name: cron-retention,          cmd: cron/retention,           target: app }
           - { name: cron-expired-tokens,     cmd: cron/expired-tokens,      target: app }
           - { name: cron-affiliates,         cmd: cron/affiliates,          target: app }

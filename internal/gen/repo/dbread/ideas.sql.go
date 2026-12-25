@@ -7,6 +7,8 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countIdeas = `-- name: CountIdeas :one
@@ -109,6 +111,48 @@ order by create_time desc, id desc
 // Newest first.
 func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, error) {
 	rows, err := q.db.Query(ctx, listIdeas, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Idea
+	for rows.Next() {
+		var i Idea
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.DisplayName,
+			&i.Event,
+			&i.Outcome,
+			&i.EventKey,
+			&i.OutcomeKey,
+			&i.TriedCount,
+			&i.Test,
+			&i.TestTime,
+			&i.CreatedBy,
+			&i.CreateTime,
+			&i.DeleteTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIdeasToTest = `-- name: ListIdeasToTest :many
+select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time from ideas i
+join projects p on p.id = i.project_id
+where i.delete_time is null and p.deletion_time is null and (i.test_time is null or i.test_time < $1)
+order by i.test_time nulls first, i.id
+`
+
+// The ideas of live projects that weren't tested since, the longest untested first.
+func (q *Queries) ListIdeasToTest(ctx context.Context, since pgtype.Timestamptz) ([]Idea, error) {
+	rows, err := q.db.Query(ctx, listIdeasToTest, since)
 	if err != nil {
 		return nil, err
 	}

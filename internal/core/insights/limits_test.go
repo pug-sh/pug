@@ -182,15 +182,26 @@ func TestEveryInsightSaysThatItHitALimit(t *testing.T) {
 	}
 }
 
-// Nobody waits for the cron, so its queries run until its own time is up.
+// Nobody waits for a cron, so its queries run until its own time is up, unless it gives them less.
 func TestTheCronsOwnTimeIsNoLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
 		began := time.Now()
-		_, err := NewExecutor(endlessConn{}).forCron(1).QueryStringColumn(ctx, "p", "SELECT 1", nil)
+		_, err := NewExecutor(endlessConn{}).ForCron(1, 0).QueryStringColumn(ctx, "p", "SELECT 1", nil)
 		if took := time.Since(began); !errors.Is(err, context.DeadlineExceeded) || isLimit(err) || took != 2*time.Minute {
 			t.Errorf("after %s: %v, want the cron's own deadline after 2m", took, err)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		executor := NewExecutor(endlessConn{}).ForCron(1, 2*time.Minute)
+		executor.ch.patience = time.Hour // as if ClickHouse had reported progress
+		began := time.Now()
+		_, err := executor.QueryStringColumn(ctx, "p", "SELECT 1", nil)
+		if took := time.Since(began); !errors.Is(err, errTooSlow) || took != 2*time.Minute {
+			t.Errorf("after %s: %v, want %v after 2m", took, err, errTooSlow)
 		}
 	})
 }
@@ -248,7 +259,7 @@ func TestAnExecutorsCopyLeavesItAsItWas(t *testing.T) {
 	viewers := NewExecutor(endlessConn{})
 	before := maps.Clone(viewers.ch.settings)
 	viewers.with(clickhouse.Settings{"enable_reads_from_query_cache": 0})
-	viewers.forCron(1)
+	viewers.ForCron(1, 0)
 	if !maps.Equal(viewers.ch.settings, before) || viewers.ch.timeout != queryTimeout || viewers.serial {
 		t.Errorf("it now sends %v for %s (serial %t), want %v for %s", viewers.ch.settings, viewers.ch.timeout, viewers.serial, before, queryTimeout)
 	}

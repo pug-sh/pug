@@ -148,10 +148,11 @@ func (e *Executor) with(settings clickhouse.Settings) *Executor {
 	return &c
 }
 
-// forCron returns an executor like e for pug cron tiles. It runs a request's queries one after the
-// other, each on at most threads threads and for as long as the cron gives it. None uses
-// ClickHouse's query cache, so the time they take is what the tile really costs.
-func (e *Executor) forCron(threads int) *Executor {
+// ForCron returns an executor like e for a job that nobody waits for. It runs a request's queries one
+// after the other, each on at most threads threads and for at most each, or for as long as the job
+// gives it when that is 0. None uses ClickHouse's query cache, so the time they take is what the
+// answer really costs.
+func (e *Executor) ForCron(threads int, each time.Duration) *Executor {
 	c := e.with(clickhouse.Settings{
 		"max_threads":                   threads,
 		"enable_reads_from_query_cache": 0,
@@ -159,8 +160,20 @@ func (e *Executor) forCron(threads int) *Executor {
 		"enable_writes_to_query_cache": 0,
 	})
 	c.serial = true
-	c.ch.timeout = 0
+	c.ch.timeout = each
 	return c
+}
+
+// Cores asks ClickHouse how many threads it gives a query: as many as it has cores, unless its
+// operator set fewer.
+func (e *Executor) Cores(ctx context.Context) (int, error) {
+	var n uint64
+	if err := e.ch.eachRow(ctx, "ask for the number of cores", "", "SELECT toUInt64(getSetting('max_threads'))", nil, func(rows driver.Rows) error {
+		return rows.Scan(&n)
+	}); err != nil {
+		return 0, fmt.Errorf("ask ClickHouse how many cores it has: %w", err)
+	}
+	return int(n), nil
 }
 
 // group is an errgroup for the queries of one request.

@@ -1,7 +1,6 @@
 # Ideas
 
-Status: built, except for the job that tests every idea each night. `dashboard.ideas.v1.IdeasService`,
-`internal/core/ideas`.
+Status: built. `dashboard.ideas.v1.IdeasService`, `pug cron ideas`, `internal/core/ideas`.
 
 An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
 on their first day come back in the second week more often". A project's team writes ideas down, and
@@ -175,8 +174,26 @@ of the people it read did it. Whoever did it on several days is one of them.
 idea meanwhile waits for that test. When another server or the job stored one first, or one of a later
 time is there, that one stays and is the answer. A test that fails leaves the idea the one it had.
 
-`List` says when the job last finished testing everybody's ideas (`nightly_test_time`). Where it is
-unset or old, nobody tests at night, and the app says so.
+## The nightly job
+
+`pug cron ideas` tests every project's ideas on the people of one more day. A k8s CronJob runs it each
+night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron.JobIdeas`) and a
+60-minute timeout. Schedule it a little after midnight UTC, when the last of the day's visits are over.
+
+- The ideas untested for longest come first. Those tested since midnight are left out, since nobody new
+  counts before the next one, so a second run in a night goes on where the first stopped. When somebody
+  tests an idea while the job runs, their test stays, and the job is done with that idea.
+- A project's ideas about one outcome are read together, up to 20 at a time.
+- It runs one query at a time, on a quarter of ClickHouse's cores and for at most 2 minutes, since
+  nobody waits for the answers. A query's memory is an insight query's
+  (`PUG_INSIGHTS_MAX_MEMORY_USAGE`).
+- It starts nothing in its last 10 minutes. What is left comes first the next night.
+- An idea that can't be tested is logged and keeps the test it had, and the others go on. The run fails
+  when not one could be tested.
+
+At its end it logs how many ideas were tested, how many failed and how many were left, and stamps the
+time (`cron_state`), also when there was nothing to test. `List` returns that as `nightly_test_time`.
+Where it is unset or old, nobody tests at night, and the app says so.
 
 ## Limits
 

@@ -20,3 +20,10 @@ select
   (select count(*) from ideas k where k.project_id = @project_id and k.delete_time is null) as kept,
   (select count(*) from ideas t where t.project_id = @project_id and t.outcome_key = @outcome_key) as tried,
   (select o.outcome from ideas o where o.project_id = @project_id and o.outcome_key = @outcome_key and o.delete_time is null limit 1) as outcome;
+
+-- name: ListIdeasToTest :many
+-- The ideas of live projects that weren't tested since, the longest untested first.
+select i.* from ideas i
+join projects p on p.id = i.project_id
+where i.delete_time is null and p.deletion_time is null and (i.test_time is null or i.test_time < @since)
+order by i.test_time nulls first, i.id;

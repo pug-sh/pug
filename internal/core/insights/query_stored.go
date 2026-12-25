@@ -3,14 +3,12 @@ package insights
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
-	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
@@ -322,7 +320,7 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 	if !ok {
 		return OutcomeFailed, 0, nil
 	}
-	a := &asked{svc: s, executor: s.executor.forCron(threads), projectID: projectID, req: req, question: question, now: now.Truncate(time.Millisecond), since: time.Now()}
+	a := &asked{svc: s, executor: s.executor.ForCron(threads, 0), projectID: projectID, req: req, question: question, now: now.Truncate(time.Millisecond), since: time.Now()}
 	st, err := s.tiles.Look(ctx, question, time.Time{})
 	if err != nil {
 		return 0, 0, err
@@ -358,14 +356,5 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 	return outcome, r.took, errors.Join(err, s.tiles.Unlock(after, question, r.lock, end))
 }
 
-// Cores asks ClickHouse how many threads it gives a query: as many as it has cores, unless its
-// operator set fewer.
-func (s *Service) Cores(ctx context.Context) (int, error) {
-	var n uint64
-	if err := s.executor.ch.eachRow(ctx, "ask for the number of cores", "", "SELECT toUInt64(getSetting('max_threads'))", nil, func(rows driver.Rows) error {
-		return rows.Scan(&n)
-	}); err != nil {
-		return 0, fmt.Errorf("ask ClickHouse how many cores it has: %w", err)
-	}
-	return int(n), nil
-}
+// Cores is how many threads ClickHouse gives a query.
+func (s *Service) Cores(ctx context.Context) (int, error) { return s.executor.Cores(ctx) }

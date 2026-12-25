@@ -138,7 +138,7 @@ func TestHowLongAQueryMayTake(t *testing.T) {
 				others, leave := context.WithCancel(t.Context())
 				var busy sync.WaitGroup
 				if tc.waits > 0 {
-					busy.Go(func() { _, _ = executor.forCron(1).QueryStringColumn(others, "p", "SELECT 1", nil) }) // it has no time limit
+					busy.Go(func() { _, _ = executor.ForCron(1, 0).QueryStringColumn(others, "p", "SELECT 1", nil) }) // it has no time limit
 					synctest.Wait()
 					time.AfterFunc(tc.waits, leave)
 				}
