@@ -97,7 +97,7 @@ func (s *Service) chartFor(ctx context.Context, projectID string, req *findingsv
 			return req, nil, nil
 		}
 	}
-	visitors, err := s.visitors(ctx, projectID, span)
+	visitors, err := s.Visitors(ctx, projectID, span)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -113,9 +113,9 @@ func allSeries(chart *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec 
 	return chart
 }
 
-// visitors returns the chart of a project's visitors, counted as the Overview does: the people who
+// Visitors returns the chart of a project's visitors, counted as the Overview does: the people who
 // saw a page, or a screen in an app that has more of those over span, cookieless ones included.
-func (s *Service) visitors(ctx context.Context, projectID string, span insights.TimeWindow) (*insightsv1.InsightQuerySpec, error) {
+func (s *Service) Visitors(ctx context.Context, projectID string, span insights.TimeWindow) (*insightsv1.InsightQuerySpec, error) {
 	var pages, screens int64
 	eg, egCtx := errgroup.WithContext(ctx)
 	count := func(kind string, n *int64) func() error {

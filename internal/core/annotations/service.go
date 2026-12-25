@@ -207,6 +207,29 @@ func (s *Service) List(ctx context.Context, projectID string, start, end time.Ti
 	return notes, next, nil
 }
 
+// Lister is *Service, but in its callers' tests.
+type Lister interface {
+	List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) ([]*annotationsv1.Annotation, string, error)
+}
+
+// ListAll returns the notes of every page l lists of the project's in
+// [start, end).
+func ListAll(ctx context.Context, l Lister, projectID string, start, end time.Time) ([]*annotationsv1.Annotation, error) {
+	var all []*annotationsv1.Annotation
+	token := ""
+	for {
+		notes, next, err := l.List(ctx, projectID, start, end, 500, token)
+		if err != nil {
+			return nil, fmt.Errorf("list notes: %w", err)
+		}
+		all = append(all, notes...)
+		if next == "" {
+			return all, nil
+		}
+		token = next
+	}
+}
+
 // parsePageToken reads a token List returned: the last note's start time in
 // unix microseconds, an underscore, and its id. An empty token starts at the
 // beginning.

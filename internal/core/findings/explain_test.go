@@ -44,6 +44,7 @@ type fakeCounter struct {
 	baseline []insights.TimeWindow // CountDimensions'
 	apart    []insights.TimeWindow // CountDimensions'
 	chart    insights.ValueCount   // CountDimensions'
+	moved    int                   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
 	kinds    []string              // DailyCounts'
 }
@@ -56,7 +57,7 @@ func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.
 }
 
 func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, _ int, chart insights.ValueCount, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
-	f.baseline, f.apart, f.chart = baseline, apart, chart
+	f.baseline, f.apart, f.chart, f.moved = baseline, apart, chart, moved
 	var factor float64
 	if chart.Baseline > 0 {
 		factor = float64(chart.Count) / float64(chart.Baseline)
@@ -161,6 +162,41 @@ func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz st
 		t.Fatal(err)
 	}
 	return finding
+}
+
+// Count says what Explain does about the weeks, and doesn't read what moved.
+func TestCountIsExplainWithoutTheValues(t *testing.T) {
+	f := &fakeCounter{counts: []int64{90, 240, 250, 230, 20}, total: insights.ValueCount{Count: 90, Baseline: 720}, dims: []insights.DimensionCounts{
+		dim("$os", value("iOS", 30, 140), value("Android", 60, 100)),
+	}, newest: noon}
+	want := explain(t, f, anHoursPeople().Build(), "", longAgo)
+	want.GetObserved().SetDimensions(nil)
+	want.GetObserved().ClearLead()
+	if want.GetObserved().GetUserCount() != 90 || want.GetObserved().GetBaseline() != 240 {
+		t.Fatalf("explained %v, want 90 people beside 240", want.GetObserved())
+	}
+	f.dimErr = errors.New("read what moved")
+	got, err := (&Service{counts: f, notes: &fakeNotes{}}).Count(t.Context(), "proj", "", anHoursPeople().Build(), longAgo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(got, want) {
+		t.Errorf("Count = %v\nwant    %v", got, want)
+	}
+}
+
+func TestHowManyValuesAPropertyLists(t *testing.T) {
+	f := &fakeCounter{counts: []int64{90, 240, 250, 230, 20}, newest: noon}
+	explain(t, f, anHour().Build(), "", longAgo)
+	if f.moved != 5 {
+		t.Errorf("Explain asked for %d, want 5", f.moved)
+	}
+	if _, err := (&Service{counts: f, notes: &fakeNotes{}}).Count(t.Context(), "proj", "", anHour().Build(), longAgo, 50); err != nil {
+		t.Fatal(err)
+	}
+	if f.moved != 50 {
+		t.Errorf("Count of 50 asked for %d", f.moved)
+	}
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }

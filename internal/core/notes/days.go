@@ -1,6 +1,10 @@
 package notes
 
-import "time"
+import (
+	"time"
+
+	"github.com/pug-sh/pug/internal/tzx"
+)
 
 // halfHour is the 30-minute rollup's bucket.
 const halfHour = 30 * time.Minute
@@ -45,12 +49,5 @@ func holdsDay(loc *time.Location, start, t time.Time) bool {
 // instant, moved back to the start of the UTC half hour holding it. A day out
 // of its month's range normalizes, as time.Date's does.
 func dayStart(loc *time.Location, y int, m time.Month, d int) time.Time {
-	y, m, d = time.Date(y, m, d, 12, 0, 0, 0, time.UTC).Date()
-	t := time.Date(y, m, d, 0, 0, 0, 0, loc)
-	if t.In(loc).Day() != d {
-		// The clocks skipped midnight, and Go placed it on the day before: the
-		// day starts where the skip ends.
-		_, t = t.ZoneBounds()
-	}
-	return t.Truncate(halfHour).UTC()
+	return tzx.DayStart(loc, y, m, d).Truncate(halfHour).UTC()
 }

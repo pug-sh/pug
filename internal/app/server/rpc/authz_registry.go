@@ -162,7 +162,8 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.insights.v1.InsightsService/GetPropertyValues": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead),
 
 	// --- shared.findings.v1.FindingsService ---
-	"/shared.findings.v1.FindingsService/Explain": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
+	"/shared.findings.v1.FindingsService/Explain":       authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
+	"/shared.findings.v1.FindingsService/SummarizeWeek": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query, and reads notes and goals, which every role reads"),
 
 	// --- shared.activity.v1.ActivityService ---
 	"/shared.activity.v1.ActivityService/GetActivityFeed":    authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
