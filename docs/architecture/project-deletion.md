@@ -49,6 +49,10 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `profile_devices` | push tokens | job | batches of 5,000 |
 | `profiles` | identified users and their traits | job | batches of 5,000 |
 | `dashboards`, `dashboard_tiles` | dashboards | job, last step | cascade from `projects` |
+| `annotations` | chart notes | job, last step | cascade from `projects` |
+| `goals` | what the project wants visitors to do | job, last step | cascade from `projects` |
+| `alert_emails` | alert emails about its notes, sent or waiting | job, last step | cascade from `annotations` |
+| `alert_subscriptions` | who chose to get its alert emails, or not to | job, last step | cascade from `projects` |
 | `compliance_requests` | erasure requests | job, last step | cascade from `projects` |
 | `projects` | name, timezone | job, last step | delete |
 
@@ -66,6 +70,7 @@ Every table leads its sort key with `project_id`.
 | `profile_aliases` | identity links | delete |
 | `distinct_id_activity_states` | per-person activity, anonymous people included | delete |
 | `dashboard_event_rollup_daily` | daily rollup | delete |
+| `dashboard_event_rollup_30m` | 30-minute UTC rollup | delete |
 | `event_names` | event names seen | delete |
 | `property_keys_event_monthly` | property keys seen, per month | delete |
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |
@@ -78,10 +83,14 @@ Every table leads its sort key with `project_id`.
 | `propvalues:<project>:*` | property values for filter dropdowns | within 1 hour (TTL) |
 | `filterschema:<project>` | the filter schema | within 5 minutes (TTL) |
 | `cookieless:sess:<project>:*` | cookieless session ids | within 24 hours (TTL) |
+| `tile:answer:<project>:*` | slow dashboard tiles' answers | within 24 hours (TTL) |
+| `tile:warm:<project>` | hashes of the questions those tiles ask | within 14 days (TTL) |
+| the project's other `tile:*` keys | which answers it has, and who is making one | within 25 hours (TTL) |
 
-The job starts an hour after the request, so the middle two have expired by
-then. Deleting the cookieless keys early would need a scan of the whole
-keyspace, so they expire instead.
+The job starts an hour after the request, so `propvalues` and `filterschema` have
+expired by then. Deleting the cookieless keys early would need a scan of the whole
+keyspace, so they expire instead. The `tile:*` keys expire too: nobody can ask for
+a deleted project's answers, and `pug cron tiles` only looks at live projects.
 
 ## What stays
 
@@ -179,17 +188,15 @@ It refuses an empty project id. No code path issues a delete without
 row. That is the same guard as the last Postgres step. So no ledger row can
 erase a live project's data, including one the operator command wrote.
 
-It uses the heavyweight `ALTER TABLE … DELETE`, as GDPR erasure does. A
+It uses the heavyweight `ALTER TABLE ... DELETE`, as GDPR erasure does. A
 lightweight `DELETE FROM` only hides rows until a later merge, so it cannot
 prove they are gone.
 
 ClickHouse applies a table's deletes in the order they were queued. So a GDPR
-erasure queued during a project delete cannot finish before it. The compliance
-worker waits 5 minutes per delivery and queues its delete again on each of 5
-deliveries. Then it marks the request failed. At today's sizes a project delete
-takes minutes, so a later delivery gets through. An erasure that starts more
-than about 25 minutes before a delete ends runs out of deliveries and fails. See
-decision 6.
+erasure queued during a project delete cannot finish before it. The erasure pass
+queues its deletes without waiting on them and checks on them on later passes,
+so a long project delete only delays an erasure and never fails it
+([erasure.md](erasure.md)). That closed decision 6.
 
 A table that still has rows after its delete finished gets another round.
 Something wrote to it after the delete was queued. Each later round starts at
@@ -287,7 +294,7 @@ total keeps them.
 Without rule 2, the meter would delete the project's days as soon as ClickHouse
 stopped returning them. That reconcile exists for GDPR erasure.
 
-The usage page already labels an id it cannot name "Unknown project (id…)".
+The usage page already labels an id it cannot name "Unknown project (id...)".
 "Deleted project" would read better, as a copy change.
 
 ## Retention
@@ -295,8 +302,9 @@ The usage page already labels an id it cannot name "Unknown project (id…)".
 Retention has its own design, [data-retention.md](data-retention.md). It runs as
 its own daily job, not inside this pass.
 
-GDPR erasure could move onto the ClickHouse stage. It still blocks on
-`mutations_sync = 1`, which is what decision 6 is about.
+GDPR erasure got a pass of its own, [erasure.md](erasure.md), rather than a
+place in this pass's ClickHouse stage. It no longer blocks on
+`mutations_sync = 1`, which closed decision 6.
 
 ## Schema
 
@@ -350,7 +358,7 @@ server's Redis, and a checkout's `.env` would point it at a local one.
 
 There is no delete button yet.
 
-1. **Where.** Settings → General, at the bottom. Admins only, through `<Can>`.
+1. **Where.** Settings, General, at the bottom. Admins only, through `<Can>`.
    Demo sessions never see Settings.
 2. **Confirm.** The admin types the project's name. The button stays disabled
    until it matches. This is a new pattern in the app, for its only action that
@@ -542,8 +550,8 @@ That way the job's first real deletes are of data no customer can see.
 
 | Where | Change |
 |---|---|
-| `../app`, Settings → General | the delete section in "Frontend" |
-| `../app`, usage page | "Deleted project" instead of "Unknown project (id…)" |
+| `../app`, Settings, General | the delete section in "Frontend" |
+| `../app`, usage page | "Deleted project" instead of "Unknown project (id...)" |
 
 Tests:
 
@@ -578,7 +586,7 @@ since phase 2c. The `PROJECT_NOT_FOUND` follow-up in "Frontend" can come later.
 5. **The last project can be deleted.** Recommended. The app then shows "No
    projects yet". Org settings are unreachable without a project, but that gap
    exists today.
-6. **Erasure can wait behind a long delete.** Recommended for now: accept it.
-   Today's deletes take minutes, inside the compliance worker's roughly 25
-   minutes of retries. Move erasure onto the ClickHouse stage before a delete
-   can take longer. Then it no longer blocks on `mutations_sync = 1`.
+6. **Erasure can wait behind a long delete.** Closed. Erasure's own pass
+   ([erasure.md](erasure.md)) queues its deletes and checks on them later, so
+   it no longer blocks on `mutations_sync = 1`. A long delete only delays an
+   erasure, and never fails it.

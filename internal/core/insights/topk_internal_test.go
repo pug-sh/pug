@@ -30,14 +30,14 @@ func (c fakeConn) Query(_ context.Context, _ string, _ ...any) (driver.Rows, err
 // userTopKResult is the common buildTopKResult call: a USER-dimension query
 // (the only dimension that triggers profile enrichment) over one ranked row plus
 // the synthetic $others bucket.
-func userTopKResult(t *testing.T, executor *Executor) (*insightsv1.TopKResult, error) {
+func userTopKResult(ctx context.Context, t *testing.T, executor *Executor) (*insightsv1.TopKResult, error) {
 	t.Helper()
 	q := TopKQuery{dimension: insightsv1.TopKQuery_DIMENSION_USER}
 	rows := []TopKRow{
 		{DimensionValue: "alice", Value: 175},
 		{DimensionValue: topKOthersValue, IsOthers: true, Value: 80},
 	}
-	return buildTopKResult(context.Background(), executor, "proj_top_k", q, rows)
+	return buildTopKResult(ctx, executor, "proj_top_k", q, rows)
 }
 
 // omitTopKResult mirrors userTopKResult for the omit-$others shape: every row is
@@ -86,10 +86,10 @@ func TestBuildTopKResult_OmitOthersAllRowsPreserved(t *testing.T) {
 // TestBuildTopKResult_EnrichmentFailureDegrades asserts that a (non-context)
 // failure of the USER-row profile enrichment query degrades to un-enriched rows
 // rather than discarding the already-computed ranking. The ranked rows + values
-// are the payload; profile id/external_id/properties are decoration — a transient
+// are the payload; profile id/external_id/properties are decoration. A transient
 // enrichment-query failure must not 5xx an otherwise-good top-K tile.
 func TestBuildTopKResult_EnrichmentFailureDegrades(t *testing.T) {
-	res, err := userTopKResult(t, NewExecutor(fakeConn{}))
+	res, err := userTopKResult(t.Context(), t, NewExecutor(fakeConn{}))
 	if err != nil {
 		t.Fatalf("enrichment failure should degrade, not error; got %v", err)
 	}
@@ -116,8 +116,10 @@ func TestBuildTopKResult_EnrichmentFailureDegrades(t *testing.T) {
 // to return CodeCanceled/CodeDeadlineExceeded) rather than degrade to a 200 with
 // partial data.
 func TestBuildTopKResult_PropagatesContextError(t *testing.T) {
-	for _, ctxErr := range []error{context.Canceled, context.DeadlineExceeded} {
-		res, err := userTopKResult(t, NewExecutor(fakeConn{err: ctxErr}))
+	outOfTime, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	for ctxErr, ctx := range map[error]context.Context{context.Canceled: t.Context(), context.DeadlineExceeded: outOfTime} {
+		res, err := userTopKResult(ctx, t, NewExecutor(fakeConn{err: ctxErr}))
 		if !errors.Is(err, ctxErr) {
 			t.Errorf("expected %v to propagate, got err=%v", ctxErr, err)
 		}
@@ -129,7 +131,7 @@ func TestBuildTopKResult_PropagatesContextError(t *testing.T) {
 
 // TestBuildTopKResult_EmptyRowsSkipEnrichment asserts that with no ranked rows
 // the enrichment query is never issued (so a failing conn cannot error) and an
-// empty result is returned — pinning the len(ids) > 0 short-circuit. This is the
+// empty result is returned, pinning the len(ids) > 0 short-circuit. This is the
 // shape a dashboard tile renders for an empty window.
 func TestBuildTopKResult_EmptyRowsSkipEnrichment(t *testing.T) {
 	// fakeConn would error if Query were called; reaching a nil error proves

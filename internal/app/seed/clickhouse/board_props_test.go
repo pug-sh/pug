@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,6 +54,39 @@ func TestWebEventsCarryPageType(t *testing.T) {
 	}
 }
 
+// The web SDK sends where a clicked link goes, and nothing for any other click.
+func TestClickedLinksCarryHref(t *testing.T) {
+	pages := map[string]bool{"/checkout": true}
+	for _, p := range webPages {
+		pages[p[0]] = true
+	}
+	for _, c := range categories {
+		pages["/collections/"+c] = true
+	}
+	for _, a := range helpArticles {
+		pages["/help/"+a.id] = true
+	}
+
+	links := 0
+	for range 1000 {
+		props := (&sessionState{}).apply(step{kind: "click"})
+		href, ok := props["href"].(string)
+		if ok != (props["tag"] == "A") {
+			t.Fatalf("click on %v has href %q", props["tag"], href)
+		}
+		if !ok {
+			continue
+		}
+		links++
+		if path, found := strings.CutPrefix(href, storeURL); !found || !pages[path] {
+			t.Fatalf("clicked link goes to %q, no page of the store", href)
+		}
+	}
+	if links == 0 {
+		t.Error("no click landed on a link")
+	}
+}
+
 func TestPurchaseCarriesBoardProperties(t *testing.T) {
 	methods := map[string]map[string]bool{
 		"web":     {"card": true, "paypal": true, "apple_pay": true, "google_pay": true},
@@ -72,11 +106,11 @@ func TestPurchaseCarriesBoardProperties(t *testing.T) {
 			checked++
 			c := e.customProperties
 			platform := e.autoProperties["$platform"].(string)
-			if name, _ := c["product_name"].(string); name == "" {
-				t.Fatalf("purchase without product_name: %v", c)
+			if name, _ := c["productName"].(string); name == "" {
+				t.Fatalf("purchase without productName: %v", c)
 			}
-			if m, _ := c["payment_method"].(string); !methods[platform][m] {
-				t.Fatalf("%s purchase has payment_method %q", platform, m)
+			if m, _ := c["paymentMethod"].(string); !methods[platform][m] {
+				t.Fatalf("%s purchase has paymentMethod %q", platform, m)
 			}
 			idx, ok := HumanUserIndex(e.distinctID)
 			if !ok {
@@ -139,8 +173,8 @@ func TestAppAndClubEventProperties(t *testing.T) {
 				}
 			case "invoice_paid":
 				invoices++
-				if name, _ := e.customProperties["plan_name"].(string); name == "" {
-					t.Fatalf("invoice_paid without plan_name: %v", e.customProperties)
+				if name, _ := e.customProperties["planName"].(string); name == "" {
+					t.Fatalf("invoice_paid without planName: %v", e.customProperties)
 				}
 			}
 		}

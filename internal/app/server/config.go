@@ -1,6 +1,11 @@
 package server
 
-import "time"
+import (
+	"time"
+
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+)
 
 type config struct {
 	Port        string        `env:"PUG_SERVER_PORT,default=3000"`
@@ -11,9 +16,14 @@ type config struct {
 	// the server exposes the credential-less AuthService.DemoSignIn viewer login.
 	// Off everywhere else so the demo login can't be minted on a real deployment.
 	DemoEnabled bool `env:"PUG_DEMO_ENABLED,default=false"`
-	// Where shared.dashboards.v1 links a dashboard; empty leaves it without a link.
+	// Where shared.dashboards.v1 links a dashboard, and the unsubscribe page the
+	// setting that turns alerts back on; empty leaves both without a link.
 	DashboardBaseURL string `env:"PUG_DASHBOARD_BASE_URL"`
+	// The kinds that `pug cron alerts` sends, so that the dashboard can hide the
+	// setting of one it doesn't.
+	AlertEmails corealerts.Kinds
 	// Off for a server with no internet access: crawler requests then read
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`
+	Insights             coreinsights.Config
 }

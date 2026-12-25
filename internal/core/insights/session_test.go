@@ -81,7 +81,7 @@ func TestBuildSessionSegmentationQuery_AvgDurationRaw(t *testing.T) {
 
 func TestSessionExecution_ReadsEvents(t *testing.T) {
 	req := sessionReq(insightsv1.SessionMetric_SESSION_METRIC_ENTRY, "page_view", "$url")
-	trends, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
+	trends, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestSessionExecution_ReadsEvents(t *testing.T) {
 	req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
 	req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
 	req.GetSpec().SetBreakdowns(nil)
-	seg, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now())
+	seg, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("segmentationQueryForExecution: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestSessionExecution_ReadsEvents(t *testing.T) {
 func TestSessionTrendsExecution_BucketsInRequestedZone(t *testing.T) {
 	req := sessionReq(insightsv1.SessionMetric_SESSION_METRIC_ENTRY, "page_view", "$url")
 	req.SetTimezone("Asia/Kolkata")
-	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
+	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
 	}

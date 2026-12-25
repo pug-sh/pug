@@ -36,6 +36,56 @@ type AffiliateReferral struct {
 	UpdateTime     pgtype.Timestamptz
 }
 
+type AlertEmail struct {
+	ID               string
+	AnnotationID     string
+	CustomerID       string
+	UnsubscribeToken string
+	State            string
+	AttemptCount     int32
+	NextAttemptTime  pgtype.Timestamptz
+	Error            pgtype.Text
+	CreateTime       pgtype.Timestamptz
+	SentTime         pgtype.Timestamptz
+	Details          []byte
+}
+
+type AlertSubscription struct {
+	CustomerID              string
+	ProjectID               string
+	Subscribed              pgtype.Bool
+	CreateTime              pgtype.Timestamptz
+	UpdateTime              pgtype.Timestamptz
+	TrafficSourceSubscribed pgtype.Bool
+}
+
+type Annotation struct {
+	ID             string
+	ProjectID      string
+	StartTime      pgtype.Timestamptz
+	EndTime        pgtype.Timestamptz
+	Text           string
+	Origin         string
+	AuthorID       pgtype.Text
+	Burst          []byte
+	SetupKey       pgtype.Text
+	NewSinceTime   pgtype.Timestamptz
+	DeleteTime     pgtype.Timestamptz
+	CreateTime     pgtype.Timestamptz
+	UpdateTime     pgtype.Timestamptz
+	Emoji          string
+	Category       string
+	Uri            string
+	Ongoing        bool
+	Span           pgtype.Range[pgtype.Timestamptz]
+	ChartQuery     []byte
+	Version        int64
+	Details        []byte
+	GroupKey       pgtype.Text
+	ClientHost     string
+	UriSetByClient bool
+}
+
 type ApiKey struct {
 	CreateTime  pgtype.Timestamptz
 	DisplayName string
@@ -141,6 +191,14 @@ type BillingMeterPeriod struct {
 	WindowStart        pgtype.Date
 }
 
+type BillingProductPrice struct {
+	CreateTime        pgtype.Timestamptz
+	FixedFeeCents     int64
+	ProviderProductID string
+	TierRates         []pgtype.Numeric
+	UpdateTime        pgtype.Timestamptz
+}
+
 type BillingSubscription struct {
 	CreateTime         pgtype.Timestamptz
 	Currency           string
@@ -198,6 +256,10 @@ type ComplianceRequest struct {
 	CompletedAt    pgtype.Timestamptz
 	UpdateTime     pgtype.Timestamptz
 	Error          pgtype.Text
+	BatchID        pgtype.Text
+	FirstStatement pgtype.Int4
+	StatementCount pgtype.Int4
+	DoneTables     []string
 }
 
 type CronState struct {
@@ -276,6 +338,30 @@ type EmailActionToken struct {
 	CreateTime      pgtype.Timestamptz
 }
 
+type ErasureBatch struct {
+	ID         string
+	CreateTime pgtype.Timestamptz
+	CheckedAt  pgtype.Timestamptz
+}
+
+type ErasureStatement struct {
+	BatchID   string
+	TableName string
+	Statement int32
+	QueuedAt  pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+}
+
+type Goal struct {
+	ID          string
+	ProjectID   string
+	DisplayName string
+	Event       []byte
+	Version     int64
+	CreateTime  pgtype.Timestamptz
+	UpdateTime  pgtype.Timestamptz
+}
+
 type McpGrant struct {
 	ClientID      string
 	ClientName    string
@@ -291,6 +377,7 @@ type McpGrant struct {
 	ProvenDomain  pgtype.Text
 	RedirectUri   string
 	RevokeTime    pgtype.Timestamptz
+	FullAccess    bool
 }
 
 type Org struct {
@@ -314,16 +401,6 @@ type OrgDomain struct {
 	VerificationToken  string
 	VerifiedAt         pgtype.Timestamptz
 	SsoConnectionID    pgtype.Text
-}
-
-type OrgEmailProvider struct {
-	OrgID            string
-	Kind             string
-	FromAddress      string
-	ReplyTo          pgtype.Text
-	SecretCiphertext []byte
-	CreateTime       pgtype.Timestamptz
-	UpdateTime       pgtype.Timestamptz
 }
 
 type OrgInvitation struct {

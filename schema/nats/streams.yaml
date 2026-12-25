@@ -11,17 +11,6 @@ streams:
     max_age: 720h  # 30 days
     storage: "file"
 
-  # Stream for GDPR/DPDP compliance jobs (erasure, export, retention)
-  - name: "compliance"
-    subjects: ["compliance.>"]
-    description: "Low-volume GDPR/DPDP compliance jobs"
-    retention_policy: "limits"
-    max_consumers: -1
-    max_msgs: -1
-    max_bytes: -1
-    max_age: 720h  # 30 days
-    storage: "file"
-
   # Stream for analytics events
   - name: "events"
     subjects: ["events.>"]
@@ -67,16 +56,6 @@ streams:
     storage: "file"
     discard: "new"
 
-  - name: "dlq-compliance"
-    subjects: ["dlq.compliance.>"]
-    description: "Dead letter queue for compliance jobs"
-    retention_policy: "limits"
-    max_consumers: -1
-    max_msgs: -1
-    max_bytes: 1000000000  # ~1GB
-    max_age: 720h  # 30 days
-    storage: "file"
-
   - name: "dlq-misc"
     subjects: ["dlq.misc.>"]
     description: "Dead letter queue for miscellaneous jobs"
@@ -87,3 +66,11 @@ streams:
     max_age: 720h  # 30 days
     storage: "file"
     discard: "new"
+
+# Streams pug no longer uses. `pug nats migrate` deletes each one once it holds no
+# messages. List a stream a release after the code stopped using it, because the
+# migrate runs while the previous version is still serving. Keep it listed: one still
+# holding messages waits for a later run, and no new stream can use its subjects yet.
+removed_streams:
+  - "compliance"
+  - "dlq-compliance"

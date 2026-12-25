@@ -17,8 +17,9 @@ import (
 // OTel's global instruments delegate to the real provider once one is installed,
 // so installing a ManualReader-backed provider here (once, before the first
 // measurement) lets these tests read what handleMessage records. The provider is
-// process-global and the counter accumulates, so tests measure the delta of a
-// specific (disposition, outcome) data point rather than its absolute value.
+// process-global and the counter accumulates, so tests measure the delta of the
+// test worker's series for a (disposition, outcome) pair rather than its absolute
+// value.
 var (
 	testMeterOnce   sync.Once
 	testMeterReader *sdkmetric.ManualReader
@@ -33,11 +34,18 @@ func metricReader(t *testing.T) *sdkmetric.ManualReader {
 	return testMeterReader
 }
 
-// dlqCounterValue returns the current nats.dlq_messages_total value for the
-// (disposition, outcome) attribute pair, or 0 if that data point has not been
-// recorded yet.
+// dlqCounterValue returns the current nats.dlq_messages_total value of the series
+// newTestWorker's stream and consumer record for (disposition, outcome), or 0 if
+// that series has not been recorded yet.
 func dlqCounterValue(t *testing.T, reader *sdkmetric.ManualReader, disposition, outcome string) int64 {
 	t.Helper()
+	cfg := newTestWorker(nil, nil).config
+	series := attribute.NewSet(
+		attribute.String("stream", cfg.StreamName),
+		attribute.String("consumer", cfg.ConsumerName),
+		attribute.String("disposition", disposition),
+		attribute.String("outcome", outcome),
+	)
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("collect metrics: %v", err)
@@ -52,15 +60,27 @@ func dlqCounterValue(t *testing.T, reader *sdkmetric.ManualReader, disposition, 
 				t.Fatalf("nats.dlq_messages_total has data type %T, want metricdata.Sum[int64]", m.Data)
 			}
 			for _, dp := range sum.DataPoints {
-				d, _ := dp.Attributes.Value(attribute.Key("disposition"))
-				o, _ := dp.Attributes.Value(attribute.Key("outcome"))
-				if d.AsString() == disposition && o.AsString() == outcome {
+				if dp.Attributes.Equals(&series) {
 					return dp.Value
 				}
 			}
 		}
 	}
 	return 0
+}
+
+// Other tests' workers dead-letter under their own stream and consumer (the batch
+// worker test's land on events and batch-test), and the reader lists series in no
+// fixed order. dlqCounterValue must answer from the test worker's series alone, or
+// a test can read another worker's count before and after and see no change. The
+// disposition here is one no test worker records, so only another stream's series
+// could answer for it.
+func TestDLQCounterValueReadsOnlyTheTestWorkersSeries(t *testing.T) {
+	reader := metricReader(t)
+	recordDLQOutcome(context.Background(), "other-stream", "other-consumer", "elsewhere", true)
+	if v := dlqCounterValue(t, reader, "elsewhere", outcomePublished); v != 0 {
+		t.Fatalf("dlqCounterValue read %d from another stream and consumer's series, want 0", v)
+	}
 }
 
 // A retryable failure whose metadata cannot be read is dead-lettered (treated as
@@ -99,7 +119,7 @@ func TestOutcomeLabel(t *testing.T) {
 }
 
 // The DLQ metric must actually be emitted from handleMessage on each routing path
-// with the right (disposition, outcome) pair — it is the only machine-readable
+// with the right (disposition, outcome) pair. It is the only machine-readable
 // signal for dead-letter routing and data loss, so end-to-end emission is pinned,
 // not just the label helper.
 func TestDLQMetricEmission(t *testing.T) {

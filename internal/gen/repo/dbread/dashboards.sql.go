@@ -326,6 +326,58 @@ func (q *Queries) ListEnabledDashboardSharesByProjectID(ctx context.Context, pro
 	return items, nil
 }
 
+const listInsightTilesByProjectIDs = `-- name: ListInsightTilesByProjectIDs :many
+select
+  d.project_id,
+  p.reporting_timezone,
+  d.default_time_range,
+  dt.id,
+  dt.compare,
+  dt.insight_query
+from dashboard_tiles dt
+join dashboards d on d.id = dt.dashboard_id
+join projects p on p.id = d.project_id
+where d.project_id = any($1::text[]) and dt.kind = 1 and p.deletion_time is null
+order by dt.id
+`
+
+type ListInsightTilesByProjectIDsRow struct {
+	ProjectID         string
+	ReportingTimezone string
+	DefaultTimeRange  string
+	ID                string
+	Compare           string
+	InsightQuery      map[string]any
+}
+
+// What each insight tile (kind 1) of the projects asks, for `pug cron tiles`.
+func (q *Queries) ListInsightTilesByProjectIDs(ctx context.Context, projectIds []string) ([]ListInsightTilesByProjectIDsRow, error) {
+	rows, err := q.db.Query(ctx, listInsightTilesByProjectIDs, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInsightTilesByProjectIDsRow
+	for rows.Next() {
+		var i ListInsightTilesByProjectIDsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.ReportingTimezone,
+			&i.DefaultTimeRange,
+			&i.ID,
+			&i.Compare,
+			&i.InsightQuery,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDashboardByIDAndProjectID = `-- name: LockDashboardByIDAndProjectID :one
 select id, project_id, display_name, description, default_time_range, default_granularity, create_time, update_time
 from dashboards

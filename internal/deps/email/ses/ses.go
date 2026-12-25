@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -35,21 +37,27 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("ses: load AWS config: %w", err)
 	}
 
-	return &Provider{client: sesv2.NewFromConfig(awsCfg)}, nil
+	// One attempt, not the SDK's three. Whoever sends an email tries it again, and
+	// SES can't tell a repeat: every attempt whose answer is lost is one more copy.
+	// Set on this client alone, so that fetching AWS credentials keeps its retries.
+	return &Provider{client: sesv2.NewFromConfig(awsCfg, func(o *sesv2.Options) { o.RetryMaxAttempts = 1 })}, nil
 }
 
-// sanitizeHeader strips CR and LF from header values. The SES SDK likely
-// rejects malformed headers internally, but stripping here keeps parity with
-// the SMTP provider's defense-in-depth (smtp.go::sanitizeHeader) — any
-// user-controlled string that reaches Subject or Reply-To has already been
-// scrubbed once at the application layer, this is the second pass.
+// sanitizeHeader strips line breaks from a header's value, where one could start
+// another header. It is a second pass: the service has already stripped them from
+// the names people choose.
 func sanitizeHeader(v string) string {
 	return strings.NewReplacer("\r", "", "\n", "").Replace(v)
 }
 
+// utf8Content marks text as UTF-8. SES takes it for 7-bit ASCII otherwise, and
+// an org's or a project's name can have an accent.
+func utf8Content(text string) *types.Content {
+	return &types.Content{Data: &text, Charset: new("UTF-8")}
+}
+
 func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	from := sanitizeHeader(msg.From)
-	subject := sanitizeHeader(msg.Subject)
 	replyTo := sanitizeHeader(msg.ReplyTo)
 	input := &sesv2.SendEmailInput{
 		FromEmailAddress: &from,
@@ -58,22 +66,22 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 		},
 		Content: &types.EmailContent{
 			Simple: &types.Message{
-				Subject: &types.Content{
-					Data: &subject,
-				},
+				Subject: utf8Content(sanitizeHeader(msg.Subject)),
 				Body: &types.Body{
-					Html: &types.Content{
-						Data: &msg.HTMLBody,
-					},
-					Text: &types.Content{
-						Data: &msg.TextBody,
-					},
+					Html: utf8Content(msg.HTMLBody),
+					Text: utf8Content(msg.TextBody),
 				},
 			},
 		},
 	}
 	if replyTo != "" {
 		input.ReplyToAddresses = []string{replyTo}
+	}
+	headers := msg.UnsubscribeHeaders()
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		value := headers[name]
+		input.Content.Simple.Headers = append(input.Content.Simple.Headers,
+			types.MessageHeader{Name: &name, Value: &value})
 	}
 
 	sent, err := p.client.SendEmail(ctx, input)

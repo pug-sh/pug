@@ -1,10 +1,12 @@
 package clickhouse
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -30,7 +32,7 @@ func setupTracing(t *testing.T) *tracetest.InMemoryExporter {
 }
 
 // fakeConn records what it was handed. The wrapper passes (format, query) as
-// two adjacent strings, so a swap has to be caught by assertion — it compiles
+// two adjacent strings, so a swap has to be caught by assertion: it compiles
 // and vets clean either way.
 type fakeConn struct {
 	chdriver.Conn
@@ -627,7 +629,7 @@ func TestAbortUnsentFinalizesAbandonedBatch(t *testing.T) {
 
 // A failed Append leaves the batch unsent, so this is the one path the insert
 // workers actually take where the driver's sent flag and the wrapper's
-// recorded/ended flags disagree — an IsSent sourced from wrapper state would
+// recorded/ended flags disagree: an IsSent sourced from wrapper state would
 // skip the abort here and strand the pooled connection.
 func TestAbortUnsentFinalizesAppendFailedBatch(t *testing.T) {
 	exporter := setupTracing(t)
@@ -743,6 +745,23 @@ func TestPrepareBatchEagerErrorEndsSpanAndReturnsNilBatch(t *testing.T) {
 	span := onlySpan(t, exporter)
 	if span.Status.Code != codes.Error {
 		t.Errorf("span status = %v, want Error", span.Status.Code)
+	}
+}
+
+// Nobody listens at these addresses, so neither connects.
+func TestAnHTTPAddressIsWarnedAbout(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	for url, want := range map[string]int{"http://127.0.0.1:1/default": 1, "clickhouse://127.0.0.1:1/default": 0} {
+		logs.Reset()
+		if _, err := createConnection(t.Context(), &Config{URL: url}); err == nil {
+			t.Errorf("%s: connected", url)
+		}
+		if got := strings.Count(logs.String(), "level=WARN"); got != want {
+			t.Errorf("%s: %d warnings, want %d:\n%s", url, got, want, logs.String())
+		}
 	}
 }
 

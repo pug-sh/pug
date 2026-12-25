@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"testing"
@@ -63,6 +64,10 @@ func TestList(t *testing.T) {
 
 	bob, bobs := signUp("bob@acme.com")
 	_, carols := signUp("carol@globex.com")
+	carols.ReportingTimezone = "Asia/Kolkata"
+	if _, err := db.PgW.Exec(ctx, "update projects set reporting_timezone = $1 where id = $2", carols.ReportingTimezone, carols.ID); err != nil {
+		t.Fatal(err)
+	}
 	signUp("erin@hooli.com")
 	join(bob, carols.OrgID)
 	grantID := xid.New().String()
@@ -92,14 +97,15 @@ func TestList(t *testing.T) {
 	listed := func(principal *rpc.Principal) []string {
 		var out []string
 		for _, p := range list(principal) {
-			out = append(out, p.GetId()+" "+p.GetDisplayName()+" "+p.GetOrgId()+" "+p.GetOrgDisplayName())
+			out = append(out, p.GetId()+" "+p.GetDisplayName()+" "+p.GetOrgId()+" "+p.GetOrgDisplayName()+" "+p.GetTimeZone())
 		}
 		return out
 	}
+	// A project in UTC is stored with no zone, and an assistant told nothing would have to guess.
 	rows := func(projects ...dbread.Project) []string {
 		var out []string
 		for _, p := range projects {
-			out = append(out, p.ID+" "+p.DisplayName+" "+p.OrgID+" "+orgNames[p.OrgID])
+			out = append(out, p.ID+" "+p.DisplayName+" "+p.OrgID+" "+orgNames[p.OrgID]+" "+cmp.Or(p.ReportingTimezone, "Etc/UTC"))
 		}
 		return out
 	}

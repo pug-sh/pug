@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Condition is an opaque SQL fragment with its positional args.
@@ -40,22 +41,44 @@ func Neq(col string, val any) Condition {
 
 // Gte returns a condition: col >= ?
 func Gte(col string, val any) Condition {
-	return Condition{sql: col + " >= ?", args: []any{val}}
+	return compare(col, " >= ", val, true)
 }
 
 // Gt returns a condition: col > ?
 func Gt(col string, val any) Condition {
-	return Condition{sql: col + " > ?", args: []any{val}}
+	return compare(col, " > ", val, false)
 }
 
 // Lte returns a condition: col <= ?
 func Lte(col string, val any) Condition {
-	return Condition{sql: col + " <= ?", args: []any{val}}
+	return compare(col, " <= ", val, false)
 }
 
 // Lt returns a condition: col < ?
 func Lt(col string, val any) Condition {
-	return Condition{sql: col + " < ?", args: []any{val}}
+	return compare(col, " < ", val, true)
+}
+
+// milliTime is a time bound as epoch milliseconds, a DateTime64(3).
+const milliTime = "fromUnixTimestamp64Milli(toInt64(?), 'UTC')"
+
+// compare returns col op ?, binding a time.Time as epoch milliseconds. The
+// driver formats a time.Time as a whole-second DateTime, which moves each end
+// of a window to the second it falls in, and on a DateTime64 column lets
+// ClickHouse prune a part whose rows all sit in the last second before a < or
+// <= bound. Columns hold milliseconds, so a finer time is rounded to the
+// millisecond that keeps the comparison's meaning: up for >= and <, down for >
+// and <=.
+func compare(col, op string, val any, roundUp bool) Condition {
+	t, ok := val.(time.Time)
+	if !ok {
+		return Condition{sql: col + op + "?", args: []any{val}}
+	}
+	ms := t.UnixMilli()
+	if roundUp && t.After(time.UnixMilli(ms)) {
+		ms++
+	}
+	return Condition{sql: col + op + milliTime, args: []any{ms}}
 }
 
 // In returns a condition: col IN (?, ...). No vals matches nothing: a zero
@@ -137,10 +160,26 @@ func join(op string, conds []Condition) Condition {
 	}
 }
 
-// cte holds a named CTE sub-query.
+// cte holds a named CTE: a sub-query, or a UNION ALL of them.
 type cte struct {
-	name string
-	sub  *Query
+	name  string
+	sub   *Query
+	union *UnionQuery
+}
+
+// build renders the CTE's body, refusing SETTINGS, which only the outermost
+// query may carry.
+func (c cte) build() (string, []any, error) {
+	if c.union != nil {
+		if len(c.union.settings) > 0 {
+			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query", c.name))
+		}
+		return c.union.Build()
+	}
+	if len(c.sub.settings) > 0 {
+		panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
+	}
+	return c.sub.Build()
 }
 
 // settingKV holds one key/value pair emitted in a SETTINGS clause.
@@ -260,7 +299,7 @@ func (q *Query) Limit(n int64) *Query {
 // Apply only to the outermost query. The Pug builder rejects SETTINGS on any
 // non-outermost query (CTE sub-query, UNION branch, or any future nesting form);
 // calling WithQueryCache on such a query causes the outer Build() to panic.
-// Repeated calls overwrite the previous TTL — the SETTINGS clause always contains
+// Repeated calls overwrite the previous TTL; the SETTINGS clause always contains
 // exactly one (use_query_cache, query_cache_ttl) pair.
 //
 // Panics if ttlSeconds is not positive.
@@ -281,13 +320,49 @@ func (q *Query) DisableTopKDynamicFiltering() *Query {
 	return q
 }
 
+// DisableReadInOrderBuffering stops a filtered read in key order from reading
+// ahead. ClickHouse 26.5 buffers about 16 MiB of every part before it merges
+// them, so a LIMIT 100 page can read millions of rows.
+func (q *Query) DisableReadInOrderBuffering() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("read_in_order_use_buffering", 0))
+	return q
+}
+
+// WithStandardGrouping pins force_grouping_standard_compatibility = 1, under
+// which GROUPING(col) is 1 on a GROUPING SETS row that aggregates col away, as
+// the SQL standard has it. That is ClickHouse's default; pinning it keeps a
+// server profile that changes it from swapping a query's totals and its groups.
+func (q *Query) WithStandardGrouping() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("force_grouping_standard_compatibility", 1))
+	return q
+}
+
+// WithJoinDefaults pins join_use_nulls = 0, under which the unmatched side of
+// an outer join reads as its columns' defaults: an empty string, a zero, an
+// empty JSON object. That is ClickHouse's default; pinning it keeps a server
+// profile that sets join_use_nulls from making those columns NULL, which
+// clickhouse-go refuses to scan into a JSON destination.
+func (q *Query) WithJoinDefaults() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("join_use_nulls", 0))
+	return q
+}
+
+// WithAnalyzer pins enable_analyzer = 1. That is ClickHouse's default; pinning
+// it keeps a server profile that turns the analyzer off from running the query
+// on the old planner, which runs a LEFT JOIN on a constant condition as a cross
+// join and so drops a row joined to an empty side.
+func (q *Query) WithAnalyzer() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("enable_analyzer", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).
 // Use on queries whose GROUP BY or ORDER BY cardinality is data-dependent and
 // unbounded (e.g. grouping by an arbitrary property or by user), so a
 // high-cardinality dimension degrades to a slower spilling query instead of
-// failing at the memory limit. Apply only to the outermost query — same
+// failing at the memory limit. Apply only to the outermost query, same
 // SETTINGS placement rule as WithQueryCache.
 //
 // Panics if thresholdBytes is not positive (0 would silently disable spilling,
@@ -298,11 +373,45 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 	}
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_group_by", thresholdBytes))
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_sort", thresholdBytes))
+	// At its default 0.5, a sort ignores its byte threshold until the query has
+	// used half the memory available to it.
+	q.settings = upsertSetting(q.settings, intSetting("max_bytes_ratio_before_external_sort", 0))
+	return q
+}
+
+// WithMaxMemoryUsage caps the memory the query may use at bytes
+// (max_memory_usage). Past it ClickHouse stops the query with
+// MEMORY_LIMIT_EXCEEDED, where without a cap of its own it would take what the
+// server's other queries need. Apply only to the outermost query, same SETTINGS
+// placement rule as WithQueryCache.
+//
+// Panics if bytes is 0, which ClickHouse reads as no cap: the opposite of the
+// caller's intent.
+func (q *Query) WithMaxMemoryUsage(bytes uint64) *Query {
+	if bytes == 0 {
+		panic("clickhouse: Query.WithMaxMemoryUsage: bytes must be positive, got 0")
+	}
+	q.settings = upsertSetting(q.settings, settingKV{key: "max_memory_usage", value: strconv.FormatUint(bytes, 10)})
+	return q
+}
+
+// WithMaxRowsToRead fails a query that would read more than rows rows, over all its tables
+// together, with ClickHouse's code 158 (TOO_MANY_ROWS). It sets read_overflow_mode too, since
+// under a profile's "break" the query would return what it had read by then, and no error.
+// Apply only to the outermost query, same SETTINGS placement rule as WithQueryCache.
+//
+// Panics if rows is not positive: 0 is ClickHouse's word for no limit.
+func (q *Query) WithMaxRowsToRead(rows int) *Query {
+	if rows <= 0 {
+		panic(fmt.Sprintf("clickhouse: Query.WithMaxRowsToRead: rows must be positive, got %d", rows))
+	}
+	q.settings = upsertSetting(q.settings, intSetting("max_rows_to_read", rows))
+	q.settings = upsertSetting(q.settings, settingKV{key: "read_overflow_mode", value: "'throw'"})
 	return q
 }
 
 // With adds a named CTE. The sub-query's args are emitted before the main query's args.
-// Panics if sub is nil — pass a non-nil *Query or guard with a nil check before calling.
+// Panics if sub is nil; pass a non-nil *Query or guard with a nil check before calling.
 //
 // The sub-query is held by reference; do not mutate it after passing it here. In
 // particular, calling sub.WithQueryCache(...) after With() will cause this query's
@@ -315,6 +424,17 @@ func (q *Query) With(name string, sub *Query) *Query {
 	return q
 }
 
+// WithUnion adds a named CTE whose body is a UNION ALL, under With's rules: its
+// args come before the main query's, and it must not carry SETTINGS.
+// Panics if u is nil.
+func (q *Query) WithUnion(name string, u *UnionQuery) *Query {
+	if u == nil {
+		panic("clickhouse: WithUnion called with nil union for CTE " + name)
+	}
+	q.ctes = append(q.ctes, cte{name: name, union: u})
+	return q
+}
+
 // Build assembles the SQL string and positional args.
 // CTE args are emitted before main query args, matching ClickHouse document order.
 func (q *Query) Build() (string, []any, error) {
@@ -323,10 +443,7 @@ func (q *Query) Build() (string, []any, error) {
 
 	// CTEs
 	for i, c := range q.ctes {
-		if len(c.sub.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query — call WithQueryCache on the outer query, not the CTE sub-query", c.name))
-		}
-		subSQL, subArgs, err := c.sub.Build()
+		subSQL, subArgs, err := c.build()
 		if err != nil {
 			return "", nil, fmt.Errorf("cte %q: %w", c.name, err)
 		}
@@ -422,7 +539,7 @@ type UnionQuery struct {
 }
 
 // UnionAll creates a new UnionQuery from the given queries.
-// Panics if any query is nil — pass non-nil *Query values or guard with a nil check before calling.
+// Panics if any query is nil; pass non-nil *Query values or guard with a nil check before calling.
 //
 // Each query is held by reference; do not mutate one after passing it here. In particular,
 // calling q.WithQueryCache(...) on an inner query after UnionAll() will cause Build() to panic,
@@ -436,7 +553,9 @@ func UnionAll(queries ...*Query) *UnionQuery {
 	return &UnionQuery{queries: queries}
 }
 
-// OrderBy sets the ORDER BY for the outer UNION ALL query.
+// OrderBy sorts every row of the union. ClickHouse applies an ORDER BY written
+// after a union's last SELECT to that SELECT alone, so Build puts a union that
+// has one in a subquery and sorts the subquery's rows.
 func (u *UnionQuery) OrderBy(exprs ...string) *UnionQuery {
 	u.orderBy = append(u.orderBy, exprs...)
 	return u
@@ -446,7 +565,7 @@ func (u *UnionQuery) OrderBy(exprs ...string) *UnionQuery {
 //
 // Apply only to the outermost UnionQuery. The Pug builder rejects SETTINGS on any
 // non-outermost query; calling WithQueryCache on a Query passed to UnionAll(...) causes
-// the outer Build() to panic. Repeated calls overwrite the previous TTL — the SETTINGS
+// the outer Build() to panic. Repeated calls overwrite the previous TTL; the SETTINGS
 // clause always contains exactly one (use_query_cache, query_cache_ttl) pair.
 //
 // Panics if ttlSeconds is not positive.
@@ -469,7 +588,7 @@ func (u *UnionQuery) Build() (string, []any, error) {
 	var args []any
 	for i, q := range u.queries {
 		if len(q.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: query %d: SETTINGS is only allowed on the outermost UnionQuery — call WithQueryCache on the UnionQuery, not the inner Query", i))
+			panic(fmt.Sprintf("clickhouse: query %d: SETTINGS is only allowed on the outermost UnionQuery; call WithQueryCache on the UnionQuery, not the inner Query", i))
 		}
 		sql, qArgs, err := q.Build()
 		if err != nil {
@@ -480,11 +599,14 @@ func (u *UnionQuery) Build() (string, []any, error) {
 	}
 
 	var sb strings.Builder
-	sb.WriteString(strings.Join(parts, "\nUNION ALL\n"))
-
+	union := strings.Join(parts, "\nUNION ALL\n")
 	if len(u.orderBy) > 0 {
-		sb.WriteString("\nORDER BY ")
+		sb.WriteString("SELECT *\nFROM (\n")
+		sb.WriteString(union)
+		sb.WriteString("\n)\nORDER BY ")
 		sb.WriteString(strings.Join(u.orderBy, ", "))
+	} else {
+		sb.WriteString(union)
 	}
 
 	if len(u.settings) > 0 {

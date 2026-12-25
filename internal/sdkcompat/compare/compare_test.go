@@ -27,7 +27,7 @@ const (
 	getProfile    = "/shared.profiles.v1.ProfilesService/Get"
 	listProfiles  = "/shared.profiles.v1.ProfilesService/List"
 	getDeletion   = "/shared.profiles.v1.ProfilesService/GetDeletionRequest"
-	hello         = "/public.protocol.v1.ProtocolService/Hello"
+	checkCompat   = "/public.protocol.v1.ProtocolService/CheckCompatibility"
 )
 
 func registry(t *testing.T) *protoset.Registry {
@@ -431,8 +431,8 @@ func TestBrotliAnswer(t *testing.T) {
 }
 
 func TestHelloHasNoRuleYet(t *testing.T) {
-	want(t, check(t, registry(t), hello, answer(200, `{}`), answer(200, `{}`), compare.Run{}),
-		[]string{"no comparison rule for Hello"})
+	want(t, check(t, registry(t), checkCompat, answer(200, `{}`), answer(200, `{}`), compare.Run{}),
+		[]string{"no comparison rule for CheckCompatibility"})
 }
 
 // instants is the set of Timestamps a replay moved, as compare.Run.Shifted keeps them.

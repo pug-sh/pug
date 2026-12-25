@@ -13,6 +13,8 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/core/events"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -28,6 +30,31 @@ func ctxWithProject(ctx context.Context) context.Context {
 		AuthType: rpc.AuthTypePrivateKey,
 		Project:  &dbread.Project{},
 	})
+}
+
+// The pickers ask through the insights service, under its limits.
+func TestAPickerAtItsLimitSaysSo(t *testing.T) {
+	s := &server{insightsService: coreinsights.NewService(coreinsights.NewExecutor(insightstest.OverMemory{}), insightstest.NoRedis())}
+	ctx := ctxWithProject(t.Context())
+	for name, ask := range map[string]func() error{
+		"GetFilterSchema": func() error {
+			_, err := s.GetFilterSchema(ctx, connect.NewRequest(&commonv1.GetFilterSchemaRequest{}))
+			return err
+		},
+		"GetPropertyValues": func() error {
+			_, err := s.GetPropertyValues(ctx, connect.NewRequest(activityv1.GetPropertyValuesRequest_builder{
+				PropertyKey: proto.String("plan"), Source: commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
+			}.Build()))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ae, ok := errors.AsType[*apperr.Error](ask())
+			if !ok || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != "QUERY_TOO_MUCH_MEMORY" || ae.Message() != insightstest.PickerTooMuchMemory {
+				t.Errorf("err = %v, want QUERY_TOO_MUCH_MEMORY: %s", ae, insightstest.PickerTooMuchMemory)
+			}
+		})
+	}
 }
 
 func TestMapToStruct(t *testing.T) {

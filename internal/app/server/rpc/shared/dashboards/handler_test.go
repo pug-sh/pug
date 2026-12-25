@@ -21,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
@@ -129,13 +130,16 @@ func TestRPCsNeedAProject(t *testing.T) {
 func TestCreateThenGet(t *testing.T) {
 	f := newFixture(t, "https://app.example/")
 	ctx, projectID := f.newProject(t)
+	rate := trendsSpec("signup")
+	rate.GetEvents()[0].SetHidden(true)
+	rate.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 100"), Name: proto.String("Rate")}.Build()})
 
 	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName:      proto.String("Growth"),
 		Description:      proto.String("Weekly numbers"),
 		DefaultTimeRange: commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_7_DAYS.Enum(),
 		Tiles: []*shareddashboardsv1.Tile{
-			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Chart: shareddashboardsv1.Chart_CHART_BAR.Enum(), Position: pos(6, 0, 6, 22)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Signups"), Spec: proto.CloneOf(rate), Chart: shareddashboardsv1.Chart_CHART_BAR.Enum(), Position: pos(6, 0, 6, 22)}.Build(),
 			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Top pages"), Spec: topKSpec()}.Build(),
 			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Checkout"), Spec: funnelSpec()}.Build(),
 			markdownTile("Notes"),
@@ -160,7 +164,7 @@ func TestCreateThenGet(t *testing.T) {
 
 	// The call placed Signups; the rest go below it, a row at a time.
 	signups, topK, checkout, notes := tile(ids[0], "Signups"), tile(ids[1], "Top pages"), tile(ids[2], "Checkout"), tile(ids[3], "")
-	signups.SetSpec(trendsSpec("signup"))
+	signups.SetSpec(rate)
 	signups.SetChart(shareddashboardsv1.Chart_CHART_BAR)
 	signups.SetPosition(pos(6, 0, 6, 22))
 	topK.SetSpec(topKSpec())
@@ -263,6 +267,8 @@ func TestUpsertRefusals(t *testing.T) {
 		return func(r *shareddashboardsv1.UpsertRequest) { r.SetTiles(tiles) }
 	}
 	bar := shareddashboardsv1.Chart_CHART_BAR.Enum()
+	readsB := trendsSpec("signup")
+	readsB.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("B / A")}.Build()})
 
 	for _, tc := range []struct {
 		name   string
@@ -299,9 +305,13 @@ func TestUpsertRefusals(t *testing.T) {
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},
 		{"tile name taken, ignoring case", edit(tiles(shareddashboardsv1.Tile_builder{DisplayName: proto.String("signups"), Markdown: proto.String("x")}.Build())),
 			connect.CodeAlreadyExists, apperr.ReasonDashboardTileNameConflict},
+		{"formula reads an event the tile hasn't", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Spec: readsB}.Build())),
+			connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
 		{"window too wide for minute buckets", edit(func(r *shareddashboardsv1.UpsertRequest) {
 			r.SetDefaultGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
 		}), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
+		{"spec over 256 KiB", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Spec: insightstest.OverMaxSize()}.Build())),
+			connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := f.srv.Upsert(ctx, connect.NewRequest(tc.req))

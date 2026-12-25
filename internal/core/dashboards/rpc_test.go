@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
@@ -23,20 +24,26 @@ func TestRenderedDashboardToRPC_CorruptTileDegradesGracefully(t *testing.T) {
 				// Insight row with no stored query: SetTileContent fails to encode it.
 				Tile:         dbread.DashboardTile{ID: "bad", DashboardID: "dash", Kind: int16(TileKindInsight)},
 				ErrorMessage: "insight tile is missing its query",
+				ErrorReason:  commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY,
 			},
 			{
 				Tile: dbread.DashboardTile{ID: "md", DashboardID: "dash", Kind: int16(TileKindMarkdown), MarkdownBody: pgtype.Text{String: "# hi", Valid: true}},
 			},
+			// Its query ran, but the row can't be encoded.
+			{Tile: dbread.DashboardTile{ID: "ran", DashboardID: "dash", Kind: int16(TileKindInsight)}},
 		},
 	}
 
 	msg := RenderedDashboardToRPC(context.Background(), rd)
-	if len(msg.GetTiles()) != 2 {
-		t.Fatalf("got %d tiles, want 2", len(msg.GetTiles()))
+	if len(msg.GetTiles()) != 3 {
+		t.Fatalf("got %d tiles, want 3", len(msg.GetTiles()))
 	}
 	bad := msg.GetTiles()[0]
-	if bad.GetErrorMessage() == "" {
-		t.Errorf("corrupt insight tile: want non-empty error_message outcome, got %v", bad.WhichOutcome())
+	if bad.GetErrorMessage() == "" || bad.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY {
+		t.Errorf("corrupt insight tile: want non-empty error_message outcome and its reason, got %v", bad)
+	}
+	if ran := msg.GetTiles()[2]; ran.GetErrorMessage() == "" || ran.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL {
+		t.Errorf("corrupt tile with no message of its own: want a general one and INTERNAL, got %v", ran)
 	}
 	if bad.GetTile().GetId() != "bad" {
 		t.Errorf("corrupt tile id = %q, want structural tile preserved (id %q)", bad.GetTile().GetId(), "bad")
@@ -44,6 +51,24 @@ func TestRenderedDashboardToRPC_CorruptTileDegradesGracefully(t *testing.T) {
 	md := msg.GetTiles()[1]
 	if md.GetTile().GetMarkdown().GetBody() != "# hi" {
 		t.Errorf("sibling markdown tile failed to render: body = %q", md.GetTile().GetMarkdown().GetBody())
+	}
+	if md.HasErrorReason() {
+		t.Errorf("sibling markdown tile has the reason %v", md.GetErrorReason())
+	}
+}
+
+func TestRenderedDashboardToRPC_FailedTileSaysWhy(t *testing.T) {
+	query, err := SpecMessageToMap(twoBadKinds())
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := RenderedDashboardToRPC(t.Context(), RenderedDashboard{Tiles: []RenderedTile{{
+		Tile:         dbread.DashboardTile{ID: "slow", Kind: int16(TileKindInsight), InsightQuery: query},
+		ErrorMessage: "too slow",
+		ErrorReason:  commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW,
+	}}})
+	if tile := msg.GetTiles()[0]; tile.GetErrorMessage() != "too slow" || tile.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW {
+		t.Errorf("tile = %v, want its message and reason", tile)
 	}
 }
 

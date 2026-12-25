@@ -52,16 +52,17 @@ func (s *Server) GetBillingStatus(
 	}
 
 	orgID := req.Msg.GetOrgId()
-	ent, err := s.entitlements.GetEntitlement(ctx, orgID, time.Now())
+	// The stored row, for purchasable and the deal's product, whose id never reaches
+	// the wire. Read first, so a cancellation and a product swap between the two
+	// reads cannot price the cancelled subscription's period at the new product.
+	rec, err := s.entitlements.StoredRecord(ctx, orgID)
 	if err != nil {
 		if errors.Is(err, entitlement.ErrOrgNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonOrgNotFound, "org not found", apperr.Resource("org", orgID))
 		}
 		return nil, internalErr()
 	}
-	// The stored row, for purchasable alone: a negotiated deal's product id lives
-	// there and never reaches the wire.
-	rec, err := s.entitlements.StoredRecord(ctx, orgID)
+	ent, err := s.entitlements.GetEntitlement(ctx, orgID, time.Now())
 	if err != nil {
 		if errors.Is(err, entitlement.ErrOrgNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonOrgNotFound, "org not found", apperr.Resource("org", orgID))
@@ -95,8 +96,7 @@ func (s *Server) GetBillingStatus(
 	resp.SetCurrentPeriodEnd(timestamp(ent.SubPeriodEnd))
 	resp.SetGracePeriodEndsAt(timestamp(ent.SubGracePeriodEndsAt))
 	resp.SetContractEndsAt(timestamp(ent.ContractEndsAt))
-	// Each tier's count as last stated to the provider. Quantities only: the rates
-	// live on the provider's product.
+	// Each tier's count as last stated to the provider, priced where the rates are known.
 	if ent.SubStatus.Live() && !ent.SubPeriodStart.IsZero() {
 		stated, ok, err := s.meters.Stated(ctx, orgID, ent.SubPeriodStart)
 		if err != nil {
@@ -105,9 +105,34 @@ func (s *Server) GetBillingStatus(
 		if tiers, known := tierUsage(stated); ok && known {
 			resp.SetTierUsage(tiers)
 			resp.SetTierUsageAsOf(timestamppb.New(stated.AsOf))
+			if err := s.setBill(ctx, resp, rec, ent, stated); err != nil {
+				return nil, internalErr()
+			}
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// setBill prices the stated tiers at the subscription's product. A period split by
+// another plan than the org's current one (a deal's base plan) is left unpriced:
+// its tiers are not the ones the product's rates are for.
+func (s *Server) setBill(ctx context.Context, resp *billingv1.GetBillingStatusResponse, rec entitlement.Record,
+	ent entitlement.Entitlement, stated meter.Stated,
+) error {
+	product, ok := s.subscriptions.Product(rec, ent.Slug)
+	if !ok || stated.PlanSlug != ent.TierPlanSlug {
+		return nil
+	}
+	bill, ok, err := s.meters.Bill(ctx, product, stated)
+	if err != nil || !ok {
+		return err
+	}
+	for k, tier := range resp.GetTierUsage() {
+		tier.SetAmountCents(wrapperspb.Int64(bill.TierCents[k]))
+	}
+	resp.SetFixedFeeCents(wrapperspb.Int64(bill.FixedFeeCents))
+	resp.SetCurrentPeriodAmountCents(wrapperspb.Int64(bill.TotalCents))
+	return nil
 }
 
 // tierUsage pairs each stated count with its tier's bounds, under the plan and the

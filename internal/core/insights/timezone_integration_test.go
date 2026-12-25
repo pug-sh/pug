@@ -73,3 +73,49 @@ func TestIntegration_WeekAndMonthBucketsStartAtTheProjectsMidnight(t *testing.T)
 		})
 	}
 }
+
+// An empty reporting timezone and "UTC" bucket in UTC on a server in Asia/Kolkata,
+// the same buckets as Etc/UTC, rather than following the server's zone. The
+// window starts mid-day so the raw path answers.
+func TestIntegration_EmptyTimezoneBucketsInUTCOnNonUTCServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ch := testutil.SetupClickHouseIST(t)
+	ctx := context.Background()
+	executor := insights.NewExecutor(ch.Conn)
+	const projectID = "proj_empty_zone"
+
+	// 20:00 UTC on 12 March 2024, 01:30 on the 13th in Kolkata.
+	at := time.Date(2024, 3, 12, 20, 0, 0, 0, time.UTC)
+	if err := insertAutoEvent(ctx, ch.Conn, projectID, uuid.NewString(), "page_view", "anon-1", at, nil); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	want := time.Date(2024, 3, 12, 0, 0, 0, 0, time.UTC)
+	for _, tz := range []string{"", "UTC", "Etc/UTC"} {
+		resp, err := insights.ExecuteQuery(ctx, executor, projectID, insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
+				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+				Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()},
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
+				From: timestamppb.New(time.Date(2024, 3, 11, 1, 0, 0, 0, time.UTC)),
+				To:   timestamppb.New(time.Date(2024, 3, 15, 0, 0, 0, 0, time.UTC)),
+			}.Build(),
+			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+			Timezone:    proto.String(tz),
+		}.Build(), time.Now())
+		if err != nil {
+			t.Fatalf("timezone %q: ExecuteQuery: %v", tz, err)
+		}
+		series := resp.GetTrends().GetSeries()
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+			t.Fatalf("timezone %q: want one series with one point, got %v", tz, series)
+		}
+		if got := series[0].GetPoints()[0].GetTime().AsTime(); !got.Equal(want) {
+			t.Errorf("timezone %q: bucket = %s, want %s", tz, got.UTC().Format(time.RFC3339), want.Format(time.RFC3339))
+		}
+	}
+}

@@ -57,7 +57,7 @@ func newAffiliatesCmd() *cobra.Command {
 	}
 	resolve.Flags().Bool("sent", false, "the conversion is in Endorsely")
 	resolve.Flags().Bool("resend", false, "the conversion is not in Endorsely; send it again")
-	resolve.Flags().String("actor", "", "who settled it, recorded on the payment's row (e.g. \"praveen/endorsely-checked\")")
+	resolve.Flags().String("actor", "", "who settled it, recorded on the payment's row (e.g. \"ops/endorsely-checked\")")
 	resolve.MarkFlagsMutuallyExclusive("sent", "resend")
 	resolve.MarkFlagsOneRequired("sent", "resend")
 	mustMarkRequired(resolve, "actor")

@@ -74,8 +74,8 @@ jobs:
         run: go mod download && go install tool
 
       # Gates the whole tree, not just the diff: a --new-from-* filter matches by
-      # the line a finding lands on, so adding an enum member — which never
-      # touches the switch that must name it — would slip through. Run the same
+      # the line a finding lands on, so adding an enum member, which never
+      # touches the switch that must name it, would slip through. Run the same
       # `make lint` locally; there is no diff-scoped variant.
       - name: Lint
         run: make lint
@@ -112,6 +112,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # make rpc counts protocol minors from main, so it needs main's history.
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -135,8 +137,21 @@ jobs:
       - name: Check sqlc drift
         run: make sqlc && git diff --exit-code internal/gen/repo/
 
-      - name: Check protobuf drift
-        run: make rpc && git diff --exit-code internal/gen/proto/
+      - name: Check protobuf drift and protocol minors
+        env:
+          # On a push to main, HEAD is the merge commit and HEAD^1 is main before
+          # the PR. A pull request's checkout already contains main, so the
+          # Makefile's merge base with origin/main is main itself.
+          PROTOCOL_BASE: ${{ github.event_name == 'push' && 'HEAD^1' || '' }}
+        run: |
+          make rpc
+          paths=(internal/gen/proto proto/public/protocol/v1 protocol.json)
+          if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
+            git status --porcelain -- "${paths[@]}"
+            git diff -- "${paths[@]}"
+            echo "::error::Generated protos or protocol minors are stale. Run: git fetch origin main && make rpc (merge main first if the PR conflicts)"
+            exit 1
+          fi
 
   # tools/cla/gate is its own module, so the root ./... above never reaches it,
   # and the CLA workflow only ever runs the base branch's copy. Without this a

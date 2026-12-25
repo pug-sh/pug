@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
+	"github.com/pug-sh/pug/internal/sdkcompat/checkcompat"
 	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
 )
 
@@ -52,22 +53,23 @@ type Identify struct {
 	Traits                  *structpb.Struct // nil when the identify set none
 }
 
-// Erasure is the profile a Delete or DeleteDataSubject at exchange Exchange erased.
-type Erasure struct {
-	Exchange   int
-	ExternalID string
-}
-
 // Outcome is what a capture should have left on the server.
 type Outcome struct {
 	Accepted   []Event    // every event whose batch answer accepted it
 	Refused    []Event    // events marked sdkcheck_expect=refused
 	Identified []Identify // in the order they were sent
-	Erased     []Erasure  // in the order they were sent
+	Erased     []Erasure  // each Delete or DeleteDataSubject an answer accepted, in the order sent
 	// Problems break the rule that every request succeeds, except that the batch holding the
 	// refused event refuses exactly that event.
 	Problems []string
 	Notes    []string // what the answers couldn't show, and why
+}
+
+// Erasure is a profile a Delete or DeleteDataSubject erased.
+type Erasure struct {
+	Exchange   int
+	ExternalID string // the profile's, which reads as not found once the erasure finishes
+	RequestID  string // the answer's, which GetDeletionRequest reads; empty when it had none
 }
 
 // ErasedIDs is every distinct ID whose events an erasure removes: each erased external ID, and
@@ -101,6 +103,11 @@ var writes = map[string]func(*reader, protoreflect.Message, protoreflect.Message
 func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 	rd := reader{profiles: map[string]string{}}
 	for i, ex := range c.Exchanges {
+		if ex.Request.Path == checkcompat.Path {
+			// verify judges these as the SDK does: it holds while it retries a refusal, so a
+			// refusal loses nothing.
+			continue
+		}
 		rd.exchange = i
 		rd.private = usesPrivateKey(ex.Request)
 		rd.where = fmt.Sprintf("exchange %d (%s %s)", i, ex.Request.Method, ex.Request.Path)
@@ -316,7 +323,7 @@ func (rd *reader) identifyOf(m protoreflect.Message) Identify {
 	return id
 }
 
-func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
+func (rd *reader) deleteProfile(req, resp protoreflect.Message) {
 	id := text(req, "id")
 	switch externalID, ok := rd.profiles[id]; {
 	case !ok:
@@ -324,12 +331,23 @@ func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
 	case externalID == "":
 		rd.problem("Delete names profile %q, which has no external ID, so its erasure can't be checked", id)
 	default:
-		rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, externalID})
+		rd.erased(externalID, resp)
 	}
 }
 
-func (rd *reader) deleteDataSubject(req, _ protoreflect.Message) {
-	rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, text(req, "external_id")})
+func (rd *reader) deleteDataSubject(req, resp protoreflect.Message) {
+	rd.erased(text(req, "external_id"), resp)
+}
+
+// erased records an erasure its answer accepted. The answer's request id is how verify learns
+// when the erasure finished. Without one the erasure still counts, so the profile's events
+// aren't expected back.
+func (rd *reader) erased(externalID string, resp protoreflect.Message) {
+	requestID := text(resp, "request_id")
+	if requestID == "" {
+		rd.problem("the erasure's answer carries no request id, so its completion can't be checked")
+	}
+	rd.out.Erased = append(rd.out.Erased, Erasure{Exchange: rd.exchange, ExternalID: externalID, RequestID: requestID})
 }
 
 // refusedMarker reports whether an event carries the marker for the event sent to be refused.

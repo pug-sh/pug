@@ -52,20 +52,59 @@ type InsightsServiceClient interface {
 	// Query runs a product-analytics insight over the project's events and returns
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-	// and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
-	// Map, user flow, top-K and session each carry their own sub-message
-	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+	// session stats and usual range (is this count normal for the time of day?).
+	// Map, user flow and top-K each carry their own sub-message (spec.map /
+	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+	// country dimension is implicit, so spec.map may be empty. Session insights
+	// (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns:
+	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+	// metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Traffic tagged as a bot at ingest is excluded unless
+	// caps apply. Leave max_age out for live numbers: with it, the answer can come
+	// from an earlier run, at computed_at, over the window as it stood then.
+	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
 	// $crawler_category is answers, search, training, seo or other,
 	// $crawler_company is absent for most search engines and SEO tools, and
 	// $crawler_verified is verified, failed (an IP outside the operator's published
 	// ranges) or unchecked (no ranges or no usable IP to check).
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
+	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+	// most once, with spec.session.scope as for a single metric, and leave
+	// spec.session.metric, events and breakdowns unset. The answer is session_stats:
+	// one entry per metric, in the order asked. An entry's total is the metric over
+	// all of time_range, and its points give the metric per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse
+	// granularity when only the totals matter). To compare with an earlier period,
+	// such as yesterday for today, also set comparison_time_range: it must end at or
+	// before time_range starts, be at most 4 days longer than it, and start within
+	// 370 days of it, and each entry then carries comparison_total, the metric over
+	// that period. A session counts in the period it started in, so one that started
+	// between the two periods counts in neither.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+	// time of day, such as today's visitors so far. Set one event with aggregation
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+	// hours, and no breakdowns. The answer is usual_range: total is the count over
+	// time_range, usual_total the median of the same count on similar past days, and
+	// points the lowest and highest count of each hour on them, leaving out a day that
+	// was far from usual in that hour. With too little history or under about 500
+	// visitors a day, usual_total and points are absent: nothing can then be said about
+	// what is usual.
+	// In trends, each series names its event by event_index, its index in
+	// spec.events. With two or more events and a breakdown, every event keeps the
+	// breakdown values the first event counts most and adds the rest under
+	// "$others", so a first event with no data in the window puts all of them
+	// there: put first the event whose top values matter.
+	// spec.formulas and an event's hidden only change what a dashboard tile draws:
+	// Query ignores them and returns every event's series, not a formula's result.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -161,20 +200,59 @@ type InsightsServiceHandler interface {
 	// Query runs a product-analytics insight over the project's events and returns
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-	// and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
-	// Map, user flow, top-K and session each carry their own sub-message
-	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+	// session stats and usual range (is this count normal for the time of day?).
+	// Map, user flow and top-K each carry their own sub-message (spec.map /
+	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+	// country dimension is implicit, so spec.map may be empty. Session insights
+	// (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns:
+	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+	// metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Traffic tagged as a bot at ingest is excluded unless
+	// caps apply. Leave max_age out for live numbers: with it, the answer can come
+	// from an earlier run, at computed_at, over the window as it stood then.
+	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
 	// $crawler_category is answers, search, training, seo or other,
 	// $crawler_company is absent for most search engines and SEO tools, and
 	// $crawler_verified is verified, failed (an IP outside the operator's published
 	// ranges) or unchecked (no ranges or no usable IP to check).
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
+	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+	// most once, with spec.session.scope as for a single metric, and leave
+	// spec.session.metric, events and breakdowns unset. The answer is session_stats:
+	// one entry per metric, in the order asked. An entry's total is the metric over
+	// all of time_range, and its points give the metric per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse
+	// granularity when only the totals matter). To compare with an earlier period,
+	// such as yesterday for today, also set comparison_time_range: it must end at or
+	// before time_range starts, be at most 4 days longer than it, and start within
+	// 370 days of it, and each entry then carries comparison_total, the metric over
+	// that period. A session counts in the period it started in, so one that started
+	// between the two periods counts in neither.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+	// time of day, such as today's visitors so far. Set one event with aggregation
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+	// hours, and no breakdowns. The answer is usual_range: total is the count over
+	// time_range, usual_total the median of the same count on similar past days, and
+	// points the lowest and highest count of each hour on them, leaving out a day that
+	// was far from usual in that hour. With too little history or under about 500
+	// visitors a day, usual_total and points are absent: nothing can then be said about
+	// what is usual.
+	// In trends, each series names its event by event_index, its index in
+	// spec.events. With two or more events and a breakdown, every event keeps the
+	// breakdown values the first event counts most and adds the rest under
+	// "$others", so a first event with no data in the window puts all of them
+	// there: put first the event whose top values matter.
+	// spec.formulas and an event's hidden only change what a dashboard tile draws:
+	// Query ignores them and returns every event's series, not a formula's result.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -134,6 +135,15 @@ func (nc *NATSClient) IsClosed() bool {
 	return nc.conn == nil || nc.closed.Load()
 }
 
+// MaxPayload is the connected server's max_payload, the largest message it accepts, or 0
+// with no connection.
+func (nc *NATSClient) MaxPayload() int64 {
+	if nc.conn == nil {
+		return 0
+	}
+	return nc.conn.MaxPayload()
+}
+
 // ClusterName returns the connected server's cluster name, or "" when the server
 // is standalone. Callers use it to tell a real JetStream cluster from a single
 // server that would accept a replicated stream and then lose it on restart.
@@ -161,26 +171,34 @@ func (nc *NATSClient) GetConfig() *Config {
 	return nc.config
 }
 
-// ReadStreamConfig reads the stream configuration from the specified file
-func (nc *NATSClient) ReadStreamConfig() ([]StreamConfig, error) {
+// ReadStreamConfig reads the stream configuration from the specified file: the streams to
+// create, and the names of the removed ones to delete
+func (nc *NATSClient) ReadStreamConfig() ([]StreamConfig, []string, error) {
 	if _, err := os.Stat(nc.config.StreamsConfig); os.IsNotExist(err) {
-		return nil, fmt.Errorf("streams config file does not exist: %s", nc.config.StreamsConfig)
+		return nil, nil, fmt.Errorf("streams config file does not exist: %s", nc.config.StreamsConfig)
 	}
 
 	data, err := os.ReadFile(nc.config.StreamsConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read streams config file: %w", err)
+		return nil, nil, fmt.Errorf("failed to read streams config file: %w", err)
 	}
 
 	var config struct {
-		Streams []StreamConfig `yaml:"streams"`
+		Streams        []StreamConfig `yaml:"streams"`
+		RemovedStreams []string       `yaml:"removed_streams"`
 	}
 
 	if err := yaml.Unmarshal(data, &config); err != nil {
-		return nil, fmt.Errorf("failed to parse streams config: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse streams config: %w", err)
 	}
 
-	return config.Streams, nil
+	for _, stream := range config.Streams {
+		if slices.Contains(config.RemovedStreams, stream.Name) {
+			return nil, nil, fmt.Errorf("stream %s is in both streams and removed_streams", stream.Name)
+		}
+	}
+
+	return config.Streams, config.RemovedStreams, nil
 }
 
 // ReadConsumerConfig reads the consumer configuration from the specified file
@@ -236,7 +254,7 @@ func (nc *NATSClient) GetConsumerConfigByName(name string) (*ConsumerConfig, err
 
 // GetStreamConfigByName retrieves a stream configuration by its name
 func (nc *NATSClient) GetStreamConfigByName(name string) (*StreamConfig, error) {
-	streams, err := nc.ReadStreamConfig()
+	streams, _, err := nc.ReadStreamConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read stream configs: %w", err)
 	}

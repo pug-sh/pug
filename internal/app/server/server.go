@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,27 +15,37 @@ import (
 	"connectrpc.com/grpcreflect"
 	"github.com/pug-sh/pug/internal/app/server/mcp"
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
+	alertsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/alerts"
+	annotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/annotations"
 	appverificationrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/appverification"
 	audiencesrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/audiences"
 	billingrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/billing"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/customers"
 	dashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/dashboards"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
-	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/orgemailproviders"
 	orgsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/orgs"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/projects"
+	trackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/trackinghealth"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/usage"
 	"github.com/pug-sh/pug/internal/app/server/rpc/public/auth"
 	publicdashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/dashboards"
+	protocolrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/protocol"
 	eventsrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/events"
 	sdkprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/profiles"
 	activityrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/activity"
+	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
+	findingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/findings"
+	goalsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/goals"
 	"github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
 	sharedprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/profiles"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
+	sharedtrackinghealthrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/trackinghealth"
+	"github.com/pug-sh/pug/internal/app/server/unsubscribe"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
+	corealerts "github.com/pug-sh/pug/internal/core/alerts"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/appverification"
 	coreaudiences "github.com/pug-sh/pug/internal/core/audiences"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
@@ -42,37 +53,47 @@ import (
 	"github.com/pug-sh/pug/internal/core/billing/subscription"
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	corefindings "github.com/pug-sh/pug/internal/core/findings"
+	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1/alertsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1/appverificationv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1/audiencesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1/customersv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
-	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1/orgemailprovidersv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1/orgsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1/projectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1/trackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1/publicdashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
+	"github.com/pug-sh/pug/internal/version"
 )
 
 func Run(ctx context.Context) error {
@@ -83,6 +104,15 @@ func Run(ctx context.Context) error {
 	defer d.close(ctx)
 
 	return start(ctx, d)
+}
+
+// newInsightsExecutor is what runs this server's queries for insights, findings and filter pickers.
+func newInsightsExecutor(ctx context.Context, d *deps) *coreinsights.Executor {
+	return coreinsights.NewExecutor(d.ch,
+		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)),
+		coreinsights.WithMaxMemoryUsage(d.insights.MaxMemoryUsage),
+		// Half of this server's connections, so that no single project can take them all.
+		coreinsights.WithProjectShare(d.ch.Stats().MaxOpenConns/2))
 }
 
 func start(ctx context.Context, d *deps) error {
@@ -111,8 +141,9 @@ func start(ctx context.Context, d *deps) error {
 		return fmt.Errorf("affiliates: %w", err)
 	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
+	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	insightsExecutor := coreinsights.NewExecutor(d.ch)
+	insightsExecutor := newInsightsExecutor(ctx, d)
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
@@ -139,17 +170,9 @@ func start(ctx context.Context, d *deps) error {
 	appVerificationPath, appVerificationHandler := appverificationv1connect.NewAppVerificationServiceHandler(
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
-		dashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
+		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 	publicDashboardsPath, publicDashboardsHandler := publicdashboardsv1connect.NewSharedDashboardsServiceHandler(
-		publicdashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
-
-	email, err := newEmail(ctx, queriesRo, d.redis.Unwrap())
-	if err != nil {
-		return fmt.Errorf("email providers: %w", err)
-	}
-	orgEmailProvidersPath, orgEmailProvidersHandler := orgemailprovidersv1connect.NewOrgEmailProvidersServiceHandler(
-		orgemailproviders.NewServer(queriesRo, dbwrite.New(d.pgW), email.cipher, email.repo, email.mailer),
-		handlerOpts)
+		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 
 	customersPath, customersHandler := customersv1connect.NewCustomersServiceHandler(
 		customers.NewServer(corecustomers.NewService(d.pgW)), handlerOpts)
@@ -184,19 +207,37 @@ func start(ctx context.Context, d *deps) error {
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
+	annotationsSvc := coreannotations.NewService(d.pgW)
+	findingsSvc := corefindings.NewService(insightsExecutor, annotationsSvc)
+	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
+		annotationsrpc.NewServer(annotationsSvc, findingsSvc), handlerOpts)
+	alertsSvc := corealerts.NewService(d.pgW)
+	alertsPath, alertsHandler := alertsv1connect.NewAlertsServiceHandler(
+		alertsrpc.NewServer(alertsSvc, d.alertEmails), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
+	trackingHealthSvc := coretrackinghealth.NewService(d.ch)
+	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
+		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 
 	// Shared
 	sharedProjectsPath, sharedProjectsHandler := sharedprojectsv1connect.NewProjectsServiceHandler(
 		sharedprojectsrpc.NewServer(queriesRo, mcpOAuth.Grants), handlerOpts)
+	sharedAnnotationsPath, sharedAnnotationsHandler := sharedannotationsv1connect.NewAnnotationsServiceHandler(
+		sharedannotationsrpc.NewServer(annotationsSvc), handlerOpts)
+	goalsPath, goalsHandler := goalsv1connect.NewGoalsServiceHandler(
+		goalsrpc.NewServer(coregoals.NewService(d.pgW, insightsExecutor)), handlerOpts)
+	sharedTrackingHealthPath, sharedTrackingHealthHandler := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(
+		sharedtrackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
 	sharedDashboardsPath, sharedDashboardsHandler := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(dashboardsSvc, d.dashboardURL), handlerOpts)
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
+	findingsPath, findingsHandler := findingsv1connect.NewFindingsServiceHandler(
+		findingsrpc.NewServer(findingsSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch, d.nats)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 
@@ -239,8 +280,10 @@ func start(ctx context.Context, d *deps) error {
 	handle(projectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(projectsHandler)))
 	handle(appVerificationPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(appVerificationHandler)))
 	handle(dashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(dashboardsHandler)))
+	handle(annotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(annotationsHandler)))
+	handle(alertsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(alertsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
-	handle(orgEmailProvidersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(orgEmailProvidersHandler)))
+	handle(trackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(trackingHealthHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))
 	handle(mcpGrantsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(mcpGrantsHandler)))
 	handle(usagePath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(usageHandler)))
@@ -248,8 +291,12 @@ func start(ctx context.Context, d *deps) error {
 
 	// Shared: Dashboard + private API key (CORS + dual auth)
 	handle(sharedProjectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedProjectsHandler)))
+	handle(sharedAnnotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedAnnotationsHandler)))
+	handle(goalsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(goalsHandler)))
+	handle(sharedTrackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedTrackingHealthHandler)))
 	handle(sharedDashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedDashboardsHandler)))
 	handle(insightsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(insightsHandler)))
+	handle(findingsPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(findingsHandler)))
 	handle(activityPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(activityHandler)))
 	handle(sharedProfilesPath, pogrpc.WithCORS(ctx, d.corsOrigins, sharedMW.Wrap(sharedProfilesHandler)))
 
@@ -259,7 +306,18 @@ func start(ctx context.Context, d *deps) error {
 	handle(sdkProfilesPath, pogrpc.WithSDKCORS(sdkMW.Wrap(sdkProfilesHandler)))
 	handle(eventsPath, pogrpc.WithSDKCORS(sdkMW.Wrap(eventsHandler)))
 
-	if err := assertServedServicesMatch(mounted); err != nil {
+	// CheckCompatibility answers from the version table and from what this server mounts, so it
+	// is mounted last. Same CORS as the SDK paths, and no key, so an SDK learns the
+	// protocol even when its key has been revoked.
+	table := protocolrpc.Table()
+	answer, err := protocolrpc.Answer(table, mounted, version.Release)
+	if err != nil {
+		return err
+	}
+	protocolPath, protocolHandler := protocolv1connect.NewProtocolServiceHandler(protocolrpc.NewServer(answer), handlerOpts)
+	handle(protocolPath, pogrpc.WithSDKCORS(protocolHandler))
+
+	if err := assertServedServicesMatch(mounted, protocolrpc.ConfigurablePackages(table)); err != nil {
 		return err
 	}
 	// The procedure-level half: catches a method added to an already-mounted service,
@@ -268,8 +326,9 @@ func start(ctx context.Context, d *deps) error {
 		return err
 	}
 
-	// Advertises exactly the authorized services, from the same source as the check above.
-	reflector := grpcreflect.NewStaticReflector(pogrpc.ServedServiceNames()...)
+	// Advertises exactly the mounted services, which the checks above tie to the
+	// authz registry: a configurable package left unmounted is not advertised.
+	reflector := grpcreflect.NewStaticReflector(slices.DeleteFunc(pogrpc.ServedServiceNames(), func(n string) bool { return !mounted[n] })...)
 	mux.Handle(grpcreflect.NewHandlerV1(reflector))
 	mux.Handle(grpcreflect.NewHandlerV1Alpha(reflector))
 
@@ -285,6 +344,10 @@ func start(ctx context.Context, d *deps) error {
 	if webhook.MountBilling(mux, subscriptionSvc) {
 		slog.InfoContext(ctx, "mounted the payments webhook", slog.String("path", webhook.BillingPath(provider)))
 	}
+
+	// Always on, since the emails already sent keep their links when alerts are
+	// switched off. The token in the link is its only authentication.
+	unsubscribe.Mount(mux, alertsSvc, d.dashboardURL)
 
 	// WithCorrelationID wraps the whole mux so auth rejections (which happen outside
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it

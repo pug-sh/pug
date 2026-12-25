@@ -8,6 +8,14 @@ templ Paragraph() {
 	<p class="p">{ children... }</p>
 }
 
+templ List(items []string) {
+	<ul class="list">
+		for _, item := range items {
+			<li class="item">{ item }</li>
+		}
+	</ul>
+}
+
 templ Muted() {
 	<p class="muted">{ children... }</p>
 }
@@ -23,11 +31,19 @@ templ Divider() {
 templ Button(label, url string) {
 	<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
 		<tr>
-			<td class="btn-cell" align="center" bgcolor="#3c68d9">
+			<td class="btn-cell" align="center" bgcolor={ ColorPrimary }>
 				<a class="btn" href={ templ.URL(url) } target="_blank" rel="noopener noreferrer">{ label }</a>
 			</td>
 		</tr>
 	</table>
+}
+
+// ChartLink links a name to the project's chart, and looks like the words around
+// it. A mail app makes a link of its own out of a bare domain, and a stranger can
+// choose the name. after is what comes right behind it: templ puts a space between
+// a component and the text that follows.
+templ ChartLink(name, chartURL, after string) {
+	<a class="plain" href={ templ.URL(chartURL) } target="_blank" rel="noopener noreferrer">{ name }</a>{ after }
 }
 
 // LinkFallback shows the raw URL for clients that strip the button.

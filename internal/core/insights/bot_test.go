@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,42 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 
 	cases := map[insightsv1.InsightType]func(t *testing.T, include bool) []botScan{
 		insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED: nil,
+		// Both forms: one scan over both periods, and one per period past the gap.
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: func(t *testing.T, include bool) []botScan {
+			var scans []botScan
+			for _, gap := range []time.Duration{0, 30 * 24 * time.Hour} {
+				req := withPrior(statsRequest(), gap)
+				req.GetSpec().SetIncludeBots(include)
+				qs, err := BuildSessionStatsQueries(req, "p1")
+				must(t, err)
+				for i, q := range qs {
+					scans = append(scans, botScan{fmt.Sprintf("gap %s query %d", gap, i), q.SQL(), botSessionNeedle, 1})
+				}
+			}
+			return scans
+		},
+
+		// Its total is a segmentation; these are its past days.
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: func(t *testing.T, include bool) []botScan {
+			from := time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)
+			scan := func(name string, choice rollupChoice, spec *insightsv1.InsightQuerySpec, needle string, scans int) botScan {
+				spec.SetIncludeBots(include)
+				req := rollupDayReq(spec)
+				req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
+				sql, _, err := (&Executor{rollup: choice}).pastDaysQuery("p1", req, pastDays(from, from.Add(10*time.Hour+20*time.Minute)))
+				must(t, err)
+				return botScan{name, sql, needle, scans}
+			}
+			sessions := insightsv1.InsightQuerySpec_builder{
+				Session: insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
+			}.Build()
+			return []botScan{
+				scan("raw", useDailyRollup, rollupSegSpec(uu, "page_view"), botNeedle, 1),
+				// The rollup, and events for the half hour that 10:20 splits.
+				scan("rollup", use30mRollup, rollupSegSpec(uu, "page_view"), botNeedle, 2),
+				scan("sessions", use30mRollup, sessions, botSessionNeedle, 1),
+			}
+		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: func(t *testing.T, include bool) []botScan {
 			req := rollupDayReq(botScanTrendsSpec(uu, include))
@@ -183,8 +220,9 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			users, err := BuildTopKQuery(rollupDayReq(userSpec), "p1")
 			must(t, err)
 			return []botScan{
-				// top_vals CTE + outer re-aggregation share one condition set.
-				{"raw", raw.SQL(), botNeedle, 2},
+				// The raw shape scans events once; the rollup's top_vals CTE and
+				// outer re-aggregation share one condition set.
+				{"raw", raw.SQL(), botNeedle, 1},
 				{"rollup", rollup.SQL(), botNeedle, 2},
 				{"users", users.SQL(), botNeedleAliased, 1},
 			}
@@ -295,19 +333,19 @@ func TestBotExclusion_KeepsFastPath(t *testing.T) {
 	for _, include := range []bool{false, true} {
 		trendsSpec := rollupTrendsSpec(uu, "page_view", "")
 		trendsSpec.SetIncludeBots(include)
-		if _, usedRollup, err := trendsQueryForExecution(rollupDayReq(trendsSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := trendsQueryForExecution(rollupDayReq(trendsSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v trends: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		segSpec := rollupSegSpec(uu, "page_view")
 		segSpec.SetIncludeBots(include)
-		if _, usedRollup, err := segmentationQueryForExecution(rollupDayReq(segSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := segmentationQueryForExecution(rollupDayReq(segSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v segmentation: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		topKSpec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$pathname", "", uu)
 		topKSpec.SetIncludeBots(include)
-		if _, usedRollup, err := topKQueryForExecution(rollupDayReq(topKSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := topKQueryForExecution(rollupDayReq(topKSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v top k: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 	}

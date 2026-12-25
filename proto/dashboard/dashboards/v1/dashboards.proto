@@ -2,6 +2,7 @@ edition = "2024";
 package dashboard.dashboards.v1;
 
 import "buf/validate/validate.proto";
+import "common/errors/v1/errors.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/insights/v1/insights.proto";
@@ -21,18 +22,26 @@ service DashboardsService {
   rpc Get(DashboardsServiceGetRequest) returns (DashboardsServiceGetResponse) {}
   rpc List(DashboardsServiceListRequest) returns (DashboardsServiceListResponse) {}
   rpc Update(DashboardsServiceUpdateRequest) returns (DashboardsServiceUpdateResponse) {}
-  // Upsert is the only mutation path for dashboard tiles. It applies an atomic
-  // edit: dashboard metadata is replaced and the tile set is reconciled in a
-  // single transaction. Reconciliation has four branches: tiles with empty id
-  // are inserted; tiles whose id matches an existing row are updated (or
-  // skipped when byte-equivalent); existing tiles whose id is absent from the
-  // request are deleted; a populated id that does NOT match any existing tile
-  // is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
-  // non-empty ids within one request are rejected with CodeInvalidArgument.
-  // Last-write-wins under concurrent edits (the server acquires a row lock on
-  // the dashboard for the duration of the tx). The returned tiles are in
-  // request order so clients can map back to their local draft.
+  // Upsert is the only call here that changes or deletes a tile: AddTiles only
+  // appends. It applies an atomic edit: dashboard metadata is replaced and the
+  // tile set is reconciled in a single transaction. Reconciliation has four
+  // branches: tiles with empty id are inserted; tiles whose id matches an
+  // existing row are updated (or skipped when byte-equivalent); existing tiles
+  // whose id is absent from the request are deleted; a populated id that does
+  // NOT match any existing tile is rejected with CodeNotFound (no insert-as-new
+  // fallback). Duplicate non-empty ids within one request are rejected with
+  // CodeInvalidArgument. Last-write-wins under concurrent edits (the server
+  // acquires a row lock on the dashboard for the duration of the tx), unless
+  // expected_update_time is set. The returned tiles are in request order so
+  // clients can map back to their local draft.
   rpc Upsert(DashboardsServiceUpsertRequest) returns (DashboardsServiceUpsertResponse) {}
+  // AddTiles appends tiles below the ones a dashboard has, all or none. It
+  // changes no existing tile, so it takes no expected_update_time, but it moves
+  // the dashboard's update_time: an Upsert that sends the older time is refused
+  // and can't drop the new tiles. More than 100 tiles in all is refused with
+  // InvalidArgument and DASHBOARD_TILE_LIMIT. Sending a call again adds its tiles
+  // again, so after a lost answer read the dashboard before retrying.
+  rpc AddTiles(DashboardsServiceAddTilesRequest) returns (DashboardsServiceAddTilesResponse) {}
   rpc QueryDashboard(DashboardsServiceQueryDashboardRequest) returns (DashboardsServiceQueryDashboardResponse) {}
 }
 
@@ -101,7 +110,21 @@ enum ComparePeriod {
 }
 
 message InsightTileContent {
-  shared.insights.v1.InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
+  // No tile view draws session stats or a usual range, and a server without the
+  // enum value can't decode a stored one, which fails the whole dashboard's Get.
+  shared.insights.v1.InsightQuerySpec spec = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "insight_tile.no_session_stats"
+      message: "a dashboard tile can't show session stats; use one session metric with trends or segmentation"
+      expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+    },
+    (buf.validate.field).cel = {
+      id: "insight_tile.no_usual_range"
+      message: "a dashboard tile can't show a usual range"
+      expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+    }
+  ];
 }
 
 message MarkdownTileContent {
@@ -163,13 +186,37 @@ message VisualizationOptions {
     message: "log_scale cannot be combined with zero_baseline"
     expression: "!(this.log_scale && this.zero_baseline)"
   };
+  option (buf.validate.message).cel = {
+    id: "visualization_options.rolling_window_excludes_running_total"
+    message: "rolling_window cannot be combined with running_total"
+    expression: "!(has(this.rolling_window) && this.running_total)"
+  };
 
   enum YAxisFormat {
-    Y_AXIS_FORMAT_UNSPECIFIED = 0; // client default: NUMBER
+    Y_AXIS_FORMAT_UNSPECIFIED = 0; // client default: plain, 27.4K where room is short and 27,412 in full
     Y_AXIS_FORMAT_NUMBER = 1;
-    Y_AXIS_FORMAT_PERCENT = 2;
-    Y_AXIS_FORMAT_DURATION_MS = 3;
+    Y_AXIS_FORMAT_PERCENT = 2; // a fraction: 0.256 prints 25.6%
+    Y_AXIS_FORMAT_DURATION_MS = 3; // a duration whose values are milliseconds
     Y_AXIS_FORMAT_COMPACT = 4; // abbreviated, e.g. 27K / 1.5M
+    // A duration whose values are seconds: the unit a duration_value property
+    // and a session's length are stored in.
+    Y_AXIS_FORMAT_DURATION_SECONDS = 5;
+    Y_AXIS_FORMAT_DURATION_MINUTES = 6; // a duration whose values are minutes
+    Y_AXIS_FORMAT_DURATION_HOURS = 7; // a duration whose values are hours
+    // A percent whose values are out of 100, as a session's bounce rate is: 25.6
+    // prints 25.6%.
+    Y_AXIS_FORMAT_PERCENT_OF_HUNDRED = 8;
+    // A size whose values are bytes, as a file event's size_bytes is, printed in
+    // KB, MB, GB or TB of 1,000 each.
+    Y_AXIS_FORMAT_SIZE_BYTES = 9;
+    // An amount of money in one currency, printed with its symbol at the
+    // currency's own decimals: 34.578 prints $34.58, and 27,412 prints $27.4K
+    // where room is short.
+    Y_AXIS_FORMAT_CURRENCY_USD = 10;
+    Y_AXIS_FORMAT_CURRENCY_EUR = 11;
+    Y_AXIS_FORMAT_CURRENCY_GBP = 12;
+    Y_AXIS_FORMAT_CURRENCY_INR = 13;
+    Y_AXIS_FORMAT_CURRENCY_JPY = 14;
   }
 
   enum LegendPosition {
@@ -188,6 +235,36 @@ message VisualizationOptions {
   LegendPosition legend_position = 6 [(buf.validate.field).enum.defined_only = true];
   // Pie tiles only: hide labels drawn inside sufficiently large slices.
   bool hide_pie_labels = 7;
+  // Fixed decimal places for Number, Compact, Percent and Currency; unset is
+  // the client's automatic precision, which differs from 0.
+  int32 decimals = 8 [(buf.validate.field).int32 = {gte: 0, lte: 8}];
+  // Printed before and after every formatted value, such as "~" or " users".
+  string prefix = 9 [(buf.validate.field).string.max_len = 12];
+  string suffix = 10 [(buf.validate.field).string.max_len = 12];
+  // Trends charts and tables only: draw each bucket as the average of itself and
+  // the buckets before it, this many in all or as many as the range holds. Taken
+  // of the events, before formulas; a last bucket still filling has none.
+  int32 rolling_window = 12 [(buf.validate.field).int32 = {gte: 2, lte: 90}];
+  // Trends charts and tables only: draw each bucket as the sum of itself and every
+  // bucket before it in the range, before formulas. No effect unless every event
+  // is a total or a sum.
+  bool running_total = 13;
+  // Stacked bars only: draw each series as its share of its bucket, a fraction
+  // printed as PERCENT whatever y_axis_format, prefix and suffix say.
+  bool percent_stack = 14;
+  // Trends line, area and bar charts only.
+  repeated GoalLine goal_lines = 15 [(buf.validate.field).repeated.max_items = 5];
+}
+
+// GoalLine is a value drawn straight across a chart.
+message GoalLine {
+  // In the unit the chart draws, before its format: the 25% line is 0.25 under
+  // PERCENT or a percent_stack, and 25 under PERCENT_OF_HUNDRED.
+  double value = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).double.finite = true
+  ];
+  string label = 2 [(buf.validate.field).string.max_len = 40];
 }
 
 // GridPosition is the single source of truth for a tile's placement on the
@@ -275,6 +352,11 @@ message DashboardsServiceUpsertRequest {
   common.v1.TimeRangePreset default_time_range = 4 [(buf.validate.field).enum.defined_only = true];
   shared.insights.v1.Granularity default_granularity = 5 [(buf.validate.field).enum.defined_only = true];
   repeated DashboardTileInput tiles = 6 [(buf.validate.field).repeated.max_items = 100];
+  // The dashboard's update_time when the editor read it, sent back exactly as
+  // Get or Upsert returned it, to the microsecond. When set, a dashboard that
+  // changed since is refused with FailedPrecondition and DASHBOARD_CHANGED, and
+  // nothing is saved. Unset saves over any change.
+  google.protobuf.Timestamp expected_update_time = 7;
 }
 
 // DashboardTileInput is the same shape as DashboardTile minus server-assigned
@@ -305,6 +387,32 @@ message DashboardTileInput {
 
 message DashboardsServiceUpsertResponse {
   Dashboard dashboard = 1;
+}
+
+message DashboardsServiceAddTilesRequest {
+  string dashboard_id = 1 [(buf.validate.field).required = true];
+  // Saved as sent, but for position and display_name. The server picks where a
+  // tile goes and keeps the size its position is drawn at: whole columns of 6
+  // units, at least 2, cut at the grid's right edge, and at least 15 rows (9 for
+  // a KPI or markdown). x affects that width, so send a copied position whole.
+  // Without a position a tile takes its kind's width and its row's height. A
+  // display_name already in use, ignoring case, takes a number: "Signups (2)".
+  repeated DashboardTileInput tiles = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    items: {
+      cel: {
+        id: "add_tiles_request.tile_without_id"
+        message: "a new tile takes no id"
+        expression: "this.id == ''"
+      }
+    }
+  }];
+}
+
+message DashboardsServiceAddTilesResponse {
+  // The new tiles as saved, in request order.
+  repeated DashboardTile tiles = 1;
 }
 
 message DashboardsServiceQueryDashboardRequest {
@@ -342,6 +450,9 @@ message RenderedTile {
     shared.insights.v1.QueryResponse result = 2;
     string error_message = 3 [(buf.validate.field).string.min_len = 1];
   }
+  // Why the tile has no result, for a client that words errors itself:
+  // error_message is in English. Set whenever error_message is.
+  common.errors.v1.ErrorReason error_reason = 4;
 }
 
 message RenderedDashboard {

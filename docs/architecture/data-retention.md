@@ -13,10 +13,10 @@ a time.
 Today nothing deletes: the job ships switched off and only logs. Every org
 resolves a length, which `GetBillingStatus` and `pug billing show` report.
 
-Free orgs keep 1 year and paying orgs 5 years. Production runs with billing on,
-so these lengths apply there once phase 3 switches deletes on. Events that a
-wrong device clock dated years back go at an org's first cut, since
-`occur_time` has no lower bound. The dry run shows them first.
+With billing on, free orgs keep 1 year and paying orgs 5 years, and these
+lengths apply once phase 3 switches deletes on. Events that a wrong device clock
+dated years back go at an org's first cut, since `occur_time` has no lower
+bound. The dry run shows them first.
 
 ## The length
 
@@ -65,13 +65,14 @@ Only ClickHouse event history.
 |---|---|
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
+| `dashboard_event_rollup_30m` | its UTC `bucket` is before the cut |
 | `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
 
 The last two hold merged states with no date in their key. Each data part keeps its own partial row per
 key, and a delete checks rows one at a time. So these two are cut by key:
-`(project_id, <id>) IN (select … group by project_id, <id> having maxMerge(<state>) < cut)`,
+`(project_id, <id>) IN (select ... group by project_id, <id> having maxMerge(<state>) < cut)`,
 with `<id>` the person or the event name. The id leaves out `bot`, since it
 splits one person over several rows. A person on both sides of the cut stays
 whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
@@ -83,8 +84,8 @@ Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 
 ### The cut
 
-The cut is the first day of the month that holds `now − length`. It is never
-later than the first day of the previous month. `now − length` uses `AddDate`:
+The cut is the first day of the month that holds `now - length`. It is never
+later than the first day of the previous month. `now - length` uses `AddDate`:
 a `time.Duration` overflows past 106,751 days, and a huge length typed to mean
 forever would then cut last month. `AddDate` wraps too, near the largest length,
 so the length is checked first: one reaching back before 1970 cuts nothing.
@@ -217,8 +218,9 @@ rollups, and deleting profiles.
 4. **`PUG_RETENTION_DAYS` unset keeps everything.** Recommended. An upgrade
    never starts deleting on its own.
 5. **Profiles stay.** Recommended. They are identity, not history.
-6. **No customer notice yet.** Recommended for now: production deletes nothing
-   until phase 3, and the pricing page already states the 1-year free length.
+6. **No customer notice yet.** Recommended for now: nothing is deleted until
+   phase 3 switches deletes on, and the pricing page already states the 1-year
+   free length.
 7. **The switch, off by default.** Recommended.
 8. **Billing sets the default with billing on: 1 year free, 5 years paying.**
    Recommended. The alternative is `PUG_RETENTION_DAYS` everywhere: simpler, but

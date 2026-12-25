@@ -1,6 +1,9 @@
 package dashboards
 
 import (
+	"errors"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -424,5 +427,144 @@ func TestVisualizationOptions_RejectsUndefinedYAxisFormat(t *testing.T) {
 	}.Build())
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for undefined y_axis_format")
+	}
+}
+
+func TestVisualizationOptions_DecimalsAndAffixes(t *testing.T) {
+	cases := []struct {
+		name string
+		opts *dashboardsv1.VisualizationOptions
+		ok   bool
+	}{
+		{"zero decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(0)}.Build(), true},
+		{"eight decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(8)}.Build(), true},
+		{"nine decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(9)}.Build(), false},
+		{"negative decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(-1)}.Build(), false},
+		{"affixes at the cap", dashboardsv1.VisualizationOptions_builder{Prefix: proto.String("~"), Suffix: proto.String(" users/12ch")}.Build(), true},
+		{"suffix past the cap", dashboardsv1.VisualizationOptions_builder{Suffix: proto.String(" requests/sec")}.Build(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tile := validTileInput()
+			tile.SetVisualization(tc.opts)
+			err := protovalidate.Validate(tile)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok = %v, err = %v", tc.ok, err)
+			}
+		})
+	}
+}
+
+func TestVisualizationOptions_Analysis(t *testing.T) {
+	goal := func(value float64, label string) *dashboardsv1.GoalLine {
+		return dashboardsv1.GoalLine_builder{Value: proto.Float64(value), Label: proto.String(label)}.Build()
+	}
+	goals := func(n int) []*dashboardsv1.GoalLine {
+		return slices.Repeat([]*dashboardsv1.GoalLine{goal(100, "")}, n)
+	}
+	cases := []struct {
+		name string
+		opts *dashboardsv1.VisualizationOptions
+		ok   bool
+	}{
+		{"shortest window", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(2)}.Build(), true},
+		{"longest window", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(90)}.Build(), true},
+		{"window of one bucket", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(1)}.Build(), false},
+		{"window of no buckets", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(0)}.Build(), false},
+		{"window past the cap", dashboardsv1.VisualizationOptions_builder{RollingWindow: proto.Int32(91)}.Build(), false},
+		{"running total", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(true)}.Build(), true},
+		{"running total of a rolling average", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(true), RollingWindow: proto.Int32(7)}.Build(), false},
+		{"rolling average with the running total off", dashboardsv1.VisualizationOptions_builder{RunningTotal: proto.Bool(false), RollingWindow: proto.Int32(7)}.Build(), true},
+		{"five goals", dashboardsv1.VisualizationOptions_builder{GoalLines: goals(5)}.Build(), true},
+		{"six goals", dashboardsv1.VisualizationOptions_builder{GoalLines: goals(6)}.Build(), false},
+		{"goal at zero", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(0, "Break even")}}.Build(), true},
+		{"goal with no value", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{dashboardsv1.GoalLine_builder{Label: proto.String("Target")}.Build()}}.Build(), false},
+		{"goal at infinity", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(math.Inf(1), "")}}.Build(), false},
+		{"label at the cap", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(1, strings.Repeat("a", 40))}}.Build(), true},
+		{"label past the cap", dashboardsv1.VisualizationOptions_builder{GoalLines: []*dashboardsv1.GoalLine{goal(1, strings.Repeat("a", 41))}}.Build(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tile := validTileInput()
+			tile.SetVisualization(tc.opts)
+			err := protovalidate.Validate(tile)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok = %v, err = %v", tc.ok, err)
+			}
+		})
+	}
+}
+
+// ----- Session stats can't be stored in a tile ----------------------------
+
+func violatesRule(err error, ruleID string) bool {
+	var ve *protovalidate.ValidationError
+	if !errors.As(err, &ve) {
+		return false
+	}
+	for _, v := range ve.Violations {
+		if v.Proto.GetRuleId() == ruleID {
+			return true
+		}
+	}
+	return false
+}
+
+func sessionStatsSpec() *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS},
+		}.Build(),
+	}.Build()
+}
+
+func TestInsightTileContent_RejectsSessionStats(t *testing.T) {
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: sessionStatsSpec()}.Build())
+	if !violatesRule(err, "insight_tile.no_session_stats") {
+		t.Fatalf("expected insight_tile.no_session_stats, got %v", err)
+	}
+}
+
+func TestInsightTileContent_RejectsUsualRange(t *testing.T) {
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		}.Build()},
+	}.Build()
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
+	if !violatesRule(err, "insight_tile.no_usual_range") {
+		t.Fatalf("expected insight_tile.no_usual_range, got %v", err)
+	}
+}
+
+func TestInsightTileContent_RejectsSessionMetricsOnTrends(t *testing.T) {
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metric:  insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE},
+		}.Build(),
+	}.Build()
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
+	if !violatesRule(err, "insight_query_spec.session_metrics_only_for_session_stats") {
+		t.Fatalf("expected insight_query_spec.session_metrics_only_for_session_stats, got %v", err)
+	}
+}
+
+// An upsert carrying a session stats tile is refused by request validation, so
+// it never reaches the handler or the tile's Encode.
+func TestUpsertRequest_RejectsSessionStatsTile(t *testing.T) {
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
+		Id:          proto.String("dash_123"),
+		DisplayName: proto.String("Board"),
+		Tiles: []*dashboardsv1.DashboardTileInput{dashboardsv1.DashboardTileInput_builder{
+			DisplayName: proto.String("Stats"),
+			Insight:     dashboardsv1.InsightTileContent_builder{Spec: sessionStatsSpec()}.Build(),
+		}.Build()},
+	}.Build()
+	if err := protovalidate.Validate(req); !violatesRule(err, "insight_tile.no_session_stats") {
+		t.Fatalf("expected insight_tile.no_session_stats, got %v", err)
 	}
 }

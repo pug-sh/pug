@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pug-sh/pug/internal/core/erasure/erasuretest"
 	"github.com/pug-sh/pug/internal/core/profiles"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -15,11 +15,9 @@ import (
 )
 
 // TestErasure_ExportRowIsNotErasable pins finding C4: the unified ledger holds both
-// 'erase' and 'export' rows, and the erase path is scoped to kind = 'erase' in SQL
-// (GetEraseRequestByID). A stray/redelivered EraseMessage carrying an export row's
-// id must NOT hard-delete the subject, and the erasure-status RPC must not surface
-// an export row — both collapse to ErrDeletionRequestNotFound, and the export row
-// is left untouched.
+// 'erase' and 'export' rows, and erasure reads only erase rows. An erasure pass
+// leaves an export row pending, and the erasure-status RPC never surfaces one
+// (GetEraseRequestByID collapses it to ErrDeletionRequestNotFound).
 func TestErasure_ExportRowIsNotErasable(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -28,18 +26,10 @@ func TestErasure_ExportRowIsNotErasable(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	write := dbwrite.New(pg.PgW)
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	exportID := xid.New().String()
 	if _, err := write.CreateComplianceRequest(ctx, dbwrite.CreateComplianceRequestParams{
@@ -51,9 +41,7 @@ func TestErasure_ExportRowIsNotErasable(t *testing.T) {
 		t.Fatalf("seed export row: %v", err)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, exportID); !errors.Is(err, profiles.ErrDeletionRequestNotFound) {
-		t.Errorf("ExecuteErasure on export row err = %v, want ErrDeletionRequestNotFound", err)
-	}
+	erasuretest.Pass(t, pg.PgW, ch.Conn)
 	if _, err := svc.GetDeletionRequest(ctx, projectID, exportID); !errors.Is(err, profiles.ErrDeletionRequestNotFound) {
 		t.Errorf("GetDeletionRequest on export row err = %v, want ErrDeletionRequestNotFound", err)
 	}
@@ -64,8 +52,8 @@ func TestErasure_ExportRowIsNotErasable(t *testing.T) {
 }
 
 // TestErasure_MultiSubjectReopenMatching pins the I5 gap on the dedup keystone:
-// GetReopenableComplianceRequest's (profile_id = … OR external_id = …) match must
-// re-drive each subject's OWN row, never cross-attach. Two distinct pending
+// GetReopenableComplianceRequest's (profile_id = ... OR external_id = ...) match must
+// return each subject's OWN row, never cross-attach. Two distinct pending
 // subjects in one project, then a re-request for each, must resolve to their
 // respective rows with no duplicate ledger entries.
 func TestErasure_MultiSubjectReopenMatching(t *testing.T) {
@@ -76,17 +64,9 @@ func TestErasure_MultiSubjectReopenMatching(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	const extA = "subject-a@example.com"
 	const extB = "subject-b@example.com"
@@ -103,7 +83,7 @@ func TestErasure_MultiSubjectReopenMatching(t *testing.T) {
 		t.Fatalf("distinct subjects collapsed to one request id %q", reqA)
 	}
 
-	// Re-request each subject: each must re-drive ITS OWN row, never the other's.
+	// Re-request each subject: each must get back ITS OWN row, never the other's.
 	reqA2, _, err := svc.RequestErasureByExternalID(ctx, projectID, extA, "")
 	if err != nil {
 		t.Fatalf("re-request A: %v", err)
@@ -145,7 +125,7 @@ func TestErasure_MultiSubjectReopenMatching(t *testing.T) {
 // TestComplianceRequests_IdentifierPresentConstraint pins finding I4: a request that
 // identifies no subject (both profile_id and external_id NULL) is unrepresentable
 // at the storage layer, so the illegal "recorded erasure that can identify nothing"
-// state can never be persisted — the runtime ErrNoErasableIdentifiers guard is only
+// state can never be persisted; the erasure pass's no-identifiers guard is only
 // a backstop.
 func TestComplianceRequests_IdentifierPresentConstraint(t *testing.T) {
 	if testing.Short() {

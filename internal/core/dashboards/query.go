@@ -8,9 +8,12 @@ import (
 
 	"buf.build/go/protovalidate"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -34,13 +37,18 @@ type DashboardQueryOverrides struct {
 	// client request field), which was validated at write time (Coerce on create,
 	// Validate on UpdateMeta); the insights executor re-validates it per tile before use.
 	Timezone string
+	// MaxAge is how old a tile's answer may be, as in QueryRequest; nil runs every tile. Only
+	// a public link sends one, always, and anyone can reload that, so an answer that isn't old
+	// yet is used whatever it says.
+	MaxAge *durationpb.Duration
 }
 
 // RenderedTile is a tile plus, for insight tiles, its query outcome.
 //
 // Invariant, upheld by renderInsightTile (the sole producer): for an insight tile
 // exactly one of Result / ErrorMessage is set, and Result is non-nil whenever
-// ErrorMessage == ""; markdown tiles carry neither. RenderedDashboardToRPC depends
+// ErrorMessage == ""; markdown tiles carry neither. ErrorReason is ErrorMessage's
+// reason code, set whenever that is. RenderedDashboardToRPC depends
 // on this (it checks ErrorMessage before Result), and renderInsightTile's
 // result == nil guard prevents an outcome-less insight tile. The proto RenderedTile
 // models this as a oneof, but that is not validated outbound, so this Go-side
@@ -49,6 +57,7 @@ type RenderedTile struct {
 	Tile         dbread.DashboardTile
 	Result       *insightsv1.QueryResponse
 	ErrorMessage string
+	ErrorReason  commonerrorsv1.ErrorReason
 }
 
 // RenderedDashboard is a dashboard row plus its tiles rendered in dashboard order.
@@ -67,12 +76,25 @@ type RenderedDashboard struct {
 // tiles).
 func RenderDashboard(
 	ctx context.Context,
-	executor *coreinsights.Executor,
+	insights *coreinsights.Service,
 	dashboard DashboardWithTiles,
 	overrides DashboardQueryOverrides,
 ) (RenderedDashboard, error) {
+	ctx = coreinsights.StopInTime(ctx) // the tiles that are done still go out
 	now := time.Now()
+	if overrides.TimeRange == nil {
+		// The default window ends at the start of the minute: ClickHouse's query cache
+		// answers only a repeat of the same query, so views within the minute share one
+		// answer. The tiles get the same now, because the daily rollup serves a live
+		// window only if its end isn't before now. A picked range keeps the exact clock,
+		// or one that ended within the minute would pass for live.
+		now = now.Truncate(time.Minute)
+	}
 	timeRange, granularity := resolveEffectiveWindow(ctx, dashboard.Dashboard, overrides, now)
+	maxAge := overrides.MaxAge
+	if maxAge != nil {
+		maxAge = durationpb.New(max(maxAge.AsDuration(), tilecache.OldAfter(granularity)))
+	}
 
 	rendered := make([]RenderedTile, len(dashboard.Tiles))
 	group, groupCtx := errgroup.WithContext(ctx)
@@ -83,14 +105,9 @@ func RenderDashboard(
 		if TileKind(tile.Kind) != TileKindInsight {
 			continue // markdown: structure only, no outcome
 		}
-		group.Go(func() error {
-			result, errMsg, err := renderInsightTile(groupCtx, executor, dashboard.Dashboard.ProjectID, tile, timeRange, granularity, overrides.Timezone, now)
-			if err != nil {
-				return err // context cancellation/deadline: cancel siblings, surface via Wait
-			}
-			rendered[i].Result = result
-			rendered[i].ErrorMessage = errMsg
-			return nil
+		group.Go(func() (err error) {
+			rendered[i], err = renderInsightTile(groupCtx, insights, dashboard.Dashboard.ProjectID, tile, timeRange, granularity, overrides.Timezone, maxAge, now)
+			return err // context cancellation/deadline: cancel siblings, surface via Wait
 		})
 	}
 	if err := group.Wait(); err != nil {
@@ -132,59 +149,73 @@ func resolveEffectiveWindow(ctx context.Context, dash dbread.Dashboard, override
 
 // renderInsightTile assembles a QueryRequest from the tile's stored spec plus the
 // effective window, re-validates it (so the per-granularity range caps apply per
-// tile), and executes it. Returns (result, "", nil) on success or (nil, message,
-// nil) on a per-tile failure, where message is client-safe. A non-nil error is
-// returned only for a request-level context cancellation/deadline, which the
-// caller propagates instead of masking as a per-tile failure.
+// tile), and executes it. Returns the tile with its result, or with a client-safe
+// message and its reason on a per-tile failure. A non-nil error is returned only
+// for a request-level context cancellation/deadline, which the caller propagates
+// instead of masking as a per-tile failure.
 func renderInsightTile(
 	ctx context.Context,
-	executor *coreinsights.Executor,
+	insights *coreinsights.Service,
 	projectID string,
 	tile dbread.DashboardTile,
 	timeRange *commonv1.TimeRange,
 	granularity insightsv1.Granularity,
 	timezone string,
+	maxAge *durationpb.Duration,
 	now time.Time,
-) (*insightsv1.QueryResponse, string, error) {
+) (RenderedTile, error) {
+	failed := func(reason commonerrorsv1.ErrorReason, message string) RenderedTile {
+		return RenderedTile{Tile: tile, ErrorMessage: message, ErrorReason: reason}
+	}
+	const invalidQuery = commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY
 	if len(tile.InsightQuery) == 0 {
-		return nil, "insight tile is missing its query", nil
+		return failed(invalidQuery, "insight tile is missing its query"), nil
 	}
 	spec, err := MapToSpecMessage(tile.InsightQuery)
 	if err != nil {
 		slog.WarnContext(ctx, "dashboard tile query decode failed",
-			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
-		return nil, "invalid query parameters: " + err.Error(), nil
+			slog.String("tile_id", tile.ID), slogx.Error(err))
+		return failed(invalidQuery, "invalid query parameters: "+err.Error()), nil
 	}
-
-	assembled := tileQuery(spec, timeRange, granularity, timezone)
-	if err := protovalidate.Validate(assembled); err != nil {
+	if err := coreinsights.CheckSpecSize(spec); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",
-			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
-		return nil, "invalid query parameters: " + err.Error(), nil
+			slog.String("tile_id", tile.ID), slogx.Error(err))
+		return failed(invalidQuery, "invalid query parameters: "+err.Error()), nil
 	}
 
-	result, err := coreinsights.ExecuteQuery(ctx, executor, projectID, assembled, now)
+	assembled := TileQuery(spec, timeRange, granularity, timezone)
+	assembled.SetMaxAge(maxAge)
+	if err := protovalidate.Validate(assembled, protovalidate.WithFailFast()); err != nil {
+		slog.WarnContext(ctx, "dashboard tile query invalid",
+			slog.String("tile_id", tile.ID), slogx.Error(err))
+		return failed(invalidQuery, "invalid query parameters: "+err.Error()), nil
+	}
+
+	result, err := insights.Query(ctx, projectID, assembled, now)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, "", err // request lifecycle, not a tile fault; propagate
+			return RenderedTile{}, err // request lifecycle, not a tile fault; propagate
 		}
 		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
-			return nil, "invalid query parameters: " + invalid.Message, nil
+			return failed(invalidQuery, "invalid query parameters: "+invalid.Message), nil
 		}
-		return nil, "query failed", nil
+		if limit, ok := errors.AsType[*coreinsights.LimitError](err); ok {
+			return failed(limit.Reason, limit.Message), nil
+		}
+		return failed(commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL, "query failed"), nil
 	}
 	if result == nil {
-		// ExecuteQuery returning (nil, nil) would violate the rendered_tile
+		// Query returning (nil, nil) would violate the rendered_tile
 		// "insight requires outcome" invariant (the response oneof is not
 		// validated outbound). Guard so a future regression can't emit an
 		// outcome-less insight tile.
-		return nil, "query failed", nil
+		return failed(commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL, "query failed"), nil
 	}
-	return result, "", nil
+	return RenderedTile{Tile: tile, Result: result}, nil
 }
 
-// tileQuery is the request an insight tile runs as on its dashboard.
-func tileQuery(spec *insightsv1.InsightQuerySpec, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string) *insightsv1.QueryRequest {
+// TileQuery is the request an insight tile runs as on its dashboard.
+func TileQuery(spec *insightsv1.InsightQuerySpec, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string) *insightsv1.QueryRequest {
 	return insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   timeRange,

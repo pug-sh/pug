@@ -190,7 +190,7 @@ func (s *server) InviteMember(
 		return nil, apperr.Invalid(apperr.ReasonOrgUnsupportedRole, "role is not supported")
 	}
 
-	dispatch, err := s.service.InviteMemberWithRole(ctx, req.Msg.GetOrgId(), principal.Customer.ID, req.Msg.GetEmail(), role)
+	dispatch, err := s.service.InviteMemberWithRole(ctx, req.Msg.GetOrgId(), principal.Customer.ID, req.Msg.GetEmail(), role, req.Msg.GetLanguage())
 	if err != nil {
 		if errors.Is(err, coreorgs.ErrAlreadyMember) {
 			return nil, apperr.AlreadyExists(apperr.ReasonOrgMemberAlreadyExists, "this email is already a member of the org")
@@ -213,7 +213,7 @@ func (s *server) ResendInvite(
 		return nil, err
 	}
 
-	dispatch, err := s.service.ResendInvite(ctx, req.Msg.GetOrgId(), req.Msg.GetInvitationId())
+	dispatch, err := s.service.ResendInvite(ctx, req.Msg.GetOrgId(), req.Msg.GetInvitationId(), req.Msg.GetLanguage())
 	if err != nil {
 		if errors.Is(err, coreorgs.ErrInviteNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonInvitationNotFound, "invitation not found", apperr.Resource("invitation", req.Msg.GetInvitationId()))

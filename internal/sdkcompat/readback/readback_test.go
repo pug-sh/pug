@@ -220,6 +220,7 @@ func TestCompareEventAuto(t *testing.T) {
 // A promoted value is stored as sent, as its column's string, except where ingest rewrites it:
 // $locale normalized, a device code named, and an empty value stored as none. A private-key
 // event keeps the location it was sent with, since geo enrichment reads the client's address.
+// $lib and $sdkVersion have no column, but ingest rewrites them too.
 func TestCompareEventPromotedValues(t *testing.T) {
 	props := func(kv ...string) string {
 		parts := make([]string, 0, len(kv)/2)
@@ -241,6 +242,10 @@ func TestCompareEventPromotedValues(t *testing.T) {
 		{"an Int sent for a string column", false, props("$os", `{"intValue":"7"}`), map[string]any{"$os": "7"}, nil},
 		{"a whitespace $locale", false, props("$locale", `{"stringValue":"   "}`), map[string]any{}, nil},
 		{"a $locale normalized", false, props("$locale", `{"stringValue":"en_us"}`), map[string]any{"$locale": "en-US"}, nil},
+		{"an SDK's old $lib renamed", false, props("$lib", `{"stringValue":"pug-go"}`), map[string]any{"$lib": "sdk-go"}, nil},
+		{"an SDK's old $lib kept", false, props("$lib", `{"stringValue":"pug-go"}`), map[string]any{"$lib": "pug-go"},
+			[]string{`auto_properties["$lib"]: want String "sdk-go"; stored String "pug-go"`}},
+		{"a number $sdkVersion", false, props("$sdkVersion", `{"intValue":"2"}`), map[string]any{"$sdkVersion": "2"}, nil},
 		{"a $locale gone", false, props("$locale", `{"stringValue":"en_us"}`), map[string]any{},
 			[]string{`auto_properties["$locale"]: want String "en-US"; stored none`}},
 		{"a device code named", false, props("$device", `{"stringValue":"iPhone15,2"}`, "$os", `{"stringValue":"iOS"}`),

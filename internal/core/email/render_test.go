@@ -2,8 +2,12 @@ package email_test
 
 import (
 	"context"
+	"html"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -19,7 +23,7 @@ func newTestRenderer() *coreemail.Renderer {
 
 func TestRenderMagicLinkHTML(t *testing.T) {
 	r := newTestRenderer()
-	html, text, err := r.MagicLink(context.Background(), "https://app.example/magic-link?token=abc")
+	_, html, text, err := r.MagicLink(context.Background(), "", "https://app.example/magic-link?token=abc")
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
@@ -47,7 +51,7 @@ func TestRenderMagicLinkHTML(t *testing.T) {
 
 func TestRenderInviteWithInviter(t *testing.T) {
 	r := newTestRenderer()
-	html, text, err := r.Invite(context.Background(), "Acme", "Alice", "https://app.example/magic-link?token=inv")
+	_, html, text, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/magic-link?token=inv")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -62,28 +66,33 @@ func TestRenderInviteWithInviter(t *testing.T) {
 	}
 }
 
-func TestRenderInviteWithoutInviter(t *testing.T) {
-	r := newTestRenderer()
-	html, _, err := r.Invite(context.Background(), "Acme", "", "https://app.example/magic-link?token=inv")
-	if err != nil {
-		t.Fatalf("Invite: %v", err)
-	}
-	if !strings.Contains(html, "Acme") {
-		t.Fatalf("invite html missing org")
-	}
-}
-
-func TestRenderProviderTest(t *testing.T) {
-	r := newTestRenderer()
-	html, text, err := r.ProviderTest(context.Background())
-	if err != nil {
-		t.Fatalf("ProviderTest: %v", err)
-	}
-	if !strings.Contains(html, "configured correctly") {
-		t.Fatalf("provider-test html missing confirmation copy: %s", html)
-	}
-	if !strings.Contains(text, "configured correctly") {
-		t.Fatalf("provider-test text missing confirmation copy: %q", text)
+func TestRenderInviteNamesItsInviter(t *testing.T) {
+	for _, tc := range []struct{ org, inviter, subject, preview, body string }{
+		{"Acme", "Alice", "Alice invited you to join Acme", "Alice invited you to join Acme", "Alice invited you to join Acme on Pug."},
+		{"Acme", "", "Invitation to join Acme", "You've been invited to join Acme on Pug", "You've been invited to join Acme on Pug."},
+		// A name that looks like a placeholder stays as it is.
+		{"{inviter}", "{org}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter} on Pug."},
+	} {
+		subject, body, text, err := newTestRenderer().Invite(t.Context(), "", tc.org, tc.inviter, "https://app.example/x")
+		if err != nil {
+			t.Fatalf("Invite: %v", err)
+		}
+		if subject != tc.subject {
+			t.Errorf("subject = %q, want %q", subject, tc.subject)
+		}
+		body = html.UnescapeString(body)
+		for _, want := range []string{
+			"<title>" + tc.subject + "</title>",
+			`opacity:0;">` + tc.preview + "</span>",
+			">" + tc.body + " Accept the invitation to get started.</p>",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("HTML body lacks %q: %s", want, body)
+			}
+		}
+		if !strings.HasPrefix(text, tc.body+"\n\n") {
+			t.Errorf("text body doesn't start with %q: %s", tc.body, text)
+		}
 	}
 }
 
@@ -93,7 +102,7 @@ func TestRenderProviderTest(t *testing.T) {
 func TestRenderInviteEscapesHTMLInjection(t *testing.T) {
 	r := newTestRenderer()
 	const payload = `<script>alert(1)</script>`
-	html, _, err := r.Invite(context.Background(), payload, payload, "https://app.example/x")
+	_, html, _, err := r.Invite(context.Background(), "", payload, payload, "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -109,18 +118,150 @@ func TestRenderInviteEscapesHTMLInjection(t *testing.T) {
 // against drifting away from the expiry facts their HTML counterparts state.
 func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	r := newTestRenderer()
-	_, mlText, err := r.MagicLink(context.Background(), "https://app.example/x")
+	_, _, mlText, err := r.MagicLink(context.Background(), "", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
 	if !strings.Contains(mlText, "expires shortly") {
 		t.Fatalf("magic-link plaintext missing expiry hint: %q", mlText)
 	}
-	_, invText, err := r.Invite(context.Background(), "Acme", "Alice", "https://app.example/x")
+	_, _, invText, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
 	if !strings.Contains(invText, "expires in 7 days") {
 		t.Fatalf("invite plaintext missing expiry: %q", invText)
 	}
+}
+
+func TestRenderTrafficGapChart(t *testing.T) {
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for _, want := range []string{"Visitors a day, last 14 days", ">usual<", ">60<", ">Mar 2<", ">last two days<"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML body lacks %q: %s", want, html)
+		}
+	}
+	// Seven of the twelve days before the gap were above the usual 60.
+	for color, want := range map[string]int{templates.ColorChart: 12 + 7, templates.ColorFall: 2} {
+		if got := strings.Count(html, "background-color:"+color); got != want {
+			t.Errorf("%d columns in %s, want %d: %s", got, color, want, html)
+		}
+	}
+	if want := "\n\nVisitors a day, last 14 days: 58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0\n\n"; !strings.Contains(text, want) {
+		t.Errorf("text body lacks %q: %s", want, text)
+	}
+}
+
+// A note from before pug kept its days has none to draw.
+func TestRenderTrafficGapWithoutDays(t *testing.T) {
+	a := gapAlert
+	a.DailyVisitorCounts = nil
+	html, text, err := newTestRenderer().TrafficGap(t.Context(), a)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": html, "text": text} {
+		if strings.Contains(body, "Visitors a day") {
+			t.Errorf("%s body has a chart: %s", part, body)
+		}
+	}
+}
+
+func TestRenderTrafficGapChecks(t *testing.T) {
+	html, _, err := newTestRenderer().TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	var items []string
+	for _, m := range regexp.MustCompile(`(?s)<li[^>]*>\s*(.*?)\s*</li>`).FindAllStringSubmatch(html, -1) {
+		items = append(items, m[1])
+	}
+	if !slices.Equal(items, templates.GapChecks) {
+		t.Errorf("the list holds %q, want %q", items, templates.GapChecks)
+	}
+}
+
+// A color written by hand in a template would miss the palette's next change.
+func TestEmailsUseOnlyThePalette(t *testing.T) {
+	palette := []string{
+		templates.ColorPrimary, templates.ColorPrimaryForeground, templates.ColorHeading,
+		templates.ColorForeground, templates.ColorMutedForeground, templates.ColorBackground,
+		templates.ColorCard, templates.ColorBorder, templates.ColorMutedBackground,
+		templates.ColorChart, templates.ColorFall, templates.ColorFallBackground,
+	}
+	hex := regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
+	for name, html := range renderAll(t) {
+		found := hex.FindAllString(html, -1)
+		if len(found) == 0 {
+			t.Errorf("%s has no colors", name)
+		}
+		slices.Sort(found)
+		for _, c := range slices.Compact(found) {
+			if !slices.Contains(palette, c) {
+				t.Errorf("%s uses %s, which isn't in the palette", name, c)
+			}
+		}
+	}
+}
+
+// premailer can't inline a media query, so it has to leave the rule in place.
+func TestEmailsKeepThePhoneRule(t *testing.T) {
+	for name, html := range renderAll(t) {
+		if !regexp.MustCompile(`(?s)<style.*@media \(max-width:.*\.card \{.*!important.*</style>`).MatchString(html) {
+			t.Errorf("%s has no rule for phones: %s", name, html)
+		}
+	}
+}
+
+// renderAll renders each email's HTML, by its name in `pug email preview`.
+func renderAll(t *testing.T) map[string]string {
+	t.Helper()
+	r := newTestRenderer()
+	_, magicLink, _, err := r.MagicLink(t.Context(), "", "https://app.example/x")
+	if err != nil {
+		t.Fatalf("MagicLink: %v", err)
+	}
+	_, invite, _, err := r.Invite(t.Context(), "", "Acme", "Alice", "https://app.example/x")
+	if err != nil {
+		t.Fatalf("Invite: %v", err)
+	}
+	trafficGap, _, err := r.TrafficGap(t.Context(), gapAlert)
+	if err != nil {
+		t.Fatalf("TrafficGap: %v", err)
+	}
+	trafficSource, _, err := r.TrafficSource(t.Context(), sourceAlert)
+	if err != nil {
+		t.Fatalf("TrafficSource: %v", err)
+	}
+	return map[string]string{
+		"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap, "traffic_source": trafficSource,
+	}
+}
+
+// sourceAlert is an alert with every part an email can show.
+var sourceAlert = coreemail.TrafficSourceAlert{
+	ProjectName:         "Acme Web",
+	Domain:              "news.ycombinator.com",
+	VisitorCount:        27,
+	Since:               time.Date(2026, time.December, 24, 14, 0, 0, 0, time.UTC),
+	AsOf:                time.Date(2026, time.December, 24, 16, 30, 0, 0, time.UTC),
+	LandingPath:         "/launch",
+	LandingVisitorCount: 14,
+	ChartURL:            "https://dashboard.example/p/p1/overview?gr=2&note=n1",
+	UnsubscribeURL:      "https://api.example/alerts/unsubscribe?token=tok",
+}
+
+// gapAlert is an alert with every part an email can show.
+var gapAlert = coreemail.TrafficGapAlert{
+	ProjectName:             "Acme Web",
+	UsualDailyVisitorCount:  60,
+	FirstWindowVisitorCount: 3,
+	DailyVisitorCounts:      []int64{58, 64, 71, 66, 49, 41, 60, 63, 69, 74, 67, 52, 3, 0},
+	FirstDay:                time.Date(2026, time.March, 2, 10, 0, 0, 0, time.UTC),
+	LastVisitorTime:         time.Date(2026, time.March, 14, 14, 0, 0, 0, time.UTC),
+	ChartURL:                "https://app.example/p/p1/overview",
+	UnsubscribeURL:          "https://api.example/alerts/unsubscribe?token=tok",
 }

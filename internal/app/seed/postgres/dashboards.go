@@ -57,8 +57,9 @@ const (
 	viewPie      = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE
 	viewMap      = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP
 
-	formatCompact  = dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_COMPACT
 	formatDuration = dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS
+	// The seeded order and invoice amounts are in US dollars.
+	formatUSD = dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_USD
 )
 
 var paidChannels = []string{attribution.ChannelPaidSearch, attribution.ChannelPaidSocial}
@@ -301,12 +302,12 @@ func storeDashboard() dashDef {
 			insightTile("Revenue by category", "Sum of order amounts, split by product category.",
 				viewBarStack, cell(wThird, 0, wTwoThird, hLarge),
 				split(trend(evqAgg("purchase", aggSum, "amount")), "category", 4),
-				withFormat(formatCompact)),
+				withFormat(formatUSD)),
 
 			insightTile("Revenue", "Sum of order amounts, against the previous 30 days.",
 				viewKPI, cell(0, 26, wQuarter, hKPI),
 				trend(evqAgg("purchase", aggSum, "amount")),
-				withCompare(), withFormat(formatCompact)),
+				withCompare(), withFormat(formatUSD)),
 			insightTile("Orders", "Count of purchases, against the previous 30 days.",
 				viewKPI, cell(wQuarter, 26, wQuarter, hKPI),
 				trend(evq("purchase")),
@@ -314,7 +315,7 @@ func storeDashboard() dashDef {
 			insightTile("Average order value", "Average order amount. Green once it clears $35.",
 				viewKPI, cell(2*wQuarter, 26, wQuarter, hKPI),
 				trend(evqAgg("purchase", aggAvg, "amount")),
-				withCompare(),
+				withCompare(), withFormat(formatUSD),
 				withThresholds(threshold(dashboardsv1.ThresholdRule_OPERATOR_GTE, 35, dashboardsv1.ThresholdRule_TONE_GOOD))),
 			insightTile("New customers", "Count of signups, against the previous 30 days.",
 				viewKPI, cell(3*wQuarter, 26, wQuarter, hKPI),
@@ -323,7 +324,8 @@ func storeDashboard() dashDef {
 
 			insightTile("Revenue by country", "A map of order revenue by the buyer's country.",
 				viewMap, cell(0, 42, wWide, hLarge),
-				countryMap(efilter("purchase"), aggSum, "amount")),
+				countryMap(efilter("purchase"), aggSum, "amount"),
+				withFormat(formatUSD)),
 			insightTile("Orders by platform", "Purchases on web, iOS and Android.",
 				viewPie, cell(wWide, 42, wNarrow, hLarge),
 				split(trend(evq("purchase")), "$platform", 3)),
@@ -333,11 +335,13 @@ func storeDashboard() dashDef {
 				trend(evqAgg("page_view", aggUniqueUser, ""))),
 			insightTile("Best sellers", "Products ranked by revenue, with the rest rolled into Others.",
 				viewTable, cell(wHalf, 68, wHalf, hList),
-				ranked("product_name", aggSum, "amount", efilter("purchase"), 8, true)),
+				ranked("productName", aggSum, "amount", efilter("purchase"), 8, true),
+				withFormat(formatUSD)),
 
 			insightTile("Average order by platform", "Average order amount on each platform.",
 				viewLine, cell(0, 92, wFull, hStd),
-				split(trend(evqAgg("purchase", aggAvg, "amount")), "$platform", 3)),
+				split(trend(evqAgg("purchase", aggAvg, "amount")), "$platform", 3),
+				withFormat(formatUSD)),
 		},
 	}
 }
@@ -375,7 +379,7 @@ func marketingDashboard() dashDef {
 				countryMap(efilter("page_view", pfv("$channel", opIn, srcAuto, paidChannels...)), aggUniqueUser, "")),
 			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
 				viewArea, cell(wWide, 77, wNarrow, hLarge),
-				trend(evq("form_submit", pf("form_name", opEquals, srcCustom, "pupdates")))),
+				trend(evq("form_submit", pf("formName", opEquals, srcCustom, "pupdates")))),
 
 			insightTile("Signups from paid channels", "Signups from paid search and paid social.",
 				viewKPI, cell(0, 103, wThird, hRanked),
@@ -383,7 +387,8 @@ func marketingDashboard() dashDef {
 				withCompare()),
 			insightTile("Revenue by campaign", "Campaigns ranked by the revenue of their sessions.",
 				viewTable, cell(wThird, 103, wTwoThird, hRanked),
-				ranked("$utmCampaign", aggSum, "amount", efilter("purchase", pf("$utmCampaign", opIsSet, srcAuto, "")), 6, false)),
+				ranked("$utmCampaign", aggSum, "amount", efilter("purchase", pf("$utmCampaign", opIsSet, srcAuto, "")), 6, false),
+				withFormat(formatUSD)),
 
 			insightTile("Crawler visits, by bot", "Page views Pug tagged as bots, shown with include bots on.",
 				viewBarStack, cell(0, 122, wFull, hLarge),
@@ -433,7 +438,7 @@ func journeysDashboard() dashDef {
 				funnel(24*time.Hour, true, evq("page_view"), evq("search"), evq("add_to_cart"), evq("purchase"))),
 			insightTile("Average basket", "Average items per checkout, against the previous 30 days.",
 				viewKPI, cell(wTwoThird, 58, wThird, hList),
-				trend(evqAgg("checkout_started", aggAvg, "item_count")),
+				trend(evqAgg("checkout_started", aggAvg, "itemCount")),
 				withCompare()),
 
 			insightTile("Searches per day", "Searches on every platform.",
@@ -448,7 +453,7 @@ func journeysDashboard() dashDef {
 				ranked("page_type", aggAvg, "percent", efilter("scroll", pf("$platform", opEquals, srcAuto, "web")), 10, false)),
 			insightTile("How they pay", "Purchases by payment method.",
 				viewPie, cell(wHalf, 106, wHalf, hStd),
-				split(trend(evq("purchase")), "payment_method", 4)),
+				split(trend(evq("purchase")), "paymentMethod", 4)),
 		},
 	}
 }
@@ -496,8 +501,8 @@ func loyaltyDashboard() dashDef {
 
 			insightTile("Club revenue by plan", "Paid Pug Club invoices each week, by plan.",
 				viewLine, cell(0, 112, wFull, hStd),
-				split(trend(evqAgg("invoice_paid", aggSum, "amount")), "plan_name", 3),
-				withFormat(formatCompact)),
+				split(trend(evqAgg("invoice_paid", aggSum, "amount")), "planName", 3),
+				withFormat(formatUSD)),
 
 			insightTile("Top customers", "Customers ranked by orders, each with their dog's profile.",
 				viewTable, cell(0, 134, wWide, hUsers),
@@ -518,7 +523,8 @@ func loyaltyDashboard() dashDef {
 			insightTile("What senior dogs buy", "Revenue by category from dogs aged 8 and up, a profile filter.",
 				viewTable, cell(wWide, 150, wNarrow, hUsers-hKPI),
 				where(ranked("category", aggSum, "amount", efilter("purchase"), 6, false),
-					pfv("age_years", opBetween, srcProfile, "8", "16"))),
+					pfv("age_years", opBetween, srcProfile, "8", "16")),
+				withFormat(formatUSD)),
 		},
 	}
 }
@@ -542,7 +548,7 @@ func appDashboard() dashDef {
 			),
 			insightTile("App version adoption", "Unique app users by version, as each release rolls out.",
 				viewBarStack, cell(wThird, 0, wTwoThird, hLarge),
-				split(trend(evqAgg("app_open", aggUniqueUser, "")), "$app_version", 4)),
+				split(trend(evqAgg("app_open", aggUniqueUser, "")), "$appVersion", 4)),
 
 			insightTile("Crashes per day", "App crashes on iOS and Android.",
 				viewBarGroup, cell(0, 26, wWide, hUsers),
@@ -567,7 +573,7 @@ func appDashboard() dashDef {
 				countryMap(efilter("app_open"), aggUniqueUser, "")),
 			insightTile("Top errors", "Error codes on every platform, ranked.",
 				viewTable, cell(wWide, 86, wNarrow, hLarge),
-				ranked("error_code", aggTotal, "", efilter("error_occurred"), 10, false)),
+				ranked("errorCode", aggTotal, "", efilter("error_occurred"), 10, false)),
 		},
 	}
 }

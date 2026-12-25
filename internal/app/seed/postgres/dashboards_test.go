@@ -11,6 +11,7 @@ import (
 
 	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -19,10 +20,10 @@ import (
 // tile specs: it mirrors the dashboard render path (coredashboards.RenderDashboard,
 // then renderInsightTile), assembling each insight tile's QueryRequest from the
 // stored spec plus the dashboard's resolved window + granularity and running the
-// exact same protovalidate.Validate the server runs per tile. A bad operator/value
-// pairing, a missing aggregation_property, a breakdown on segmentation, or an
-// over-cap window would fail here instead of silently rendering as a per-tile
-// error_message in the live demo.
+// size check and the protovalidate.Validate the server runs per tile. A bad
+// operator/value pairing, a missing aggregation_property, a breakdown on
+// segmentation, or an over-cap window would fail here instead of silently
+// rendering as a per-tile error_message in the live demo.
 func TestDemoDashboardTilesValidate(t *testing.T) {
 	// A fixed instant keeps the resolved windows deterministic; only the window
 	// span matters to the granularity caps, not the absolute time.
@@ -74,6 +75,9 @@ func TestDemoDashboardTilesValidate(t *testing.T) {
 					Granularity: d.granularity.Enum(),
 					Timezone:    proto.String(""),
 				}.Build()
+				if err := coreinsights.CheckSpecSize(content.Spec); err != nil {
+					t.Errorf("dashboard %q tile %q (#%d): %v", d.displayName, name, i, err)
+				}
 				if err := protovalidate.Validate(assembled); err != nil {
 					t.Errorf("dashboard %q tile %q (#%d) failed validation: %v",
 						d.displayName, name, i, err)

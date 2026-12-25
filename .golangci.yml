@@ -188,10 +188,15 @@ linters:
         - github\.com/pug-sh/pug/internal/app/cron/usage\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/billing\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/purge\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/erasure\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/retention\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/meter\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/expiredtokens\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/affiliates\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/tiles\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/bursts\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/notes\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/alerts\.setupFailed
         # recordError is the ClickHouse wrapper's RecordErrorOnSpan, minus cancels.
         - github\.com/pug-sh/pug/internal/deps/clickhouse\.recordError
     gosec:
@@ -236,6 +241,12 @@ linters:
       # and its own output, and no image ships it.
       - path: ^internal/devicenames/generate/
         text: G304
+        linters:
+          - gosec
+      # And again: make rpc runs cmd/protocol on buf's image and protocol.json,
+      # and it runs git on the base commit make names; no image ships it.
+      - path: ^cmd/protocol/
+        text: G304|G204|G703
         linters:
           - gosec
       # The SDK check reads capture directories an operator or CI names, and no

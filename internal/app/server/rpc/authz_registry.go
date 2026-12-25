@@ -35,6 +35,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- public.dashboards.v1.SharedDashboardsService ---
 	"/public.dashboards.v1.SharedDashboardsService/Query": authzspec.Public("authorized by share_id"),
 
+	// --- public.protocol.v1.ProtocolService ---
+	"/public.protocol.v1.ProtocolService/CheckCompatibility": authzspec.Public("the same answer for every caller"),
+
 	// --- dashboard.orgs.v1.OrgsService ---
 	"/dashboard.orgs.v1.OrgsService/List":                authzspec.SelfRead("returns only the caller's orgs"),
 	"/dashboard.orgs.v1.OrgsService/Create":              authzspec.SelfWrite("any authenticated customer may create an org, unless their email's domain restricts it (enforced in core)"),
@@ -75,6 +78,20 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.appverification.v1.AppVerificationService/List":   authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionRead),
 	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
 
+	// --- dashboard.annotations.v1.AnnotationsService ---
+	"/dashboard.annotations.v1.AnnotationsService/List":    authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/dashboard.annotations.v1.AnnotationsService/Create":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+	"/dashboard.annotations.v1.AnnotationsService/Update":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
+	"/dashboard.annotations.v1.AnnotationsService/Delete":  authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+	"/dashboard.annotations.v1.AnnotationsService/Compare": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
+
+	// --- dashboard.alerts.v1.AlertsService ---
+	"/dashboard.alerts.v1.AlertsService/GetSubscription":    authzspec.SelfRead("the caller's own choice, on a project they can read"),
+	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": authzspec.SelfWrite("changes only whether the caller is emailed, so viewers may too"),
+
+	// --- dashboard.trackinghealth.v1.TrackingHealthService ---
+	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
+
 	// --- dashboard.audiences.v1.AudiencesService ---
 	"/dashboard.audiences.v1.AudiencesService/Create":  authzspec.ProjGated(authz.ResourceAudience, authz.ActionCreate),
 	"/dashboard.audiences.v1.AudiencesService/Get":     authzspec.ProjGated(authz.ResourceAudience, authz.ActionRead),
@@ -90,13 +107,8 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.dashboards.v1.DashboardsService/Create":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionCreate),
 	"/dashboard.dashboards.v1.DashboardsService/Update":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate),
 	"/dashboard.dashboards.v1.DashboardsService/Delete":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionDelete),
+	"/dashboard.dashboards.v1.DashboardsService/AddTiles":       authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate, "appends tiles to an existing dashboard"),
 	"/dashboard.dashboards.v1.DashboardsService/Upsert":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate, "reconciles tiles of an existing dashboard"),
-
-	// --- dashboard.orgemailproviders.v1.OrgEmailProvidersService: admin-only in the policy, reads included ---
-	"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Get":      authzspec.OrgGated(authz.ResourceEmailProvider, authz.ActionRead),
-	"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Set":      authzspec.OrgGated(authz.ResourceEmailProvider, authz.ActionUpdate),
-	"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/Remove":   authzspec.OrgGated(authz.ResourceEmailProvider, authz.ActionDelete),
-	"/dashboard.orgemailproviders.v1.OrgEmailProvidersService/SendTest": authzspec.OrgGated(authz.ResourceEmailProvider, authz.ActionUpdate),
 
 	// --- dashboard.usage.v1.UsageService ---
 	"/dashboard.usage.v1.UsageService/GetUsage": authzspec.OrgGated(authz.ResourceUsage, authz.ActionRead),
@@ -121,6 +133,23 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- shared.projects.v1.ProjectsService ---
 	"/shared.projects.v1.ProjectsService/List": authzspec.SelfRead("lists only what the credential reads: a key its own project, a session its person's orgs, a grant the orgs it reads"),
 
+	// --- shared.annotations.v1.AnnotationsService ---
+	"/shared.annotations.v1.AnnotationsService/List":   authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/shared.annotations.v1.AnnotationsService/Create": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionCreate, "a note shows who wrote it, and a private key is nobody"),
+	"/shared.annotations.v1.AnnotationsService/Update": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionUpdate, "a note shows who wrote it, and a private key is nobody"),
+	"/shared.annotations.v1.AnnotationsService/Delete": authzspec.PersonProjGated(authz.ResourceAnnotation, authz.ActionDelete, "a note shows who wrote it, and a private key is nobody"),
+
+	// --- shared.goals.v1.GoalsService ---
+	"/shared.goals.v1.GoalsService/List":    authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Suggest": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Preview": authzspec.ProjGated(authz.ResourceGoal, authz.ActionRead),
+	"/shared.goals.v1.GoalsService/Create":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionCreate),
+	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
+	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
+
+	// --- shared.trackinghealth.v1.TrackingHealthService ---
+	"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
+
 	// --- shared.dashboards.v1.DashboardsService ---
 	"/shared.dashboards.v1.DashboardsService/List":   authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),
 	"/shared.dashboards.v1.DashboardsService/Get":    authzspec.ProjGated(authz.ResourceDashboard, authz.ActionRead),
@@ -131,6 +160,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.insights.v1.InsightsService/SegmentUsers":      authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead),
 	"/shared.insights.v1.InsightsService/GetFilterSchema":   authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead),
 	"/shared.insights.v1.InsightsService/GetPropertyValues": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead),
+
+	// --- shared.findings.v1.FindingsService ---
+	"/shared.findings.v1.FindingsService/Explain": authzspec.ProjGated(authz.ResourceInsight, authz.ActionRead, "counts what the caller could count with Query"),
 
 	// --- shared.activity.v1.ActivityService ---
 	"/shared.activity.v1.ActivityService/GetActivityFeed":    authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),

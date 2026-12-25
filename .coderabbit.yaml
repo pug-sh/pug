@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://storage.googleapis.com/coderabbit_public_assets/schema.v2.json
 reviews:
   auto_review:
-    # On demand only, for everyone. With auto review off a positive label match still
-    # triggers, so the label below is the opt-in; `@coderabbitai review` also works.
+    # On demand only. With auto review off a positive label match still triggers, so
+    # the label below is the opt-in; org members can also comment `@coderabbitai review`.
     enabled: false
     labels:
       - coderabbit
@@ -19,3 +19,6 @@ reviews:
   suggested_labels: false
   suggested_reviewers: false
   enable_prompt_for_ai_agents: false
+chat:
+  # Despite the name, this also gates commands such as `@coderabbitai review`.
+  allow_non_org_members: false

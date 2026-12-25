@@ -49,3 +49,38 @@ func TestReplaySchemaRefusesTemplateReference(t *testing.T) {
 		t.Fatalf("replaySchema = %v, want errTemplateReference", err)
 	}
 }
+
+// TestSetupClickHouseISTReadsColumnsInServerZone pins what the IST server is for:
+// a zone-less date expression over occur_time runs in the server's zone, which
+// isn't UTC. A session_timezone setting on the UTC server would not do this; it
+// leaves columns in the server's zone.
+func TestSetupClickHouseISTReadsColumnsInServerZone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := SetupClickHouseIST(t)
+	ctx := t.Context()
+
+	var zone string
+	if err := ch.Conn.QueryRow(ctx, "select timezone()").Scan(&zone); err != nil {
+		t.Fatalf("server timezone: %v", err)
+	}
+	if zone != NonUTCServerTimeZone {
+		t.Fatalf("timezone() = %q, want %q", zone, NonUTCServerTimeZone)
+	}
+
+	// 2026-01-01 20:00 UTC is 2026-01-02 01:30 in IST.
+	if err := ch.Conn.Exec(ctx, "create table zone_probe (t DateTime64(3)) engine = Memory"); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if err := ch.Conn.Exec(ctx, "insert into zone_probe values (toDateTime64(1767297600, 3, 'UTC'))"); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	var local, utc string
+	if err := ch.Conn.QueryRow(ctx, "select toString(toDate(t)), toString(toDate(t, 'UTC')) from zone_probe").Scan(&local, &utc); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if local != "2026-01-02" || utc != "2026-01-01" {
+		t.Errorf("zone-less date %s, UTC date %s; want 2026-01-02 and 2026-01-01", local, utc)
+	}
+}

@@ -22,20 +22,59 @@ service InsightsService {
   // Query runs a product-analytics insight over the project's events and returns
   // the computed result. A single call covers every insight type, chosen by the
   // InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-  // others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-  // and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
-  // Map, user flow, top-K and session each carry their own sub-message
-  // (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-  // breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+  // others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+  // map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+  // session stats and usual range (is this count normal for the time of day?).
+  // Map, user flow and top-K each carry their own sub-message (spec.map /
+  // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+  // country dimension is implicit, so spec.map may be empty. Session insights
+  // (trends, segmentation or usual range with spec.session.metric, or session
+  // stats) take no events either, and only trends takes breakdowns:
+  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+  // metrics take any number.
   // The request also carries the time range and granularity, and it is the
   // right tool for any project-wide or over-time question; per-granularity range
-  // caps apply. Traffic tagged as a bot at ingest is excluded unless
+  // caps apply. Leave max_age out for live numbers: with it, the answer can come
+  // from an earlier run, at computed_at, over the window as it stood then.
+  // Traffic tagged as a bot at ingest is excluded unless
   // spec.include_bots is true, and that includes crawler_request events, one per
   // crawler request a site reported. On those, $bot_reason names the crawler,
   // $crawler_category is answers, search, training, seo or other,
   // $crawler_company is absent for most search engines and SEO tools, and
   // $crawler_verified is verified, failed (an IP outside the operator's published
   // ranges) or unchecked (no ranges or no usable IP to check).
+  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+  // from one call, such as a site's traffic strip. Set spec.session.metrics to any
+  // of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+  // most once, with spec.session.scope as for a single metric, and leave
+  // spec.session.metric, events and breakdowns unset. The answer is session_stats:
+  // one entry per metric, in the order asked. An entry's total is the metric over
+  // all of time_range, and its points give the metric per granularity bucket of
+  // session start, leaving out buckets with no session (choose a coarse
+  // granularity when only the totals matter). To compare with an earlier period,
+  // such as yesterday for today, also set comparison_time_range: it must end at or
+  // before time_range starts, be at most 4 days longer than it, and start within
+  // 370 days of it, and each entry then carries comparison_total, the metric over
+  // that period. A session counts in the period it started in, so one that started
+  // between the two periods counts in neither.
+  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+  // time of day, such as today's visitors so far. Set one event with aggregation
+  // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+  // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+  // hours, and no breakdowns. The answer is usual_range: total is the count over
+  // time_range, usual_total the median of the same count on similar past days, and
+  // points the lowest and highest count of each hour on them, leaving out a day that
+  // was far from usual in that hour. With too little history or under about 500
+  // visitors a day, usual_total and points are absent: nothing can then be said about
+  // what is usual.
+  // In trends, each series names its event by event_index, its index in
+  // spec.events. With two or more events and a breakdown, every event keeps the
+  // breakdown values the first event counts most and adds the rest under
+  // "$others", so a first event with no data in the window puts all of them
+  // there: put first the event whose top values matter.
+  // spec.formulas and an event's hidden only change what a dashboard tile draws:
+  // Query ignores them and returns every event's series, not a formula's result.
   // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -83,19 +122,79 @@ message InsightQuerySpec {
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| !this.include_step_timing"
   };
+  // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_only_trends_segmentation"
-    message: "session is only valid for trends and segmentation insight types"
+    message: "session is only valid for trends, segmentation, session stats and usual range insight types"
     expression:
       "!has(this.session) || this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
       "]"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_no_events"
     message: "session insights cannot also specify events"
     expression: "!has(this.session) || this.events.size() == 0"
+  };
+  // SessionQuery.metric is required here rather than on the field, which can't
+  // see the insight type: session stats leaves it unset.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_metric_required"
+    message: "trends, segmentation and usual range session insights require session.metric"
+    expression:
+      "!has(this.session) || has(this.session.metric)"
+      "|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_metrics_required"
+    message: "session stats insight type requires session.metrics"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| (has(this.session) && this.session.metrics.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_no_metric"
+    message: "session stats insights list their metrics in session.metrics; leave session.metric unset"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| !has(this.session) || !has(this.session.metric)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_metrics_only_for_session_stats"
+    message: "session.metrics is only valid for session stats insight type; trends and segmentation take session.metric"
+    expression:
+      "!has(this.session) || this.session.metrics.size() == 0"
+      "|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_no_breakdowns"
+    message: "breakdowns are not supported for session stats insight type; break down one session metric with trends"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.usual_range_one_count"
+    message: "usual range insight type requires one event with aggregation TOTAL or UNIQUE_USERS, or a session with metric SESSIONS"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| (has(this.session)"
+      "  ? this.session.metric == shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS"
+      "  : this.events.size() == 1 && this.events[0].aggregation in ["
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
+      "    ])"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.usual_range_no_breakdowns"
+    message: "breakdowns are not supported for usual range insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| this.breakdowns.size() == 0"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_page_metrics_require_trends_breakdown"
@@ -121,13 +220,12 @@ message InsightQuerySpec {
   };
 
   // Duplicate breakdown properties produce silently wrong aggregation.
+  // Message rules run before field rules, so a list over its max_items reaches
+  // this one: past the cap it passes, and the cap refuses the list.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.unique_breakdown_properties"
     message: "breakdown properties must be unique"
-    expression:
-      "this.breakdowns.size() <= 1"
-      "|| !this.breakdowns.exists(b,"
-      "     this.breakdowns.filter(x, x.property == b.property).size() > 1)"
+    expression: "this.breakdowns.size() > 5 || this.breakdowns.map(b, b.property).unique()"
   };
 
   // breakdown_limit without breakdowns is a no-op (likely a client mistake).
@@ -163,7 +261,8 @@ message InsightQuerySpec {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
     message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation"
     expression:
-      "this.insight_type in ["
+      "this.events.size() > 50"
+      "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
       "] || this.events.all(e,"
@@ -175,12 +274,31 @@ message InsightQuerySpec {
       "  ]))"
   };
 
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.formulas_only_trends"
+    message: "formulas are only valid for trends over events"
+    expression:
+      "this.formulas.size() == 0"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.hidden_needs_formula"
+    message: "an event can be hidden only when the spec has a formula"
+    expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
+  };
+
   InsightType insight_type = 1 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
-  repeated EventQuery events = 2;
+  // At most 50, more series than a chart can show. The rules above that walk
+  // events pass a longer list, which this cap then refuses: message rules run
+  // before field rules.
+  repeated EventQuery events = 2 [(buf.validate.field).repeated.max_items = 50];
   repeated Breakdown breakdowns = 3 [(buf.validate.field).repeated.max_items = 5];
+  // How many breakdown values to keep, 10 when 0; the rest add up under
+  // "$others". Trends keeps them per event and kind; with two or more events,
+  // every event keeps only the values the first event counts most.
   int32 breakdown_limit = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100
@@ -189,7 +307,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
-  repeated FilterGroup filter_groups = 5;
+  repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
   // Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
@@ -212,14 +330,13 @@ message InsightQuerySpec {
   // then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
   bool include_step_timing = 8;
 
-  // Session-level metric. When present, events must be empty and the existing
-  // insight_type decides the response shape: TRENDS returns a time series,
-  // SEGMENTATION returns a scalar. ENTRY and EXIT additionally require TRENDS
-  // with exactly one breakdown (they bucket sessions by an entry/exit attribute);
-  // SESSIONS, AVG_DURATION, and BOUNCE_RATE work with either insight_type and
-  // any breakdown count. Each session is measured over its full set of (scoped)
-  // events and attributed to its start instant: the time window selects sessions
-  // by start time, it does not clip a session's events.
+  // Session-level metrics. When present, events must be empty and insight_type
+  // decides the response shape: TRENDS returns a time series, SEGMENTATION a
+  // scalar, SESSION_STATS one entry per metric, USUAL_RANGE a count and what is
+  // usual for it. Only TRENDS takes breakdowns, and ENTRY and EXIT need exactly
+  // one. Each session is measured over its full set of
+  // (scoped) events and attributed to its start instant: the time window selects
+  // sessions by start time, it does not clip a session's events.
   SessionQuery session = 9;
 
   // User-flow graph query. Only valid when insight_type == USER_FLOW.
@@ -232,7 +349,7 @@ message InsightQuerySpec {
   // daily, so one returning human counts as a new user every day. By default
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
-  // appear: trends, segmentation, top K) and from person-based insights
+  // appear: trends, segmentation, usual range, top K) and from person-based insights
   // (funnel, retention, user flow, and USER-dimension top K; these resolve
   // people rather than events, so they exclude regardless of which metric is
   // selected). Set true to include them. Event totals, numeric aggregations,
@@ -249,6 +366,11 @@ message InsightQuerySpec {
   // Session metrics and user flow judge a session whole: one tagged event
   // excludes the session. Set true to include bots.
   bool include_bots = 14;
+
+  // Arithmetic between the events, which the chart draws for each bucket and
+  // breakdown value. Query ignores them and hidden: it returns every event's
+  // series, not a formula's result.
+  repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -526,6 +648,40 @@ message QueryRequest {
       "this.granularity != shared.insights.v1.Granularity.GRANULARITY_MONTH"
       "|| this.time_range.to - this.time_range.from <= duration('87660h')"
   };
+  // An hour more than a day, for a day the clocks go back.
+  option (buf.validate.message).cel = {
+    id: "query_request.usual_range_hourly"
+    message: "usual range insight type requires GRANULARITY_HOUR and a time range of at most 25 hours"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| (this.granularity == shared.insights.v1.Granularity.GRANULARITY_HOUR"
+      "  && this.time_range.to - this.time_range.from <= duration('25h'))"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_requires_session_stats"
+    message: "comparison_time_range is only supported for session stats insight type"
+    expression:
+      "!has(this.comparison_time_range)"
+      "|| this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_before_window"
+    message: "comparison_time_range must end at or before time_range starts"
+    expression: "!has(this.comparison_time_range) || this.comparison_time_range.to <= this.time_range.from"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_length"
+    message: "comparison_time_range may be at most 4 days longer than time_range"
+    expression:
+      "!has(this.comparison_time_range)"
+      "|| this.comparison_time_range.to - this.comparison_time_range.from"
+      "   <= (this.time_range.to - this.time_range.from) + duration('96h')"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_within_a_year"
+    message: "comparison_time_range must start within 370 days of time_range"
+    expression: "!has(this.comparison_time_range) || this.comparison_time_range.from >= this.time_range.from - duration('8880h')"
+  };
 
   InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
   common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
@@ -550,6 +706,28 @@ message QueryRequest {
     pattern: "^[A-Za-z0-9_+/-]*$"
   }];
 
+  // The period to compare against, such as yesterday for today. Only valid with
+  // SESSION_STATS; its totals come back as comparison_total on each entry of
+  // session_stats, with no points. It must end at or before time_range starts.
+  // It may leave a gap, as a calendar comparison does: today until 09:17 compares
+  // with yesterday 00:00 to 09:17, and a session starting in between counts in
+  // neither period. It is not subject to the granularity range caps, which bound
+  // time_range only, but may be at most 4 days longer than time_range (a longer
+  // calendar month, a daylight-saving hour) and must start within 370 days of it.
+  common.v1.TimeRange comparison_time_range = 13;
+
+  // How old an answer may be. The server keeps the answer of a slow query for 24
+  // hours. One no older than this is returned at once, and covers the window as it
+  // stood at computed_at. Otherwise the query runs, or the request waits for a run of
+  // it already going on, even with 0, which takes no stored answer. Under 24 hours,
+  // an answer from before the project's midnight is too old for a window that moves on
+  // with the day, such as the last 30 days. Without max_age the query runs, and nothing
+  // is looked up or stored.
+  google.protobuf.Duration max_age = 14 [(buf.validate.field).duration = {
+    gte: {seconds: 0}
+    lte: {seconds: 86400}
+  }];
+
   reserved 4, 5, 6, 7, 8, 9, 10, 11;
   reserved insight_type, events, breakdowns, breakdown_limit, filter_groups, filter_groups_operator, conversion_window, include_step_timing;
 }
@@ -562,22 +740,32 @@ message QueryResponse {
     RetentionResult retention = 5;
     UserFlowResult user_flow = 6;
     TopKResult top_k = 7;
+    // SESSION_STATS.
+    SessionStatsResult session_stats = 8;
+    // USUAL_RANGE.
+    UsualRangeResult usual_range = 10;
   }
+  // When the request that made this answer came in. Set only for a request with max_age.
+  google.protobuf.Timestamp computed_at = 9;
   reserved 1; // was: repeated Series series
 }
 
 message SegmentUsersRequest {
   common.v1.TimeRange time_range = 1 [(buf.validate.field).required = true];
-  repeated EventQuery events = 2 [(buf.validate.field).repeated.min_items = 1];
+  repeated EventQuery events = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 1000
   }];
-  string page_token = 5;
+  // The next_page_token of the page before.
+  string page_token = 5 [(buf.validate.field).string.max_len = 1024];
   reserved 3;
 
   // Optional grouped filters for top-level conditions.
-  repeated FilterGroup filter_groups = 6;
+  repeated FilterGroup filter_groups = 6 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 7;
 }
 
@@ -595,6 +783,12 @@ enum InsightType {
   INSIGHT_TYPE_USER_FLOW = 5;
   INSIGHT_TYPE_TOP_K = 6;
   INSIGHT_TYPE_MAP = 7;
+  // Several session metrics at once, over time_range and optionally an earlier
+  // period. Set spec.session.metrics; the answer is session_stats.
+  INSIGHT_TYPE_SESSION_STATS = 8;
+  // A count over at most 25 hours, and what is usual for the project over the same
+  // clock times. The answer is usual_range.
+  INSIGHT_TYPE_USUAL_RANGE = 9;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -644,15 +838,32 @@ enum SessionMetric {
 }
 
 message SessionQuery {
-  SessionMetric metric = 1 [(buf.validate.field) = {
-    required: true
-    enum: {defined_only: true, not_in: [0]}
+  // The session metric to compute. Required for TRENDS, SEGMENTATION and
+  // USUAL_RANGE, which takes SESSIONS only, and left unset for SESSION_STATS, which
+  // lists its metrics in metrics.
+  SessionMetric metric = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
   }];
 
   // Optional event scope used to decide which events participate in a session
   // metric. Empty scope means all events in the session; a kind/filters scope
   // measures only matching events inside each session.
   common.v1.EventFilter scope = 2;
+
+  // SESSION_STATS only: the metrics to compute, in the order the answer lists them.
+  // Allowed: SESSIONS, AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, each at
+  // most once. ENTRY and EXIT need a breakdown and can't be listed.
+  repeated SessionMetric metrics = 3 [(buf.validate.field).repeated = {
+    max_items: 4
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        in: [1, 2, 3, 6]
+      }
+    }
+  }];
 }
 
 // UserFlowQuery configures a user-flow (Sankey) graph insight.
@@ -666,7 +877,10 @@ message UserFlowQuery {
   NodeKind node_kind = 1;
 
   // Required when node_kind == NODE_KIND_PROPERTY.
-  string node_property = 2 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string node_property = 2 [(buf.validate.field).string = {
+    pattern: "^\\$?[a-zA-Z0-9_.-]*$"
+    max_len: 1024
+  }];
 
   // Traversal unit. UNSPECIFIED resolves to SESSION in the builder.
   // Per-user (cross-session) grouping is not in the API yet; add a new enum
@@ -726,7 +940,10 @@ message TopKQuery {
   // Property to rank values of. Required when dimension == DIMENSION_PROPERTY,
   // forbidden otherwise. Same $-prefix encoding as Breakdown.property.
   // Pattern uses * (not +) because this field is empty for other dimensions.
-  string property = 2 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string property = 2 [(buf.validate.field).string = {
+    pattern: "^\\$?[a-zA-Z0-9_.-]*$"
+    max_len: 1024
+  }];
 
   // Optional event scope (kind and/or per-event filters), same reuse as
   // SessionQuery.scope. Empty scope means all events participate.
@@ -739,7 +956,10 @@ message TopKQuery {
 
   // Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
   // Pattern uses * (not +) because this field may be empty for count-based metrics.
-  string metric_property = 5 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string metric_property = 5 [(buf.validate.field).string = {
+    pattern: "^\\$?[a-zA-Z0-9_.-]*$"
+    max_len: 1024
+  }];
 
   // Number of top rows to return, followed by the synthetic $others bucket
   // unless omit_others is set. Default 10 in builder. CEL max 100.
@@ -795,7 +1015,10 @@ message MapQuery {
 
   // Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
   // Pattern uses * (not +) because this field may be empty for count-based metrics.
-  string metric_property = 3 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string metric_property = 3 [(buf.validate.field).string = {
+    pattern: "^\\$?[a-zA-Z0-9_.-]*$"
+    max_len: 1024
+  }];
 }
 
 // TopKProfile is the profile enrichment attached to a DIMENSION_USER row.
@@ -840,7 +1063,10 @@ message UserFlowResult {
 }
 
 message FilterGroup {
-  repeated common.v1.PropertyFilter filters = 1 [(buf.validate.field).repeated.min_items = 1];
+  repeated common.v1.PropertyFilter filters = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
   common.v1.LogicalOperator operator = 2;
 }
 
@@ -863,17 +1089,41 @@ message EventQuery {
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
-  string aggregation_property = 3 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string aggregation_property = 3 [(buf.validate.field).string = {
+    pattern: "^\\$?[a-zA-Z0-9_.-]*$"
+    max_len: 1024
+  }];
+  // Leaves the event off the chart, which still reads it in its formulas. Only
+  // with a formula.
+  bool hidden = 4;
+}
+
+// Formula is arithmetic between a trend's events, named by letter in order and
+// in either case: A is the first event. It takes + - * / % (remainder) and ** (power),
+// parentheses and numbers, like (B + C) / A * 100.
+message Formula {
+  string expression = 1 [(buf.validate.field) = {
+    required: true
+    string: {
+      max_len: 200
+      pattern: "^[A-Za-z0-9 .+\\-*/%()]+$"
+    }
+  }];
+  // The formula's name on the chart, which shows the expression when it has none.
+  string name = 2 [(buf.validate.field).string.max_len = 100];
 }
 
 message Breakdown {
   string property = 1 [(buf.validate.field) = {
     required: true
-    string: {pattern: "^\\$?[a-zA-Z0-9_.-]+$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+      max_len: 1024
+    }
   }];
 }
 
-// TrendsResult contains one TrendSeries per (event_kind, breakdown) combination.
+// TrendsResult contains one TrendSeries per event, event kind and breakdown combination.
 message TrendsResult {
   repeated TrendSeries series = 1;
 }
@@ -883,11 +1133,68 @@ message TrendSeries {
   string event_kind = 1;
   map<string, string> breakdown = 2;
   repeated DataPoint points = 3;
+  // The index in spec.events of the event the series counts, so two events of
+  // one kind can be told apart. An event with no kind counts every kind, in one
+  // series per kind. A session metric's series has index 0.
+  int32 event_index = 4;
 }
 
 // SegmentationResult is a single aggregate value.
 message SegmentationResult {
   double total = 1;
+}
+
+// SessionStatsResult has one entry per requested session metric, in the order
+// requested.
+message SessionStatsResult {
+  repeated SessionMetricStats metrics = 1;
+}
+
+message SessionMetricStats {
+  SessionMetric metric = 1;
+  // The metric over the sessions that started in time_range: for sessions shorter
+  // than 24 hours, the same number a SEGMENTATION query for this metric alone
+  // returns. 0 when none started.
+  double total = 2;
+  // The same over comparison_time_range. Absent when no comparison_time_range was sent.
+  double comparison_total = 3;
+  // The metric per granularity bucket of session start, over time_range: for
+  // sessions shorter than 24 hours, the same points a TRENDS query for this metric
+  // alone returns. Buckets with no session are absent, as in TrendsResult.
+  repeated DataPoint points = 4;
+}
+
+// UsualRangeResult is a count over time_range, and what is usual over the same clock
+// times in the project's timezone. Usual goes by the 10 most recent past days of the
+// same kind, Monday to Friday or Saturday and Sunday, at most 28 days back. A past
+// day doesn't count when it was nearly empty, with under 50 visitors in the 24 hours
+// from time_range's start, or when one of time_range's hours had nobody on it though
+// that hour's median is 10 or more: tracking was probably off. The request's filters
+// apply to all of these counts. A session query goes by sessions instead of visitors.
+message UsualRangeResult {
+  // The count over time_range: the number a SEGMENTATION query returns.
+  double total = 1;
+  // The median of the same count on the past days. When time_range touches two
+  // days, both have to be of the same kind as the days they stand for. Absent with
+  // fewer than 3 such past days, or when the middle one of them has under 500
+  // visitors in the 24 hours from time_range's start.
+  double usual_total = 2;
+  // What is usual for each hour of time_range so far, by the past days of the same
+  // kind as the hour's own day. An hour with fewer than 5 of them, or with under 500
+  // visitors on the middle one, is left out.
+  repeated UsualRangePoint points = 3;
+}
+
+// UsualRangePoint holds the lowest and the highest count of one clock hour on the
+// past days, but for the days that were odd in that hour: those with over 1.5 times
+// its median count, or under two thirds of it. They stay in when fewer than 5 days
+// would be left, or when the median is 0. The hour time_range ends in is compared
+// with the same part of it.
+message UsualRangePoint {
+  // The start of the hour, as in TrendsResult.
+  google.protobuf.Timestamp time = 1;
+  double low = 2;
+  double high = 3;
 }
 
 // FunnelResult contains one FunnelSeries per breakdown combination.
@@ -987,14 +1294,20 @@ message GetPropertyValuesRequest {
   string property_key = 1 [(buf.validate.field) = {
     required: true
     // See common.v1.PropertyFilter.property for the empty-segment rationale.
-    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"
+      max_len: 1024
+    }
   }];
   common.v1.PropertySource source = 2 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
   string event_kind = 3 [(buf.validate.field) = {
-    string: {pattern: "^[a-zA-Z0-9_.-]*$"}
+    string: {
+      pattern: "^[a-zA-Z0-9_.-]*$"
+      max_len: 255
+    }
   }];
 }
 

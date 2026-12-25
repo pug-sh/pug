@@ -71,11 +71,8 @@ func TestCipherDecryptTamperedFails(t *testing.T) {
 	}
 }
 
-// TestCipherDecryptWithDifferentKeyFails pins the most likely real-world
-// failure mode: PUG_EMAIL_PROVIDER_SECRET_KEY is rotated and the deployment
-// rolls forward without re-encrypting existing rows. tenant_resolver.go relies
-// on this returning an error so it can wrap it as a permanent failure (DLQ
-// rather than infinite retry).
+// TestCipherDecryptWithDifferentKeyFails pins what a rotated PUG_SSO_SECRET_KEY
+// does to stored secrets: SSO asks for the secret again only if this fails.
 func TestCipherDecryptWithDifferentKeyFails(t *testing.T) {
 	enc, err := secret.NewCipher(newTestKey(t))
 	if err != nil {

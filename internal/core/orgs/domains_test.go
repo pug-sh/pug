@@ -444,7 +444,7 @@ func TestAutoJoinLeavesAPendingInviteToDecideTheRole(t *testing.T) {
 	f.verifiedDomain(orgID, "acme.com")
 	f.settings(orgID, orgs.RoleViewer, true)
 
-	dispatch, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "Carol@acme.com", orgs.RoleAdmin)
+	dispatch, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "Carol@acme.com", orgs.RoleAdmin, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -464,7 +464,7 @@ func TestAutoJoinLeavesAPendingInviteToDecideTheRole(t *testing.T) {
 
 	// An expired invite no longer holds the org back.
 	dave := f.customer("dave@acme.com")
-	expired, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "dave@acme.com", orgs.RoleMember)
+	expired, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "dave@acme.com", orgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -472,13 +472,13 @@ func TestAutoJoinLeavesAPendingInviteToDecideTheRole(t *testing.T) {
 		t.Fatalf("expire invite: %v", err)
 	}
 	// Only dave's own invite, in that org, holds an org back.
-	if _, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "erin@acme.com", orgs.RoleMember); err != nil {
+	if _, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "erin@acme.com", orgs.RoleMember, ""); err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
 	otherOrg, otherAdmin := f.org("admin2@acme.com")
 	f.verifiedDomain(otherOrg, "acme.com")
 	f.settings(otherOrg, orgs.RoleViewer, true)
-	if _, err := f.svc.InviteMemberWithRole(f.ctx, otherOrg, otherAdmin, "dave@acme.com", orgs.RoleMember); err != nil {
+	if _, err := f.svc.InviteMemberWithRole(f.ctx, otherOrg, otherAdmin, "dave@acme.com", orgs.RoleMember, ""); err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
 	if joined := f.autoJoin(dave, "dave@acme.com", "acme.com"); !slices.Equal(joined, []string{orgID}) {
@@ -490,7 +490,7 @@ func TestAutoJoinLeavesAPendingInviteToDecideTheRole(t *testing.T) {
 func TestApplyInviteAcceptanceInTxAlreadyMemberKeepsTheTransaction(t *testing.T) {
 	f := newDomainFixture(t)
 	orgID, adminID := f.org("admin@acme.com")
-	dispatch, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "bob@acme.com", orgs.RoleAdmin)
+	dispatch, err := f.svc.InviteMemberWithRole(f.ctx, orgID, adminID, "bob@acme.com", orgs.RoleAdmin, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}

@@ -513,6 +513,10 @@ const androidTable = `
 26062PC92I	POCO M8x 5G	POCO
 26062RN92G	REDMI 17 5G	Redmi
 26062RN92I	REDMI 17 5G	Redmi
+2606FPC72L	POCO C95 Pro	POCO
+2606FPC72Y	POCO C95 Pro	POCO
+2606FRN72L	REDMI 17	Redmi
+2606FRN72Y	REDMI 17	Redmi
 2606FRT34I	REDMI Turbo 5	Redmi
 26077PC53G	POCO F9 Ultra	POCO
 2607APCA5G	POCO F9 Pro	POCO
@@ -2489,6 +2493,7 @@ BRP-NX1	HONOR X9c	Honor
 BRP-NX1M	HONOR Magic7 Lite	Honor
 BRP-NX3	HONOR Magic7 Lite	Honor
 BS472	Idol S	TCT (Alcatel)
+BSA3	Pad_Lite	Blackshark
 BSC451	Avvio BSC451	Avvio
 BSG1	Black_Shark_Gaming_Tablet	Blackshark
 BSM1	Pad7	Blackshark
@@ -3746,6 +3751,8 @@ EST_001_BLK	EST-001-BLA	Estelle
 ET-108-11A	Walle	Acer
 ET-108-11AR	Walle	Acer
 ET1012T	E1012T	I-Scream
+ET401PL	ET401	Zebra
+ET401PW	ET401	Zebra
 ET51	Zebra Technologies ET51	Zebra
 ETAB I1041G	FUNDA	Stylus
 ETAB I7043G	Tab 7"	Sansui
@@ -5428,6 +5435,7 @@ Hyundai 2K Smart TV	HYUNDAI SMART 2K TV	Hyundai
 Hyundai_Eternity_G57L	Hyundai_Eternity_G57	Hyundai
 I-K1	ULALA	iRiver
 I10A-LE	Leader I10A-LE	Anydata
+I11_Turbo	I11_Wifi	BMAX
 I2018	iQOO Z5	Vivo
 I2019	iQOO 9 SE	Vivo
 I2022	iQOO 9 Pro	Vivo
@@ -5481,6 +5489,7 @@ I2505	iQOO Z10R 5G	iQOO
 I2507	iQOO Z11x 5G	iQOO
 I2508	iQOO 15R	iQOO
 I2512	iQOO Z11 5G	iQOO
+I2514	iQOO Z11 5G	iQOO
 I2515	iQOO Z11 Lite 44W 5G	iQOO
 I2516	iQOO Z12 Lite 5G	iQOO
 I25D03	Swan3	iMin
@@ -5490,6 +5499,9 @@ I25M02	Roc 1 Max	iMin
 I25S01	Heron 1 mini	iMin
 I25S02	Heron 1	iMin
 I25T01	Falcon 1 Pro	iMin
+I2604	iQOO Z12 5G	iQOO
+I2605	iQOO Z11xa 5G	iQOO
+I2606	iQOO 16s	iQOO
 I26D01	Swan4	iMin
 I26K01	Penguin 1 mini	iMin
 I26K02	Penguin1	iMin
@@ -5957,6 +5969,7 @@ J2601	JOVI Y21e	JOVI
 J2607	JOVI V80	JOVI
 J2608	JOVI Y600 Pro 5G	JOVI
 J2609	JOVI Y21	JOVI
+J2612	JOVI V80 FE	JOVI
 J3173	Xperia Ace	Sony
 J3273	Xperia 8 Lite	Sony
 J630	TCL J630	TCT (Alcatel)
@@ -6107,6 +6120,8 @@ KC-T305CN	KC-T305	Kyocera
 KC-T306	DIGNO Tab2 5G	Kyocera
 KC50	KC50 Android™ Kiosk computers	Zebra
 KCP01K	LUCE	Kyocera
+KD11AX	JMGO Iris Ultra Max	JMGO
+KD21AN	JMGO Iris Ultra	JMGO
 KD50	Kodak_KD50	Kodak
 KF1919	LG K50	LGE
 KHATAR H-10 mini	Eastaeon - Mediatek	HUAVI
@@ -8786,6 +8801,7 @@ NX736J	nubia Z70 Ultra	ZTE
 NX737J	nubia Z70S Ultra	ZTE
 NX741J	nubia Z80	ZTE
 NX8	AXIUM NX8	Ingenico
+NX819J	NX819J_A	REDMAGIC
 NXLPAD1	Nexal Pad	NEXAL
 NXT-AL10	Mate 8	Huawei
 NXT-CL00	Mate 8	Huawei
@@ -8925,6 +8941,7 @@ OPG04	OPPO Reno7 A	Oppo
 OPG05	Reno13 A	Oppo
 OPG07	Find X9	Oppo
 OPG08	Reno15 A	Oppo
+OPG09	Find X10	Oppo
 OPPO A59s	A59	Oppo
 OPPO A77t	A77	Oppo
 OPPO R11s Plus	R11sPlus	Oppo
@@ -9047,7 +9064,6 @@ P10-21	P10M2	Acer
 P1040X	P1050X	Medion
 P108	P108_EEA	SVITOO
 P10A	P10A_US	AWOW
-P10_R	P10R_EEA	SVITOO
 P11001 ULTRA	P11001_ULTRA_EEA	iHunt
 P12 Power	P9T-E	Easerush
 P12Curve	P12 Curve	Reeder
@@ -9077,7 +9093,6 @@ P480	Canvas Tab	Micromax
 P5026A	Cosmo L	Polaroid
 P5046A	Cosmo P5s	Polaroid
 P5047A	Cosmo Z	Polaroid
-P50T_YC	P50T_YC_EEA	Teclast
 P50_B	P50_B_EEA	Teclast
 P52_Pride5C	Pride 5C	ColorsMobile
 P550S	PowerMaxP550S	Energizer
@@ -9112,7 +9127,6 @@ P902/A900	Polaroid P902/A900	Southern Telecom
 PA2353	vivo Pad Air	Vivo
 PA2373	vivo Pad2	Vivo
 PA2473	vivo Pad3 Pro	Vivo
-PA2511	vivo Pad SE	Vivo
 PA2553	Pad5	vivo
 PA2573	vivo Pad5 Pro	Vivo
 PA2671	Pad6 Pro	vivo
@@ -9517,6 +9531,8 @@ PYE110	A7 Pro 5G	Oppo
 PYE130	K15s	Oppo
 PYF110	OnePlus Ace 7	OnePlus
 PYK110	Reno17	Oppo
+PYN110	OnePlus Turbo 7	OnePlus
+PYP110	OnePlus Turbo 7 Pro	OnePlus
 PYR110	一加 Turbo 6X Pro	OnePlus
 P_545BL	P_545BL_EEA	QUBO
 Pad 2	Pad2	Ytab
@@ -9528,6 +9544,7 @@ PadFone T008	PadFone E (A68M)	Asus
 PadFone T00C	PadFone Mini	Asus
 Pad_M11	Pad_M11_EEA	MARVUE
 Pad_SE	Pad_SE_EEA	Thomson
+Pamir	CELEXON_INTERACTIVE_DISPLAY	celexon
 Panasonic P41HD	P41 HD	Panasonic
 Panasonic UHD TV	Panasonic 2021 UHD Android TV	Panasonic
 Panasonic_IFPD	KT	Panasonic
@@ -9648,7 +9665,6 @@ Prism	Multiboard Prism	Prestigio_Solutions
 Pro 8	Web 3 Pro 8	VOD_Horizon
 Pro Series	AILiveBoard-Pro	PeopleLink
 Pro_P310_4G	Pro_P300_4G	Vertex
-Prowise	ProwiseTouchscreenTen	prowise
 Pryme 01	Pryme01	Hyve
 Pseries 2K Android TV	VOXelectronics 2K Android TV	VOXelectronics
 PumaSmartwatch	Fossil Sport	Fossil
@@ -13373,7 +13389,6 @@ SN339D	Celero5G SC	Dish
 SN339D-SMT	Summit 5G	Dish
 SN509A	AT&T Motivate® Pro 5G	AT&T
 SN509C	Cricket Outlast™ 5G	Cricket
-SN512A	AT&T Motivate® Pro 2 5G	AT&T
 SN512C	Cricket Icon® Pro - 2026	Cricket
 SN512CCM	SpeakEasy Smart	ConsumerCellular
 SNB02-NV7A	2S Tablet	Nabi
@@ -13632,6 +13647,7 @@ Smart 20 HD	SEGO_Smart_20_HD	SEGO
 Smart 2K ATV4	fushan_vu	Vu Televisions
 Smart 502	FarEastone Smart 502	BYD
 Smart J5	OMSJ523B	OpelMobile
+Smart Kicka 7 Plus	Smart_Kicka7_Plus	Vodacom
 Smart Monitor 17	SM17	Panasonic
 Smart TV KR	SmartTV_KR	PANORAMA
 Smart'TAB 8003	essentielb ST8003/FT8001 Tablet	Anydata
@@ -14564,7 +14580,6 @@ Tab7Q11	eZee'Tab7Q11-M	Storex
 Tab9	Tab9_EEA	Blackview
 TabH8	M863TabH8	LARVAND
 TabMini	Tab Mini	Explay
-TabT10	TabT10_EEA	HUIHUANG
 Tab_3G_7-1	Vertex Tab 3G 7-1	Vertex
 Tab_80_LTE	Techview_Tab_80_LTE	Techview
 Tab_MyPen_P1	Dicle Tab MyPen P1	Dicle_Tab
@@ -15101,15 +15116,18 @@ V2613	Y51 Pro 5G	vivo
 V2614	Y31s 5G	vivo
 V2615	V70 Lite 5G	vivo
 V2618A	iQOO Neo12	iQOO
+V2619	X500	vivo
 V2620A	S60t	vivo
 V2621	X500 Pro	vivo
 V2622	X500 Pro	vivo
 V2624	V80 FE	vivo
 V2626	V80 Lite 5G	Vivo
+V2626A	S70 旗舰版	vivo
 V2628	T5e	vivo
 V2633	X300 FE	vivo
 V2636	Y31d	vivo
 V2637	V70 Lite 5G	vivo
+V2637A	S70	vivo
 V2638	Y32	vivo
 V2639	Y32 5G	vivo
 V2640	S2 FE	vivo
@@ -15121,6 +15139,7 @@ V2646	Y11d	vivo
 V2648	V80	vivo
 V2649	V80	vivo
 V2650	Y05i	vivo
+V2652	T6 5G	vivo
 V2656	X500 E	vivo
 V2664	Y05	vivo
 V2665	V80 FE	vivo
@@ -15128,6 +15147,7 @@ V2667	T6 Lite 5G	vivo
 V2668	Y05s	vivo
 V2669	Y11s 5G	vivo
 V2670	Y21s 5G	vivo
+V2673	V80 Lite 5G	vivo
 V2675	V80 Lite 5G	vivo
 V2sNC_EDLA_GL	V2s	Sunmi
 V2sPLUSNC_EDLA_GL	V2sPLUS	Sunmi
@@ -15282,6 +15302,7 @@ VNE-LX1	HONOR X6	Honor
 VNE-LX2	HONOR X6	Honor
 VNE-LX3	HONOR X6	Honor
 VNE-N41	HONOR X8 5G	Honor
+VOCAL V0CoreN	Vocal V0 Core	Vocal
 VOG-AL00	P30 Pro	Huawei
 VOG-AL10	P30 Pro	Huawei
 VOG-L04	P30 Pro	Huawei
@@ -15970,6 +15991,7 @@ YAL-AL00	HONOR 20	Huawei
 YAL-AL10	HONOR 20 PRO	Huawei
 YAL-TL00	HONOR 20	Huawei
 YBMK01	Wow(Window of the world)	iRiver
+YC860IWB26C0001	Interactive Whiteboard	IWB(YC)
 YD201	YotaPhone2	Yota Devices
 YG381	YG600-Movin	GOODEE
 YLP-W00	MagicPad3 Pro 13.3	Honor
@@ -16265,6 +16287,7 @@ Z_742	ZLINE_Z_742	ZLINE
 Zero_60	SEGO_Zero_60	SEGO
 Zeus	Xperia Play	Sony Ericsson
 Zinox_Zirra_Pro	Zinox_Zirra_Pro_Tablet	Zinox
+Zip Plus	Smart One	Ruio
 Zumbo_S_2017	LAI Zumbo S 2017	MobiiStar
 Zumbo_S_2017_Lite	LAI Zumbo S 2017 Lite	MobiiStar
 a37dj dugl	Desire 10 compact	HTC
@@ -16404,7 +16427,9 @@ iPA2451	iQOO Pad Air	Vivo
 iPA2475	iQOO Pad2 Pro	Vivo
 iPA2556	iQOO Pad5	iQOO
 iPA2575	iQOO Pad5 Pro	iQOO
+iPA2673	iQOO Pad6 Pro	iQOO
 iPA2691	iQOO Pad Ultra	iQOO
+iPA2693	iQOO Pad Pro 8.8"	iQOO
 iPlay20S	iPlay 20S	Alldocube
 iPlay40_5G	iPlay_40_5G	Alldocube
 iPlay70MaxPro	iPlay 70 Max Pro	Alldocube

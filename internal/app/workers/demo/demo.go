@@ -3,8 +3,8 @@
 // dashboard and live map always show fresh data.
 //
 // Sessions are spawned at a Poisson-ish rate shaped by the seed generator's
-// diurnal/weekly curve, and each session's events are written one at a time —
-// at their generated timestamps — straight into ClickHouse via the same insert
+// diurnal/weekly curve, and each session's events are written one at a time,
+// at their generated timestamps, straight into ClickHouse via the same insert
 // path the historical backfill uses. The worker is fully self-contained: it
 // owns its ClickHouse connection and depends on no other workers (no NATS hop),
 // so a single deployment seeds-then-streams. The rollup materialized view still
@@ -14,9 +14,9 @@
 // first run, so no project id needs to be configured. The worker is gated by
 // PUG_DEMO_ENABLED everywhere (the same flag `pug server` reads to expose the
 // demo login): when off, `pug dev` never spawns it and the standalone `pug
-// worker demo` idles (stays running, generates nothing — so a k8s Deployment
+// worker demo` idles (stays running, generates nothing, so a k8s Deployment
 // doesn't restart-loop). Peak volume is controlled by
-// PUG_DEMO_PEAK_SESSIONS_PER_MIN (default 6 ≈ 30-50k events/day with the
+// PUG_DEMO_PEAK_SESSIONS_PER_MIN (default 6: 30-50k events/day with the
 // default journey mix).
 package demo
 
@@ -52,14 +52,14 @@ type Config struct {
 }
 
 // Enabled reports whether the demo is turned on, via PUG_DEMO_ENABLED. It is the
-// single demo switch: it gates the rolling worker everywhere — `pug dev` (which
-// also uses it to decide whether to spawn the goroutine and what to print) and
-// the standalone `pug worker demo` (enforced inside Run) — and `pug server`
+// single demo switch: it gates the rolling worker everywhere, in `pug dev` (which
+// also uses it to decide whether to spawn the goroutine and what to print) and in
+// the standalone `pug worker demo` (enforced inside Run), and `pug server`
 // reads the same env var to expose AuthService.DemoSignIn. A plain on/off
 // switch; the demo project is derived from the demo user, so no project id is
 // configured.
 //
-// A non-empty value that isn't a bool literal is treated as off (fail closed —
+// A non-empty value that isn't a bool literal is treated as off (fail closed:
 // this gates a public, credential-less login) but logged as a misconfiguration,
 // so a demo deployment meant to be on isn't silently disabled by a typo. `pug
 // server` reaches the same value through envconfig, which rejects a malformed
@@ -91,7 +91,7 @@ func parseEnabled(raw string) (enabled, malformed bool) {
 
 func Run(ctx context.Context) error {
 	// PUG_DEMO_ENABLED is the single demo switch: off (the default) means no demo
-	// anywhere — neither the rolling worker here nor the server's DemoSignIn
+	// anywhere: neither the rolling worker here nor the server's DemoSignIn
 	// login. Gating inside Run covers every standalone entry (`pug worker demo`
 	// and the cmd/workers/demo binary); `pug dev` additionally checks Enabled()
 	// before spawning the goroutine.
@@ -99,7 +99,7 @@ func Run(ctx context.Context) error {
 	// When disabled, idle instead of returning: this is a long-lived worker, so
 	// on k8s an immediate exit (even exit 0) is restarted in a loop under the
 	// Deployment's restartPolicy. Block until the process is signalled, then exit
-	// cleanly — the same shutdown semantics as the running worker (StartWorker
+	// cleanly, with the same shutdown semantics as the running worker (StartWorker
 	// also returns nil on ctx cancellation), so the pod stays Running and does no
 	// work until the flag is flipped on. The worker has no health port, so
 	// idling trips no probe; it holds no resources (no telemetry/ClickHouse set
@@ -147,14 +147,15 @@ func Run(ctx context.Context) error {
 	if err == nil {
 		err = seed.BackfillAIVisits(ctx, chDB.Conn, project.ID, project.CreateTime.Time)
 	}
+	if err == nil {
+		err = StartWorker(ctx, chDB.Conn, cfg, project)
+	}
 	if err != nil {
 		// main logs it too, but only after telemetry has shut down.
-		slog.ErrorContext(ctx, "demo seed failed", slogx.Error(err))
+		slog.ErrorContext(ctx, "demo worker failed", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		return err
 	}
-
-	return StartWorker(ctx, chDB.Conn, cfg, project.ID)
+	return err
 }
 
 type seedAction int
@@ -170,7 +171,7 @@ const (
 // it from there, so n >= seedCount is treated as "a prior run completed". That
 // is a proxy, not a proof: the count alone can't distinguish a clean backfill
 // from one that was interrupted early and then had live traffic push the total
-// past seedCount — both read as complete. We accept that (the alternative is a
+// past seedCount: both read as complete. We accept that (the alternative is a
 // persisted completion marker) because the blast radius is a slightly thin demo
 // dashboard, not production data. 0 < n < seedCount is an interrupted backfill
 // that re-running can't repair (random event ids defeat ReplacingMergeTree
@@ -190,7 +191,7 @@ func decideSeedAction(n uint64, seedCount int64) seedAction {
 // first time the worker starts against an empty ClickHouse. It ensures the
 // Postgres customer/org/project exists (creating it on a fresh database,
 // resolving it otherwise), backfills a few months of historical events, and
-// then seeds profiles for exactly the users those events belong to — so a
+// then seeds profiles for exactly the users those events belong to, so a
 // profile never exists for a user with no events. Users whose join date is
 // still in the future stay profile-less until they sign up live.
 //
@@ -258,7 +259,7 @@ func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project
 		)
 		return project, nil
 	case seedBackfill:
-		// Empty project — fall through to the one-time backfill below.
+		// Empty project: fall through to the one-time backfill below.
 	default:
 		return dbread.Project{}, fmt.Errorf("unhandled seed action %d", action)
 	}
@@ -300,9 +301,9 @@ func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project
 type profileHealAction int
 
 const (
-	profileHealOK       profileHealAction = iota // ClickHouse in sync or ahead — nothing to do
-	profileHealRecopy                            // ClickHouse behind Postgres — re-drive the idempotent copy
-	profileHealNoSource                          // Postgres has no demo profiles — nothing to copy from
+	profileHealOK       profileHealAction = iota // ClickHouse in sync or ahead: nothing to do
+	profileHealRecopy                            // ClickHouse behind Postgres: re-drive the idempotent copy
+	profileHealNoSource                          // Postgres has no demo profiles: nothing to copy from
 )
 
 // decideProfileHeal maps the two profile counts onto the reconciliation action.
@@ -322,7 +323,7 @@ func decideProfileHeal(chProfiles uint64, pgProfiles int64) profileHealAction {
 // healDemoProfiles reconciles the ClickHouse profile set against Postgres when a
 // restart finds events already present. CopyProfilesToClickHouse is idempotent
 // (ReplacingMergeTree + deterministic per-index properties), so a ClickHouse
-// count behind Postgres — a copy that crashed partway, or never ran — is healed
+// count behind Postgres (a copy that crashed partway, or never ran) is healed
 // by simply re-driving it: already-present rows are untouched and live-created
 // ClickHouse-only profiles are preserved. If Postgres itself has no demo
 // profiles, a prior seed crashed before any profile was written and there is
@@ -372,40 +373,47 @@ type worker struct {
 	gen       *seed.LiveGenerator
 	projectID string
 	// mu guards ensured, the set of distinct ids whose profile this run has
-	// already created. Many session goroutines (spawnLoop → players.Go) touch it
+	// already created. Many session goroutines (spawnLoop to players.Go) touch it
 	// concurrently; the critical sections are a check-and-insert and a delete.
 	mu      sync.Mutex
 	ensured map[string]struct{}
 	// insertProfile writes a live profile to ClickHouse; a field so tests can
 	// substitute a fake. Defaults to seed.InsertLiveProfile in StartWorker.
 	insertProfile func(ctx context.Context, ch driver.Conn, projectID string, p seed.LiveProfile) error
+	// writeNotes stores the script's notes up to now; a field for the same reason.
+	writeNotes func(ctx context.Context, project dbread.Project, now time.Time) error
 }
 
 // liveBotShare sets the flat bot session rate as a fraction of the
 // configured human peak. ~4% keeps the bot filters and bot-score charts
 // populated without bots dominating the live map. Bots don't follow the
-// diurnal curve — they crawl around the clock — so their share of total traffic
+// diurnal curve: they crawl around the clock, so their share of total traffic
 // naturally rises at night when human traffic dips.
 const liveBotShare = 0.04
 
-func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, projectID string) error {
+func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread.Project) error {
+	gen := seed.NewLiveGenerator()
+	if err := gen.Recall(ctx, ch, project.ID); err != nil {
+		return fmt.Errorf("read demo users back: %w", err)
+	}
 	w := &worker{
 		ch:            ch,
-		gen:           seed.NewLiveGenerator(),
-		projectID:     projectID,
+		gen:           gen,
+		projectID:     project.ID,
 		ensured:       make(map[string]struct{}),
 		insertProfile: seed.InsertLiveProfile,
+		writeNotes:    writeNotes,
 	}
 
 	slog.InfoContext(ctx, "Starting demo traffic generator",
-		slog.String("project_id", projectID),
+		slog.String("project_id", project.ID),
 		slog.Float64("peak_sessions_per_min", cfg.PeakSessionsPerMin),
 	)
 
 	// players tracks in-flight session goroutines; loops tracks the
 	// long-lived spawn loops. Keeping them separate means players only ever
 	// gets Add'd from inside a running loop, so the final players.Wait() can't
-	// race a concurrent Add — loops drain first (on ctx cancel), then sessions.
+	// race a concurrent Add: loops drain first (on ctx cancel), then sessions.
 	var players, loops sync.WaitGroup
 	defer players.Wait()
 
@@ -432,8 +440,49 @@ func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, projectID stri
 		})
 	})
 
+	loops.Go(func() { w.noteLoop(ctx, project) })
+
 	loops.Wait()
 	return nil
+}
+
+// noteLoop writes the script's notes, as the demo's owner would: those so far at
+// the start, and a new one within the hour once a sale, a push campaign or a
+// crashing app update begins. A write that fails is tried again an hour later.
+func (w *worker) noteLoop(ctx context.Context, project dbread.Project) {
+	hourly := time.NewTicker(time.Hour)
+	defer hourly.Stop()
+	for written := 0; ; {
+		now := time.Now()
+		if n := len(seed.Notes(project.CreateTime.Time, now)); n > written {
+			if err := w.writeNotes(ctx, project, now); err != nil {
+				slog.ErrorContext(ctx, "failed to write demo notes", slogx.Error(err))
+				telemetry.RecordError(ctx, err)
+			} else {
+				written = n
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-hourly.C:
+		}
+	}
+}
+
+// writeNotes opens Postgres for one write of the notes. The worker needs it only
+// some 20 times a year, so it holds no connection in between.
+func writeNotes(ctx context.Context, project dbread.Project, now time.Time) error {
+	var pgCfg postgres.Config
+	if err := envconfig.Process(ctx, &pgCfg); err != nil {
+		return err
+	}
+	pg, err := postgres.NewWriterPool(ctx, &pgCfg)
+	if err != nil {
+		return err
+	}
+	defer pg.Close()
+	return pgseed.SeedDemoNotes(ctx, pg, project, now)
 }
 
 // spawnLoop spawns sessions as a Poisson process whose rate (sessions/min)
@@ -457,7 +506,7 @@ func (w *worker) spawnLoop(ctx context.Context, players *sync.WaitGroup, rate fu
 }
 
 // playHuman ensures the session's user has a profile, then plays the session.
-// Creating the profile here — the first time a user appears in this run — is how
+// Creating the profile here, the first time a user appears in this run, is how
 // fresh signups keep showing up on the demo dashboard over time: as the wall
 // clock crosses a user's join date the live generator forces their signup
 // journey, and this attaches a profile to it. A profile is only ever created
@@ -473,7 +522,7 @@ func (w *worker) playHuman(ctx context.Context, sess []seed.LiveEvent) {
 // ensureProfile creates a ClickHouse profile for distinctID the first time it is
 // seen this run, so the user appears on the (CH-backed) profiles page. Properties
 // are deterministic per user, so re-creating an already-backfilled user leaves
-// its properties, external_id and create_time unchanged — the profiles
+// its properties, external_id and create_time unchanged: the profiles
 // ReplacingMergeTree is versioned on insert_time, so this later write wins the
 // merge and only its update_time (set to now) differs from the backfilled row.
 // create_time is the user's join (their first-seen / anonymous-creation time,
@@ -530,7 +579,7 @@ func (w *worker) play(ctx context.Context, sess []seed.LiveEvent) {
 			if errors.Is(err, context.Canceled) {
 				return // cancellation during shutdown, not a real insert failure
 			}
-			// Drop the rest of the session rather than retrying — this is
+			// Drop the rest of the session rather than retrying: this is
 			// synthetic traffic and the next session is seconds away.
 			slog.ErrorContext(ctx, "demo: failed to insert live event",
 				slogx.Error(err), slog.String("distinct_id", e.DistinctID))

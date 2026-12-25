@@ -90,3 +90,60 @@ func TestLoad(t *testing.T) {
 		t.Error("Load(Not/A/Zone) = nil error, want error")
 	}
 }
+
+func TestOffsetsAligned(t *testing.T) {
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	cases := []struct {
+		zone     string
+		from, to time.Time
+		want     bool
+	}{
+		{"UTC", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"Asia/Kolkata", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"Europe/Helsinki", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"America/New_York", day(2026, 3, 1), day(2026, 11, 30), true},
+		// +10:30 in winter, +11 in summer: both on a 30-minute grid.
+		{"Australia/Lord_Howe", day(2026, 3, 1), day(2026, 10, 31), true},
+		{"Asia/Kathmandu", day(2026, 1, 1), day(2026, 1, 2), false},
+		{"Pacific/Chatham", day(2026, 1, 1), day(2026, 1, 2), false},
+		// Kathmandu was +5:30 until 1986, then +5:45: aligned only while the window
+		// stays before the change.
+		{"Asia/Kathmandu", day(1984, 1, 1), day(1985, 12, 31), true},
+		{"Asia/Kathmandu", day(1985, 6, 1), day(1986, 6, 1), false},
+		// St. John's changed offset at 00:01 local until 2011, 02:31 UTC on
+		// 2010-11-07: off the grid, though both offsets are on it. Since then it
+		// changes at 02:00 local, which is on it.
+		{"America/St_Johns", day(2010, 11, 6), day(2010, 11, 8), false},
+		{"America/St_Johns", day(2026, 1, 1), day(2026, 12, 31), true},
+	}
+	for _, c := range cases {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := OffsetsAligned(loc, 30*time.Minute, c.from, c.to); got != c.want {
+			t.Errorf("OffsetsAligned(%s, %s..%s) = %v, want %v", c.zone, c.from.Format(time.DateOnly), c.to.Format(time.DateOnly), got, c.want)
+		}
+	}
+}
+
+// Past the transitions a zone lists, Go 1.27.4 among other releases ends a leap
+// year's last zone on 31 December, so ZoneBounds there does not move forward.
+// With zone data listing transitions through 2037, the first such day is
+// 2040-12-31, and a request can name it. OffsetsAligned must return either way.
+func TestOffsetsAlignedReturnsPastLastTransition(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		OffsetsAligned(loc, 30*time.Minute, time.Date(2040, 12, 30, 0, 0, 0, 0, time.UTC), time.Date(2041, 1, 2, 0, 0, 0, 0, time.UTC))
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("OffsetsAligned did not return for a window across 2040-12-31")
+	}
+}

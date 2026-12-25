@@ -1,6 +1,7 @@
 package insights_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -232,8 +233,9 @@ func TestBuildUserFlowQuery(t *testing.T) {
 	if !strings.Contains(sql, "groupArray((occur_time, kind))") {
 		t.Errorf("expected groupArray((occur_time, kind)) in SQL, got: %s", sql)
 	}
-	if !strings.Contains(sql, "count(DISTINCT group_key)") {
-		t.Errorf("expected count(DISTINCT group_key), got: %s", sql)
+	// A session has one row per step, so counting rows counts sessions, without a set of their ids.
+	if !strings.Contains(sql, "count() AS value") {
+		t.Errorf("expected count() AS value, got: %s", sql)
 	}
 	// Step-indexed model: the 0-based source depth is carried through and grouped
 	// on, so the same label at two positions stays two distinct nodes.
@@ -1370,7 +1372,7 @@ func TestGroupSeries_Breakdowns(t *testing.T) {
 		{Time: mustTime("2024-01-01T00:00:00Z"), EventKind: "page_view", Breakdowns: []string{"US"}, Value: 3},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0, 1, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1723,12 +1725,12 @@ func TestBuildProfilePropertyValuesQuery(t *testing.T) {
 func TestGroupSeries_MultiEvent(t *testing.T) {
 	rows := []insights.TrendRow{
 		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventKind: "page_view", Value: 10},
-		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventKind: "purchase", Value: 3},
+		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventIndex: 1, EventKind: "purchase", Value: 3},
 		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventKind: "page_view", Value: 15},
-		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventKind: "purchase", Value: 5},
+		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventIndex: 1, EventKind: "purchase", Value: 5},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, nil, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, nil, 0, 2, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1742,6 +1744,9 @@ func TestGroupSeries_MultiEvent(t *testing.T) {
 	if series[1].GetEventKind() != "purchase" {
 		t.Errorf("expected second series 'purchase', got %q", series[1].GetEventKind())
 	}
+	if series[0].GetEventIndex() != 0 || series[1].GetEventIndex() != 1 {
+		t.Errorf("event indexes = %d, %d, want 0, 1", series[0].GetEventIndex(), series[1].GetEventIndex())
+	}
 	if len(series[0].GetPoints()) != 2 {
 		t.Errorf("expected 2 points for page_view, got %d", len(series[0].GetPoints()))
 	}
@@ -1753,6 +1758,39 @@ func TestGroupSeries_MultiEvent(t *testing.T) {
 	}
 }
 
+// TestGroupSeries_SharedRankZeros ranks by the first event, which totals US 0:
+// a count's 0 is no rows, a sum's can be real.
+func TestGroupSeries_SharedRankZeros(t *testing.T) {
+	day := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	rows := []insights.TrendRow{
+		{Time: day, EventKind: "purchase", Breakdowns: []string{"US"}, Value: 0},
+		{Time: day, EventKind: "purchase", Breakdowns: []string{"IN"}, Value: 50},
+		{Time: day, EventIndex: 1, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 100},
+		{Time: day, EventIndex: 1, EventKind: "page_view", Breakdowns: []string{"IN"}, Value: 10},
+	}
+	for _, c := range []struct {
+		rankZeros bool
+		want      map[string]float64
+	}{
+		{false, map[string]float64{"purchase|IN": 50, "purchase|$others": 0, "page_view|IN": 10, "page_view|$others": 100}},
+		{true, map[string]float64{"purchase|IN": 50, "purchase|US": 0, "page_view|IN": 10, "page_view|US": 100}},
+	} {
+		series, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 10, 2, c.rankZeros)
+		if err != nil {
+			t.Fatalf("GroupSeries: %v", err)
+		}
+		got := map[string]float64{}
+		for _, s := range series {
+			for _, p := range s.GetPoints() {
+				got[s.GetEventKind()+"|"+s.GetBreakdown()["$country"]] += p.GetValue()
+			}
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("rankZeros %v: got %v, want %v", c.rankZeros, got, c.want)
+		}
+	}
+}
+
 func TestGroupSeries_SortsPointsByTime(t *testing.T) {
 	rows := []insights.TrendRow{
 		{Time: mustTime("2024-01-03T00:00:00Z"), EventKind: "page_view", Value: 30},
@@ -1760,7 +1798,7 @@ func TestGroupSeries_SortsPointsByTime(t *testing.T) {
 		{Time: mustTime("2024-01-02T00:00:00Z"), EventKind: "page_view", Value: 20},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, nil, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, nil, 0, 1, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1793,7 +1831,7 @@ func TestGroupSeries_SortsPointsByTime_Breakdowns(t *testing.T) {
 		{Time: mustTime("2024-01-02T00:00:00Z"), EventKind: "page_view", Breakdowns: []string{"US"}, Value: 20},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0, 1, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1826,12 +1864,12 @@ func TestGroupSeries_SortsPointsByTime_MultiEvent(t *testing.T) {
 	// Simulate UNION ALL interleaving: rows from different event kinds arrive out of time order.
 	rows := []insights.TrendRow{
 		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventKind: "page_view", Value: 15},
-		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventKind: "purchase", Value: 5},
+		{Time: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC), EventIndex: 1, EventKind: "purchase", Value: 5},
 		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventKind: "page_view", Value: 10},
-		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventKind: "purchase", Value: 3},
+		{Time: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), EventIndex: 1, EventKind: "purchase", Value: 3},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, nil, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, nil, 0, 2, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1857,7 +1895,7 @@ func TestGroupSeries_SortsPointsByTime_MultiEvent(t *testing.T) {
 }
 
 func TestGroupSeries_Empty(t *testing.T) {
-	series, err := insights.GroupSeries(t.Context(), nil, nil, 0)
+	series, err := insights.GroupSeries(t.Context(), nil, nil, 0, 1, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2001,7 +2039,7 @@ func TestNotBetweenEventFilterParenthesization(t *testing.T) {
 	// to the full (< OR >) expression, not just its first branch.
 	// Without parens the SQL reads: kind = ? AND amount < ? OR amount > ?
 	// which is: (kind = ? AND amount < ?) OR (amount > ?), leaking other event kinds.
-	if !strings.Contains(q.SQL(), "(if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL,") {
+	if !strings.Contains(q.SQL(), "(coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)),") {
 		t.Errorf("expected NOT BETWEEN clause to be parenthesized in SQL, got: %s", q.SQL())
 	}
 }
@@ -2215,7 +2253,7 @@ func TestGroupSeries_BreakdownMismatchError(t *testing.T) {
 	rows := []insights.TrendRow{
 		{EventKind: "page_view", Breakdowns: []string{}, Value: 10},
 	}
-	if _, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0); err == nil {
+	if _, err := insights.GroupSeries(t.Context(), rows, []string{"$country"}, 0, 1, false); err == nil {
 		t.Error("expected error for mismatched breakdowns/properties")
 	}
 }
@@ -2623,7 +2661,7 @@ func TestGroupSeries_MultiBreakdown(t *testing.T) {
 		{Time: mustTime("2024-01-01T00:00:00Z"), EventKind: "page_view", Breakdowns: []string{"GB", "Safari"}, Value: 5},
 	}
 
-	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country", "$browser"}, 0)
+	series, err := insights.GroupSeries(t.Context(), rows, []string{"$country", "$browser"}, 0, 1, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2663,7 +2701,7 @@ func TestGroupSeries_OthersValueJoinsBucket(t *testing.T) {
 		{"ranked inside the top N", []insights.TrendRow{row("$others", 10), row("a", 9), row("b", 8)}, []bucket{{"$others", 27}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			series, err := insights.GroupSeries(t.Context(), tc.rows, []string{"plan"}, 1)
+			series, err := insights.GroupSeries(t.Context(), tc.rows, []string{"plan"}, 1, 1, false)
 			if err != nil {
 				t.Fatalf("GroupSeries: %v", err)
 			}
@@ -3167,7 +3205,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 	}{
 		{
 			name:      "BuildTrendsQuery",
-			structure: "toStartOfDay(occur_time) AS t",
+			structure: "toDateTime(toStartOfDay(toTimeZone(occur_time, 'UTC')), 'UTC') AS t",
 			run: func(t *testing.T) (string, []any) {
 				t.Helper()
 				q, err := insights.BuildTrendsQuery(insightsv1.QueryRequest_builder{

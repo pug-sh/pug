@@ -144,6 +144,8 @@ func TestCrawlerRequestPropsLikeHandler(t *testing.T) {
 		"$crawler_category": "training",
 		"$crawler_verified": "verified",
 		"$status_code":      int64(404),
+		"$lib":              "sdk-crawlers",
+		"$sdkVersion":       "0.1.4",
 	}
 	if !maps.EqualFunc(got, want, func(a, b any) bool { return a == b }) {
 		t.Errorf("props = %v\nwant    %v", got, want)

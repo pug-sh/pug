@@ -42,6 +42,8 @@ type fakeAuthService struct {
 	discovery    coreauth.SignInDiscovery
 	// Set, it receives the affiliate referral each sign-in was given.
 	referral *string
+	// Set, it receives the language a magic link was asked for in.
+	language *string
 }
 
 func (f fakeAuthService) gotReferral(referral string) {
@@ -56,9 +58,12 @@ func (f fakeAuthService) SignInWithEmail(context.Context, string, string) (corea
 	}
 	return coreauth.Session{}, f.signInErr
 }
-func (f fakeAuthService) RequestMagicLink(context.Context, string) error {
+func (f fakeAuthService) RequestMagicLink(_ context.Context, _, language string) error {
 	if f.onEmail != nil {
 		f.onEmail()
+	}
+	if f.language != nil {
+		*f.language = language
 	}
 	return f.magicLinkErr
 }
@@ -690,6 +695,18 @@ func TestDiscoverSignInReturnsTheConnection(t *testing.T) {
 	}
 	if p[1].GetId() != "okta" || p[1].HasConnectionId() {
 		t.Fatalf("config provider = %v", p[1])
+	}
+}
+
+func TestRequestMagicLinkPassesTheLanguage(t *testing.T) {
+	var got string
+	s := &server{service: fakeAuthService{language: &got}}
+	req := authv1.RequestMagicLinkRequest_builder{Email: proto.String("bob@acme.com"), Language: proto.String("pt-BR")}.Build()
+	if _, err := s.RequestMagicLink(t.Context(), connect.NewRequest(req)); err != nil {
+		t.Fatal(err)
+	}
+	if got != "pt-BR" {
+		t.Errorf("language = %q, want pt-BR", got)
 	}
 }
 

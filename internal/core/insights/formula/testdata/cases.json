@@ -1,0 +1,63 @@
+[
+  { "expression": "B / A", "rows": 2 },
+  { "expression": "b / a", "rows": 2 },
+  { "expression": "(A + B) / 2", "rows": 2 },
+  { "expression": "  A * 100  ", "rows": 1 },
+  { "expression": "0.5 * A + .5 - 1.", "rows": 1 },
+  { "expression": "A - -B", "rows": 2 },
+  { "expression": "-A ** 2", "rows": 1 },
+  { "expression": "A ** -1", "rows": 1 },
+  { "expression": "2 ** 3 ** 2", "rows": 1 },
+  { "expression": "A % 3", "rows": 1 },
+  { "expression": "((A))", "rows": 1 },
+  { "expression": "100", "rows": 1 },
+  { "expression": "Z", "rows": 26 },
+  { "expression": "", "rows": 2, "error": "Write a formula, like B / A." },
+  { "expression": "   ", "rows": 2, "error": "Write a formula, like B / A." },
+  { "expression": "B / D", "rows": 3, "error": "There's no row D. This chart has rows A to C." },
+  { "expression": "B", "rows": 1, "error": "There's no row B. This chart has only row A." },
+  { "expression": "c", "rows": 2, "error": "There's no row C. This chart has rows A and B." },
+  { "expression": "A", "rows": 0, "error": "There's no row A. This chart has no rows yet." },
+  { "expression": "A + * D", "rows": 3, "error": "There's no row D. This chart has rows A to C." },
+  {
+    "expression": "sum(A)",
+    "rows": 1,
+    "error": "Formulas only do arithmetic between rows, like (A + B) / 2. To total or average a row, change its aggregation."
+  },
+  {
+    "expression": "Ab",
+    "rows": 2,
+    "error": "Formulas only do arithmetic between rows, like (A + B) / 2. To total or average a row, change its aggregation."
+  },
+  { "expression": "A ^ 2", "rows": 1, "error": "Formulas can't use \"^\". For a power, write **, like A ** 2." },
+  {
+    "expression": "A, B",
+    "rows": 2,
+    "error": "Formulas can't use \",\". They take rows, numbers, + - * / % ** and parentheses."
+  },
+  {
+    "expression": "A × 2",
+    "rows": 1,
+    "error": "Formulas can't use \"×\". They take rows, numbers, + - * / % ** and parentheses."
+  },
+  { "expression": "1.2.3", "rows": 1, "error": "\"1.2.3\" isn't a number." },
+  { "expression": "A + .", "rows": 1, "error": "\".\" isn't a number." },
+  { "expression": "A +", "rows": 1, "error": "Add a row or a number after \"+\"." },
+  { "expression": "A /", "rows": 1, "error": "Add a row or a number after \"/\"." },
+  { "expression": "A + * B", "rows": 2, "error": "Add a row or a number after \"+\"." },
+  { "expression": "A *** B", "rows": 2, "error": "Add a row or a number after \"**\"." },
+  { "expression": "-", "rows": 1, "error": "Add a row or a number after \"-\"." },
+  { "expression": "* A", "rows": 1, "error": "Start with a row or a number, not \"*\"." },
+  { "expression": "+A", "rows": 1, "error": "Start with a row or a number, not \"+\"." },
+  { "expression": "()", "rows": 1, "error": "Put a row or a number inside the parentheses." },
+  { "expression": "(A +)", "rows": 1, "error": "Add a row or a number after \"+\"." },
+  { "expression": "(A", "rows": 1, "error": "Close every \"(\" with a \")\"." },
+  { "expression": "A)", "rows": 1, "error": "There's a \")\" with no \"(\" before it." },
+  { "expression": ")", "rows": 1, "error": "There's a \")\" with no \"(\" before it." },
+  { "expression": "A + )", "rows": 1, "error": "There's a \")\" with no \"(\" before it." },
+  { "expression": "A B", "rows": 2, "error": "Put an operator between A and B." },
+  { "expression": "2A", "rows": 1, "error": "Put an operator between 2 and A." },
+  { "expression": "A1", "rows": 1, "error": "Put an operator between A and 1." },
+  { "expression": "(A B)", "rows": 2, "error": "Put an operator between A and B." },
+  { "expression": "(A)(B)", "rows": 2, "error": "Put an operator between \")\" and \"(\"." }
+]

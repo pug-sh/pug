@@ -66,8 +66,8 @@ func TestSessionAutoPropertyCoverage(t *testing.T) {
 				if a["$mobile"] != true {
 					t.Fatalf("app event %s has $mobile=%v, want true", e.kind, a["$mobile"])
 				}
-				if _, ok := a["$app_version"]; !ok {
-					t.Fatalf("app event %s missing $app_version", e.kind)
+				if _, ok := a["$appVersion"]; !ok {
+					t.Fatalf("app event %s missing $appVersion", e.kind)
 				}
 			}
 			if platform == "web" {
@@ -110,7 +110,7 @@ func TestUserPoolDeterministic(t *testing.T) {
 
 // DemoUsers (the postgres profile seeder's view of a user) must agree with the
 // event generator's view, or seeded profiles drift from the events they belong
-// to — same city, membership, and join date for the same distinct id.
+// to: the same city, membership, and join date for the same distinct id.
 func TestDemoUsersMatchFactory(t *testing.T) {
 	f := newSessionFactory()
 	users := DemoUsers(len(f.users))
@@ -228,6 +228,100 @@ func TestEpisodesDeterministicAndActive(t *testing.T) {
 	}
 }
 
+// On one day of each cycle a dog blog sends the shop about 200 visitors, enough for pug to write a note about them. It
+// sends none on any other day, so the note can say "usually none".
+func TestBlogSendsVisitors(t *testing.T) {
+	const sessions = 3400 // about what the worker starts on a Wednesday
+	gen, f := NewLiveGenerator(), newSessionFactory()
+	day := time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	for way, session := range map[string]func(day time.Time, i int) []LiveEvent{
+		"live": func(day time.Time, i int) []LiveEvent {
+			return gen.LiveSession(day.Add(time.Duration(i) * oneDay / sessions))
+		},
+		"history": func(day time.Time, _ int) []LiveEvent {
+			return toLiveEvents(f.session(t.Context(), day, day.Add(oneDay)))
+		},
+	} {
+		visitors := func(day time.Time) int {
+			people := map[string]bool{}
+			for i := range sessions {
+				for _, e := range session(day, i) {
+					if e.AutoProperties["$referrerDomain"] != "thedailywag.example" {
+						continue
+					}
+					people[e.DistinctID] = true
+					if e.AutoProperties["$channel"] != "Referral" || e.AutoProperties["$utmSource"] != nil {
+						t.Fatalf("%s: a visit from the blog books to %v, with source %v", way, e.AutoProperties["$channel"], e.AutoProperties["$utmSource"])
+					}
+				}
+			}
+			return len(people)
+		}
+		if n := visitors(day); n < 120 || n > 300 {
+			t.Errorf("%s: %d visitors from the blog on its day, want about 200", way, n)
+		}
+		for _, other := range []time.Time{day.AddDate(0, 0, -1), day.AddDate(0, 0, 1)} {
+			if n := visitors(other); n > 0 {
+				t.Errorf("%s: %d visitors from the blog on %s, want none", way, n, other.Format(time.DateOnly))
+			}
+		}
+	}
+}
+
+// The blog's visitors come on top: its day has more sessions, and on every device as many as on a usual day are not from
+// the blog.
+func TestBlogAddsToTheDay(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2027, 1, 20, 12, 0, 0, 0, time.UTC)
+	more := TrafficFactor(day) / TrafficFactor(day.AddDate(0, 0, 7)) // nothing happens in the script a week later
+	if more < 1.05 || more > 1.1 {
+		t.Errorf("the blog's day has %.2f times the sessions of a week later, want about 1.07", more)
+	}
+	for _, prof := range deviceProfiles {
+		const drawn = 20_000
+		others := 0
+		for range drawn {
+			u, _, _ := f.pickActiveUser(day, day.Add(time.Minute))
+			if _, on, jd := f.visitAt(u, prof, day); jd.referrer == "" {
+				others++
+			} else if on.platform != "web" || slices.ContainsFunc(appJourneys, func(d journeyDef) bool { return d.name == jd.name }) {
+				t.Fatalf("a visit from the blog on %s, to %s", on.platform, jd.name)
+			}
+		}
+		if usual := more * float64(others) / drawn; usual < 0.99 || usual > 1.01 {
+			t.Errorf("the blog's day has %.1f%% of the usual sessions on %s, %s", 100*usual, prof.platform, prof.os)
+		}
+	}
+}
+
+// Someone whose browser is busy with another visit still comes from the blog in it. For any other visit they open the app.
+func TestBlogVisitStaysInTheBrowser(t *testing.T) {
+	f, day := newSessionFactory(), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+	ios := slices.IndexFunc(deviceProfiles, func(d deviceProfile) bool { return d.platform == "ios" })
+	u := &f.users[0]
+	u.join, u.churn = day.AddDate(-1, 0, 0), day.AddDate(1, 0, 0)
+	u.devices = []deviceProfile{deviceProfiles[0], deviceProfiles[ios]}
+	f.userPick = []int32{0} // nobody else visits
+	fromBlog := 0
+	for range 1000 {
+		f.tracker = newUserSessionTracker()
+		f.tracker.register(u.id, "web", day, day.Add(oneDay))
+		sess := f.session(t.Context(), day, day.Add(oneDay))
+		if len(sess) == 0 || sess[0].distinctID != u.id {
+			continue // a bot's
+		}
+		blog := sess[0].autoProperties["$referrerDomain"] == "thedailywag.example"
+		if platform := sess[0].autoProperties["$platform"]; (platform == "web") != blog {
+			t.Fatalf("a visit on %v, from the blog: %t", platform, blog)
+		}
+		if blog {
+			fromBlog++
+		}
+	}
+	if fromBlog == 0 {
+		t.Error("none of 1000 visits came from the blog")
+	}
+}
+
 // App version adoption: picks must be released versions, and the latest
 // version must dominate a few weeks after its release.
 func TestAppVersionAdoption(t *testing.T) {
@@ -268,7 +362,7 @@ func TestCrossSessionContinuity(t *testing.T) {
 	var amount float64
 	for _, e := range purchase {
 		if e.kind == "purchase" {
-			orderID = e.customProperties["order_id"].(string)
+			orderID = e.customProperties["orderId"].(string)
 			amount = e.customProperties["amount"].(float64)
 		}
 	}
@@ -278,7 +372,7 @@ func TestCrossSessionContinuity(t *testing.T) {
 	refund := buildSession(u, prof, journeyByName(webJourneys, "refund"), t0.Add(7*24*time.Hour), t0.Add(8*24*time.Hour), mem, 0)
 	for _, e := range refund {
 		if e.kind == "order_refunded" {
-			if got := e.customProperties["order_id"].(string); got != orderID {
+			if got := e.customProperties["orderId"].(string); got != orderID {
 				t.Fatalf("refund cites order %s, want %s", got, orderID)
 			}
 			if got := e.customProperties["amount"].(float64); got != amount {
@@ -310,13 +404,13 @@ func TestCrossSessionContinuity(t *testing.T) {
 	var trialID string
 	for _, e := range trial {
 		if e.kind == "trial_started" {
-			trialID = e.customProperties["trial_id"].(string)
+			trialID = e.customProperties["trialId"].(string)
 		}
 	}
 	convert := buildSession(u, prof, journeyByName(webJourneys, "club-convert"), t0.Add(25*24*time.Hour), t0.Add(26*24*time.Hour), mem, 0)
 	for _, e := range convert {
 		if e.kind == "trial_converted" {
-			if got := e.customProperties["trial_id"].(string); got != trialID {
+			if got := e.customProperties["trialId"].(string); got != trialID {
 				t.Fatalf("conversion cites trial %s, want %s", got, trialID)
 			}
 		}
@@ -341,7 +435,7 @@ func TestSessionFunnelCoherence(t *testing.T) {
 			case "add_to_cart":
 				cartTotal += e.customProperties["price"].(float64) * float64(e.customProperties["quantity"].(int))
 			case "coupon_applied":
-				discount = e.customProperties["discount_amount"].(float64)
+				discount = e.customProperties["discountAmount"].(float64)
 			case "purchase":
 				purchase = e.customProperties
 			}
@@ -489,7 +583,7 @@ func TestPickJourneyMemberOnly(t *testing.T) {
 }
 
 // TestBotSessionShape pins that crawler sessions stay web-only, carry a low bot
-// score, use bot- distinct ids, and never emit commerce events — so bot traffic
+// score, use bot- distinct ids, and never emit commerce events, so bot traffic
 // can't pollute revenue/funnel charts.
 func TestBotSessionShape(t *testing.T) {
 	f := newSessionFactory()
@@ -518,9 +612,10 @@ func TestBotSessionShape(t *testing.T) {
 	}
 }
 
-// TestToLiveEventsCopiesAllFields pins the event → LiveEvent boundary: every
-// field round-trips, and a field-count check guards against a new event field
-// silently going unmapped (which would diverge backfilled events from live ones).
+// TestToLiveEventsCopiesAllFields pins the boundary from event to LiveEvent:
+// every field round-trips, and a field-count check guards against a new event
+// field silently going unmapped (which would diverge backfilled events from
+// live ones).
 func TestToLiveEventsCopiesAllFields(t *testing.T) {
 	e := event{
 		eventID:          "evt",
@@ -544,14 +639,14 @@ func TestToLiveEventsCopiesAllFields(t *testing.T) {
 		t.Fatalf("property maps not copied: %+v", le)
 	}
 	if ne, nl := reflect.TypeFor[event]().NumField(), reflect.TypeFor[LiveEvent]().NumField(); ne != nl {
-		t.Errorf("event has %d fields, LiveEvent has %d — toLiveEvents must map all of them", ne, nl)
+		t.Errorf("event has %d fields, LiveEvent has %d; toLiveEvents must map all of them", ne, nl)
 	}
 }
 
-// TestHumanUserIndex pins the distinct-id → user-index parse the backfill uses
-// to record which users produced events: human ids in range resolve; bot ids,
-// junk, trailing garbage and out-of-range indices do not (so a bot never gets a
-// profile and ok=true is safe to feed straight into DemoUserAt).
+// TestHumanUserIndex pins how the backfill parses a distinct id into a user
+// index, to record which users produced events: human ids in range resolve;
+// bot ids, junk, trailing garbage and out-of-range indices do not (so a bot
+// never gets a profile and ok=true is safe to feed straight into DemoUserAt).
 func TestHumanUserIndex(t *testing.T) {
 	cases := []struct {
 		in   string
@@ -604,7 +699,7 @@ func TestRecordActiveUser(t *testing.T) {
 // TestBackfillEventsRejectsBadBatch pins the batch-size guard: a non-positive
 // batch makes the insert loop's size==0 every iteration, so inserted never
 // advances and `for inserted < count` spins until ctx cancel. BackfillEvents
-// must reject it up front — before touching ClickHouse, so a nil conn here
+// must reject it up front, before touching ClickHouse, so a nil conn here
 // returns an error rather than panicking.
 func TestBackfillEventsRejectsBadBatch(t *testing.T) {
 	for _, batch := range []int{0, -1} {
@@ -614,19 +709,19 @@ func TestBackfillEventsRejectsBadBatch(t *testing.T) {
 	}
 }
 
-// TestAutoAnyMapToVariantMap pins the Go-type → ClickHouse-Variant routing the
-// backfill and live insert both share (the contract the deleted proto-mapping
-// tests used to guard, relocated here). A mis-slotted type would silently
-// mistype a ClickHouse column on every demo event.
+// TestAutoAnyMapToVariantMap pins how a Go type maps to a ClickHouse Variant
+// slot, which the backfill and live insert both share (the contract the deleted
+// proto-mapping tests used to guard, relocated here). A mis-slotted type would
+// silently mistype a ClickHouse column on every demo event.
 func TestAutoAnyMapToVariantMap(t *testing.T) {
 	ctx := context.Background()
 	out := autoAnyMapToVariantMap(ctx, "proj", map[string]any{
-		"i":    7,           // int   → Int64
-		"i64":  int64(9),    // int64 → Int64
-		"b":    true,        // bool  → Bool
-		"f":    3.14,        // float → Float64
-		"plan": "pro",       // custom string → String
-		"junk": []int{1, 2}, // unhandled → String
+		"i":    7,           // int to Int64
+		"i64":  int64(9),    // int64 to Int64
+		"b":    true,        // bool to Bool
+		"f":    3.14,        // float to Float64
+		"plan": "pro",       // custom string to String
+		"junk": []int{1, 2}, // unhandled to String
 	})
 	want := map[string]struct {
 		chType string
@@ -659,7 +754,7 @@ func TestAutoAnyMapToVariantMap(t *testing.T) {
 
 	// Non-finite floats stay in the Float64 slot (ClickHouse Float64 carries
 	// nan/inf natively). This is a deliberate behavior change from the old proto
-	// path, which coerced them to String — a silent column-type flip here would
+	// path, which coerced them to String. A silent column-type flip here would
 	// mistype the property on every affected event.
 	for _, nf := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 		got := autoAnyMapToVariantMap(ctx, "proj", map[string]any{"nf": nf})
@@ -751,8 +846,8 @@ func TestDemoUserAtPanics(t *testing.T) {
 }
 
 // TestSignupForcedOnce pins the signup cap: a user's first in-window session is
-// forced onto the signup/install journey, but a second in-window session is not
-// — so a user emits at most one signup and acquisition counts aren't inflated.
+// forced onto the signup/install journey, but a second in-window session is not,
+// so a user emits at most one signup and acquisition counts aren't inflated.
 func TestSignupForcedOnce(t *testing.T) {
 	f := newSessionFactory()
 	u := &f.users[0]
@@ -774,7 +869,7 @@ func TestSignupForcedOnce(t *testing.T) {
 
 // TestActiveSetCollection pins the invariant the no-profile-without-events
 // guarantee rests on: the users a backfill emits events for are all real,
-// in-range pool members that joined before the window end — never a future-join
+// in-range pool members that joined before the window end, never a future-join
 // user and never a bot.
 func TestActiveSetCollection(t *testing.T) {
 	f := newSessionFactory()

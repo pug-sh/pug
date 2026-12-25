@@ -1,24 +1,22 @@
 package insights
 
 import (
-	"strings"
 	"testing"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
-func TestBucketExpr_UTCIsUnwrapped(t *testing.T) {
+// "" and "UTC" name UTC, so their buckets never follow the ClickHouse server's zone.
+func TestBucketExpr_UTCNamesUTC(t *testing.T) {
 	for _, tz := range []string{"", "UTC"} {
 		got, err := bucketExpr(insightsv1.Granularity_GRANULARITY_DAY, "occur_time", tz)
 		if err != nil {
 			t.Fatalf("bucketExpr(%q) error: %v", tz, err)
 		}
-		if got != "toStartOfDay(occur_time)" {
-			t.Errorf("bucketExpr(%q) = %q, want plain toStartOfDay(occur_time)", tz, got)
-		}
-		if strings.Contains(got, "toTimeZone") {
-			t.Errorf("bucketExpr(%q) wrapped in toTimeZone, want UTC unwrapped", tz)
+		want := "toDateTime(toStartOfDay(toTimeZone(occur_time, 'UTC')), 'UTC')"
+		if got != want {
+			t.Errorf("bucketExpr(%q) = %q, want %q", tz, got, want)
 		}
 	}
 }

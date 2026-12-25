@@ -57,8 +57,8 @@ type OrgSource int
 
 const (
 	// OrgFromMessage: the request message carries org_id, read via the generated
-	// interface{ GetOrgId() string } (orgs.*, projects BatchGet/Create,
-	// orgemailproviders.*). The org control plane.
+	// interface{ GetOrgId() string } (orgs.*, projects BatchGet/Create). The org
+	// control plane.
 	OrgFromMessage OrgSource = iota + 1
 	// OrgFromProject: the org is the x-project-id project's org
 	// (principal.Project.OrgID), for dashboards / insights / activity / profiles and
@@ -85,12 +85,13 @@ func (o OrgSource) String() string {
 // ENFORCED source of truth: a drifted pair changes real behavior and is caught by
 // the interceptor tests.
 type Spec struct {
-	kind      kind
-	resource  authz.Resource
-	action    authz.Action
-	orgSource OrgSource
-	jwtOnly   bool
-	note      string
+	kind       kind
+	resource   authz.Resource
+	action     authz.Action
+	orgSource  OrgSource
+	jwtOnly    bool
+	personOnly bool
+	note       string
 }
 
 func firstNote(notes []string) string {
@@ -125,7 +126,9 @@ func OrgGated(resource authz.Resource, action authz.Action, notes ...string) Spe
 }
 
 // ProjGated builds a role-gated Spec whose org is the x-project-id project's org
-// (project data plane / project-lifecycle writes).
+// (project data plane / project-lifecycle writes). It lets a private key through,
+// which has no role. A key may write what shows no author, such as a goal; what
+// shows one, such as a chart note, takes PersonProjGated.
 func ProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
 	return Spec{kind: kindRoleGated, resource: resource, action: action, orgSource: OrgFromProject, note: firstNote(notes)}
 }
@@ -134,6 +137,15 @@ func ProjGated(resource authz.Resource, action authz.Action, notes ...string) Sp
 func JWTProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
 	spec := ProjGated(resource, action, notes...)
 	spec.jwtOnly = true
+	return spec
+}
+
+// PersonProjGated builds a project-scoped role gate for a change recorded under
+// the name of the person making it. A dashboard session and an MCP connection
+// each act as a person; a private key doesn't, so it is refused.
+func PersonProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
+	spec := ProjGated(resource, action, notes...)
+	spec.personOnly = true
 	return spec
 }
 
@@ -157,6 +169,9 @@ func (s Spec) IsProjectScoped() bool {
 
 // IsJWTOnly reports whether the project role gate requires a dashboard JWT.
 func (s Spec) IsJWTOnly() bool { return s.jwtOnly }
+
+// IsPersonOnly reports whether the project role gate refuses a private key.
+func (s Spec) IsPersonOnly() bool { return s.personOnly }
 
 // Resource is the enforced resource for a role-gated Spec (empty otherwise).
 func (s Spec) Resource() authz.Resource { return s.resource }

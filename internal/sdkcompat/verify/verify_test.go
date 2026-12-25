@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +26,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
@@ -40,6 +43,7 @@ const (
 	batchIdentify     = "/sdk.profiles.v1.ProfilesSDKService/BatchIdentify"
 	getByExternalID   = "/shared.profiles.v1.ProfilesService/GetByExternalId"
 	deleteDataSubject = "/shared.profiles.v1.ProfilesService/DeleteDataSubject"
+	checkCompat       = "/public.protocol.v1.ProtocolService/CheckCompatibility"
 
 	runID = "sdkcheck-0123456789abcdef"
 	id1   = "0d9b7a8e-1c1f-4c55-9a0e-5f1d6c2b3a41"
@@ -95,9 +99,20 @@ type fakeAPI struct {
 	profiles  map[string]*profilesv1.Profile
 	challenge bool
 	deny      bool // refuse every read as unauthenticated
+	// deletions scripts GetDeletionRequest: each request id's statuses, one a read, the last
+	// repeating. A FAILED answer gives the error "no identifiers". A request id the script lacks
+	// reads COMPLETED, unless unknownRequests, which answers it not found.
+	deletions       map[string][]profilesv1.ComplianceRequestStatus
+	unknownRequests bool
+	unavailable     int            // GetDeletionRequest reads that fail as unavailable before any is answered
+	deletionCode    connect.Code   // when set, every GetDeletionRequest read fails with it
+	breakAfter      int            // when set, every GetDeletionRequest read after this many fails as unavailable
+	stall           map[string]int // GetDeletionRequest reads of a request id that hang until the caller gives up, before it is answered
 
 	explorerReads []*activityv1.GetEventExplorerRequest
 	profileReads  []*profilesv1.GetByExternalIdRequest
+	deletionReads []string // each GetDeletionRequest's request id
+	log           []string // every read in order, as its procedure and what it named
 	keys          []string // each read's x-api-key
 }
 
@@ -131,6 +146,7 @@ func (a activity) GetEventExplorer(_ context.Context, req *connect.Request[activ
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.explorerReads = append(f.explorerReads, req.Msg)
+	f.log = append(f.log, "GetEventExplorer")
 	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
 	if f.deny {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
@@ -165,6 +181,7 @@ func (p profiles) GetByExternalId(_ context.Context, req *connect.Request[profil
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.profileReads = append(f.profileReads, req.Msg)
+	f.log = append(f.log, "GetByExternalId "+req.Msg.GetExternalId())
 	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
 	if f.deny {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
@@ -176,12 +193,64 @@ func (p profiles) GetByExternalId(_ context.Context, req *connect.Request[profil
 	return connect.NewResponse(profilesv1.GetByExternalIdResponse_builder{Profile: pr}.Build()), nil
 }
 
+func (p profiles) GetDeletionRequest(ctx context.Context, req *connect.Request[profilesv1.GetDeletionRequestRequest]) (*connect.Response[profilesv1.GetDeletionRequestResponse], error) {
+	f := p.f
+	f.mu.Lock()
+	id := req.Msg.GetRequestId()
+	n := 0 // reads of id before this one
+	for _, r := range f.deletionReads {
+		if r == id {
+			n++
+		}
+	}
+	f.deletionReads = append(f.deletionReads, id)
+	f.log = append(f.log, "GetDeletionRequest "+id)
+	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
+	if f.stall[id] > 0 {
+		f.stall[id]--
+		f.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-time.After(10 * time.Second):
+		}
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("stalled"))
+	}
+	defer f.mu.Unlock()
+	if f.breakAfter > 0 && len(f.deletionReads) > f.breakAfter {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
+	if f.deny {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
+	}
+	if f.unavailable > 0 {
+		f.unavailable--
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
+	if f.deletionCode != 0 {
+		return nil, connect.NewError(f.deletionCode, errors.New("refused"))
+	}
+	script, ok := f.deletions[id]
+	if !ok {
+		if f.unknownRequests {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("deletion request not found"))
+		}
+		script = []profilesv1.ComplianceRequestStatus{profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED}
+	}
+	status := script[min(n, len(script)-1)]
+	resp := profilesv1.GetDeletionRequestResponse_builder{RequestId: proto.String(id), Status: status.Enum()}
+	if status == profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED {
+		resp.Error = proto.String("no identifiers")
+	}
+	return connect.NewResponse(resp.Build()), nil
+}
+
 // check is one verify run: a capture of exchanges read back from api.
 type check struct {
 	exchanges []capture.Exchange
 	api       *fakeAPI
 	mode      string          // release when empty
 	timeout   time.Duration   // 2s when zero
+	erasures  time.Duration   // how long it waits for the erasures; 2s when zero
 	ctx       context.Context // the test's when nil
 	opts      func(*verify.Options)
 	extra     map[string][]byte // files written beside capture.json
@@ -219,7 +288,8 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 	srv := httptest.NewServer(api.handler())
 	t.Cleanup(srv.Close)
 	opt := verify.Options{Dir: dir, Descriptors: descriptors, ReadURL: srv.URL,
-		Mode: cmp.Or(c.mode, "release"), Keys: keys, Timeout: cmp.Or(c.timeout, 2*time.Second), HTTPClient: srv.Client()}
+		Mode: cmp.Or(c.mode, "release"), Keys: keys, Timeout: cmp.Or(c.timeout, 2*time.Second),
+		ErasureTimeout: cmp.Or(c.erasures, 2*time.Second), HTTPClient: srv.Client()}
 	if c.opts != nil {
 		c.opts(&opt)
 	}
@@ -235,7 +305,7 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 func descriptorSet() *descriptorpb.FileDescriptorSet {
 	return protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto,
 		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto, profilesv1.File_shared_profiles_v1_profiles_proto,
-		activityv1.File_shared_activity_v1_activity_proto)
+		activityv1.File_shared_activity_v1_activity_proto, protocolv1.File_public_protocol_v1_protocol_proto)
 }
 
 // writeDescriptors writes set where Options.Descriptors can name it.
@@ -494,12 +564,145 @@ func TestVerifyPollsUntilVisible(t *testing.T) {
 	})
 }
 
-func TestVerifyErasedProfile(t *testing.T) {
-	exchanges := []capture.Exchange{
+// erasing is a run that erases the profile it identified, and with it the event its anonymous ID
+// sent: exchange 2 asks, and its answer names request r1.
+func erasing() []capture.Exchange {
+	return []capture.Exchange{
 		post(batchCreate, `{"events":[{"eventId":"`+id1+`","kind":"page_view","distinctId":"anon-7","occurTime":"2026-12-08T10:00:00Z"}]}`, `{"accepted":1}`),
 		post(batchIdentify, `{"identifies":[{"externalId":"run-erase","anonymousId":"anon-7","traits":{"plan":"pro"}}]}`, `{"accepted":1}`),
 		post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`),
 	}
+}
+
+const (
+	pending    = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PENDING
+	processing = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PROCESSING
+	completed  = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED
+	failed     = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED
+)
+
+// count is how many times s holds v.
+func count(s []string, v string) int {
+	n := 0
+	for _, x := range s {
+		if x == v {
+			n++
+		}
+	}
+	return n
+}
+
+// An erasure runs after its answer, and until it completes the profile's events still read back,
+// so verify reads nothing back until every erasure the run asked for has completed. A check
+// script erases twice, so the wait mustn't end at the first.
+func TestVerifyWaitsForErasure(t *testing.T) {
+	exchanges := append(erasing(),
+		post(deleteDataSubject, `{"externalId":"run-erase-2"}`, `{"requestId":"r2","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`))
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{
+		"r1": {pending, processing, completed},
+		"r2": {pending, pending, pending, pending, completed},
+	}}
+	rep, _ := check{exchanges: exchanges, api: api}.run(t)
+	wantPassed(t, rep)
+	log := readLog(api)
+	if r1, r2 := count(log, "GetDeletionRequest r1"), count(log, "GetDeletionRequest r2"); r1 != 3 || r2 != 5 {
+		t.Errorf("read r1 %d times and r2 %d times, want 3 and 5, each until it completed", r1, r2)
+	}
+	last := -1 // the read that found the last erasure completed
+	for i, read := range log {
+		if strings.HasPrefix(read, "GetDeletionRequest ") {
+			last = i
+		}
+	}
+	for i, read := range log[:last+1] {
+		if !strings.HasPrefix(read, "GetDeletionRequest ") {
+			t.Errorf("read %d, %q, came before the erasures completed; reads: %q", i, read, log)
+		}
+	}
+	if !slices.Contains(log, "GetByExternalId run-erase") {
+		t.Errorf("never read the erased profile back; reads: %q", log)
+	}
+}
+
+func TestVerifyErasureFailed(t *testing.T) {
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {failed}}}
+	rep, _ := check{exchanges: erasing(), api: api}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2)`, "FAILED", "no identifiers")
+	// A failed erasure won't complete, so it isn't read again.
+	if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+		t.Errorf("read r1 %d times, want 1", n)
+	}
+}
+
+func TestVerifyErasureTimesOut(t *testing.T) {
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {pending, processing}}}
+	rep, _ := check{exchanges: erasing(), api: api, erasures: 300 * time.Millisecond}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2)`, "still PROCESSING after 300ms")
+}
+
+func TestVerifyErasureNotFound(t *testing.T) {
+	api := &fakeAPI{unknownRequests: true}
+	rep, _ := check{exchanges: erasing(), api: api}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2): not found`)
+	// Hosted doesn't forget a request, so asking again can't find it.
+	if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+		t.Errorf("read r1 %d times, want 1", n)
+	}
+}
+
+// An answer that asking again can't change is reported at once, not at the timeout: a bad key
+// would otherwise cost every run the whole wait.
+func TestVerifyErasureRefused(t *testing.T) {
+	for _, code := range []connect.Code{connect.CodeUnauthenticated, connect.CodePermissionDenied, connect.CodeInvalidArgument} {
+		t.Run(code.String(), func(t *testing.T) {
+			api := &fakeAPI{deletionCode: code}
+			rep, _ := check{exchanges: erasing(), api: api}.run(t)
+			wantProblem(t, rep, `erasure request "r1" (exchange 2): `+code.String()+": refused")
+			if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+				t.Errorf("read r1 %d times, want 1", n)
+			}
+		})
+	}
+}
+
+// A read that fails is tried again until the timeout, since hosted can be unavailable for a moment
+// during a wait of minutes.
+func TestVerifyErasureReadFails(t *testing.T) {
+	t.Run("for a while", func(t *testing.T) {
+		api := &fakeAPI{unavailable: 2}
+		rep, _ := check{exchanges: erasing(), api: api}.run(t)
+		wantPassed(t, rep)
+		if n := count(readLog(api), "GetDeletionRequest r1"); n != 3 {
+			t.Errorf("read r1 %d times, want 3", n)
+		}
+	})
+	t.Run("until the timeout", func(t *testing.T) {
+		rep, _ := check{exchanges: erasing(), api: &fakeAPI{unavailable: 1000}, erasures: 300 * time.Millisecond}.run(t)
+		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error")
+	})
+	// A status read before the failures isn't the news: the erasure may have completed since.
+	t.Run("after a status", func(t *testing.T) {
+		api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {pending}}, breakAfter: 1}
+		rep, _ := check{exchanges: erasing(), api: api, erasures: 300 * time.Millisecond}.run(t)
+		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error", "(it last read PENDING)")
+	})
+}
+
+// A read that stalls ends at its own deadline, and the wait goes on to read the other erasures and
+// to read it again.
+func TestVerifyErasureReadStalls(t *testing.T) {
+	exchanges := append(erasing(),
+		post(deleteDataSubject, `{"externalId":"run-erase-2"}`, `{"requestId":"r2","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`))
+	api := &fakeAPI{stall: map[string]int{"r1": 1}}
+	rep, _ := check{exchanges: exchanges, api: api}.run(t)
+	wantPassed(t, rep)
+	if r1, r2 := count(readLog(api), "GetDeletionRequest r1"), count(readLog(api), "GetDeletionRequest r2"); r1 != 2 || r2 != 1 {
+		t.Errorf("read r1 %d times and r2 %d times, want 2 and 1", r1, r2)
+	}
+}
+
+func TestVerifyErasedProfile(t *testing.T) {
+	exchanges := erasing()
 	t.Run("not found", func(t *testing.T) {
 		rep, _ := check{exchanges: exchanges}.run(t)
 		wantPassed(t, rep)
@@ -528,10 +731,15 @@ func TestVerifyMainRunMustNotErase(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent(""), refused}, api: api(), mode: "main"}.run(t)
 		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
 	})
-	// A proxy started for a release run lets it through, and the check still catches it.
+	// A proxy started for a release run lets it through, and the check still catches it. It doesn't
+	// wait for the erasure, which could take the whole erasure timeout of a run already failed.
 	t.Run("let through", func(t *testing.T) {
-		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "main"}.run(t)
+		a := api()
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: a, mode: "main"}.run(t)
 		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+		if n := count(readLog(a), "GetDeletionRequest r1"); n != 0 {
+			t.Errorf("read r1 %d times, want none", n)
+		}
 	})
 	t.Run("backfill", func(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "backfill"}.run(t)
@@ -595,6 +803,23 @@ func TestVerifyNamesCloudflareChallenge(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent("")}, api: &fakeAPI{challenge: true}, timeout: 10 * time.Second}.run(t)
 		wantProblem(t, rep, "Cloudflare challenged the runner")
 		// Waiting can't get past a challenge.
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("took %s to give up", took)
+		}
+	})
+	// The read-back would be challenged too, so the challenge is reported once.
+	t.Run("waiting for an erasure", func(t *testing.T) {
+		start := time.Now()
+		rep, _ := check{exchanges: erasing(), api: &fakeAPI{challenge: true}, timeout: 10 * time.Second, erasures: 10 * time.Second}.run(t)
+		var challenged []string
+		for _, p := range rep.Problems {
+			if strings.Contains(p, "Cloudflare challenged the runner") {
+				challenged = append(challenged, p)
+			}
+		}
+		if len(challenged) != 1 {
+			t.Errorf("%d problems name the challenge, want 1: %q", len(challenged), rep.Problems)
+		}
 		if took := time.Since(start); took > 5*time.Second {
 			t.Errorf("took %s to give up", took)
 		}
@@ -783,5 +1008,370 @@ func TestReportMarkdown(t *testing.T) {
 	}
 	if md := (&verify.Report{}).Markdown(c); !strings.Contains(md, "passed") {
 		t.Errorf("a clean report doesn't say passed:\n%s", md)
+	}
+}
+
+// The JSON statuses of a package in a CheckCompatibility answer.
+const (
+	jsonServed   = `"PACKAGE_STATUS_SERVED"`
+	jsonDisabled = `"PACKAGE_STATUS_DISABLED"`
+	jsonRemoved  = `"PACKAGE_STATUS_REMOVED"`
+)
+
+// asked is a CheckCompatibility that required requires, a JSON object of package to minor, and
+// hosted's JSON answer.
+func asked(requires, answer string) capture.Exchange {
+	return post(checkCompat, `{"sdk":"sdk-test","sdkVersion":"1.2.3","requiredMinors":`+requires+`}`, answer)
+}
+
+// answered is a CheckCompatibility answer listing pkgs, from a server of version, empty for none.
+func answered(version string, pkgs ...string) string {
+	s := `{"packages":[` + strings.Join(pkgs, ",") + `]`
+	if version != "" {
+		s += `,"serverVersion":"` + version + `"`
+	}
+	return s + "}"
+}
+
+// pkg is an answer's entry for a package; status is a JSON status, or a number.
+func pkg(name string, minor int, status string) string {
+	return `{"name":"` + name + `","minor":` + strconv.Itoa(minor) + `,"status":` + status + `}`
+}
+
+// refusedWith is ex answered with a Connect error of code, at status.
+func refusedWith(ex capture.Exchange, status int, code string) capture.Exchange {
+	ex.Response = capture.Response{Status: status, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: []byte(`{"code":"` + code + `"}`)}
+	return ex
+}
+
+// askedFirst is passing's check with exchanges before its own, as an SDK asks before it sends.
+func askedFirst(exchanges ...capture.Exchange) check {
+	c := passing()
+	c.exchanges = slices.Concat(exchanges, c.exchanges)
+	return c
+}
+
+// reads is how many reads the read API received.
+func reads(f *fakeAPI) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.explorerReads) + len(f.profileReads) + len(f.deletionReads)
+}
+
+// readLog is every read the read API received, in order.
+func readLog(f *fakeAPI) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.log)
+}
+
+func loadCapture(t *testing.T, dir string) *capture.Capture {
+	t.Helper()
+	c, err := capture.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// A run that asked CheckCompatibility keeps what the SDK required and the version hosted
+// answered, and is checked as any other.
+func TestVerifyFillsRequiresAndServerVersion(t *testing.T) {
+	c := askedFirst(asked(`{"sdk.events.v1":1,"sdk.profiles.v1":1}`,
+		answered("0.0.81", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))))
+	rep, dir := c.run(t)
+	wantPassed(t, rep)
+	got := loadCapture(t, dir)
+	if want := map[string]uint32{"sdk.events.v1": 1, "sdk.profiles.v1": 1}; !maps.Equal(got.Requires, want) || got.Server.Version != "0.0.81" {
+		t.Errorf("capture.json holds requires %v and server version %q, want %v and 0.0.81", got.Requires, got.Server.Version, want)
+	}
+	if rep.ServerVersion != "0.0.81" || rep.HostedBehind || len(rep.Warnings) != 0 {
+		t.Errorf("the report has server version %q, hosted behind %v and warnings %q; want 0.0.81, false and none",
+			rep.ServerVersion, rep.HostedBehind, rep.Warnings)
+	}
+	if reads(c.api) == 0 {
+		t.Error("nothing was read back")
+	}
+}
+
+// A browser's CORS preflight to CheckCompatibility asks nothing: what the SDK required comes from
+// the call it cleared, a POST or a Connect GET, which carries its message in the query.
+func TestVerifySkipsCheckCompatibilityPreflights(t *testing.T) {
+	requires := `{"sdk.events.v1":1,"sdk.profiles.v1":1}`
+	answer := answered("0.0.81", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))
+	preflight := capture.Exchange{
+		Request:  capture.Request{Method: http.MethodOptions, Path: checkCompat, Header: http.Header{"Origin": {"http://localhost:8080"}}},
+		Response: capture.Response{Status: http.StatusNoContent, Header: http.Header{"Access-Control-Allow-Origin": {"*"}}},
+	}
+	get := asked(requires, answer)
+	get.Request.Method, get.Request.Body = http.MethodGet, nil
+	get.Request.Query = "connect=v1&encoding=json&message=" + url.QueryEscape(string(asked(requires, answer).Request.Body))
+	get.Request.Header.Del("Content-Type")
+	for _, tc := range []struct {
+		name string
+		ask  capture.Exchange
+	}{
+		{"POST", asked(requires, answer)},
+		{"GET", get},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep, dir := askedFirst(preflight, tc.ask).run(t)
+			wantPassed(t, rep)
+			got := loadCapture(t, dir)
+			if want := map[string]uint32{"sdk.events.v1": 1, "sdk.profiles.v1": 1}; !maps.Equal(got.Requires, want) || got.Server.Version != "0.0.81" {
+				t.Errorf("capture.json holds requires %v and server version %q, want %v and 0.0.81", got.Requires, got.Server.Version, want)
+			}
+		})
+	}
+}
+
+// An SDK that doesn't ask, as none did before CheckCompatibility, is checked as it was.
+func TestVerifyWithoutCheckCompatibility(t *testing.T) {
+	c := passing()
+	rep, dir := c.run(t)
+	wantPassed(t, rep)
+	if got := loadCapture(t, dir); got.Requires != nil || got.Server.Version != "" {
+		t.Errorf("capture.json holds requires %v and server version %q, want neither", got.Requires, got.Server.Version)
+	}
+	for _, n := range rep.Notes {
+		if strings.Contains(n, "CheckCompatibility") {
+			t.Errorf("a note about a CheckCompatibility the SDK never asked: %q", n)
+		}
+	}
+	if rep.ServerVersion != "" || rep.HostedBehind || len(rep.Warnings) != 0 {
+		t.Errorf("the report has server version %q, hosted behind %v and warnings %q; want none of them",
+			rep.ServerVersion, rep.HostedBehind, rep.Warnings)
+	}
+	if reads(c.api) == 0 {
+		t.Error("nothing was read back")
+	}
+}
+
+// When hosted's answer makes the SDK hold a package it requires, the SDK sent nothing that needs
+// it, so nothing is read back: a main run warns and passes, and any other fails with the same
+// message.
+func TestVerifyHostedBehind(t *testing.T) {
+	const requires = `{"sdk.events.v1":4}`
+	for _, tt := range []struct {
+		name string
+		ask  capture.Exchange
+		want string
+	}{
+		{"an earlier minor", asked(requires, answered("0.0.69", pkg("sdk.events.v1", 3, jsonServed))),
+			"sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) serves 3"},
+		{"not listed", asked(requires, answered("0.0.69", pkg("sdk.profiles.v1", 1, jsonServed))),
+			"sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) doesn't serve it"},
+		{"turned off", asked(requires, answered("0.0.69", pkg("sdk.events.v1", 4, jsonDisabled))),
+			"sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) has it turned off"},
+		{"no server version", asked(requires, answered("", pkg("sdk.events.v1", 3, jsonServed))),
+			"sdk.events.v1 minor 4 needed, api.pugs.dev serves 3"},
+		{"no CheckCompatibility", refusedWith(asked(requires, ""), http.StatusNotFound, "unimplemented"),
+			"CheckCompatibility needed, api.pugs.dev doesn't serve it"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := askedFirst(tt.ask, tt.ask) // asked again, as an SDK started twice does: still one warning
+			c.mode = "main"
+			rep, _ := c.run(t)
+			wantPassed(t, rep)
+			wantNote(t, rep, tt.want)
+			if !rep.HostedBehind || !slices.Equal(rep.Warnings, []string{tt.want}) {
+				t.Errorf("main run: hosted behind %v, warnings %q; want true and %q", rep.HostedBehind, rep.Warnings, tt.want)
+			}
+			if n := reads(c.api); n != 0 {
+				t.Errorf("main run: %d reads back, want none", n)
+			}
+
+			// The SDK held everything: no "holds no accepted event" either.
+			rep, _ = check{exchanges: []capture.Exchange{tt.ask}, mode: "main"}.run(t)
+			wantPassed(t, rep)
+
+			rep, _ = askedFirst(tt.ask).run(t) // a release run
+			wantProblem(t, rep, tt.want)
+			if !rep.HostedBehind || len(rep.Warnings) != 0 {
+				t.Errorf("release run: hosted behind %v, warnings %q; want true and none", rep.HostedBehind, rep.Warnings)
+			}
+		})
+	}
+}
+
+// The setting decides whatever the mode, and when empty the mode does: a main run warns.
+func TestVerifyHostedBehindSetting(t *testing.T) {
+	behind := asked(`{"sdk.events.v1":4}`, answered("0.0.69", pkg("sdk.events.v1", 3, jsonServed)))
+	for _, tt := range []struct {
+		mode, setting string
+		warned        bool
+	}{
+		{"main", "", true},
+		{"main", "fail", false},
+		{"release", "", false},
+		{"release", "warn", true},
+		{"backfill", "", false},
+	} {
+		c := check{exchanges: []capture.Exchange{behind}, mode: tt.mode, opts: func(o *verify.Options) { o.HostedBehind = tt.setting }}
+		rep, _ := c.run(t)
+		if rep.Passed() != tt.warned || len(rep.Warnings) == 0 == tt.warned {
+			t.Errorf("mode %s, hosted-behind %q: passed %v, warnings %q; want warned %v", tt.mode, tt.setting, rep.Passed(), rep.Warnings, tt.warned)
+		}
+	}
+	c := check{exchanges: []capture.Exchange{behind}, opts: func(o *verify.Options) { o.HostedBehind = "maybe" }}
+	if _, _, err := c.runErr(t); err == nil || !strings.Contains(err.Error(), "maybe") {
+		t.Errorf("hosted-behind maybe: %v, want an error naming it", err)
+	}
+}
+
+// A package hosted removed, a status the SDK doesn't know, or no answer the SDK acts on: the SDK
+// holds, and waiting for hosted won't change that, so the check fails in a main run too.
+func TestVerifyHostedHoldsForGood(t *testing.T) {
+	const requires = `{"sdk.events.v1":4}`
+	unavailable := refusedWith(asked(requires, ""), http.StatusServiceUnavailable, "unavailable")
+	for _, tt := range []struct {
+		name string
+		asks []capture.Exchange
+		want string
+	}{
+		{"removed", []capture.Exchange{asked(requires, answered("0.0.69", pkg("sdk.events.v1", 4, jsonRemoved)))},
+			"api.pugs.dev (0.0.69) no longer serves sdk.events.v1, which sdk-test 1.2.3 requires at minor 4"},
+		{"an unknown status", []capture.Exchange{asked(requires, answered("0.0.69", pkg("sdk.events.v1", 4, "7")))},
+			"api.pugs.dev (0.0.69) marks sdk.events.v1 with status 7, which sdk-test 1.2.3 doesn't know"},
+		{"only refusals the SDK retries", []capture.Exchange{unavailable, unavailable},
+			"hosted never answered CheckCompatibility with a success (exchanges 0, 1), so the SDK held everything"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := askedFirst(tt.asks...)
+			c.mode = "main"
+			rep, _ := c.run(t)
+			wantProblem(t, rep, tt.want)
+			if rep.HostedBehind || len(rep.Warnings) != 0 {
+				t.Errorf("hosted behind %v, warnings %q; want false and none", rep.HostedBehind, rep.Warnings)
+			}
+			if n := reads(c.api); n != 0 {
+				t.Errorf("%d reads back, want none", n)
+			}
+		})
+	}
+}
+
+func TestVerifyRequiresEdges(t *testing.T) {
+	servedBoth := answered("0.0.81", pkg("sdk.events.v1", 2, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))
+
+	t.Run("asked again for other minors", func(t *testing.T) {
+		rep, dir := askedFirst(asked(`{"sdk.events.v1":1}`, servedBoth), asked(`{"sdk.events.v1":2}`, servedBoth)).run(t)
+		wantPassed(t, rep)
+		wantNote(t, rep, "exchange 0", "exchange 1")
+		if got, want := loadCapture(t, dir).Requires, map[string]uint32{"sdk.events.v1": 1}; !maps.Equal(got, want) {
+			t.Errorf("requires %v, want the first request's, %v", got, want)
+		}
+	})
+
+	t.Run("a minor below 0", func(t *testing.T) {
+		rep, dir := askedFirst(asked(`{"sdk.events.v1":1,"sdk.profiles.v1":-1}`, servedBoth)).run(t)
+		wantPassed(t, rep)
+		wantNote(t, rep, "sdk.profiles.v1", "-1")
+		if got, want := loadCapture(t, dir).Requires, map[string]uint32{"sdk.events.v1": 1}; !maps.Equal(got, want) {
+			t.Errorf("requires %v, want %v", got, want)
+		}
+	})
+
+	// Every answer is judged, not only the last: the SDK held until hosted answered with a
+	// success, so a mid-run deploy warns in a main run and fails a release run.
+	t.Run("hosted deployed between two asks", func(t *testing.T) {
+		deployed := func() check {
+			return askedFirst(refusedWith(asked(`{"sdk.events.v1":1}`, ""), http.StatusNotFound, "unimplemented"),
+				asked(`{"sdk.events.v1":1}`, servedBoth))
+		}
+		const want = "CheckCompatibility needed, api.pugs.dev doesn't serve it"
+		c := deployed()
+		c.mode = "main"
+		rep, dir := c.run(t)
+		wantPassed(t, rep)
+		if got := loadCapture(t, dir).Server.Version; got != "0.0.81" || rep.ServerVersion != "0.0.81" {
+			t.Errorf("server version %q in capture.json and %q in the report, want the answer's, 0.0.81", got, rep.ServerVersion)
+		}
+		if !rep.HostedBehind || !slices.Equal(rep.Warnings, []string{want}) {
+			t.Errorf("main run: hosted behind %v, warnings %q; want true and %q", rep.HostedBehind, rep.Warnings, want)
+		}
+		if n := reads(c.api); n != 0 {
+			t.Errorf("main run: %d reads back, want none", n)
+		}
+
+		rep, _ = deployed().run(t) // a release run
+		wantProblem(t, rep, want)
+	})
+
+	t.Run("a package listed twice", func(t *testing.T) {
+		rep, _ := check{mode: "main", exchanges: []capture.Exchange{asked(`{"sdk.events.v1":4}`,
+			answered("0.0.69", pkg("sdk.events.v1", 3, jsonServed), pkg("sdk.events.v1", 4, jsonServed)))}}.run(t)
+		if want := []string{"sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) serves 3"}; !slices.Equal(rep.Warnings, want) {
+			t.Errorf("warnings %q, want the first entry's: %q", rep.Warnings, want)
+		}
+	})
+}
+
+// A warning shows in the job summary and as a workflow command, so a key in one is replaced too,
+// as it is in the server version.
+func TestVerifyRedactsWarnings(t *testing.T) {
+	rep, _ := check{mode: "main", exchanges: []capture.Exchange{asked(`{"sdk.events.v1":4}`,
+		answered("0.0.69+"+keys.Public, pkg("sdk.events.v1", 3, jsonServed)))}}.run(t)
+	want := "sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69+" + capture.PublicKeyPlaceholder + ") serves 3"
+	if !slices.Equal(rep.Warnings, []string{want}) {
+		t.Errorf("warnings %q, want %q", rep.Warnings, want)
+	}
+	if want := "0.0.69+" + capture.PublicKeyPlaceholder; rep.ServerVersion != want {
+		t.Errorf("server version %q, want %q", rep.ServerVersion, want)
+	}
+}
+
+// An SDK holds only what needs a package hosted is behind on, so what it sent for the others is
+// checked as in any run, though nothing is read back.
+func TestVerifyHeldRunChecksWhatWasSent(t *testing.T) {
+	behind := asked(`{"sdk.events.v1":1,"sdk.profiles.v1":2}`,
+		answered("0.0.69", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed)))
+	erased := post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+	for _, tt := range []struct {
+		name string
+		sent capture.Exchange
+		want []string
+	}{
+		{"a refused batch", refusedWith(sent(""), http.StatusInternalServerError, "internal"), []string{"exchange 1", "internal"}},
+		{"an erasure in a main run", erased, []string{"a main run asked to erase", "exchange 1;"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := check{mode: "main", exchanges: []capture.Exchange{behind, tt.sent}, api: &fakeAPI{}}
+			rep, _ := c.run(t)
+			wantProblem(t, rep, tt.want...)
+			if !rep.HostedBehind || len(rep.Warnings) != 1 {
+				t.Errorf("hosted behind %v, warnings %q; want true and one", rep.HostedBehind, rep.Warnings)
+			}
+			if n := reads(c.api); n != 0 {
+				t.Errorf("%d reads back, want none", n)
+			}
+		})
+	}
+}
+
+// The SDK holds while it retries a refused CheckCompatibility, so the refusal loses nothing, and
+// a run whose SDK went on to an answer it runs on passes.
+func TestVerifyRetriedCheckCompatibility(t *testing.T) {
+	const requires = `{"sdk.events.v1":1,"sdk.profiles.v1":1}`
+	c := askedFirst(refusedWith(asked(requires, ""), http.StatusServiceUnavailable, "unavailable"),
+		asked(requires, answered("0.0.81", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))))
+	rep, _ := c.run(t)
+	wantPassed(t, rep)
+	if rep.HostedBehind || rep.ServerVersion != "0.0.81" {
+		t.Errorf("hosted behind %v, server version %q; want false and 0.0.81", rep.HostedBehind, rep.ServerVersion)
+	}
+	if reads(c.api) == 0 {
+		t.Error("nothing was read back")
+	}
+}
+
+func TestReportMarkdownNamesTheServerVersion(t *testing.T) {
+	c := &capture.Capture{SDK: "sdk-test", Version: "1.2.3", RunID: runID, Server: capture.Server{URL: "https://api.pugs.dev"}}
+	if md, want := (&verify.Report{ServerVersion: "0.0.81"}).Markdown(c), "Run `"+runID+"` against https://api.pugs.dev (0.0.81).\n"; !strings.Contains(md, want) {
+		t.Errorf("%q missing from:\n%s", want, md)
+	}
+	if md, want := (&verify.Report{}).Markdown(c), "Run `"+runID+"` against https://api.pugs.dev.\n"; !strings.Contains(md, want) {
+		t.Errorf("%q missing from:\n%s", want, md)
 	}
 }

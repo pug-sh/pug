@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
+	"github.com/pug-sh/pug/internal/sdkcompat/checkcompat"
 	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
 )
 
@@ -91,7 +92,6 @@ const Traits = "properties"
 const (
 	batchCreate   = "/sdk.events.v1.EventsService/BatchCreate"
 	batchIdentify = "/sdk.profiles.v1.ProfilesSDKService/BatchIdentify"
-	hello         = "/public.protocol.v1.ProtocolService/Hello"
 )
 
 // Exchange compares got, the candidate's answer to a replayed request, with the answer hosted
@@ -115,8 +115,8 @@ func Exchange(m protoreflect.MethodDescriptor, r *protoset.Registry, captured ca
 	}
 
 	path := captured.Request.Path
-	if path == hello {
-		return append(problems, answered+": no comparison rule for Hello")
+	if path == checkcompat.Path {
+		return append(problems, answered+": no comparison rule for CheckCompatibility")
 	}
 	if m == nil {
 		return append(problems, answered+": the capture's protos don't describe "+path)

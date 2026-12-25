@@ -2,6 +2,7 @@ package billing
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -251,6 +252,95 @@ func TestGetBillingStatusReportsTheStatedTiers(t *testing.T) {
 	seedLedger("usage-2019-01", plan.FreeEvents)
 	if resp := getStatus(t, srv, orgID); len(resp.GetTierUsage()) != 0 || resp.GetTierUsageAsOf() != nil {
 		t.Fatalf("tier_usage = %v under an unknown plan, want none", resp.GetTierUsage())
+	}
+}
+
+// The stated tiers at the subscription's product as the meter pass last read it: a
+// catalog plan's from config, a deal's from its own row.
+func TestGetBillingStatusPricesTheStatedTiers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	pg := testutil.SetupPostgres(t)
+	srv := newPayingServer(t, pg, true)
+	plan := entitlement.CurrentPlan()
+	tiers := plan.Tiers()
+	start := time.Now().UTC().Truncate(time.Hour).AddDate(0, 0, -3)
+	seed := func(planSlug string) string {
+		t.Helper()
+		orgID := seedOrg(t, pg, time.Date(2025, 3, 10, 0, 0, 0, 0, time.UTC))
+		subID := "sub_" + xid.New().String()
+		if _, err := pg.PgW.Exec(t.Context(),
+			`insert into billing_subscriptions (currency, current_period_end, current_period_start, id, org_id,
+			   plan_slug, price_cents, provider, provider_customer_id, provider_status, provider_sub_id,
+			   provider_updated_at, status)
+			 values ('USD', $1, $2, $3, $4, $5, 100, 'dodo', 'cus_1', 'active', $6, now(), 'active')`,
+			start.AddDate(0, 1, 0), start, xid.New().String(), orgID, planSlug, subID); err != nil {
+			t.Fatalf("seed subscription: %v", err)
+		}
+		own := make([]int64, tiers)
+		own[0] = 1_000_000
+		if _, err := pg.PgW.Exec(t.Context(),
+			`insert into billing_meter_periods (acked, allowance, carry_events, org_id, own_events, period_start,
+			   plan_slug, provider_customer_id, provider_sub_id, stated_at, summed_through, window_end, window_start)
+			 values (true, $1, $2, $3, $4, $5, $6, 'cus_1', $7, now(), $8, $9, $8)`,
+			plan.FreeEvents, make([]int64, tiers), orgID, own, start, entitlement.SlugUsage, subID,
+			start.Truncate(24*time.Hour), start.AddDate(0, 1, 0).Truncate(24*time.Hour)); err != nil {
+			t.Fatalf("seed ledger: %v", err)
+		}
+		return orgID
+	}
+	price := func(product string, fee int64, rate string) {
+		t.Helper()
+		if _, err := pg.PgW.Exec(t.Context(),
+			`insert into billing_product_prices (fixed_fee_cents, provider_product_id, tier_rates) values ($1, $2, $3::numeric[])`,
+			fee, product, slices.Repeat([]string{rate}, tiers)); err != nil {
+			t.Fatalf("seed price: %v", err)
+		}
+	}
+
+	orgID := seed(entitlement.SlugUsage)
+	// No price read yet: the counts alone, never a bill of zero.
+	resp := getStatus(t, srv, orgID)
+	if len(resp.GetTierUsage()) != tiers || resp.GetTierUsage()[0].GetAmountCents() != nil ||
+		resp.GetFixedFeeCents() != nil || resp.GetCurrentPeriodAmountCents() != nil {
+		t.Fatalf("status = %v, want the tiers unpriced", resp)
+	}
+
+	price("prod_u", 900, "0.0011")
+	resp = getStatus(t, srv, orgID)
+	got := resp.GetTierUsage()
+	if got[0].GetAmountCents().GetValue() != 1100 || got[1].GetAmountCents() == nil || got[1].GetAmountCents().GetValue() != 0 {
+		t.Errorf("tier amounts = %v, %v; want 1,100 cents and an explicit 0", got[0].GetAmountCents(), got[1].GetAmountCents())
+	}
+	if resp.GetFixedFeeCents().GetValue() != 900 || resp.GetCurrentPeriodAmountCents().GetValue() != 2000 {
+		t.Errorf("fee = %v, total = %v; want 900 and 2,000 cents", resp.GetFixedFeeCents(), resp.GetCurrentPeriodAmountCents())
+	}
+
+	// A deal is priced at its own product, not its base plan's.
+	deal := seed(entitlement.SlugCustom)
+	if _, err := pg.PgW.Exec(t.Context(),
+		`insert into billing_entitlements (org_id, plan_slug, provider_product_id, base_plan_slug)
+		 values ($1, 'custom', 'prod_deal', $2)`, deal, entitlement.SlugUsage); err != nil {
+		t.Fatalf("seed deal: %v", err)
+	}
+	price("prod_deal", 5000, "0.0005")
+	if total := getStatus(t, srv, deal).GetCurrentPeriodAmountCents(); total.GetValue() != 5500 {
+		t.Errorf("the deal's total = %v, want its own 5,000 cent fee and 500 cents of tier 1", total)
+	}
+
+	// The period was split by the current plan, and this deal is pinned to one the
+	// catalog dropped: its product's rates are not for the stated tiers.
+	moved := seed(entitlement.SlugCustom)
+	if _, err := pg.PgW.Exec(t.Context(),
+		`insert into billing_entitlements (org_id, plan_slug, provider_product_id, base_plan_slug)
+		 values ($1, 'custom', 'prod_moved', 'usage-2019-01')`, moved); err != nil {
+		t.Fatalf("seed deal: %v", err)
+	}
+	price("prod_moved", 5000, "0.0005")
+	if resp := getStatus(t, srv, moved); len(resp.GetTierUsage()) != tiers || resp.GetCurrentPeriodAmountCents() != nil {
+		t.Errorf("status = %v, want the tiers unpriced", resp)
 	}
 }
 

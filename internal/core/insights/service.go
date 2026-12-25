@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -31,6 +32,8 @@ const (
 type Service struct {
 	executor *Executor
 	redis    *redis.Client
+	tiles    *tilecache.Store
+	pace     pace
 }
 
 func NewService(executor *Executor, redis *redis.Client) *Service {
@@ -43,6 +46,8 @@ func NewService(executor *Executor, redis *redis.Client) *Service {
 	return &Service{
 		executor: executor,
 		redis:    redis,
+		tiles:    tilecache.NewStore(redis),
+		pace:     defaultPace,
 	}
 }
 
@@ -331,7 +336,7 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 	})
 
 	if err := eg.Wait(); err != nil {
-		return nil, err
+		return nil, pickerErr(err)
 	}
 
 	autoPropKeys = mergePromotedAutoDimensions(autoPropKeys, promotedAutoKeys)
@@ -386,6 +391,18 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 	}
 
 	return resp, nil
+}
+
+// pickerErr is err for whoever opened a filter picker, which has no time range or breakdowns to
+// change.
+func pickerErr(err error) error {
+	switch {
+	case errors.Is(err, errTooSlow):
+		return errOutOfTime
+	case errors.Is(err, errTooMuchMemory):
+		return errPickerMemory
+	}
+	return err
 }
 
 func (s *Service) GetPropertyValues(ctx context.Context, projectID, propertyKey, eventKind string, source commonv1.PropertySource) ([]string, error) {
@@ -452,7 +469,7 @@ func (s *Service) GetPropertyValues(ctx context.Context, projectID, propertyKey,
 		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("query property values: %w", err)
+		return nil, fmt.Errorf("query property values: %w", pickerErr(err))
 	}
 
 	ttl := valuesCacheTTL

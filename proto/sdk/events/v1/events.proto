@@ -52,8 +52,7 @@ export message BatchCreateResponse {
 export message InvalidEvent {
   // Position in BatchCreateRequest.events, counting from 0.
   uint32 index = 1;
-  // The rules it broke, e.g. "event.kind: does not match regex pattern `^[a-zA-Z0-9_.-]+$`".
-  // At most 10, then one more entry that counts the rest, e.g. "and 3 more".
+  // The first rule it broke, e.g. "event.kind: does not match regex pattern `^[a-zA-Z0-9_.-]+$`".
   repeated string violations = 2;
 }
 
@@ -78,6 +77,19 @@ export message IncomingEvent {
       id: "incoming_event.distinct_id_reserved_crawler_prefix"
       message: "distinct_id must not start with the reserved 'crawler-' prefix"
       expression: "!this.distinct_id.startsWith('crawler-')"
+    },
+    // Not on Event: the worker validates a whole EventBatch, so a long value queued
+    // before these rules would fail the events batched with it. distinct_id's limit
+    // must match external_id's (sdk.profiles.v1), which events carry after identify.
+    (buf.validate.field).cel = {
+      id: "incoming_event.distinct_id_max_len"
+      message: "distinct_id must be at most 255 characters"
+      expression: "this.distinct_id.size() <= 255"
+    },
+    (buf.validate.field).cel = {
+      id: "incoming_event.kind_max_len"
+      message: "kind must be at most 255 characters"
+      expression: "this.kind.size() <= 255"
     },
     (buf.validate.field).cel = {
       id: "incoming_event.client_only_on_crawler_request"
@@ -138,15 +150,18 @@ export message Event {
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
   ];
+  // Every pug SDK sets $lib and $sdkVersion here; see docs/architecture/ingestion.md.
   map<string, common.v1.PropertyValue> auto_properties   = 2;
   map<string, common.v1.PropertyValue> custom_properties = 3;
   // Empty only when cookieless or a crawler_request
   // (event.identity_required_unless_cookieless); never client-settable to a
   // 'cookieless-' or 'crawler-'-prefixed value
   // (incoming_event.distinct_id_reserved_prefix and
-  // incoming_event.distinct_id_reserved_crawler_prefix).
+  // incoming_event.distinct_id_reserved_crawler_prefix), nor to one over 255
+  // characters (incoming_event.distinct_id_max_len).
   string distinct_id = 4;
   // Same character set as common.v1.EventFilter.kind (filters.proto); + requires non-empty at ingest.
+  // At most 255 characters from a client (incoming_event.kind_max_len).
   string kind = 5 [(buf.validate.field) = {
     required: true
     string: {pattern: "^[a-zA-Z0-9_.-]+$"}

@@ -1,0 +1,83 @@
+edition = "2024";
+package dashboard.alerts.v1;
+
+import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/alerts/v1;alertsv1";
+
+// AlertsService holds the caller's own choices about a project's alert emails,
+// one for each kind. The project comes from the x-project-id header.
+service AlertsService {
+  // Returns which kinds of the project's alert emails the caller gets. Until
+  // they choose, an admin or a member gets every kind and a viewer none.
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse) {}
+
+  // Stores the caller's choice about one kind, which holds whatever role they
+  // have later. Any role may choose.
+  rpc UpdateSubscription(UpdateSubscriptionRequest) returns (UpdateSubscriptionResponse) {}
+}
+
+// The kinds of alert email.
+export enum AlertKind {
+  ALERT_KIND_UNSPECIFIED = 0;
+  // The project's visitors fell far below usual for two days.
+  ALERT_KIND_TRAFFIC_GAP = 1;
+  // A source, such as a site that linked to the project, sent it far more
+  // visitors than usual.
+  ALERT_KIND_TRAFFIC_SOURCE = 2;
+}
+
+export message GetSubscriptionRequest {}
+
+// Its first two fields are about ALERT_KIND_TRAFFIC_GAP alone, for a client from
+// before there were kinds.
+export message GetSubscriptionResponse {
+  bool subscribed = 1;
+  bool delivery_enabled = 2;
+  // One for each kind, in the enum's order.
+  repeated AlertSubscription subscriptions = 3;
+}
+
+// Whether the caller gets one kind of alert email.
+export message AlertSubscription {
+  AlertKind kind = 1;
+  bool subscribed = 2;
+  // Whether this deployment sends the kind. A client should hide its setting
+  // when it doesn't.
+  bool delivery_enabled = 3;
+}
+
+export message UpdateSubscriptionRequest {
+  option (buf.validate.message).cel = {
+    id: "update_subscription.one_choice"
+    message: "set either subscribed or choice"
+    expression: "has(this.subscribed) != has(this.choice)"
+  };
+  // The choice about ALERT_KIND_TRAFFIC_GAP, from a client from before there were
+  // kinds.
+  bool subscribed = 1;
+  AlertChoice choice = 2;
+}
+
+// A choice about one kind of alert email.
+export message AlertChoice {
+  AlertKind kind = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  bool subscribed = 2 [(buf.validate.field).required = true];
+}
+
+export message UpdateSubscriptionResponse {
+  // The choice that was stored.
+  bool subscribed = 1;
+}

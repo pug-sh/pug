@@ -19,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/sdkcompat/expect"
+	"github.com/pug-sh/pug/internal/sdkname"
 	"github.com/pug-sh/pug/internal/useragent"
 )
 
@@ -193,6 +194,13 @@ func CompareEvent(ev expect.Event, row EventRow, shift time.Duration) []string {
 		if !ok {
 			add("%s: sent a value of a kind no events worker stores", path)
 			continue
+		}
+		// Ingest stores these two as strings, and an SDK's old name as its current one.
+		if s, ok := columnString(auto[k]); ok && (k == autoprop.PropLib || k == autoprop.PropSDKVersion) {
+			if k == autoprop.PropLib {
+				s = sdkname.Lib(s)
+			}
+			w = value{slot: "String", v: s}
 		}
 		got, has := row.Auto[k]
 		if s, ok := columnString(auto[k]); ok && promoted[k] && (k != autoprop.PropMobile || mobileBool(auto[k], s)) {

@@ -6,6 +6,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,7 +36,9 @@ const usage = `usage:
                  [--upstream URL] [--listen ADDR]
                   (in a main run, answers an erasure itself instead of forwarding it)
   sdkcheck verify --dir D --descriptors F --mode main|release|backfill [--read-url URL] [--timeout 3m]
-                  (the read-back goes to the server the capture was made against, unless --read-url)
+                  [--erasure-timeout 20m]
+                  (the read-back goes to the server the capture was made against, unless --read-url;
+                  a release or backfill run first waits for each erasure it asked for to complete)
   sdkcheck readable --dir D
   sdkcheck scrub --dir D
                   (deletes capture.json and readable.json when they may hold a key, and exits 0
@@ -226,7 +230,13 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 	mode := fs.String("mode", "", "main, release or backfill; only release and backfill runs may erase")
 	readURL := fs.String("read-url", "", "the API the read-back goes through; the server the capture was made against when empty")
 	timeout := fs.Duration("timeout", 3*time.Minute, "how long the read-back waits for the run's data")
+	erasureTimeout := fs.Duration("erasure-timeout", 20*time.Minute, "how long a release or backfill run waits, before the read-back, for each erasure it asked for to complete")
+	hostedBehind := fs.String("hosted-behind", "", "warn or fail when hosted is behind, its CheckCompatibility answer making the SDK hold a package it requires; when empty, a main run warns and any other fails")
 	if !parse(ctx, log, fs, args, "dir", "descriptors", "mode") {
+		return exitUsage
+	}
+	if *hostedBehind != "" && *hostedBehind != "warn" && *hostedBehind != "fail" {
+		log.ErrorContext(ctx, "sdkcheck verify: --hosted-behind is warn or fail", slog.String("hosted-behind", *hostedBehind))
 		return exitUsage
 	}
 	k, ok := keys(ctx, log, getenv)
@@ -241,21 +251,41 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 		return exitFailed
 	}
 	rep, err := verify.Run(ctx, verify.Options{
-		Dir:         *dir,
-		Descriptors: *descriptors,
-		ReadURL:     cmp.Or(*readURL, c.Server.URL),
-		Mode:        *mode,
-		Keys:        k,
-		Timeout:     *timeout,
+		Dir:            *dir,
+		Descriptors:    *descriptors,
+		ReadURL:        cmp.Or(*readURL, c.Server.URL),
+		Mode:           *mode,
+		Keys:           k,
+		Timeout:        *timeout,
+		ErasureTimeout: *erasureTimeout,
+		HostedBehind:   *hostedBehind,
 	})
 	if err != nil {
 		rep.Problems = append(rep.Problems, "the check couldn't finish: "+err.Error())
 	}
 	md := rep.Markdown(c)
-	fmt.Fprint(stdout, md)
+	// The report holds text from hosted, such as its version, so under Actions it prints with
+	// workflow commands stopped. The token that starts them again is new each run, so the report
+	// can't hold it.
+	if getenv("GITHUB_ACTIONS") == "true" {
+		token := stopToken()
+		fmt.Fprintf(stdout, "::stop-commands::%s\n%s::%s::\n", token, md, token)
+	} else {
+		fmt.Fprint(stdout, md)
+	}
+	for _, w := range rep.Warnings {
+		fmt.Fprintf(stdout, "::warning::%s\n", workflowData(w))
+	}
 	if path := getenv("GITHUB_STEP_SUMMARY"); path != "" {
 		if err := appendFile(path, md); err != nil {
 			log.ErrorContext(ctx, "sdkcheck verify: write the job summary", slogx.Error(err))
+			return exitFailed
+		}
+	}
+	// The finish action's last step excuses a failed check script when hosted is behind.
+	if path := getenv("GITHUB_OUTPUT"); path != "" {
+		if err := appendFile(path, fmt.Sprintf("hosted-behind=%t\n", rep.HostedBehind)); err != nil {
+			log.ErrorContext(ctx, "sdkcheck verify: write the step's outputs", slogx.Error(err))
 			return exitFailed
 		}
 	}
@@ -263,6 +293,19 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 		return exitFailed
 	}
 	return exitOK
+}
+
+// stopToken is a new token for ::stop-commands::, 16 random bytes in hex. rand.Read never returns
+// an error; it crashes the program instead.
+func stopToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// workflowData escapes s as a workflow command's data, which a line break would end.
+func workflowData(s string) string {
+	return strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A").Replace(s)
 }
 
 // runScrub readies a capture directory to be kept, such as uploaded as a workflow artifact,

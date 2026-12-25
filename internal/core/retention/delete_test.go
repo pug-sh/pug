@@ -146,3 +146,43 @@ func TestWhereCutsMergedStatesByKey(t *testing.T) {
 		}
 	}
 }
+
+// The 30-minute rollup's bucket is a UTC instant, so its cut is the UTC month
+// start even on a server in Asia/Kolkata, where a server-local date would cut
+// 5h30 early. The test writes its rows directly, a bucket either side of the cut.
+func TestWhereCutsRollup30mAtTheUTCInstant(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouseIST(t)
+	ctx := t.Context()
+	p := xid.New().String()
+	at := day(2026, 8, 1)
+	for kind, bucket := range map[string]time.Time{"gone": at.Add(-30 * time.Minute), "kept": at} {
+		if err := ch.Conn.Exec(ctx,
+			`INSERT INTO dashboard_event_rollup_30m (project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)
+			 SELECT ?, ?, ?, '$__total__', '', 0, 0, 1, uniqState('u')`, p, bucket, kind); err != nil {
+			t.Fatalf("insert %s: %v", kind, err)
+		}
+	}
+
+	i := slices.IndexFunc(tables, func(tb table) bool { return tb.name == "dashboard_event_rollup_30m" })
+	if i < 0 {
+		t.Fatal("retention does not cut dashboard_event_rollup_30m")
+	}
+	where, err := tables[i].where([]string{p}, at)
+	if err != nil {
+		t.Fatalf("where: %v", err)
+	}
+	query, args, err := chq.NewQuery().Select("groupUniqArray(kind)").From("dashboard_event_rollup_30m").Where(where).Build()
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	var got []string
+	if err := ch.Conn.QueryRow(ctx, query, args...).Scan(&got); err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if !slices.Equal(got, []string{"gone"}) {
+		t.Errorf("cuts %v, want only gone", got)
+	}
+}

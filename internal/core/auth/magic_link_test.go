@@ -57,7 +57,7 @@ func TestRequestMagicLink_IssuesTokenForKnownAndUnknownEmail(t *testing.T) {
 	svc := mustNewTestAuthService(t, db, pub)
 
 	for _, email := range []string{"known@example.com", "stranger@example.com"} {
-		if err := svc.RequestMagicLink(ctx, email); err != nil {
+		if err := svc.RequestMagicLink(ctx, email, "pt-BR"); err != nil {
 			t.Fatalf("RequestMagicLink(%s): %v", email, err)
 		}
 	}
@@ -73,6 +73,9 @@ func TestRequestMagicLink_IssuesTokenForKnownAndUnknownEmail(t *testing.T) {
 		}
 		if pj.job.GetMagicLink().GetToken() == "" {
 			t.Fatal("magic link job missing token")
+		}
+		if got := pj.job.GetMagicLink().GetLanguage(); got != "pt-BR" {
+			t.Fatalf("magic link job language = %q, want pt-BR", got)
 		}
 		// The worker keys the provider send on dispatch_id and refuses a blank
 		// one, so an unset dispatch id dead-letters every magic link.
@@ -97,7 +100,7 @@ func TestCompleteMagicLink_NewEmailCreatesVerifiedAccountAndOrg(t *testing.T) {
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, db, pub)
 
-	if err := svc.RequestMagicLink(ctx, "fresh@example.com"); err != nil {
+	if err := svc.RequestMagicLink(ctx, "fresh@example.com", ""); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 	raw := lastMagicToken(t, pub)
@@ -145,7 +148,7 @@ func TestCompleteMagicLink_CapturesBrowserTimezoneOnDefaultProject(t *testing.T)
 		t.Helper()
 		pub := &stubPublisher{}
 		svc := mustNewTestAuthService(t, db, pub)
-		if err := svc.RequestMagicLink(ctx, email); err != nil {
+		if err := svc.RequestMagicLink(ctx, email, ""); err != nil {
 			t.Fatalf("RequestMagicLink: %v", err)
 		}
 		if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), tz, ""); err != nil {
@@ -219,7 +222,7 @@ func TestCompleteMagicLink_InviteJoinsOrgWithRole(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: inviter.ID, Role: coreorgs.RoleAdmin.String()}); err != nil {
 		t.Fatalf("CreateOrgMember: %v", err)
 	}
-	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlinv-invitee@example.com", coreorgs.RoleAdmin)
+	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlinv-invitee@example.com", coreorgs.RoleAdmin, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -272,7 +275,7 @@ func TestCompleteMagicLink_InviteExistingAccountJoinsOrg(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCustomer invitee: %v", err)
 	}
-	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlexist-invitee@example.com", coreorgs.RoleMember)
+	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlexist-invitee@example.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -308,7 +311,7 @@ func TestCompleteMagicLink_ExpiredInviteTokenRejected(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: inviter.ID, Role: coreorgs.RoleAdmin.String()}); err != nil {
 		t.Fatalf("CreateOrgMember: %v", err)
 	}
-	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlexp-invitee@example.com", coreorgs.RoleMember)
+	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "mlexp-invitee@example.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -357,7 +360,7 @@ func TestCompleteMagicLink_PlainRequestPreservesPendingInvite(t *testing.T) {
 	if _, err := write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: org.ID, CustomerID: inviter.ID, Role: coreorgs.RoleAdmin.String()}); err != nil {
 		t.Fatalf("CreateOrgMember: %v", err)
 	}
-	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "preserve-invitee@example.com", coreorgs.RoleMember)
+	dispatch, err := orgsSvc.InviteMemberWithRole(ctx, org.ID, inviter.ID, "preserve-invitee@example.com", coreorgs.RoleMember, "")
 	if err != nil {
 		t.Fatalf("InviteMemberWithRole: %v", err)
 	}
@@ -365,7 +368,7 @@ func TestCompleteMagicLink_PlainRequestPreservesPendingInvite(t *testing.T) {
 	svc := mustNewTestAuthService(t, db, &stubPublisher{})
 
 	// Invitee requests a plain login link for the same email before clicking the invite.
-	if err := svc.RequestMagicLink(ctx, "preserve-invitee@example.com"); err != nil {
+	if err := svc.RequestMagicLink(ctx, "preserve-invitee@example.com", ""); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 
@@ -397,7 +400,7 @@ func TestCompleteMagicLink_ConcurrentRedemptionSerializes(t *testing.T) {
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, db, pub)
 
-	if err := svc.RequestMagicLink(ctx, "concurrent@example.com"); err != nil {
+	if err := svc.RequestMagicLink(ctx, "concurrent@example.com", ""); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 	raw := lastMagicToken(t, pub)
@@ -464,7 +467,7 @@ func TestCompleteMagicLink_ExistingAccountPlainLinkCreatesNoSecondOrg(t *testing
 
 	pub := &stubPublisher{}
 	svc := mustNewTestAuthService(t, db, pub)
-	if err := svc.RequestMagicLink(ctx, "existplain@example.com"); err != nil {
+	if err := svc.RequestMagicLink(ctx, "existplain@example.com", ""); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 	if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), "", ""); err != nil {

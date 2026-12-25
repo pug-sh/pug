@@ -32,7 +32,7 @@ import (
 // re-implementing the mapping logic in tests).
 type authService interface {
 	SignInWithEmail(ctx context.Context, email, password string) (coreauth.Session, error)
-	RequestMagicLink(ctx context.Context, email string) error
+	RequestMagicLink(ctx context.Context, email, language string) error
 	CompleteMagicLink(ctx context.Context, token, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
 	CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
 	CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
@@ -246,7 +246,7 @@ func (s *server) RequestMagicLink(
 	if err := s.checkTurnstile(ctx, req.Msg.GetTurnstileToken()); err != nil {
 		return nil, err
 	}
-	if err := s.service.RequestMagicLink(ctx, req.Msg.GetEmail()); err != nil {
+	if err := s.service.RequestMagicLink(ctx, req.Msg.GetEmail(), req.Msg.GetLanguage()); err != nil {
 		if ssoErr := s.ssoRequiredError(ctx, err, connect.CodeFailedPrecondition); ssoErr != nil {
 			return nil, ssoErr
 		}

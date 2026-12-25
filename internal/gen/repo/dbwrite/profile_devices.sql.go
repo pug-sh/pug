@@ -40,7 +40,7 @@ type DeleteDevicesByProfileIDParams struct {
 	ProjectID string
 }
 
-// Permanent erasure (GDPR/DPDP). Used only by the compliance worker. Must run before
+// Permanent erasure (GDPR/DPDP). Used only by the erasure pass. Must run before
 // the profiles hard-delete: the profile_id FK is ON DELETE SET NULL, so deleting
 // the profile first would orphan these rows (token + endpoint = a delivery secret).
 func (q *Queries) DeleteDevicesByProfileID(ctx context.Context, arg DeleteDevicesByProfileIDParams) (int64, error) {
@@ -64,8 +64,9 @@ type LinkDeviceToProfileParams struct {
 	ProjectID string
 }
 
-// Assigns a device to a profile. Always overwrites — handles both first-time
-// linking (NULL → profile) and account switching (old profile → new profile).
+// Assigns a device to a profile. Always overwrites, so it handles both first-time
+// linking (from NULL to a profile) and account switching (from the old profile to the
+// new one).
 // Idempotent: 0 rows if device doesn't exist or target profile is soft-deleted.
 func (q *Queries) LinkDeviceToProfile(ctx context.Context, arg LinkDeviceToProfileParams) (int64, error) {
 	result, err := q.db.Exec(ctx, linkDeviceToProfile, arg.ProfileID, arg.DeviceID, arg.ProjectID)
