@@ -213,7 +213,7 @@ only weeks that start after it count.
 
 **`EXCLUSION_NOTE`.** An incident note, or one pug wrote of a burst, a traffic
 source or a gap, that covers at least a tenth of a week's window leaves it out, with
-the note's `annotation_id`. A milestone or a page launch note never does: a project
+the note's `annotation_id`. A milestone, a page launch or a content launch note never does: a project
 that grows has one in most weeks, and would lose its baseline to them. Nor does a
 cookieless shift's: a shift lasts, so the weeks either side of its note differ as
 much as the note's own. Nor does a new version's, which says nothing about the
@@ -292,8 +292,9 @@ that, never what the pass saw, since API keys and assistants read findings too. 
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, "Visitors
 far below usual" for a gap, "A milestone" for a milestone, "A new page drew many
-visitors" for a page launch, "Cookieless share shifted" for a cookieless shift, and
-"A new version went out" for a new version of a website or an app.
+visitors" for a page launch, "New content drew many visitors" for new content in an
+app, "Cookieless share shifted" for a cookieless shift, and "A new version went out"
+for a new version of a website or an app.
 Explain reads the notes from the oldest baseline window on, for the rule above, in
 one paged read beside the counts.
 
