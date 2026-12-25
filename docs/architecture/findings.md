@@ -35,6 +35,8 @@ of 35 days.
 
 - Weeks are counted in the project's time zone, so "Tuesday, 9 to 10" stays 9 to
   10 when the clocks change in between.
+- A window that starts at midnight is set against ones that start with their day,
+  also where the clocks skipped that midnight or showed it twice.
 - A window that ends in an hour the clocks skipped that week keeps its length.
   A week the clocks changed in can still come out an hour short, since it ends
   where the newer window starts: no two overlap.

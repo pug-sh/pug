@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 // week is one window to compare with, and why it doesn't count, if it doesn't.
@@ -37,7 +38,7 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 	}
 	weeks := make([]week, count)
 	for i := range weeks {
-		w := insights.TimeWindow{From: from.AddDate(0, 0, -step*(i+1)), To: to.AddDate(0, 0, -step*(i+1))}
+		w := insights.TimeWindow{From: daysBefore(from, step*(i+1)), To: to.AddDate(0, 0, -step*(i+1))}
 		if w.To.Hour() != to.Hour() || w.To.Minute() != to.Minute() || !w.From.Before(w.To) {
 			// The clocks skipped an end of the window that week, so keep its length instead.
 			w.To = w.From.Add(to.Sub(from))
@@ -54,6 +55,16 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 		weeks[i].window = w
 	}
 	return weeks
+}
+
+// daysBefore returns from's local time so many days earlier. For a midnight that is when the earlier
+// day starts, which Go can miss by an hour or two if the clocks skipped its midnight or showed it twice.
+func daysBefore(from time.Time, days int) time.Time {
+	y, m, d := from.Date()
+	if from.Hour() == 0 && from.Equal(tzx.DayStart(from.Location(), y, m, d)) {
+		return tzx.DayStart(from.Location(), y, m, d-days)
+	}
+	return from.AddDate(0, 0, -days)
 }
 
 // history reads what leaveOut goes by: when kind's days start to be whole, or every event's when it
