@@ -47,6 +47,7 @@ func pageFiles(page *url.URL, body []byte) []string {
 			}
 			u.Fragment, u.RawFragment = "", ""
 			files = append(files, u.String())
+		case html.TextToken, html.EndTagToken, html.CommentToken, html.DoctypeToken: // They load nothing.
 		}
 	}
 }

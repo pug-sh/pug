@@ -97,6 +97,12 @@ insert into billing_meter_periods (org_id) values (@org_id);
 -- name: DeleteBillingProductPrice :exec
 delete from billing_product_prices where provider_product_id = @provider_product_id;
 
+-- name: SaveReleaseSite :exec
+insert into release_sites (project_id) values (@project_id);
+
+-- name: CreateRelease :exec
+insert into releases (id) values (@id);
+
 -- name: UpsertRetentionState :exec
 insert into retention_state (org_id) values (@org_id);
 
