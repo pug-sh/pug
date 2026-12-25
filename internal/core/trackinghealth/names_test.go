@@ -229,7 +229,7 @@ func TestNonstandardNamesFindsEvents(t *testing.T) {
 		// Replaced.
 		sentOnce("Logout", "u1", ago(10)), sentOnce("signout", "u2", ago(8)),
 		// Not in the window, or not yet.
-		sentOnce("login", "u1", ago(31)), sentOnce("Search", "u1", now.Add(day24)),
+		sentOnce("login", "u1", ago(31)), sentOnce("Search", "u1", now.Add(day24)), sentOnce("pageview", "u1", now.Add(day24)),
 		// The site's own, and one that pug-web sends.
 		sentOnce("tour_booked", "u1", ago(1)), sentOnce("Click", "u1", ago(1)), sentOnce("click", "u1", ago(1)),
 		bot, other,
@@ -342,6 +342,11 @@ func TestNonstandardNamesListsTheMostSent(t *testing.T) {
 		if i < 20 {
 			wantNames = append(wantNames, listedName{Kind: name, Own: "page_view", Events: int64(45 - i), Visitors: int64(45 - i), Last: sentAt})
 			wantProperties = append(wantProperties, listedProperty{"add_to_cart", property, "productId", sentAt})
+		} else {
+			// One visitor sent the others more often than all of them sent any of those.
+			for range 60 {
+				events = append(events, sentOnce(name, "u0", sentAt))
+			}
 		}
 		if i < 10 {
 			// More people sent these, but pug's own name replaced them.
@@ -356,6 +361,42 @@ func TestNonstandardNamesListsTheMostSent(t *testing.T) {
 		t.Errorf("events (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(wantProperties, properties); diff != "" {
+		t.Errorf("properties (-want +got):\n%s", diff)
+	}
+}
+
+// Neither the names that only a crawler, another project or another month sent, nor
+// another event's properties, take the place of what the check lists.
+func TestNonstandardNamesLimitsOnlyWhatItLists(t *testing.T) {
+	f := setup(t)
+	now := on(30, 12)
+	sentAt := now.Add(-time.Hour)
+	var events []testutil.Event
+	for i := range 2 * maxNames {
+		for _, visitor := range []string{"u2", "u3"} {
+			bot := sentOnce("page"+strings.Repeat("-", i+1)+"view", visitor, sentAt)
+			other, early, late := bot, bot, bot
+			bot.Auto = map[string]string{"$bot": "true"}
+			other.ProjectID = "p_other"
+			early.OccurTime = now.Add(-window - time.Hour)
+			late.OccurTime = now.Add(time.Hour)
+			events = append(events, bot, other, early, late)
+		}
+	}
+	// A sign-up has no product, whatever way it's spelled.
+	signup := sentOnce("signup", "u1", sentAt)
+	signup.Custom = map[string]string{}
+	for i := range 1 << 11 {
+		signup.Custom["product"+strings.NewReplacer("0", "-", "1", "_").Replace(fmt.Sprintf("%011b", i))+"id"] = "1"
+	}
+	cart := sentOnce("add_to_cart", "u1", sentAt)
+	cart.Custom = map[string]string{"ProductID": "1"}
+	f.insert(append(events, signup, signup, sentOnce("PageView", "u1", sentAt), cart)...)
+	names, properties := namesIn(f.check(Project{}, now, nonstandardNames))
+	if diff := cmp.Diff([]listedName{{"PageView", "page_view", 1, 1, 0, false, sentAt}}, names); diff != "" {
+		t.Errorf("events (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]listedProperty{{"add_to_cart", "ProductID", "productId", sentAt}}, properties); diff != "" {
 		t.Errorf("properties (-want +got):\n%s", diff)
 	}
 }

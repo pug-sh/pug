@@ -84,18 +84,19 @@ func ownNamesByLetters() map[string]string {
 	return names
 }
 
-// propertyLetters are the letters of every property of pug's own events, sorted.
-var propertyLetters = lettersOfProperties()
+// ownProperties are the properties of pug's own events, each by its event's name, a
+// space and its letters.
+var ownProperties = propertiesByLetters()
 
-func lettersOfProperties() []string {
-	var all []string
-	for _, md := range wellKnown {
+func propertiesByLetters() map[string]protoreflect.FieldDescriptor {
+	properties := map[string]protoreflect.FieldDescriptor{}
+	for kind, md := range wellKnown {
 		for i := range md.Fields().Len() {
-			all = append(all, letters(md.Fields().Get(i).JSONName()))
+			f := md.Fields().Get(i)
+			properties[kind+" "+letters(f.JSONName())] = f
 		}
 	}
-	slices.Sort(all)
-	return slices.Compact(all)
+	return properties
 }
 
 // separators matches what can stand between the words of a name.
@@ -127,16 +128,7 @@ func ownName(kind string) string {
 // ownProperty is the property of pug's own event kind that property spells, right
 // or not, and nil for none.
 func ownProperty(kind, property string) protoreflect.FieldDescriptor {
-	md, found := wellKnown[kind]
-	if !found {
-		return nil
-	}
-	for i := range md.Fields().Len() {
-		if f := md.Fields().Get(i); letters(f.JSONName()) == letters(property) {
-			return f
-		}
-	}
-	return nil
+	return ownProperties[kind+" "+letters(property)]
 }
 
 // otherName is an event that came under another name than pug's own.
@@ -149,9 +141,10 @@ type otherName struct {
 	last, ownLast    time.Time
 }
 
-// duplicate reports whether the same actions come under both names. With fewer
-// twins, dropping n would lose the rest: a browser's purchase is missing for
-// everyone who blocks its tracking, and a server's order_completed is not.
+// duplicate reports whether the same visitors sent as much under pug's own name on
+// the same days, so that each action probably comes under both. With fewer twins,
+// dropping n would lose the rest: a browser's purchase is missing for everyone who
+// blocks its tracking, and a server's order_completed is not.
 func (n otherName) duplicate() bool { return 10*n.twins >= 9*n.events }
 
 // otherSpelling is a property of one of pug's own events that came spelled
@@ -199,7 +192,7 @@ func nonstandardNamesCheck(names []otherName, spellings []otherSpelling) *health
 
 // nonstandardNames checks the window for events that came under another name than
 // pug's own, and for properties of pug's own events that came spelled another
-// way. It reads events only once a project has sent one under another name.
+// way.
 func (r reader) nonstandardNames(ctx context.Context) (*healthv1.TrackingCheck, error) {
 	kinds, err := r.otherKinds(ctx)
 	if err != nil {
@@ -218,26 +211,24 @@ func (r reader) nonstandardNames(ctx context.Context) (*healthv1.TrackingCheck, 
 	return nonstandardNamesCheck(names, spellings), nil
 }
 
-// otherKinds lists the events that came since the window's start under another
-// name than pug's own, the most sent first. It goes by the project's event names,
-// which hold bots' events and those dated after r.to as well. It lists twice as
-// many as the check returns, since some may have been replaced.
+// otherKinds lists the events that people sent in the window under another name than
+// pug's own, those that the most visitors sent first. It reads the events, since
+// event_names can't tell a bot's from people's. It lists twice as many as the check
+// returns, since some may have been replaced.
 func (r reader) otherKinds(ctx context.Context) ([]string, error) {
-	names := chq.NewQuery().
-		Select("kind", "countMerge(event_count) AS events", "maxMerge(last_seen) AS last").
-		From("event_names").
+	query, args, err := chq.NewQuery().
+		Select("kind").
+		From("events").
 		Where(
 			chq.Eq("project_id", r.project.ID),
+			chq.Gte("occur_time", r.from),
+			chq.Lt("occur_time", r.to),
+			chq.BotFilter(false, ""),
 			chq.In(lettersOf("kind"), slices.Sorted(maps.Keys(ownNames))),
 			chq.RawCond("NOT has(?, kind)", slices.Sorted(maps.Keys(wellKnown))),
 		).
-		GroupBy("kind")
-	query, args, err := chq.NewQuery().
-		With("names", names).
-		Select("kind").
-		From("names").
-		Where(chq.Gte("last", r.from)).
-		OrderBy("events DESC", "kind").
+		GroupBy("kind").
+		OrderBy("uniq(distinct_id) DESC", "kind").
 		Limit(2 * maxNames).
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
@@ -303,12 +294,11 @@ func (r reader) countNames(ctx context.Context, kinds []string) ([]otherName, er
 	query, args, err := chq.NewQuery().
 		With("sent", r.sentUnder(kinds, "UTC", r.from)).
 		Select(
-			"name", "sum(n) AS events", "uniqIf(distinct_id, n > 0) AS visitors",
+			"name", "sum(n)", "uniqIf(distinct_id, n > 0) AS visitors",
 			"sum(own_n)", "sum(least(n, own_n))", "max(last)", "max(own_last)",
 		).
 		From(eachName).
 		GroupBy("name").
-		Having("events > 0").
 		OrderBy("visitors DESC", "name").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
@@ -338,7 +328,7 @@ func (r reader) countNames(ctx context.Context, kinds []string) ([]otherName, er
 
 // otherSpellings lists the properties of pug's own events that came in the window
 // spelled another way, those on the most events first. It goes by the project's
-// property names, which are kept by month and hold bots' events as well.
+// property names, which are kept by month and hold bots' as well.
 func (r reader) otherSpellings(ctx context.Context) ([]otherSpelling, error) {
 	query, args, err := chq.NewQuery().
 		Select("kind", "key", "max(last_seen)").
@@ -350,11 +340,12 @@ func (r reader) otherSpellings(ctx context.Context) ([]otherSpelling, error) {
 			// A clock that runs months ahead would keep a name here for as long.
 			chq.RawCond("month BETWEEN toYYYYMM(?, 'UTC') AND toYYYYMM(?, 'UTC')", r.from.UTC(), r.to.UTC()),
 			chq.Gte("last_seen", r.from),
-			chq.In(lettersOf("key"), propertyLetters),
+			chq.In("concat(kind, ' ', "+lettersOf("key")+")", slices.Sorted(maps.Keys(ownProperties))),
 		).
 		GroupBy("kind", "key").
 		OrderBy("sum(event_count) DESC", "kind", "key").
-		Limit(1000).
+		// Each property has two right spellings at most, which tell what was replaced.
+		Limit(int64(2*len(ownProperties) + 2*maxNames)).
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
@@ -377,9 +368,6 @@ func (r reader) otherSpellings(ctx context.Context) ([]otherSpelling, error) {
 			last = r.to
 		}
 		f := ownProperty(kind, key)
-		if f == nil { // it has the letters of another event's property
-			continue
-		}
 		own := f.JSONName()
 		if key != own && key != string(f.Name()) {
 			out = append(out, otherSpelling{kind: kind, property: key, own: own, last: last})
