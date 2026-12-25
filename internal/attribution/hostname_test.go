@@ -33,3 +33,17 @@ func TestValidHostname(t *testing.T) {
 		}
 	}
 }
+
+func TestBareHost(t *testing.T) {
+	for host, want := range map[string]string{
+		"example.com":      "example.com",
+		"WWW.Example.com.": "example.com",
+		"www.www.shop.com": "www.shop.com",
+		"wwwshop.com":      "wwwshop.com",
+		"":                 "",
+	} {
+		if got := BareHost(host); got != want {
+			t.Errorf("BareHost(%q) = %q, want %q", host, got, want)
+		}
+	}
+}

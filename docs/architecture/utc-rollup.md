@@ -462,6 +462,8 @@ start. So:
 
 `pug cron notes` needs no switch: before each note it checks that the MV is still
 the one it started with, by its UUID, and writes nothing otherwise.
+`pug cron releases` needs none either: it reads no site until the MV is built, and a
+rebuild that starts during a pass can only make that pass leave a site out.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on

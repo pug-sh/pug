@@ -1,0 +1,221 @@
+package releases
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/xid"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+const (
+	appVersionKey = "$appVersion"
+	// A version is out once appVisitors people had it in appWindow, and one in appShare of the people on its platform.
+	appWindow   = 24 * time.Hour
+	appVisitors = 15
+	appShare    = 10
+)
+
+// appPlatforms are the values of $platform that are an app's.
+var appPlatforms = []string{"android", "fuchsia", "ios", "linux", "macos", "windows"}
+
+// versionShape bounds what counts as a version, with a digit in it: anyone with a project's public key can send one, and
+// people and assistants read it.
+var versionShape = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$`)
+
+func isVersion(v string) bool {
+	return versionShape.MatchString(v) && strings.ContainsAny(v, "0123456789")
+}
+
+// app is a project's app on one platform.
+type app struct{ project, platform string }
+
+// appVersion is a version that is out, and how many people had it in the last appWindow.
+type appVersion struct {
+	name                       string
+	visitors, platformVisitors int64
+}
+
+// apps stores the versions of the live projects' apps that are out.
+func (s *Service) apps(ctx context.Context, now time.Time) (Result, error) {
+	ids, err := s.liveProjects(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	out := make(map[app][]appVersion)
+	for some := range slices.Chunk(ids, readProjects) {
+		if err := s.versionsOut(ctx, out, some, now); err != nil {
+			return Result{}, err
+		}
+	}
+	var res Result
+	var errs []error
+	for _, a := range slices.SortedFunc(maps.Keys(out), func(a, b app) int {
+		return cmp.Or(cmp.Compare(a.project, b.project), cmp.Compare(a.platform, b.platform))
+	}) {
+		fresh, err := s.saveAppVersions(ctx, a, out[a], now)
+		res.AppVersions += fresh
+		errs = append(errs, err)
+	}
+	return res, errors.Join(errs...)
+}
+
+// versionsOut adds the versions of projectIDs' apps that are out to out. It counts an app's people after its versions'.
+// Events only get more, so no version has more people than its platform.
+func (s *Service) versionsOut(ctx context.Context, out map[app][]appVersion, projectIDs []string, now time.Time) error {
+	version := chq.PropertyExpr(appVersionKey)
+	count := func(ids []string, columns ...string) *chq.Query {
+		return chq.NewQuery().
+			Select(columns...).
+			SelectExpr("uniqExact(distinct_id) AS visitors").
+			From("events").
+			Where(chq.In("project_id", ids), appEvents(appPlatforms, now.Add(-appWindow), now)).
+			GroupBy(columns...).
+			HavingExpr("visitors >= ?", appVisitors).
+			WithMaxMemoryUsage(readMaxMemory).
+			WithSpillThreshold(readMaxMemory / 2)
+	}
+	found := make(map[app][]appVersion)
+	if err := s.scan(ctx, "read app versions", count(projectIDs, "project_id", "platform", version), func(row scanner) error {
+		var a app
+		var v appVersion
+		var visitors uint64
+		if err := row.Scan(&a.project, &a.platform, &v.name, &visitors); err != nil {
+			return err
+		}
+		if v.visitors = int64(visitors); isVersion(v.name) {
+			found[a] = append(found[a], v)
+		}
+		return nil
+	}); err != nil || len(found) == 0 {
+		return err
+	}
+	ids := make([]string, 0, len(found))
+	for a := range found {
+		ids = append(ids, a.project)
+	}
+	slices.Sort(ids)
+	return s.scan(ctx, "read app visitors", count(slices.Compact(ids), "project_id", "platform"), func(row scanner) error {
+		var a app
+		var visitors uint64
+		if err := row.Scan(&a.project, &a.platform, &visitors); err != nil {
+			return err
+		}
+		for _, v := range found[a] {
+			if v.platformVisitors = int64(visitors); v.visitors*appShare >= v.platformVisitors {
+				out[a] = append(out[a], v)
+			}
+		}
+		return nil
+	})
+}
+
+// saveAppVersions stores an app's versions that are out, and returns how many of them are new. None is when pug knows no version
+// of the last rememberFor to compare them with, as in the first pass over an app.
+func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVersion, now time.Time) (int, error) {
+	attrs := []any{slog.String("project_id", a.project), slog.String("platform", a.platform)}
+	stored, err := s.read.ListSeenReleases(ctx, dbread.ListSeenReleasesParams{
+		ProjectID: a.project, Kind: string(App), Target: a.platform, SeenSince: postgres.NewTimestamptz(now.Add(-rememberFor)),
+	})
+	if err != nil {
+		return 0, failed(ctx, "list an app's versions", err, attrs...)
+	}
+	known := make(map[string]dbread.Release, len(stored))
+	var last time.Time // when a version pug knows was last out
+	for _, r := range stored {
+		known[r.Version] = r
+		if r.LastSeenTime.Time.After(last) {
+			last = r.LastSeenTime.Time
+		}
+	}
+	var unknown []string
+	for _, v := range versions {
+		if _, ok := known[v.name]; !ok {
+			unknown = append(unknown, v.name)
+		}
+	}
+	old := make(map[string]bool)
+	if len(stored) > 0 && len(unknown) > 0 {
+		if old, err = s.oldVersions(ctx, a, unknown, now); err != nil {
+			return 0, err
+		}
+	}
+
+	var fresh []appVersion
+	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+		write := s.write.WithTx(tx)
+		for _, v := range versions {
+			visitors, all := postgres.NewOptionalInt8(v.visitors), postgres.NewOptionalInt8(v.platformVisitors)
+			if r, ok := known[v.name]; ok {
+				again := dbwrite.SeeReleaseAgainParams{ID: r.ID, LastSeenTime: postgres.NewTimestamptz(now)}
+				if now.Before(r.SeenTime.Time.Add(appWindow)) {
+					again.VisitorCount, again.PlatformVisitorCount = visitors, all
+				}
+				if err := write.SeeReleaseAgain(ctx, again); err != nil {
+					return fmt.Errorf("save that a version is still out: %w", err)
+				}
+				continue
+			}
+			release := dbwrite.CreateReleaseParams{
+				ID: xid.New().String(), ProjectID: a.project, Kind: string(App), Target: a.platform, Version: v.name, Files: []string{},
+				SeenTime: postgres.NewTimestamptz(now), LastSeenTime: postgres.NewTimestamptz(now), VisitorCount: visitors, PlatformVisitorCount: all,
+			}
+			if len(stored) > 0 && !old[v.name] {
+				release.AfterTime = postgres.NewTimestamptz(last)
+				fresh = append(fresh, v)
+			}
+			if err := write.CreateRelease(ctx, release); err != nil {
+				return fmt.Errorf("store the version: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, failed(ctx, "store an app's versions", err, attrs...)
+	}
+	for _, v := range fresh {
+		slog.InfoContext(ctx, "a project's app has a new version", append(slices.Clone(attrs), slog.String("version", v.name),
+			slog.Int64("visitors", v.visitors), slog.Int64("platform_visitors", v.platformVisitors))...)
+	}
+	return len(fresh), nil
+}
+
+// oldVersions returns those of versions that someone had 30 to 60 days before now. An old version that enough people have
+// again is no new one.
+func (s *Service) oldVersions(ctx context.Context, a app, versions []string, now time.Time) (map[string]bool, error) {
+	version := chq.PropertyExpr(appVersionKey)
+	old := make(map[string]bool)
+	err := s.scan(ctx, "read an app's old versions", chq.NewQuery().
+		Select(version).
+		From("events").
+		Where(chq.Eq("project_id", a.project), appEvents([]string{a.platform}, now.Add(-2*rememberFor), now.Add(-rememberFor)), chq.In(version, versions)).
+		GroupBy(version).
+		WithMaxMemoryUsage(readMaxMemory),
+		func(row scanner) error {
+			var v string
+			if err := row.Scan(&v); err != nil {
+				return err
+			}
+			old[v] = true
+			return nil
+		})
+	return old, err
+}
+
+// appEvents selects the events of [from, to) on platforms, without bots'.
+func appEvents(platforms []string, from, to time.Time) chq.Condition {
+	return chq.And(chq.In("platform", platforms), chq.BotFilter(false, ""), chq.Gte("occur_time", from), chq.Lt("occur_time", to))
+}
