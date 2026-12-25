@@ -57,7 +57,7 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 // source is a part of the pass, which writes one kind of note.
 type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
-	// "milestone", "page_launch", "content_launch", "cookieless_shift", "release" or
+	// "milestone", "page_launch", "cookieless_shift", "release", "content_launch" or
 	// "older_traffic_source".
 	name string
 	on   bool // its switch
@@ -88,9 +88,10 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
 		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
-		{name: "content_launch", on: cfg.ContentLaunches, run: s.contentLaunches},
 		{name: "cookieless_shift", on: cfg.CookielessShifts, run: s.cookielessShifts},
 		{name: "release", on: cfg.Releases, run: s.newVersions},
+		// Behind the others that write new notes, since its reads are the heaviest, also with its switch off.
+		{name: "content_launch", on: cfg.ContentLaunches, run: s.contentLaunches},
 		// Last, so its reads can't keep any source from a new note.
 		{name: "older_traffic_source", on: cfg.TrafficSources, run: s.olderSources},
 	}

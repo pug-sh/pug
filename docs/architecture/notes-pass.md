@@ -33,8 +33,9 @@ Each pass:
    note is no longer today or yesterday.
 2. Reads the live projects, each with its reporting zone and when it was created. A zone this
    server can't load is UTC, with a warning that names the project.
-3. Runs each source over them. A source that fails has logged and recorded its failure, and the
-   next one still runs.
+3. Runs each source over them, one after the other. New content comes behind the other sources of
+   new notes, since its reads are the heaviest and all of them share the 3 minutes. A source that
+   fails has logged and recorded its failure, and the next one still runs.
 4. Logs one line for each source: its switch, and what it counted (candidates, notes written,
    notes extended, skips).
 

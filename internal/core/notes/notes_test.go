@@ -402,6 +402,18 @@ func TestSourcesReadAFullGroup(t *testing.T) {
 	}
 }
 
+// A pass that runs out of time leaves out the sources at its end. New content has the heaviest reads, so it comes behind
+// the others that write new notes.
+func TestNewContentComesBehindTheOtherNewNotes(t *testing.T) {
+	var names []string
+	for _, src := range NewService(nil, nil, nil, Config{}).sources {
+		names = append(names, src.name)
+	}
+	if got, want := names[len(names)-2:], []string{"content_launch", "older_traffic_source"}; !slices.Equal(got, want) {
+		t.Errorf("the last sources are %q, want %q", got, want)
+	}
+}
+
 // A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so it isn't always the
 // same ones.
 func TestEachPassStartsAtAnotherProject(t *testing.T) {
