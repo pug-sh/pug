@@ -35,8 +35,8 @@ export message WeekSummary {
   // Sources come first, by how many of their visitors reached the first of the project's goals, or
   // took a next step when it has none, but one that didn't stand out comes last of all. A source or
   // a new page whose visitors mostly look automated isn't here. A note can start before the week or
-  // end after it, and its counts are about all of it: worked_sources has what a source sent in the
-  // week.
+  // end after it. Its counts are about all of it, but new content's and a best day's are about one
+  // day. worked_sources has what a source sent in the week.
   repeated shared.annotations.v1.Annotation worked = 6;
   // What went wrong: visitors that fell far below usual, then incidents that people wrote down,
   // each the newest first.

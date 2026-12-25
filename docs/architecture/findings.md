@@ -383,7 +383,9 @@ the Tracking health page, so whoever looks further finds the same numbers:
   out last before it ([releases.md](releases.md#the-version-before-a-fall)).
 - **Notes** are the ones on the project's charts. A source's counts all of its
   surge, which can go over the week's edge, so `worked_sources` has how many
-  visitors each sent in this week, counted as the note counts them.
+  visitors each sent in this week, counted as the note counts them. New content's
+  counts the app's visitors on one day. Where the week's number is a website's, they
+  aren't a part of it.
 
 ### What makes a week stand out
 

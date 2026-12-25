@@ -94,7 +94,8 @@ alone. When its surge began before the week or went on after it, the line also h
 all, and what all of those went on to do.
 
 New content in an app has a line too: its name, or an id that people can read, its busiest day's
-visitors, and how many of them reached the first goal that any did.
+visitors, and how many of them reached the first goal that any did. The line says that they came in the
+app, since the week's number can be a website's.
 
 What a visitor can choose, such as a source, a path, content's name or an event's, is handled as in the
 traffic source email. The subject and the preview say less, because an inbox shows them right beside

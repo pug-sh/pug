@@ -177,6 +177,7 @@ func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
 		inWeek[s.GetAnnotationId()] = s
 	}
 	var items []weekItem
+	content := "New content"
 	for _, n := range w.GetWorked() {
 		switch {
 		case n.HasTrafficSource():
@@ -184,7 +185,8 @@ func (p projectWeek) worked(w *findingsv1.WeekSummary) []weekItem {
 		case n.HasPageLaunch():
 			items = append(items, p.newPage(n.GetPageLaunch()))
 		case n.HasContentLaunch():
-			items = append(items, p.newContent(n.GetContentLaunch()))
+			items = append(items, p.newContent(n.GetContentLaunch(), content))
+			content = "Other new content" // the preview gets to a second one only after a subject about the first
 		case n.HasBestDay():
 			items = append(items, p.bestDay(n.GetBestDay()))
 		case n.HasFirstAiVisit():
@@ -240,23 +242,24 @@ func (p projectWeek) newPage(l *annotationsv1.PageLaunch) weekItem {
 	}
 }
 
-// newContent words new content by its busiest day, and names it by its name, else by an id that people can read.
-func (p projectWeek) newContent(l *annotationsv1.ContentLaunch) weekItem {
+// newContent words new content by its busiest day, and names it by its name, else by an id that people can read. inbox is
+// what a subject or a preview calls it. Its visitors are the app's, while the week's can be those of a website.
+func (p projectWeek) newContent(l *annotationsv1.ContentLaunch, inbox string) weekItem {
 	drew, id := l.GetPeakDayVisitorCount(), l.GetContentId()
-	name, about := sanitizeDisplay(l.GetDisplayName()), "New content, on its busiest day, "
+	name, about := sanitizeDisplay(l.GetDisplayName()), "New content in the app, on its busiest day, "
 	if name == "" && annotations.ReadableID(id) {
 		name = sanitizeDisplay(id)
 	}
 	if name == "" {
-		name, about = "New content", "On its busiest day, "
+		name, about = "New content", "In the app, on its busiest day, "
 	}
 	return weekItem{
 		row: templates.WeekRow{
 			Name: name, Number: visitorsText(drew), FromVisitors: true,
 			About: join(about+p.day(p.dayOf(l.GetPeakDayStartTime()))+".", goalReached(l.GetGoals(), "them")),
 		},
-		subject: fmt.Sprintf("New content drew %s on %s", visitorsText(drew), p.project),
-		preview: fmt.Sprintf("New content drew %s.", templates.Count(drew)),
+		subject: fmt.Sprintf("%s drew %s on %s", inbox, visitorsText(drew), p.project),
+		preview: fmt.Sprintf("%s drew %s.", inbox, templates.Count(drew)),
 	}
 }
 
