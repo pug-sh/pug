@@ -548,6 +548,7 @@ func TestReleaseNoteThatFailsStopsNoOther(t *testing.T) {
 
 // Everything after the deadline fails too, so the source stops there and says so once.
 func TestNewVersionsStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name    string
 		until   string // the log line the deadline passes at, or "" for before the source runs
@@ -557,7 +558,6 @@ func TestNewVersionsStopAtTheDeadline(t *testing.T) {
 		{"after the first note", "pug note", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			var projects []Project
 			for range 3 {
 				p := f.project(t, "Asia/Kolkata")

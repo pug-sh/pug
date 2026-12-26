@@ -63,9 +63,6 @@ func TestLostEvents(t *testing.T) {
 			if want := fmt.Sprintf("%d of %d projects", tc.projects, tc.projects+3); tc.lost && (err == nil || !strings.Contains(err.Error(), want)) {
 				t.Errorf("LostEvents = %v, want %q", err, want)
 			}
-			if _, err := f.pg.Exec(t.Context(), "update projects set deletion_time = now()"); err != nil {
-				t.Fatal(err)
-			}
 		})
 	}
 }
