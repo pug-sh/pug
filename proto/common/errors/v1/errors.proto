@@ -425,4 +425,11 @@ export enum ErrorReason {
   // The project's recording uploads for the day passed its byte budget. Connect
   // code is RESOURCE_EXHAUSTED.
   ERROR_REASON_RECORDING_BUDGET_EXHAUSTED = 135;
+  // The server has no file storage for recordings, so it has no chunks to read.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED = 136;
+  // The project has no saved, counted recording of that session: it was never
+  // recorded, it is still shorter than the project's minimum length, or it isn't
+  // saved yet. Connect code is NOT_FOUND.
+  ERROR_REASON_RECORDING_NOT_FOUND = 137;
 }

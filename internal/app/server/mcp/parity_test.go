@@ -33,6 +33,7 @@ const (
 	members  = "it is about who is in an org and how they sign in"
 	money    = "it is about paying"
 	storeApp = "it claims a store app for the project"
+	watching = "a recording is watched in the app's player"
 )
 
 // appRPCs answers for each RPC only the app calls. What a person can do in the app, their assistant should be able to do
@@ -114,6 +115,12 @@ var appRPCs = map[string]reach{
 	"/dashboard.projects.v1.ProjectsService/ListApiKeys":          person(apiKeys),
 	"/dashboard.projects.v1.ProjectsService/UpdateFCMServiceJSON": person("it stores a private key"),
 	"/dashboard.projects.v1.ProjectsService/UpdateMeta":           later("rename a project, or change its time zone, theme or recording settings"),
+
+	"/dashboard.recordings.v1.RecordingsService/EstimateRecordings":  later("estimate how many of a project's sessions it could record"),
+	"/dashboard.recordings.v1.RecordingsService/GetRecording":        person(watching),
+	"/dashboard.recordings.v1.RecordingsService/GetRecordingStatus":  later("say whether a project can record sessions, and how many it recorded this period"),
+	"/dashboard.recordings.v1.RecordingsService/ListRecordingChunks": person(watching),
+	"/dashboard.recordings.v1.RecordingsService/ListRecordings":      later("list a project's recorded sessions"),
 
 	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": by("check_tracking_health"),
 

@@ -1,10 +1,10 @@
 # Session replay
 
-> **Status: BEING BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
+> **Status: THE BACKEND IS BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
 > `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested
 > but not mounted, so no SDK can record yet. When it is, `protocol.json` lists it as
-> `configurable`, since a server without file storage leaves it out. The dashboard's reads and
-> usage counts come next, each with its part of this page.
+> `configurable`, since a server without file storage leaves it out. Everything else below runs
+> once file storage is configured.
 
 Session replay lets a project watch a visitor's session back. The SDK records the page,
 compresses it into chunks of about ten seconds, and uploads them. pug counts each session against
@@ -72,7 +72,7 @@ store either way.
   An outage of Postgres, Redis, ClickHouse or NATS, or a full stream, answers `UNAVAILABLE`, so the
   SDK retries. A visitor who closes the tab after step 2 doesn't stop the upload.
 
-The recording reasons are 133 to 135 in `proto/common/errors/v1/errors.proto`.
+The recording reasons are 133 to 137 in `proto/common/errors/v1/errors.proto`.
 
 ## Waiting in NATS
 
@@ -158,6 +158,33 @@ earlier chunks included; if none does, they go at retention. `Limits`
   doesn't. Bytes over budget are taken back out, so a refused upload doesn't count against a
   smaller one later.
 
+## Dashboard
+
+`dashboard.recordings.v1` is always mounted and project-scoped, and reads as event data
+(`authz.ResourceActivity` read, so viewers can watch):
+
+- **`GetRecordingStatus`**: whether replay is available, and if not why (`UNAVAILABLE_REASON_NO_STORAGE` or
+  `UNAVAILABLE_REASON_ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
+  the org's limit, and how many of the project's came from datacenter networks.
+- **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
+  a keyset page token.
+- **`GetRecording`**: a session's streams.
+- **`ListRecordingChunks`**: a stream's chunks as stored, in sequence number order, paged by `page_size` (at
+  most and by default 1000, `maxChunkPageSize`) and at most 4 MiB a page (`maxChunksBytes`). It
+  reads each run of neighbouring chunks in a file in one go. The page token is bound to its
+  session and stream, so another stream's is refused. It needs file storage, and answers
+  `FAILED_PRECONDITION`, reason `RECORDING_STORAGE_NOT_CONFIGURED`, without it.
+
+Both reads of one session answer `NOT_FOUND`, reason `RECORDING_NOT_FOUND`, until a counted chunk
+of it is saved: one never recorded, one still below the minimum length and one not saved yet read
+alike.
+- **`EstimateRecordings`**: how many of the last 30 days' (`estimateWindow`) sessions replay could
+  have recorded (`recent_session_count`): web sessions with tracking consent, not a bot's, and at least the minimum
+  length by their events.
+
+`shared.activity`'s `GetProfileSessions` sets `recorded` on a session with a counted
+recording.
+
 ## Retention, purge and erasure
 
 - **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
@@ -183,10 +210,11 @@ earlier chunks included; if none does, they go at retention. `Limits`
 
 ## Running it
 
-- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on `pug cron recordings`,
+- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, `pug cron recordings`,
   `pug cron retention`, `pug cron purge` and `pug cron erasure`: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
   `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and `PATH_STYLE` (default false). Setting
-  some but not all fails startup. Setting none turns replay off.
+  some but not all fails startup. Setting none turns replay off, and `GetRecordingStatus` answers
+  `NO_STORAGE`.
 - **Schedule `pug cron recordings`** every 5 minutes (image `cron-recordings`). Nothing else saves
   recordings, so without it none shows up and in the end the stream fills. It needs NATS,
   ClickHouse, Postgres (for the lock and the erasure requests) and file storage, and temporary
@@ -199,6 +227,9 @@ earlier chunks included; if none does, they go at retention. `Limits`
   room for.
 - **Schedule `pug cron retention`.** Nothing else deletes recordings: there is no ClickHouse TTL
   and no bucket lifecycle rule.
+- **A server with file storage watches both jobs**, every hour. It logs an error when a chunk has
+  waited over an hour to be saved. It logs a warning and counts
+  `recordings.retention_overdue_total` when a recording is older than 32 days (`overdueAfter`).
 - **Locally**, `make infra` runs versitygw as the `s3` service on port 9100 with the bucket
   `pug-recordings`, and `.env.example` holds its values. `pug dev` runs no scheduled jobs, so run
   `pug cron recordings` to see a recording.
@@ -207,5 +238,7 @@ earlier chunks included; if none does, they go at retention. `Limits`
 
 - **App recordings share the web's byte budget.** `DailyByteBudget` is sized for the web; app
   recordings run heavier and get their own sizing with Flutter replay.
+- **`ListRecordings` aggregates all of a project's sessions on every page**, with no day bound.
+  Fine at today's caps, worth a bound if projects grow large.
 - **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
   project's daily budget limits its bytes, not its number of chunks.
