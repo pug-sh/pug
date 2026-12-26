@@ -178,16 +178,20 @@ time is there, that one stays and is the answer. A test that fails leaves the id
 
 `pug cron ideas` tests every project's ideas on the people of one more day. A k8s CronJob runs it each
 night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron.JobIdeas`) and a
-60-minute timeout. Schedule it a little after midnight UTC, when the last of the day's visits are over.
+60-minute timeout. Schedule it a little after midnight UTC, when the last of the day's visits are over,
+and only once every server has the version that brought the job. One from before it stores a test without
+taking the job's mark away (`attempt_time`, below), so that idea would come last for one more night.
 
 - The ideas untested for longest come first. Those tested since midnight are left out, since nobody new
-  counts before the next one, so a second run in a night goes on where the first stopped. When somebody
-  tests an idea while the job runs, their test stays, and the job is done with that idea.
+  counts before the next one, so a second run in a night goes on where the first stopped.
+- It lists the ideas once, when it begins. One that was tested or deleted before its turn, or whose
+  project was deleted, isn't read any more. When somebody tests an idea while the job does, the test that
+  was stored first stays, and the job is done with that idea.
 - Ideas it tried in vain come after all others, the longest untried first. A few that run into the 2
-  minutes would otherwise take its time every night. It marks an idea before it tests it
-  (`attempt_time`), and a stored test takes the mark away, also one that somebody asked for. So an idea
-  that brings the whole job down keeps the mark too, and the others have had their turn before it does
-  so again.
+  minutes would otherwise take its time every night. It marks the ideas that it reads next, and only
+  those (`attempt_time`), and a stored test takes the mark away, also one that somebody asked for. So an
+  idea that brings the whole job down keeps the mark too, and the others have had their turn before it
+  does so again.
 - A project's ideas about one outcome are read together, up to 20 at a time, those it tried in vain
   apart from the others.
 - It runs one query at a time, on a quarter of ClickHouse's cores and for at most 2 minutes, since
@@ -197,13 +201,16 @@ night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron
 - An idea that can't be read or tested is logged and keeps the test it had, and the others go on. The
   run fails when not one could be tested.
 - When the lock's connection breaks, the run goes on without the lock and fails at its end. A second
-  one that starts meanwhile tests the same ideas: each keeps the test that was stored first, the time
-  below never goes back, and ClickHouse has twice the work.
+  one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested by
+  then, and what both read at the same time is twice the work for ClickHouse. Neither a mark nor the time
+  below goes back.
 
 At its end it logs how many ideas were tested, how many failed and how many were left, and stamps when
-it began (`cron_state`), also when some failed or were left, or there was nothing to test. `List`
-returns that as `nightly_test_time`. It says only that the job runs: when an idea was tested is in its
-own test. Where it is unset or old, nobody tests at night, and the app says so.
+it began (`cron_state`), also when some failed or were left, or there was nothing to test. A run in which
+not one idea could be tested fails and stamps nothing. `List` returns the time as `nightly_test_time`. It
+says only that the job works: when an idea was tested is in its own test. Where it is unset or old, the
+job doesn't run or fails every time, so ideas are tested only when somebody asks for it, and the app says
+so.
 
 ## Limits
 

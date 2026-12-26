@@ -92,11 +92,13 @@ func (q *Queries) LockProjectForIdeas(ctx context.Context, id string) error {
 	return err
 }
 
-const markIdeasAttempted = `-- name: MarkIdeasAttempted :exec
+const markIdeasAttempted = `-- name: MarkIdeasAttempted :many
 update ideas
-set attempt_time = $1
+set attempt_time = greatest(attempt_time, $1::timestamptz)
 where project_id = $2 and id = any($3::text[]) and delete_time is null
   and (test_time is null or test_time < $4)
+  and exists (select 1 from projects p where p.id = ideas.project_id and p.deletion_time is null)
+returning id
 `
 
 type MarkIdeasAttemptedParams struct {
@@ -106,16 +108,32 @@ type MarkIdeasAttemptedParams struct {
 	Midnight    pgtype.Timestamptz
 }
 
-// The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. One that was deleted since the job
-// read it, or tested since midnight, isn't tried in vain and gets none.
-func (q *Queries) MarkIdeasAttempted(ctx context.Context, arg MarkIdeasAttemptedParams) error {
-	_, err := q.db.Exec(ctx, markIdeasAttempted,
+// The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. Only those that come back are still
+// to be tested: one that was deleted since the job listed it, or tested since midnight, or whose project was deleted, gets no
+// mark. The later of two marks stays, since a run that lost its lock can go on beside a later one.
+func (q *Queries) MarkIdeasAttempted(ctx context.Context, arg MarkIdeasAttemptedParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, markIdeasAttempted,
 		arg.AttemptTime,
 		arg.ProjectID,
 		arg.Ids,
 		arg.Midnight,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renameIdea = `-- name: RenameIdea :one

@@ -110,12 +110,18 @@ func TestPass(t *testing.T) {
 	}
 }
 
-// One query holds 20 ideas.
-func TestPassSplitsManyIdeas(t *testing.T) {
-	l := newLab(t, visitors("v", 100, at(250, 2, 0))...)
+// manyIdeas is a lab with an idea more than one query holds, all about one outcome. The last one is the newest.
+func manyIdeas(t *testing.T) (l *lab, ideas []*ideasv1.Idea) {
+	t.Helper()
+	l = newLab(t, visitors("v", 100, at(250, 2, 0))...)
 	for i := range 21 {
-		l.create(t, does(fmt.Sprint("step_", i)), reaches(does("signup")))
+		ideas = append(ideas, l.create(t, does(fmt.Sprint("step_", i)), reaches(does("signup"))))
 	}
+	return l, ideas
+}
+
+func TestPassSplitsManyIdeas(t *testing.T) {
+	l, _ := manyIdeas(t)
 	if err := l.Pass(t.Context(), lastNight); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +135,30 @@ func TestPassSplitsManyIdeas(t *testing.T) {
 	// Nobody did any of that, so they get a year too.
 	if two := []string{"ideas count", "ideas arrivals", "ideas count", "ideas arrivals"}; !slices.Equal(l.asked, slices.Concat(two, two)) {
 		t.Errorf("the queries were %q, want %q twice", l.asked, two)
+	}
+}
+
+// One idea can bring down every pass that reads it. Those of the same outcome that aren't read with it still get a test.
+func TestPassMarksOnlyWhatItReadsNext(t *testing.T) {
+	l, ideas := manyIdeas(t)
+	pass := func(now time.Time) {
+		t.Helper()
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		l.before = func() error {
+			if slices.Contains(l.args, any("step_0")) {
+				stop()
+			}
+			return ctx.Err()
+		}
+		if err := l.Pass(ctx, now); !errors.Is(err, context.Canceled) {
+			t.Fatalf("a pass that was stopped = %v, want why", err)
+		}
+	}
+	pass(lastNight)
+	pass(lastNight.Add(day))
+	if got, want := l.testedAt(t, ideas[20]), lastNight.Add(day); !got.Equal(want) {
+		t.Errorf("the idea that had no turn the first night was tested at %v, want %v", got, want)
 	}
 }
 
@@ -266,17 +296,24 @@ func TestPassKeepsWhatFailedApart(t *testing.T) {
 	}
 }
 
-// Those that fail take turns too, however many there are.
+// Those that fail take turns too, or one that brings the pass down would do so every night before the others have theirs.
 func TestPassTriesTheLongestUntriedFirst(t *testing.T) {
 	l, first, second := twoIdeas(t)
 	l.exec(t, "update ideas set attempt_time = $2 where id = $1", first.GetId(), at(289, 3, 30))
 	l.exec(t, "update ideas set attempt_time = $2 where id = $1", second.GetId(), at(288, 3, 30))
-	if got, want := l.turns(t, lastNight), []string{l.other, l.project}; !slices.Equal(got, want) {
-		t.Errorf("the turns were %q, want %q", got, want)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	l.before = func() error { stop(); return ctx.Err() }
+	if err := l.Pass(ctx, lastNight); !errors.Is(err, context.Canceled) || !slices.Equal(l.about, []string{l.other}) {
+		t.Fatalf("a pass that was stopped = %v after queries about %q, want why after one about %q", err, l.about, l.other)
+	}
+	l.before = nil
+	if got, want := l.turns(t, lastNight.Add(day)), []string{l.project, l.other}; !slices.Equal(got, want) {
+		t.Errorf("the next night the turns were %q, want %q", got, want)
 	}
 }
 
-// An idea that changed since the pass read it wasn't tried in vain, so it isn't last the next night.
+// An idea that changed since the pass listed it isn't read. It wasn't tried in vain, so it isn't last the next night.
 func TestPassWhenAnIdeaChangesBeforeItsTurn(t *testing.T) {
 	for name, c := range map[string]struct {
 		meanwhile, byDay func(ctx context.Context, l *lab, idea *ideasv1.Idea) error
@@ -301,7 +338,9 @@ func TestPassWhenAnIdeaChangesBeforeItsTurn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			l, _, second := twoIdeas(t)
 			l.before = func() error { l.before = nil; return c.meanwhile(t.Context(), l, second) }
-			l.turns(t, lastNight)
+			if got, want := l.turns(t, lastNight), []string{l.project}; !slices.Equal(got, want) {
+				t.Errorf("the turns were %q, want %q", got, want)
+			}
 			if err := c.byDay(t.Context(), l, second); err != nil {
 				t.Fatal(err)
 			}
@@ -309,6 +348,37 @@ func TestPassWhenAnIdeaChangesBeforeItsTurn(t *testing.T) {
 				t.Errorf("the next night the turns were %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// The pass lists the ideas once, which can be most of an hour before their turn.
+func TestPassWhenAProjectIsDeletedBeforeItsTurn(t *testing.T) {
+	logs := logged(t)
+	l, _, _ := twoIdeas(t)
+	l.before = func() error {
+		l.before = nil
+		l.exec(t, "update projects set deletion_time = now() where id = $1", l.other)
+		return nil
+	}
+	if got, want := l.turns(t, lastNight), []string{l.project}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+	if want := "tested=1 failed=0 left=0"; !strings.Contains(logs.String(), want) {
+		t.Errorf("the pass says %q, want %s", logs, want)
+	}
+}
+
+// A pass that lost its lock can go on beside a later one. What that one tried stays the last to be tried again.
+func TestPassKeepsALaterMark(t *testing.T) {
+	l, first, _ := twoIdeas(t)
+	l.exec(t, "update ideas set attempt_time = $2 where id = $1", first.GetId(), lastNight.Add(time.Hour))
+	l.before = func() error { return &insights.LimitError{Message: "too slow"} }
+	if err := l.Pass(t.Context(), lastNight); err == nil {
+		t.Error("a pass that tested nothing = nil, want an error")
+	}
+	l.before = nil
+	if got, want := l.turns(t, lastNight.Add(day)), []string{l.other, l.project}; !slices.Equal(got, want) {
+		t.Errorf("the next night the turns were %q, want %q", got, want)
 	}
 }
 
@@ -358,18 +428,25 @@ func TestPassWhenSomebodyTestsMeanwhile(t *testing.T) {
 
 // A pass that was stopped says so on its span, and only once.
 func TestPassRecordsThatItWasStopped(t *testing.T) {
-	l, _, _ := twoIdeas(t)
-	spans := tracetest.NewSpanRecorder()
-	ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("").Start(t.Context(), "pass")
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	l.before = func() error { stop(); return ctx.Err() }
-	if err := l.Pass(ctx, lastNight); !errors.Is(err, context.Canceled) {
-		t.Errorf("a pass that was stopped = %v, want why", err)
-	}
-	span.End()
-	if events := spans.Ended()[0].Events(); len(events) != 1 {
-		t.Errorf("its span has %d errors, want that it was stopped: %v", len(events), events)
+	for name, answer := range map[string]error{
+		"while a query runs":         nil, // so the real one meets the stop
+		"after one that hit a limit": &insights.LimitError{Message: "too slow"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, _, _ := twoIdeas(t)
+			spans := tracetest.NewSpanRecorder()
+			ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("").Start(t.Context(), "pass")
+			ctx, stop := context.WithCancel(ctx)
+			defer stop()
+			l.before = func() error { stop(); return answer }
+			if err := l.Pass(ctx, lastNight); !errors.Is(err, context.Canceled) {
+				t.Errorf("a pass that was stopped = %v, want why", err)
+			}
+			span.End()
+			if events := spans.Ended()[0].Events(); len(events) != 1 {
+				t.Errorf("its span has %d errors, want that it was stopped: %v", len(events), events)
+			}
+		})
 	}
 }
 

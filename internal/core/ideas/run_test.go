@@ -19,14 +19,15 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// lab is a store whose ideas are tested on events in ClickHouse. asked are its queries so far, and about their projects.
-// before is called ahead of each, and an error it returns is the query's.
+// lab is a store whose ideas are tested on events in ClickHouse. asked are its queries so far, about their projects, and args
+// those of the last one. before is called ahead of each, and an error it returns is the query's.
 type lab struct {
 	*store
 	ch     driver.Conn
 	real   reader
 	asked  []string
 	about  []string
+	args   []any
 	before func() error
 }
 
@@ -38,7 +39,7 @@ func newLab(t *testing.T, events ...testutil.Event) *lab {
 }
 
 func (l *lab) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
-	l.asked, l.about = append(l.asked, what), append(l.about, projectID)
+	l.asked, l.about, l.args = append(l.asked, what), append(l.about, projectID), args
 	if l.before != nil {
 		if err := l.before(); err != nil {
 			return err

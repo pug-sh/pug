@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
@@ -14,7 +15,8 @@ import (
 // lastStart is how long before its deadline a pass still starts a test, which can take several queries.
 const lastStart = 10 * time.Minute
 
-// alike are a project's ideas about one outcome, which are tested together: either ones that were tried in vain, or others.
+// alike are ideas of a project about one outcome that one query can hold. They are tested together, and either all of them
+// were tried in vain or none was.
 type alike struct {
 	projectID string
 	trials    []*trial
@@ -30,16 +32,20 @@ func (s *Service) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	var tested, left int
-	for _, set := range due {
+	for _, batch := range due {
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < lastStart {
-			left += len(set.trials)
+			left += len(batch.trials)
 			continue
 		}
-		s.attempt(ctx, set, midnight, now)
-		if err := ctx.Err(); err != nil {
-			return broken(ctx, fmt.Errorf("the pass was stopped: %w", err))
+		s.attempt(ctx, batch, midnight, now)
+		if stop := ctx.Err(); stop != nil {
+			err := fmt.Errorf("the pass was stopped: %w", stop)
+			if slices.ContainsFunc(batch.trials, func(t *trial) bool { return errors.Is(t.err, stop) }) {
+				return err // what met the stop has recorded it
+			}
+			return broken(ctx, err)
 		}
-		for _, t := range set.trials {
+		for _, t := range batch.trials {
 			switch {
 			case t.err == nil:
 				tested++
@@ -55,37 +61,43 @@ func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// attempt marks the ideas of a set and then tests them. A stored test takes the mark away, so it stays on an idea that can't
-// be tested, also when that brings the whole pass down, and the next one tries it last.
-func (s *Service) attempt(ctx context.Context, set *alike, midnight, now time.Time) {
-	ids := make([]string, len(set.trials))
-	for i, t := range set.trials {
+// attempt marks the ideas of a batch and then tests them. A stored test takes the mark away, so it stays on an idea that can't
+// be tested, also when that brings the whole pass down, and the next one tries it last. Those that get no mark are no longer
+// to be tested, and leave the batch.
+func (s *Service) attempt(ctx context.Context, batch *alike, midnight, now time.Time) {
+	ids := make([]string, len(batch.trials))
+	for i, t := range batch.trials {
 		ids[i] = t.GetId()
 	}
-	if err := s.writes.MarkIdeasAttempted(ctx, dbwrite.MarkIdeasAttemptedParams{
-		ProjectID: set.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(now), Midnight: postgres.NewTimestamptz(midnight),
-	}); err != nil {
+	marked, err := s.writes.MarkIdeasAttempted(ctx, dbwrite.MarkIdeasAttemptedParams{
+		ProjectID: batch.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(now), Midnight: postgres.NewTimestamptz(midnight),
+	})
+	if err != nil {
 		err = broken(ctx, fmt.Errorf("mark the ideas to test next: %w", err))
-		for _, t := range set.trials {
+		for _, t := range batch.trials {
 			t.err = err
 		}
 		return
 	}
-	s.testAlike(ctx, set.projectID, set.trials, now)
+	batch.trials = slices.DeleteFunc(batch.trials, func(t *trial) bool { return !slices.Contains(marked, t.GetId()) })
+	if len(batch.trials) > 0 {
+		s.testAlike(ctx, batch.projectID, batch.trials, now)
+	}
 }
 
-// due returns the ideas of live projects that weren't tested since, in the order in which they have their turn, and how many
-// of them can't be read.
-func (s *Service) due(ctx context.Context, since time.Time) (sets []*alike, unreadable int, err error) {
+// due returns the ideas of live projects that weren't tested since, in batches that have their turn in this order, and how
+// many of them can't be read.
+func (s *Service) due(ctx context.Context, since time.Time) (out []*alike, unreadable int, err error) {
 	rows, err := s.reads.ListIdeasToTest(ctx, postgres.NewTimestamptz(since))
 	if err != nil {
 		return nil, 0, broken(ctx, fmt.Errorf("list the ideas to test: %w", err))
 	}
 	type key struct {
-		outcome string // has the project in it
-		inVain  bool
+		project, outcome string
+		inVain           bool
 	}
-	byKey := map[key]*alike{}
+	var keys []key
+	byKey := map[key][]stored{}
 	for _, row := range rows {
 		idea, err := decode(row)
 		if err != nil {
@@ -96,14 +108,20 @@ func (s *Service) due(ctx context.Context, since time.Time) (sets []*alike, unre
 		if !idea.GetOutcome().HasKind() {
 			continue // about an outcome that only a newer version knows
 		}
-		k := key{outcome: string(row.OutcomeKey), inVain: row.AttemptTime.Valid}
-		set := byKey[k]
-		if set == nil {
-			set = &alike{projectID: row.ProjectID}
-			byKey[k] = set
-			sets = append(sets, set)
+		k := key{row.ProjectID, string(row.OutcomeKey), row.AttemptTime.Valid}
+		if byKey[k] == nil {
+			keys = append(keys, k)
 		}
-		set.trials = append(set.trials, &trial{stored: idea})
+		byKey[k] = append(byKey[k], idea)
 	}
-	return sets, unreadable, nil
+	for _, k := range keys {
+		for _, ideas := range batches(k.project, byKey[k]) {
+			batch := &alike{projectID: k.project}
+			for _, idea := range ideas {
+				batch.trials = append(batch.trials, &trial{stored: idea})
+			}
+			out = append(out, batch)
+		}
+	}
+	return out, unreadable, nil
 }
