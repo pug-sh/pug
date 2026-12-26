@@ -358,6 +358,8 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 	covered := map[string]bool{
 		// id is intentionally excluded: hash represents content, not identity.
 		"id": true,
+		// An unreadable tile has no content to hash: it keeps its stored hash.
+		"unreadable": true,
 	}
 	for _, tc := range cases {
 		for _, f := range tc.fields {
