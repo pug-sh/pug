@@ -51,9 +51,9 @@ const (
 type InsightsServiceClient interface {
 	// Query runs one product-analytics insight over the project's events, for any
 	// project-wide or over-time question. spec.insight_type chooses it: trends,
-	// segmentation, funnel, retention, lifetime value (what new people spend), user flow
-	// (Sankey), top-K, map (a metric per country, returned as top_k rows keyed by ISO
-	// alpha-2), session stats and usual range (is this count normal for the time of day?).
+	// segmentation, funnel, retention, lifetime value, user flow (Sankey), top-K, map (a
+	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
+	// usual range.
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
@@ -96,7 +96,8 @@ type InsightsServiceClient interface {
 	// values[n] is the amount per person by the end of the n-th bucket after the
 	// sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
 	// isn't over. Amounts in several currency_codes are added up as they are, so filter
-	// the payment on one.
+	// the payment on one. Answers get long: past 30 days or with breakdowns, ask by week
+	// or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
@@ -210,9 +211,9 @@ func (c *insightsServiceClient) GetPropertyValues(ctx context.Context, req *conn
 type InsightsServiceHandler interface {
 	// Query runs one product-analytics insight over the project's events, for any
 	// project-wide or over-time question. spec.insight_type chooses it: trends,
-	// segmentation, funnel, retention, lifetime value (what new people spend), user flow
-	// (Sankey), top-K, map (a metric per country, returned as top_k rows keyed by ISO
-	// alpha-2), session stats and usual range (is this count normal for the time of day?).
+	// segmentation, funnel, retention, lifetime value, user flow (Sankey), top-K, map (a
+	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
+	// usual range.
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
 	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
 	// country dimension is implicit, so spec.map may be empty. Session insights
@@ -255,7 +256,8 @@ type InsightsServiceHandler interface {
 	// values[n] is the amount per person by the end of the n-th bucket after the
 	// sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
 	// isn't over. Amounts in several currency_codes are added up as they are, so filter
-	// the payment on one.
+	// the payment on one. Answers get long: past 30 days or with breakdowns, ask by week
+	// or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
