@@ -687,6 +687,26 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
+	// The first note ended as March 15 began, so March 16 starts one of its own.
+	t.Run("a best day after an ordinary one", func(t *testing.T) {
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "late", 25, at(14, 23, 35), 10*time.Minute, "")...)
+		milestonePass(t, svc, at(15, 1, 5))
+		f.insert(t, morning(p, 10, 15)...)
+		f.insert(t, morning(p, 28, 16)...)
+		milestonePass(t, svc, at(16, 18, 0))
+		got := f.milestoneNotes(t, p)
+		if len(got) != 2 {
+			t.Fatalf("%d milestone notes, want 2", len(got))
+		}
+		checkBestDay(t, got[0], at(14, 0, 0), at(15, 0, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		checkBestDay(t, got[1], at(16, 0, 0), at(16, 12, 0),
+			"Best day yet: 28 visitors on Mar 16, past 25 on Mar 14.", 28, at(16, 0, 0), 25, at(14, 0, 0), 0, 1)
+	})
+
 	t.Run("switched off", func(t *testing.T) {
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
