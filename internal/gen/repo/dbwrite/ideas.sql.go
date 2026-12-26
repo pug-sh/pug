@@ -94,9 +94,9 @@ func (q *Queries) LockProjectForIdeas(ctx context.Context, id string) error {
 
 const markIdeasAttempted = `-- name: MarkIdeasAttempted :many
 update ideas
-set attempt_time = greatest(attempt_time, $1::timestamptz)
+set attempt_time = $1::timestamptz
 where project_id = $2 and id = any($3::text[]) and delete_time is null
-  and (test_time is null or test_time < $4)
+  and (test_time is null or test_time < $4) and (attempt_time is null or attempt_time < $4)
   and exists (select 1 from projects p where p.id = ideas.project_id and p.deletion_time is null)
 returning id
 `
@@ -109,8 +109,8 @@ type MarkIdeasAttemptedParams struct {
 }
 
 // The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. Only those that come back are still
-// to be tested: one that was deleted since the job listed it, or tested since midnight, or whose project was deleted, gets no
-// mark. The later of two marks stays, since a run that lost its lock can go on beside a later one.
+// to be tested: one that was deleted since the job listed it, or whose project was, gets no mark. Neither does one that was
+// tested since the project's midnight, or marked, since a run that lost its lock can go on beside a later one.
 func (q *Queries) MarkIdeasAttempted(ctx context.Context, arg MarkIdeasAttemptedParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, markIdeasAttempted,
 		arg.AttemptTime,

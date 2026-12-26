@@ -20,8 +20,8 @@ page is about the next one, since everybody lands on one.
 There are two kinds of outcomes:
 
 - **Coming back in the second week**, 7 to 14 days after the first visit. It is tested on new people.
-- **Doing an event on the same day**, such as a goal's. It is tested on visits: one person on one day
-  in UTC, new or not, with or without cookies.
+- **Doing an event on the same day**, such as a goal's. It is tested on visits: one person on one day,
+  new or not, with or without cookies.
 
 An idea can be renamed, but what it says can't change, or one could bend it until it holds up. The
 same idea written down twice is one, whatever order its filters are in.
@@ -31,7 +31,10 @@ same idea written down twice is one, whatever order its filters are in.
 Somebody arrives with a page view, an app's screen or the opening of an app. Distinct ids that belong
 to one profile are one person, and bots are left out. What somebody does counts from when they
 arrive until they reach the outcome, or until their day is over. A new person's first day is 24 hours
-long, and a visit ends at midnight UTC.
+long, and a visit ends at midnight.
+
+Days and months are the project's own, by its reporting time zone, as in its charts. A visitor without
+cookies gets another id at midnight UTC, whatever that zone is, so one who is there then counts as two.
 
 For coming back, some people don't count:
 
@@ -176,14 +179,18 @@ time is there, that one stays and is the answer. A test that fails leaves the id
 
 ## The nightly job
 
-`pug cron ideas` tests every project's ideas on the people of one more day. A k8s CronJob runs it each
-night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron.JobIdeas`) and a
-60-minute timeout. Schedule it a little after midnight UTC, when the last of the day's visits are over,
-and only once every server has the version that brought the job. One from before it stores a test without
-taking the job's mark away (`attempt_time`, below), so that idea would come last for one more night.
+`pug cron ideas` tests every project's ideas on the people of one more day. A k8s CronJob runs it every
+hour (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron.JobIdeas`) and a
+45-minute timeout. A project has its turn in the first run after its own midnight, when the last of its
+day's visits are over, and most runs have little to do. Where the job runs once a day, every project has
+its turn then. Schedule it only once every server has the version that brought the job. One from before
+it stores a test without taking the job's mark away (`attempt_time`, below), so that idea would come last
+for one more night.
 
-- The ideas untested for longest come first. Those tested since midnight are left out, since nobody new
-  counts before the next one, so a second run in a night goes on where the first stopped.
+- Each idea has one turn a day. It is left out when it was tested since its project's midnight, since
+  nobody new counts before the next one, and also when the job tried it in vain since then. So a run that
+  was missed or ran out of time is made up for by the next one.
+- The ideas untested for longest come first.
 - It lists the ideas once, when it begins. One that was tested or deleted before its turn, or whose
   project was deleted, isn't read any more. When somebody tests an idea while the job does, the test that
   was stored first stays, and the job is done with that idea.
@@ -197,20 +204,21 @@ taking the job's mark away (`attempt_time`, below), so that idea would come last
 - It runs one query at a time, on a quarter of ClickHouse's cores and for at most 2 minutes, since
   nobody waits for the answers. A query's memory is an insight query's
   (`PUG_INSIGHTS_MAX_MEMORY_USAGE`).
-- It starts nothing in its last 10 minutes. What is left comes first the next night.
+- It starts nothing in its last 10 minutes. What is left waits for the next run.
 - An idea that can't be read or tested is logged and keeps the test it had, and the others go on. The
-  run fails when not one could be tested.
+  run fails when not one could be tested. It doesn't fail when their projects only had too much for one
+  query, since nobody could do anything about that at night.
 - When the lock's connection breaks, the run goes on without the lock and fails at its end. A second
-  one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested by
-  then, and what both read at the same time is twice the work for ClickHouse. Neither a mark nor the time
-  below goes back.
+  one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested or
+  marked by then. The time below never goes back.
 
 At its end it logs how many ideas were tested, how many failed and how many were left, and stamps when
-it began (`cron_state`), also when some failed or were left, or there was nothing to test. A run in which
-not one idea could be tested fails and stamps nothing. `List` returns the time as `nightly_test_time`. It
-says only that the job works: when an idea was tested is in its own test. Where it is unset or old, the
-job doesn't run or fails every time, so ideas are tested only when somebody asks for it, and the app says
-so.
+it began (`cron_state`), also when some failed or were left, or there was nothing to test. Two kinds of
+runs stamp nothing: one that fails, and one that tried nothing while ideas have to wait or were tried in
+vain earlier that day, since it can't tell whether the job works. `List` returns the time as
+`nightly_test_time`. It says only that the job works: when an idea was tested is in its own test. Where it
+is unset or days old, the job doesn't run or fails every time, so ideas are tested only when somebody asks
+for it, and the app says so.
 
 ## Limits
 

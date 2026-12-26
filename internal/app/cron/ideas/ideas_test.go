@@ -82,6 +82,18 @@ func TestRunWithNothingToTest(t *testing.T) {
 	s.want(t, false, true)
 }
 
+// A run with nothing left to do doesn't say that the job works when all it tried that day was in vain, or the page would
+// promise a test that never comes.
+func TestRunAfterOneInVain(t *testing.T) {
+	s := setupStack(t)
+	// An hour ahead, so that no midnight comes in between.
+	s.exec(t, "update ideas set attempt_time = now() + interval '1 hour' where id = $1", s.idea)
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	s.want(t, false, false)
+}
+
 // Nobody waits for its answers, so its queries leave most of ClickHouse's cores to those who do, and get 2 minutes each.
 func TestRunIsGentle(t *testing.T) {
 	s := setupStack(t)

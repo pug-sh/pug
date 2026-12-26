@@ -23,6 +23,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	"github.com/pug-sh/pug/internal/testutil"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 // newClickHouse is an empty ClickHouse database that keeps every copy of an event.
@@ -52,6 +53,11 @@ func (s *Service) see(t *testing.T, project string, ideas []stored, w window) (c
 
 // at is h:m UTC on March d, 2026.
 func at(d, h, m int) time.Time { return time.Date(2026, 3, d, h, m, 0, 0, time.UTC) }
+
+// inIndia is h:m on March d, 2026, in India, where the day begins at 18:30 UTC.
+func inIndia(d, h, m int) time.Time { return time.Date(2026, 3, d, h, m, 0, 0, india) }
+
+var india = time.FixedZone("Asia/Kolkata", 5*60*60+30*60)
 
 // acts is an event of kind that who did at t.
 func acts(who string, t time.Time, kind string) testutil.Event {
@@ -453,6 +459,113 @@ func TestReadNewPeople(t *testing.T) {
 	}, ideas, window{at(1, 0, 0), at(15, 0, 0)}, "pricing", "search")
 	if n.cookieless != 2 {
 		t.Errorf("%d without cookies beside them, want 2", n.cookieless)
+	}
+}
+
+// A visit lasts until the project's midnight.
+func TestReadVisitsByTheProjectsDays(t *testing.T) {
+	ideas, w := about(does("signup"), does("page_view", is("$pathname", "/pricing"))), window{inIndia(5, 0, 0), inIndia(20, 0, 0)}
+	n := readScenes(t, []scene{
+		{ // the first one, so that its times stay what they are
+			name: "from the window's first day to its last",
+			did:  []testutil.Event{sees("ada", inIndia(4, 23, 59), "/"), sees("bo", inIndia(5, 0, 0), "/"), sees("cy", inIndia(19, 23, 59), "/"), sees("dee", inIndia(20, 0, 0), "/")},
+			want: []string{"5 00:00", "19 23:59"},
+		},
+		{
+			name: "a visit past midnight is two",
+			did:  []testutil.Event{sees("ada", inIndia(10, 23, 59), "/"), sees("ada", inIndia(11, 0, 1), "/pricing"), acts("ada", inIndia(11, 0, 2), "signup")},
+			want: []string{"10 23:59", "11 00:01 again landed on pricing reached"},
+		},
+		{
+			name: "a visit past midnight in UTC is one",
+			did:  []testutil.Event{sees("ada", inIndia(10, 5, 29), "/"), sees("ada", inIndia(10, 5, 31), "/pricing"), acts("ada", inIndia(10, 5, 32), "signup")},
+			want: []string{"10 05:29 pricing reached"},
+		},
+		{
+			name: "without cookies, a visit past midnight is two as well",
+			did:  []testutil.Event{sees("cookieless-a", inIndia(10, 23, 59), "/"), sees("cookieless-a", inIndia(11, 0, 1), "/")},
+			want: []string{"10 23:59", "11 00:01 again"},
+		},
+	}, ideas, w, "pricing")
+	if n.cookieless != 2 {
+		t.Errorf("%d visits without cookies, want 2", n.cookieless)
+	}
+}
+
+// Who had come before and in which month somebody came go by the project's clock too.
+func TestReadGroupsByTheProjectsDays(t *testing.T) {
+	ch := newClickHouse(t)
+	id := project(t, ch, []testutil.Event{
+		acts("ada", inIndia(10, 1, 0), "purchase"), sees("ada", inIndia(10, 9, 0), "/"), // on two days in UTC
+		acts("bo", inIndia(11, 9, 0), "purchase"), sees("bo", inIndia(12, 1, 0), "/"), // on one day in UTC
+		sees("cy", inIndia(32, 1, 0), "/"), // still in March in UTC
+	})
+	c, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{inIndia(5, 0, 0), inIndia(40, 0, 0)})
+	got := map[string]group{}
+	for _, a := range c.arrivals {
+		got[a.at.Format("2 15:04")] = c.groups[a.group]
+	}
+	want := map[string]group{
+		"10 09:00": {month: "2026-03", visitor: firstTime}, "12 01:00": {month: "2026-03", visitor: cameBefore},
+		"1 01:00": {month: "2026-04", visitor: firstTime},
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("by when they came they are in the groups %+v, want %+v", got, want)
+	}
+}
+
+// Whoever comes without cookies has another id from midnight UTC on, whatever the project's zone. So one id is one visitor,
+// also when they stay past the project's midnight.
+func TestReadNewPeopleWithoutCookiesPastMidnight(t *testing.T) {
+	ch := newClickHouse(t)
+	id := project(t, ch, []testutil.Event{sees("cookieless-a", inIndia(10, 23, 59), "/"), sees("cookieless-a", inIndia(11, 0, 1), "/")})
+	if _, n := reads(insights.NewExecutor(ch)).see(t, id, about(nil, does("search")), window{inIndia(5, 0, 0), inIndia(20, 0, 0)}); n.cookieless != 1 {
+		t.Errorf("%d without cookies, want one", n.cookieless)
+	}
+}
+
+// Not every day has 24 hours, and not every one begins at midnight. ClickHouse has to know a day's end as Go does.
+func TestReadVisitsOnOddDays(t *testing.T) {
+	ch := newClickHouse(t)
+	for name, c := range map[string]struct {
+		zone  string
+		year  int
+		month time.Month
+		day   int
+		hours float64
+	}{
+		"23 hours":                        {"America/New_York", 2026, time.March, 8, 23},
+		"25 hours":                        {"America/New_York", 2026, time.November, 1, 25},
+		"half an hour more":               {"Australia/Lord_Howe", 2026, time.April, 5, 24.5},
+		"the next one has no midnight":    {"America/Santiago", 2026, time.September, 5, 24},
+		"it has no midnight itself":       {"America/Santiago", 2026, time.September, 6, 23},
+		"the next one has two midnights":  {"America/Havana", 2025, time.November, 1, 24},
+		"it has two midnights itself":     {"America/Havana", 2025, time.November, 2, 25},
+		"a quarter of an hour beside UTC": {"Asia/Kathmandu", 2026, time.March, 8, 24},
+	} {
+		t.Run(name, func(t *testing.T) {
+			loc, err := time.LoadLocation(c.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			begins, ends := tzx.DayStart(loc, c.year, c.month, c.day), tzx.DayStart(loc, c.year, c.month, c.day+1)
+			if got := ends.Sub(begins).Hours(); got != c.hours {
+				t.Fatalf("the day has %v hours, want %v", got, c.hours)
+			}
+			id := project(t, ch, []testutil.Event{
+				sees("early", begins.Add(-time.Millisecond), "/"), acts("early", begins, "signup"),
+				sees("ada", begins, "/"), acts("ada", ends.Add(-time.Millisecond), "signup"),
+				sees("bo", begins.Add(time.Millisecond), "/"), acts("bo", ends, "signup"),
+			})
+			got, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{begins.Add(-time.Hour), ends.Add(time.Hour)})
+			var reached []bool
+			for _, a := range got.arrivals {
+				reached = append(reached, a.reached)
+			}
+			if want := []bool{false, true, false}; !slices.Equal(reached, want) {
+				t.Errorf("who signed up on the day they came: %v, want %v, since a millisecond decides", reached, want)
+			}
+		})
 	}
 }
 

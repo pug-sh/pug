@@ -8,7 +8,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
@@ -16,61 +19,77 @@ import (
 const lastStart = 10 * time.Minute
 
 // alike are ideas of a project about one outcome that one query can hold. They are tested together, and either all of them
-// were tried in vain or none was.
+// were tried in vain or none was. One that can't be read is alone, and its trial has the err from the start.
 type alike struct {
 	projectID string
+	now       time.Time // by the project's clock
 	trials    []*trial
 }
 
-// Pass tests the ideas of every live project, the longest untested first. Those that a pass has tried in vain come after all
-// others. Ideas tested since midnight UTC are left out, since nobody new counts before the next one. What it can't start 10
-// minutes before ctx's deadline waits for the next pass. It returns an error when not one idea could be tested.
-func (s *Service) Pass(ctx context.Context, now time.Time) error {
-	midnight := now.UTC().Truncate(day)
-	due, failed, err := s.due(ctx, midnight)
+// Pass tests the ideas of every live project, each once a day: in the first pass after its project's midnight, since nobody new
+// counts before the next one. The longest untested come first, and those that a pass has tried in vain after all others. What
+// it can't start 10 minutes before ctx's deadline waits for the next pass.
+//
+// It returns an error when not one idea could be tested, unless their projects were only too big for a query. works says
+// whether the job is known to work after this pass. A pass that tries nothing doesn't tell when some ideas have to wait, or
+// were tried in vain earlier that day.
+func (s *Service) Pass(ctx context.Context, now time.Time) (works bool, err error) {
+	due, inVain, err := s.due(ctx, now)
 	if err != nil {
-		return err
+		return false, err
 	}
-	var tested, left int
+	var tested, failed, tooBig, left int
 	for _, batch := range due {
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < lastStart {
 			left += len(batch.trials)
 			continue
 		}
-		s.attempt(ctx, batch, midnight, now)
+		s.attempt(ctx, batch)
 		if stop := ctx.Err(); stop != nil {
 			err := fmt.Errorf("the pass was stopped: %w", stop)
 			if slices.ContainsFunc(batch.trials, func(t *trial) bool { return errors.Is(t.err, stop) }) {
-				return err // what met the stop has recorded it
+				return false, err // what met the stop has recorded it
 			}
-			return broken(ctx, err)
+			return false, broken(ctx, err)
 		}
 		for _, t := range batch.trials {
 			switch {
 			case t.err == nil:
 				tested++
-			case !errors.Is(t.err, ErrNotFound): // or it was deleted meanwhile
+			case errors.Is(t.err, ErrNotFound): // deleted meanwhile
+			case isTooBig(t.err):
+				tooBig++
+				failed++
+			default:
 				failed++
 			}
 		}
 	}
 	slog.InfoContext(ctx, "tested ideas", slog.Int("tested", tested), slog.Int("failed", failed), slog.Int("left", left))
-	if tested == 0 && failed > 0 {
-		return broken(ctx, fmt.Errorf("none of %d ideas could be tested", failed))
+	if tested == 0 && failed > tooBig {
+		return false, broken(ctx, fmt.Errorf("none of %d ideas could be tested", failed))
 	}
-	return nil
+	return tested+failed > 0 || inVain+left == 0, nil
+}
+
+// isTooBig is whether a test failed because its project has too much for a query. A ClickHouse that doesn't answer in time is
+// an *insights.LimitError too, but no matter of the project's.
+func isTooBig(err error) bool {
+	limit, ok := errors.AsType[*insights.LimitError](err)
+	return ok && (limit.Reason == commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW ||
+		limit.Reason == commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY)
 }
 
 // attempt marks the ideas of a batch and then tests them. A stored test takes the mark away, so it stays on an idea that can't
 // be tested, also when that brings the whole pass down, and the next one tries it last. Those that get no mark are no longer
 // to be tested, and leave the batch.
-func (s *Service) attempt(ctx context.Context, batch *alike, midnight, now time.Time) {
+func (s *Service) attempt(ctx context.Context, batch *alike) {
 	ids := make([]string, len(batch.trials))
 	for i, t := range batch.trials {
 		ids[i] = t.GetId()
 	}
 	marked, err := s.writes.MarkIdeasAttempted(ctx, dbwrite.MarkIdeasAttemptedParams{
-		ProjectID: batch.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(now), Midnight: postgres.NewTimestamptz(midnight),
+		ProjectID: batch.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(batch.now), Midnight: postgres.NewTimestamptz(midnight(batch.now, 0)),
 	})
 	if err != nil {
 		err = broken(ctx, fmt.Errorf("mark the ideas to test next: %w", err))
@@ -80,15 +99,15 @@ func (s *Service) attempt(ctx context.Context, batch *alike, midnight, now time.
 		return
 	}
 	batch.trials = slices.DeleteFunc(batch.trials, func(t *trial) bool { return !slices.Contains(marked, t.GetId()) })
-	if len(batch.trials) > 0 {
-		s.testAlike(ctx, batch.projectID, batch.trials, now)
+	if len(batch.trials) > 0 && batch.trials[0].err == nil {
+		s.testAlike(ctx, batch.projectID, batch.trials, batch.now)
 	}
 }
 
-// due returns the ideas of live projects that weren't tested since, in batches that have their turn in this order, and how
-// many of them can't be read.
-func (s *Service) due(ctx context.Context, since time.Time) (out []*alike, unreadable int, err error) {
-	rows, err := s.reads.ListIdeasToTest(ctx, postgres.NewTimestamptz(since))
+// due returns the ideas of live projects that were neither tested nor tried in vain since their project's midnight, in batches
+// that have their turn in this order, and how many were tried in vain since then.
+func (s *Service) due(ctx context.Context, now time.Time) (out []*alike, inVain int, err error) {
+	rows, err := s.reads.ListIdeasToTest(ctx)
 	if err != nil {
 		return nil, 0, broken(ctx, fmt.Errorf("list the ideas to test: %w", err))
 	}
@@ -98,11 +117,26 @@ func (s *Service) due(ctx context.Context, since time.Time) (out []*alike, unrea
 	}
 	var keys []key
 	byKey := map[key][]stored{}
-	for _, row := range rows {
+	clocks := map[string]time.Time{} // now by each project's
+	for _, r := range rows {
+		row := r.Idea
+		clock, known := clocks[row.ProjectID]
+		if !known {
+			clock = byClock(ctx, row.ProjectID, r.ReportingTimezone, now)
+			clocks[row.ProjectID] = clock
+		}
+		since := midnight(clock, 0)
+		switch {
+		case row.AttemptTime.Valid && !row.AttemptTime.Time.Before(since):
+			inVain++
+			continue
+		case row.TestTime.Valid && !row.TestTime.Time.Before(since):
+			continue
+		}
 		idea, err := decode(row)
 		if err != nil {
-			_ = broken(ctx, err) // the others can still be tested
-			unreadable++
+			unread := &trial{Idea: ideasv1.Idea_builder{Id: &row.ID}.Build(), err: broken(ctx, err)}
+			out = append(out, &alike{projectID: row.ProjectID, now: clock, trials: []*trial{unread}})
 			continue
 		}
 		if !idea.GetOutcome().HasKind() {
@@ -116,12 +150,12 @@ func (s *Service) due(ctx context.Context, since time.Time) (out []*alike, unrea
 	}
 	for _, k := range keys {
 		for _, ideas := range batches(k.project, byKey[k]) {
-			batch := &alike{projectID: k.project}
+			batch := &alike{projectID: k.project, now: clocks[k.project]}
 			for _, idea := range ideas {
 				batch.trials = append(batch.trials, &trial{stored: idea})
 			}
 			out = append(out, batch)
 		}
 	}
-	return out, unreadable, nil
+	return out, inVain, nil
 }

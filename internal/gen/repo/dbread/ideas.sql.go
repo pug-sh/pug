@@ -7,8 +7,6 @@ package dbread
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countIdeas = `-- name: CountIdeas :one
@@ -147,38 +145,45 @@ func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, erro
 }
 
 const listIdeasToTest = `-- name: ListIdeasToTest :many
-select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time from ideas i
+select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, p.reporting_timezone from ideas i
 join projects p on p.id = i.project_id
-where i.delete_time is null and p.deletion_time is null and (i.test_time is null or i.test_time < $1)
+where i.delete_time is null and p.deletion_time is null
 order by i.attempt_time nulls first, i.test_time nulls first, i.id
 `
 
-// The ideas of live projects that weren't tested since, the longest untested first. Those that the nightly job has tried in
-// vain come after all others, the longest untried first, or a few of them could take its time every night.
-func (q *Queries) ListIdeasToTest(ctx context.Context, since pgtype.Timestamptz) ([]Idea, error) {
-	rows, err := q.db.Query(ctx, listIdeasToTest, since)
+type ListIdeasToTestRow struct {
+	Idea              Idea
+	ReportingTimezone string
+}
+
+// The ideas of live projects with their project's time zone, the longest untested first. Those that the nightly job has tried in
+// vain come after all others, the longest untried first, or a few of them could take its time every night. Which of them have
+// their turn is for the caller to say, since one zone that Postgres doesn't know would fail this query for all.
+func (q *Queries) ListIdeasToTest(ctx context.Context) ([]ListIdeasToTestRow, error) {
+	rows, err := q.db.Query(ctx, listIdeasToTest)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Idea
+	var items []ListIdeasToTestRow
 	for rows.Next() {
-		var i Idea
+		var i ListIdeasToTestRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.DisplayName,
-			&i.Event,
-			&i.Outcome,
-			&i.EventKey,
-			&i.OutcomeKey,
-			&i.TriedCount,
-			&i.Test,
-			&i.TestTime,
-			&i.CreatedBy,
-			&i.CreateTime,
-			&i.DeleteTime,
-			&i.AttemptTime,
+			&i.Idea.ID,
+			&i.Idea.ProjectID,
+			&i.Idea.DisplayName,
+			&i.Idea.Event,
+			&i.Idea.Outcome,
+			&i.Idea.EventKey,
+			&i.Idea.OutcomeKey,
+			&i.Idea.TriedCount,
+			&i.Idea.Test,
+			&i.Idea.TestTime,
+			&i.Idea.CreatedBy,
+			&i.Idea.CreateTime,
+			&i.Idea.DeleteTime,
+			&i.Idea.AttemptTime,
+			&i.ReportingTimezone,
 		); err != nil {
 			return nil, err
 		}

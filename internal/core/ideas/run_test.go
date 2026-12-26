@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -173,7 +174,7 @@ func TestTestingIdeas(t *testing.T) {
 	}
 
 	// Asking again gives the idea as it is listed.
-	got, err := l.Test(t.Context(), l.project, signsUp.GetId(), lastNight)
+	got, err := l.Test(t.Context(), l.project, "", signsUp.GetId(), lastNight)
 	if err != nil || got.GetGoalId() != goal.ID {
 		t.Fatalf("Test = %v, %v, want an idea that is goal %q", got, err, goal.ID)
 	}
@@ -197,11 +198,11 @@ func TestATestThatIsStoredIsTold(t *testing.T) {
 		}
 		return nil
 	}
-	got, err := l.Test(t.Context(), l.project, idea.GetId(), lastNight)
+	got, err := l.Test(t.Context(), l.project, "", idea.GetId(), lastNight)
 	if err != nil || got.GetGoalId() != goal.ID || got.GetTest().GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
 		t.Fatalf("Test = %v, %v, want a goal that holds up", got, err)
 	}
-	if _, err := l.Test(t.Context(), l.project, idea.GetId(), lastNight.Add(day)); err == nil {
+	if _, err := l.Test(t.Context(), l.project, "", idea.GetId(), lastNight.Add(day)); err == nil {
 		t.Error("Test answered without the goals")
 	}
 	l.exec(t, "alter table no_goals rename to goals")
@@ -226,7 +227,7 @@ func TestTestingWithAYear(t *testing.T) {
 		{signsUp, 4, among(0, 200).and(among(0, 30)), at(60, 2, 0)},
 	} {
 		l.asked = nil
-		got, err := l.Test(t.Context(), l.project, c.idea.GetId(), lastNight)
+		got, err := l.Test(t.Context(), l.project, "", c.idea.GetId(), lastNight)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,6 +242,36 @@ func TestTestingWithAYear(t *testing.T) {
 		if len(l.asked) != c.reads {
 			t.Errorf("the queries were %q, want %d", l.asked, c.reads)
 		}
+	}
+}
+
+// The days are the project's own, from its midnight 90 days ago to its last one, also when its clocks changed in between.
+func TestTestingByTheProjectsDays(t *testing.T) {
+	logs := logged(t)
+	l := newLab(t, append(visitors("v", 430, at(150, 2, 0)), sees("early", at(200, 4, 30), "/"))...)
+	signsUp, back := l.create(t, does("invite_sent"), reaches(does("signup"))), l.create(t, does("invite_sent"), comesBack())
+	for i, c := range []struct {
+		zone  string
+		idea  *ideasv1.Idea
+		first time.Time
+		came  int64
+	}{
+		{"", signsUp, at(200, 2, 0), 271},
+		{"Asia/Kolkata", signsUp, at(201, 2, 0), 270},      // from 18:30 on
+		{"America/New_York", signsUp, at(200, 4, 30), 271}, // from 4:00, until 5:00
+		{"Asia/Kolkata", back, at(201, 2, 0), 228},
+		{"Mars/Olympus_Mons", signsUp, at(200, 2, 0), 271}, // as in UTC
+	} {
+		got, err := l.Test(t.Context(), l.project, c.zone, c.idea.GetId(), at(290, 19, i)) // half past midnight in India
+		if err != nil {
+			t.Fatal(err)
+		}
+		if test := got.GetTest(); !test.GetFirstArrivalTime().AsTime().Equal(c.first) || test.GetArrivalCount() != c.came {
+			t.Errorf("in %q, %d came from %v on, want %d from %v on", c.zone, test.GetArrivalCount(), test.GetFirstArrivalTime().AsTime(), c.came, c.first)
+		}
+	}
+	if n := strings.Count(logs.String(), "level=WARN"); n != 1 || !strings.Contains(logs.String(), l.project) {
+		t.Errorf("%d warnings, want one about the project whose zone nobody knows: %s", n, logs)
 	}
 }
 
@@ -264,7 +295,7 @@ func TestTestingWhenReadsFail(t *testing.T) {
 
 	// The year is the second look, and the first one's test is better than none.
 	l.failFrom(5, slow)
-	got, err := l.Test(t.Context(), l.project, back.GetId(), lastNight)
+	got, err := l.Test(t.Context(), l.project, "", back.GetId(), lastNight)
 	if err != nil {
 		t.Fatalf("Test = %v, want what the 90 days say", err)
 	}
@@ -276,7 +307,7 @@ func TestTestingWhenReadsFail(t *testing.T) {
 	before := l.tested(t, back)
 	for n := 1; n <= 4; n++ {
 		l.failFrom(n, slow)
-		if _, err := l.Test(t.Context(), l.project, back.GetId(), lastNight.Add(day)); !errors.Is(err, slow) {
+		if _, err := l.Test(t.Context(), l.project, "", back.GetId(), lastNight.Add(day)); !errors.Is(err, slow) {
 			t.Errorf("with query %d failing, Test = %v, want %v", n, err, slow)
 		}
 	}
@@ -302,10 +333,10 @@ func TestAnotherTestMeanwhile(t *testing.T) {
 	other := NewService(l.pg, l.real, l.goals)
 	l.before = func() error {
 		l.before = nil
-		_, err := other.Test(t.Context(), l.project, back.GetId(), lastNight)
+		_, err := other.Test(t.Context(), l.project, "", back.GetId(), lastNight)
 		return err
 	}
-	got, err := l.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Minute))
+	got, err := l.Test(t.Context(), l.project, "", back.GetId(), lastNight.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,11 +345,11 @@ func TestAnotherTestMeanwhile(t *testing.T) {
 	}
 
 	// A request can wait before it reads the idea, and find a test there that is newer than its own time.
-	newer, err := other.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Hour))
+	newer, err := other.Test(t.Context(), l.project, "", back.GetId(), lastNight.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err = l.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Minute)); err != nil {
+	if got, err = l.Test(t.Context(), l.project, "", back.GetId(), lastNight.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if test := got.GetTest(); !proto.Equal(test, newer.GetTest()) || !proto.Equal(test, l.tested(t, back)) {
@@ -331,7 +362,7 @@ func TestAYearInWhichNobodyCame(t *testing.T) {
 	back := l.create(t, does("invite_sent"), comesBack())
 	test := func(at time.Time) *ideasv1.IdeaTest {
 		t.Helper()
-		got, err := l.Test(t.Context(), l.project, back.GetId(), at)
+		got, err := l.Test(t.Context(), l.project, "", back.GetId(), at)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -354,19 +385,19 @@ func TestAYearInWhichNobodyCame(t *testing.T) {
 func TestTestingIdeasThatAreGone(t *testing.T) {
 	l := newLab(t, visitors("v", 30, at(205, 2, 0))...)
 	back := l.create(t, does("invite_sent"), comesBack())
-	if _, err := l.Test(t.Context(), l.other, back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
+	if _, err := l.Test(t.Context(), l.other, "", back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another project's idea: %v, want ErrNotFound", err)
 	}
 	// Deleted while it is tested.
 	l.before = func() error { l.before = nil; return l.Delete(t.Context(), l.project, back.GetId()) }
-	if _, err := l.Test(t.Context(), l.project, back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
+	if _, err := l.Test(t.Context(), l.project, "", back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an idea deleted meanwhile: %v, want ErrNotFound", err)
 	}
 	var tested bool
 	if err := l.pg.QueryRow(t.Context(), "select test_time is not null from ideas where id = $1", back.GetId()).Scan(&tested); err != nil || tested {
 		t.Errorf("the deleted idea was tested: %t, %v", tested, err)
 	}
-	if _, err := l.Test(t.Context(), l.project, back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
+	if _, err := l.Test(t.Context(), l.project, "", back.GetId(), lastNight); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a deleted idea: %v, want ErrNotFound", err)
 	}
 }

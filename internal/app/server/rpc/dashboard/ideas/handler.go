@@ -24,7 +24,8 @@ type Server struct {
 	nightly func(context.Context) (time.Time, error)
 }
 
-// NewServer serves ideas. nightly says when the job that tests everybody's last finished, which is zero when it never has.
+// NewServer serves ideas. nightly says when the job that tests everybody's began its last run that worked, which is zero when
+// none has.
 func NewServer(service *coreideas.Service, nightly func(context.Context) (time.Time, error)) *Server {
 	return &Server{service: service, nightly: nightly}
 }
@@ -95,7 +96,7 @@ func (s *Server) Test(ctx context.Context, req *connect.Request[ideasv1.TestRequ
 	}
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
-	idea, err := s.service.Test(ctx, principal.Project.ID, req.Msg.GetId(), time.Now())
+	idea, err := s.service.Test(ctx, principal.Project.ID, principal.Project.ReportingTimezone, req.Msg.GetId(), time.Now())
 	if err != nil {
 		return nil, ideaError(err)
 	}
