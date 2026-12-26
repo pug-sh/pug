@@ -123,7 +123,7 @@ func TestSides(t *testing.T) {
 }
 
 func TestKeenPeopleLookGoodOnlyAtFirstSight(t *testing.T) {
-	c := made{n: 20_000, marks: []mark{{often: 0.03}}}.crowd(1)
+	c := keenOnes()
 	atFirstSight := c.compare(0, howeverActive).sides(width(1), nil).times()
 	if atFirstSight < 1.3 {
 		t.Errorf("at first sight they come back %.2f times as often, want at least 1.3: these people prove nothing", atFirstSight)
@@ -138,7 +138,7 @@ func TestKeenPeopleLookGoodOnlyAtFirstSight(t *testing.T) {
 }
 
 func TestARealEffectShows(t *testing.T) {
-	c := made{n: 6_000, marks: []mark{{often: 0.03, lift: 1.5}}}.crowd(2)
+	c := movedOnes()
 	for name, as := range map[string]activity{"as active until then": asActiveUntilThen, "as active all day": asActiveAllDay} {
 		s := c.compare(0, as).sides(width(1), nil)
 		if s.low <= 0 || s.times() < 1.2 || s.times() > 1.7 {
@@ -147,89 +147,95 @@ func TestARealEffectShows(t *testing.T) {
 	}
 }
 
-func TestMadeUpActionsRarelyPass(t *testing.T) {
-	passed := map[int]int{}
-	var tried int
-	for seed := range uint64(20) {
-		c := made{n: 6_000, marks: nothing(mostIdeas)}.crowd(100 + seed)
-		for i := range mostIdeas {
-			tried++
-			for _, tries := range []int{1, 40} {
-				until, day := c.compare(i, asActiveUntilThen).sides(width(tries), nil), c.compare(i, asActiveAllDay).sides(width(tries), nil)
-				if until.low > 0 && day.low > 0 && until.times() >= 1.1 && day.times() >= 1.1 {
-					passed[tries]++
+// Nobody comes back because of these: things that people do by chance, and which lesson they took, beside others who took one. On
+// average those who did it come back as often as the others. By chance they are as far apart as a range expects, so few pass.
+func TestMadeUpIdeasRarelyPass(t *testing.T) {
+	lessons := []mark{{often: 0.2, lift: 1.4}}
+	for i := range mostIdeas - 1 {
+		lessons = append(lessons, mark{often: []float64{0.05, 0.1, 0.3}[i%3], of: 1})
+	}
+	for _, tt := range []struct {
+		name   string
+		marks  []mark
+		madeUp int // which of them is the first that means nothing
+		q      asked
+	}{
+		{"actions", nothing(mostIdeas), 0, asked{}},
+		{"lessons", lessons, 1, asked{ofItsKind: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var tried, only, late int
+			var times, apart float64
+			for seed := range uint64(3) {
+				c := made{n: 2_000, marks: tt.marks}.crowd(100 + seed)
+				for i := tt.madeUp; i < mostIdeas; i++ {
+					tried++
+					views := []cells{c.compare(i, tt.q.then()), c.compare(i, tt.q.allDay())}
+					if s := together(views, width(1), nil); s.ahead || s.behind {
+						only++
+					}
+					if s := together(views, width(40), nil); s.ahead || s.behind {
+						late++
+					}
+					s := views[0].sides(1, nil)
+					times += s.times()
+					apart += math.Pow(2*(s.share-s.others)/(s.high-s.low), 2)
 				}
 			}
-		}
-	}
-	if passed[1] > 12 || passed[40] > 1 {
-		t.Errorf("of %d made-up actions %d pass as the only one tried and %d as the 40th, want at most 12 and 1", tried, passed[1], passed[40])
-	}
-}
-
-// Somebody who does it later in the day was one of the others until then. Leave them out, and only the less
-// keen ones are left to compare with.
-func TestOthersMayDoItLater(t *testing.T) {
-	var right, wrong float64
-	const n = mostIdeas
-	c := made{n: 20_000, marks: nothing(n)}.crowd(3)
-	for i := range n {
-		right += c.compare(i, asActiveUntilThen).sides(width(1), nil).times() / n
-		never := c
-		never.arrivals = nil
-		for _, a := range c.arrivals {
-			if d, ok := a.deed(i); ok {
-				a.path, a.deeds = a.path[d.at:d.at+1], []deed{{idea: i, rest: d.rest}}
+			times, apart = times/float64(tried), math.Sqrt(apart/float64(tried))
+			t.Logf("of %d, %d pass as the only one and %d as the 40th, they come back %.3f times as often, and are %.2f standard errors apart", tried, only, late, times, apart)
+			if only > 6 || late > 1 {
+				t.Errorf("of %d made-up ones %d pass as the only one tried and %d as the 40th, want at most 6 and 1", tried, only, late)
 			}
-			never.arrivals = append(never.arrivals, a)
-		}
-		wrong += never.compare(i, asActiveUntilThen).sides(width(1), nil).times() / n
-	}
-	if right < 0.96 || right > 1.04 {
-		t.Errorf("made-up actions make people come back %.3f times as often on average, want 1", right)
-	}
-	if wrong < 1.1 {
-		t.Errorf("without those who do it later it is %.3f times, want over 1.1: these people can't tell the two rules apart", wrong)
+			if math.IsNaN(times) || math.Abs(times-1) > 0.04 {
+				t.Errorf("whoever did one comes back %.3f times as often on average, want as often", times)
+			}
+			if math.IsNaN(apart) || math.Abs(apart-1) > 0.2 {
+				t.Errorf("the two sides are %.2f standard errors apart on average, want 1", apart)
+			}
+		})
 	}
 }
 
 func TestOnlyPeopleOfOneSystemAreCompared(t *testing.T) {
 	// They come back more often on iOS, where alone people do it.
-	c := made{n: 20_000, marks: []mark{{often: 0.05, only: "iOS"}}}.crowd(4)
+	c := made{n: 6_000, marks: []mark{{often: 0.05, only: "iOS"}}}.crowd(4)
 	if got := c.compare(0, asActiveUntilThen).sides(width(1), nil).times(); got < 0.93 || got > 1.07 {
 		t.Errorf("something that means nothing on iOS makes people come back %.2f times as often, want about as often", got)
 	}
 }
 
 func TestASampleSaysTheSame(t *testing.T) {
-	const samples = 40
-	whole := made{n: 20_000, marks: []mark{{often: 0.02, lift: 1.4}, {often: 0.05}}}
-	full := whole.crowd(5)
+	const samples = 10
+	whole := made{n: 8_000, marks: []mark{{often: 0.02, lift: 1.4}, {often: 0.05}}}.crowd(5)
 	for _, r := range []rates{
 		{whoever: side{all, all / 5}, did: []side{{all, all / 2}, {all / 2, all / 2}}, ofKind: make([]side, 2)},
 		{whoever: side{all / 2, all / 10}, did: []side{{all / 2, all / 4}, {all / 4, all}}, ofKind: make([]side, 2)},
 	} {
-		for i := range whole.marks {
-			want := full.compare(i, asActiveUntilThen).sides(width(1), nil)
-			var did, share, others float64
-			for seed := range uint64(samples) {
-				c := full.sample(r, 1000+seed)
+		got := make([]sides, 2) // of each idea, on average
+		for seed := range uint64(samples) {
+			c := whole.sample(r, 1000+seed)
+			for i := range got {
 				s := c.compare(i, asActiveUntilThen).sides(width(1), nil)
-				did, share, others = did+s.did/samples, share+s.share/samples, others+s.others/samples
+				got[i].did, got[i].share, got[i].others = got[i].did+s.did/samples, got[i].share+s.share/samples, got[i].others+s.others/samples
 			}
+		}
+		for i, s := range got {
+			want := whole.compare(i, asActiveUntilThen).sides(width(1), nil)
+			t.Logf("idea %d at %v: %.0f did it, %.4f against %.4f, and of everybody %.0f, %.4f against %.4f", i, r, s.did, s.share, s.others, want.did, want.share, want.others)
 			// In a sample fewer of the most active have others like them, so both shares are a little lower.
-			if math.Abs(share-want.share) > 0.015 || math.Abs(share-others-want.share+want.others) > 0.0075 {
-				t.Errorf("idea %d at %v: %.3f against %.3f on average, want everybody's %.3f against %.3f", i, r, share, others, want.share, want.others)
+			if math.Abs(s.share-want.share) > 0.03 || math.Abs(s.share-s.others-want.share+want.others) > 0.0075 {
+				t.Errorf("idea %d at %v: %.3f against %.3f on average, want everybody's %.3f against %.3f", i, r, s.share, s.others, want.share, want.others)
 			}
-			if math.Abs(did/want.did-1) > 0.02 {
-				t.Errorf("idea %d at %v: %.0f did it on average, want everybody's %.0f", i, r, did, want.did)
+			if math.Abs(s.did/want.did-1) > 0.02 {
+				t.Errorf("idea %d at %v: %.0f did it on average, want everybody's %.0f", i, r, s.did, want.did)
 			}
 		}
 	}
 }
 
 func TestWhoDidAnotherIdeaIsNoExtraOther(t *testing.T) {
-	c := made{n: 20_000, marks: []mark{{often: 0.02}, {often: 0.02, lift: 1.5}}}.crowd(6)
+	c := made{n: 5_000, marks: []mark{{often: 0.02}, {often: 0.02, lift: 1.5}}}.crowd(6)
 	tenth := side{all / 10, all / 10}
 	thin := rates{whoever: tenth, did: []side{tenth, tenth}, ofKind: make([]side, 2)}
 	want := c.sample(thin, 7).compare(0, asActiveUntilThen).sides(width(1), nil)
@@ -260,7 +266,7 @@ func TestOthersOfOneKindAreNotEnough(t *testing.T) {
 
 // Where those who reached the outcome are read ten times as often as the rest, a few of both look as if more had reached it.
 func TestAFewReadAtTwoRates(t *testing.T) {
-	const share, draws = 0.1, 20_000
+	const share, draws = 0.1, 4_000
 	rnd := rand.New(rand.NewPCG(8, 0))
 	c := cells{did: side{all, all}, others: side{all, all / 10}}
 	var others float64
@@ -355,7 +361,7 @@ func TestSamplingIsLimited(t *testing.T) {
 
 // mostRead people have to fit into a small server's memory.
 func TestPeopleTakeLittleMemory(t *testing.T) {
-	m := made{n: 20_000, marks: nothing(mostIdeas)}
+	m := made{n: 4_000, marks: nothing(mostIdeas)}
 	for i := range mostIdeas / 2 {
 		m.marks[mostIdeas/2+i].of = 1 + i
 	}

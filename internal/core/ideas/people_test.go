@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -50,11 +51,15 @@ func (m made) crowd(seed uint64) crowd {
 	if len(m.marks) > mostIdeas {
 		panic("a step has no bits for so many ideas")
 	}
-	c := crowd{rates: everybody(len(m.marks)), narrowed: make([]uint64, len(m.marks))}
+	c := crowd{rates: everybody(len(m.marks))}
 	for i, k := range m.marks {
-		if k.of > 0 {
-			c.narrowed[k.of-1] |= 1 << i
+		if k.of == 0 {
+			continue
 		}
+		if none := k.of - len(c.narrowed); none > 0 {
+			c.narrowed = append(c.narrowed, make([]uint64, none)...)
+		}
+		c.narrowed[k.of-1] |= 1 << i
 	}
 	of := map[group]int{}
 	for i := range m.n {
@@ -84,7 +89,7 @@ func (m made) crowd(seed uint64) crowd {
 				}
 				if (k.only == "" || k.only == g.system) && rnd.Float64() < k.often {
 					next.matches |= 1 << j
-					if c.narrowed[j] != 0 {
+					if j < len(c.narrowed) {
 						next.matches |= 1 << (kindBit + j)
 					}
 					lift := k.lift
@@ -112,6 +117,32 @@ func (m made) crowd(seed uint64) crowd {
 		a.walk(steps, math.MaxUint32, c.narrowed)
 		c.arrivals = append(c.arrivals, a)
 	}
+	return c
+}
+
+// Two crowds at which several tests look, since people take a while to make up. No test changes them.
+var (
+	// keenOnes did something that means nothing.
+	keenOnes = sync.OnceValue(func() crowd { return made{n: 8_000, marks: []mark{{often: 0.03}}}.crowd(1) })
+	// movedOnes did something that brings them back half as often again.
+	movedOnes = sync.OnceValue(func() crowd { return made{n: 6_000, marks: []mark{{often: 0.03, lift: 1.5}}}.crowd(2) })
+)
+
+// with is the crowd and n people who all took these steps. So many in 100 of them reached the outcome. They come evenly over
+// 30 days.
+func (c crowd) with(n, reached int, system string, steps ...step) crowd {
+	c.arrivals, c.groups = slices.Clone(c.arrivals), slices.Clone(c.groups)
+	in := slices.Index(c.groups, group{system: system})
+	if in < 0 {
+		in = len(c.groups)
+		c.groups = append(c.groups, group{system: system})
+	}
+	for i := range n {
+		a := arrival{at: today.AddDate(0, 0, -60).Add(30 * day / time.Duration(n) * time.Duration(i)), group: in, reached: (i+1)*reached/100 > i*reached/100}
+		a.walk(steps, math.MaxUint32, c.narrowed)
+		c.arrivals = append(c.arrivals, a)
+	}
+	slices.SortStableFunc(c.arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
 	return c
 }
 

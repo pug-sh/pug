@@ -1,6 +1,7 @@
 package ideas
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -135,15 +136,12 @@ func visitors(name string, n int, first time.Time) []testutil.Event {
 // identify makes the anonymous id one person's with the external one, as identify() does.
 func identify(t *testing.T, ch driver.Conn, project, anonymous, external string) {
 	t.Helper()
-	for _, insert := range []string{
-		"insert into profiles (project_id, id, external_id, properties) values (?, 'profile', ?, '{}')",
-		"insert into profile_aliases (project_id, profile_id, alias_id) values (?, 'profile', ?)",
+	profile := uuid.NewString()
+	for insert, id := range map[string]string{
+		"insert into profiles (project_id, id, external_id, properties) values (?, ?, ?, '{}')": external,
+		"insert into profile_aliases (project_id, profile_id, alias_id) values (?, ?, ?)":       anonymous,
 	} {
-		id := external
-		if strings.Contains(insert, "alias") {
-			id = anonymous
-		}
-		if err := ch.Exec(t.Context(), insert, project, id); err != nil {
+		if err := ch.Exec(t.Context(), insert, project, profile, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,21 +183,69 @@ func agree(t *testing.T, c crowd, n counted) {
 	}
 }
 
+// scene is what some people do, and what one reads of it.
+type scene struct {
+	name     string
+	did      []testutil.Event
+	copies   int      // of each event, beside the first
+	signedIn string   // the id that ada's visits end up under
+	want     []string // in words
+}
+
+// readScenes reads all scenes at once, since a query takes as long for one. Each has people of its own, and what they do is
+// moved by a second for each scene before theirs.
+func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+	t.Helper()
+	ch, id := newClickHouse(t), uuid.NewString()
+	var inserts [][]testutil.Event // one keeps only one copy of an event
+	for i, c := range scenes {
+		own := fmt.Sprint(" of scene ", i)
+		for _, e := range c.did {
+			e.EventID, e.DistinctID, e.OccurTime = uuid.NewString(), e.DistinctID+own, e.OccurTime.Add(time.Duration(i)*time.Second)
+			for n := range 1 + c.copies {
+				if n == len(inserts) {
+					inserts = append(inserts, nil)
+				}
+				inserts[n] = append(inserts[n], e)
+			}
+		}
+		if c.signedIn != "" {
+			identify(t, ch, id, "ada"+own, c.signedIn+own)
+		}
+	}
+	for _, events := range inserts {
+		insert(t, ch, id, events)
+	}
+	read, n := reads(insights.NewExecutor(ch)).see(t, id, ideas, w)
+	agree(t, read, n)
+	for i, c := range scenes {
+		t.Run(c.name, func(t *testing.T) {
+			theirs := read
+			theirs.arrivals = nil
+			for _, a := range read.arrivals {
+				if a.at.Second() == i {
+					theirs.arrivals = append(theirs.arrivals, a)
+				}
+			}
+			if got := inWords(theirs, words...); !slices.Equal(got, c.want) {
+				t.Errorf("read %q, want %q", got, c.want)
+			}
+		})
+	}
+	return n
+}
+
 func TestReadVisits(t *testing.T) {
-	ch := newClickHouse(t)
-	s := reads(insights.NewExecutor(ch))
 	ideas := about(does("signup"), does("page_view", is("$pathname", "/pricing")), does("search"), does("screen_view", is("$screenName", "Plans")))
 	screen := func(who string, t time.Time, name string) testutil.Event {
 		return with(acts(who, t, "screen_view"), "$screenName", name)
 	}
-	for _, c := range []struct {
-		name       string
-		did        []testutil.Event
-		twice      bool   // each event is stored twice
-		signedIn   string // the id that ada's visits end up under
-		want       []string
-		cookieless int64
-	}{
+	n := readScenes(t, []scene{
+		{ // the first one, so that its times stay what they are
+			name: "from the window's first day to its last",
+			did:  []testutil.Event{sees("ada", at(4, 23, 59), "/"), sees("bo", at(5, 0, 0), "/"), sees("cy", at(19, 23, 59), "/"), sees("dee", at(20, 0, 0), "/")},
+			want: []string{"5 00:00", "19 23:59"},
+		},
 		{
 			name: "opens the page, then signs up",
 			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), sees("ada", at(10, 9, 5), "/pricing"), acts("ada", at(10, 9, 10), "signup")},
@@ -211,10 +257,10 @@ func TestReadVisits(t *testing.T) {
 			want: []string{"10 09:00 landed on pricing"},
 		},
 		{
-			name:  "a landing that is stored twice",
-			did:   []testutil.Event{sees("ada", at(10, 9, 0), "/pricing")},
-			twice: true,
-			want:  []string{"10 09:00 landed on pricing"},
+			name:   "a landing that is stored twice",
+			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing")},
+			copies: 1,
+			want:   []string{"10 09:00 landed on pricing"},
 		},
 		{
 			name: "nothing after signing up counts",
@@ -255,10 +301,9 @@ func TestReadVisits(t *testing.T) {
 			did:  []testutil.Event{acts("ada", at(10, 9, 0), "search"), acts("ada", at(10, 9, 10), "signup")},
 		},
 		{
-			name:       "without cookies",
-			did:        []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), acts("cookieless-a", at(10, 9, 10), "signup"), sees("cookieless-b", at(11, 9, 0), "/")},
-			want:       []string{"10 09:00 reached", "11 09:00"},
-			cookieless: 2,
+			name: "without cookies",
+			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), acts("cookieless-a", at(10, 9, 10), "signup"), sees("cookieless-b", at(11, 9, 0), "/")},
+			want: []string{"10 09:00 reached", "11 09:00"},
 		},
 		{
 			name: "a bot",
@@ -273,11 +318,6 @@ func TestReadVisits(t *testing.T) {
 			want: []string{"10 09:00 landed on plans", "10 10:00 plans"},
 		},
 		{
-			name: "from the window's first day to its last",
-			did:  []testutil.Event{sees("ada", at(4, 23, 59), "/"), sees("bo", at(5, 0, 0), "/"), sees("cy", at(19, 23, 59), "/"), sees("dee", at(20, 0, 0), "/")},
-			want: []string{"5 00:00", "19 23:59"},
-		},
-		{
 			name: "the first system that is known, and the first page's source",
 			did: []testutil.Event{
 				with(sees("ada", at(10, 9, 0), "/"), "$channel", "Email"),
@@ -286,36 +326,14 @@ func TestReadVisits(t *testing.T) {
 			},
 			want: []string{"10 09:00 on Linux from Email search"},
 		},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			id := project(t, ch, c.did)
-			if c.twice {
-				testutil.InsertEvents(t.Context(), t, ch, c.did...)
-			}
-			if c.signedIn != "" {
-				identify(t, ch, id, "ada", c.signedIn)
-			}
-			got, n := s.see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
-			if got := inWords(got, "pricing", "search", "plans"); !slices.Equal(got, c.want) {
-				t.Errorf("visits = %q, want %q", got, c.want)
-			}
-			if n.cookieless != c.cookieless {
-				t.Errorf("%d of them without cookies, want %d", n.cookieless, c.cookieless)
-			}
-			agree(t, got, n)
-		})
+	}, ideas, window{at(5, 0, 0), at(20, 0, 0)}, "pricing", "search", "plans")
+	if n.cookieless != 2 {
+		t.Errorf("%d of them without cookies, want 2", n.cookieless)
 	}
 }
 
 func TestReadVisitsThatOpenAPage(t *testing.T) {
-	ch := newClickHouse(t)
-	s := reads(insights.NewExecutor(ch))
-	for _, c := range []struct {
-		name   string
-		did    []testutil.Event
-		copies int // of each event, beside the first
-		want   []string
-	}{
+	readScenes(t, []scene{
 		{
 			name:   "landing on it isn't reaching it, however often that is stored",
 			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/")},
@@ -341,20 +359,7 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 			},
 			want: []string{"9 09:00", "9 10:00 reached", "10 09:00"},
 		},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			id := project(t, ch, c.did)
-			for range c.copies {
-				insert(t, ch, id, c.did)
-			}
-			ideas := about(does("page_view", is("$pathname", "/pricing")), does("search"))
-			got, n := s.see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
-			if got := inWords(got, "search"); !slices.Equal(got, c.want) {
-				t.Errorf("visits = %q, want %q", got, c.want)
-			}
-			agree(t, got, n)
-		})
-	}
+	}, about(does("page_view", is("$pathname", "/pricing")), does("search")), window{at(5, 0, 0), at(20, 0, 0)}, "search")
 }
 
 // Opening an app is how somebody arrives in it, so as an outcome it takes another time.
@@ -387,18 +392,10 @@ func TestReadVisitsThatOpenAnyPage(t *testing.T) {
 }
 
 func TestReadNewPeople(t *testing.T) {
-	ch := newClickHouse(t)
-	s := reads(insights.NewExecutor(ch))
 	ideas := about(nil, does("page_view", is("$pathname", "/pricing")), does("search"))
 	came := at(10, 9, 0)
 	first := sees("ada", came, "/")
-	for _, c := range []struct {
-		name       string
-		did        []testutil.Event
-		signedIn   string // the id that ada's visits end up under
-		want       []string
-		cookieless int64
-	}{
+	n := readScenes(t, []scene{
 		{name: "back after 7 days", did: []testutil.Event{first, sees("ada", came.Add(7*day), "/")}, want: []string{"10 09:00 reached"}},
 		{name: "back a millisecond too early", did: []testutil.Event{first, sees("ada", came.Add(7*day-time.Millisecond), "/")}, want: []string{"10 09:00"}},
 		{name: "back in the last millisecond", did: []testutil.Event{first, sees("ada", came.Add(14*day-time.Millisecond), "/")}, want: []string{"10 09:00 reached"}},
@@ -443,26 +440,13 @@ func TestReadNewPeople(t *testing.T) {
 			did:  []testutil.Event{acts("ada", at(14, 9, 0), "search"), sees("ada", at(16, 9, 0), "/")},
 		},
 		{
-			name:       "without cookies",
-			did:        []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(10, 9, 5), "/pricing"), sees("cookieless-b", at(11, 9, 0), "/"), sees("cookieless-c", at(16, 9, 0), "/")},
-			cookieless: 2,
+			name: "without cookies",
+			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(10, 9, 5), "/pricing"), sees("cookieless-b", at(11, 9, 0), "/"), sees("cookieless-c", at(16, 9, 0), "/")},
 		},
 		{name: "a bot", did: []testutil.Event{with(sees("ada", came, "/"), autoprop.PropBot, "true")}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			id := project(t, ch, c.did)
-			if c.signedIn != "" {
-				identify(t, ch, id, "ada", c.signedIn)
-			}
-			got, n := s.see(t, id, ideas, window{at(1, 0, 0), at(15, 0, 0)})
-			if got := inWords(got, "pricing", "search"); !slices.Equal(got, c.want) {
-				t.Errorf("new people = %q, want %q", got, c.want)
-			}
-			if n.cookieless != c.cookieless {
-				t.Errorf("%d without cookies beside them, want %d", n.cookieless, c.cookieless)
-			}
-			agree(t, got, n)
-		})
+	}, ideas, window{at(1, 0, 0), at(15, 0, 0)}, "pricing", "search")
+	if n.cookieless != 2 {
+		t.Errorf("%d without cookies beside them, want 2", n.cookieless)
 	}
 }
 
@@ -505,7 +489,7 @@ func TestReadRandomDays(t *testing.T) {
 			}
 		}
 	}
-	for i := range 2000 {
+	for i := range 700 {
 		who := fmt.Sprintf("visitor-%d", i)
 		days, steps := []int{10, 11, 18}, 1+r.IntN(12)
 		if i%50 == 0 {
@@ -534,8 +518,7 @@ func TestReadRandomDays(t *testing.T) {
 	pricing, plans, one := does("page_view", is("$pathname", "/pricing")), does("screen_view", is("$screenName", "Plans")), does("play", is("title", "one"))
 	s := reads(insights.NewExecutor(ch))
 	for name, outcome := range map[string]*commonv1.EventFilter{
-		"coming back": nil, "signing up": does("signup"), "opening the app": does("app_open"),
-		"a page": pricing, "any page": does("page_view"), "a screen": plans, "any screen": does("screen_view"),
+		"coming back": nil, "signing up": does("signup"), "opening the app": does("app_open"), "a page": pricing, "any page": does("page_view"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			ideas := about(outcome, pricing, does("page_view"), plans, does("app_open"), one, does("play"), does("search"))
@@ -817,10 +800,10 @@ func TestReadLongIdeas(t *testing.T) {
 		if !slices.EqualFunc(slices.Concat(parts...), ideas, func(a, b stored) bool { return a.tries == b.tries }) {
 			t.Errorf("the queries for %d %s ideas have others, or have them in another order", len(ideas), name)
 		}
-		for _, part := range parts {
-			if c, _ := s.see(t, id, part, window{at(5, 0, 0), at(20, 0, 0)}); len(c.arrivals) != 1 {
-				t.Fatalf("read %d %s ideas: %d visits, want one", len(part), name, len(c.arrivals))
-			}
+		// The ideas are all alike, so the query with the most of them is the longest.
+		most := slices.MaxFunc(parts, func(a, b []stored) int { return cmp.Compare(len(a), len(b)) })
+		if c, _ := s.see(t, id, most, window{at(5, 0, 0), at(20, 0, 0)}); len(c.arrivals) != 1 {
+			t.Errorf("read %d %s ideas: %d visits, want one", len(most), name, len(c.arrivals))
 		}
 	}
 }

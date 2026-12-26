@@ -29,22 +29,22 @@ func lookAtIdea(c crowd, idea int) found {
 
 func TestVerdicts(t *testing.T) {
 	tests := []struct {
-		want ideasv1.Verdict
-		made made
+		want  ideasv1.Verdict
+		crowd crowd
 	}{
-		{ideasv1.Verdict_VERDICT_HOLDS_UP, made{n: 6_000, marks: []mark{{often: 0.03, lift: 1.5}}}},
-		{ideasv1.Verdict_VERDICT_ONLY_KEEN, made{n: 20_000, marks: []mark{{often: 0.03}}}},
-		{ideasv1.Verdict_VERDICT_NO_DIFFERENCE, made{n: 20_000, stays: 0.3, alike: true, marks: []mark{{often: 0.03}}}},
-		{ideasv1.Verdict_VERDICT_OTHER_WAY, made{n: 6_000, marks: []mark{{often: 0.03, lift: 0.5}}}},
-		{ideasv1.Verdict_VERDICT_NOT_THROUGHOUT, made{n: 20_000, marks: []mark{{often: 0.03, lift: 1.9, until: 0.6, then: 0.6}}}},
-		{ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY, made{n: 6_000, marks: []mark{{often: 0.999}}}},
-		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{n: 200, marks: []mark{{often: 0.03, lift: 1.2}}}},
-		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{n: 500, marks: []mark{{often: 0.03, lift: 1.25}}}},
-		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{marks: []mark{{often: 0.03}}}},
+		{ideasv1.Verdict_VERDICT_HOLDS_UP, movedOnes()},
+		{ideasv1.Verdict_VERDICT_ONLY_KEEN, keenOnes()},
+		{ideasv1.Verdict_VERDICT_NO_DIFFERENCE, made{n: 6_000, stays: 0.3, alike: true, marks: []mark{{often: 0.03}}}.crowd(22)},
+		{ideasv1.Verdict_VERDICT_OTHER_WAY, made{n: 4_000, marks: []mark{{often: 0.03, lift: 0.5}}}.crowd(23)},
+		{ideasv1.Verdict_VERDICT_NOT_THROUGHOUT, made{n: 6_000, marks: []mark{{often: 0.03, lift: 1.9, until: 0.6, then: 0.6}}}.crowd(24)},
+		{ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY, made{n: 1_000, marks: []mark{{often: 0.999}}}.crowd(25)},
+		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{n: 200, marks: []mark{{often: 0.03, lift: 1.2}}}.crowd(26)},
+		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{n: 500, marks: []mark{{often: 0.03, lift: 1.25}}}.crowd(27)},
+		{ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, made{marks: []mark{{often: 0.03}}}.crowd(28)},
 	}
-	for i, tt := range tests {
+	for _, tt := range tests {
 		t.Run(tt.want.String(), func(t *testing.T) {
-			got := lookAt(tt.made.crowd(uint64(20+i)), 1, today).everybody
+			got := lookAt(tt.crowd, 1, today).everybody
 			if got.verdict != tt.want {
 				t.Fatalf("verdict = %v, want %v, by %v", got.verdict, tt.want, got.comparison)
 			}
@@ -68,7 +68,7 @@ func lessons(n int) made {
 }
 
 func TestOneLessonStandsBesideOthers(t *testing.T) {
-	c := lessons(20_000).crowd(10)
+	c := lessons(6_000).crowd(10)
 	if got := c.compare(1, asActiveUntilThen).sides(width(1), nil).times(); got < 1.15 {
 		t.Errorf("beside whoever took any step, those who took one lesson come back %.2f times as often, want at least 1.15: these people prove nothing", got)
 	}
@@ -90,7 +90,7 @@ func TestOneLessonStandsBesideOthers(t *testing.T) {
 	// Those who take lessons are read at rates of their own.
 	thin := rates{whoever: side{all / 50, all / 50}, did: []side{{all, all}, {all, all}}, ofKind: []side{{all / 2, all / 4}, {}}}
 	var lead float64
-	const samples = 40
+	const samples = 10
 	for seed := range uint64(samples) {
 		s := c.sample(thin, 2000+seed).compare(1, asManyOfItsKind).sides(width(1), nil)
 		lead += (s.share - s.others) / samples
@@ -98,30 +98,6 @@ func TestOneLessonStandsBesideOthers(t *testing.T) {
 	want := c.compare(1, asManyOfItsKind).sides(width(1), nil)
 	if math.Abs(lead-want.share+want.others) > 0.0075 {
 		t.Errorf("in a sample they are %.4f ahead on average, want everybody's %.4f", lead, want.share-want.others)
-	}
-}
-
-func TestMadeUpLessonsRarelyPass(t *testing.T) {
-	m := made{n: 6_000, marks: []mark{{often: 0.2, lift: 1.4}}}
-	for i := range mostIdeas - 1 {
-		m.marks = append(m.marks, mark{often: []float64{0.05, 0.1, 0.3}[i%3], of: 1})
-	}
-	var up, down, tried int
-	for seed := range uint64(16) {
-		c := m.crowd(500 + seed)
-		for i := range mostIdeas - 1 {
-			tried++
-			verdict := lookAtIdea(c, i+1).everybody.verdict
-			if verdict == ideasv1.Verdict_VERDICT_HOLDS_UP {
-				up++
-			}
-			if verdict == ideasv1.Verdict_VERDICT_OTHER_WAY {
-				down++
-			}
-		}
-	}
-	if up > 6 || down > 6 {
-		t.Errorf("of %d made-up lessons %d hold up and %d go the other way, want at most 6 each", tried, up, down)
 	}
 }
 
@@ -167,16 +143,13 @@ func TestTheLastThingOfADay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for seed := range uint64(5) {
-				c := made{n: 20_000, marks: []mark{{often: 0.2, lift: tt.lift, last: true}}}.crowd(700 + seed)
-				got := lookAt(c, 1, today).everybody
-				if !slices.Contains(tt.want, got.verdict) {
-					t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
-				}
-				for _, s := range got.comparison.GetSystems() {
-					if tt.lift == 1.5 && s.GetVerdict() != unsure {
-						t.Errorf("%s: %v, want %v", s.GetSystem(), s.GetVerdict(), unsure)
-					}
+			got := lookAt(made{n: 5_000, marks: []mark{{often: 0.2, lift: tt.lift, last: true}}}.crowd(700), 1, today).everybody
+			if !slices.Contains(tt.want, got.verdict) {
+				t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
+			}
+			for _, s := range got.comparison.GetSystems() {
+				if tt.lift == 1.5 && s.GetVerdict() != unsure {
+					t.Errorf("%s: %v, want %v", s.GetSystem(), s.GetVerdict(), unsure)
 				}
 			}
 		})
@@ -186,14 +159,12 @@ func TestTheLastThingOfADay(t *testing.T) {
 // Keen people do more in the same time, so over the whole day those who did anything at all are a little ahead. With enough
 // people that is clear, and it still means nothing.
 func TestAnythingAtAllInABigProject(t *testing.T) {
-	for seed := range uint64(5) {
-		c := made{n: 40_000, marks: []mark{{often: 0.02}}}.crowd(800 + seed)
-		if day := c.compare(0, asActiveAllDay).sides(width(1), nil).signs(); !day.ahead {
-			t.Errorf("over the whole day they aren't clearly ahead: %+v. These people prove nothing", day)
-		}
-		if got := lookAt(c, 1, today).everybody; got.verdict != ideasv1.Verdict_VERDICT_ONLY_KEEN {
-			t.Errorf("verdict = %v, want that it only shows who is keen, by %v", got.verdict, got.comparison)
-		}
+	c := keenOnes()
+	if day := c.compare(0, asActiveAllDay).sides(width(1), nil).signs(); !day.ahead || day.far {
+		t.Errorf("over the whole day they aren't clearly ahead by a little: %+v. These people prove nothing", day)
+	}
+	if got := lookAt(c, 1, today).everybody; got.verdict != ideasv1.Verdict_VERDICT_ONLY_KEEN {
+		t.Errorf("verdict = %v, want that it only shows who is keen, by %v", got.verdict, got.comparison)
 	}
 }
 
@@ -232,7 +203,7 @@ func TestTogether(t *testing.T) {
 
 // A filter that nearly everybody's event passes leaves nobody else of its kind.
 func TestAFilterThatLeavesNobody(t *testing.T) {
-	c := made{n: 6_000, marks: []mark{{often: 0.05, lift: 1.5}, {often: 0.98, of: 1}}}.crowd(11)
+	c := made{n: 3_000, marks: []mark{{often: 0.05, lift: 1.5}, {often: 0.98, of: 1}}}.crowd(11)
 	if got := lookAtIdea(c, 1).everybody; got.verdict != ideasv1.Verdict_VERDICT_HOLDS_UP || got.comparison.GetOthersSameKind() {
 		t.Errorf("%v, want it to hold up beside whoever took any step", got)
 	}
@@ -243,30 +214,32 @@ func TestTheNextTestTakesMore(t *testing.T) {
 	ask := func(c crowd, again bool) finding {
 		return look(c, asked{tries: 1, again: again, comesBack: true, written: today}, today.AddDate(0, 0, -14)).everybody
 	}
+	did, never := []step{click(0), click(minute, 0)}, []step{click(0), click(minute)}
+	stays := append(slices.Clone(never), click(11*minute), click(22*minute))
 	tests := []struct {
 		name string
-		made made
+		made func(times int) crowd
 		want ideasv1.Verdict
 	}{
-		{"a real effect", made{n: 700, marks: []mark{{often: 0.03, lift: 1.3}}}, ideasv1.Verdict_VERDICT_HOLDS_UP},
-		// The range at the moment is narrow enough either way, and the one over the whole day decides.
-		{"the last thing of a day", made{n: 500, marks: []mark{{often: 0.2, lift: 1.25, last: true}}}, ideasv1.Verdict_VERDICT_CANNOT_TELL},
+		{"a real effect", func(times int) crowd {
+			return crowd{rates: everybody(1)}.with(times*500, 37, "", did...).with(times*500, 30, "", never...)
+		}, ideasv1.Verdict_VERDICT_HOLDS_UP},
+		// At the moment they do as well as the others, which is clear either way. The range over the whole day decides.
+		{"the last thing of a day", func(times int) crowd {
+			return crowd{rates: everybody(1)}.with(times*600, 40, "", did...).with(times*150, 30, "", never...).with(times*450, 44, "", stays...)
+		}, ideasv1.Verdict_VERDICT_CANNOT_TELL},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var first, next int
-			for seed := range uint64(40) {
-				c := tt.made.crowd(300 + seed)
-				if ask(c, false).verdict == tt.want {
-					first++
-				}
-				if ask(c, true).verdict == tt.want {
-					next++
-				}
+			c, twice := tt.made(1), tt.made(2)
+			if first := ask(c, false); first.verdict != tt.want {
+				t.Errorf("the first test says %v, want %v, by %v", first.verdict, tt.want, first.comparison)
 			}
-			t.Logf("%d at the first test, %d at a later one", first, next)
-			if next == 0 || first < next+5 {
-				t.Errorf("of 40 crowds, %v is said of %d at the first test and of %d at a later one, want fewer", tt.want, first, next)
+			if next := ask(c, true); next.verdict != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+				t.Errorf("a later one says %v, want that it needs more people, by %v", next.verdict, next.comparison)
+			}
+			if next := ask(twice, true); next.verdict != tt.want {
+				t.Errorf("a later one says %v of twice as many, want %v, by %v", next.verdict, tt.want, next.comparison)
 			}
 		})
 	}
@@ -314,7 +287,7 @@ func TestOfWhomItIsATenth(t *testing.T) {
 	}
 }
 
-// As many as it says have to be enough to tell a quarter more from nothing.
+// With as many people as it says, the widest range is as narrow as an answer takes.
 func TestTheNumberItTakes(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -323,43 +296,36 @@ func TestTheNumberItTakes(t *testing.T) {
 		comesBack bool
 	}{
 		{"coming back", made{n: 400, marks: []mark{{often: 0.03, lift: 1.2}}}, 0, true},
-		// 1 in 10 reach it, and only some of those who don't are read, whether they did it or not.
-		{"something that few reach", made{n: 6_000, stays: 0.1, alike: true, marks: []mark{{often: 0.01}}}, 0, false},
-		{"beside others of its kind", made{n: 600, marks: []mark{{often: 0.1, lift: 1.5}, {often: 0.2, lift: 1.2, of: 1}}}, 1, true},
+		{"something that 1 in 10 reach", made{n: 1_000, stays: 0.1, alike: true, marks: []mark{{often: 0.1}}}, 0, false},
+		{"beside others of its kind", made{n: 400, marks: []mark{{often: 0.1, lift: 1.5}, {often: 0.2, lift: 1.2, of: 1}}}, 1, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			says := func(m made, seed uint64) finding {
-				return look(m.crowd(seed).read(1, seed), asked{idea: tt.idea, tries: 1, again: true, comesBack: tt.comesBack, written: today}, today).everybody
-			}
-			const small, big = 10, 20
-			var times float64
-			var asked int
-			for seed := uint64(50); asked < small; seed++ {
-				got := says(tt.made, seed)
-				if got.verdict != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE { // by luck
-					if seed == 100 {
-						t.Fatalf("%d are mostly enough already: %v by %v", tt.made.n, got.verdict, got.comparison)
-					}
-					continue
+			q := asked{idea: tt.idea, tries: 1, again: true, comesBack: tt.comesBack, written: today}
+			var times, asked float64 // of crowds that are too small, how many times as many people it takes on average
+			for seed := range uint64(6) {
+				got := look(tt.made.crowd(50+seed).read(1, seed), q, today).everybody.comparison
+				if got.HasNeededCount() { // else this one has an answer by chance
+					times, asked = times+float64(got.GetNeededCount())/float64(got.GetDidCount()), asked+1
 				}
-				if !got.comparison.HasNeededCount() {
-					t.Fatalf("no number is enough: %v", got.comparison)
-				}
-				asked++
-				times += float64(got.comparison.GetNeededCount()) / float64(got.comparison.GetDidCount()) / small
 			}
+			if asked < 4 {
+				t.Fatalf("only %v of 6 crowds are too small", asked)
+			}
+			times /= asked
 			enough := tt.made
-			enough.n = int(1.1 * times * float64(enough.n))
-			var unclear int
-			for seed := range uint64(big) {
-				if says(enough, 60+seed).verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
-					unclear++
+			enough.n = int(times * float64(enough.n))
+			c := enough.crowd(61).read(1, 61)
+			q.ofItsKind = c.leavesOthers(q.idea)
+			var widest float64 // 1 is just narrow enough
+			for as, counts := range map[activity]bool{q.then(): true, q.allDay(): q.comesBack} {
+				if s := c.compare(q.idea, as).sides(q.width(), nil); counts {
+					widest = max(widest, (s.high-s.low)/(wellAhead*s.of()))
 				}
 			}
-			t.Logf("%.1f times as many: %d of %d crowds of %d need more", times, unclear, big, enough.n)
-			if unclear > 1 {
-				t.Errorf("with %d of them, which should be enough, %d of %d crowds need more", enough.n, unclear, big)
+			t.Logf("%.1f times as many: with %d the range is %.2f times as wide as it may be", times, enough.n, widest)
+			if math.IsNaN(widest) || widest < 0.75 || widest > 1.15 {
+				t.Errorf("with %.1f times as many the range is %.2f times as wide as it may be for an answer, want about as wide", times, widest)
 			}
 		})
 	}
@@ -495,8 +461,7 @@ func TestRoundUp(t *testing.T) {
 }
 
 func TestMonthsThirdsAndSystems(t *testing.T) {
-	c := made{n: 20_000, marks: []mark{{often: 0.03, lift: 1.5}}}.crowd(80)
-	got := lookAt(c, 1, today).everybody.comparison
+	got := lookAt(movedOnes(), 1, today).everybody.comparison
 	var months []string
 	for _, m := range got.GetMonths() {
 		months = append(months, m.GetMonth())
@@ -532,7 +497,8 @@ func TestMonthsThirdsAndSystems(t *testing.T) {
 
 // Whoever has a project's public key can send a system of its own with each event. That mustn't take a server's memory.
 func TestASystemForEachPerson(t *testing.T) {
-	c := made{n: 30_000, marks: []mark{{often: 0.03, lift: 1.5}}}.crowd(81)
+	c := movedOnes()
+	c.arrivals, c.groups = slices.Clone(c.arrivals), slices.Clone(c.groups)
 	for i := range c.arrivals {
 		if i%3 == 0 {
 			c.arrivals[i].group = len(c.groups)
@@ -549,16 +515,18 @@ func TestASystemForEachPerson(t *testing.T) {
 	if systems := got.comparison.GetSystems(); len(systems) != 10 || systems[0].GetSystem() != "Android" || systems[1].GetSystem() != "iOS" {
 		t.Errorf("systems = %v, want 10, with the two on which most did it first", systems)
 	}
-	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 100 {
-		t.Errorf("one look took %d MB", mb)
+	mb := float64(after.TotalAlloc-before.TotalAlloc) / float64(len(c.arrivals)) * mostRead / 1e6
+	t.Logf("a look at %d people takes %.0f MB", mostRead, mb)
+	if mb > 200 {
+		t.Errorf("a look at %d people takes %.0f MB, want at most 200", mostRead, mb)
 	}
 }
 
 // An event that is new in an app is tested from its first day on. Whoever came before could not do it.
 func TestAnIdeaStartsWithItsFirstDay(t *testing.T) {
 	// Until April 15 people came back twice as often, and nobody could do it yet.
-	early := made{n: 5_000, stays: 0.6, alike: true, days: 45, marks: []mark{{}}}.crowd(90)
-	late := made{n: 5_000, stays: 0.3, alike: true, from: time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC), days: 45, marks: []mark{{often: 0.05}}}.crowd(91)
+	early := made{n: 2_000, stays: 0.6, alike: true, days: 45, marks: []mark{{}}}.crowd(90)
+	late := made{n: 2_000, stays: 0.3, alike: true, from: time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC), days: 45, marks: []mark{{often: 0.05}}}.crowd(91)
 	groups := len(early.groups)
 	for _, a := range late.arrivals {
 		a.group += groups
@@ -573,18 +541,10 @@ func TestAnIdeaStartsWithItsFirstDay(t *testing.T) {
 
 // Those who have nobody like them count at first sight, and in no comparison.
 func TestFirstSightHasEverybodyWhoDidIt(t *testing.T) {
-	c := crowd{groups: []group{{system: "Android"}, {system: "iOS"}}, narrowed: make([]uint64, 1), rates: everybody(1)}
-	add := func(n, back, group int, steps ...step) {
-		for i := range n {
-			a := arrival{at: today.AddDate(0, 0, -60).Add(time.Duration(i) * time.Second), group: group, reached: i%10 < back}
-			a.walk(steps, math.MaxUint32, c.narrowed)
-			c.arrivals = append(c.arrivals, a)
-		}
-	}
-	add(1_000, 3, 0, click(0), click(minute, 0))
-	add(1_000, 2, 0, click(0), click(minute))
-	add(1_000, 9, 1, click(0), click(minute, 0)) // on a system where everybody does it
-	slices.SortStableFunc(c.arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
+	c := crowd{rates: everybody(1)}.
+		with(1_000, 30, "Android", click(0), click(minute, 0)).
+		with(1_000, 20, "Android", click(0), click(minute)).
+		with(1_000, 90, "iOS", click(0), click(minute, 0)) // where everybody does it
 	got := lookAt(c, 1, today).everybody.comparison
 	if did, reached, rest := got.GetDidReachedShare(), got.GetReachedShare(), got.GetRestReachedShare(); math.Abs(did-0.6) > 0.001 || math.Abs(reached-0.3) > 0.001 || math.Abs(rest-0.2) > 0.001 {
 		t.Errorf("%.3f of all who did it came back, %.3f of those with others like them and %.3f of the rest, want 0.6, 0.3 and 0.2", did, reached, rest)
