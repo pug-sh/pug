@@ -20,13 +20,13 @@ import (
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
-// maxLifetimeValues is how many values an answer may have. They follow from the range and the
+// maxCohortValues is how many values an answer may have. They follow from the range and the
 // breakdown values and not from the events, so a small project can ask for as many as a big one.
-const maxLifetimeValues = 500_000
+const maxCohortValues = 500_000
 
-// lifetimeValue answers a LIFETIME_VALUE request: what the people who signed up in its time_range
-// have paid until now, per person. See docs/architecture/insights.md (Lifetime Value).
-func (e *Executor) lifetimeValue(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.LifetimeValueResult, error) {
+// cohortMetrics answers a COHORT_METRICS request: what the people who signed up in its time_range
+// have paid until now, per person. See docs/architecture/insights.md (Cohort Metrics).
+func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.CohortMetricsResult, error) {
 	loc, err := tzx.Load(req.GetTimezone())
 	if err != nil {
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
@@ -35,16 +35,16 @@ func (e *Executor) lifetimeValue(ctx context.Context, projectID string, req *ins
 	if to.After(now) {
 		to = now.In(loc)
 	}
-	buckets, values := lifetimeValueBuckets(req.GetGranularity(), from, to, now)
+	buckets, values := cohortMetricsBuckets(req.GetGranularity(), from, to, now)
 	properties := breakdownProps(req.GetSpec().GetBreakdowns())
-	var result []lifetimeValueRow
+	var result []cohortMetricsRow
 	if len(buckets) > 0 {
-		sql, args, err := lifetimeValueQuery(req, projectID, to, buckets[len(buckets)-1])
+		sql, args, err := cohortMetricsQuery(req, projectID, to, buckets[len(buckets)-1])
 		if err != nil {
-			return nil, buildQueryError(ctx, projectID, "lifetime value", false, err)
+			return nil, buildQueryError(ctx, projectID, "cohort metrics", false, err)
 		}
-		if err := e.ch.eachRow(ctx, "query lifetime value", projectID, sql, args, func(rows driver.Rows) error {
-			row := lifetimeValueRow{Breakdowns: make([]string, len(properties))}
+		if err := e.ch.eachRow(ctx, "query cohort metrics", projectID, sql, args, func(rows driver.Rows) error {
+			row := cohortMetricsRow{Breakdowns: make([]string, len(properties))}
 			dest := []any{&row.CohortTime, &row.Time, &row.Currency, &row.Revenue, &row.People, &row.Skipped}
 			for i := range row.Breakdowns {
 				dest = append(dest, &row.Breakdowns[i])
@@ -58,18 +58,18 @@ func (e *Executor) lifetimeValue(ctx context.Context, projectID string, req *ins
 			return nil, queryFailed(err)
 		}
 	}
-	answer, err := groupLifetimeValue(ctx, result, properties, effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), buckets, values)
+	answer, err := groupCohortMetrics(ctx, result, properties, effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), buckets, values)
 	if err != nil {
 		return nil, queryFailed(err)
 	}
 	return answer, nil
 }
 
-// lifetimeValueBuckets returns the chart's buckets from the one of from on, of which every one but
+// cohortMetricsBuckets returns the chart's buckets from the one of from on, of which every one but
 // the last is over: they end with the one that now is in, or with one after the last value of who
 // signed up right before to. A row has at most as many values as it returns too, which reach 48
 // hours, 90 days, 52 weeks or 24 months past the bucket of the sign-up.
-func lifetimeValueBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]time.Time, int) {
+func cohortMetricsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]time.Time, int) {
 	values, end := 91, to.AddDate(0, 0, 91)
 	switch g {
 	case insightsv1.Granularity_GRANULARITY_HOUR:
@@ -86,8 +86,8 @@ func lifetimeValueBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]
 	return chartBuckets(g, from, end), values
 }
 
-// lifetimeValueRow is what the people who signed up in one bucket paid in another, in one currency.
-type lifetimeValueRow struct {
+// cohortMetricsRow is what the people who signed up in one bucket paid in another, in one currency.
+type cohortMetricsRow struct {
 	CohortTime, Time time.Time
 	Currency         string // empty for a payment without a code
 	Revenue          float64
@@ -96,9 +96,9 @@ type lifetimeValueRow struct {
 	Breakdowns       []string
 }
 
-// lifetimeValueQuery asks for lifetimeValueRows: who signed up before to, and what they have paid
+// cohortMetricsQuery asks for cohortMetricsRows: who signed up before to, and what they have paid
 // from then on and before until. It reads events once.
-func lifetimeValueQuery(req *insightsv1.QueryRequest, projectID string, to, until time.Time) (string, []any, error) {
+func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, until time.Time) (string, []any, error) {
 	spec := req.GetSpec()
 	signUp, err := buildEventConditionAliased(spec.GetEvents()[:1], projectID, "e")
 	if err != nil {
@@ -160,9 +160,9 @@ func lifetimeValueQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 }
 
-// groupLifetimeValue makes the answer out of rows, given what lifetimeValueBuckets returns. The limit
+// groupCohortMetrics makes the answer out of rows, given what cohortMetricsBuckets returns. The limit
 // breakdown combinations with the most people keep a series of their own, and "$others" has the rest.
-func groupLifetimeValue(ctx context.Context, rows []lifetimeValueRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.LifetimeValueResult, error) {
+func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.CohortMetricsResult, error) {
 	people := map[string]int64{}
 	for _, row := range rows {
 		people[breakdownKey(row.Breakdowns)] += row.People
@@ -202,8 +202,8 @@ func groupLifetimeValue(ctx context.Context, rows []lifetimeValueRow, properties
 		c := g.cohorts[start]
 		if c == nil {
 			c = &cohort{paid: make([]float64, min(values, len(buckets)-1-start))}
-			if total += len(c.paid); total > maxLifetimeValues {
-				slog.WarnContext(ctx, "lifetime value answer has too many values", slog.Int("limit", maxLifetimeValues))
+			if total += len(c.paid); total > maxCohortValues {
+				slog.WarnContext(ctx, "cohort metrics answer has too many values", slog.Int("limit", maxCohortValues))
 				return nil, errTooMuchMemory
 			}
 			g.cohorts[start] = c
@@ -218,11 +218,11 @@ func groupLifetimeValue(ctx context.Context, rows []lifetimeValueRow, properties
 		}
 	}
 
-	var everybody lifetimeValueSum
-	series := make([]*insightsv1.LifetimeValueSeries, len(groups))
+	var everybody cohortMetricsSum
+	series := make([]*insightsv1.CohortMetricsSeries, len(groups))
 	for i, g := range groups {
-		var overall lifetimeValueSum
-		var cohorts []*insightsv1.LifetimeValueRow
+		var overall cohortMetricsSum
+		var cohorts []*insightsv1.CohortMetricsRow
 		for start, c := range g.cohorts {
 			if c == nil {
 				continue
@@ -236,26 +236,26 @@ func groupLifetimeValue(ctx context.Context, rows []lifetimeValueRow, properties
 			}
 			overall.add(c.people, c.paid)
 			everybody.add(c.people, c.paid)
-			cohorts = append(cohorts, insightsv1.LifetimeValueRow_builder{
+			cohorts = append(cohorts, insightsv1.CohortMetricsRow_builder{
 				StartTime: timestamppb.New(buckets[start]), PersonCount: proto.Int64(c.people), Values: perPerson,
 			}.Build())
 		}
-		series[i] = insightsv1.LifetimeValueSeries_builder{Breakdown: g.breakdown, Overall: overall.row(), Cohorts: cohorts}.Build()
+		series[i] = insightsv1.CohortMetricsSeries_builder{Breakdown: g.breakdown, Overall: overall.row(), Cohorts: cohorts}.Build()
 	}
-	return insightsv1.LifetimeValueResult_builder{
+	return insightsv1.CohortMetricsResult_builder{
 		Overall: everybody.row(), Series: series, CurrencyCodes: slices.Sorted(maps.Keys(codes)), SkippedEventCount: proto.Int64(skipped),
 	}.Build(), nil
 }
 
-// lifetimeValueSum adds up cohorts: paid[n] is what the people whose n-th bucket is over had paid by
+// cohortMetricsSum adds up cohorts: paid[n] is what the people whose n-th bucket is over had paid by
 // its end, and mature[n] is how many they are.
-type lifetimeValueSum struct {
+type cohortMetricsSum struct {
 	people int64
 	paid   []float64
 	mature []int64
 }
 
-func (s *lifetimeValueSum) add(people int64, paid []float64) {
+func (s *cohortMetricsSum) add(people int64, paid []float64) {
 	s.people += people
 	for n, p := range paid {
 		if n == len(s.paid) {
@@ -266,12 +266,12 @@ func (s *lifetimeValueSum) add(people int64, paid []float64) {
 	}
 }
 
-func (s *lifetimeValueSum) row() *insightsv1.LifetimeValueRow {
+func (s *cohortMetricsSum) row() *insightsv1.CohortMetricsRow {
 	perPerson := make([]float64, len(s.paid))
 	for n, p := range s.paid {
 		perPerson[n] = p / float64(s.mature[n])
 	}
-	return insightsv1.LifetimeValueRow_builder{PersonCount: proto.Int64(s.people), Values: perPerson, MaturePersonCounts: s.mature}.Build()
+	return insightsv1.CohortMetricsRow_builder{PersonCount: proto.Int64(s.people), Values: perPerson, MaturePersonCounts: s.mature}.Build()
 }
 
 // nearestBucket is the index of the bucket that starts nearest to t. ClickHouse's time zone data can

@@ -258,12 +258,12 @@ func ExecuteQuery(
 		}
 		resp.SetUsualRange(result)
 
-	case insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE:
-		result, err := executor.lifetimeValue(ctx, projectID, req, now)
+	case insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS:
+		result, err := executor.cohortMetrics(ctx, projectID, req, now)
 		if err != nil {
 			return nil, err
 		}
-		resp.SetLifetimeValue(result)
+		resp.SetCohortMetrics(result)
 
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())

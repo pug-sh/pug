@@ -51,7 +51,7 @@ const (
 type InsightsServiceClient interface {
 	// Query runs one product-analytics insight over the project's events, for any
 	// project-wide or over-time question. spec.insight_type chooses it: trends,
-	// segmentation, funnel, retention, lifetime value, user flow (Sankey), top-K, map (a
+	// segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
 	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
 	// usual range.
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
@@ -89,7 +89,7 @@ type InsightsServiceClient interface {
 	// that hour, unless fewer than 5 days would be left or that hour's median is 0. With
 	// too little history or under about 500 visitors a day, usual_total and points are
 	// absent: nothing can then be said about what is usual.
-	// Lifetime value (INSIGHT_TYPE_LIFETIME_VALUE) says what new people have spent since
+	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
 	// they signed up. Set two events: the sign-up, then the payment with
 	// AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
 	// filter_groups and breakdowns go by the sign-up, and payments count until now.
@@ -211,7 +211,7 @@ func (c *insightsServiceClient) GetPropertyValues(ctx context.Context, req *conn
 type InsightsServiceHandler interface {
 	// Query runs one product-analytics insight over the project's events, for any
 	// project-wide or over-time question. spec.insight_type chooses it: trends,
-	// segmentation, funnel, retention, lifetime value, user flow (Sankey), top-K, map (a
+	// segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
 	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
 	// usual range.
 	// Map, user flow and top-K each carry their own sub-message (spec.map /
@@ -249,7 +249,7 @@ type InsightsServiceHandler interface {
 	// that hour, unless fewer than 5 days would be left or that hour's median is 0. With
 	// too little history or under about 500 visitors a day, usual_total and points are
 	// absent: nothing can then be said about what is usual.
-	// Lifetime value (INSIGHT_TYPE_LIFETIME_VALUE) says what new people have spent since
+	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
 	// they signed up. Set two events: the sign-up, then the payment with
 	// AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
 	// filter_groups and breakdowns go by the sign-up, and payments count until now.

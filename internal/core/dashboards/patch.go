@@ -407,7 +407,7 @@ var chartDefaults = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMod
 var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
 	insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:         dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
 	insightsv1.InsightType_INSIGHT_TYPE_RETENTION:      dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
-	insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
+	insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
 	insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:      dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
 	insightsv1.InsightType_INSIGHT_TYPE_MAP:            dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 }
@@ -444,7 +444,7 @@ func defaultSize(p TilePayload) (w, h int32) {
 			return 12 * UnitsPerColumn, 51
 		}
 		return 12 * UnitsPerColumn, 26
-	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE:
+	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS:
 		return 12 * UnitsPerColumn, 40
 	case insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
 		return 12 * UnitsPerColumn, 32

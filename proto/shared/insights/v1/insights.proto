@@ -21,7 +21,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1
 service InsightsService {
   // Query runs one product-analytics insight over the project's events, for any
   // project-wide or over-time question. spec.insight_type chooses it: trends,
-  // segmentation, funnel, retention, lifetime value, user flow (Sankey), top-K, map (a
+  // segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
   // metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
   // usual range.
   // Map, user flow and top-K each carry their own sub-message (spec.map /
@@ -59,7 +59,7 @@ service InsightsService {
   // that hour, unless fewer than 5 days would be left or that hour's median is 0. With
   // too little history or under about 500 visitors a day, usual_total and points are
   // absent: nothing can then be said about what is usual.
-  // Lifetime value (INSIGHT_TYPE_LIFETIME_VALUE) says what new people have spent since
+  // Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
   // they signed up. Set two events: the sign-up, then the payment with
   // AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
   // filter_groups and breakdowns go by the sign-up, and payments count until now.
@@ -221,7 +221,7 @@ message InsightQuerySpec {
       "    && this.breakdowns.size() == 1)"
   };
 
-  // Breakdowns are supported for trends, funnel, retention and lifetime value.
+  // Breakdowns are supported for trends, funnel, retention and cohort metrics.
   // Segmentation ignores them; reject at the boundary instead.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.segmentation_no_breakdowns"
@@ -267,13 +267,13 @@ message InsightQuerySpec {
       "|| this.events.size() <= 20"
   };
 
-  // Lifetime value uses events[0] as the sign-up and events[1] as the payment.
+  // Cohort metrics uses events[0] as the sign-up and events[1] as the payment.
   option (buf.validate.message).cel = {
-    id: "insight_query_spec.lifetime_value_two_events"
-    message: "lifetime value insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM"
+    id: "insight_query_spec.cohort_metrics_two_events"
+    message: "cohort metrics insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM"
     expression:
       "this.events.size() > 50"
-      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
       "|| (this.events.size() == 2"
       "  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
       "  && !(this.events[0].aggregation in ["
@@ -285,18 +285,18 @@ message InsightQuerySpec {
       "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
   };
 
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and lifetime
-  // value has the rule above. Funnel and retention builders ignore the aggregation
+  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and cohort
+  // metrics has the rule above. Funnel and retention builders ignore the aggregation
   // field, so reject early.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of lifetime value"
+    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of cohort metrics"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
       "] || this.events.all(e,"
       "  !(e.aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
@@ -339,7 +339,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
-  // Lifetime value applies them to the sign-up only.
+  // Cohort metrics applies them to the sign-up only.
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -383,7 +383,7 @@ message InsightQuerySpec {
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
   // appear: trends, segmentation, usual range, top K) and from person-based insights
-  // (funnel, retention, lifetime value, user flow, and USER-dimension top K; these
+  // (funnel, retention, cohort metrics, user flow, and USER-dimension top K; these
   // resolve people rather than events, so they exclude regardless of which metric is
   // selected). Set true to include them. Event totals, numeric aggregations,
   // and all session metrics always count all traffic regardless of this flag.
@@ -691,10 +691,10 @@ message QueryRequest {
       "  && this.time_range.to - this.time_range.from <= duration('25h'))"
   };
   option (buf.validate.message).cel = {
-    id: "query_request.lifetime_value_not_by_minute"
-    message: "lifetime value insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    id: "query_request.cohort_metrics_not_by_minute"
+    message: "cohort metrics insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
     expression:
-      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
       "|| this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE"
   };
   option (buf.validate.message).cel = {
@@ -784,8 +784,8 @@ message QueryResponse {
     SessionStatsResult session_stats = 8;
     // USUAL_RANGE.
     UsualRangeResult usual_range = 10;
-    // LIFETIME_VALUE.
-    LifetimeValueResult lifetime_value = 11;
+    // COHORT_METRICS.
+    CohortMetricsResult cohort_metrics = 11;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
@@ -833,8 +833,8 @@ enum InsightType {
   INSIGHT_TYPE_USUAL_RANGE = 9;
   // What the people who signed up in each bucket have spent since, per person.
   // events[0] is the sign-up, or whatever else makes someone new, and events[1] the
-  // payment, with SUM and the amount's property. The answer is lifetime_value.
-  INSIGHT_TYPE_LIFETIME_VALUE = 10;
+  // payment, with SUM and the amount's property. The answer is cohort_metrics.
+  INSIGHT_TYPE_COHORT_METRICS = 10;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -1131,7 +1131,7 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Used for trends, segmentation, usual range and the payment of lifetime value;
+  // Used for trends, segmentation, usual range and the payment of cohort metrics;
   // ignored for funnel and retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
@@ -1325,17 +1325,17 @@ message RetentionCohort {
   repeated DataPoint points = 3;
 }
 
-// LifetimeValueResult is what the people who signed up in time_range have spent since,
+// CohortMetricsResult is what the people who signed up in time_range have spent since,
 // per person. A person counts once, from their first events[0] in time_range. Their
 // payments, events[1], count from that moment until now, at most 48 hours, 90 days, 52
 // weeks or 24 months after the bucket they signed up in, by the granularity.
-message LifetimeValueResult {
+message CohortMetricsResult {
   // Everybody.
-  LifetimeValueRow overall = 1;
+  CohortMetricsRow overall = 1;
   // One series per breakdown combination, those with the most people first and "$others"
   // last. Without breakdowns, one series with an empty breakdown map. None when nobody
   // signed up.
-  repeated LifetimeValueSeries series = 2;
+  repeated CohortMetricsSeries series = 2;
   // The ISO 4217 codes in the currency property of the payments, sorted. The values add
   // up amounts in several currencies as they are.
   repeated string currency_codes = 3;
@@ -1343,18 +1343,18 @@ message LifetimeValueResult {
   int64 skipped_event_count = 4;
 }
 
-// LifetimeValueSeries has the people of one breakdown combination.
+// CohortMetricsSeries has the people of one breakdown combination.
 // Map keys are property names from the request's breakdowns list; values are the sign-up's.
-message LifetimeValueSeries {
+message CohortMetricsSeries {
   map<string, string> breakdown = 1;
   // Everybody in the series.
-  LifetimeValueRow overall = 2;
+  CohortMetricsRow overall = 2;
   // One row per bucket that somebody signed up in, the oldest first.
-  repeated LifetimeValueRow cohorts = 3;
+  repeated CohortMetricsRow cohorts = 3;
 }
 
-// LifetimeValueRow is a group of people and what they have spent.
-message LifetimeValueRow {
+// CohortMetricsRow is a group of people and what they have spent.
+message CohortMetricsRow {
   // The start of the bucket they signed up in. Absent in an overall row.
   google.protobuf.Timestamp start_time = 1;
   int64 person_count = 2;

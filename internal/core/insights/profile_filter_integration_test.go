@@ -118,7 +118,7 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 		return visitors.GetCohortSize() * visitors.GetPoints()[0].GetValue() / 100
 	}
 	came := func(resp *insightsv1.QueryResponse) float64 {
-		return float64(resp.GetLifetimeValue().GetOverall().GetPersonCount())
+		return float64(resp.GetCohortMetrics().GetOverall().GetPersonCount())
 	}
 	for _, tc := range []struct {
 		name                     string
@@ -135,8 +135,8 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, true, 13, 2, 11},
 		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, false, 12, 2, 10},
 		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, true, 13, 2, 11},
-		{"lifetime value", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE), came, false, 12, 2, 10},
-		{"lifetime value", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE), came, true, 13, 2, 11},
+		{"cohort metrics", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS), came, false, 12, 2, 10},
+		{"cohort metrics", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS), came, true, 13, 2, 11},
 	} {
 		name := tc.name
 		if tc.cookieless {

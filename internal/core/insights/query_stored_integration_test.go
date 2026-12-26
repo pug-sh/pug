@@ -84,7 +84,7 @@ func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
 			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
 		}.Build()}.Build(),
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:    insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
-		insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE: insightsv1.InsightQuerySpec_builder{Events: spent}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS: insightsv1.InsightQuerySpec_builder{Events: spent}.Build(),
 	}
 	for typ, spec := range specs {
 		spec.SetInsightType(typ)

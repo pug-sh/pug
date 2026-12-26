@@ -1762,7 +1762,7 @@ func TestUsualRangeValidation(t *testing.T) {
 	}
 }
 
-func TestLifetimeValueValidation(t *testing.T) {
+func TestCohortMetricsValidation(t *testing.T) {
 	const (
 		none  = insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED
 		total = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
@@ -1807,16 +1807,16 @@ func TestLifetimeValueValidation(t *testing.T) {
 			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
 		}, ""},
 
-		{"no event", events(), "lifetime_value_two_events"},
-		{"the sign-up alone", events(signUp), "lifetime_value_two_events"},
-		{"a third event", events(signUp, payment, payment), "lifetime_value_two_events"},
-		{"any event as the sign-up", events(event("", none, ""), payment), "lifetime_value_two_events"},
-		{"any event as the payment", events(signUp, event("", sum, "amount")), "lifetime_value_two_events"},
-		{"payments counted", events(signUp, event("purchase", total, "")), "lifetime_value_two_events"},
-		{"payments averaged", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "lifetime_value_two_events"},
-		{"sign-ups added up", events(event("signup", sum, "amount"), payment), "lifetime_value_two_events"},
+		{"no event", events(), "cohort_metrics_two_events"},
+		{"the sign-up alone", events(signUp), "cohort_metrics_two_events"},
+		{"a third event", events(signUp, payment, payment), "cohort_metrics_two_events"},
+		{"any event as the sign-up", events(event("", none, ""), payment), "cohort_metrics_two_events"},
+		{"any event as the payment", events(signUp, event("", sum, "amount")), "cohort_metrics_two_events"},
+		{"payments counted", events(signUp, event("purchase", total, "")), "cohort_metrics_two_events"},
+		{"payments averaged", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "cohort_metrics_two_events"},
+		{"sign-ups added up", events(event("signup", sum, "amount"), payment), "cohort_metrics_two_events"},
 		{"no amount", events(signUp, event("purchase", sum, "")), "property_required_for_numeric_agg"},
-		{"by minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "lifetime_value_not_by_minute"},
+		{"by minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "cohort_metrics_not_by_minute"},
 		{"a session", func(req *insightsv1.QueryRequest) {
 			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
 		}, "session_only_trends_segmentation"},
@@ -1829,7 +1829,7 @@ func TestLifetimeValueValidation(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE)
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS)
 			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp, payment})
 			c.mutate(req)
 			err := protovalidate.Validate(req)

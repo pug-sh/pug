@@ -66,7 +66,7 @@ func insertSpending(t *testing.T, conn driver.Conn, project string, events ...sp
 	}
 }
 
-func TestIntegration_LifetimeValue(t *testing.T) {
+func TestIntegration_CohortMetrics(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -246,7 +246,7 @@ func TestIntegration_LifetimeValue(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			insertSpending(t, ch.Conn, c.name, c.events...)
-			if got := askLifetimeValue(t, executor, c.name, c.now, func(req *insightsv1.QueryRequest) {
+			if got := askCohortMetrics(t, executor, c.name, c.now, func(req *insightsv1.QueryRequest) {
 				from(at(1, 0), at(5, 0))(req)
 				for _, a := range c.asks {
 					a(req)
@@ -272,18 +272,18 @@ func TestIntegration_LifetimeValue(t *testing.T) {
 			t.Fatalf("%d rows, want 6 (%v)", rows, err)
 		}
 		want := []string{"everybody, 1: 10 over [1]", "all, 1: 10 over [1]", "all, 1 Jan 00:00, 1: 10", "1 skipped"}
-		if got := askLifetimeValue(t, executor, project, at(2, 12), from(at(1, 0), at(5, 0))); !slices.Equal(got, want) {
+		if got := askCohortMetrics(t, executor, project, at(2, 12), from(at(1, 0), at(5, 0))); !slices.Equal(got, want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 }
 
-// askLifetimeValue asks by day what people who signed up have spent, changed by change, and writes the answer out.
-func askLifetimeValue(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
+// askCohortMetrics asks by day what people who signed up have spent, changed by change, and writes the answer out.
+func askCohortMetrics(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
 	t.Helper()
 	req := insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE.Enum(),
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS.Enum(),
 			Events: []*insightsv1.EventQuery{
 				insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 				insightsv1.EventQuery_builder{
@@ -306,5 +306,5 @@ func askLifetimeValue(t *testing.T, executor *insights.Executor, project string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return insights.LifetimeValueLines(resp.GetLifetimeValue(), loc)
+	return insights.CohortMetricsLines(resp.GetCohortMetrics(), loc)
 }

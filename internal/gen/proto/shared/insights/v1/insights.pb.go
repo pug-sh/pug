@@ -44,8 +44,8 @@ const (
 	InsightType_INSIGHT_TYPE_USUAL_RANGE InsightType = 9
 	// What the people who signed up in each bucket have spent since, per person.
 	// events[0] is the sign-up, or whatever else makes someone new, and events[1] the
-	// payment, with SUM and the amount's property. The answer is lifetime_value.
-	InsightType_INSIGHT_TYPE_LIFETIME_VALUE InsightType = 10
+	// payment, with SUM and the amount's property. The answer is cohort_metrics.
+	InsightType_INSIGHT_TYPE_COHORT_METRICS InsightType = 10
 )
 
 // Enum value maps for InsightType.
@@ -61,7 +61,7 @@ var (
 		7:  "INSIGHT_TYPE_MAP",
 		8:  "INSIGHT_TYPE_SESSION_STATS",
 		9:  "INSIGHT_TYPE_USUAL_RANGE",
-		10: "INSIGHT_TYPE_LIFETIME_VALUE",
+		10: "INSIGHT_TYPE_COHORT_METRICS",
 	}
 	InsightType_value = map[string]int32{
 		"INSIGHT_TYPE_UNSPECIFIED":    0,
@@ -74,7 +74,7 @@ var (
 		"INSIGHT_TYPE_MAP":            7,
 		"INSIGHT_TYPE_SESSION_STATS":  8,
 		"INSIGHT_TYPE_USUAL_RANGE":    9,
-		"INSIGHT_TYPE_LIFETIME_VALUE": 10,
+		"INSIGHT_TYPE_COHORT_METRICS": 10,
 	}
 )
 
@@ -799,7 +799,7 @@ type InsightQuerySpec_builder struct {
 	// Optional grouped filters for top-level conditions.
 	// Each group combines its filters via group.operator.
 	// Groups are combined via filter_groups_operator.
-	// Lifetime value applies them to the sign-up only.
+	// Cohort metrics applies them to the sign-up only.
 	FilterGroups         []*FilterGroup
 	FilterGroupsOperator *v1.LogicalOperator
 	// Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
@@ -830,7 +830,7 @@ type InsightQuerySpec_builder struct {
 	// they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
 	// PER_USER_AVG, numerator and denominator alike, wherever those metrics
 	// appear: trends, segmentation, usual range, top K) and from person-based insights
-	// (funnel, retention, lifetime value, user flow, and USER-dimension top K; these
+	// (funnel, retention, cohort metrics, user flow, and USER-dimension top K; these
 	// resolve people rather than events, so they exclude regardless of which metric is
 	// selected). Set true to include them. Event totals, numeric aggregations,
 	// and all session metrics always count all traffic regardless of this flag.
@@ -1231,10 +1231,10 @@ func (x *QueryResponse) GetUsualRange() *UsualRangeResult {
 	return nil
 }
 
-func (x *QueryResponse) GetLifetimeValue() *LifetimeValueResult {
+func (x *QueryResponse) GetCohortMetrics() *CohortMetricsResult {
 	if x != nil {
-		if x, ok := x.xxx_hidden_Result.(*queryResponse_LifetimeValue); ok {
-			return x.LifetimeValue
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_CohortMetrics); ok {
+			return x.CohortMetrics
 		}
 	}
 	return nil
@@ -1311,12 +1311,12 @@ func (x *QueryResponse) SetUsualRange(v *UsualRangeResult) {
 	x.xxx_hidden_Result = &queryResponse_UsualRange{v}
 }
 
-func (x *QueryResponse) SetLifetimeValue(v *LifetimeValueResult) {
+func (x *QueryResponse) SetCohortMetrics(v *CohortMetricsResult) {
 	if v == nil {
 		x.xxx_hidden_Result = nil
 		return
 	}
-	x.xxx_hidden_Result = &queryResponse_LifetimeValue{v}
+	x.xxx_hidden_Result = &queryResponse_CohortMetrics{v}
 }
 
 func (x *QueryResponse) SetComputedAt(v *timestamppb.Timestamp) {
@@ -1394,11 +1394,11 @@ func (x *QueryResponse) HasUsualRange() bool {
 	return ok
 }
 
-func (x *QueryResponse) HasLifetimeValue() bool {
+func (x *QueryResponse) HasCohortMetrics() bool {
 	if x == nil {
 		return false
 	}
-	_, ok := x.xxx_hidden_Result.(*queryResponse_LifetimeValue)
+	_, ok := x.xxx_hidden_Result.(*queryResponse_CohortMetrics)
 	return ok
 }
 
@@ -1461,8 +1461,8 @@ func (x *QueryResponse) ClearUsualRange() {
 	}
 }
 
-func (x *QueryResponse) ClearLifetimeValue() {
-	if _, ok := x.xxx_hidden_Result.(*queryResponse_LifetimeValue); ok {
+func (x *QueryResponse) ClearCohortMetrics() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_CohortMetrics); ok {
 		x.xxx_hidden_Result = nil
 	}
 }
@@ -1480,7 +1480,7 @@ const QueryResponse_UserFlow_case case_QueryResponse_Result = 6
 const QueryResponse_TopK_case case_QueryResponse_Result = 7
 const QueryResponse_SessionStats_case case_QueryResponse_Result = 8
 const QueryResponse_UsualRange_case case_QueryResponse_Result = 10
-const QueryResponse_LifetimeValue_case case_QueryResponse_Result = 11
+const QueryResponse_CohortMetrics_case case_QueryResponse_Result = 11
 
 func (x *QueryResponse) WhichResult() case_QueryResponse_Result {
 	if x == nil {
@@ -1503,8 +1503,8 @@ func (x *QueryResponse) WhichResult() case_QueryResponse_Result {
 		return QueryResponse_SessionStats_case
 	case *queryResponse_UsualRange:
 		return QueryResponse_UsualRange_case
-	case *queryResponse_LifetimeValue:
-		return QueryResponse_LifetimeValue_case
+	case *queryResponse_CohortMetrics:
+		return QueryResponse_CohortMetrics_case
 	default:
 		return QueryResponse_Result_not_set_case
 	}
@@ -1524,8 +1524,8 @@ type QueryResponse_builder struct {
 	SessionStats *SessionStatsResult
 	// USUAL_RANGE.
 	UsualRange *UsualRangeResult
-	// LIFETIME_VALUE.
-	LifetimeValue *LifetimeValueResult
+	// COHORT_METRICS.
+	CohortMetrics *CohortMetricsResult
 	// -- end of xxx_hidden_Result
 	// When the request that made this answer came in. Set only for a request with max_age.
 	ComputedAt *timestamppb.Timestamp
@@ -1559,8 +1559,8 @@ func (b0 QueryResponse_builder) Build() *QueryResponse {
 	if b.UsualRange != nil {
 		x.xxx_hidden_Result = &queryResponse_UsualRange{b.UsualRange}
 	}
-	if b.LifetimeValue != nil {
-		x.xxx_hidden_Result = &queryResponse_LifetimeValue{b.LifetimeValue}
+	if b.CohortMetrics != nil {
+		x.xxx_hidden_Result = &queryResponse_CohortMetrics{b.CohortMetrics}
 	}
 	x.xxx_hidden_ComputedAt = b.ComputedAt
 	return m0
@@ -1614,9 +1614,9 @@ type queryResponse_UsualRange struct {
 	UsualRange *UsualRangeResult `protobuf:"bytes,10,opt,name=usual_range,json=usualRange,oneof"`
 }
 
-type queryResponse_LifetimeValue struct {
-	// LIFETIME_VALUE.
-	LifetimeValue *LifetimeValueResult `protobuf:"bytes,11,opt,name=lifetime_value,json=lifetimeValue,oneof"`
+type queryResponse_CohortMetrics struct {
+	// COHORT_METRICS.
+	CohortMetrics *CohortMetricsResult `protobuf:"bytes,11,opt,name=cohort_metrics,json=cohortMetrics,oneof"`
 }
 
 func (*queryResponse_Trends) isQueryResponse_Result() {}
@@ -1635,7 +1635,7 @@ func (*queryResponse_SessionStats) isQueryResponse_Result() {}
 
 func (*queryResponse_UsualRange) isQueryResponse_Result() {}
 
-func (*queryResponse_LifetimeValue) isQueryResponse_Result() {}
+func (*queryResponse_CohortMetrics) isQueryResponse_Result() {}
 
 type SegmentUsersRequest struct {
 	state                           protoimpl.MessageState `protogen:"opaque.v1"`
@@ -3763,7 +3763,7 @@ type EventQuery_builder struct {
 
 	Event *v1.EventFilter
 	// Aggregation type. Defaults to TOTAL when unspecified.
-	// Used for trends, segmentation, usual range and the payment of lifetime value;
+	// Used for trends, segmentation, usual range and the payment of cohort metrics;
 	// ignored for funnel and retention.
 	Aggregation *AggregationType
 	// Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
@@ -5581,14 +5581,14 @@ func (b0 RetentionCohort_builder) Build() *RetentionCohort {
 	return m0
 }
 
-// LifetimeValueResult is what the people who signed up in time_range have spent since,
+// CohortMetricsResult is what the people who signed up in time_range have spent since,
 // per person. A person counts once, from their first events[0] in time_range. Their
 // payments, events[1], count from that moment until now, at most 48 hours, 90 days, 52
 // weeks or 24 months after the bucket they signed up in, by the granularity.
-type LifetimeValueResult struct {
+type CohortMetricsResult struct {
 	state                        protoimpl.MessageState  `protogen:"opaque.v1"`
-	xxx_hidden_Overall           *LifetimeValueRow       `protobuf:"bytes,1,opt,name=overall"`
-	xxx_hidden_Series            *[]*LifetimeValueSeries `protobuf:"bytes,2,rep,name=series"`
+	xxx_hidden_Overall           *CohortMetricsRow       `protobuf:"bytes,1,opt,name=overall"`
+	xxx_hidden_Series            *[]*CohortMetricsSeries `protobuf:"bytes,2,rep,name=series"`
 	xxx_hidden_CurrencyCodes     []string                `protobuf:"bytes,3,rep,name=currency_codes,json=currencyCodes"`
 	xxx_hidden_SkippedEventCount int64                   `protobuf:"varint,4,opt,name=skipped_event_count,json=skippedEventCount"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
@@ -5597,20 +5597,20 @@ type LifetimeValueResult struct {
 	sizeCache                    protoimpl.SizeCache
 }
 
-func (x *LifetimeValueResult) Reset() {
-	*x = LifetimeValueResult{}
+func (x *CohortMetricsResult) Reset() {
+	*x = CohortMetricsResult{}
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LifetimeValueResult) String() string {
+func (x *CohortMetricsResult) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LifetimeValueResult) ProtoMessage() {}
+func (*CohortMetricsResult) ProtoMessage() {}
 
-func (x *LifetimeValueResult) ProtoReflect() protoreflect.Message {
+func (x *CohortMetricsResult) ProtoReflect() protoreflect.Message {
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5622,14 +5622,14 @@ func (x *LifetimeValueResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *LifetimeValueResult) GetOverall() *LifetimeValueRow {
+func (x *CohortMetricsResult) GetOverall() *CohortMetricsRow {
 	if x != nil {
 		return x.xxx_hidden_Overall
 	}
 	return nil
 }
 
-func (x *LifetimeValueResult) GetSeries() []*LifetimeValueSeries {
+func (x *CohortMetricsResult) GetSeries() []*CohortMetricsSeries {
 	if x != nil {
 		if x.xxx_hidden_Series != nil {
 			return *x.xxx_hidden_Series
@@ -5638,69 +5638,69 @@ func (x *LifetimeValueResult) GetSeries() []*LifetimeValueSeries {
 	return nil
 }
 
-func (x *LifetimeValueResult) GetCurrencyCodes() []string {
+func (x *CohortMetricsResult) GetCurrencyCodes() []string {
 	if x != nil {
 		return x.xxx_hidden_CurrencyCodes
 	}
 	return nil
 }
 
-func (x *LifetimeValueResult) GetSkippedEventCount() int64 {
+func (x *CohortMetricsResult) GetSkippedEventCount() int64 {
 	if x != nil {
 		return x.xxx_hidden_SkippedEventCount
 	}
 	return 0
 }
 
-func (x *LifetimeValueResult) SetOverall(v *LifetimeValueRow) {
+func (x *CohortMetricsResult) SetOverall(v *CohortMetricsRow) {
 	x.xxx_hidden_Overall = v
 }
 
-func (x *LifetimeValueResult) SetSeries(v []*LifetimeValueSeries) {
+func (x *CohortMetricsResult) SetSeries(v []*CohortMetricsSeries) {
 	x.xxx_hidden_Series = &v
 }
 
-func (x *LifetimeValueResult) SetCurrencyCodes(v []string) {
+func (x *CohortMetricsResult) SetCurrencyCodes(v []string) {
 	x.xxx_hidden_CurrencyCodes = v
 }
 
-func (x *LifetimeValueResult) SetSkippedEventCount(v int64) {
+func (x *CohortMetricsResult) SetSkippedEventCount(v int64) {
 	x.xxx_hidden_SkippedEventCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
-func (x *LifetimeValueResult) HasOverall() bool {
+func (x *CohortMetricsResult) HasOverall() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_Overall != nil
 }
 
-func (x *LifetimeValueResult) HasSkippedEventCount() bool {
+func (x *CohortMetricsResult) HasSkippedEventCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *LifetimeValueResult) ClearOverall() {
+func (x *CohortMetricsResult) ClearOverall() {
 	x.xxx_hidden_Overall = nil
 }
 
-func (x *LifetimeValueResult) ClearSkippedEventCount() {
+func (x *CohortMetricsResult) ClearSkippedEventCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
 	x.xxx_hidden_SkippedEventCount = 0
 }
 
-type LifetimeValueResult_builder struct {
+type CohortMetricsResult_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Everybody.
-	Overall *LifetimeValueRow
+	Overall *CohortMetricsRow
 	// One series per breakdown combination, those with the most people first and "$others"
 	// last. Without breakdowns, one series with an empty breakdown map. None when nobody
 	// signed up.
-	Series []*LifetimeValueSeries
+	Series []*CohortMetricsSeries
 	// The ISO 4217 codes in the currency property of the payments, sorted. The values add
 	// up amounts in several currencies as they are.
 	CurrencyCodes []string
@@ -5708,8 +5708,8 @@ type LifetimeValueResult_builder struct {
 	SkippedEventCount *int64
 }
 
-func (b0 LifetimeValueResult_builder) Build() *LifetimeValueResult {
-	m0 := &LifetimeValueResult{}
+func (b0 CohortMetricsResult_builder) Build() *CohortMetricsResult {
+	m0 := &CohortMetricsResult{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Overall = b.Overall
@@ -5722,31 +5722,31 @@ func (b0 LifetimeValueResult_builder) Build() *LifetimeValueResult {
 	return m0
 }
 
-// LifetimeValueSeries has the people of one breakdown combination.
+// CohortMetricsSeries has the people of one breakdown combination.
 // Map keys are property names from the request's breakdowns list; values are the sign-up's.
-type LifetimeValueSeries struct {
+type CohortMetricsSeries struct {
 	state                protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	xxx_hidden_Overall   *LifetimeValueRow      `protobuf:"bytes,2,opt,name=overall"`
-	xxx_hidden_Cohorts   *[]*LifetimeValueRow   `protobuf:"bytes,3,rep,name=cohorts"`
+	xxx_hidden_Overall   *CohortMetricsRow      `protobuf:"bytes,2,opt,name=overall"`
+	xxx_hidden_Cohorts   *[]*CohortMetricsRow   `protobuf:"bytes,3,rep,name=cohorts"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
-func (x *LifetimeValueSeries) Reset() {
-	*x = LifetimeValueSeries{}
+func (x *CohortMetricsSeries) Reset() {
+	*x = CohortMetricsSeries{}
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LifetimeValueSeries) String() string {
+func (x *CohortMetricsSeries) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LifetimeValueSeries) ProtoMessage() {}
+func (*CohortMetricsSeries) ProtoMessage() {}
 
-func (x *LifetimeValueSeries) ProtoReflect() protoreflect.Message {
+func (x *CohortMetricsSeries) ProtoReflect() protoreflect.Message {
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5758,21 +5758,21 @@ func (x *LifetimeValueSeries) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *LifetimeValueSeries) GetBreakdown() map[string]string {
+func (x *CohortMetricsSeries) GetBreakdown() map[string]string {
 	if x != nil {
 		return x.xxx_hidden_Breakdown
 	}
 	return nil
 }
 
-func (x *LifetimeValueSeries) GetOverall() *LifetimeValueRow {
+func (x *CohortMetricsSeries) GetOverall() *CohortMetricsRow {
 	if x != nil {
 		return x.xxx_hidden_Overall
 	}
 	return nil
 }
 
-func (x *LifetimeValueSeries) GetCohorts() []*LifetimeValueRow {
+func (x *CohortMetricsSeries) GetCohorts() []*CohortMetricsRow {
 	if x != nil {
 		if x.xxx_hidden_Cohorts != nil {
 			return *x.xxx_hidden_Cohorts
@@ -5781,41 +5781,41 @@ func (x *LifetimeValueSeries) GetCohorts() []*LifetimeValueRow {
 	return nil
 }
 
-func (x *LifetimeValueSeries) SetBreakdown(v map[string]string) {
+func (x *CohortMetricsSeries) SetBreakdown(v map[string]string) {
 	x.xxx_hidden_Breakdown = v
 }
 
-func (x *LifetimeValueSeries) SetOverall(v *LifetimeValueRow) {
+func (x *CohortMetricsSeries) SetOverall(v *CohortMetricsRow) {
 	x.xxx_hidden_Overall = v
 }
 
-func (x *LifetimeValueSeries) SetCohorts(v []*LifetimeValueRow) {
+func (x *CohortMetricsSeries) SetCohorts(v []*CohortMetricsRow) {
 	x.xxx_hidden_Cohorts = &v
 }
 
-func (x *LifetimeValueSeries) HasOverall() bool {
+func (x *CohortMetricsSeries) HasOverall() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_Overall != nil
 }
 
-func (x *LifetimeValueSeries) ClearOverall() {
+func (x *CohortMetricsSeries) ClearOverall() {
 	x.xxx_hidden_Overall = nil
 }
 
-type LifetimeValueSeries_builder struct {
+type CohortMetricsSeries_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Breakdown map[string]string
 	// Everybody in the series.
-	Overall *LifetimeValueRow
+	Overall *CohortMetricsRow
 	// One row per bucket that somebody signed up in, the oldest first.
-	Cohorts []*LifetimeValueRow
+	Cohorts []*CohortMetricsRow
 }
 
-func (b0 LifetimeValueSeries_builder) Build() *LifetimeValueSeries {
-	m0 := &LifetimeValueSeries{}
+func (b0 CohortMetricsSeries_builder) Build() *CohortMetricsSeries {
+	m0 := &CohortMetricsSeries{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Breakdown = b.Breakdown
@@ -5824,8 +5824,8 @@ func (b0 LifetimeValueSeries_builder) Build() *LifetimeValueSeries {
 	return m0
 }
 
-// LifetimeValueRow is a group of people and what they have spent.
-type LifetimeValueRow struct {
+// CohortMetricsRow is a group of people and what they have spent.
+type CohortMetricsRow struct {
 	state                         protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_StartTime          *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime"`
 	xxx_hidden_PersonCount        int64                  `protobuf:"varint,2,opt,name=person_count,json=personCount"`
@@ -5837,20 +5837,20 @@ type LifetimeValueRow struct {
 	sizeCache                     protoimpl.SizeCache
 }
 
-func (x *LifetimeValueRow) Reset() {
-	*x = LifetimeValueRow{}
+func (x *CohortMetricsRow) Reset() {
+	*x = CohortMetricsRow{}
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LifetimeValueRow) String() string {
+func (x *CohortMetricsRow) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LifetimeValueRow) ProtoMessage() {}
+func (*CohortMetricsRow) ProtoMessage() {}
 
-func (x *LifetimeValueRow) ProtoReflect() protoreflect.Message {
+func (x *CohortMetricsRow) ProtoReflect() protoreflect.Message {
 	mi := &file_shared_insights_v1_insights_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5862,75 +5862,75 @@ func (x *LifetimeValueRow) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *LifetimeValueRow) GetStartTime() *timestamppb.Timestamp {
+func (x *CohortMetricsRow) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_StartTime
 	}
 	return nil
 }
 
-func (x *LifetimeValueRow) GetPersonCount() int64 {
+func (x *CohortMetricsRow) GetPersonCount() int64 {
 	if x != nil {
 		return x.xxx_hidden_PersonCount
 	}
 	return 0
 }
 
-func (x *LifetimeValueRow) GetValues() []float64 {
+func (x *CohortMetricsRow) GetValues() []float64 {
 	if x != nil {
 		return x.xxx_hidden_Values
 	}
 	return nil
 }
 
-func (x *LifetimeValueRow) GetMaturePersonCounts() []int64 {
+func (x *CohortMetricsRow) GetMaturePersonCounts() []int64 {
 	if x != nil {
 		return x.xxx_hidden_MaturePersonCounts
 	}
 	return nil
 }
 
-func (x *LifetimeValueRow) SetStartTime(v *timestamppb.Timestamp) {
+func (x *CohortMetricsRow) SetStartTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_StartTime = v
 }
 
-func (x *LifetimeValueRow) SetPersonCount(v int64) {
+func (x *CohortMetricsRow) SetPersonCount(v int64) {
 	x.xxx_hidden_PersonCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *LifetimeValueRow) SetValues(v []float64) {
+func (x *CohortMetricsRow) SetValues(v []float64) {
 	x.xxx_hidden_Values = v
 }
 
-func (x *LifetimeValueRow) SetMaturePersonCounts(v []int64) {
+func (x *CohortMetricsRow) SetMaturePersonCounts(v []int64) {
 	x.xxx_hidden_MaturePersonCounts = v
 }
 
-func (x *LifetimeValueRow) HasStartTime() bool {
+func (x *CohortMetricsRow) HasStartTime() bool {
 	if x == nil {
 		return false
 	}
 	return x.xxx_hidden_StartTime != nil
 }
 
-func (x *LifetimeValueRow) HasPersonCount() bool {
+func (x *CohortMetricsRow) HasPersonCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *LifetimeValueRow) ClearStartTime() {
+func (x *CohortMetricsRow) ClearStartTime() {
 	x.xxx_hidden_StartTime = nil
 }
 
-func (x *LifetimeValueRow) ClearPersonCount() {
+func (x *CohortMetricsRow) ClearPersonCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_PersonCount = 0
 }
 
-type LifetimeValueRow_builder struct {
+type CohortMetricsRow_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// The start of the bucket they signed up in. Absent in an overall row.
@@ -5945,8 +5945,8 @@ type LifetimeValueRow_builder struct {
 	MaturePersonCounts []int64
 }
 
-func (b0 LifetimeValueRow_builder) Build() *LifetimeValueRow {
-	m0 := &LifetimeValueRow{}
+func (b0 CohortMetricsRow_builder) Build() *CohortMetricsRow {
+	m0 := &CohortMetricsRow{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_StartTime = b.StartTime
@@ -6304,8 +6304,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"6insight_query_spec.breakdown_limit_requires_breakdowns\x12/breakdown_limit requires at least one breakdown\x1a7this.breakdown_limit == 0 || this.breakdowns.size() > 0\x1a\xdc\x01\n" +
 	"'insight_query_spec.retention_max_events\x12Kretention supports at most 2 events (start event and optional return event)\x1adthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION|| this.events.size() <= 2\x1a\xab\x01\n" +
 	"#insight_query_spec.funnel_max_steps\x12 funnel supports at most 20 steps\x1abthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.events.size() <= 20\x1a\x88\x06\n" +
-	",insight_query_spec.lifetime_value_two_events\x12\x93\x01lifetime value insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM\x1a\xc1\x04this.events.size() > 50|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE|| (this.events.size() == 2  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)  && !(this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ])  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)\x1a\xb6\x05\n" +
-	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12{SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of lifetime value\x1a\xfd\x03this.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
+	",insight_query_spec.cohort_metrics_two_events\x12\x93\x01cohort metrics insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM\x1a\xc1\x04this.events.size() > 50|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS|| (this.events.size() == 2  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)  && !(this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ])  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)\x1a\xb6\x05\n" +
+	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12{SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of cohort metrics\x1a\xfd\x03this.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
 	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
@@ -6351,7 +6351,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"(query_request.granularity_week_max_range\x12FGRANULARITY_WEEK requires a time range of at most 1461 days (~4 years)\x1a\x85\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_WEEK|| this.time_range.to - this.time_range.from <= duration('35064h')\x1a\xfe\x01\n" +
 	")query_request.granularity_month_max_range\x12HGRANULARITY_MONTH requires a time range of at most 3652 days (~10 years)\x1a\x86\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_MONTH|| this.time_range.to - this.time_range.from <= duration('87660h')\x1a\xd8\x02\n" +
 	" query_request.usual_range_hourly\x12Wusual range insight type requires GRANULARITY_HOUR and a time range of at most 25 hours\x1a\xda\x01this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE|| (this.granularity == shared.insights.v1.Granularity.GRANULARITY_HOUR  && this.time_range.to - this.time_range.from <= duration('25h'))\x1a\xba\x02\n" +
-	"*query_request.lifetime_value_not_by_minute\x12mlifetime value insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH\x1a\x9c\x01this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE|| this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE\x1a\xf1\x01\n" +
+	"*query_request.cohort_metrics_not_by_minute\x12mcohort metrics insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH\x1a\x9c\x01this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS|| this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE\x1a\xf1\x01\n" +
 	"/query_request.comparison_requires_session_stats\x12Fcomparison_time_range is only supported for session stats insight type\x1av!has(this.comparison_time_range)|| this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\x1a\xc2\x01\n" +
 	"&query_request.comparison_before_window\x12=comparison_time_range must end at or before time_range starts\x1aY!has(this.comparison_time_range) || this.comparison_time_range.to <= this.time_range.from\x1a\x8d\x02\n" +
 	"\x1fquery_request.comparison_length\x12Bcomparison_time_range may be at most 4 days longer than time_range\x1a\xa5\x01!has(this.comparison_time_range)|| this.comparison_time_range.to - this.comparison_time_range.from   <= (this.time_range.to - this.time_range.from) + duration('96h')\x1a\xd9\x01\n" +
@@ -6370,7 +6370,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\vusual_range\x18\n" +
 	" \x01(\v2$.shared.insights.v1.UsualRangeResultH\x00R\n" +
 	"usualRange\x12P\n" +
-	"\x0elifetime_value\x18\v \x01(\v2'.shared.insights.v1.LifetimeValueResultH\x00R\rlifetimeValue\x12;\n" +
+	"\x0ecohort_metrics\x18\v \x01(\v2'.shared.insights.v1.CohortMetricsResultH\x00R\rcohortMetrics\x12;\n" +
 	"\vcomputed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"computedAtB\b\n" +
 	"\x06resultJ\x04\b\x01\x10\x02\"\x90\x03\n" +
@@ -6542,19 +6542,19 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\vcohort_size\x18\x02 \x01(\x01R\n" +
 	"cohortSize\x125\n" +
 	"\x06points\x18\x03 \x03(\v2\x1d.shared.insights.v1.DataPointR\x06points\"\xed\x01\n" +
-	"\x13LifetimeValueResult\x12>\n" +
-	"\aoverall\x18\x01 \x01(\v2$.shared.insights.v1.LifetimeValueRowR\aoverall\x12?\n" +
-	"\x06series\x18\x02 \x03(\v2'.shared.insights.v1.LifetimeValueSeriesR\x06series\x12%\n" +
+	"\x13CohortMetricsResult\x12>\n" +
+	"\aoverall\x18\x01 \x01(\v2$.shared.insights.v1.CohortMetricsRowR\aoverall\x12?\n" +
+	"\x06series\x18\x02 \x03(\v2'.shared.insights.v1.CohortMetricsSeriesR\x06series\x12%\n" +
 	"\x0ecurrency_codes\x18\x03 \x03(\tR\rcurrencyCodes\x12.\n" +
 	"\x13skipped_event_count\x18\x04 \x01(\x03R\x11skippedEventCount\"\xa9\x02\n" +
-	"\x13LifetimeValueSeries\x12T\n" +
-	"\tbreakdown\x18\x01 \x03(\v26.shared.insights.v1.LifetimeValueSeries.BreakdownEntryR\tbreakdown\x12>\n" +
-	"\aoverall\x18\x02 \x01(\v2$.shared.insights.v1.LifetimeValueRowR\aoverall\x12>\n" +
-	"\acohorts\x18\x03 \x03(\v2$.shared.insights.v1.LifetimeValueRowR\acohorts\x1a<\n" +
+	"\x13CohortMetricsSeries\x12T\n" +
+	"\tbreakdown\x18\x01 \x03(\v26.shared.insights.v1.CohortMetricsSeries.BreakdownEntryR\tbreakdown\x12>\n" +
+	"\aoverall\x18\x02 \x01(\v2$.shared.insights.v1.CohortMetricsRowR\aoverall\x12>\n" +
+	"\acohorts\x18\x03 \x03(\v2$.shared.insights.v1.CohortMetricsRowR\acohorts\x1a<\n" +
 	"\x0eBreakdownEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x01\n" +
-	"\x10LifetimeValueRow\x129\n" +
+	"\x10CohortMetricsRow\x129\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12!\n" +
 	"\fperson_count\x18\x02 \x01(\x03R\vpersonCount\x12\x16\n" +
@@ -6583,7 +6583,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x10INSIGHT_TYPE_MAP\x10\a\x12\x1e\n" +
 	"\x1aINSIGHT_TYPE_SESSION_STATS\x10\b\x12\x1c\n" +
 	"\x18INSIGHT_TYPE_USUAL_RANGE\x10\t\x12\x1f\n" +
-	"\x1bINSIGHT_TYPE_LIFETIME_VALUE\x10\n" +
+	"\x1bINSIGHT_TYPE_COHORT_METRICS\x10\n" +
 	"*\x9a\x01\n" +
 	"\vGranularity\x12\x1b\n" +
 	"\x17GRANULARITY_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -6659,16 +6659,16 @@ var file_shared_insights_v1_insights_proto_goTypes = []any{
 	(*RetentionResult)(nil),            // 38: shared.insights.v1.RetentionResult
 	(*RetentionSeries)(nil),            // 39: shared.insights.v1.RetentionSeries
 	(*RetentionCohort)(nil),            // 40: shared.insights.v1.RetentionCohort
-	(*LifetimeValueResult)(nil),        // 41: shared.insights.v1.LifetimeValueResult
-	(*LifetimeValueSeries)(nil),        // 42: shared.insights.v1.LifetimeValueSeries
-	(*LifetimeValueRow)(nil),           // 43: shared.insights.v1.LifetimeValueRow
+	(*CohortMetricsResult)(nil),        // 41: shared.insights.v1.CohortMetricsResult
+	(*CohortMetricsSeries)(nil),        // 42: shared.insights.v1.CohortMetricsSeries
+	(*CohortMetricsRow)(nil),           // 43: shared.insights.v1.CohortMetricsRow
 	(*DataPoint)(nil),                  // 44: shared.insights.v1.DataPoint
 	(*GetPropertyValuesRequest)(nil),   // 45: shared.insights.v1.GetPropertyValuesRequest
 	(*GetPropertyValuesResponse)(nil),  // 46: shared.insights.v1.GetPropertyValuesResponse
 	nil,                                // 47: shared.insights.v1.TrendSeries.BreakdownEntry
 	nil,                                // 48: shared.insights.v1.FunnelSeries.BreakdownEntry
 	nil,                                // 49: shared.insights.v1.RetentionSeries.BreakdownEntry
-	nil,                                // 50: shared.insights.v1.LifetimeValueSeries.BreakdownEntry
+	nil,                                // 50: shared.insights.v1.CohortMetricsSeries.BreakdownEntry
 	(v1.LogicalOperator)(0),            // 51: common.v1.LogicalOperator
 	(*durationpb.Duration)(nil),        // 52: google.protobuf.Duration
 	(*v1.TimeRange)(nil),               // 53: common.v1.TimeRange
@@ -6705,7 +6705,7 @@ var file_shared_insights_v1_insights_proto_depIdxs = []int32{
 	15, // 21: shared.insights.v1.QueryResponse.top_k:type_name -> shared.insights.v1.TopKResult
 	29, // 22: shared.insights.v1.QueryResponse.session_stats:type_name -> shared.insights.v1.SessionStatsResult
 	31, // 23: shared.insights.v1.QueryResponse.usual_range:type_name -> shared.insights.v1.UsualRangeResult
-	41, // 24: shared.insights.v1.QueryResponse.lifetime_value:type_name -> shared.insights.v1.LifetimeValueResult
+	41, // 24: shared.insights.v1.QueryResponse.cohort_metrics:type_name -> shared.insights.v1.CohortMetricsResult
 	54, // 25: shared.insights.v1.QueryResponse.computed_at:type_name -> google.protobuf.Timestamp
 	53, // 26: shared.insights.v1.SegmentUsersRequest.time_range:type_name -> common.v1.TimeRange
 	23, // 27: shared.insights.v1.SegmentUsersRequest.events:type_name -> shared.insights.v1.EventQuery
@@ -6752,12 +6752,12 @@ var file_shared_insights_v1_insights_proto_depIdxs = []int32{
 	49, // 68: shared.insights.v1.RetentionSeries.breakdown:type_name -> shared.insights.v1.RetentionSeries.BreakdownEntry
 	40, // 69: shared.insights.v1.RetentionSeries.cohorts:type_name -> shared.insights.v1.RetentionCohort
 	44, // 70: shared.insights.v1.RetentionCohort.points:type_name -> shared.insights.v1.DataPoint
-	43, // 71: shared.insights.v1.LifetimeValueResult.overall:type_name -> shared.insights.v1.LifetimeValueRow
-	42, // 72: shared.insights.v1.LifetimeValueResult.series:type_name -> shared.insights.v1.LifetimeValueSeries
-	50, // 73: shared.insights.v1.LifetimeValueSeries.breakdown:type_name -> shared.insights.v1.LifetimeValueSeries.BreakdownEntry
-	43, // 74: shared.insights.v1.LifetimeValueSeries.overall:type_name -> shared.insights.v1.LifetimeValueRow
-	43, // 75: shared.insights.v1.LifetimeValueSeries.cohorts:type_name -> shared.insights.v1.LifetimeValueRow
-	54, // 76: shared.insights.v1.LifetimeValueRow.start_time:type_name -> google.protobuf.Timestamp
+	43, // 71: shared.insights.v1.CohortMetricsResult.overall:type_name -> shared.insights.v1.CohortMetricsRow
+	42, // 72: shared.insights.v1.CohortMetricsResult.series:type_name -> shared.insights.v1.CohortMetricsSeries
+	50, // 73: shared.insights.v1.CohortMetricsSeries.breakdown:type_name -> shared.insights.v1.CohortMetricsSeries.BreakdownEntry
+	43, // 74: shared.insights.v1.CohortMetricsSeries.overall:type_name -> shared.insights.v1.CohortMetricsRow
+	43, // 75: shared.insights.v1.CohortMetricsSeries.cohorts:type_name -> shared.insights.v1.CohortMetricsRow
+	54, // 76: shared.insights.v1.CohortMetricsRow.start_time:type_name -> google.protobuf.Timestamp
 	54, // 77: shared.insights.v1.DataPoint.time:type_name -> google.protobuf.Timestamp
 	58, // 78: shared.insights.v1.GetPropertyValuesRequest.source:type_name -> common.v1.PropertySource
 	8,  // 79: shared.insights.v1.InsightsService.Query:input_type -> shared.insights.v1.QueryRequest
@@ -6789,7 +6789,7 @@ func file_shared_insights_v1_insights_proto_init() {
 		(*queryResponse_TopK)(nil),
 		(*queryResponse_SessionStats)(nil),
 		(*queryResponse_UsualRange)(nil),
-		(*queryResponse_LifetimeValue)(nil),
+		(*queryResponse_CohortMetrics)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

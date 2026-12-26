@@ -13,10 +13,10 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// LifetimeValueLines writes an answer out: everybody, then each group and its cohorts, the
+// CohortMetricsLines writes an answer out: everybody, then each group and its cohorts, the
 // currencies, and how many payments had no amount.
-func LifetimeValueLines(r *insightsv1.LifetimeValueResult, loc *time.Location) []string {
-	line := func(name string, row *insightsv1.LifetimeValueRow) string {
+func CohortMetricsLines(r *insightsv1.CohortMetricsResult, loc *time.Location) []string {
+	line := func(name string, row *insightsv1.CohortMetricsRow) string {
 		if row.HasStartTime() {
 			name += row.GetStartTime().AsTime().In(loc).Format(", 2 Jan 15:04")
 		}
@@ -51,7 +51,7 @@ func LifetimeValueLines(r *insightsv1.LifetimeValueResult, loc *time.Location) [
 
 // Every bucket but the last is over, and whoever signed up right before the range's end has all of
 // their values once the last of them is.
-func TestLifetimeValueBuckets(t *testing.T) {
+func TestCohortMetricsBuckets(t *testing.T) {
 	at := func(year int, month time.Month, day, hour int) time.Time {
 		return time.Date(year, month, day, hour, 0, 0, 0, time.UTC)
 	}
@@ -78,7 +78,7 @@ func TestLifetimeValueBuckets(t *testing.T) {
 		{"for 24 months", month, at(2024, 1, 1, 0), at(2024, 2, 1, 0), at(2026, 12, 1, 0), 26, at(2026, 2, 1, 0), 25},
 		{"a range to come has none", day, at(2026, 1, 1, 0), at(2026, 1, 10, 0), at(2025, 12, 31, 23), 0, time.Time{}, 91},
 	} {
-		buckets, values := lifetimeValueBuckets(c.granularity, c.from, c.to, c.now)
+		buckets, values := cohortMetricsBuckets(c.granularity, c.from, c.to, c.now)
 		var last time.Time
 		if len(buckets) > 0 {
 			last = buckets[len(buckets)-1]
@@ -89,26 +89,26 @@ func TestLifetimeValueBuckets(t *testing.T) {
 	}
 }
 
-func TestGroupLifetimeValue(t *testing.T) {
+func TestGroupCohortMetrics(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
-	signedUp := func(on int, people int64, group ...string) lifetimeValueRow {
-		return lifetimeValueRow{CohortTime: day(on), Time: day(on), People: people, Breakdowns: group}
+	signedUp := func(on int, people int64, group ...string) cohortMetricsRow {
+		return cohortMetricsRow{CohortTime: day(on), Time: day(on), People: people, Breakdowns: group}
 	}
-	paid := func(on, at int, revenue float64, currency string, group ...string) lifetimeValueRow {
-		return lifetimeValueRow{CohortTime: day(on), Time: day(at), Revenue: revenue, Currency: currency, Breakdowns: group}
+	paid := func(on, at int, revenue float64, currency string, group ...string) cohortMetricsRow {
+		return cohortMetricsRow{CohortTime: day(on), Time: day(at), Revenue: revenue, Currency: currency, Breakdowns: group}
 	}
-	skipped := func(on, at int, n int64) lifetimeValueRow {
-		return lifetimeValueRow{CohortTime: day(on), Time: day(at), Skipped: n}
+	skipped := func(on, at int, n int64) cohortMetricsRow {
+		return cohortMetricsRow{CohortTime: day(on), Time: day(at), Skipped: n}
 	}
 	for _, c := range []struct {
 		name   string
-		rows   []lifetimeValueRow
+		rows   []cohortMetricsRow
 		today  int
 		values int
 		limit  int
 		want   []string
 	}{
-		{"everybody counts, whoever paid nothing too", []lifetimeValueRow{
+		{"everybody counts, whoever paid nothing too", []cohortMetricsRow{
 			signedUp(1, 2), paid(1, 1, 10, "USD"), paid(1, 2, 4, "USD"), signedUp(2, 1),
 		}, 3, 91, 10, []string{
 			"everybody, 3: 3.333 7 over [3 2]",
@@ -117,7 +117,7 @@ func TestGroupLifetimeValue(t *testing.T) {
 			"all, 2 Jan 00:00, 1: 0",
 			"USD",
 		}},
-		{"what comes too late or today adds nothing", []lifetimeValueRow{
+		{"what comes too late or today adds nothing", []cohortMetricsRow{
 			signedUp(2, 1), paid(2, 2, 1, "USD"), paid(2, 4, 100, "GBP"),
 			signedUp(4, 1), paid(4, 5, 100, "JPY"),
 			skipped(2, 2, 2), skipped(2, 4, 4), skipped(4, 5, 8),
@@ -129,7 +129,7 @@ func TestGroupLifetimeValue(t *testing.T) {
 			"USD",
 			"2 skipped",
 		}},
-		{"the groups with the most people stay", []lifetimeValueRow{
+		{"the groups with the most people stay", []cohortMetricsRow{
 			signedUp(1, 1, "rich"), paid(1, 1, 100, "", "rich"),
 			signedUp(1, 3, "big"), paid(1, 1, 3, "", "big"),
 			signedUp(2, 2, "new"),
@@ -141,7 +141,7 @@ func TestGroupLifetimeValue(t *testing.T) {
 			"$others, 1 Jan 00:00, 1: 100 100",
 			"$others, 2 Jan 00:00, 2: 0",
 		}},
-		{"groups of one size go by name", []lifetimeValueRow{
+		{"groups of one size go by name", []cohortMetricsRow{
 			signedUp(1, 1, "b"), signedUp(1, 1, "c"), signedUp(1, 1, "a"),
 		}, 1, 91, 2, []string{
 			"everybody, 3:",
@@ -149,7 +149,7 @@ func TestGroupLifetimeValue(t *testing.T) {
 			"b, 1:", "b, 1 Jan 00:00, 1:",
 			"$others, 1:", "$others, 1 Jan 00:00, 1:",
 		}},
-		{"currencies are named once", []lifetimeValueRow{
+		{"currencies are named once", []cohortMetricsRow{
 			signedUp(1, 1), paid(1, 1, 1, "USD"), paid(1, 1, 1, "EUR"), paid(1, 2, 1, "USD"), paid(1, 2, 1, ""),
 		}, 3, 91, 10, []string{
 			"everybody, 1: 2 4 over [1 1]",
@@ -165,11 +165,11 @@ func TestGroupLifetimeValue(t *testing.T) {
 				properties = []string{"campaign"}
 			}
 			buckets := chartBuckets(insightsv1.Granularity_GRANULARITY_DAY, day(1), day(c.today+1))
-			got, err := groupLifetimeValue(t.Context(), c.rows, properties, c.limit, buckets, c.values)
+			got, err := groupCohortMetrics(t.Context(), c.rows, properties, c.limit, buckets, c.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if lines := LifetimeValueLines(got, time.UTC); !slices.Equal(lines, c.want) {
+			if lines := CohortMetricsLines(got, time.UTC); !slices.Equal(lines, c.want) {
 				t.Errorf("got %q, want %q", lines, c.want)
 			}
 		})
@@ -177,9 +177,9 @@ func TestGroupLifetimeValue(t *testing.T) {
 }
 
 // ClickHouse can start a day an hour away from where Go does, while its time zone data misses a new rule.
-func TestLifetimeValueBucketOfARow(t *testing.T) {
+func TestCohortMetricsBucketOfARow(t *testing.T) {
 	day := func(d, hour int) time.Time { return time.Date(2026, 1, d, hour, 0, 0, 0, time.UTC) }
-	got, err := groupLifetimeValue(t.Context(), []lifetimeValueRow{
+	got, err := groupCohortMetrics(t.Context(), []cohortMetricsRow{
 		{CohortTime: day(1, 1), Time: day(1, 1), People: 1},
 		{CohortTime: day(1, 1), Time: day(1, 23), Revenue: 5},
 	}, nil, 10, []time.Time{day(1, 0), day(2, 0), day(3, 0)}, 91)
@@ -187,23 +187,23 @@ func TestLifetimeValueBucketOfARow(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"everybody, 1: 0 5 over [1 1]", "all, 1: 0 5 over [1 1]", "all, 1 Jan 00:00, 1: 0 5"}
-	if lines := LifetimeValueLines(got, time.UTC); !slices.Equal(lines, want) {
+	if lines := CohortMetricsLines(got, time.UTC); !slices.Equal(lines, want) {
 		t.Errorf("got %q, want %q", lines, want)
 	}
 }
 
 // A year by day fits 14 groups and "$others", and one group more doesn't.
-func TestLifetimeValueLimit(t *testing.T) {
+func TestCohortMetricsLimit(t *testing.T) {
 	first := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	buckets := chartBuckets(insightsv1.Granularity_GRANULARITY_DAY, first, first.AddDate(0, 0, 365+91))
-	var rows []lifetimeValueRow
+	var rows []cohortMetricsRow
 	for group := range 16 {
 		for _, day := range buckets[:365] {
-			rows = append(rows, lifetimeValueRow{CohortTime: day, Time: day, People: 1, Breakdowns: []string{strconv.Itoa(group)}})
+			rows = append(rows, cohortMetricsRow{CohortTime: day, Time: day, People: 1, Breakdowns: []string{strconv.Itoa(group)}})
 		}
 	}
 	for limit, want := range map[int]error{14: nil, 15: errTooMuchMemory} {
-		if _, err := groupLifetimeValue(t.Context(), rows, []string{"campaign"}, limit, buckets, 91); !errors.Is(err, want) {
+		if _, err := groupCohortMetrics(t.Context(), rows, []string{"campaign"}, limit, buckets, 91); !errors.Is(err, want) {
 			t.Errorf("%d groups: err = %v, want %v", limit, err, want)
 		}
 	}
