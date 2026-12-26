@@ -185,6 +185,14 @@ alike.
 `shared.activity`'s `GetProfileSessions` sets `recorded` on a session with a counted
 recording.
 
+## Usage
+
+`pug cron usage` counts recordings beside events: sessions whose recording counted, per project
+and per day the session started, split by platform, in `web_recording_count` and
+`app_recording_count` on `usage_daily` and `usage_periods` (migration 055). `GetUsage` returns
+them, and nothing bills on them. [`usage.md`](usage.md) section 2.1 has how they merge with the
+events' counts.
+
 ## Retention, purge and erasure
 
 - **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
@@ -242,3 +250,5 @@ recording.
   Fine at today's caps, worth a bound if projects grow large.
 - **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
   project's daily budget limits its bytes, not its number of chunks.
+- **`PUG_USAGE_RESCAN_DAYS` above 30** meters days whose recordings retention has deleted, and
+  writes 0 over their stored recording counts; see [`usage.md`](usage.md) section 8.

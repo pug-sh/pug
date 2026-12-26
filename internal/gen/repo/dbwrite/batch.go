@@ -18,14 +18,17 @@ var (
 )
 
 const upsertUsageDaily = `-- name: UpsertUsageDaily :batchexec
-insert into usage_daily (day, event_count, org_id, project_id)
-select $1, $2, p.org_id, $3
+insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
+select $1, $2, p.org_id, $3, $4, $5
 from projects p where p.id = $3 and p.deletion_time is null
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     org_id = excluded.org_id,
     update_time = now()
-where usage_daily.event_count is distinct from excluded.event_count
+where (usage_daily.event_count, usage_daily.web_recording_count, usage_daily.app_recording_count)
+  is distinct from (excluded.event_count, excluded.web_recording_count, excluded.app_recording_count)
 `
 
 type UpsertUsageDailyBatchResults struct {
@@ -35,9 +38,11 @@ type UpsertUsageDailyBatchResults struct {
 }
 
 type UpsertUsageDailyParams struct {
-	Day        pgtype.Date
-	EventCount int64
-	ProjectID  string
+	Day               pgtype.Date
+	EventCount        int64
+	ProjectID         string
+	WebRecordingCount int64
+	AppRecordingCount int64
 }
 
 // The org comes from a live project row, so a cell whose project is being
@@ -51,6 +56,8 @@ func (q *Queries) UpsertUsageDaily(ctx context.Context, arg []UpsertUsageDailyPa
 			a.Day,
 			a.EventCount,
 			a.ProjectID,
+			a.WebRecordingCount,
+			a.AppRecordingCount,
 		}
 		batch.Queue(upsertUsageDaily, vals...)
 	}
