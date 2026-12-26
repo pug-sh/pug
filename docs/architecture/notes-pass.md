@@ -66,16 +66,24 @@ is there for the demo ([demo.md](demo.md)), whose history is written at once: a 
 writes the notes that pug would have written that night. The caller also says when the project was
 created, since the demo's project is younger than its history.
 
-One look a day is enough when it is at the day's last second. A surge's visitors have a day to reach a
-goal, so the look at the next day's end counts the last of them, and it counts a best day's late
-visitors too. An hour after midnight would be too early: some would still have time, and no later look
-comes back to them. Only a day that becomes the best in its last hour and a half gets no note.
+One look a day is enough when it is at the day's end, as at its last millisecond. A surge's visitors have
+a day to reach a goal, and only the look at the next day's end sees all of them have it. It counts a best
+day's late visitors too. An hour after midnight would be too early: some would still have time, and no
+later look comes back to them. Only a day that becomes the best in its last hour and a half gets no note.
 
-New content is the one thing such a look never finds. Its source counts only events that had arrived by
-the day it judges, and all of a history that is written at once arrives today. The job is not misled
-either: it asks first whether the app's ids had arrived three weeks before.
+A look counts no goal and no next step at or after its time, since pug would not have known of it. A pass
+does count one that a wrong clock dates ahead.
 
-While the 30-minute rollup is not built, `Look` fails where a pass only warns, for the same reason.
+The days are looked at in their order. A look at an earlier day would write over what a look at a later one
+has counted. Another look at the last one is fine, as after a restart.
+
+A look never finds new content. That source counts only events that had arrived by the day it judges, and
+all of a history that is written at once arrives today. The job is not misled either: it asks first whether
+the app's ids had arrived three weeks before. A look also leaves notes alone that older passes wrote without
+their usual number (`older_traffic_source`, below).
+
+While the 30-minute rollup is not built, `Look` fails where a pass only warns, since no later look comes
+back to the day. It also fails when a rebuild of the rollup began before it was done.
 
 ## Who counts
 

@@ -235,8 +235,8 @@ func (r reader) nextSteps(ctx context.Context, projectID string, a arrival, q qu
 		}
 	}
 	until := to.Add(stepWindow)
-	if r.now.Before(until) {
-		until = r.now // a look into the past doesn't know yet what they did next
+	if r.past && r.now.Before(until) {
+		until = r.now
 	}
 	after := ">"
 	if a.reaches {

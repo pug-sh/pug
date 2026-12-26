@@ -142,36 +142,42 @@ func TestFailingSourceDoesNotStopTheNext(t *testing.T) {
 }
 
 // A demo's history is written at once, and its project is created only then. A look at each past day still writes the note
-// a pass would have written that night.
+// a pass would have written that night. A pass counts every step there is, also one that a wrong clock dates ahead.
 func TestLookIntoThePast(t *testing.T) {
 	const referrer = "news.example.com"
 	f := newFixture(t)
-	p, other := f.sourceProject(t, ""), f.sourceProject(t, "")
-	f.goal(t, p, "Sign up", commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build())
-	for _, id := range []string{p, other} {
-		f.createdAt(t, id, at(20, 0, 0))
+	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true})
+	history := func() string { // of a project with 60 visitors on March 4, six of whom sign up, and 60 more on March 6
+		id := f.sourceProject(t, "")
+		f.goal(t, id, "Sign up", commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build())
 		f.insert(t, onDay(id, 60, 4, referrer)...)
 		f.insert(t, onDay(id, 60, 6, referrer)...)
-	}
-	for i := 9; i < 60; i += 10 {
-		visitor, came := surgeVisitor(i, 60, 4, referrer)
-		signedUp := came.Add(time.Minute)
-		if i == 59 { // came at 19:48
-			signedUp = at(5, 9, 0)
+		for i := 9; i < 60; i += 10 {
+			visitor, came := surgeVisitor(i, 60, 4, referrer)
+			signedUp := came.Add(time.Minute)
+			if i == 59 { // came at 19:48
+				signedUp = at(5, 9, 0)
+			}
+			f.insert(t, act(id, visitor, "signup", signedUp, "", nil))
 		}
-		f.insert(t, act(p, visitor, "signup", signedUp, "", nil))
+		return id
+	}
+	lastMoment := func(d int) time.Time { return at(d+1, 0, 0).Add(-time.Millisecond) }
+	check := func(after, project, want string) {
+		t.Helper()
+		if got := f.oneSource(t, project).text; got != want {
+			t.Errorf("after %s the note says %q, want %q", after, got, want)
+		}
 	}
 
-	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true})
+	p, other := history(), history()
+	f.createdAt(t, p, at(20, 0, 0))
 	look := func(d int, want string) {
 		t.Helper()
-		lastSecond := at(d+1, 0, 0).Add(-time.Second)
-		if err := svc.Look(t.Context(), Project{ID: p, Loc: time.UTC, Created: at(-39, 0, 0)}, lastSecond); err != nil {
+		if err := svc.Look(t.Context(), Project{ID: p, Loc: time.UTC, Created: at(-39, 0, 0)}, lastMoment(d)); err != nil {
 			t.Fatal(err)
 		}
-		if got := f.oneSource(t, p).text; got != want {
-			t.Errorf("after the look at Mar %d the note says %q, want %q", d, got, want)
-		}
+		check(fmt.Sprintf("the look at Mar %d", d), p, want)
 	}
 	look(4, "60 visitors from news.example.com on Mar 4, usually none. Sign up: 5 of them (8%) so far; usually none do in that time.")
 	const final = "60 visitors from news.example.com on Mar 4, usually none. Sign up: 6 of them (10%) within a day; usually none do in that time."
@@ -180,6 +186,11 @@ func TestLookIntoThePast(t *testing.T) {
 	if n := f.countNotes(t, other); n != 0 {
 		t.Errorf("a project that wasn't looked at has %d notes, want none", n)
 	}
+
+	if _, err := svc.Pass(t.Context(), lastMoment(4)); err != nil {
+		t.Fatal(err)
+	}
+	check("a pass on Mar 4", other, "60 visitors from news.example.com on Mar 4, usually none. Sign up: 6 of them (10%) so far; usually none do in that time.")
 }
 
 func TestLookRunsEverySourceOverItsProject(t *testing.T) {
@@ -213,6 +224,20 @@ func TestLookNeedsTheRollup(t *testing.T) {
 	}
 	if got != nil {
 		t.Errorf("Look handed a source %v, want no source run without the rollup", got)
+	}
+}
+
+// A source can find nothing in a rollup that is filled only in part, so the look tells its caller, who would go on to the next day.
+func TestLookFailsWhenARebuildBegan(t *testing.T) {
+	for _, finished := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finished=%t", finished), func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.rebuildFirst(t, f.svc, "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
+			if err := f.svc.Look(t.Context(), Project{ID: p, Loc: time.UTC}, passNow); err == nil {
+				t.Error("Look didn't fail, though a rebuild began in it")
+			}
+		})
 	}
 }
 

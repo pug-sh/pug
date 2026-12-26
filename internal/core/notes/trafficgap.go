@@ -198,7 +198,7 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	for i, p := range projects {
 		ids[i] = p.ID
 	}
-	r := reader{ch: s.ch, now: now}
+	r := s.reader(now)
 	counts, err := r.readGapCounts(ctx, ids, end)
 	if err != nil {
 		return res, failed(ctx, "read the projects' 24-hour blocks", err)

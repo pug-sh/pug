@@ -114,6 +114,24 @@ func TestOlderNotesGetTheUsualNumber(t *testing.T) {
 	}
 }
 
+// A look at a past day goes by that day's clock. It leaves the older notes to the passes, whose clock is right for them.
+func TestLookLeavesOlderNotes(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, stepping(p, "third", 28, at(3, 9, 0), time.Hour)...)
+	f.olderNote(t, p, "news.example.com", 4)
+	before, svc := f.oneSource(t, p), f.on()
+	if err := svc.Look(t.Context(), Project{ID: p, Loc: time.UTC, Created: at(-39, 0, 0)}, olderNow); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.oneSource(t, p); !sameNote(before, after) {
+		t.Errorf("a look made an older note say %q", after.text)
+	}
+	if res, want := olderPass(t, svc), (Result{Candidates: 1, Extended: 1}); res != want {
+		t.Errorf("the pass after it: result = %+v, want %+v", res, want)
+	}
+}
+
 func TestOlderNotesThatStay(t *testing.T) {
 	f := newFixture(t)
 	update := func(query string) func(project, id string) error {

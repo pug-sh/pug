@@ -11,6 +11,11 @@ on conflict (project_id, hostname) do update set
   read_version = excluded.read_version,
   turned_away_time = excluded.turned_away_time;
 
+-- name: LockAppReleases :exec
+-- Serializes the versions stored of a project's app on one platform, for the rest of the transaction. It takes the two-int
+-- form, as LockBurstSetup does, under the class 1886742323 ("pug3"), which is used for nothing else.
+select pg_advisory_xact_lock(1886742323, hashtext(@project_id::text || ':' || @platform::text));
+
 -- name: CreateRelease :exec
 -- Writes nothing for a project that is gone.
 insert into releases (id, project_id, kind, target, version, files, after_time, seen_time, last_seen_time, adopted_time, visitor_count,
