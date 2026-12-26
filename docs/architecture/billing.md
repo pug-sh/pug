@@ -156,11 +156,12 @@ its id ([`payments.md`](payments.md) section 5). The row carries what pug owns:
 | Base plan | `base_plan_slug` | not a deal |
 | Allowance | `included_events_override` | the base plan's allowance |
 | Retention | `retention_days_override` | the base plan's retention |
+| Recordings | `recordings_monthly_limit` | the org can't record |
 | Display name | `display_name_override` | "Custom" |
 
 Term is `contract_ends_at`, and the paperwork lives in `note`. Nothing about a
-deal needs a deploy or a catalog entry. The retention override is the one that
-outlives the deal: it applies on its own (section 6).
+deal needs a deploy or a catalog entry. The retention override and the recordings
+limit outlive the deal: each applies on its own (section 6).
 
 **A deal is exactly a product and a base plan.** `custom_needs_product` holds
 `(plan_slug = 'custom') = (provider_product_id is not null)`: a deal's price is its
@@ -240,13 +241,14 @@ live, so nothing could still hold one, and 024 moved every row naming one to
 ## 5. Storage
 
 Migrations `019_create_billing_entitlements.sql`, `020_create_billing_payments.sql`
-(the product column) and `024_usage_plan_entitlements.sql` (usage billing): the
+(the product column), `024_usage_plan_entitlements.sql` (usage billing) and
+`054_billing_entitlements_recordings.sql` (the recordings limit): the
 entitlement itself, and the history behind it (section 5.1). The entitlement is a 1:1
 extension of `orgs`, so the org id is the primary key rather than a `char(20)` xid
 of its own: one row per org is then structural rather than a constraint somebody
 has to remember to add.
 
-The table as it stands after 024, abridged (the `<> ''` checks on its text
+The table as it stands after 054, abridged (the `<> ''` checks on its text
 columns are left out):
 
 ```sql
@@ -272,6 +274,11 @@ create table billing_entitlements (
   plan_slug varchar(50) not null,
   -- The provider product a deal is bought against (020).
   provider_product_id text,
+  -- How many session replay recordings the org may make per usage period (054).
+  -- NULL means none while billing is on (section 6).
+  recordings_monthly_limit bigint
+    constraint billing_entitlements_recordings_limit_check
+      check (recordings_monthly_limit > 0),
   -- How long this org's events are kept. NULL means its default length
   -- (section 6). Nothing deletes on it until retention is switched on (section 13).
   retention_days_override bigint
@@ -370,6 +377,7 @@ create table billing_entitlement_history (
   org_id char(20) not null,
   plan_slug varchar(50),
   provider_product_id text,
+  recordings_monthly_limit bigint,
   retention_days_override bigint,
   -- Kept by 024 for snapshots recorded while the trial ran; nothing writes it now.
   trial_ends_at timestamptz
@@ -454,6 +462,11 @@ resolved (five years on the current plan) or free's year; with billing off,
 `PUG_RETENTION_DAYS` (section 9). With none set there is no bound, so nothing is
 deleted; a set length deletes only once retention is switched on (section 13). The
 gates below are the allowance's and the name's, never retention's.
+
+**The recordings limit resolves on its own too** ([`recordings.md`](recordings.md)).
+`recordings_monthly_limit` is how many session replay recordings the org may make per
+usage period, and no deal, subscription or contract gates it. With billing on, an org
+without one can't record. With billing off every org may, and a stored limit is ignored.
 
 **A deal's terms are held only through its own subscription.** A `custom` row's
 overrides apply only while a live custom subscription exists: staged and not yet
@@ -694,7 +707,7 @@ mounted.
 ```shell
 pug billing show <org-id> [--history]
 pug billing set  <org-id> --plan free|custom --actor <who> [--events N]
-                          [--retention-days N]
+                          [--retention-days N] [--recordings N]
                           [--name "Acme Enterprise"] [--anchor-day 17]
                           [--until 2027-01-01] [--note "INV-123"]
                           [--provider-product prod_2f9k...]
@@ -723,9 +736,9 @@ Four rules the flags do not spell out:
   overrides the contract gated and the product: the terms belonged to the deal,
   and a product left behind would keep offering a buy button for it. With a real
   `--until` it is a comp, and keeps the overrides it is given.
-- **`--retention-days` outlives a deal.** The contract never gated it (section 6), so
-  `free` keeps it. Only `--retention-days 0` or `clear` removes it, so an operator
-  ending a deal clears it by hand.
+- **`--retention-days` and `--recordings` outlive a deal.** The contract never gated
+  them (section 6), so `free` keeps both. Only passing `0` or `clear` removes them, so
+  an operator ending a deal clears them by hand.
 - **A deal's base plan is pinned, never passed.** `set` writes `base_plan_slug`
   itself (section 4.1): the current plan on a new deal and whenever the product changes,
   the stored pin on a renewal with the same product, and nothing once the row
@@ -743,9 +756,9 @@ pug billing set o_2f9k --plan custom --provider-product prod_2f9k \
 There is no `--price`: what the deal is charged lives on its product (section 4.1), and
 `--note` is where an operator writes an agreed amount down.
 
-`--events`, `--retention-days`, `--name` and `--anchor-day` write the override
-columns; omitting one on a re-`set` leaves the stored value alone, and passing
-the empty value (`--events 0`, `--retention-days 0`, `--name ""`,
+`--events`, `--retention-days`, `--recordings`, `--name` and `--anchor-day` write the
+override columns; omitting one on a re-`set` leaves the stored value alone, and passing
+the empty value (`--events 0`, `--retention-days 0`, `--recordings 0`, `--name ""`,
 `--anchor-day 0`) clears it back to the default, except `--events 0` on a deal,
 which is refused (section 4.1). Leaving them alone is the right default because the
 common re-`set` is a renewal (a new `--until` on terms that have not changed),
