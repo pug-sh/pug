@@ -69,6 +69,7 @@ func (f *fixture) gapsWithReleases() *Service {
 // A gap note names the last version from before the fall. When the second day had no visitor, the fall is over with the last one's
 // half hour. Otherwise it is taken to be over two hours into the note.
 func TestGapNoteNamesTheVersionBeforeIt(t *testing.T) {
+	f := newFixture(t)
 	start := gapEnd.AddDate(0, 0, -2)
 	const day = 24 * time.Hour
 	stop := start // the end of the last half hour with a visitor, when neither day has one
@@ -108,7 +109,6 @@ func TestGapNoteNamesTheVersionBeforeIt(t *testing.T) {
 		{"some left, a version longer than a day before", 3, 3, []releases.Release{webVersion("example.com", start.Add(-22*time.Hour-time.Minute))}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t) // of its own: when many projects fall on one day, pug writes no note
 			p := f.project(t, "")
 			f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
 				if k == 0 {

@@ -149,13 +149,13 @@ func (f *fixture) checkNoLaunch(t *testing.T, res Result, project string) {
 }
 
 func TestPageLaunch(t *testing.T) {
+	f := newFixture(t)
 	now := at(14, 18, 0)
 	// 15 visitors from 10:00, 20 minutes apart, end in the half hour from
 	// 14:30.
 	end := at(14, 15, 0)
 
 	t.Run("a new page", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
 		res := launchPass(t, f.launchesOn(), now)
@@ -167,7 +167,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("14 visitors", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 14, 14)...)
 		res := launchPass(t, f.launchesOn(), now)
@@ -178,7 +177,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("first viewed days before", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "early", 2, at(11, 21, 0), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -188,7 +186,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("first viewed 6 days before", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "early", 1, at(8, 0, 0), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -199,7 +196,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("first viewed 7 days before", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "early", 1, at(7, 23, 50), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -211,7 +207,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("an old page", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "old", 1, at(-40, 12, 0), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -232,7 +227,6 @@ func TestPageLaunch(t *testing.T) {
 			{"13 days after the first", 1, 0}, // Mar 1
 		} {
 			t.Run(c.name, func(t *testing.T) {
-				f := newFixture(t)
 				p := f.project(t, "")
 				f.created(t, p, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 				f.insert(t, everyDay(p, "day", 10, c.first, 13)...)
@@ -246,7 +240,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a project created 9 days before", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.created(t, p, at(5, 12, 0))
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -258,7 +251,6 @@ func TestPageLaunch(t *testing.T) {
 	// sent them on 14 days. One that a wrong clock dates before the project existed
 	// is on none of those days.
 	t.Run("web tracking added to an older project", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.project(t, "")
 		f.insert(t, serverEvents(p, 10, -18, 28)...)
@@ -278,7 +270,6 @@ func TestPageLaunch(t *testing.T) {
 
 	// One visitor's clock is wrong. Two may be an import's, whose pages are old.
 	t.Run("a view dated before the project existed", func(t *testing.T) {
-		f := newFixture(t)
 		one, two := f.launchProject(t, ""), f.launchProject(t, "")
 		for p, n := range map[string]int{one: 1, two: 2} {
 			f.insert(t, pageViews(p, "clock", n, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, launchPath)...)
@@ -295,7 +286,6 @@ func TestPageLaunch(t *testing.T) {
 	// As when a site starts sending its pages to paths with one. /docs/ was last
 	// viewed before the 28 days that rule a page out first.
 	t.Run("an old page whose path gained or lost its trailing slash", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "gained", 2, at(1, 12, 0), time.Minute, "/pricing")...)
 		f.insert(t, pageViews(p, "lost", 2, at(-30, 12, 0), time.Minute, "/docs/")...)
@@ -310,7 +300,6 @@ func TestPageLaunch(t *testing.T) {
 
 	// Ten without the slash and nine with it, three of whom did both.
 	t.Run("a new page viewed with a trailing slash and without", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "bare", 10, at(14, 10, 0), 3*time.Hour, launchPath)...)
 		f.insert(t, pageViews(p, "bare", 3, at(14, 11, 0), time.Hour, launchPath+"/")...)
@@ -321,7 +310,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a new page viewed without its trailing slash days before", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "early", 2, at(11, 21, 0), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath+"/", 15, 14)...)
@@ -332,7 +320,6 @@ func TestPageLaunch(t *testing.T) {
 
 	// Without its slash, a home page's path is empty.
 	t.Run("a home page", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.project(t, "")
 		f.insert(t, tagged(everyDay(p, "day", 10, -18, 13), attribution.PropPathname, "/blog")...)
 		f.insert(t, launchDay(p, "/", 15, 14)...)
@@ -342,7 +329,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a launched page whose path gains a trailing slash", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 13)...)
@@ -356,7 +342,6 @@ func TestPageLaunch(t *testing.T) {
 	// The day before has no view without the slash, and each pass judges it again
 	// first, which must not put the slash back.
 	t.Run("a launched page whose path loses its trailing slash", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath+"/", 18, 13)...)
@@ -377,7 +362,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a bot's views", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, tagged(launchDay(p, launchPath, 15, 14), autoprop.PropBot, "true")...)
 		res := launchPass(t, f.launchesOn(), now)
@@ -385,7 +369,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a path holding an address", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, "/go/https://example.com/x", 15, 14)...)
 		res := launchPass(t, f.launchesOn(), now)
@@ -396,7 +379,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a long path", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		path := "/blog/" + strings.Repeat("a", 150)
 		f.insert(t, launchDay(p, path, 15, 14)...)
@@ -406,7 +388,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("the day grows", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -421,7 +402,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("in a half hour's first minute", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "rush", 20, at(14, 12, 0), 15*time.Second, launchPath)...)
@@ -436,7 +416,6 @@ func TestPageLaunch(t *testing.T) {
 	// The 15th comes after the last pass of the page's seventh day. The next day's
 	// passes judge that day once more, by its own window.
 	t.Run("15 visitors after the day's last pass", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "first", 1, at(8, 10, 0), time.Minute, launchPath)...)
@@ -449,7 +428,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("the day's last visitors", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, pageViews(p, "evening", 20, at(14, 20, 0), 3*time.Hour, launchPath)...)
@@ -468,7 +446,6 @@ func TestPageLaunch(t *testing.T) {
 	// The next day's passes judge the day once more, so they take in a view that
 	// comes as late as that.
 	t.Run("a view earlier that day that comes late", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -489,7 +466,6 @@ func TestPageLaunch(t *testing.T) {
 	// Such as from an app that was offline. They count toward the page's visitors
 	// and move its first view back, but no day before the note's can be its busiest.
 	t.Run("visitors of the day before that come late", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 18, 14)...) // to 15:40
@@ -509,7 +485,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("busy on the day before too, with no pass between", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 24, 13)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -520,7 +495,6 @@ func TestPageLaunch(t *testing.T) {
 
 	// ClickHouse takes 256 KiB of query text, and these 80 paths have 4 KB each.
 	t.Run("more long paths than a query can name", func(t *testing.T) {
-		f := newFixture(t)
 		var projects []string
 		for i := range 4 {
 			p := f.launchProject(t, "")
@@ -543,7 +517,6 @@ func TestPageLaunch(t *testing.T) {
 	// The pass's time is every project's. An old page takes none of the places,
 	// and neither does one whose path a note can't print.
 	t.Run("more new pages than a pass judges", func(t *testing.T) {
-		f := newFixture(t)
 		p, other := f.launchProject(t, ""), f.launchProject(t, "")
 		e := append(launchDay(other, launchPath, 18, 14), pageViews(p, "first", 1, at(1, 10, 0), time.Minute, "/old")...)
 		e = append(e, pageViews(p, "old", 60, at(14, 10, 0), time.Hour, "/old")...)
@@ -568,7 +541,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("a pass with nothing new", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -579,7 +551,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("the next days", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -598,7 +569,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("past its launch week", func(t *testing.T) {
-		f := newFixture(t)
 		svc := f.launchesOn()
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -615,7 +585,6 @@ func TestPageLaunch(t *testing.T) {
 	t.Run("in the project's zone", func(t *testing.T) {
 		// 19:00 UTC on Mar 7 is 00:30 on Mar 8 in India: 6 of its days
 		// before Mar 14, though 7 of UTC's.
-		f := newFixture(t)
 		p := f.launchProject(t, "Asia/Kolkata")
 		f.insert(t, pageViews(p, "early", 1, at(7, 19, 0), time.Minute, launchPath)...)
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
@@ -625,7 +594,6 @@ func TestPageLaunch(t *testing.T) {
 	})
 
 	t.Run("switched off", func(t *testing.T) {
-		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
 		res, err := f.svc.Pass(t.Context(), now)

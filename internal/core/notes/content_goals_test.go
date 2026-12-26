@@ -109,6 +109,7 @@ func TestContentLaunchGoals(t *testing.T) {
 // The 24 hours of a day's last visitors end after the next day's last pass, and up to an hour later still when clocks go
 // forward on that day.
 func TestContentLaunchGoalsOfTheLastVisitors(t *testing.T) {
+	f := newFixture(t)
 	for _, tc := range []struct {
 		name, zone string
 		end        time.Time // of the busiest day
@@ -117,7 +118,6 @@ func TestContentLaunchGoalsOfTheLastVisitors(t *testing.T) {
 		{"before one of 23", "America/New_York", at(8, 5, 0)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, tc.zone)
 			played := f.goal(t, p, "Played it", anyOf("content_played"))
 			launch := opens(p, "reader", 20, tc.end.Add(-2*time.Hour), lights) // the last of them 6 minutes before the end

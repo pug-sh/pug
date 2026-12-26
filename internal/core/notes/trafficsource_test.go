@@ -748,9 +748,9 @@ func TestSurgesWithoutAPlaceAreLogged(t *testing.T) {
 // Each new domain costs a read of 28 days, and anyone with a project's public key can make domains up, so the pass
 // judges only a project's 200 busiest.
 func TestOnlyTheBusiestNewDomainsAreJudged(t *testing.T) {
+	f := newFixture(t)
 	for busier, want := range map[int]int{199: 1, 200: 0} {
 		t.Run(fmt.Sprintf("%d busier", busier), func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			f.insert(t, append(regulars(p, busier, 16), onDay(p, 15, 4, "news.example.com")...)...)
 			if res := sourcePass(t, f.on(), sourceNow); res.Written != want {
@@ -877,6 +877,7 @@ func TestNewProjectsRegularSourceIsNotASurge(t *testing.T) {
 // before: its servers' events and crawlers' page views are no days without the source, and a page view dated before the
 // project was created is a wrong clock's or an import's.
 func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name    string
 		created time.Time
@@ -901,7 +902,6 @@ func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
 		{"an import from before the project", at(4, 7, 0), quiet},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", c.created, p); err != nil {
 				t.Fatal(err)
@@ -1027,6 +1027,7 @@ func TestSourceNoteNamesItsLandingPageAndCampaign(t *testing.T) {
 
 // A visitor lands on one page a visit. The pages they open after it on a single-page site carry the referrer too.
 func TestLandingPageIsAVisitsFirst(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name     string
 		events   func(project string) []testutil.Event
@@ -1055,7 +1056,6 @@ func TestLandingPageIsAVisitsFirst(t *testing.T) {
 		}, "", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.sourceProject(t, "")
 			f.insert(t, c.events(p)...)
 			sourcePass(t, f.on(), sourceNow)
@@ -1072,6 +1072,7 @@ func TestLandingPageIsAVisitsFirst(t *testing.T) {
 
 // A visitor the note already counts can still take a value to the bar, as when a page view arrives late.
 func TestNoteNamesAValueThatReachesTheBarLate(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name string
 		with func([]testutil.Event) []testutil.Event
@@ -1085,7 +1086,6 @@ func TestNoteNamesAValueThatReachesTheBarLate(t *testing.T) {
 		}, "Campaign: spring (newsletter, email)."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.sourceProject(t, "")
 			from := func(prefix string, n int) []testutil.Event {
 				return visits(p, prefix, n, at(4, 8, 0), 12*time.Hour, "news.example.com")
@@ -1278,6 +1278,7 @@ func TestCampaignStaysOneNote(t *testing.T) {
 // A note holds 90 of the project's days at most. A day past them isn't judged, so its visitors
 // change nothing on the note, its busiest day included.
 func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name, zone string
 		start      time.Time
@@ -1287,7 +1288,6 @@ func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
 		{"over a clock change", "America/New_York", time.Date(2025, 12, 9, 14, 0, 0, 0, mustLoad(t, "America/New_York")), 8},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.sourceProject(t, c.zone)
 			w := sourceWrite(p)
 			w.GroupKey = sourceKey("social.example.com")
@@ -1387,6 +1387,11 @@ func TestSurgeStartsAtTwiceAUsualHalfHour(t *testing.T) {
 // A note that can't be written fails the pass. The project's other notes, its other day and the other zones still get
 // theirs.
 func TestAFailedNoteDoesNotStopTheRest(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.pg.Exec(t.Context(),
+		"alter table annotations add constraint refused check (group_key <> 'referrer:refused.example.com')"); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name string
 		zone string // of the project whose note fails
@@ -1398,11 +1403,6 @@ func TestAFailedNoteDoesNotStopTheRest(t *testing.T) {
 		{"the next zone", "Asia/Kolkata", 4, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
-			if _, err := f.pg.Exec(t.Context(),
-				"alter table annotations add constraint refused check (group_key <> 'referrer:refused.example.com')"); err != nil {
-				t.Fatal(err)
-			}
 			failing := f.sourceProject(t, c.zone)
 			other := failing
 			projects := []Project{{ID: failing, Loc: mustLoad(t, cmp.Or(c.zone, "UTC"))}}
@@ -1439,6 +1439,7 @@ func (h onLine) Handle(ctx context.Context, r slog.Record) error {
 
 // Every read after the deadline fails too, so the pass stops there and says so once.
 func TestPassStopsAtItsDeadline(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name  string
 		until string // the log line the deadline passes at, or "" for before the pass
@@ -1449,7 +1450,6 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 		{"after the first note", "pug note", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			var projects []Project
 			var events []testutil.Event
 			for _, zone := range []string{"America/New_York", "Europe/Berlin", "UTC"} {

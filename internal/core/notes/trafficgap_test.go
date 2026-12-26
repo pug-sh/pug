@@ -218,6 +218,7 @@ func eachDay(project string, start time.Time, days int, n func(d int) int) []tes
 // Nothing stopped on either project. Judged by its first days alone, each would
 // get a note.
 func TestNewProjectsFirstDaysAreNotAGap(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name  string
 		start time.Time
@@ -238,7 +239,6 @@ func TestNewProjectsFirstDaysAreNotAGap(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			f.insert(t, eachDay(p, c.start, 21, c.n)...)
 			svc := f.gapsOn()
@@ -531,6 +531,7 @@ func TestLiveNoteGoesOnUpToAFifth(t *testing.T) {
 // then each block has one burst. A note that ended while the day had too many
 // doesn't run on once neither block does, whether or not a pass saw that day.
 func TestNoteStaysEndedAfterASmallRecovery(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name   string
 		burst  int             // each burst's visitors; the usual day is 100
@@ -543,7 +544,6 @@ func TestNoteStaysEndedAfterASmallRecovery(t *testing.T) {
 		{"a fifth, with no pass that day", 10, []time.Duration{25 * time.Hour}, at(15, 13, 0)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			f.insert(t, slices.Concat(
 				blocks(p, "human", gapEnd, stopped(0)),
@@ -741,9 +741,9 @@ func TestBotsDoNotHideAGap(t *testing.T) {
 }
 
 func TestQuietWeekendsAreNotGaps(t *testing.T) {
+	f := newFixture(t)
 	for _, weekend := range []int{10, 0} {
 		t.Run(fmt.Sprintf("%d visitors a day", weekend), func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			var events []testutil.Event
 			for day := at(-15, 0, 0); day.Before(at(19, 0, 0)); day = day.AddDate(0, 0, 1) { // Fri Feb 13 to Wed Mar 18
@@ -927,6 +927,7 @@ func TestOneProjectsFailureDoesNotStopTheRest(t *testing.T) {
 // Every read after the deadline fails too, so the projects left get one error
 // together, not one each. When a step fails of the deadline, that is the error.
 func TestGapsStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name    string
 		during  bool // whether the first note's write is still waiting for a lock at the deadline
@@ -936,7 +937,6 @@ func TestGapsStopAtTheDeadline(t *testing.T) {
 		{"during the first note's write", true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			var projects []Project
 			for i := range 9 { // Under half of them stopped, or none would get a note.
 				p := f.project(t, "")

@@ -198,6 +198,7 @@ func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
 // first project it was handed, here the one with the higher id: passes that start at different projects then leave out
 // different ones.
 func TestSourcesStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name, source string
 		visitors     int    // from an AI assistant to each project's new page; under 20 make no best day
@@ -216,7 +217,6 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 		{"after a page launch that grew", "page_launch", 40, "pug note", true, Result{Extended: 1}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			var projects []Project
 			// Two are left in a note's own zone, so that a source that went on would log an error for each.
 			for _, zone := range []string{"UTC", "UTC", "UTC", "Asia/Kolkata"} {
@@ -291,6 +291,7 @@ func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Pro
 // A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
 // never get to a new note that waited for them all.
 func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name, source string
 		visitors     int // under 20 make no best day
@@ -300,7 +301,6 @@ func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
 		{"page launches", "page_launch", 40},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			projects := f.growingAndNew(t, c.source, c.visitors)
 			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
 
@@ -349,6 +349,7 @@ func (c *cutConn) QueryRow(ctx context.Context, query string, args ...any) chdri
 // Whichever read the deadline cuts off, the source logs one error for both. The switches are off, so that every run finds
 // the same notes stored.
 func TestAReadCutOffIsLoggedOnce(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name, source string
 		visitors     int // under 20 make no best day
@@ -357,7 +358,6 @@ func TestAReadCutOffIsLoggedOnce(t *testing.T) {
 		{"page launches", "page_launch", 40},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			projects := f.growingAndNew(t, c.source, c.visitors)
 			conn := &cutConn{Conn: f.ch.Conn}
 			svc := f.service(Config{})

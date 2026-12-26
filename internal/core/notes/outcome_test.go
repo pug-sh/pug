@@ -330,6 +330,7 @@ func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
 // The last pass that judges a day runs minutes before the next one ends, so its
 // last visitors have had less than a day, and an hour less when clocks go forward.
 func TestLastPassLeavesNoOutcomeOpen(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name, zone  string
 		day         time.Time // the start of the note's day
@@ -339,7 +340,6 @@ func TestLastPassLeavesNoOutcomeOpen(t *testing.T) {
 		{"a day of 23 hours follows", "America/New_York", at(7, 5, 0), at(8, 5, 5), at(9, 3, 55)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.sourceProject(t, c.zone)
 			f.insert(t, usualVisitors(p, 10)...)
 			const referrer = "news.example.com"
