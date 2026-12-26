@@ -148,9 +148,9 @@ func (s *Store) Look(ctx context.Context, q Question, viewed time.Time) (State, 
 	return st, nil
 }
 
-// encode is answer as Redis holds it. A retention answer is mostly zeros, which compress well.
+// encode is answer as Redis holds it: the same bytes each time, so TooBig measures what Put stores.
 func encode(answer *insightsv1.QueryResponse) ([]byte, error) {
-	raw, err := proto.Marshal(answer)
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(answer)
 	if err != nil {
 		return nil, err
 	}
