@@ -59,6 +59,24 @@ Each note a source writes, or would write, gets a log line with its project, its
 and end, and a digest of its group key: the first 12 hex digits of the key's sha256. A key can hold
 what a client sent, such as a referrer domain, and a log is out of reach of any erasure.
 
+### A look at a past day
+
+`Service.Look` runs the sources over one project, as a pass at the time its caller gives would have. It
+is there for the demo ([demo.md](demo.md)), whose history is written at once: a look at each past day
+writes the notes that pug would have written that night. The caller also says when the project was
+created, since the demo's project is younger than its history.
+
+One look a day is enough when it is at the day's last second. A surge's visitors have a day to reach a
+goal, so the look at the next day's end counts the last of them, and it counts a best day's late
+visitors too. An hour after midnight would be too early: some would still have time, and no later look
+comes back to them. Only a day that becomes the best in its last hour and a half gets no note.
+
+New content is the one thing such a look never finds. Its source counts only events that had arrived by
+the day it judges, and all of a history that is written at once arrives today. The job is not misled
+either: it asks first whether the app's ids had arrived three weeks before.
+
+While the 30-minute rollup is not built, `Look` fails where a pass only warns, for the same reason.
+
 ## Who counts
 
 A visitor is a distinct id in the rollup's rows with `bot = 0`. Cookieless ids count, so on a site

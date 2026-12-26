@@ -77,7 +77,7 @@ type Service struct {
 	cfg      Config
 	sources  []source
 	// build is the 30-minute rollup's build the running pass reads, by its id.
-	// Pass sets it, so a Service runs one pass at a time.
+	// Pass and Look set it, so a Service runs one of them at a time.
 	build string
 }
 
@@ -135,6 +135,30 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 			slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped), slog.Bool("failed", err != nil))
 	}
 	return results, errors.Join(errs...)
+}
+
+// Look runs each source over p alone, as a pass at now would have. now can lie in
+// the past, and p.Created can be another time than the project's own: a demo's
+// history is written at once, and is older than its project. Only new content is
+// never found in such a history, since that source counts no event that arrived
+// after the day it judges. A source that fails has logged and recorded its
+// failure, and the next one still runs. Without a finished 30-minute rollup Look
+// fails, where Pass only warns, since no later pass looks at a past day.
+func (s *Service) Look(ctx context.Context, p Project, now time.Time) error {
+	build, err := s.rollupBuild(ctx)
+	if err == nil && build == "" {
+		err = errors.New("it is not built")
+	}
+	if err != nil {
+		return failed(ctx, "look up the 30-minute rollup", err)
+	}
+	s.build = build
+	var errs []error
+	for _, src := range s.sources {
+		_, err := src.run(ctx, []Project{p}, now)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // rollupBuild returns the id of the 30-minute rollup's finished build, or ""
