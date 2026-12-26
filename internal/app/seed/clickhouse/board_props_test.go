@@ -69,7 +69,7 @@ func TestClickedLinksCarryHref(t *testing.T) {
 
 	links := 0
 	for range 1000 {
-		props := (&sessionState{}).apply(step{kind: "click"})
+		props := (&sessionState{r: newSource()}).apply(step{kind: "click"})
 		href, ok := props["href"].(string)
 		if ok != (props["tag"] == "A") {
 			t.Fatalf("click on %v has href %q", props["tag"], href)
@@ -221,7 +221,7 @@ func TestScrollDepthFollowsPageType(t *testing.T) {
 	avg := func(path string) float64 {
 		var sum int
 		for range 4000 {
-			sum += scrollDepth("web", path)
+			sum += scrollDepth(newSource(), "web", path)
 		}
 		return float64(sum) / 4000
 	}

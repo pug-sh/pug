@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"testing"
-	"time"
 
 	"buf.build/go/protovalidate"
 	"google.golang.org/protobuf/proto"
@@ -22,59 +21,9 @@ import (
 // the strength of two of those rules: an auto property key starts with '$' and
 // a custom one never does (see chq.PropertyExpr).
 func TestGeneratedEventsPassEventRules(t *testing.T) {
-	f := newSessionFactory()
-	end := testNow
-	dayStart := utcDay(end).Add(-oneDay)
-	sources := map[string][]event{}
-
-	// Every journey on every device, with and without an AI referral, so no
-	// step depends on the draw.
-	for _, prof := range deviceProfiles {
-		journeys := append([]journeyDef{webSignupJourney}, webJourneys...)
-		if isApp(prof.platform) {
-			journeys = append([]journeyDef{appInstallJourney}, appJourneys...)
-		}
-		u := f.users[0]
-		u.member = true
-		u.devices = []deviceProfile{prof}
-		for _, jd := range journeys {
-			for _, aiShare := range []float64{0, 1} {
-				sources["journeys"] = append(sources["journeys"], buildSession(&u, prof, jd, dayStart, end, f.memory(&u), aiShare)...)
-			}
-		}
-	}
-	// The backfill's own draw, which adds bot crawls and the sessions only a
-	// user's history leads to, such as a trial converting.
-	for range 3000 {
-		sources["backfill"] = append(sources["backfill"], f.session(t.Context(), backfillFrom(end), end)...)
-	}
-	sources["AI visits"] = f.aiVisitsOn(t.Context(), dayStart, dayStart.Add(oneDay), 2000, everyNthUser(3))
-	sources["crawler requests"] = crawlerDay("proj", dayStart, dayStart.Add(oneDay), time.Time{})
-
-	g := NewLiveGenerator()
-	for range 200 {
-		live := g.LiveSession(end)
-		live = append(live, g.LiveBotSession(end)...)
-		live = append(live, LiveCrawlerRequest("proj", end))
-		for _, e := range live {
-			sources["live"] = append(sources["live"], event{
-				eventID:          e.EventID,
-				distinctID:       e.DistinctID,
-				sessionID:        e.SessionID,
-				kind:             e.Kind,
-				occurTime:        e.OccurTime,
-				autoProperties:   e.AutoProperties,
-				customProperties: e.CustomProperties,
-			})
-		}
-	}
-
+	sources := generatedEvents(t)
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
 		events := sources[name]
-		if len(events) == 0 {
-			t.Errorf("%s: no events generated", name)
-			continue
-		}
 		// One report per kind and error, so a key broken on every event
 		// doesn't print thousands of lines.
 		type failure struct{ kind, err string }

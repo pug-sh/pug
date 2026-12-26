@@ -1,14 +1,13 @@
 package seed
 
 import (
+	"fmt"
 	"maps"
 	"math"
 	"math/rand/v2"
-
-	"github.com/google/uuid"
 )
 
-// The generator simulates traffic for "Pug & Pals" — a fictional
+// The generator simulates traffic for "Pug & Pals", a fictional
 // direct-to-consumer dog supply store (food, treats, toys, grooming, gear,
 // home) with a web storefront, iOS/Android apps, and a paid "Pug Club"
 // membership.
@@ -19,11 +18,11 @@ import (
 //     level from a fixed per-user seed, so every factory instance (backfill,
 //     live worker, restarts) agrees on who each user is.
 //   - Engagement follows a power law (a few whales, a long tail of
-//     one-timers), users join over time and many churn — signup events fire
+//     one-timers), users join over time and many churn. Signup events fire
 //     on a user's first session, so signup cohorts line up with retention
 //     cohorts and the retention grid decays like a real product's.
 //   - Sessions are stateful: a checkout funnel carries one cart through
-//     product_viewed → add_to_cart → checkout_started → purchase with
+//     product_viewed, add_to_cart, checkout_started and purchase with
 //     consistent product ids and amounts.
 //   - Event names and property shapes follow the well-known event catalog
 //     in proto/common/events/v1 (purchase, screen_view, signin, ...).
@@ -39,12 +38,17 @@ import (
 // Helpers
 // ---------------------------------------------------------------------------
 
+// newSource is a source for one session. Sessions are played side by side, and a
+// source is for one goroutine.
+func newSource() *rand.Rand {
+	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+}
+
 func weightedIndex(weights []int) int {
 	return weightedIndexN(rand.IntN, weights)
 }
 
-// weightedIndexR is weightedIndex driven by a caller-owned source, used for
-// deterministic per-user attribute streams.
+// weightedIndexR is weightedIndex with a source of the caller's.
 func weightedIndexR(r *rand.Rand, weights []int) int {
 	return weightedIndexN(r.IntN, weights)
 }
@@ -57,7 +61,7 @@ func weightedIndexN(intN func(int) int, weights []int) int {
 	if total <= 0 {
 		// All-zero or empty weights have no valid weighted pick; return the
 		// first index rather than panicking in intN(0). Every caller passes a
-		// non-empty, positive-weight table today — this only guards a future
+		// non-empty, positive-weight table today, so this only guards a future
 		// degenerate one.
 		return 0
 	}
@@ -71,8 +75,8 @@ func weightedIndexN(intN func(int) int, weights []int) int {
 	return len(weights) - 1
 }
 
-func shortID() string {
-	return uuid.New().String()[:8]
+func shortID(r *rand.Rand) string {
+	return fmt.Sprintf("%08x", r.Uint32())
 }
 
 func round2(x float64) float64 {

@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
 )
 
@@ -74,38 +75,59 @@ var catalogSeed = []struct {
 }
 
 var (
-	catalog        []product
-	catalogWeights []int
-	categories     []string
-	byCategory     map[string][]product
-	productBySlug  map[string]product
+	catalog      []product
+	catalogShelf *shelf
+	categories   []string
 )
 
 func init() {
-	byCategory = make(map[string][]product)
-	productBySlug = make(map[string]product)
 	for i, c := range catalogSeed {
-		slug := strings.ToLower(c.name)
-		slug = strings.NewReplacer(" ", "-", "&", "and", "--", "-").Replace(slug)
-		p := product{
-			id:       fmt.Sprintf("prod-%04d", i+1),
-			sku:      fmt.Sprintf("PUG-%s-%03d", strings.ToUpper(c.category[:3]), i+1),
-			name:     c.name,
-			slug:     slug,
-			category: c.category,
-			brand:    c.brand,
-			price:    c.price,
+		catalog = append(catalog, newCatalogProduct(i, c.name, c.category, c.brand, c.price))
+		if len(categories) == 0 || categories[len(categories)-1] != c.category {
+			categories = append(categories, c.category)
 		}
-		catalog = append(catalog, p)
-		// Cheaper items sell more often.
-		catalogWeights = append(catalogWeights, int(2500/c.price)+5)
-		if len(byCategory[p.category]) == 0 {
-			categories = append(categories, p.category)
-		}
-		byCategory[p.category] = append(byCategory[p.category], p)
-		productBySlug[p.slug] = p
+	}
+	catalogShelf = newShelf(catalog)
+}
+
+// newCatalogProduct is the product at place i of everything the shop has ever sold.
+func newCatalogProduct(i int, name, category, brand string, price float64) product {
+	return product{
+		id:       fmt.Sprintf("prod-%04d", i+1),
+		sku:      fmt.Sprintf("PUG-%s-%03d", strings.ToUpper(category[:3]), i+1),
+		name:     name,
+		slug:     slugOf(name),
+		category: category,
+		brand:    brand,
+		price:    price,
 	}
 }
+
+func (p *product) pageTitle() string { return p.name + " | Pug & Pals" }
+
+func slugOf(name string) string {
+	return strings.NewReplacer(" ", "-", "&", "and", "--", "-").Replace(strings.ToLower(name))
+}
+
+// shelf is what the shop sells at one time.
+type shelf struct {
+	products   []product
+	weights    []int // cheaper items sell more often
+	bySlug     map[string]product
+	inCategory map[string]int
+}
+
+func newShelf(products []product) *shelf {
+	s := &shelf{products: products, bySlug: map[string]product{}, inCategory: map[string]int{}}
+	for _, p := range products {
+		s.weights = append(s.weights, int(2500/p.price)+5)
+		s.bySlug[p.slug] = p
+		s.inCategory[p.category]++
+	}
+	return s
+}
+
+func (s *shelf) pick(r *rand.Rand) product { return s.products[weightedIndexR(r, s.weights)] }
 
 const storeURL = "https://pugandpals.example.com"
 

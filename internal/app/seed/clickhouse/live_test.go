@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -146,4 +147,21 @@ func TestTrialsConvertAfterARestart(t *testing.T) {
 	if diff := cmp.Diff(first, restart()); diff != "" {
 		t.Errorf("another restart ended the trials differently (-first +second):\n%s", diff)
 	}
+}
+
+// TestLiveGeneratorSideBySide is for the race detector: the worker plays visitors, robots and crawlers at the same time.
+func TestLiveGeneratorSideBySide(t *testing.T) {
+	g := NewLiveGenerator()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				now := time.Now().UTC()
+				if len(g.LiveSession(now)) == 0 || len(g.LiveBotSession(now)) == 0 || LiveCrawlerRequest("proj", now).EventID == "" {
+					t.Error("a session or a request without events")
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

@@ -385,7 +385,7 @@ func TestAIFeaturedPagesExist(t *testing.T) {
 	for _, s := range aiFeaturedPages {
 		switch s.kind {
 		case "product_viewed":
-			if _, ok := productBySlug[s.arg]; !ok {
+			if _, ok := catalogShelf.bySlug[s.arg]; !ok {
 				t.Errorf("no product %q", s.arg)
 			}
 		case "help_article_viewed":
