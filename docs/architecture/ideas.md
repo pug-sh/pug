@@ -1,6 +1,7 @@
 # Ideas
 
-Status: built. `dashboard.ideas.v1.IdeasService`, `pug cron ideas`, `internal/core/ideas`.
+Status: built. `dashboard.ideas.v1.IdeasService`, `shared.ideas.v1.IdeasService`, `pug cron ideas`,
+`internal/core/ideas`.
 
 An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
 on their first day come back in the second week more often". A project's team writes ideas down, and
@@ -231,7 +232,13 @@ for it, and the app says so.
 ## Who can use it
 
 Viewers read, members write ideas down and test them, and admins inherit (`authz.ResourceIdea`). It
-takes a person who is signed in. Private keys and apps connected over MCP can't reach it yet.
+takes a person who is signed in.
+
+Private keys and apps connected over MCP only read them, through `shared.ideas.v1` (the tool
+`list_ideas`). It says less than the app's API, since an assistant passes on whatever it reads: the two
+shares come only with a verdict that compares them, and where nobody counts yet it says that instead of
+`NEEDS_MORE_PEOPLE`. `ObstacleTo` decides when that is, by the same rule as the app's page. It goes by
+the last test: nobody counts until a later one has run.
 
 ## Erasure, deletion, retention
 

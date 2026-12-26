@@ -158,6 +158,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
 	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
 
+	// --- shared.ideas.v1.IdeasService ---
+	"/shared.ideas.v1.IdeasService/List": authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
+
 	// --- shared.trackinghealth.v1.TrackingHealthService ---
 	"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
 

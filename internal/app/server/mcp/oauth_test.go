@@ -25,7 +25,9 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/xid"
 	"golang.org/x/oauth2"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
@@ -33,6 +35,7 @@ import (
 	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
 	shareddashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/dashboards"
 	goalsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/goals"
+	sharedideasrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/ideas"
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
 	"github.com/pug-sh/pug/internal/cimd"
 	corealerts "github.com/pug-sh/pug/internal/core/alerts"
@@ -40,16 +43,20 @@ import (
 	"github.com/pug-sh/pug/internal/core/authz"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coregoals "github.com/pug-sh/pug/internal/core/goals"
+	coreideas "github.com/pug-sh/pug/internal/core/ideas"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	mcpgrantsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/ideas/v1/sharedideasv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -332,6 +339,7 @@ type oauthBackend struct {
 	project  string
 	jwt      string
 	profiles *stubProfiles
+	ideas    *coreideas.Service
 	// oldPage has the person approve on the first consent page, which didn't say the app gets later features too.
 	oldPage bool
 }
@@ -435,8 +443,12 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	ep, eh := sharedalertsv1connect.NewAlertsServiceHandler(
 		sharedalertsrpc.NewServer(corealerts.NewService(db.PgW), corealerts.Kinds{TrafficGap: true, WeekSummary: true}), opts)
 	mux.Handle(ep, sharedMW.Wrap(eh))
-	gp, gh := goalsv1connect.NewGoalsServiceHandler(goalsrpc.NewServer(coregoals.NewService(db.PgW, goalRows{})), opts)
+	goals := coregoals.NewService(db.PgW, goalRows{})
+	gp, gh := goalsv1connect.NewGoalsServiceHandler(goalsrpc.NewServer(goals), opts)
 	mux.Handle(gp, sharedMW.Wrap(gh))
+	b.ideas = coreideas.NewService(db.PgW, goalRows{}, goals)
+	ip, ih := sharedideasv1connect.NewIdeasServiceHandler(sharedideasrpc.NewServer(b.ideas), opts)
+	mux.Handle(ip, sharedMW.Wrap(ih))
 	dp, dh := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(coredashboards.NewService(db.PgRO, db.PgW), testDashboardBaseURL), opts)
 	mux.Handle(dp, sharedMW.Wrap(dh))
@@ -1112,5 +1124,57 @@ func TestE2E_OAuthGoals(t *testing.T) {
 	read(keyed, b.project, "create_goal", map[string]any{"display_name": "Signed up", "event": map[string]any{"kind": "signup"}}, &saved)
 	if got := list(session, b.project); len(got) != 1 || got[0].DisplayName != "Signed up" {
 		t.Errorf("list_goals after removing one and setting one with a key = %+v, want the key's alone", got)
+	}
+}
+
+// Everybody who may read a project reads its ideas: a viewer's app, one approved on the first consent page, and a private key.
+func TestE2E_OAuthIdeas(t *testing.T) {
+	b := newOAuthBackend(t)
+	viewed := b.joinOrg("Globex")
+	test, err := protojson.Marshal(ideasv1.IdeaTest_builder{
+		TestTime: timestamppb.New(time.Date(2026, 12, 25, 0, 40, 0, 0, time.UTC)), Verdict: ideasv1.Verdict_VERDICT_HOLDS_UP.Enum(),
+		ComparisonTime: timestamppb.New(time.Date(2026, 11, 30, 0, 40, 0, 0, time.UTC)),
+		Comparison: ideasv1.Comparison_builder{
+			DidCount: proto.Int64(450), ReachedShare: proto.Float64(0.34), OthersReachedShare: proto.Float64(0.27), RestReachedShare: proto.Float64(0.11),
+		}.Build(),
+		UsualStep: proto.Bool(false),
+	}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{} // what an assistant reads, by project
+	for project, kind := range map[string]string{b.project: "friend_invited", viewed: "search"} {
+		idea, err := b.ideas.Create(t.Context(), project, b.customer, commonv1.EventFilter_builder{Kind: &kind}.Build(),
+			ideasv1.Outcome_builder{SecondWeekReturn: &ideasv1.SecondWeekReturn{}}.Build())
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		b.exec("update ideas set test = $2, test_time = '2026-12-25T00:40:00Z' where id = $1", idea.GetId(), test)
+		want[project] = fmt.Sprintf(`{"ideas":[{"event":{"filters":[],"kind":%q},"id":%q,"outcome":"OUTCOME_SECOND_WEEK_RETURN",`+
+			`"test":{"did_count":"450","others_reached_share":0.27,"reached_share":0.34,"test_time":"2026-12-25T00:40:00Z",`+
+			`"verdict":"VERDICT_HOLDS_UP","verdict_time":"2026-11-30T00:40:00Z"}}]}`, kind, idea.GetId())
+	}
+	b.oldPage = true
+	early, _, _ := b.connect()
+	b.oldPage = false
+	session, _, _ := b.connect()
+	keyed, _ := connectMCP(t, b.url+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	for _, c := range []struct {
+		name    string
+		session *gomcp.ClientSession
+		project string
+	}{
+		{"an admin's app", session, b.project},
+		{"a viewer's app", session, viewed},
+		{"an app approved on the first page", early, b.project},
+		{"a private key", keyed, b.project},
+	} {
+		res, err := c.session.CallTool(t.Context(), &gomcp.CallToolParams{Name: "list_ideas", Arguments: map[string]any{"project_id": c.project}})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := toolText(res); got != want[c.project] {
+			t.Errorf("%s reads\n%s\nwant\n%s", c.name, got, want[c.project])
+		}
 	}
 }

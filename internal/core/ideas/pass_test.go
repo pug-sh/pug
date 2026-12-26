@@ -280,8 +280,10 @@ func TestPassThatTestsNothingItListed(t *testing.T) {
 	}
 }
 
-// Without that, it would fail every hour. The runs in between have nothing to do, which doesn't say that the job works.
+// Without that, it would fail every hour. The runs in between have nothing to do, so they log no failure, and they don't say
+// that the job works.
 func TestPassTriesInVainOnceADay(t *testing.T) {
+	logs := logged(t)
 	for name, breaks := range map[string]func(l *lab, idea *ideasv1.Idea){
 		"it can't be tested": func(l *lab, _ *ideasv1.Idea) { l.before = func() error { return errors.New("refused") } },
 		"it can't be read": func(l *lab, idea *ideasv1.Idea) {
@@ -295,8 +297,12 @@ func TestPassTriesInVainOnceADay(t *testing.T) {
 				at    time.Time
 				fails bool
 			}{{lastNight, true}, {lastNight.Add(time.Hour), false}, {lastNight.Add(day), true}} {
+				logs.Reset()
 				if works, err := l.Pass(t.Context(), c.at); works || (err != nil) != c.fails {
 					t.Errorf("at %v, Pass = %t, %v, want false, and an error = %t", c.at, works, err, c.fails)
+				}
+				if strings.Contains(logs.String(), "ideas failed") != c.fails {
+					t.Errorf("at %v, the pass says %q, want a failure in it = %t", c.at, logs, c.fails)
 				}
 			}
 		})

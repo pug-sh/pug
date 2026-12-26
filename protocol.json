@@ -7,6 +7,7 @@
 "shared.dashboards.v1": {"minor": 7, "status": "served", "digest": "sha256:525e82479c5dd2988add4d49570304c78ff42f1fe7ec5690ef1b9957d942f47f"},
 "shared.findings.v1": {"minor": 14, "status": "served", "digest": "sha256:ef530404b4394c7c78d37e5dc6cd01a0e25eee29e2b750c198936d74fcd53db9"},
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},
+"shared.ideas.v1": {"minor": 1, "status": "served", "digest": "sha256:bbbf753f98bc0e2d64f7b006627fafcb4b44259f7500e7d871ce378312809ffa"},
 "shared.insights.v1": {"minor": 7, "status": "served", "digest": "sha256:1123265e82640aa5e98ea487a955e77525535716596d81a15df56eb48ecd0246"},
 "shared.profiles.v1": {"minor": 4, "status": "served", "digest": "sha256:85ed179a7dbe74ce86a95e2a1e22b67652551c3fc765caa80dd380f421925715"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},

@@ -116,6 +116,7 @@ var curatedToolNames = []string{
 	"list_dashboards",
 	"list_email_subscriptions",
 	"list_goals",
+	"list_ideas",
 	"list_projects",
 	"preview_goal",
 	"query_insights",

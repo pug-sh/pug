@@ -422,6 +422,37 @@ func roundUp(n float64) int64 {
 	return int64(math.Ceil(n/unit) * unit)
 }
 
+// Obstacle is why nobody at all counts for an idea, so that more people wouldn't help.
+type Obstacle int
+
+const (
+	NoObstacle Obstacle = iota
+	TooNew              // pug is so new in the project that everybody still looks new
+	NoCookies           // all visitors come without cookies, so nobody can be recognized later
+)
+
+// ObstacleTo returns why nobody at all counted in the last test of an idea about coming back, and from when on a new test can
+// have somebody in it, which can have passed since. A test that doesn't say when it ran counts as one before that. The app's
+// page has the same rule, and an assistant has to say what people read there.
+func ObstacleTo(idea *ideasv1.Idea) (Obstacle, time.Time) {
+	test := idea.GetTest()
+	if !idea.GetOutcome().HasSecondWeekReturn() || test.GetVerdict() != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+		return NoObstacle, time.Time{}
+	}
+	if !test.HasCountingStartTime() {
+		if test.GetCookielessCount() > 0 {
+			return NoCookies, time.Time{}
+		}
+		return NoObstacle, time.Time{} // nobody came at all
+	}
+	// A test looks at whole days. The first who count can be in one from the day after the end of their second week on.
+	until := test.GetCountingStartTime().AsTime().Add(secondWeekOver + day)
+	if test.GetArrivalCount() == 0 && until.After(test.GetTestTime().AsTime()) {
+		return TooNew, until
+	}
+	return NoObstacle, time.Time{}
+}
+
 // settle is an idea's test after a new look at people, by what the last one said. A verdict stays until the numbers say
 // otherwise just as clearly, or it would go back and forth from night to night.
 func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
