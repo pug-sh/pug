@@ -117,6 +117,13 @@ type InsightsServiceClient interface {
 	// filter and break down by. Call it before query_insights so that filters and
 	// breakdowns reference keys that actually exist in this project.
 	//
+	// profile_property_keys are what the project knows about people, such as their
+	// plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
+	// breakdowns or metrics. FILTER_OPERATOR_NOT_EQUALS, NOT_CONTAINS, NOT_IN and
+	// IS_NOT_SET also match everybody the property isn't known for, visitors without a
+	// profile included. Add an IS_SET filter to leave them out. An empty string among
+	// the values of IN or NOT_IN stands for them.
+	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -264,6 +271,13 @@ type InsightsServiceHandler interface {
 	// GetFilterSchema lists the event kinds and the property keys/types available to
 	// filter and break down by. Call it before query_insights so that filters and
 	// breakdowns reference keys that actually exist in this project.
+	//
+	// profile_property_keys are what the project knows about people, such as their
+	// plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
+	// breakdowns or metrics. FILTER_OPERATOR_NOT_EQUALS, NOT_CONTAINS, NOT_IN and
+	// IS_NOT_SET also match everybody the property isn't known for, visitors without a
+	// profile included. Add an IS_SET filter to leave them out. An empty string among
+	// the values of IN or NOT_IN stands for them.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.

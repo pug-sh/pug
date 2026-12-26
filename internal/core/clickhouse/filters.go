@@ -307,33 +307,50 @@ func routeOperator(f *commonv1.PropertyFilter, stringExpr, numericExpr string) (
 // The alias only prefixes the outer distinct_id reference; subquery columns reference
 // profiles/profile_aliases tables directly and are unaffected by the alias.
 //
-// The IN set is the full identity set of every matching profile: id,
+// A filter that matches somebody without the property, such as "is not", matches
+// somebody without a profile too, as it does in a list of people. No lookup finds
+// them, so it looks up who doesn't match and leaves those out: NOT IN, over
+// NOT <prop_op>. So a filter and its opposite share everybody out between them.
+//
+// The set is the full identity set of every profile it looks up: id,
 // external_id, and alias ids. It restates profiles.IdentityUnionCTE's id
 // sources rather than referencing it: a Condition is a self-contained fragment
 // with no CTE to register against, and the property predicate filters profiles
 // before the union. Keep the id sources in step.
 //
-// The two are NOT equivalent relations: this reads the raw profiles table
-// while IdentityUnionCTE reads latest_profiles (argMax by insert_time). Under
-// ReplacingMergeTree a superseded row still matches until the parts merge, so
-// a soft-deleted or since-changed profile can pass this filter while the CTE
-// correctly drops it.
+// Like the CTE, it reads a profile's latest row and an alias's latest profile.
+// The rows they replaced stay in the tables, a profile's until the parts merge
+// and an alias's for good, and would count somebody by what they were.
 //
-// It generates: [alias.]distinct_id IN (
+// Of an id that is one profile's external_id and another's alias, the profile
+// with the smaller id is the owner, as in the CTE. An alias always starts with
+// "anon-", so only such external ids are looked up beside the aliases. An alias
+// of a deleted profile still claims its id here until the erasure deletes it,
+// where the CTE ignores it at once.
 //
-//	SELECT p.id FROM profiles p WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
+// It generates: [alias.]distinct_id [NOT] IN (
+//
+//	SELECT dist_id FROM (
+//	    SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids
+//	    FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
+//	) ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''
 //	UNION ALL
-//	SELECT p.external_id FROM profiles p WHERE p.project_id=? AND p.is_deleted=0 AND (p.external_id != '' AND <prop_op>)
-//	UNION ALL
-//	SELECT pa.alias_id FROM profile_aliases pa WHERE pa.project_id=? AND pa.profile_id IN (
-//	    SELECT p.id FROM profiles p WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
+//	SELECT dist_id FROM (
+//	    SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id
+//	    FROM profile_aliases pa WHERE pa.project_id=? GROUP BY pa.alias_id
+//	    UNION ALL
+//	    SELECT p.external_id, p.id
+//	    FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND startsWith(p.external_id, 'anon-')
+//	) GROUP BY dist_id HAVING min(profile_id) IN (
+//	    SELECT p.id FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
 //	)
 //
 // )
 //
-// The non-empty external_id guard is scoped to that branch alone, mirroring
-// IdentityUnionCTE's per-value arrayFilter: an anonymous profile (empty
-// external_id) still resolves through its own id and aliases.
+// The non-empty guard goes by id, mirroring IdentityUnionCTE's per-value
+// arrayFilter: an anonymous profile (empty external_id) still resolves through
+// its own id and aliases. The two ids of a row take the ARRAY JOIN clause, since
+// ClickHouse refuses the arrayJoin() function in a query that it may cache.
 func profileFilterCondition(projectID string, f *commonv1.PropertyFilter, alias string) (Condition, error) {
 	if projectID == "" {
 		return Condition{}, errors.New("profile property filter requires a non-empty project ID")
@@ -343,40 +360,64 @@ func profileFilterCondition(projectID string, f *commonv1.PropertyFilter, alias 
 	if err != nil {
 		return Condition{}, err
 	}
+	membership := "IN"
+	if matchesNoValue(f) {
+		membership, innerCond = "NOT IN", RawCond("NOT ("+innerCond.SQL()+")", innerCond.Args()...)
+	}
 
 	distinctIDCol := "distinct_id"
 	if alias != "" {
 		distinctIDCol = alias + ".distinct_id"
 	}
 
-	externalIDCond := And(RawCond("p.external_id != ''"), innerCond)
-
-	// Each branch yields its predicate SQL and that predicate's args together,
-	// so the two can't drift apart: the placeholder count below is a backstop,
-	// and a count check cannot see a swapped pair.
-	branch := func(cond Condition) (string, []any) {
-		return cond.SQL(), append([]any{projectID}, cond.Args()...)
-	}
-	idSQL, idArgs := branch(innerCond)
-	extSQL, extArgs := branch(externalIDCond)
-	aliasInnerSQL, aliasInnerArgs := branch(innerCond)
-
-	sql := fmt.Sprintf(`%s IN (
-		SELECT p.id FROM profiles p WHERE p.project_id = ? AND p.is_deleted = 0 AND %s
+	sql := fmt.Sprintf(`%[1]s %[2]s (
+		SELECT dist_id FROM (
+			SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids
+			FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND %[3]s
+		) ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''
 		UNION ALL
-		SELECT p.external_id FROM profiles p WHERE p.project_id = ? AND p.is_deleted = 0 AND %s
-		UNION ALL
-		SELECT pa.alias_id FROM profile_aliases pa WHERE pa.project_id = ? AND pa.profile_id IN (
-			SELECT p.id FROM profiles p WHERE p.project_id = ? AND p.is_deleted = 0 AND %s
+		SELECT dist_id FROM (
+			SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id
+			FROM profile_aliases pa WHERE pa.project_id = ? GROUP BY pa.alias_id
+			UNION ALL
+			SELECT p.external_id, p.id
+			FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND startsWith(p.external_id, 'anon-')
+		) GROUP BY dist_id HAVING min(profile_id) IN (
+			SELECT p.id FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND %[3]s
 		)
-	)`, distinctIDCol, idSQL, extSQL, aliasInnerSQL)
-
-	args := slices.Concat(idArgs, extArgs, []any{projectID}, aliasInnerArgs)
+	)`, distinctIDCol, membership, innerCond.SQL())
+	args := slices.Concat([]any{projectID}, innerCond.Args(), []any{projectID, projectID, projectID}, innerCond.Args())
 
 	if n := strings.Count(sql, "?"); n != len(args) {
 		return Condition{}, fmt.Errorf("internal: filter placeholder count mismatch (%d != %d)", n, len(args))
 	}
 	return RawCond(sql, args...), nil
+}
+
+// matchesNoValue reports whether f matches somebody without the property, who reads as the empty
+// string. The proto rules allow an empty string in a list of values and refuse one as the only value.
+func matchesNoValue(f *commonv1.PropertyFilter) bool {
+	switch f.GetOperator() {
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS,
+		commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET:
+		return true
+	case commonv1.FilterOperator_FILTER_OPERATOR_IN:
+		return slices.Contains(f.GetValues(), "")
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN:
+		return !slices.Contains(f.GetValues(), "")
+	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS,
+		commonv1.FilterOperator_FILTER_OPERATOR_CONTAINS,
+		commonv1.FilterOperator_FILTER_OPERATOR_IS_SET,
+		commonv1.FilterOperator_FILTER_OPERATOR_LTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_GTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_LT,
+		commonv1.FilterOperator_FILTER_OPERATOR_GT,
+		commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_BETWEEN:
+		return false
+	}
+	return false
 }
 
 func numericSQLComparator(op commonv1.FilterOperator) string {

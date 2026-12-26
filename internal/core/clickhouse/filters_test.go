@@ -1,6 +1,7 @@
 package clickhouse_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -404,44 +405,39 @@ func TestPropertyCondition_ProfileSource_Equals(t *testing.T) {
 	if !strings.Contains(sql, "distinct_id IN (") {
 		t.Errorf("expected profile subquery, got: %s", sql)
 	}
-	if !strings.Contains(sql, "SELECT p.id FROM profiles p WHERE") {
-		t.Errorf("expected profile.id selection, got: %s", sql)
+	// Post-identify events are keyed by external_id, so the identity set needs it.
+	if !strings.Contains(sql, "SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids") {
+		t.Errorf("expected both ids of a profile, got: %s", sql)
 	}
 	if !strings.Contains(sql, "UNION ALL") {
 		t.Errorf("expected UNION ALL for aliases, got: %s", sql)
 	}
-	// Post-identify events are keyed by external_id, so the identity set needs it.
-	if !strings.Contains(sql, "SELECT p.external_id FROM profiles p WHERE") {
-		t.Errorf("expected external_id branch, got: %s", sql)
-	}
-	if !strings.Contains(sql, "SELECT pa.alias_id FROM profile_aliases pa") {
+	if !strings.Contains(sql, "SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id") {
 		t.Errorf("expected profile_aliases subquery, got: %s", sql)
 	}
 	if !strings.Contains(sql, "coalesce(CAST(properties.`plan` AS Nullable(String)), '')") {
 		t.Errorf("expected JSON subcolumn read for profile property, got: %s", sql)
 	}
-	// One guard per branch. A bare Contains would still pass with the
-	// external_id branch's guard dropped, re-admitting an erased profile's
-	// events into every profile-filtered insight.
-	if n := strings.Count(sql, "is_deleted = 0"); n != 3 {
-		t.Errorf("expected 3 soft-delete guards (one per branch), got %d: %s", n, sql)
+	// Every read of profiles leaves a deleted one out, or an erased profile's
+	// events would be back in every profile-filtered insight. The two that read the
+	// property don't ask for an external_id: a profile without one still resolves by
+	// its id and aliases, and only the empty id itself is dropped.
+	const liveProfiles = "FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND "
+	if n := strings.Count(sql, liveProfiles+"coalesce(CAST(properties.`plan` AS Nullable(String)), '') = ?\n"); n != 2 {
+		t.Errorf("expected 2 reads of the live profiles on the plan, got %d: %s", n, sql)
 	}
-	// The non-empty guard belongs to the external_id branch alone; the id and
-	// alias branches must still resolve a profile whose external_id is empty.
-	if n := strings.Count(sql, "external_id != ''"); n != 1 {
-		t.Errorf("expected exactly 1 external_id guard, got %d: %s", n, sql)
+	if !strings.Contains(sql, liveProfiles+"startsWith(p.external_id, 'anon-')\n") {
+		t.Errorf("expected the external ids that can be an alias too, got: %s", sql)
 	}
-	const unguardedIDBranch = "SELECT p.id FROM profiles p WHERE p.project_id = ? AND p.is_deleted = 0 AND " +
-		"coalesce(CAST(properties.`plan` AS Nullable(String)), '') = ?"
-	if strings.Count(sql, unguardedIDBranch) != 2 {
-		t.Errorf("expected unguarded id and alias-inner branches, got: %s", sql)
+	if !strings.Contains(sql, "ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''") {
+		t.Errorf("expected the empty id to be dropped, got: %s", sql)
 	}
-	// Exact args: [projectID, filterValue, projectID, filterValue, projectID, projectID, filterValue]
-	// Maps to: id branch (p.project_id=?, ...plan=?), external_id branch (p.project_id=?, ...plan=?),
-	// aliases (pa.project_id=?, inner p.project_id=?, ...plan=?). The external_id
-	// guard is argless, so scoping it to one branch leaves this list unchanged.
+	// Exact args: [projectID, filterValue, projectID, projectID, projectID, filterValue]
+	// Maps to: a profile's own ids (p.project_id=?, ...plan=?), aliases
+	// (pa.project_id=?), external ids that can be one too (p.project_id=?), and
+	// the owners of both (p.project_id=?, ...plan=?).
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", "pro", "proj_abc", "pro", "proj_abc", "proj_abc", "pro"}
+	wantArgs := []any{"proj_abc", "pro", "proj_abc", "proj_abc", "proj_abc", "pro"}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -469,7 +465,7 @@ func TestPropertyCondition_ProfileSource_IsSet(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(CAST(properties.`email` AS Nullable(String)), '') != ''") {
 		t.Errorf("expected IS_SET condition for profile property, got: %s", sql)
 	}
-	// Zero-arg operator: args are only projectIDs (4 total: id, external_id, alias outer+inner)
+	// Zero-arg operator: args are only projectIDs, one for each table read.
 	args := cond.Args()
 	wantArgs := []any{"proj_abc", "proj_abc", "proj_abc", "proj_abc"}
 	if len(args) != len(wantArgs) {
@@ -482,33 +478,36 @@ func TestPropertyCondition_ProfileSource_IsSet(t *testing.T) {
 	}
 }
 
-func TestPropertyCondition_ProfileSource_IsNotSet(t *testing.T) {
-	f := commonv1.PropertyFilter_builder{
-		Property: proto.String("phone"),
-		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(),
-		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}.Build()
-	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+// Somebody without the property, or without a profile, matches these four operators and no other.
+// No lookup finds them, so the condition leaves out whoever doesn't match instead.
+func TestPropertyCondition_ProfileSource_WithoutTheProperty(t *testing.T) {
+	matched := []commonv1.FilterOperator{
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN,
+		commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET,
 	}
-	sql := cond.SQL()
-	if !strings.Contains(sql, "distinct_id IN (") {
-		t.Errorf("expected profile subquery, got: %s", sql)
-	}
-	if !strings.Contains(sql, "coalesce(CAST(properties.`phone` AS Nullable(String)), '') = ''") {
-		t.Errorf("expected IS_NOT_SET condition for profile property, got: %s", sql)
-	}
-	// Zero-arg operator: args are only projectIDs (4 total: id, external_id, alias outer+inner)
-	args := cond.Args()
-	wantArgs := []any{"proj_abc", "proj_abc", "proj_abc", "proj_abc"}
-	if len(args) != len(wantArgs) {
-		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
-	}
-	for i := range wantArgs {
-		if args[i] != wantArgs[i] {
-			t.Errorf("arg[%d] = %v, want %v", i, args[i], wantArgs[i])
+	for number, name := range commonv1.FilterOperator_name {
+		operator := commonv1.FilterOperator(number)
+		if operator == commonv1.FilterOperator_FILTER_OPERATOR_UNSPECIFIED {
+			continue
 		}
+		t.Run(name, func(t *testing.T) {
+			cond, err := clickhouse.PropertyConditionAliased(commonv1.PropertyFilter_builder{
+				Property: proto.String("plan"), Operator: operator.Enum(), Value: proto.String("1"), Values: []string{"1", "2"},
+				Source: commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
+			}.Build(), "proj_abc", "e")
+			if err != nil {
+				t.Fatalf("PropertyConditionAliased: %v", err)
+			}
+			want := "e.distinct_id IN ("
+			if slices.Contains(matched, operator) {
+				want = "e.distinct_id NOT IN ("
+			}
+			if !strings.HasPrefix(cond.SQL(), want) {
+				t.Errorf("doesn't start with %q: %s", want, cond.SQL())
+			}
+		})
 	}
 }
 
@@ -530,10 +529,10 @@ func TestPropertyCondition_ProfileSource_In(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(CAST(properties.`plan` AS Nullable(String)), '') IN (?, ?)") {
 		t.Errorf("expected IN condition for profile property, got: %s", sql)
 	}
-	// Multi-value operator: one (projectID, val1, val2) group per branch (id,
-	// external_id, alias; the alias branch carries outer + inner projectIDs).
+	// Multi-value operator: (projectID, val1, val2) for a profile's own ids and
+	// for the owners, with the aliases' and external ids' projectIDs in between.
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", "pro", "enterprise", "proj_abc", "pro", "enterprise", "proj_abc", "proj_abc", "pro", "enterprise"}
+	wantArgs := []any{"proj_abc", "pro", "enterprise", "proj_abc", "proj_abc", "proj_abc", "pro", "enterprise"}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -562,9 +561,9 @@ func TestPropertyCondition_ProfileSource_GTE(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(properties.`score`.:Float64, CAST(properties.`score`.:Int64 AS Nullable(Float64)), toFloat64OrNull(properties.`score`.:String)) >= ?") {
 		t.Errorf("expected typed numeric condition for profile property, got: %s", sql)
 	}
-	// Numeric operator: one (projectID, numericValue) group per branch.
+	// Numeric operator: the same places, with the value as a number.
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", 42.5, "proj_abc", 42.5, "proj_abc", "proj_abc", 42.5}
+	wantArgs := []any{"proj_abc", 42.5, "proj_abc", "proj_abc", "proj_abc", 42.5}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -606,7 +605,7 @@ func TestPropertyCondition_ProfileSource_Aliased(t *testing.T) {
 	if !strings.Contains(sql, "e.distinct_id IN (") {
 		t.Errorf("expected aliased profile subquery, got: %s", sql)
 	}
-	if !strings.Contains(sql, "SELECT p.id FROM profiles p WHERE") {
+	if !strings.Contains(sql, "SELECT p.id FROM profiles p FINAL WHERE") {
 		t.Errorf("expected profile.id selection with alias, got: %s", sql)
 	}
 }
@@ -1024,7 +1023,7 @@ func TestPropertyCondition_ProfileSource_Between(t *testing.T) {
 		t.Errorf("expected typed numeric condition for profile property, got: %s", sql)
 	}
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", float64(10), float64(50), "proj_abc", float64(10), float64(50), "proj_abc", "proj_abc", float64(10), float64(50)}
+	wantArgs := []any{"proj_abc", float64(10), float64(50), "proj_abc", "proj_abc", "proj_abc", float64(10), float64(50)}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}

@@ -1296,6 +1296,45 @@ func TestGetEventExplorer(t *testing.T) {
 		}
 	})
 
+	t.Run("filters by a person's property", func(t *testing.T) {
+		for id, properties := range map[string]string{"user-1": `{"plan":"pro"}`, "user-2": `{"plan":"free"}`} {
+			if err := ch.Conn.Exec(ctx,
+				`INSERT INTO profiles (id, project_id, properties) VALUES (?, ?, ?)`,
+				id, "proj-1", properties,
+			); err != nil {
+				t.Fatalf("seed profile: %v", err)
+			}
+		}
+		// anon-1 is user-1. Nothing is known about user-3, who isn't on pro either.
+		for operator, want := range map[commonv1.FilterOperator][]string{
+			commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:     {"user-1 page_view", "user-1 purchase", "anon-1 anon_action"},
+			commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS: {"user-2 page_view", "user-2 signup", "user-3 page_view"},
+		} {
+			evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
+				ProjectID: "proj-1",
+				PageSize:  100,
+				PropertyFilters: []*commonv1.PropertyFilter{
+					commonv1.PropertyFilter_builder{
+						Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
+						Property: proto.String("plan"),
+						Operator: operator.Enum(),
+						Value:    proto.String("pro"),
+					}.Build(),
+				},
+			})
+			if err != nil {
+				t.Fatalf("GetEventExplorer: %v", err)
+			}
+			var got []string
+			for _, e := range evts {
+				got = append(got, e.DistinctID+" "+e.Kind)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: got %v, want %v", operator, got, want)
+			}
+		}
+	})
+
 	t.Run("pagination", func(t *testing.T) {
 		evts1, cursor1, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
