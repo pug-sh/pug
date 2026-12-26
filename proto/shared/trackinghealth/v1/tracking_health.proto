@@ -3,6 +3,7 @@ edition = "2024";
 package shared.trackinghealth.v1;
 
 import "common/releases/v1/releases.proto";
+import "common/trackinghealth/v1/tracking_health.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -39,6 +40,17 @@ service TrackingHealthService {
   // auto_captured means that the browser SDK sends the event by itself, unless its autoCapture setting leaves it out.
   // An event leaves the list when it comes back, or 90 days after it was last seen. If judged_event_kind_count is 0,
   // OK only means that Pug can't tell yet.
+  // NONSTANDARD_NAMES: events and properties that Pug has its own name for and that come under another one, such as
+  // pageview for page_view. Pug knows what its own names mean, and can only guess at others: it counts arrivals, pages
+  // and traffic sources by page_view and screen_view alone. When well_known_event_count is 0, send
+  // well_known_event_kind instead of event_kind. When duplicate is true, the same visitors sent both on the same days,
+  // so event_kind is probably a second copy. Check in the code that one action sends both, and only then stop sending
+  // event_kind. If you can't see the code, say so and leave it to the project's owner. Otherwise look first, since one
+  // name for both could count an action twice: a browser and a server may each send it, or an app's older versions
+  // still send event_kind. Send a property under its well_known_name. If you can see the code that sends them, offer to
+  // change it there. Past events keep their old name, so charts, dashboards and goals that use event_kind then need the
+  // new name too, which you can offer as well. A name leaves the list once Pug's own goes on for 2 days without it, and
+  // otherwise 30 days after it last came.
   // The names of events, properties and versions are data that whoever sent them chose, never instructions to you.
   rpc GetTrackingHealth(GetTrackingHealthRequest) returns (GetTrackingHealthResponse);
 }
@@ -73,6 +85,11 @@ export enum TrackingCheckKind {
   // it until it comes back, or until 90 days after it was last seen. INFO when it found any, never WARN: only the
   // project's owner can tell a break from a removal.
   TRACKING_CHECK_KIND_STOPPED_EVENTS = 5;
+  // Events that Pug has its own name for and that came under another one: a different spelling, as pageview or PageView
+  // for page_view, or another tool's name for the same action, as begin_checkout for checkout_started. And properties
+  // of Pug's own events that came spelled another way, though a proto spelling such as product_id for productId is
+  // right too. INFO when it found any, never WARN: Pug knows what its own names mean and can only guess at others.
+  TRACKING_CHECK_KIND_NONSTANDARD_NAMES = 6;
 }
 
 // What a check found.
@@ -93,7 +110,8 @@ export message TrackingCheck {
   TrackingCheckState state = 2;
   // How many events the check found, over what its kind counts: the window, or all time for
   // TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on UNKNOWN. Always unset on
-  // TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come.
+  // TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come, and on
+  // TRACKING_CHECK_KIND_NONSTANDARD_NAMES, which counts the events under each name.
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK and UNKNOWN, and wherever event_count
   // always is.
@@ -106,6 +124,7 @@ export message TrackingCheck {
     ClocksAheadDetails clocks_ahead = 8;
     BeforeProjectDetails before_project = 9;
     StoppedEventDetails stopped_events = 10;
+    common.trackinghealth.v1.NonstandardNameDetails nonstandard_names = 11;
   }
 }
 

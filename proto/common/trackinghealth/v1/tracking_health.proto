@@ -1,0 +1,58 @@
+edition = "2024";
+package common.trackinghealth.v1;
+
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/trackinghealth/v1;commontrackinghealthv1";
+
+// Types shared by the APIs that say what a check of tracking health found.
+
+// What TRACKING_CHECK_KIND_NONSTANDARD_NAMES found.
+export message NonstandardNameDetails {
+  // The events that came under another name than Pug's own, at most 20: those that the most visitors sent first.
+  repeated NonstandardEventName events = 1;
+  // The properties of Pug's own events that came spelled another way, at most 20: the most recently sent first.
+  repeated NonstandardPropertyName properties = 2;
+}
+
+// An event that Pug has its own name for and that came under another one.
+export message NonstandardEventName {
+  // The name it came under.
+  string event_kind = 1;
+  // Pug's own name for it.
+  string well_known_event_kind = 2;
+  // How many events came under event_kind in the window.
+  int64 event_count = 3;
+  // How many different visitors sent those. Past some 50,000 it is an estimate, within about 1%. A cookieless visitor
+  // counts anew each day.
+  int64 visitor_count = 4;
+  // How many events came under well_known_event_kind in the window. Zero means that the project can send that name
+  // instead.
+  int64 well_known_event_count = 5;
+  // Whether the same actions probably come under both names: nine in ten or more of the events under event_kind have
+  // one under well_known_event_kind from the same visitor on the same day. If one action does send both, the project
+  // can stop sending event_kind. When it is false and well_known_event_count isn't zero, look before a change: a
+  // browser and a server may send the same action for two visitor ids, or an app's older versions still send
+  // event_kind.
+  bool duplicate = 6;
+  // When an event last came under event_kind.
+  google.protobuf.Timestamp last_event_time = 7;
+}
+
+// A property of one of Pug's own events that came spelled another way.
+export message NonstandardPropertyName {
+  // The event's name.
+  string event_kind = 1;
+  // The property's name as it came, cut at 128 characters.
+  string name = 2;
+  // The name Pug's SDKs send it under.
+  string well_known_name = 3;
+  // When an event last came with it.
+  google.protobuf.Timestamp last_event_time = 4;
+}
