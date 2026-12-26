@@ -129,13 +129,14 @@ func TestIntegration_ChartBucketsAreClickHouses(t *testing.T) {
 	}
 
 	ch := testutil.SetupClickHouse(t)
-	from := time.Date(2025, 1, 10, 10, 30, 0, 0, time.UTC)
-	for _, tz := range []string{
-		"UTC", "Asia/Kolkata", "America/New_York",
-		"America/Santiago",    // skips midnight on 7 September
-		"America/Havana",      // has midnight twice on 2 November
-		"Australia/Lord_Howe", // moves its clocks by half an hour
+	for tz, year := range map[string]int{
+		"UTC": 2025, "Asia/Kolkata": 2025, "America/New_York": 2025,
+		"America/Santiago":    2025, // skips midnight on 7 September
+		"America/Havana":      2025, // has midnight twice on 2 November
+		"Australia/Lord_Howe": 2025, // moves its clocks by half an hour
+		"Pacific/Apia":        2011, // skips 30 December
 	} {
+		from := time.Date(year, 1, 10, 10, 30, 0, 0, time.UTC)
 		loc, err := time.LoadLocation(tz)
 		if err != nil {
 			t.Fatal(err)
