@@ -265,6 +265,23 @@ func TestRenderedTile_InsightRequiresOutcome(t *testing.T) {
 	}
 }
 
+func TestRenderedTile_UnreadableRequiresError(t *testing.T) {
+	msg := dashboardsv1.RenderedTile_builder{
+		Tile: dashboardsv1.DashboardTile_builder{Unreadable: &dashboardsv1.UnreadableTileContent{}}.Build(),
+	}.Build()
+	if err := protovalidate.Validate(msg); !violatesRule(err, "rendered_tile.unreadable_requires_error") {
+		t.Errorf("no outcome: err = %v, want rendered_tile.unreadable_requires_error", err)
+	}
+	msg.SetResult(&insightsv1.QueryResponse{})
+	if err := protovalidate.Validate(msg); !violatesRule(err, "rendered_tile.unreadable_requires_error") {
+		t.Errorf("a result: err = %v, want rendered_tile.unreadable_requires_error", err)
+	}
+	msg.SetErrorMessage("can't be shown")
+	if err := protovalidate.Validate(msg); err != nil {
+		t.Errorf("an error_message: %v", err)
+	}
+}
+
 func validSpec() *insightsv1.InsightQuerySpec {
 	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
@@ -284,6 +301,24 @@ func validTileInput() *dashboardsv1.DashboardTileInput {
 		DisplayName: proto.String("ok"),
 		Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
 	}.Build()
+}
+
+// A tile without content is refused, never read as "keep what is stored": a server drops
+// content of a kind it doesn't know, so it would lose a newer app's change and report it saved.
+func TestDashboardTileInput_UnreadableSaysSoAndHasAnID(t *testing.T) {
+	stored := dashboardsv1.DashboardTileInput_builder{Id: proto.String("tile"), Unreadable: &dashboardsv1.UnreadableTileContent{}}.Build()
+	if err := protovalidate.Validate(stored); err != nil {
+		t.Errorf("a stored tile: %v", err)
+	}
+	for _, id := range []*string{nil, proto.String("")} {
+		in := dashboardsv1.DashboardTileInput_builder{Id: id, Unreadable: &dashboardsv1.UnreadableTileContent{}}.Build()
+		if err := protovalidate.Validate(in); !violatesRule(err, "dashboard_tile_input.unreadable_needs_id") {
+			t.Errorf("a new tile: err = %v, want dashboard_tile_input.unreadable_needs_id", err)
+		}
+	}
+	if err := protovalidate.Validate(dashboardsv1.DashboardTileInput_builder{Id: proto.String("tile")}.Build()); err == nil {
+		t.Error("a stored tile without content was accepted")
+	}
 }
 
 func TestUpsertRequest_AcceptsValidPayload(t *testing.T) {

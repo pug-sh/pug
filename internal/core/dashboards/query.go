@@ -169,13 +169,12 @@ func renderInsightTile(
 	}
 	const invalidQuery = commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY
 	if len(tile.InsightQuery) == 0 {
-		return failed(invalidQuery, "insight tile is missing its query"), nil
+		return failed(invalidQuery, unreadableMessage), nil // TileToRPC logs it
 	}
 	spec, err := MapToSpecMessage(tile.InsightQuery)
 	if err != nil {
-		slog.WarnContext(ctx, "dashboard tile query decode failed",
-			slog.String("tile_id", tile.ID), slogx.Error(err))
-		return failed(invalidQuery, "invalid query parameters: "+err.Error()), nil
+		LogUnreadableTileOnce(ctx, tile.ID, tile.InsightQuery, err)
+		return failed(invalidQuery, unreadableMessage), nil
 	}
 	if err := coreinsights.CheckSpecSize(spec); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",

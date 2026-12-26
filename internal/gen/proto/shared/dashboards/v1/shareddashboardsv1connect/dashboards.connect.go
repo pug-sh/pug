@@ -53,8 +53,9 @@ type DashboardsServiceClient interface {
 	// chart and its position on the 12-column grid. A trends tile also draws its
 	// spec's formulas and leaves off each event with hidden set. It may also draw a
 	// rolling average, a running total or shares of each bucket, set in the app and
-	// not returned here. Pass update_time to upsert_dashboard when you edit the
-	// dashboard.
+	// not returned here. A tile with unreadable set can't be shown right now, but it
+	// is still saved: tell the person, and don't replace it. Pass update_time to
+	// upsert_dashboard when you edit the dashboard.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// Upsert creates a dashboard or edits one. It returns the dashboard's link, if
 	// the server has one, which you give to the person, and the ids of the tiles
@@ -150,8 +151,9 @@ type DashboardsServiceHandler interface {
 	// chart and its position on the 12-column grid. A trends tile also draws its
 	// spec's formulas and leaves off each event with hidden set. It may also draw a
 	// rolling average, a running total or shares of each bucket, set in the app and
-	// not returned here. Pass update_time to upsert_dashboard when you edit the
-	// dashboard.
+	// not returned here. A tile with unreadable set can't be shown right now, but it
+	// is still saved: tell the person, and don't replace it. Pass update_time to
+	// upsert_dashboard when you edit the dashboard.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// Upsert creates a dashboard or edits one. It returns the dashboard's link, if
 	// the server has one, which you give to the person, and the ids of the tiles

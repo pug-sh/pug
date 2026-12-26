@@ -72,6 +72,7 @@ message DashboardTile {
     option (buf.validate.oneof).required = true;
     InsightTileContent insight = 5;
     MarkdownTileContent markdown = 6;
+    UnreadableTileContent unreadable = 16;
   }
   // The tile's placement on the uniform dashboard grid.
   GridPosition position = 15;
@@ -111,7 +112,7 @@ enum ComparePeriod {
 
 message InsightTileContent {
   // No tile view draws session stats or a usual range, and a server without the
-  // enum value can't decode a stored one, which fails the whole dashboard's Get.
+  // enum value can't read a stored one.
   shared.insights.v1.InsightQuerySpec spec = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {
@@ -130,6 +131,11 @@ message InsightTileContent {
 message MarkdownTileContent {
   string body = 1 [(buf.validate.field).string = {min_len: 1, max_len: 100000}];
 }
+
+// UnreadableTileContent stands for a stored tile the server can't read, such as
+// one with a chart kind or an option that only a later version knows. The tile
+// has its name, description, position and view_mode, and nothing else.
+message UnreadableTileContent {}
 
 // ThresholdRule colors a KPI value based on a comparison against `value`.
 // Evaluation is client-side; the server only stores and returns the rule.
@@ -368,13 +374,26 @@ message DashboardsServiceUpsertRequest {
 // insert-as-new fallback). Duplicate non-empty ids within a single request are
 // rejected with CodeInvalidArgument.
 message DashboardTileInput {
+  option (buf.validate.message).cel = {
+    id: "dashboard_tile_input.unreadable_needs_id"
+    message: "a new tile can't be unreadable"
+    expression: "!has(this.unreadable) || this.id != ''"
+  };
+
   string id = 1;
   string display_name = 2 [(buf.validate.field).string.max_len = 150];
   string description = 3 [(buf.validate.field).string.max_len = 2000];
   oneof content {
+    // An unreadable tile has to say so. No content can't mean "keep what is
+    // stored": a server drops content of a kind it doesn't know from the request,
+    // so it would answer a newer app's save as done and lose the change.
     option (buf.validate.oneof).required = true;
     InsightTileContent insight = 4;
     MarkdownTileContent markdown = 5;
+    // Keeps all that is stored for the tile but display_name, description and
+    // position, even if the server can read it by now. Without a position the
+    // stored one stays too.
+    UnreadableTileContent unreadable = 13;
   }
   // The tile's placement on the uniform dashboard grid.
   GridPosition position = 12;
@@ -443,6 +462,11 @@ message RenderedTile {
     id: "rendered_tile.markdown_no_outcome"
     message: "markdown tile must not have a result or error_message"
     expression: "!has(this.tile.markdown) || (!has(this.result) && !has(this.error_message))"
+  };
+  option (buf.validate.message).cel = {
+    id: "rendered_tile.unreadable_requires_error"
+    message: "unreadable tile must have an error_message"
+    expression: "!has(this.tile.unreadable) || has(this.error_message)"
   };
 
   DashboardTile tile = 1 [(buf.validate.field).required = true];
