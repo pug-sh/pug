@@ -441,75 +441,6 @@ func (s *Seeder) seedCustomerOrgProject(ctx context.Context) (dbread.Project, st
 	return dbread.Project(p), privateKey.RawKey, nil
 }
 
-// Customers of the Pug & Pals demo store are, naturally, dogs.
-var firstNames = []string{
-	"Biscuit", "Luna", "Max", "Bella", "Charlie", "Cooper", "Daisy", "Milo",
-	"Rosie", "Teddy", "Winnie", "Ziggy", "Peanut", "Waffles", "Mochi",
-	"Noodle", "Pickles", "Pepper", "Olive", "Hazel", "Gus", "Bruno",
-	"Frankie", "Archie", "Poppy", "Maple", "Clover", "Scout", "Pretzel",
-	"Banjo",
-}
-
-var lastNames = []string{
-	"Barksdale", "Waggins", "Pawson", "McFluff", "Von Woof", "Sniffington",
-	"Wigglesworth", "Beagleton", "Scruffins", "Fetcher", "Pugsley",
-	"Furbanks", "Houndstooth", "Barkley", "Snoots", "Goodboy", "Droolittle",
-	"Zoomies", "Borkman", "Floofington",
-}
-
-// Reserved .example TLD (RFC 6761) so demo emails can never resolve.
-var emailDomains = []string{"barkmail.example", "woofhub.example", "fetchmail.example", "pugmail.example", "tailmail.example"}
-
-var streetNames = []string{
-	"Main St", "Oak Ave", "Maple Dr", "Park Blvd", "Cedar Ln",
-	"Elm St", "Pine Rd", "Washington Ave", "Lake Dr", "Hill Ct",
-}
-
-// Weighted breeds: this is a pug company, the demo skews accordingly.
-var breeds = []struct {
-	name   string
-	size   string
-	weight int
-}{
-	{"Pug", "small", 12},
-	{"Mixed (Best Kind)", "medium", 10},
-	{"Golden Retriever", "large", 8},
-	{"Labrador Retriever", "large", 8},
-	{"French Bulldog", "small", 7},
-	{"Corgi", "small", 6},
-	{"Shiba Inu", "medium", 5},
-	{"Beagle", "medium", 5},
-	{"Dachshund", "small", 5},
-	{"Border Collie", "medium", 4},
-	{"Australian Shepherd", "medium", 4},
-	{"Chihuahua", "small", 4},
-	{"Siberian Husky", "large", 4},
-	{"Pomeranian", "small", 3},
-	{"Great Dane", "large", 2},
-}
-
-var favoriteTreats = []string{
-	"Peanut Butter Training Bites", "Bully Sticks", "Sweet Potato Jerky",
-	"Freeze-Dried Liver Treats", "Dental Chews", "Cheese (forbidden)",
-	"Whatever the human is eating",
-}
-
-func pickBreedR(r *rand.Rand) (string, string) {
-	total := 0
-	for _, b := range breeds {
-		total += b.weight
-	}
-	n := r.IntN(total)
-	for _, b := range breeds {
-		n -= b.weight
-		if n < 0 {
-			return b.name, b.size
-		}
-	}
-	last := breeds[len(breeds)-1]
-	return last.name, last.size
-}
-
 // profileSeed keys the deterministic per-user profile-property stream. Distinct
 // from the event generator's userSeed so the two streams don't correlate, but
 // like it, deterministic per index: the backfill seeder and the live worker
@@ -529,51 +460,10 @@ const profileSeed = 0xC0FFEE
 func DemoProfileProperties(i int) (props map[string]any, externalID string) {
 	du := chseed.DemoUserAt(i)
 	r := rand.New(rand.NewPCG(profileSeed, uint64(i)))
-	first := firstNames[r.IntN(len(firstNames))]
-	last := lastNames[r.IntN(len(lastNames))]
-	breed, size := pickBreedR(r)
-
-	props = map[string]any{
-		"name":     fmt.Sprintf("%s %s", first, last),
-		"breed":    breed,
-		"dog_size": size,
-		"city":     du.City,
-		"country":  du.Country,
-	}
-	if du.Member {
-		props["pug_club"] = true
-	}
-
-	// ~60% identified (signed up or signed in, which sets external_id), the rest
-	// anonymous-only. Drawn before the optional rich fields so the split is
-	// stable regardless of how many rich-field draws follow.
-	if r.Float32() < 0.60 {
+	props, identified := chseed.DogProfile(r, i, du.City, du.Country, du.Member)
+	if identified {
 		externalID = externalIDForProfile(i)
 	}
-
-	// ~20% of profiles carry richer CRM-ish fields.
-	if r.Float32() < 0.20 {
-		props["first_name"] = first
-		props["last_name"] = last
-		props["favorite_treat"] = favoriteTreats[r.IntN(len(favoriteTreats))]
-		props["age_years"] = 1 + r.IntN(12)
-
-		if r.Float32() < 0.70 {
-			props["email"] = fmt.Sprintf("%s.%s%d@%s",
-				strings.ToLower(first),
-				strings.ReplaceAll(strings.ToLower(last), " ", ""), i,
-				emailDomains[r.IntN(len(emailDomains))],
-			)
-		}
-		if r.Float32() < 0.30 {
-			props["address"] = fmt.Sprintf("%d %s, %s",
-				r.IntN(9900)+100,
-				streetNames[r.IntN(len(streetNames))],
-				du.City,
-			)
-		}
-	}
-
 	return props, externalID
 }
 

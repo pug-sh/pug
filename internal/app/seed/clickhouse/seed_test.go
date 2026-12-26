@@ -354,7 +354,7 @@ func TestAppVersionAdoption(t *testing.T) {
 
 	counts := map[string]int{}
 	for range 5000 {
-		v := appVersionAt(at)
+		v := appVersionAt(newSource(), at)
 		counts[v]++
 		found := slices.Contains(released, v)
 		if !found {

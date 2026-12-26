@@ -115,12 +115,18 @@ var meanTrafficFactor = func() float64 {
 	return sum / (7 * 24)
 }()
 
-// perHour is c's request rate in the hour starting at t. Answers follow the
-// shoppers' day, since a person asked for each one.
+// perHour is c's request rate in the hour starting at t.
 func (c *demoCrawler) perHour(t, growthUntil time.Time) float64 {
+	return c.requests(t, TrafficFactor(t)/meanTrafficFactor*aiGrowth(t, growthUntil))
+}
+
+// requests is c's request rate in the hour starting at t, when shoppers ask AI
+// products `asked` times as much as on average. Answers follow their day, since
+// a person asked for each one.
+func (c *demoCrawler) requests(t time.Time, asked float64) float64 {
 	rate := c.perDay / 24
 	if c.agent.Category == crawler.CategoryAnswers {
-		rate *= TrafficFactor(t) / meanTrafficFactor * aiGrowth(t, growthUntil)
+		rate *= asked
 	}
 	if c.bursting(t) {
 		rate += crawlerBurstRequests / crawlerBurstLen.Hours()
@@ -289,6 +295,14 @@ var crawlerEventNamespace = uuid.MustParse("6fe0caba-087e-4c12-8a05-f0880a7f740a
 // that fall before until. It draws from a source seeded by the project and the
 // day and derives event ids the same way, so a day made twice is the same rows.
 func crawlerDay(projectID string, dayStart, until, growthUntil time.Time) []event {
+	return crawlerRequests(projectID, dayStart, until, func(c *demoCrawler, hour time.Time) float64 {
+		return c.perHour(hour, growthUntil)
+	})
+}
+
+// crawlerRequests is crawlerDay with a rate of the caller's: how many requests
+// a crawler makes in the hour from a time.
+func crawlerRequests(projectID string, dayStart, until time.Time, perHour func(*demoCrawler, time.Time) float64) []event {
 	seed := crc64.Checksum([]byte(projectID), crc64.MakeTable(crc64.ECMA))
 	r := rand.New(rand.NewPCG(seed, uint64(dayStart.Unix())))
 	date := dayStart.Format(time.DateOnly)
@@ -299,7 +313,7 @@ func crawlerDay(projectID string, dayStart, until, growthUntil time.Time) []even
 		hour := dayStart.Add(time.Duration(h) * time.Hour)
 		for i := range demoCrawlers {
 			c := &demoCrawlers[i]
-			rate := c.perHour(hour, growthUntil)
+			rate := perHour(c, hour)
 			for at := r.ExpFloat64() / rate; at < 1; at += r.ExpFloat64() / rate {
 				occur := hour.Add(time.Duration(at * float64(time.Hour)))
 				id := uuid.NewSHA1(crawlerEventNamespace, fmt.Appendf(nil, "%s|%s|%d", projectID, date, n)).String()
@@ -417,7 +431,7 @@ func CrawlerRequestsPerMinute(now time.Time) float64 {
 // LiveCrawlerRequest is one crawler request at now, from a crawler drawn by its
 // rate at now.
 func LiveCrawlerRequest(projectID string, now time.Time) LiveEvent {
-	r := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	r := newSource()
 	rates := make([]float64, len(demoCrawlers))
 	var total float64
 	for i := range demoCrawlers {

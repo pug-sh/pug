@@ -9,8 +9,9 @@ import (
 // by source: every journey on every device, with and without an AI referral,
 // so no step depends on the draw; the backfill's own draw, which adds bot
 // crawls and the sessions only a user's history leads to, such as a trial
-// converting; a day of AI visits and of crawler requests; and the live
-// stream's sessions, bot sessions and crawler requests.
+// converting; a day of AI visits and of crawler requests; the live stream's
+// sessions, bot sessions and crawler requests; and three cycles of the script,
+// with days of each kind.
 func generatedEvents(t *testing.T) map[string][]event {
 	t.Helper()
 	f := newSessionFactory()
@@ -44,16 +45,14 @@ func generatedEvents(t *testing.T) map[string][]event {
 		live = append(live, g.LiveBotSession(end)...)
 		live = append(live, LiveCrawlerRequest("proj", end))
 		for _, e := range live {
-			sources["live"] = append(sources["live"], event{
-				eventID:          e.EventID,
-				distinctID:       e.DistinctID,
-				sessionID:        e.SessionID,
-				kind:             e.Kind,
-				occurTime:        e.OccurTime,
-				autoProperties:   e.AutoProperties,
-				customProperties: e.CustomProperties,
-			})
+			sources["live"] = append(sources["live"], stored(e))
 		}
+	}
+
+	s := testScript(0.02)
+	stream := s.From(t.Context(), cycleStart(20)) // cards fail in one of three cycles, the shop is down in the next, and so on
+	for _, e := range stream.Until(cycleStart(23)).Events {
+		sources["script"] = append(sources["script"], stored(e))
 	}
 
 	for name, events := range sources {
@@ -62,4 +61,16 @@ func generatedEvents(t *testing.T) map[string][]event {
 		}
 	}
 	return sources
+}
+
+func stored(e LiveEvent) event {
+	return event{
+		eventID:          e.EventID,
+		distinctID:       e.DistinctID,
+		sessionID:        e.SessionID,
+		kind:             e.Kind,
+		occurTime:        e.OccurTime,
+		autoProperties:   e.AutoProperties,
+		customProperties: e.CustomProperties,
+	}
 }

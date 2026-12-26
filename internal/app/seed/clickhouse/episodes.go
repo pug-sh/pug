@@ -148,7 +148,7 @@ func latestAppVersionAt(t time.Time) string {
 // release ramps in over ~adoptionRampDays while older versions decay with an
 // ~adoptionDecayDays scale, so a "sessions by app_version" breakdown shows
 // realistic adoption waves.
-func appVersionAt(t time.Time) string {
+func appVersionAt(r *rand.Rand, t time.Time) string {
 	n := releasedCount(t)
 	weights := make([]float64, n)
 	var total float64
@@ -161,10 +161,10 @@ func appVersionAt(t time.Time) string {
 	if total <= 0 {
 		return appReleases[n-1]
 	}
-	r := rand.Float64() * total
+	x := r.Float64() * total
 	for i, w := range weights {
-		r -= w
-		if r < 0 {
+		x -= w
+		if x < 0 {
 			return appReleases[i]
 		}
 	}
