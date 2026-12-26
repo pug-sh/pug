@@ -3,17 +3,14 @@ package dashboards
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // RenderedDashboardToRPC encodes a rendered dashboard for RPC responses.
@@ -34,27 +31,18 @@ func RenderedDashboardToRPC(ctx context.Context, rd RenderedDashboard) *dashboar
 	}.Build()
 }
 
-// renderedTileToRPC encodes one rendered tile. If the stored tile row can't be
-// decoded by TileToRPC (corrupt payload / cross-deploy schema drift), it records
-// the data-integrity error server-side and degrades to a structural tile carrying an
-// error_message outcome: a corrupt tile must not fail the whole QueryDashboard, the
-// same per-tile contract renderInsightTile upholds at execution time.
+// unreadableMessage is what a tile the server can't read says in place of its
+// chart. Whoever opens a public link reads it, so it doesn't say why.
+const unreadableMessage = "This chart can't be shown right now."
+
+// renderedTileToRPC encodes one rendered tile. One the server can't read has that
+// message as its outcome, even if its query ran.
 func renderedTileToRPC(ctx context.Context, rt RenderedTile) *dashboardsv1.RenderedTile {
-	tileMsg, err := TileToRPC(ctx, rt.Tile)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to encode rendered dashboard tile",
-			slogx.Error(err), slog.String("tile_id", rt.Tile.ID))
-		telemetry.RecordError(ctx, err)
-		tileMsg = StructuralTileToRPC(ctx, rt.Tile)
-		// Reuse the render-phase message when present (e.g. "invalid query
-		// parameters: ..."); otherwise a generic, client-safe message. The internal
-		// encode error is logged above, never surfaced to the client.
-		if rt.ErrorMessage == "" {
-			rt.ErrorMessage, rt.ErrorReason = "tile could not be rendered", commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL
-		}
-	}
-	msg := dashboardsv1.RenderedTile_builder{Tile: tileMsg}.Build()
+	msg := dashboardsv1.RenderedTile_builder{Tile: TileToRPC(ctx, rt.Tile)}.Build()
 	switch {
+	case msg.GetTile().HasUnreadable():
+		msg.SetErrorMessage(unreadableMessage)
+		msg.SetErrorReason(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY)
 	case rt.ErrorMessage != "":
 		msg.SetErrorMessage(rt.ErrorMessage)
 		msg.SetErrorReason(rt.ErrorReason)
@@ -64,60 +52,44 @@ func renderedTileToRPC(ctx context.Context, rt RenderedTile) *dashboardsv1.Rende
 	return msg
 }
 
-// StructuralTileToRPC builds a tile message with identity, timestamps, and (best
-// effort) position but no content oneof, for the degraded path where the content
-// payload can't be decoded. The primary error is already recorded by the caller;
-// a secondary position decode failure is a distinct corruption and gets its own
-// log line so we don't lose the signal.
-func StructuralTileToRPC(ctx context.Context, tile dbread.DashboardTile) *dashboardsv1.DashboardTile {
-	msg := dashboardsv1.DashboardTile_builder{
-		Id:          proto.String(tile.ID),
-		DashboardId: proto.String(tile.DashboardID),
-		DisplayName: proto.String(tile.DisplayName),
-		Description: proto.String(tile.Description),
-		CreateTime:  timestampToRPC(tile.CreateTime.Time),
-		UpdateTime:  timestampToRPC(tile.UpdateTime.Time),
-		ViewMode:    TileViewModeToRPC(ctx, TileKind(tile.Kind), tile.ViewMode).Enum(),
-	}.Build()
-	if len(tile.Position) > 0 {
-		var pos dashboardsv1.GridPosition
-		if err := MapToMessage(tile.Position, &pos); err != nil {
-			slog.WarnContext(ctx, "degraded tile: position also undecodable",
-				slogx.Error(err), slog.String("tile_id", tile.ID))
-			telemetry.RecordError(ctx, err)
-			return msg
-		}
+// TileToRPC encodes a stored dashboard tile row for RPC responses. A tile the
+// server can't read, such as one with a chart kind or an option from a later
+// release, comes back as unreadable with its name, description, position and view:
+// it must not fail an answer about the rest of its dashboard, or about others.
+func TileToRPC(ctx context.Context, tile dbread.DashboardTile) *dashboardsv1.DashboardTile {
+	bare := func() *dashboardsv1.DashboardTile {
+		return dashboardsv1.DashboardTile_builder{
+			Id:          proto.String(tile.ID),
+			DashboardId: proto.String(tile.DashboardID),
+			DisplayName: proto.String(tile.DisplayName),
+			Description: proto.String(tile.Description),
+			CreateTime:  timestampToRPC(tile.CreateTime.Time),
+			UpdateTime:  timestampToRPC(tile.UpdateTime.Time),
+			ViewMode:    TileViewModeToRPC(ctx, TileKind(tile.Kind), tile.ViewMode).Enum(),
+		}.Build()
+	}
+	msg := bare()
+	err := SetTileContent(msg, tile.ID, TileKind(tile.Kind), tile.InsightQuery, tile.MarkdownBody.String, tile.MarkdownBody.Valid)
+	if err == nil {
+		err = setTileCustomization(ctx, msg, tile.Compare, tile.Thresholds, tile.Header, tile.Visualization, tile.Position)
+	}
+	if err == nil {
+		return msg
+	}
+
+	LogUnreadableTileOnce(ctx, tile.ID, tile.InsightQuery, err)
+	msg = bare()
+	msg.SetUnreadable(&dashboardsv1.UnreadableTileContent{})
+	var pos dashboardsv1.GridPosition
+	if len(tile.Position) > 0 && MapToMessage(tile.Position, &pos) == nil {
 		msg.SetPosition(&pos)
 	}
 	return msg
 }
 
-// TileToRPC encodes a stored dashboard tile row for RPC responses.
-func TileToRPC(ctx context.Context, tile dbread.DashboardTile) (*dashboardsv1.DashboardTile, error) {
-	msg := dashboardsv1.DashboardTile_builder{
-		Id:          proto.String(tile.ID),
-		DashboardId: proto.String(tile.DashboardID),
-		DisplayName: proto.String(tile.DisplayName),
-		Description: proto.String(tile.Description),
-		CreateTime:  timestampToRPC(tile.CreateTime.Time),
-		UpdateTime:  timestampToRPC(tile.UpdateTime.Time),
-		ViewMode:    TileViewModeToRPC(ctx, TileKind(tile.Kind), tile.ViewMode).Enum(),
-	}.Build()
-	if err := SetTileContent(msg, tile.ID, TileKind(tile.Kind), tile.InsightQuery, tile.MarkdownBody.String, tile.MarkdownBody.Valid); err != nil {
-		return nil, err
-	}
-	if err := setTileCustomization(ctx, msg, tile.Compare, tile.Thresholds, tile.Header, tile.Visualization, tile.Position); err != nil {
-		return nil, err
-	}
-	return msg, nil
-}
-
 // setTileCustomization populates compare / thresholds / header / visualization /
-// position on the response from the DB row's stored columns. Errors propagate proto
-// decoding failures (data corruption / schema drift). On the QueryDashboard
-// path, renderedTileToRPC catches the error and degrades to a per-tile
-// error_message; on Get / Update / Upsert / List, the error fails the whole
-// response; callers wrap it with the failing tile id.
+// position on the response from the DB row's stored columns. Its errors are proto
+// decoding failures (data corruption / schema drift).
 func setTileCustomization(ctx context.Context, msg *dashboardsv1.DashboardTile, compare string, thresholds []byte, header, visualization, position map[string]any) error {
 	msg.SetCompare(ComparePeriodFromDB(ctx, compare))
 

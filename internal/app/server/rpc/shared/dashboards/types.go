@@ -27,6 +27,8 @@ func tileToRPC(msg *dashboardsv1.DashboardTile) *shareddashboardsv1.Tile {
 		}
 	case dashboardsv1.DashboardTile_Markdown_case:
 		tile.SetMarkdown(msg.GetMarkdown().GetBody())
+	case dashboardsv1.DashboardTile_Unreadable_case:
+		tile.SetUnreadable(true)
 	case dashboardsv1.DashboardTile_Content_not_set_case:
 	}
 	return tile

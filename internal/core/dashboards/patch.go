@@ -108,6 +108,9 @@ type PatchDashboardResult struct {
 type patchTile struct {
 	id      string // empty for a new tile
 	payload TilePayload
+	// row is the stored tile, if the call doesn't name it or the server can't read
+	// it. It is saved as it is, so that nothing a later release put there is lost.
+	row     *dbread.DashboardTile
 	label   string // names the tile in errors
 	placed  bool   // the call set its position
 	queried bool   // the call set its spec
@@ -178,7 +181,7 @@ func (s *Service) PatchDashboard(ctx context.Context, projectID string, in Patch
 	meta.Tiles = make([]UpsertTileInput, len(tiles))
 	encoded := make([]EncodedTilePayload, len(tiles))
 	for i, t := range tiles {
-		enc, err := t.payload.Encode()
+		enc, err := t.encode()
 		if err != nil {
 			return PatchDashboardResult{}, recordServiceError(ctx, "failed to encode tile payload for patch", err,
 				append(attrs, slog.Int("tile_index", i))...)
@@ -285,13 +288,12 @@ func mergeTiles(ctx context.Context, stored []dbread.DashboardTile, in PatchDash
 		if removed[row.ID] {
 			continue
 		}
-		msg, err := TileToRPC(ctx, row)
-		if err != nil {
-			return nil, nil, recordServiceError(ctx, "failed to decode stored tile for patch", err,
-				slog.String("dashboard_id", row.DashboardID), slog.String("tile_id", row.ID))
+		t := patchTile{id: row.ID, payload: payloadFromTile(TileToRPC(ctx, row)), label: "tile " + row.ID}
+		i, named := changes[row.ID]
+		if _, unreadable := t.payload.Content.(UnreadableTile); unreadable || !named {
+			t.row = &row
 		}
-		t := patchTile{id: row.ID, payload: payloadFromTile(msg), label: "tile " + row.ID}
-		if i, ok := changes[row.ID]; ok {
+		if named {
 			if err := t.change(in.Tiles[i]); err != nil {
 				return nil, nil, err
 			}
@@ -313,8 +315,16 @@ func mergeTiles(ctx context.Context, stored []dbread.DashboardTile, in PatchDash
 	return tiles, callIdx, nil
 }
 
-// payloadFromTile is a stored tile's payload as Get returns it, so re-saving an
-// untouched tile reproduces its payload hash.
+// encode is what to save for the tile.
+func (t *patchTile) encode() (EncodedTilePayload, error) {
+	if t.row != nil {
+		return keepStored(*t.row, t.payload)
+	}
+	return t.payload.Encode()
+}
+
+// payloadFromTile is a stored tile's payload as Get returns it, so re-saving a tile
+// the server can read reproduces its payload hash.
 func payloadFromTile(msg *dashboardsv1.DashboardTile) TilePayload {
 	p := TilePayload{
 		DisplayName:   msg.GetDisplayName(),
@@ -331,6 +341,8 @@ func payloadFromTile(msg *dashboardsv1.DashboardTile) TilePayload {
 		p.Content = InsightTile{Spec: msg.GetInsight().GetSpec()}
 	case dashboardsv1.DashboardTile_Markdown_case:
 		p.Content = MarkdownTile{Body: msg.GetMarkdown().GetBody()}
+	case dashboardsv1.DashboardTile_Unreadable_case:
+		p.Content = UnreadableTile{}
 	case dashboardsv1.DashboardTile_Content_not_set_case:
 	}
 	return p
@@ -386,6 +398,10 @@ func (t *patchTile) change(c PatchTileInput) error {
 		}
 		if c.Markdown != nil {
 			p.Content = MarkdownTile{Body: *c.Markdown}
+		}
+	case UnreadableTile:
+		if c.Spec != nil || c.Markdown != nil || c.ViewMode != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED {
+			return &InvalidTileError{Message: t.label + " can't be shown right now, so only its display_name, description and position can change"}
 		}
 	}
 	if c.Position != nil {

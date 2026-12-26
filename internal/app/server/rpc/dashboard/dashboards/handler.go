@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"connectrpc.com/connect"
 
@@ -12,10 +11,8 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
-	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
-	"github.com/pug-sh/pug/internal/slogx"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -91,13 +88,7 @@ func (s *Server) List(
 
 	result := make([]*dashboardsv1.Dashboard, 0, len(dashboards))
 	for _, dashboard := range dashboards {
-		msg, err := roDashboardToRPC(ctx, dashboard)
-		if err != nil {
-			slog.ErrorContext(ctx, "failed to encode dashboard", slogx.Error(err), slog.String("dashboard_id", dashboard.Dashboard.ID))
-			telemetry.RecordError(ctx, err)
-			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-		}
-		result = append(result, msg)
+		result = append(result, roDashboardToRPC(ctx, dashboard))
 	}
 
 	return connect.NewResponse(dashboardsv1.DashboardsServiceListResponse_builder{Dashboards: result}.Build()), nil
@@ -123,14 +114,7 @@ func (s *Server) Get(
 		return nil, serviceErrToConnect(err)
 	}
 
-	msg, err := roDashboardToRPC(ctx, dashboard)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to encode dashboard", slogx.Error(err), slog.String("dashboard_id", dashboard.Dashboard.ID))
-		telemetry.RecordError(ctx, err)
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-	}
-
-	return connect.NewResponse(dashboardsv1.DashboardsServiceGetResponse_builder{Dashboard: msg}.Build()), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceGetResponse_builder{Dashboard: roDashboardToRPC(ctx, dashboard)}.Build()), nil
 }
 
 func (s *Server) Update(
@@ -159,14 +143,7 @@ func (s *Server) Update(
 		return nil, serviceErrToConnect(err)
 	}
 
-	msg, err := roDashboardToRPC(ctx, dashboard)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to encode dashboard", slogx.Error(err), slog.String("dashboard_id", dashboard.Dashboard.ID))
-		telemetry.RecordError(ctx, err)
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-	}
-
-	return connect.NewResponse(dashboardsv1.DashboardsServiceUpdateResponse_builder{Dashboard: msg}.Build()), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceUpdateResponse_builder{Dashboard: roDashboardToRPC(ctx, dashboard)}.Build()), nil
 }
 
 func (s *Server) Delete(
@@ -239,17 +216,7 @@ func (s *Server) Upsert(
 		return nil, serviceErrToConnect(err)
 	}
 
-	msg, err := roDashboardToRPC(ctx, dashboard)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to encode upserted dashboard",
-			slogx.Error(err),
-			slog.String("dashboard_id", req.Msg.GetId()),
-		)
-		telemetry.RecordError(ctx, err)
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-	}
-
-	return connect.NewResponse(dashboardsv1.DashboardsServiceUpsertResponse_builder{Dashboard: msg}.Build()), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceUpsertResponse_builder{Dashboard: roDashboardToRPC(ctx, dashboard)}.Build()), nil
 }
 
 func (s *Server) AddTiles(
@@ -293,17 +260,7 @@ func (s *Server) AddTiles(
 
 	result := make([]*dashboardsv1.DashboardTile, len(added))
 	for i, tile := range added {
-		msg, err := coredashboards.TileToRPC(ctx, tile)
-		if err != nil {
-			slog.ErrorContext(ctx, "failed to encode added tile",
-				slogx.Error(err),
-				slog.String("dashboard_id", dashboardID),
-				slog.String("tile_id", tile.ID),
-			)
-			telemetry.RecordError(ctx, err)
-			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
-		}
-		result[i] = msg
+		result[i] = coredashboards.TileToRPC(ctx, tile)
 	}
 	return connect.NewResponse(dashboardsv1.DashboardsServiceAddTilesResponse_builder{Tiles: result}.Build()), nil
 }
@@ -342,8 +299,6 @@ func (s *Server) QueryDashboard(
 		return nil, serviceErrToConnect(err)
 	}
 
-	// RenderedDashboardToRPC degrades any undecodable tile to a per-tile error
-	// outcome (recorded at source) rather than failing the whole response.
 	return connect.NewResponse(dashboardsv1.DashboardsServiceQueryDashboardResponse_builder{
 		Dashboard: coredashboards.RenderedDashboardToRPC(ctx, rendered),
 	}.Build()), nil

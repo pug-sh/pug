@@ -1,7 +1,9 @@
 package tiles
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -340,6 +342,43 @@ func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
 	e.must(err)
 	if got := len(warm[projectID]); got != 1 {
 		t.Errorf("%d kept warm, want the tile that can be read", got)
+	}
+}
+
+// A tile the server can't read isn't a deleted one: its question stays on the list, and runs
+// again once the server can read it. Another project's list is cleaned meanwhile.
+func TestATileItCantReadKeepsItsPlace(t *testing.T) {
+	e := newEnv(t)
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	projectID, _ := e.warmBoard("later", "fine")
+	other, _ := e.warmBoard("kept")
+	unsaved, _ := e.app(other, trends("unsaved"), 30, day, start)
+	e.view(unsaved, start)
+	kind := xid.New().String()
+	const change = `update dashboard_tiles set insight_query = insight_query || jsonb_build_object('insightType', $1::text)
+		where id = (select dt.id from dashboard_tiles dt join dashboards d on d.id = dt.dashboard_id where d.project_id = $2 and dt.display_name = 'Tile 0')`
+	e.exec(change, kind, projectID)
+	for range 2 {
+		warm, err := e.svc.warm(t.Context(), start)
+		e.must(err)
+		if len(warm[projectID]) != 1 || len(e.list(projectID)) != 2 || len(e.list(other)) != 1 {
+			t.Errorf("kept warm: %d, on the lists: %d and %d; want the tile that can be read, both of its project's, and the other's saved one",
+				len(warm[projectID]), len(e.list(projectID)), len(e.list(other)))
+		}
+	}
+	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), kind) {
+		t.Errorf("logged %s, want the kind it doesn't know, once", logs.String())
+	}
+
+	e.exec(change, "INSIGHT_TYPE_TRENDS", projectID)
+	warm, err := e.svc.warm(t.Context(), start)
+	e.must(err)
+	if got := len(warm[projectID]); got != 2 {
+		t.Errorf("%d kept warm once it can be read, want both", got)
 	}
 }
 

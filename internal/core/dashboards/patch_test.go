@@ -117,11 +117,7 @@ func loadBoard(t *testing.T, svc *Service, projectID, dashboardID string) (dbrea
 
 func tileMessage(t *testing.T, row dbread.DashboardTile) *dashboardsv1.DashboardTile {
 	t.Helper()
-	msg, err := TileToRPC(context.Background(), row)
-	if err != nil {
-		t.Fatalf("TileToRPC(%s): %v", row.ID, err)
-	}
-	return msg
+	return TileToRPC(t.Context(), row)
 }
 
 func TestPatchDashboard_Create(t *testing.T) {

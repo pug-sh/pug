@@ -42,8 +42,8 @@ func TestRenderedDashboardToRPC_CorruptTileDegradesGracefully(t *testing.T) {
 	if bad.GetErrorMessage() == "" || bad.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY {
 		t.Errorf("corrupt insight tile: want non-empty error_message outcome and its reason, got %v", bad)
 	}
-	if ran := msg.GetTiles()[2]; ran.GetErrorMessage() == "" || ran.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL {
-		t.Errorf("corrupt tile with no message of its own: want a general one and INTERNAL, got %v", ran)
+	if ran := msg.GetTiles()[2]; ran.GetErrorMessage() == "" || ran.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY {
+		t.Errorf("corrupt tile with no message of its own: want one and its reason, got %v", ran)
 	}
 	if bad.GetTile().GetId() != "bad" {
 		t.Errorf("corrupt tile id = %q, want structural tile preserved (id %q)", bad.GetTile().GetId(), "bad")
@@ -70,40 +70,6 @@ func TestRenderedDashboardToRPC_FailedTileSaysWhy(t *testing.T) {
 	if tile := msg.GetTiles()[0]; tile.GetErrorMessage() != "too slow" || tile.GetErrorReason() != commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW {
 		t.Errorf("tile = %v, want its message and reason", tile)
 	}
-}
-
-// StructuralTileToRPC is the degraded encoder for a tile whose content can't be
-// decoded; it still carries best-effort grid position so the FE can place the
-// broken tile, and a malformed position degrades to nil rather than failing.
-func TestStructuralTileToRPC_PositionBestEffort(t *testing.T) {
-	t.Run("valid position carried through", func(t *testing.T) {
-		tile := dbread.DashboardTile{
-			ID:          "bad",
-			DashboardID: "dash",
-			Kind:        int16(TileKindInsight),
-			Position:    map[string]any{"x": 1, "y": 2, "w": 6, "h": 3},
-		}
-		msg := StructuralTileToRPC(context.Background(), tile)
-		if msg.GetPosition().GetW() != 6 || msg.GetPosition().GetH() != 3 {
-			t.Errorf("position not carried through on degraded tile: got %v", msg.GetPosition())
-		}
-	})
-
-	t.Run("malformed position degrades to nil", func(t *testing.T) {
-		tile := dbread.DashboardTile{
-			ID:          "bad",
-			DashboardID: "dash",
-			Kind:        int16(TileKindInsight),
-			Position:    map[string]any{"w": "not-an-int"},
-		}
-		msg := StructuralTileToRPC(context.Background(), tile)
-		if msg.GetPosition() != nil {
-			t.Errorf("malformed position should degrade to nil, got %v", msg.GetPosition())
-		}
-		if msg.GetId() != "bad" {
-			t.Errorf("structural tile id not preserved: %q", msg.GetId())
-		}
-	})
 }
 
 func TestSetTileContent_InsightHappyPath(t *testing.T) {
@@ -271,10 +237,7 @@ func TestTileToRPC_EmitsCustomization(t *testing.T) {
 		Position:      enc.Position,
 	}
 
-	msg, err := TileToRPC(context.Background(), tile)
-	if err != nil {
-		t.Fatalf("TileToRPC: %v", err)
-	}
+	msg := TileToRPC(context.Background(), tile)
 	if msg.GetCompare() != dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR {
 		t.Errorf("Compare = %v, want PRIOR", msg.GetCompare())
 	}
@@ -306,10 +269,7 @@ func TestTileToRPC_EmitsViewMode(t *testing.T) {
 		ViewMode:     dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA.String(),
 		InsightQuery: map[string]any{"insightType": "INSIGHT_TYPE_TRENDS"},
 	}
-	msg, err := TileToRPC(context.Background(), tile)
-	if err != nil {
-		t.Fatalf("TileToRPC: %v", err)
-	}
+	msg := TileToRPC(context.Background(), tile)
 	if msg.GetViewMode() != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA {
 		t.Errorf("ViewMode = %v, want AREA", msg.GetViewMode())
 	}
