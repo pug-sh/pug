@@ -1,7 +1,11 @@
 package insights_test
 
 import (
+	"errors"
+	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 
@@ -502,7 +507,7 @@ func TestRetention(t *testing.T) {
 	if !strings.Contains(sql, "cs.cohort_size") {
 		t.Errorf("expected cohort size selected in SQL, got: %s", sql)
 	}
-	if !strings.Contains(sql, "ORDER BY r.cohort_time ASC, r.t ASC") {
+	if !strings.Contains(sql, "ORDER BY cs.cohort_time ASC, bucket_time ASC") {
 		t.Errorf("expected deterministic retention ordering, got: %s", sql)
 	}
 
@@ -1926,7 +1931,7 @@ func TestGroupRetentionSeries(t *testing.T) {
 		},
 	}
 
-	series, err := insights.GroupRetentionSeries(t.Context(), rows, nil, 0)
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, nil, 0, []time.Time{mustTime("2024-01-01T00:00:00Z"), mustTime("2024-01-02T00:00:00Z")})
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries: %v", err)
 	}
@@ -2147,14 +2152,14 @@ func TestSingleEventRetention(t *testing.T) {
 }
 
 func TestGroupRetentionSeries_Empty(t *testing.T) {
-	series, err := insights.GroupRetentionSeries(t.Context(), nil, nil, 0)
+	series, err := insights.GroupRetentionSeries(t.Context(), nil, nil, 0, nil)
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries(nil): %v", err)
 	}
 	if len(series) != 0 {
 		t.Errorf("expected 0 series for nil input, got %d", len(series))
 	}
-	series, err = insights.GroupRetentionSeries(t.Context(), []insights.RetentionRow{}, nil, 0)
+	series, err = insights.GroupRetentionSeries(t.Context(), []insights.RetentionRow{}, nil, 0, nil)
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries(empty): %v", err)
 	}
@@ -2482,7 +2487,7 @@ func TestGroupRetentionSeries_WithBreakdown(t *testing.T) {
 		},
 	}
 
-	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0)
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0, []time.Time{mustTime("2024-01-01T00:00:00Z"), mustTime("2024-01-02T00:00:00Z")})
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries: %v", err)
 	}
@@ -2561,7 +2566,7 @@ func TestGroupRetentionSeries_MultiBreakdown(t *testing.T) {
 		{CohortTime: ct, Time: ct, Value: 100, CohortSize: 10, Breakdowns: []string{"US", "Chrome"}},
 		{CohortTime: ct, Time: ct, Value: 100, CohortSize: 5, Breakdowns: []string{"GB", "Safari"}},
 	}
-	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country", "$browser"}, 0)
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country", "$browser"}, 0, []time.Time{ct})
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries: %v", err)
 	}
@@ -2582,7 +2587,7 @@ func TestGroupRetentionSeries_BreakdownMismatchError(t *testing.T) {
 	rows := []insights.RetentionRow{
 		{CohortTime: ct, Time: ct, Value: 100, CohortSize: 10, Breakdowns: []string{}},
 	}
-	if _, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0); err == nil {
+	if _, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0, []time.Time{ct}); err == nil {
 		t.Error("expected error for mismatched breakdowns/properties")
 	}
 }
@@ -2650,6 +2655,10 @@ func TestBuildRetentionQuery_MultiBreakdown(t *testing.T) {
 	}
 	if !strings.Contains(sql, "r.breakdown_1 = cs.breakdown_1") {
 		t.Error("expected multi-column JOIN condition for breakdown_1")
+	}
+	// The top N counts a cohort once because its rows come next to each other.
+	if !strings.Contains(sql, "ORDER BY cs.breakdown_0 ASC, cs.breakdown_1 ASC, cs.cohort_time ASC, bucket_time ASC") {
+		t.Errorf("expected rows ordered by breakdown, then cohort, got: %s", sql)
 	}
 }
 
@@ -2735,7 +2744,7 @@ func TestGroupRetentionSeries_MultiCohortWithBreakdown(t *testing.T) {
 		{CohortTime: ct2, Time: ct2, Value: 100, CohortSize: 10, Breakdowns: []string{"GB"}},
 	}
 
-	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0)
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0, []time.Time{ct1, ct2})
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries: %v", err)
 	}
@@ -2790,7 +2799,7 @@ func TestGroupRetentionSeries_OthersInTimeOrder(t *testing.T) {
 		}
 	}
 
-	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 1)
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 1, []time.Time{day(1), day(2), day(3), day(4), day(5)})
 	if err != nil {
 		t.Fatalf("GroupRetentionSeries: %v", err)
 	}
@@ -2816,6 +2825,103 @@ func TestGroupRetentionSeries_OthersInTimeOrder(t *testing.T) {
 				t.Errorf("cohort %s point %d: got %s, want %s", c.GetCohort(), j, p.GetTime().AsTime(), want)
 			}
 		}
+	}
+}
+
+// A cohort's row carries its size whatever came back, so $others divides by every merged cohort, and
+// the top values are the ones with the most users, not the ones with the most rows.
+func TestGroupRetentionSeries_CountsEachCohortOnce(t *testing.T) {
+	day1, day2, day3 := mustTime("2024-01-01T00:00:00Z"), mustTime("2024-01-02T00:00:00Z"), mustTime("2024-01-03T00:00:00Z")
+	row := func(country string, cohort, at time.Time, value, size float64) insights.RetentionRow {
+		return insights.RetentionRow{CohortTime: cohort, Time: at, Value: value, CohortSize: size, Breakdowns: []string{country}}
+	}
+	rows := []insights.RetentionRow{
+		row("GB", day1, day1, 100, 20), row("GB", day1, day2, 100, 20), row("GB", day1, day3, 50, 20),
+		row("IN", day1, day1, 0, 30),
+		row("US", day1, day1, 0, 25), row("US", day2, day2, 0, 15),
+	}
+
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 1, []time.Time{day1, day2, day3})
+	if err != nil {
+		t.Fatalf("GroupRetentionSeries: %v", err)
+	}
+	var got []string
+	for _, s := range series {
+		for _, c := range s.GetCohorts() {
+			var values []float64
+			for _, p := range c.GetPoints() {
+				values = append(values, p.GetValue())
+			}
+			got = append(got, fmt.Sprintf("%s of %v: %v", s.GetBreakdown()["$country"], c.GetCohortSize(), values))
+		}
+	}
+	if want := []string{"US of 25: [0 0 0]", "US of 15: [0 0]", "$others of 50: [40 40 20]"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Cuba kept its summer time in 2026, which ClickHouse 26.8 doesn't know: its days there start an hour after Go's.
+func TestGroupRetentionSeries_RowsAnHourOffTheirBuckets(t *testing.T) {
+	buckets := []time.Time{mustTime("2026-11-02T04:00:00Z"), mustTime("2026-11-03T04:00:00Z"), mustTime("2026-11-04T04:00:00Z")}
+	for _, off := range []time.Duration{time.Hour, -time.Hour} {
+		cohort := buckets[0].Add(off)
+		rows := []insights.RetentionRow{
+			{CohortTime: cohort, Time: cohort, Value: 50, CohortSize: 10},
+			{CohortTime: cohort, Time: buckets[2].Add(off), Value: 20, CohortSize: 10},
+		}
+		series, err := insights.GroupRetentionSeries(t.Context(), rows, nil, 0, buckets)
+		if err != nil {
+			t.Fatalf("GroupRetentionSeries: %v", err)
+		}
+		var got []float64
+		for _, p := range series[0].GetCohorts()[0].GetPoints() {
+			got = append(got, p.GetValue())
+		}
+		if want := []float64{50, 0, 20}; !slices.Equal(got, want) {
+			t.Errorf("rows %v off: %v, want %v", off, got, want)
+		}
+	}
+}
+
+// ClickHouse wraps March 2106 back to 1970, and a panic here would end the whole server.
+func TestGroupRetentionSeries_RowBeforeItsCohort(t *testing.T) {
+	buckets := []time.Time{mustTime("2105-12-01T00:00:00Z"), mustTime("2106-01-01T00:00:00Z"), mustTime("2106-02-01T00:00:00Z"), mustTime("2106-03-01T00:00:00Z")}
+	rows := []insights.RetentionRow{{CohortTime: buckets[1], Time: mustTime("1970-01-22T17:31:44Z"), Value: 100, CohortSize: 1}}
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, nil, 0, buckets)
+	if err != nil {
+		t.Fatalf("GroupRetentionSeries: %v", err)
+	}
+	var got []float64
+	for _, p := range series[0].GetCohorts()[0].GetPoints() {
+		got = append(got, p.GetValue())
+	}
+	if want := []float64{0, 0, 0}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// A year by day has up to 66,795 points a series, so 7 series are within the limit and 8 are not.
+func TestGroupRetentionSeries_RefusesTooManyPoints(t *testing.T) {
+	var buckets []time.Time
+	for d := range 365 {
+		buckets = append(buckets, mustTime("2025-01-01T00:00:00Z").AddDate(0, 0, d))
+	}
+	group := func(countries int) error {
+		var rows []insights.RetentionRow
+		for c := range countries {
+			for _, day := range buckets {
+				rows = append(rows, insights.RetentionRow{CohortTime: day, Time: day, Value: 100, CohortSize: 1, Breakdowns: []string{strconv.Itoa(c)}})
+			}
+		}
+		_, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 0, buckets)
+		return err
+	}
+	if err := group(7); err != nil {
+		t.Errorf("7 series: %v", err)
+	}
+	limit, ok := errors.AsType[*insights.LimitError](group(8))
+	if !ok || limit.Reason != commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_MUCH_MEMORY {
+		t.Errorf("8 series: got %v, want QUERY_TOO_MUCH_MEMORY", limit)
 	}
 }
 

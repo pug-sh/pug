@@ -88,20 +88,11 @@ func TestIdentityResolution(t *testing.T) {
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
 
-		q, err := insights.BuildRetentionQuery(req, testProjectID)
+		resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, req, time.Now())
 		if err != nil {
-			t.Fatalf("BuildRetentionQuery: %v", err)
+			t.Fatalf("ExecuteQuery: %v", err)
 		}
-
-		rows, err := executor.QueryRetention(ctx, testProjectID, q)
-		if err != nil {
-			t.Fatalf("QueryRetention: %v", err)
-		}
-
-		series, err := insights.GroupRetentionSeries(ctx, rows, nil, 0)
-		if err != nil {
-			t.Fatalf("GroupRetentionSeries: %v", err)
-		}
+		series := resp.GetRetention().GetSeries()
 		if len(series) == 0 || len(series[0].GetCohorts()) == 0 {
 			t.Fatal("expected at least 1 retention cohort")
 		}
@@ -110,17 +101,10 @@ func TestIdentityResolution(t *testing.T) {
 		if cohort.GetCohortSize() != 2 {
 			t.Fatalf("expected cohort size 2 (split + whole signed up Jun 10), got %v", cohort.GetCohortSize())
 		}
-		// Points carries only buckets that had returns, so index by date, not position.
-		dayOne := -1.0
-		for _, pt := range cohort.GetPoints() {
-			if pt.GetTime().AsTime().UTC().Day() == 11 {
-				dayOne = pt.GetValue()
-			}
+		if len(cohort.GetPoints()) != 4 {
+			t.Fatalf("expected a point for each of the 4 days, got %d", len(cohort.GetPoints()))
 		}
-		if dayOne < 0 {
-			t.Fatalf("no Jun 11 retention point in %d points", len(cohort.GetPoints()))
-		}
-		if dayOne != 100 {
+		if dayOne := cohort.GetPoints()[1].GetValue(); dayOne != 100 {
 			t.Errorf("day-1 retention: expected 100%%, got %v%%; split enters the cohort as "+
 				"\"anon-split\" and returns as \"split_ext\"; both must resolve to one user_key", dayOne)
 		}
@@ -492,18 +476,11 @@ func TestIdentityResolution(t *testing.T) {
 
 		run := func(t *testing.T, groups []*insightsv1.FilterGroup) *insightsv1.RetentionCohort {
 			t.Helper()
-			q, err := insights.BuildRetentionQuery(retentionReq(groups), testProjectID)
+			resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, retentionReq(groups), time.Now())
 			if err != nil {
-				t.Fatalf("BuildRetentionQuery: %v", err)
+				t.Fatalf("ExecuteQuery: %v", err)
 			}
-			rows, err := executor.QueryRetention(ctx, testProjectID, q)
-			if err != nil {
-				t.Fatalf("QueryRetention: %v", err)
-			}
-			series, err := insights.GroupRetentionSeries(ctx, rows, nil, 0)
-			if err != nil {
-				t.Fatalf("GroupRetentionSeries: %v", err)
-			}
+			series := resp.GetRetention().GetSeries()
 			if len(series) == 0 || len(series[0].GetCohorts()) == 0 {
 				t.Fatal("expected at least 1 retention cohort")
 			}

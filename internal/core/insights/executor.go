@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/tzx"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -66,6 +68,7 @@ type UserFlowRow struct {
 }
 
 // RetentionRow is a single retention aggregate for one cohort bucket, time bucket, and breakdown combination.
+// A cohort nobody came back from has one, 0 in its own bucket.
 type RetentionRow struct {
 	CohortTime time.Time
 	Time       time.Time
@@ -847,17 +850,54 @@ func applyFunnelTopN(rows []FunnelRow, properties []string, limit int) []FunnelR
 	return result
 }
 
+// retentionBuckets returns the start of each of the chart's buckets that a cohort can have a value in:
+// those that have begun by now, and any later one that a device whose clock is ahead put a row in. A
+// range that hasn't begun keeps all of its own, so that every row has a bucket.
+func retentionBuckets(req *insightsv1.QueryRequest, rows []RetentionRow, now time.Time) ([]time.Time, error) {
+	loc, err := tzx.Load(req.GetTimezone())
+	if err != nil {
+		return nil, err
+	}
+	from, to := req.GetTimeRange().GetFrom().AsTime().In(loc), req.GetTimeRange().GetTo().AsTime()
+	if now.After(from) && now.Before(to) {
+		to = now
+	}
+	for _, r := range rows {
+		if !r.Time.Before(to) {
+			to = r.Time.Add(time.Nanosecond)
+		}
+	}
+	return chartBuckets(req.GetGranularity(), from, to), nil
+}
+
 // GroupRetentionSeries groups RetentionRow results into RetentionSeries, keyed by breakdown tuple.
 // Within each series, rows are grouped into cohorts. Insertion order is preserved for both
 // series and cohorts.
+//
+// buckets are the starts of the chart's buckets (see retentionBuckets). A cohort has a point in each
+// from its own on, 0 where no row has a value, since clients read its points by position.
 //
 // When breakdownLimit > 0, only the top N breakdown combinations (by total cohort size) are
 // kept; the rest are merged into a "$others" series with re-computed retention percentages.
 //
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
-func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties []string, breakdownLimit int) ([]*insightsv1.RetentionSeries, error) {
+func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties []string, breakdownLimit int, buckets []time.Time) ([]*insightsv1.RetentionSeries, error) {
 	if breakdownLimit > 0 && len(properties) > 0 {
 		rows = applyRetentionTopN(rows, properties, breakdownLimit)
+	}
+	// Every cohort shares these: a year by day has 66,795 points a series, most of them 0.
+	zeros := make([]*insightsv1.DataPoint, len(buckets))
+	for i, t := range buckets {
+		zeros[i] = insightsv1.DataPoint_builder{Time: timestamppb.New(t), Value: proto.Float64(0)}.Build()
+	}
+	// at is the index of the bucket that starts nearest to a row's time, since ClickHouse's time zone
+	// data can miss a new rule that Go's has, and start a day an hour off.
+	at := func(t time.Time) int {
+		i := sort.Search(len(buckets), func(i int) bool { return buckets[i].After(t) })
+		if i == len(buckets) || i > 0 && t.Sub(buckets[i-1]) < buckets[i].Sub(t) {
+			i--
+		}
+		return i
 	}
 
 	type cohortEntry struct {
@@ -871,6 +911,7 @@ func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties [
 
 	var orderedKeys []string
 	entriesByKey := map[string]*seriesEntry{}
+	total := 0
 
 	for _, row := range rows {
 		if len(row.Breakdowns) != len(properties) {
@@ -897,16 +938,26 @@ func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties [
 		}
 		entry := entriesByKey[key]
 		if _, ok := entry.cohorts.byTime[row.CohortTime]; !ok {
+			empty := zeros[at(row.CohortTime):]
+			if total += len(empty); total > maxRetentionPoints {
+				slog.WarnContext(ctx, "retention answer has too many points", slog.Int("limit", maxRetentionPoints))
+				return nil, errTooMuchMemory
+			}
 			entry.cohorts.order = append(entry.cohorts.order, row.CohortTime)
 			entry.cohorts.byTime[row.CohortTime] = insightsv1.RetentionCohort_builder{
 				Cohort:     proto.String(row.CohortTime.Format(time.RFC3339)),
 				CohortSize: proto.Float64(row.CohortSize),
+				Points:     slices.Clone(empty),
 			}.Build()
 		}
-		entry.cohorts.byTime[row.CohortTime].SetPoints(append(entry.cohorts.byTime[row.CohortTime].GetPoints(), insightsv1.DataPoint_builder{
-			Time:  timestamppb.New(row.Time),
-			Value: proto.Float64(row.Value),
-		}.Build()))
+		points := entry.cohorts.byTime[row.CohortTime].GetPoints()
+		// ClickHouse wraps a week or month after February 2106 back to 1970, before its cohort.
+		if i := at(row.Time) - at(row.CohortTime); i >= 0 {
+			points[i] = insightsv1.DataPoint_builder{
+				Time:  timestamppb.New(row.Time),
+				Value: proto.Float64(row.Value),
+			}.Build()
+		}
 	}
 
 	out := make([]*insightsv1.RetentionSeries, 0, len(orderedKeys))
@@ -928,9 +979,15 @@ func applyRetentionTopN(rows []RetentionRow, properties []string, limit int) []R
 		key       string
 		cohortSum float64
 	}
+	// Each of a cohort's rows has its size, which counts once. The query puts them next to each other.
+	startsCohort := func(i int) bool {
+		return i == 0 || !rows[i].CohortTime.Equal(rows[i-1].CohortTime) || !slices.Equal(rows[i].Breakdowns, rows[i-1].Breakdowns)
+	}
 	totals := map[string]float64{}
-	for _, r := range rows {
-		totals[breakdownKey(r.Breakdowns)] += r.CohortSize
+	for i, r := range rows {
+		if startsCohort(i) {
+			totals[breakdownKey(r.Breakdowns)] += r.CohortSize
+		}
 	}
 	sorted := make([]bdTotal, 0, len(totals))
 	for k, v := range totals {
@@ -960,44 +1017,36 @@ func applyRetentionTopN(rows []RetentionRow, properties []string, limit int) []R
 		cohortTime time.Time
 		time       time.Time
 	}
-	type cellAgg struct {
-		retainedUsers float64
-		cohortSize    float64
-	}
-	othersCells := map[cellKey]*cellAgg{}
+	othersSizes := map[time.Time]float64{}
+	othersRetained := map[cellKey]float64{}
 
 	var result []RetentionRow
-	for _, r := range rows {
+	for i, r := range rows {
 		if topSet[breakdownKey(r.Breakdowns)] {
 			result = append(result, r)
 			continue
 		}
-		ck := cellKey{r.CohortTime, r.Time}
-		if existing, ok := othersCells[ck]; ok {
-			retainedThis := (r.Value / 100.0) * r.CohortSize
-			existing.retainedUsers += retainedThis
-			existing.cohortSize += r.CohortSize
-		} else {
-			retainedThis := (r.Value / 100.0) * r.CohortSize
-			othersCells[ck] = &cellAgg{retainedUsers: retainedThis, cohortSize: r.CohortSize}
+		if startsCohort(i) {
+			othersSizes[r.CohortTime] += r.CohortSize
 		}
+		othersRetained[cellKey{r.CohortTime, r.Time}] += (r.Value / 100.0) * r.CohortSize
 	}
 
 	// Sorted: the series keeps row order, and a cohort's points are read by position.
-	cells := slices.SortedFunc(maps.Keys(othersCells), func(a, b cellKey) int {
+	cells := slices.SortedFunc(maps.Keys(othersRetained), func(a, b cellKey) int {
 		return cmp.Or(a.cohortTime.Compare(b.cohortTime), a.time.Compare(b.time))
 	})
 	for _, ck := range cells {
-		agg := othersCells[ck]
+		size := othersSizes[ck.cohortTime]
 		pct := 0.0
-		if agg.cohortSize > 0 {
-			pct = (agg.retainedUsers * 100.0) / agg.cohortSize
+		if size > 0 {
+			pct = (othersRetained[ck] * 100.0) / size
 		}
 		result = append(result, RetentionRow{
 			CohortTime: ck.cohortTime,
 			Time:       ck.time,
 			Value:      pct,
-			CohortSize: agg.cohortSize,
+			CohortSize: size,
 			Breakdowns: othersBreakdowns,
 		})
 	}
