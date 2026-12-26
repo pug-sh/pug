@@ -115,11 +115,10 @@ func TestList_ByEvent(t *testing.T) {
 	}
 }
 
-// A filter on a trait means two things. On the event it is the one insights has:
-// a profile with that trait sent the event, so people without a profile never
-// match, not even "is not". In filter_groups it reads the person, who without a
-// profile has no traits, so "is not" matches them. A sort by a trait puts them
-// last. Each list still says how often its people did the event.
+// A filter on a trait keeps the same people on the event, where it is the one
+// insights has, as in filter_groups, where it reads the person. Somebody without
+// a profile has no traits, so "is not" matches them, and a sort by a trait puts
+// them last. Each list still says how often its people did the event.
 func TestList_ByEventAndTrait(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -157,7 +156,7 @@ func TestList_ByEventAndTrait(t *testing.T) {
 	}{
 		{"a filter on the event", profilesv1.ListRequest_builder{
 			EventCondition: sentByNotPro, Sort: mostFirst,
-		}.Build(), []string{"p-free 2"}},
+		}.Build(), []string{"p-free 2", "anon-a 1"}},
 		{"a filter on the person", profilesv1.ListRequest_builder{
 			EventCondition: didOn("purchase", 1, nil), Sort: mostFirst,
 			FilterGroups: []*profilesv1.FilterGroup{profilesv1.FilterGroup_builder{Filters: notPro}.Build()},

@@ -453,7 +453,7 @@ func TestProfilesList_EventMatchesTheRanking(t *testing.T) {
 		{name: "max", metric: insightsv1.AggregationType_AGGREGATION_TYPE_MAX, aggregation: profiles.ListEventMax, people: people},
 		{name: "count with bots", metric: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, bots: true, people: people + 1},
 		{name: "sum of people not on pro", metric: insightsv1.AggregationType_AGGREGATION_TYPE_SUM, aggregation: profiles.ListEventSum,
-			filters: notPro, people: 10},
+			filters: notPro, people: people - 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			event := commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: tc.filters}.Build()
