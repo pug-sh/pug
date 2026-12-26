@@ -91,7 +91,8 @@ service InsightsService {
   // plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
   // breakdowns or metrics. FILTER_OPERATOR_NOT_EQUALS, NOT_CONTAINS, NOT_IN and
   // IS_NOT_SET also match everybody the property isn't known for, visitors without a
-  // profile included. Add an IS_SET filter to leave those out.
+  // profile included. Add an IS_SET filter to leave them out. An empty string among
+  // the values of IN or NOT_IN stands for them.
   //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
