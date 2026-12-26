@@ -67,6 +67,16 @@ func funnelSpec() *insightsv1.InsightQuerySpec {
 	}.Build()
 }
 
+func lifetimeValueSpec() *insightsv1.InsightQuerySpec {
+	paid := eventQuery("purchase")
+	paid.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
+	paid.SetAggregationProperty("amount")
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE.Enum(),
+		Events:      []*insightsv1.EventQuery{eventQuery("signup"), paid},
+	}.Build()
+}
+
 func markdownInput(name string) UpsertTileInput {
 	return UpsertTileInput{Payload: TilePayload{DisplayName: name, Content: MarkdownTile{Body: name + " notes"}}}
 }
@@ -136,6 +146,7 @@ func TestPatchDashboard_Create(t *testing.T) {
 			{DisplayName: proto.String("Top pages"), Spec: topKSpec()},
 			{Markdown: proto.String("Notes")},
 			{DisplayName: proto.String("Checkout"), Spec: funnelSpec()},
+			{DisplayName: proto.String("Revenue per person"), Spec: lifetimeValueSpec()},
 		},
 	})
 	if err != nil {
@@ -158,6 +169,7 @@ func TestPatchDashboard_Create(t *testing.T) {
 		{viewTable, gridPos(36, 0, 36, 24)},
 		{viewNone, gridPos(0, 24, 24, 16)},
 		{viewBar, gridPos(0, 40, 72, 26)},
+		{viewTable, gridPos(0, 66, 72, 40)},
 	}
 	if len(res.TileIDs) != len(want) || len(tiles) != len(want) {
 		t.Fatalf("got %d tile ids and %d tiles, want %d", len(res.TileIDs), len(tiles), len(want))
