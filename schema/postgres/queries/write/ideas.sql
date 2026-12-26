@@ -33,8 +33,19 @@ where project_id = @project_id and id = @id and delete_time is null;
 -- Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
 -- idea was deleted meanwhile, or somebody else tested it: since last_test_time, or later than test_time.
 update ideas
-set test = @test, test_time = @test_time
+set test = @test, test_time = @test_time, attempt_time = null
 where project_id = @project_id and id = @id and delete_time is null
   and test_time is not distinct from sqlc.narg('last_test_time')::timestamptz
   and (test_time is null or test_time <= @test_time)
 returning *;
+
+-- name: MarkIdeasAttempted :many
+-- The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. Only those that come back are still
+-- to be tested: one that was deleted since the job listed it, or tested since midnight, or whose project was deleted, gets no
+-- mark. The later of two marks stays, since a run that lost its lock can go on beside a later one.
+update ideas
+set attempt_time = greatest(attempt_time, @attempt_time::timestamptz)
+where project_id = @project_id and id = any(@ids::text[]) and delete_time is null
+  and (test_time is null or test_time < @midnight)
+  and exists (select 1 from projects p where p.id = ideas.project_id and p.deletion_time is null)
+returning id;

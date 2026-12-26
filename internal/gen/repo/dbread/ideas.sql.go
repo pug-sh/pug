@@ -7,6 +7,8 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countIdeas = `-- name: CountIdeas :one
@@ -37,7 +39,7 @@ func (q *Queries) CountIdeas(ctx context.Context, arg CountIdeasParams) (CountId
 }
 
 const findIdea = `-- name: FindIdea :one
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
 where project_id = $1 and outcome_key = $2 and event_key = $3
 `
 
@@ -65,12 +67,13 @@ func (q *Queries) FindIdea(ctx context.Context, arg FindIdeaParams) (Idea, error
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
 
 const getIdea = `-- name: GetIdea :one
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
 where project_id = $1 and id = $2 and delete_time is null
 `
 
@@ -96,12 +99,13 @@ func (q *Queries) GetIdea(ctx context.Context, arg GetIdeaParams) (Idea, error) 
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
 
 const listIdeas = `-- name: ListIdeas :many
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
 where project_id = $1 and delete_time is null
 order by create_time desc, id desc
 `
@@ -130,6 +134,51 @@ func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, erro
 			&i.CreatedBy,
 			&i.CreateTime,
 			&i.DeleteTime,
+			&i.AttemptTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIdeasToTest = `-- name: ListIdeasToTest :many
+select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time from ideas i
+join projects p on p.id = i.project_id
+where i.delete_time is null and p.deletion_time is null and (i.test_time is null or i.test_time < $1)
+order by i.attempt_time nulls first, i.test_time nulls first, i.id
+`
+
+// The ideas of live projects that weren't tested since, the longest untested first. Those that the nightly job has tried in
+// vain come after all others, the longest untried first, or a few of them could take its time every night.
+func (q *Queries) ListIdeasToTest(ctx context.Context, since pgtype.Timestamptz) ([]Idea, error) {
+	rows, err := q.db.Query(ctx, listIdeasToTest, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Idea
+	for rows.Next() {
+		var i Idea
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.DisplayName,
+			&i.Event,
+			&i.Outcome,
+			&i.EventKey,
+			&i.OutcomeKey,
+			&i.TriedCount,
+			&i.Test,
+			&i.TestTime,
+			&i.CreatedBy,
+			&i.CreateTime,
+			&i.DeleteTime,
+			&i.AttemptTime,
 		); err != nil {
 			return nil, err
 		}

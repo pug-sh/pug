@@ -378,6 +378,7 @@ type Idea struct {
 	CreatedBy   pgtype.Text
 	CreateTime  pgtype.Timestamptz
 	DeleteTime  pgtype.Timestamptz
+	AttemptTime pgtype.Timestamptz
 }
 
 type McpGrant struct {

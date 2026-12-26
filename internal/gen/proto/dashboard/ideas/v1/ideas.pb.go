@@ -215,8 +215,9 @@ type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Ideas []*Idea
-	// When pug last finished testing everybody's ideas by itself, which takes a nightly job. Unset until that job has run
-	// here, and old when nobody runs it any more. Ideas are then tested only when somebody asks for it.
+	// When the nightly job that tests everybody's ideas began its last run that worked. Some may have failed then, or waited for
+	// the next night, so when an idea was tested is in its own test. A run in which not one could be tested doesn't count, so
+	// this is unset or old when nobody runs the job, and also when every run fails. Ideas are then tested only when somebody asks.
 	NightlyTestTime *timestamppb.Timestamp
 }
 

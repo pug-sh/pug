@@ -1,7 +1,6 @@
 # Ideas
 
-Status: built, except for the job that tests every idea each night. `dashboard.ideas.v1.IdeasService`,
-`internal/core/ideas`.
+Status: built. `dashboard.ideas.v1.IdeasService`, `pug cron ideas`, `internal/core/ideas`.
 
 An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
 on their first day come back in the second week more often". A project's team writes ideas down, and
@@ -175,8 +174,43 @@ of the people it read did it. Whoever did it on several days is one of them.
 idea meanwhile waits for that test. When another server or the job stored one first, or one of a later
 time is there, that one stays and is the answer. A test that fails leaves the idea the one it had.
 
-`List` says when the job last finished testing everybody's ideas (`nightly_test_time`). Where it is
-unset or old, nobody tests at night, and the app says so.
+## The nightly job
+
+`pug cron ideas` tests every project's ideas on the people of one more day. A k8s CronJob runs it each
+night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron.JobIdeas`) and a
+60-minute timeout. Schedule it a little after midnight UTC, when the last of the day's visits are over,
+and only once every server has the version that brought the job. One from before it stores a test without
+taking the job's mark away (`attempt_time`, below), so that idea would come last for one more night.
+
+- The ideas untested for longest come first. Those tested since midnight are left out, since nobody new
+  counts before the next one, so a second run in a night goes on where the first stopped.
+- It lists the ideas once, when it begins. One that was tested or deleted before its turn, or whose
+  project was deleted, isn't read any more. When somebody tests an idea while the job does, the test that
+  was stored first stays, and the job is done with that idea.
+- Ideas it tried in vain come after all others, the longest untried first. A few that run into the 2
+  minutes would otherwise take its time every night. It marks the ideas that it reads next, and only
+  those (`attempt_time`), and a stored test takes the mark away, also one that somebody asked for. So an
+  idea that brings the whole job down keeps the mark too, and the others have had their turn before it
+  does so again.
+- A project's ideas about one outcome are read together, up to 20 at a time, those it tried in vain
+  apart from the others.
+- It runs one query at a time, on a quarter of ClickHouse's cores and for at most 2 minutes, since
+  nobody waits for the answers. A query's memory is an insight query's
+  (`PUG_INSIGHTS_MAX_MEMORY_USAGE`).
+- It starts nothing in its last 10 minutes. What is left comes first the next night.
+- An idea that can't be read or tested is logged and keeps the test it had, and the others go on. The
+  run fails when not one could be tested.
+- When the lock's connection breaks, the run goes on without the lock and fails at its end. A second
+  one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested by
+  then, and what both read at the same time is twice the work for ClickHouse. Neither a mark nor the time
+  below goes back.
+
+At its end it logs how many ideas were tested, how many failed and how many were left, and stamps when
+it began (`cron_state`), also when some failed or were left, or there was nothing to test. A run in which
+not one idea could be tested fails and stamps nothing. `List` returns the time as `nightly_test_time`. It
+says only that the job works: when an idea was tested is in its own test. Where it is unset or old, the
+job doesn't run or fails every time, so ideas are tested only when somebody asks for it, and the app says
+so.
 
 ## Limits
 
