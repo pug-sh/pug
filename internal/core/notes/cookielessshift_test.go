@@ -225,6 +225,7 @@ func TestShiftWhoseNoteFailsIsNotedNextTime(t *testing.T) {
 }
 
 func TestShiftIsNotedUpToAWeekLate(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name string
 		now  time.Time
@@ -234,7 +235,6 @@ func TestShiftIsNotedUpToAWeekLate(t *testing.T) {
 		{"eight days after", at(27, 10, 0), nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			f.insert(t, append(mixedDays(p, 25, 0, 4, 17), mixedDays(p, 25, 15, 18, 25)...)...)
 			if res := shiftPass(t, f.shiftsOn(), c.now); res.Written != len(c.days) {
@@ -293,9 +293,9 @@ func TestShiftIsJudgedOnTheProjectsDays(t *testing.T) {
 
 // A project whose zone changes has other days from then on, on both sides of its note.
 func TestZoneChangeMakesNoSecondShift(t *testing.T) {
+	f := newFixture(t)
 	for _, zone := range []string{"Asia/Kolkata", "America/Los_Angeles"} {
 		t.Run(zone, func(t *testing.T) {
-			f := newFixture(t)
 			p := f.project(t, "")
 			f.insert(t, append(mixedDays(p, 60, 0, 4, 17), mixedDays(p, 60, 60, 18, 24)...)...)
 			svc := f.shiftsOn()
@@ -357,6 +357,7 @@ func TestShiftSwitchOffWritesNothing(t *testing.T) {
 // Every read after the deadline fails too, so the source stops there and says so once. When a step fails of the deadline,
 // that is the error. The one note it got to is of the first project it was handed, here the one with the higher id.
 func TestShiftsStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
 	for _, c := range []struct {
 		name    string
 		read    int    // the read the deadline passes at, from 1, or 0 for none
@@ -371,7 +372,6 @@ func TestShiftsStopAtTheDeadline(t *testing.T) {
 		{"during the first note's write", 0, "pug note", true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t)
 			var projects []Project
 			for _, zone := range []string{"UTC", "UTC", "Europe/London"} {
 				p := f.project(t, zone)

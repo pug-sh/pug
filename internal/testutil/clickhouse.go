@@ -36,7 +36,30 @@ const chAdminDB = "default"
 // chTestProfile turns off async inserts, on by default since ClickHouse 26: each
 // insert would otherwise wait at least 50ms for a flush, and most tests insert one
 // row at a time.
-const chTestProfile = `<clickhouse><profiles><default><async_insert>0</async_insert></default></profiles></clickhouse>`
+//
+// It also turns off fsync_metadata, which waits until each new table's definition is
+// on the disk. That nearly halves the time a test's database takes to set up. It
+// only matters to a server that has to come back after a crash.
+const chTestProfile = `<clickhouse><profiles><default>
+  <async_insert>0</async_insert>
+  <fsync_metadata>0</fsync_metadata>
+</default></profiles></clickhouse>`
+
+// chTestLogs keeps the server from writing down everything it does, which takes about
+// a sixth of its CPU in internal/core/notes: by default its log has every step of
+// every query, once in a file and once in a table, and other tables have its metrics
+// and each query's parts. No test reads any of them but query_log, which stays.
+const chTestLogs = `<clickhouse>
+  <logger><level>warning</level></logger>
+  <text_log remove="1"/>
+  <metric_log remove="1"/>
+  <asynchronous_metric_log remove="1"/>
+  <query_metric_log remove="1"/>
+  <query_views_log remove="1"/>
+  <processors_profile_log remove="1"/>
+  <trace_log remove="1"/>
+  <part_log remove="1"/>
+</clickhouse>`
 
 // TestClickHouse holds the connection to one test's private database.
 type TestClickHouse struct {
@@ -159,6 +182,10 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		testcontainers.WithFiles(testcontainers.ContainerFile{
 			Reader:            strings.NewReader(chTestProfile),
 			ContainerFilePath: "/etc/clickhouse-server/users.d/pug-test.xml",
+			FileMode:          0o644,
+		}, testcontainers.ContainerFile{
+			Reader:            strings.NewReader(chTestLogs),
+			ContainerFilePath: "/etc/clickhouse-server/config.d/pug-test-logs.xml",
 			FileMode:          0o644,
 		}),
 	}

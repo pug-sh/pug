@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -59,7 +60,8 @@ func (f *fixture) service(cfg Config) *Service {
 }
 
 // project seeds a live project that reports in zone, created Jan 1, 2025, long
-// before the passes, and returns its id.
+// before the passes, and returns its id. It is deleted when t ends, so that no
+// pass of the test's next case, which can be on the same databases, judges it.
 func (f *fixture) project(t *testing.T, zone string) string {
 	t.Helper()
 	id := xid.New().String()
@@ -68,6 +70,11 @@ func (f *fixture) project(t *testing.T, zone string) string {
 		id, f.org, "project "+id, zone); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if _, err := f.pg.Exec(context.WithoutCancel(t.Context()), "update projects set deletion_time = now() where id = $1", id); err != nil {
+			t.Error(err)
+		}
+	})
 	return id
 }
 
