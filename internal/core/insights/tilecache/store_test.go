@@ -2,6 +2,8 @@ package tilecache
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"reflect"
@@ -108,6 +110,47 @@ func TestPut(t *testing.T) {
 
 	if other, ok := NewQuestion("other", trends("view"), now); !ok || look(t, s, other).Answer != nil {
 		t.Error("another project sees the answer")
+	}
+}
+
+func textAnswer(text string) *insightsv1.QueryResponse {
+	return insightsv1.QueryResponse_builder{
+		TopK:       insightsv1.TopKResult_builder{Rows: []*insightsv1.TopKRow{insightsv1.TopKRow_builder{DimensionValue: proto.String(text)}.Build()}}.Build(),
+		ComputedAt: timestamppb.New(now),
+	}.Build()
+}
+
+func TestAnswersAreStoredCompressed(t *testing.T) {
+	s, client := newStore(t)
+	q := question(t, trends("view"))
+	big := textAnswer(strings.Repeat("x", 4*maxAnswerBytes))
+	put(t, s, q, "", big, false, true)
+	if got := look(t, s, q).Answer; !proto.Equal(got, big) {
+		t.Errorf("read back an answer of %d bytes, want the one of %d", proto.Size(got), proto.Size(big))
+	}
+	if n := client.HStrLen(t.Context(), q.key("answer"), "body").Val(); n == 0 || n > maxAnswerBytes {
+		t.Errorf("Redis holds %d bytes of it, want at most %d", n, maxAnswerBytes)
+	}
+
+	// One that can't be read counts as none.
+	must(t, client.HSet(t.Context(), q.key("answer"), "body", "not compressed").Err())
+	wantAnswer(t, s, q, nil)
+}
+
+func TestTooBig(t *testing.T) {
+	random := make([]byte, 300<<10)
+	_, _ = rand.Read(random)
+	for name, c := range map[string]struct {
+		text string
+		want bool
+	}{
+		"compresses well":           {strings.Repeat("x", 4*maxAnswerBytes), false},
+		"compresses badly":          {base64.StdEncoding.EncodeToString(random), true},
+		"too much memory to unpack": {strings.Repeat("x", maxUnpackedBytes), true},
+	} {
+		if got := TooBig(textAnswer(c.text)); got != c.want {
+			t.Errorf("%s: TooBig = %t, want %t", name, got, c.want)
+		}
 	}
 }
 
