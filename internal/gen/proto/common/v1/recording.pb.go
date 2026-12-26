@@ -124,7 +124,7 @@ type RecordingTriggers_builder struct {
 	RageClicked *bool
 	// Record a session once a dead click happens in it.
 	DeadClicked *bool
-	// Event kinds, with the same character set as an event's kind.
+	// Event kinds, with the same character set and length limit as an event's kind.
 	EventNames []string
 }
 
@@ -152,7 +152,7 @@ const file_common_v1_recording_proto_rawDesc = "" +
 	"\x11RecordingTriggers\x12!\n" +
 	"\frage_clicked\x18\x01 \x01(\bR\vrageClicked\x12!\n" +
 	"\fdead_clicked\x18\x02 \x01(\bR\vdeadClicked\x12E\n" +
-	"\vevent_names\x18\x03 \x03(\tB$\xbaH!\x92\x01\x1e\x10\x14\"\x1ar\x18\x10\x01\x18\xc8\x012\x11^[a-zA-Z0-9_.-]+$R\n" +
+	"\vevent_names\x18\x03 \x03(\tB$\xbaH!\x92\x01\x1e\x10\x14\"\x1ar\x18\x10\x01\x18\xff\x012\x11^[a-zA-Z0-9_.-]+$R\n" +
 	"eventNamesX\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_recording_proto_msgTypes = make([]protoimpl.MessageInfo, 1)

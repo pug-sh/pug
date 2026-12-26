@@ -69,6 +69,18 @@ func TestUpdateMetaRequest_RecordingNeedsEverySetting(t *testing.T) {
 	}
 }
 
+// A trigger names an event's kind, so it takes the longest one ingest does.
+func TestUpdateMetaRequest_TriggerTakesTheLongestKind(t *testing.T) {
+	for length, valid := range map[int]bool{255: true, 256: false} {
+		rec := on()
+		rec.GetTriggers().SetEventNames([]string{strings.Repeat("k", length)})
+		err := protovalidate.Validate(projectsv1.UpdateMetaRequest_builder{Recording: rec}.Build())
+		if (err == nil) != valid {
+			t.Errorf("an event name of %d characters: err = %v, want valid = %v", length, err, valid)
+		}
+	}
+}
+
 // ----- API key requests -----
 
 // kind is the one field a client cannot get wrong quietly: an unset or unknown
