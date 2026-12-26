@@ -276,7 +276,7 @@ export message Comparison {
 
 // One month of a comparison, by when people came.
 export message MonthComparison {
-  // The month in the project's reporting time zone, as YYYY-MM.
+  // The month in the reporting time zone that the project had when this was counted, as YYYY-MM.
   string month = 1;
   // As in Comparison.
   double reached_share = 2;

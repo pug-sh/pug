@@ -2317,7 +2317,7 @@ func (x *MonthComparison) ClearOthersReachedShare() {
 type MonthComparison_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The month in the project's reporting time zone, as YYYY-MM.
+	// The month in the reporting time zone that the project had when this was counted, as YYYY-MM.
 	Month *string
 	// As in Comparison.
 	ReachedShare *float64

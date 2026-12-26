@@ -194,6 +194,8 @@ for one more night.
 - It lists the ideas once, when it begins. One that was tested or deleted before its turn, or whose
   project was deleted, isn't read any more. When somebody tests an idea while the job does, the test that
   was stored first stays, and the job is done with that idea.
+- When somebody changes a project's time zone before its turn, the next run tests its ideas, by the new
+  one. An idea that was tested since the new zone's midnight has its next turn after the one that follows.
 - Ideas it tried in vain come after all others, the longest untried first. A few that run into the 2
   minutes would otherwise take its time every night. It marks the ideas that it reads next, and only
   those (`attempt_time`), and a stored test takes the mark away, also one that somebody asked for. So an
@@ -212,12 +214,11 @@ for one more night.
   one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested or
   marked by then. The time below never goes back.
 
-At its end it logs how many ideas were tested, how many failed and how many were left, and stamps when
-it began (`cron_state`), also when some failed or were left, or there was nothing to test. Two kinds of
-runs stamp nothing: one that fails, and one that tried nothing while ideas have to wait or were tried in
-vain earlier that day, since it can't tell whether the job works. `List` returns the time as
+At its end it logs how many ideas were tested, how many failed and how many were left. It stamps when it
+began (`cron_state`) if it tested an idea, or if there was none to test, not even one that was tried in
+vain earlier that day. Any other run can't tell whether the job works. `List` returns the time as
 `nightly_test_time`. It says only that the job works: when an idea was tested is in its own test. Where it
-is unset or days old, the job doesn't run or fails every time, so ideas are tested only when somebody asks
+is unset or days old, the job doesn't run or tests nothing, so ideas are tested only when somebody asks
 for it, and the app says so.
 
 ## Limits

@@ -42,10 +42,12 @@ returning *;
 -- name: MarkIdeasAttempted :many
 -- The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. Only those that come back are still
 -- to be tested: one that was deleted since the job listed it, or whose project was, gets no mark. Neither does one that was
--- tested since the project's midnight, or marked, since a run that lost its lock can go on beside a later one.
+-- tested since the project's midnight, or marked, since a run that lost its lock can go on beside a later one. Nor one whose
+-- project has got another time zone, and with it another midnight, so the next run looks at it again.
 update ideas
 set attempt_time = @attempt_time::timestamptz
 where project_id = @project_id and id = any(@ids::text[]) and delete_time is null
   and (test_time is null or test_time < @midnight) and (attempt_time is null or attempt_time < @midnight)
-  and exists (select 1 from projects p where p.id = ideas.project_id and p.deletion_time is null)
+  and exists (select 1 from projects p
+    where p.id = ideas.project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone)
 returning id;

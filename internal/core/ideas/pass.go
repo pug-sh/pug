@@ -22,6 +22,7 @@ const lastStart = 10 * time.Minute
 // were tried in vain or none was. One that can't be read is alone, and its trial has the err from the start.
 type alike struct {
 	projectID string
+	timezone  string    // the project's, as the pass listed it
 	now       time.Time // by the project's clock
 	trials    []*trial
 }
@@ -31,8 +32,8 @@ type alike struct {
 // it can't start 10 minutes before ctx's deadline waits for the next pass.
 //
 // It returns an error when not one idea could be tested, unless their projects were only too big for a query. works says
-// whether the job is known to work after this pass. A pass that tries nothing doesn't tell when some ideas have to wait, or
-// were tried in vain earlier that day.
+// whether the job is known to work after this pass: it tested an idea, or there was none to test, not even one that was tried
+// in vain earlier that day.
 func (s *Service) Pass(ctx context.Context, now time.Time) (works bool, err error) {
 	due, inVain, err := s.due(ctx, now)
 	if err != nil {
@@ -69,7 +70,7 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (works bool, err erro
 	if tested == 0 && failed > tooBig {
 		return false, broken(ctx, fmt.Errorf("none of %d ideas could be tested", failed))
 	}
-	return tested+failed > 0 || inVain+left == 0, nil
+	return tested > 0 || len(due)+inVain == 0, nil
 }
 
 // isTooBig is whether a test failed because its project has too much for a query. A ClickHouse that doesn't answer in time is
@@ -81,15 +82,16 @@ func isTooBig(err error) bool {
 }
 
 // attempt marks the ideas of a batch and then tests them. A stored test takes the mark away, so it stays on an idea that can't
-// be tested, also when that brings the whole pass down, and the next one tries it last. Those that get no mark are no longer
-// to be tested, and leave the batch.
+// be tested, also when that brings the whole pass down, and the next one tries it last. Those that get no mark aren't to be
+// tested in this pass any more, and leave the batch.
 func (s *Service) attempt(ctx context.Context, batch *alike) {
 	ids := make([]string, len(batch.trials))
 	for i, t := range batch.trials {
 		ids[i] = t.GetId()
 	}
 	marked, err := s.writes.MarkIdeasAttempted(ctx, dbwrite.MarkIdeasAttemptedParams{
-		ProjectID: batch.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(batch.now), Midnight: postgres.NewTimestamptz(midnight(batch.now, 0)),
+		ProjectID: batch.projectID, Ids: ids, AttemptTime: postgres.NewTimestamptz(batch.now),
+		ReportingTimezone: batch.timezone, Midnight: postgres.NewTimestamptz(midnight(batch.now, 0)),
 	})
 	if err != nil {
 		err = broken(ctx, fmt.Errorf("mark the ideas to test next: %w", err))
@@ -115,17 +117,17 @@ func (s *Service) due(ctx context.Context, now time.Time) (out []*alike, inVain 
 		project, outcome string
 		inVain           bool
 	}
-	var keys []key
-	byKey := map[key][]stored{}
-	clocks := map[string]time.Time{} // now by each project's
+	var groups []*alike // each with all ideas of its key, in the order of their turns
+	byKey := map[key]*alike{}
+	projects := map[string]alike{} // each a group with no ideas yet
 	for _, r := range rows {
 		row := r.Idea
-		clock, known := clocks[row.ProjectID]
+		group, known := projects[row.ProjectID]
 		if !known {
-			clock = byClock(ctx, row.ProjectID, r.ReportingTimezone, now)
-			clocks[row.ProjectID] = clock
+			group = alike{projectID: row.ProjectID, timezone: r.ReportingTimezone, now: byClock(ctx, row.ProjectID, r.ReportingTimezone, now)}
+			projects[row.ProjectID] = group
 		}
-		since := midnight(clock, 0)
+		since := midnight(group.now, 0)
 		switch {
 		case row.AttemptTime.Valid && !row.AttemptTime.Time.Before(since):
 			inVain++
@@ -135,8 +137,8 @@ func (s *Service) due(ctx context.Context, now time.Time) (out []*alike, inVain 
 		}
 		idea, err := decode(row)
 		if err != nil {
-			unread := &trial{Idea: ideasv1.Idea_builder{Id: &row.ID}.Build(), err: broken(ctx, err)}
-			out = append(out, &alike{projectID: row.ProjectID, now: clock, trials: []*trial{unread}})
+			group.trials = []*trial{{Idea: ideasv1.Idea_builder{Id: &row.ID}.Build(), err: broken(ctx, err)}}
+			groups = append(groups, &group)
 			continue
 		}
 		if !idea.GetOutcome().HasKind() {
@@ -144,17 +146,16 @@ func (s *Service) due(ctx context.Context, now time.Time) (out []*alike, inVain 
 		}
 		k := key{row.ProjectID, string(row.OutcomeKey), row.AttemptTime.Valid}
 		if byKey[k] == nil {
-			keys = append(keys, k)
+			byKey[k] = &group
+			groups = append(groups, &group)
 		}
-		byKey[k] = append(byKey[k], idea)
+		byKey[k].trials = append(byKey[k].trials, &trial{stored: idea})
 	}
-	for _, k := range keys {
-		for _, ideas := range batches(k.project, byKey[k]) {
-			batch := &alike{projectID: k.project, now: clocks[k.project]}
-			for _, idea := range ideas {
-				batch.trials = append(batch.trials, &trial{stored: idea})
-			}
-			out = append(out, batch)
+	for _, group := range groups {
+		for _, trials := range batches(group.projectID, group.trials) {
+			batch := *group
+			batch.trials = trials
+			out = append(out, &batch)
 		}
 	}
 	return out, inVain, nil

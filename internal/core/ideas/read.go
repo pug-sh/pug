@@ -96,8 +96,8 @@ func ask(projectID string, ideas []stored, w window) (question, error) {
 
 // batches splits ideas into those that one query can hold, in the same order. One whose event can't be put into a query is
 // alone, so that only it can't be tested.
-func batches(projectID string, ideas []stored) [][]stored {
-	var out [][]stored
+func batches[T interface{ GetEvent() *commonv1.EventFilter }](projectID string, ideas []T) [][]T {
+	var out [][]T
 	size := 0 // of the last one's conditions
 	for _, idea := range ideas {
 		n := mostSQL // which leaves no room for another
@@ -112,7 +112,7 @@ func batches(projectID string, ideas []stored) [][]stored {
 			size += n
 			continue
 		}
-		out = append(out, []stored{idea})
+		out = append(out, []T{idea})
 		size = n
 	}
 	return out

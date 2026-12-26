@@ -225,7 +225,8 @@ func TestPassWhenReadsFail(t *testing.T) {
 	}
 }
 
-// Nobody can do anything at night about a project that is too big for a query. Everything else is pug's to mend.
+// Nobody can do anything at night about a project that is too big for a query, so that is no failure. It doesn't show that the
+// job works either, since a slow ClickHouse makes every project look too big.
 func TestPassSaysWhetherTheJobWorks(t *testing.T) {
 	logs := logged(t)
 	l, _, _ := twoIdeas(t)
@@ -245,22 +246,37 @@ func TestPassSaysWhetherTheJobWorks(t *testing.T) {
 		name    string
 		answers [2]error
 		works   bool
+		fails   bool
 		says    string
 	}{
-		{"both are tested", [2]error{}, true, "tested=2 failed=0 left=0"},
-		{"one is tested", [2]error{refused, nil}, true, "tested=1 failed=1 left=0"},
-		{"both hit a limit", [2]error{tooSlow, tooMuch}, true, "tested=0 failed=2 left=0"},
-		{"one hits a limit, and one fails", [2]error{tooSlow, refused}, false, "tested=0 failed=2 left=0"},
-		{"ClickHouse doesn't answer", [2]error{noAnswer, noAnswer}, false, "tested=0 failed=2 left=0"},
+		{"both are tested", [2]error{}, true, false, "tested=2 failed=0 left=0"},
+		{"one is tested", [2]error{refused, nil}, true, false, "tested=1 failed=1 left=0"},
+		{"both hit a limit", [2]error{tooSlow, tooMuch}, false, false, "tested=0 failed=2 left=0"},
+		{"one hits a limit, and one fails", [2]error{tooSlow, refused}, false, true, "tested=0 failed=2 left=0"},
+		{"ClickHouse doesn't answer", [2]error{noAnswer, noAnswer}, false, true, "tested=0 failed=2 left=0"},
 	} {
 		answers = c.answers
 		logs.Reset()
-		if works, err := l.Pass(t.Context(), lastNight.Add(time.Duration(night)*day)); works != c.works || (err == nil) != c.works {
-			t.Errorf("%s: Pass = %t, %v, want that it works = %t, and an error otherwise", c.name, works, err, c.works)
+		if works, err := l.Pass(t.Context(), lastNight.Add(time.Duration(night)*day)); works != c.works || (err != nil) != c.fails {
+			t.Errorf("%s: Pass = %t, %v, want %t, and an error = %t", c.name, works, err, c.works, c.fails)
 		}
 		if !strings.Contains(logs.String(), c.says) {
 			t.Errorf("%s: the pass says %q, want %s", c.name, logs, c.says)
 		}
+	}
+}
+
+// By the time of their turn, all the ideas that a pass listed can be deleted or taken by another one. It has tested nothing
+// then, so it doesn't say that the job works.
+func TestPassThatTestsNothingItListed(t *testing.T) {
+	l, deleted, taken := twoIdeas(t)
+	l.before = func() error {
+		l.before = nil
+		l.exec(t, "update ideas set attempt_time = $2 where id = $1", taken.GetId(), lastNight.Add(-time.Minute)) // by another pass
+		return l.Delete(t.Context(), l.project, deleted.GetId())
+	}
+	if works, err := l.Pass(t.Context(), lastNight); err != nil || works || !slices.Equal(slices.Compact(l.about), []string{l.project}) {
+		t.Errorf("Pass = %t, %v after queries about %q, want false, and no error", works, err, l.about)
 	}
 }
 
@@ -304,13 +320,44 @@ func TestPassWithUnreadableIdeas(t *testing.T) {
 		t.Errorf("a pass with only an idea of a newer version and one of a deleted project = %t, %v, want that it works", works, err)
 	}
 	garbled(l.project)
-	if err := l.pass(t.Context(), lastNight); err == nil {
-		t.Error("a pass with only an idea that can't be read = nil, want an error")
+	logs.Reset()
+	if err := l.pass(t.Context(), lastNight); err == nil || strings.Count(logs.String(), "ideas failed") != 2 {
+		t.Errorf("a pass with only an idea that can't be read = %v and says %q, want an error, once why and once that none could be tested", err, logs)
 	}
 	l.create(t, does("invite_sent"), reaches(does("signup")))
 	logs.Reset()
 	if err := l.pass(t.Context(), lastNight.Add(day)); err != nil || !strings.Contains(logs.String(), "tested=1 failed=1 left=0") {
 		t.Errorf("a pass that could test another = %v and says %q, want tested=1 failed=1 left=0", err, logs)
+	}
+}
+
+// An idea that can't be read has its turn in the same order as the others, or a few of them would come before everybody else's.
+func TestPassKeepsUnreadableIdeasInOrder(t *testing.T) {
+	l := newLab(t)
+	idea := func(name string, tested, tried *time.Time, garbled bool) string {
+		idea := l.create(t, does("invite_sent"), reaches(does(name))) // about an outcome of its own, so that it is read alone
+		l.exec(t, `update ideas set test = case when $2::timestamptz is not null then '{}'::jsonb end, test_time = $2, attempt_time = $3,
+			event = case when $4 then '[]' else event end where id = $1`, idea.GetId(), tested, tried, garbled)
+		return idea.GetId()
+	}
+	dayBefore, twoBefore := lastNight.Add(-day), lastNight.Add(-2*day)
+	want := []string{
+		idea("never tested", nil, nil, false), idea("never tested, unreadable", nil, nil, true), idea("tested", &dayBefore, nil, false),
+		idea("untried for longest, unreadable", nil, &twoBefore, true), idea("tried in vain", nil, &dayBefore, false),
+		idea("tried in vain, unreadable", nil, &dayBefore, true),
+	}
+	due, _, err := l.due(t.Context(), lastNight)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, batch := range due {
+		for _, trial := range batch.trials {
+			got = append(got, trial.GetId())
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("their turns come in the order %q, want %q", got, want)
 	}
 }
 
@@ -468,6 +515,26 @@ func TestPassWhenAProjectIsDeletedBeforeItsTurn(t *testing.T) {
 	}
 }
 
+// Somebody can change a project's time zone after the pass has listed its ideas. They have their turn in the next pass then.
+// Tested up to the old midnight, they would count as tested that day, and whoever came until the new one would have to wait.
+func TestPassWhenATimeZoneChangesBeforeItsTurn(t *testing.T) {
+	l, _, second := twoIdeas(t)
+	l.before = func() error {
+		l.before = nil
+		l.exec(t, "update projects set reporting_timezone = 'America/Sao_Paulo' where id = $1", l.other) // midnight is at 3:00 UTC
+		return nil
+	}
+	if got, want := l.turns(t, lastNight), []string{l.project}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+	if got, want := l.turns(t, lastNight.Add(time.Hour)), []string{l.other}; !slices.Equal(got, want) {
+		t.Errorf("an hour later the turns were %q, want %q", got, want)
+	}
+	if got, want := l.testedAt(t, second), lastNight.Add(time.Hour); !got.Equal(want) {
+		t.Errorf("the idea was tested at %v, want %v", got, want)
+	}
+}
+
 // A pass that lost its lock can go on beside a later one. What that one has tried isn't tried again on the same day, and it is
 // the last the next night.
 func TestPassLeavesWhatAnotherTried(t *testing.T) {
@@ -576,5 +643,8 @@ func TestPassInTime(t *testing.T) {
 	defer cancel()
 	if err := l.pass(long, lastNight.Add(day)); err != nil || !l.testedAt(t, idea).Equal(lastNight.Add(day)) {
 		t.Errorf("a pass with 11 minutes left = %v, want it to test the idea", err)
+	}
+	if works, err := l.Pass(short, lastNight.Add(day)); err != nil || !works {
+		t.Errorf("a pass with 9 minutes left and nothing left to do = %t, %v, want that the job works", works, err)
 	}
 }
