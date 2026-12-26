@@ -371,11 +371,12 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 		mostSteps*mostCopies, mostSteps)
 	query := q.query().
 		With("chosen", chq.NewQuery().
-			Select("person", "day", "came", "visitor", "reached", "ends", "os", "channel", "toUInt32(cityHash64(person, day) % 1000000) AS draw").
+			Select("person", "day", "came", "visitor", "reached", "ends", "os", "channel",
+				"toUInt32(cityHash64(person, day) % 1000000) AS draw", "toUInt32(cityHash64(person)) AS who").
 			From("arrivals").
 			Where(read)).
 		Select(
-			"any(c.came)", "any(c.visitor)", "any(c.reached)", "any(c.ends)", "any(c.draw)", "any(c.os)", "any(c.channel)",
+			"any(c.came)", "any(c.visitor)", "any(c.reached)", "any(c.ends)", "any(c.draw)", "any(c.who)", "any(c.os)", "any(c.channel)",
 			"tupleElement("+theirs+", 1)", "tupleElement("+theirs+", 3)").
 		From("steps AS s INNER JOIN chosen AS c ON c.person = s.person AND c.day = s.day").
 		Where(chq.RawCond(sameDay)).
@@ -388,7 +389,7 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 		var (
 			came, ends      int64
 			visits, reached uint8
-			draw            uint32
+			draw, who       uint32
 			system, channel string
 			ms              []uint32
 			matches         []uint64
@@ -396,10 +397,10 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 		if len(c.arrivals) == most {
 			return fmt.Errorf("more people came than the %d there is room for", most)
 		}
-		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &system, &channel, &ms, &matches); err != nil {
+		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &who, &system, &channel, &ms, &matches); err != nil {
 			return err
 		}
-		a := arrival{at: time.UnixMilli(came).UTC(), draw: float64(draw), reached: reached == 1}
+		a := arrival{at: time.UnixMilli(came).UTC(), draw: float64(draw), reached: reached == 1, who: who}
 		g := group{month: a.at.Format("2006-01"), system: system, source: channel, visitor: visitor(visits)}
 		if _, known := groups[g]; !known {
 			groups[g] = len(c.groups)

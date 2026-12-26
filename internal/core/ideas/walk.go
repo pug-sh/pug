@@ -44,6 +44,7 @@ type arrival struct {
 	draw    float64 // under all: their place in a sample
 	group   int     // among the crowd's
 	reached bool
+	who     uint32  // a hash of the person, the same on each of their days
 	path    []state // the states in which they took a step, in order
 	deeds   []deed
 	besides []uint16 // by idea, how many other things of its kind they did, until they did it

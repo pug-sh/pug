@@ -165,14 +165,15 @@ Two more limits keep tests from filling a server's memory:
   and does one read at a time, never has to wait.
 
 A comparison keeps only the groups in which somebody did it. The names of systems come from events,
-which anyone holding the project's public key can send, so there can be as many as there are visitors.
-For the same reason a test speaks of ten systems at most.
+which anyone holding the project's public key can send, so there can be as many as there are visitors,
+and one can be about a single person. So a test names ten at most, and only those on which at least 15
+of the people it read did it. Whoever did it on several days is one of them.
 
 ## Testing
 
 `Test` tests one idea now and has 55 seconds, since the app waits a minute. Whoever asks for the same
-idea meanwhile waits for that test. When another server or the job stored one first, that one stays and
-is the answer. A test that fails leaves the idea the one it had.
+idea meanwhile waits for that test. When another server or the job stored one first, or one of a later
+time is there, that one stays and is the answer. A test that fails leaves the idea the one it had.
 
 `List` says when the job last finished testing everybody's ideas (`nightly_test_time`). Where it is
 unset or old, nobody tests at night, and the app says so.
@@ -196,7 +197,9 @@ ideas that were tried, but its name, its event and its outcome are gone. In thei
 one of the event and one of the outcome, each with the project's id in it. When somebody writes the same
 idea down again, pug finds the row by them, and it comes back with its date and its last test.
 
-A test holds counts and shares, and names nobody. It can only see the events that retention has left.
+A test holds counts, shares and times, and names nobody: the only words in it that come from events are
+the names of systems that at least 15 people had. So it stays when a person's data is erased, and when the
+idea is deleted. It can only see the events that retention has left.
 
 An idea's filter can name a person, as a goal's can, and data-subject erasure doesn't look there
 (`erasure.md`, "What erasure leaves"). Since what an idea says can't change, somebody on the team has to

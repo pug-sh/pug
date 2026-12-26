@@ -1,9 +1,22 @@
 -- name: ListIdeas :many
--- Newest first. The deleted ones too when with_deleted is true.
+-- Newest first.
 select * from ideas
-where project_id = @project_id and (delete_time is null or @with_deleted::boolean)
+where project_id = @project_id and delete_time is null
 order by create_time desc, id desc;
 
 -- name: GetIdea :one
 select * from ideas
 where project_id = @project_id and id = @id and delete_time is null;
+
+-- name: FindIdea :one
+-- The idea with these keys, also when it was deleted.
+select * from ideas
+where project_id = @project_id and outcome_key = @outcome_key and event_key = @event_key;
+
+-- name: CountIdeas :one
+-- How many ideas the project has, how many it ever had for an outcome, and that outcome as those it has say it, null when it
+-- has none. Whoever asks holds the project's lock, so this reads no deleted idea, however many there are.
+select
+  (select count(*) from ideas k where k.project_id = @project_id and k.delete_time is null) as kept,
+  (select count(*) from ideas t where t.project_id = @project_id and t.outcome_key = @outcome_key) as tried,
+  (select o.outcome from ideas o where o.project_id = @project_id and o.outcome_key = @outcome_key and o.delete_time is null limit 1) as outcome;

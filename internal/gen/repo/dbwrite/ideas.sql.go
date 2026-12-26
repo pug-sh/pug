@@ -171,6 +171,7 @@ update ideas
 set test = $1, test_time = $2
 where project_id = $3 and id = $4 and delete_time is null
   and test_time is not distinct from $5::timestamptz
+  and (test_time is null or test_time <= $2)
 returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
 `
 
@@ -183,7 +184,7 @@ type SaveIdeaTestParams struct {
 }
 
 // Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
-// idea was deleted meanwhile, or tested by somebody else.
+// idea was deleted meanwhile, or somebody else tested it: since last_test_time, or later than test_time.
 func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) (Idea, error) {
 	row := q.db.QueryRow(ctx, saveIdeaTest,
 		arg.Test,

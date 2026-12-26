@@ -5,6 +5,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -512,13 +513,55 @@ func TestASystemForEachPerson(t *testing.T) {
 	if got.verdict != ideasv1.Verdict_VERDICT_HOLDS_UP {
 		t.Errorf("verdict = %v, want it to hold up among the others", got.verdict)
 	}
-	if systems := got.comparison.GetSystems(); len(systems) != 10 || systems[0].GetSystem() != "Android" || systems[1].GetSystem() != "iOS" {
-		t.Errorf("systems = %v, want 10, with the two on which most did it first", systems)
+	if systems := got.comparison.GetSystems(); len(systems) != 2 {
+		t.Errorf("systems = %v, want only the two that more than one person has", systems)
 	}
 	mb := float64(after.TotalAlloc-before.TotalAlloc) / float64(len(c.arrivals)) * mostRead / 1e6
 	t.Logf("a look at %d people takes %.0f MB", mostRead, mb)
 	if mb > 200 {
 		t.Errorf("a look at %d people takes %.0f MB, want at most 200", mostRead, mb)
+	}
+}
+
+// What a system is called comes from events, and a test outlives them. So it names none that could be about one person.
+func TestSystemsOfAFewPeople(t *testing.T) {
+	did := []step{click(0), click(minute, 0)}
+	c := crowd{rates: everybody(1)}.with(400, 50, "Android", did...).with(400, 30, "Android", click(0), click(minute))
+	few := c.with(14, 50, "fourteen", did...).with(15, 50, "fifteen", did...).with(400, 30, "fourteen", click(0), click(minute))
+	sampled := few.with(1, 0, "fourteen", did...)
+	sampled.rates = rates{whoever: side{all / 10, all / 10}, did: []side{{all / 10, all / 10}}}
+	for i, a := range sampled.arrivals {
+		if a.who == uint32(len(few.arrivals)) { // that one is there for another idea
+			sampled.arrivals[i].draw = all / 2
+		}
+	}
+	often := c.with(40, 50, "one person's", did...)
+	for i, a := range often.arrivals {
+		if often.groups[a.group].system == "one person's" {
+			often.arrivals[i].who = 1
+		}
+	}
+	many := c
+	for i := range 11 {
+		many = many.with(20+i, 50, strconv.Itoa(20+i), did...)
+	}
+	for _, c := range []struct {
+		name string
+		of   crowd
+		want []string
+	}{
+		{"fewer than fifteen", few, []string{"Android", "fifteen"}},
+		{"fewer than fifteen in a sample in which each stands for ten", sampled, []string{"Android", "fifteen"}},
+		{"one who came on forty days", often, []string{"Android"}},
+		{"more systems than ten", many, []string{"Android", "30", "29", "28", "27", "26", "25", "24", "23", "22"}},
+	} {
+		var got []string
+		for _, s := range lookAt(c.of, 1, today).everybody.comparison.GetSystems() {
+			got = append(got, s.GetSystem())
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: the test names %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

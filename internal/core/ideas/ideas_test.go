@@ -2,6 +2,7 @@ package ideas
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
@@ -360,6 +363,44 @@ func TestTries(t *testing.T) {
 	want := map[string]int{"first": 1, "second": 2, "third": 3, "other_outcome": 1, "comes_back": 1, "comes_back_too": 2}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("tries = %v, want %v", got, want)
+	}
+}
+
+// rowsRead counts the rows that queries return.
+type rowsRead struct{ atomic.Int64 }
+
+func (r *rowsRead) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (r *rowsRead) TraceQueryEnd(_ context.Context, _ *pgx.Conn, end pgx.TraceQueryEndData) {
+	r.Add(end.CommandTag.RowsAffected())
+}
+
+// Somebody can write ideas down and delete them for as long as they like, and each of them counts as tried. A create makes
+// the project's others wait, so it mustn't read them all.
+func TestTriesOfManyDeletedIdeas(t *testing.T) {
+	s := newStore(t)
+	s.exec(t, `insert into ideas (id, project_id, event_key, outcome_key, tried_count, delete_time)
+		select lpad(i::text, 20, '0'), $1, sha256(i::text::bytea), $2, i, now() from generate_series(1, 1000) i`,
+		s.project, key(s.project, outcomeWords(comesBack())))
+	var read rowsRead
+	config := s.pg.Config()
+	config.ConnConfig.Tracer = &read
+	pg, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
+	if _, err := NewService(pg, nil, s.goals).Create(t.Context(), s.project, s.person, does("guide_opened"), comesBack()); err != nil {
+		t.Fatal(err)
+	}
+	if n := read.Load(); n > 10 {
+		t.Errorf("the create read %d rows, want a few", n)
+	}
+	saved, err := s.saved(t.Context(), s.project)
+	if err != nil || len(saved) != 1 || saved[0].tries != 1001 {
+		t.Errorf("saved = %v, %v, want one idea after 1,000 others", saved, err)
 	}
 }
 

@@ -2149,7 +2149,8 @@ type Comparison_builder struct {
 	// The thirds that a verdict looks at, the oldest first: those who did it in three equal parts, in the order they
 	// came, each beside the others of its own time. Empty while there are too few to say.
 	Thirds []*ThirdComparison
-	// System by system, first the one on which most did it, and at most ten.
+	// System by system, first the one on which most did it, and at most ten. It has only those on which at least 15 of the
+	// people that the test read did it, since a system's name comes from events and could be about one person.
 	Systems []*SystemComparison
 	// The others are those who had done as many other things of the same kind by then, such as open another page or start
 	// another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they

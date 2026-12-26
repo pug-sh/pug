@@ -32,6 +32,9 @@ const (
 	nearlyAll = 0.8
 	// mostSystems is how many systems a test speaks of one by one. Where there are more, somebody makes them up.
 	mostSystems = 10
+	// fewestOnSystem is how many of the people in the sample have to have done it on a system for a test to name it. Its
+	// name comes from events, so one that few have could be about one of them, and a test outlives their events.
+	fewestOnSystem = 15
 	// secondWeekOver is when somebody can't come back in their second week any more.
 	secondWeekOver = 14 * day
 	// longest is as far back as a test looks.
@@ -144,7 +147,7 @@ func (c crowd) find(q asked, p pace) finding {
 		out.SetRestReachedShare(atFirstSight.others)
 		out.SetOthersSameKind(q.ofItsKind)
 		out.SetMonths(c.months(views[0], z))
-		out.SetSystems(c.systems(views, z))
+		out.SetSystems(c.systems(q.idea, views, z))
 		var says []*ideasv1.ThirdComparison
 		thirds, says = c.thirds(q, z)
 		out.SetThirds(says)
@@ -267,10 +270,22 @@ func (c crowd) months(then cells, z float64) []*ideasv1.MonthComparison {
 	return out
 }
 
-func (c crowd) systems(views []cells, z float64) []*ideasv1.SystemComparison {
+func (c crowd) systems(idea int, views []cells, z float64) []*ideasv1.SystemComparison {
+	rate := c.didAt(idea)
+	people := map[string]map[uint32]bool{} // who did it on each system, once however often they came
+	for _, a := range c.arrivals {
+		if _, did := a.deed(idea); !did || a.draw >= rate.of(a.reached) {
+			continue
+		}
+		system := c.groups[a.group].system
+		if people[system] == nil {
+			people[system] = map[uint32]bool{}
+		}
+		people[system][a.who] = true
+	}
 	did := map[string]float64{}
 	for _, cell := range views[0].of {
-		if system := c.groups[cell.group].system; system != "" {
+		if system := c.groups[cell.group].system; system != "" && len(people[system]) >= fewestOnSystem {
 			did[system] += cell.did.whole(views[0].did).n()
 		}
 	}

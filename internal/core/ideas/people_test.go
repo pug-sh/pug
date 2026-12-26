@@ -113,7 +113,7 @@ func (m made) crowd(seed uint64) crowd {
 			of[g] = len(c.groups)
 			c.groups = append(c.groups, g)
 		}
-		a := arrival{at: at, draw: float64(rnd.IntN(all)), group: of[g], reached: rnd.Float64() < back}
+		a := arrival{at: at, draw: float64(rnd.IntN(all)), group: of[g], reached: rnd.Float64() < back, who: uint32(i)}
 		a.walk(steps, math.MaxUint32, c.narrowed)
 		c.arrivals = append(c.arrivals, a)
 	}
@@ -138,7 +138,8 @@ func (c crowd) with(n, reached int, system string, steps ...step) crowd {
 		c.groups = append(c.groups, group{system: system})
 	}
 	for i := range n {
-		a := arrival{at: today.AddDate(0, 0, -60).Add(30 * day / time.Duration(n) * time.Duration(i)), group: in, reached: (i+1)*reached/100 > i*reached/100}
+		a := arrival{at: today.AddDate(0, 0, -60).Add(30 * day / time.Duration(n) * time.Duration(i)), group: in, who: uint32(len(c.arrivals))}
+		a.reached = (i+1)*reached/100 > i*reached/100
 		a.walk(steps, math.MaxUint32, c.narrowed)
 		c.arrivals = append(c.arrivals, a)
 	}

@@ -25,6 +25,8 @@ create table ideas (
     case when delete_time is null then event is not null and outcome is not null
     else event is null and outcome is null and display_name = '' end)
 );
+-- For the list, its limit and what an outcome is stored as, or they would go through the deleted ones too.
+create index ideas_kept_idx on ideas (project_id, outcome_key) where delete_time is null;
 
 -- +goose Down
 drop table ideas;

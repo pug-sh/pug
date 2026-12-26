@@ -9,6 +9,66 @@ import (
 	"context"
 )
 
+const countIdeas = `-- name: CountIdeas :one
+select
+  (select count(*) from ideas k where k.project_id = $1 and k.delete_time is null) as kept,
+  (select count(*) from ideas t where t.project_id = $1 and t.outcome_key = $2) as tried,
+  (select o.outcome from ideas o where o.project_id = $1 and o.outcome_key = $2 and o.delete_time is null limit 1) as outcome
+`
+
+type CountIdeasParams struct {
+	ProjectID  string
+	OutcomeKey []byte
+}
+
+type CountIdeasRow struct {
+	Kept    int64
+	Tried   int64
+	Outcome []byte
+}
+
+// How many ideas the project has, how many it ever had for an outcome, and that outcome as those it has say it, null when it
+// has none. Whoever asks holds the project's lock, so this reads no deleted idea, however many there are.
+func (q *Queries) CountIdeas(ctx context.Context, arg CountIdeasParams) (CountIdeasRow, error) {
+	row := q.db.QueryRow(ctx, countIdeas, arg.ProjectID, arg.OutcomeKey)
+	var i CountIdeasRow
+	err := row.Scan(&i.Kept, &i.Tried, &i.Outcome)
+	return i, err
+}
+
+const findIdea = `-- name: FindIdea :one
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
+where project_id = $1 and outcome_key = $2 and event_key = $3
+`
+
+type FindIdeaParams struct {
+	ProjectID  string
+	OutcomeKey []byte
+	EventKey   []byte
+}
+
+// The idea with these keys, also when it was deleted.
+func (q *Queries) FindIdea(ctx context.Context, arg FindIdeaParams) (Idea, error) {
+	row := q.db.QueryRow(ctx, findIdea, arg.ProjectID, arg.OutcomeKey, arg.EventKey)
+	var i Idea
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.DisplayName,
+		&i.Event,
+		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
+		&i.TriedCount,
+		&i.Test,
+		&i.TestTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.DeleteTime,
+	)
+	return i, err
+}
+
 const getIdea = `-- name: GetIdea :one
 select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
 where project_id = $1 and id = $2 and delete_time is null
@@ -42,18 +102,13 @@ func (q *Queries) GetIdea(ctx context.Context, arg GetIdeaParams) (Idea, error) 
 
 const listIdeas = `-- name: ListIdeas :many
 select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time from ideas
-where project_id = $1 and (delete_time is null or $2::boolean)
+where project_id = $1 and delete_time is null
 order by create_time desc, id desc
 `
 
-type ListIdeasParams struct {
-	ProjectID   string
-	WithDeleted bool
-}
-
-// Newest first. The deleted ones too when with_deleted is true.
-func (q *Queries) ListIdeas(ctx context.Context, arg ListIdeasParams) ([]Idea, error) {
-	rows, err := q.db.Query(ctx, listIdeas, arg.ProjectID, arg.WithDeleted)
+// Newest first.
+func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, error) {
+	rows, err := q.db.Query(ctx, listIdeas, projectID)
 	if err != nil {
 		return nil, err
 	}

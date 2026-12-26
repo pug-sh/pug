@@ -179,7 +179,8 @@ func TestMadeUpIdeasRarelyPass(t *testing.T) {
 					}
 					s := views[0].sides(1, nil)
 					times += s.times()
-					apart += math.Pow(2*(s.share-s.others)/(s.high-s.low), 2)
+					by := 2 * (s.share - s.others) / (s.high - s.low) // standard errors
+					apart += by * by
 				}
 			}
 			times, apart = times/float64(tried), math.Sqrt(apart/float64(tried))

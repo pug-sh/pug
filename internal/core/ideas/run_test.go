@@ -310,6 +310,18 @@ func TestAnotherTestMeanwhile(t *testing.T) {
 	if test := got.GetTest(); !test.GetTestTime().AsTime().Equal(lastNight) || !proto.Equal(test, l.tested(t, back)) {
 		t.Errorf("test = %v, want the one of %v, which was stored first", test, lastNight)
 	}
+
+	// A request can wait before it reads the idea, and find a test there that is newer than its own time.
+	newer, err := other.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err = l.Test(t.Context(), l.project, back.GetId(), lastNight.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if test := got.GetTest(); !proto.Equal(test, newer.GetTest()) || !proto.Equal(test, l.tested(t, back)) {
+		t.Errorf("test = %v, want the newer one: %v", test, newer.GetTest())
+	}
 }
 
 func TestAYearInWhichNobodyCame(t *testing.T) {

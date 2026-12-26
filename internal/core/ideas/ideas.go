@@ -3,7 +3,6 @@
 package ideas
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -116,43 +115,36 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 	}
 	var idea stored
 	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
-		writes := s.writes.WithTx(tx)
+		reads, writes := s.reads.WithTx(tx), s.writes.WithTx(tx)
 		if err := writes.LockProjectForIdeas(ctx, projectID); err != nil {
 			return err
 		}
-		rows, err := s.reads.WithTx(tx).ListIdeas(ctx, dbread.ListIdeasParams{ProjectID: projectID, WithDeleted: true})
+		before, err := reads.FindIdea(ctx, dbread.FindIdeaParams{ProjectID: projectID, OutcomeKey: outcomeKey, EventKey: eventKey})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		known := err == nil
+		if known && !before.DeleteTime.Valid {
+			idea, err = decode(before)
+			return err
+		}
+		n, err := reads.CountIdeas(ctx, dbread.CountIdeasParams{ProjectID: projectID, OutcomeKey: outcomeKey})
 		if err != nil {
 			return err
 		}
-		var before *dbread.Idea
-		kept, tries := 0, 1
-		for i, row := range rows {
-			if !row.DeleteTime.Valid {
-				kept++
-			}
-			if !bytes.Equal(row.OutcomeKey, outcomeKey) {
-				continue
-			}
-			tries++
-			if !row.DeleteTime.Valid {
-				outcomeData = row.Outcome // ideas about the same outcome have equal ones
-			}
-			if bytes.Equal(row.EventKey, eventKey) {
-				before = &rows[i]
-			}
+		if n.Kept >= MaxPerProject {
+			return ErrLimit
+		}
+		if n.Outcome != nil {
+			outcomeData = n.Outcome // ideas about the same outcome have equal ones
 		}
 		var row dbwrite.Idea
-		switch {
-		case before != nil && !before.DeleteTime.Valid:
-			row = dbwrite.Idea(*before)
-		case kept >= MaxPerProject:
-			return ErrLimit
-		case before != nil:
+		if known {
 			row, err = writes.RestoreIdea(ctx, dbwrite.RestoreIdeaParams{ProjectID: projectID, ID: before.ID, Event: eventData, Outcome: outcomeData})
-		default:
+		} else {
 			row, err = writes.CreateIdea(ctx, dbwrite.CreateIdeaParams{
 				ID: xid.New().String(), ProjectID: projectID, Event: eventData, Outcome: outcomeData, EventKey: eventKey, OutcomeKey: outcomeKey,
-				TriedCount: int32(tries), CreatedBy: pgtype.Text{String: customerID, Valid: true},
+				TriedCount: int32(n.Tried) + 1, CreatedBy: pgtype.Text{String: customerID, Valid: true},
 			})
 		}
 		if err != nil {
@@ -213,7 +205,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) error {
 // saved returns the project's ideas as they are tested, newest first. One about an outcome that this version doesn't know
 // is left out, as after a rollback past a newer one.
 func (s *Service) saved(ctx context.Context, projectID string) ([]stored, error) {
-	rows, err := s.reads.ListIdeas(ctx, dbread.ListIdeasParams{ProjectID: projectID})
+	rows, err := s.reads.ListIdeas(ctx, projectID)
 	if err != nil {
 		return nil, broken(ctx, fmt.Errorf("list the ideas of project %s: %w", projectID, err))
 	}

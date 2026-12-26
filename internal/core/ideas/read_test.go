@@ -147,11 +147,17 @@ func identify(t *testing.T, ch driver.Conn, project, anonymous, external string)
 	}
 }
 
-// inWords says of each arrival when it was, what they landed on and did, and whether they reached the outcome.
+// inWords says of each arrival when it was, whether the same person had come on an earlier day, what they landed on and did,
+// and whether they reached the outcome.
 func inWords(c crowd, ideas ...string) []string {
 	var out []string
+	came := map[uint32]bool{}
 	for _, a := range c.arrivals {
 		words := []string{a.at.Format("2 15:04")}
+		if came[a.who] {
+			words = append(words, "again")
+		}
+		came[a.who] = true
 		if g := c.groups[a.group]; g.system != "" || g.source != "" {
 			words = append(words, "on", g.system, "from", g.source)
 		}
@@ -276,12 +282,12 @@ func TestReadVisits(t *testing.T) {
 		{
 			name: "a visit past midnight is two",
 			did:  []testutil.Event{sees("ada", at(10, 23, 59), "/"), sees("ada", at(11, 0, 1), "/pricing"), acts("ada", at(11, 0, 2), "signup")},
-			want: []string{"10 23:59", "11 00:01 landed on pricing reached"},
+			want: []string{"10 23:59", "11 00:01 again landed on pricing reached"},
 		},
 		{
 			name: "a visit after signing up on another day is left out",
 			did:  []testutil.Event{sees("ada", at(8, 9, 0), "/"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup"), sees("ada", at(12, 9, 0), "/")},
-			want: []string{"8 09:00", "10 09:00 reached"},
+			want: []string{"8 09:00", "10 09:00 again reached"},
 		},
 		{
 			name: "signed up before the window",
@@ -357,7 +363,7 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 				sees("ada", at(9, 9, 0), "/pricing"), sees("ada", at(10, 9, 0), "/"),
 				sees("bo", at(9, 10, 0), "/"), sees("bo", at(9, 10, 1), "/pricing"), sees("bo", at(10, 10, 0), "/"),
 			},
-			want: []string{"9 09:00", "9 10:00 reached", "10 09:00"},
+			want: []string{"9 09:00", "9 10:00 reached", "10 09:00 again"},
 		},
 	}, about(does("page_view", is("$pathname", "/pricing")), does("search")), window{at(5, 0, 0), at(20, 0, 0)}, "search")
 }

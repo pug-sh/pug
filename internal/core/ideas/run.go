@@ -130,7 +130,8 @@ func (s *Service) lookAt(ctx context.Context, projectID string, trials []*trial,
 }
 
 // keep stores the test of an idea that ran at a time. When somebody else tested it meanwhile, theirs stays: this one was
-// worked out without it, and every test after the first has a wider range.
+// worked out without it, and every test after the first has a wider range. A test of a later time stays too, which a request
+// finds that waited before it read the idea.
 func (s *Service) keep(ctx context.Context, projectID string, t *trial, counting, at time.Time) error {
 	test := settle(t.GetTest(), *t.found, at)
 	test.SetArrivalCount(int64(t.who.came.n()))

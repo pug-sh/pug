@@ -31,9 +31,10 @@ where project_id = @project_id and id = @id and delete_time is null;
 
 -- name: SaveIdeaTest :one
 -- Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
--- idea was deleted meanwhile, or tested by somebody else.
+-- idea was deleted meanwhile, or somebody else tested it: since last_test_time, or later than test_time.
 update ideas
 set test = @test, test_time = @test_time
 where project_id = @project_id and id = @id and delete_time is null
   and test_time is not distinct from sqlc.narg('last_test_time')::timestamptz
+  and (test_time is null or test_time <= @test_time)
 returning *;
