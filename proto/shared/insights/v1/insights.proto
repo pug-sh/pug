@@ -272,7 +272,8 @@ message InsightQuerySpec {
     id: "insight_query_spec.lifetime_value_two_events"
     message: "lifetime value insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM"
     expression:
-      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "this.events.size() > 50"
+      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
       "|| (this.events.size() == 2"
       "  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
       "  && !(this.events[0].aggregation in ["
