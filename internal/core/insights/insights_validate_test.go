@@ -1762,12 +1762,13 @@ func TestUsualRangeValidation(t *testing.T) {
 	}
 }
 
-func TestCohortMetricsValidation(t *testing.T) {
+func TestRetentionMeasureValidation(t *testing.T) {
 	const (
 		none   = insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED
 		total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 		unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 		sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		minute = insightsv1.Granularity_GRANULARITY_MINUTE
 	)
 	event := func(kind string, agg insightsv1.AggregationType, property string) *insightsv1.EventQuery {
 		return insightsv1.EventQuery_builder{
@@ -1784,9 +1785,17 @@ func TestCohortMetricsValidation(t *testing.T) {
 	events := func(events ...*insightsv1.EventQuery) func(*insightsv1.QueryRequest) {
 		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(events) }
 	}
-	as := func(b insightsv1.CohortMetricsBasis) func(*insightsv1.QueryRequest) {
-		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetCohortMetricsBasis(b) }
+	as := func(m insightsv1.RetentionMeasure) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetRetentionMeasure(m) }
 	}
+	each := func(mutate ...func(*insightsv1.QueryRequest)) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			for _, m := range mutate {
+				m(req)
+			}
+		}
+	}
+	cameBack, perPerson := as(insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK), as(insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON)
 	by := func(g insightsv1.Granularity) func(*insightsv1.QueryRequest) {
 		return func(req *insightsv1.QueryRequest) {
 			req.SetTimeRange(statsRange(validQueryAnchor, validQueryAnchor.Add(6*time.Hour)))
@@ -1800,10 +1809,10 @@ func TestCohortMetricsValidation(t *testing.T) {
 		wantRule string
 	}{
 		{"what people spend", func(*insightsv1.QueryRequest) {}, ""},
-		{"how often they buy", events(signUp, event("purchase", total, "")), ""},
-		{"how often, by default", events(signUp, event("purchase", none, "")), ""},
-		{"how many have bought something", events(signUp, event("purchase", unique, "")), ""},
-		{"one event in both places", events(event("purchase", none, ""), event("purchase", total, "")), ""},
+		{"how often they buy", each(perPerson, events(signUp, event("purchase", total, ""))), ""},
+		{"how often, by default", each(perPerson, events(signUp, event("purchase", none, ""))), ""},
+		{"how many have bought something", each(perPerson, events(signUp, event("purchase", unique, ""))), ""},
+		{"one event in both places", each(perPerson, events(event("purchase", none, ""), event("purchase", total, ""))), ""},
 		{"the first event's total", events(event("signup", total, ""), purchase), ""},
 		{"by filters alone", events(filtered(event("", none, "")), filtered(event("", sum, "amount"))), ""},
 		{"by hour", by(insightsv1.Granularity_GRANULARITY_HOUR), ""},
@@ -1814,27 +1823,35 @@ func TestCohortMetricsValidation(t *testing.T) {
 			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
 			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
 		}, ""},
-		{"per person", as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_PER_PERSON), ""},
-		{"in total", as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL), ""},
+		{"per person", perPerson, ""},
+		{"in total", as(insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL), ""},
+		{"who came back", each(cameBack, events(signUp, event("purchase", total, ""))), ""},
+		// As the app and the tiles saved before retention had a measure ask it.
+		{"who came back, by default", events(event("signup", total, ""), event("purchase", total, "")), ""},
+		{"who came back, with an aggregation nobody reads", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "")), ""},
+		{"who came back to one event, by minute", each(cameBack, events(signUp), by(minute)), ""},
+		{"who came back to one event, by minute, by default", each(events(signUp), by(minute)), ""},
 
-		{"a basis there isn't", as(3), "enum.defined_only"},
-		{"retention in total", func(req *insightsv1.QueryRequest) {
-			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_RETENTION)
-			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp})
-			req.GetSpec().SetCohortMetricsBasis(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL)
-		}, "cohort_metrics_only_basis"},
-		{"no event", events(), "cohort_metrics_two_events"},
-		{"one event", events(signUp), "cohort_metrics_two_events"},
-		{"a third event", events(signUp, purchase, purchase), "cohort_metrics_two_events"},
-		{"any event as the first", events(event("", none, ""), purchase), "cohort_metrics_two_events"},
-		{"any event as the second", events(signUp, event("", sum, "amount")), "cohort_metrics_two_events"},
-		{"an average", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "cohort_metrics_two_events"},
-		{"the lowest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MIN, "amount")), "cohort_metrics_two_events"},
-		{"the highest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "amount")), "cohort_metrics_two_events"},
-		{"per person who does it", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "")), "cohort_metrics_two_events"},
-		{"a sum of the first event", events(event("signup", sum, "amount"), purchase), "cohort_metrics_two_events"},
+		{"a measure there isn't", as(4), "enum.defined_only"},
+		{"trends in total", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL)
+		}, "retention_measure_only_retention"},
+		{"a sum of who came back", cameBack, "retention_came_back_no_sum"},
+		{"no event", each(perPerson, events()), "retention_adds_up_two_events"},
+		{"one event", each(perPerson, events(signUp)), "retention_adds_up_two_events"},
+		{"a third event", events(signUp, purchase, purchase), "retention_max_events"},
+		{"any event as the first", events(event("", none, ""), purchase), "retention_adds_up_two_events"},
+		{"any event as the second", events(signUp, event("", sum, "amount")), "retention_adds_up_two_events"},
+		{"an average", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"the lowest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MIN, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"the highest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"per person who does it", each(perPerson, events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""))), "retention_adds_up_two_events"},
+		{"a sum of the first event", events(event("signup", sum, "amount"), purchase), "numeric_agg_only_trends_segmentation"},
+		{"a sum of the only event", events(purchase), "numeric_agg_only_trends_segmentation"},
 		{"no amount", events(signUp, event("purchase", sum, "")), "property_required_for_numeric_agg"},
-		{"by minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "cohort_metrics_not_by_minute"},
+		{"by minute", by(minute), "retention_adds_up_not_by_minute"},
+		{"how often, by minute", each(perPerson, events(signUp, event("purchase", total, "")), by(minute)), "retention_adds_up_not_by_minute"},
 		{"a session", func(req *insightsv1.QueryRequest) {
 			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
 		}, "session_only_trends_segmentation"},
@@ -1847,7 +1864,7 @@ func TestCohortMetricsValidation(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS)
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_RETENTION)
 			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp, purchase})
 			c.mutate(req)
 			err := protovalidate.Validate(req)

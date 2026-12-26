@@ -67,12 +67,12 @@ func funnelSpec() *insightsv1.InsightQuerySpec {
 	}.Build()
 }
 
-func cohortMetricsSpec() *insightsv1.InsightQuerySpec {
+func lifetimeValueSpec() *insightsv1.InsightQuerySpec {
 	paid := eventQuery("purchase")
 	paid.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
 	paid.SetAggregationProperty("amount")
 	return insightsv1.InsightQuerySpec_builder{
-		InsightType: insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS.Enum(),
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
 		Events:      []*insightsv1.EventQuery{eventQuery("signup"), paid},
 	}.Build()
 }
@@ -146,7 +146,7 @@ func TestPatchDashboard_Create(t *testing.T) {
 			{DisplayName: proto.String("Top pages"), Spec: topKSpec()},
 			{Markdown: proto.String("Notes")},
 			{DisplayName: proto.String("Checkout"), Spec: funnelSpec()},
-			{DisplayName: proto.String("Revenue per person"), Spec: cohortMetricsSpec()},
+			{DisplayName: proto.String("Revenue per person"), Spec: lifetimeValueSpec()},
 		},
 	})
 	if err != nil {

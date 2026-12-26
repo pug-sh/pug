@@ -1,6 +1,7 @@
 package insights_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -67,7 +68,7 @@ func insertActions(t *testing.T, conn driver.Conn, project string, events ...act
 	}
 }
 
-func TestIntegration_CohortMetrics(t *testing.T) {
+func TestIntegration_RetentionTotals(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -112,10 +113,13 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 		}
 	}
 	counting := func(a insightsv1.AggregationType) ask {
-		return func(req *insightsv1.QueryRequest) { req.GetSpec().GetEvents()[1].SetAggregation(a) }
+		return func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetEvents()[1].SetAggregation(a)
+			req.GetSpec().SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON)
+		}
 	}
-	as := func(b insightsv1.CohortMetricsBasis) ask {
-		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetCohortMetricsBasis(b) }
+	as := func(m insightsv1.RetentionMeasure) ask {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetRetentionMeasure(m) }
 	}
 	split := func(limit int32) ask {
 		return func(req *insightsv1.QueryRequest) {
@@ -163,6 +167,10 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 		}},
 		{"a purchase after the picked days counts", example, at(3, 0), []ask{from(at(1, 0), at(2, 0))}, []string{
 			"everybody, 2: 5 7 over [2 2]", "all, 2: 5 7 over [2 2]", "all, 1 Jan 00:00, 2: 5 7",
+		}},
+		{"a sign-up before the picked days, and another in them", []action{joined("ann", at(1, 9)), joined("bob", at(1, 9)), joined("bob", at(2, 9)),
+			paid("ann", at(2, 10), 1.0), paid("bob", at(1, 10), 2.0), paid("bob", at(2, 10), 4.0)}, at(3, 12), []ask{from(at(2, 0), at(3, 0))}, []string{
+			"everybody, 1: 4 over [1]", "all, 1: 4 over [1]", "all, 2 Jan 00:00, 1: 4",
 		}},
 		{"on the first day nothing is over", example, at(1, 12), nil, []string{"everybody, 2:", "all, 2:", "all, 1 Jan 00:00, 2:"}},
 		{"days to come have nobody", example, at(0, 12), nil, []string{"everybody, 0:"}},
@@ -248,10 +256,20 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			"spring, 2: 0 4 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
 			"$others, 2: 0 0 3 over [2 2 2]", "$others, 1 Jan 00:00, 2: 0 0 3",
 		}},
-		{"their totals", campaigns, at(4, 12), []ask{split(1), as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL)}, []string{
+		{"their totals", campaigns, at(4, 12), []ask{split(1), as(insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL)}, []string{
 			"everybody, 4: 0 8 14 over [4 4 3]",
 			"spring, 2: 0 8 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
 			"$others, 2: 0 0 6 over [2 2 2]", "$others, 1 Jan 00:00, 2: 0 0 6",
+		}},
+		{"by campaign and country", []action{
+			joined("ann", at(1, 9), "campaign", "spring", "$country", "US"), joined("bob", at(1, 9), "campaign", "spring", "$country", "US"),
+			joined("cy", at(1, 9), "campaign", "winter", "$country", "IN"), paid("ann", at(1, 10), 1.0),
+		}, at(2, 12), []ask{split(1), counting(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns(append(req.GetSpec().GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()))
+		}}, []string{
+			"everybody, 3: 33.33 over [3]",
+			"US/spring, 2: 50 over [2]", "US/spring, 1 Jan 00:00, 2: 50",
+			"$others/$others, 1: 0 over [1]", "$others/$others, 1 Jan 00:00, 1: 0",
 		}},
 		{"for 90 days", months, at(130, 12), nil, []string{
 			"everybody, 1:" + strings.Repeat(" 3", 8) + strings.Repeat(" 7", 24) + strings.Repeat(" 15", 58) + " 31 over [1" + strings.Repeat(" 1", 90) + "]",
@@ -279,7 +297,7 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			insertActions(t, ch.Conn, c.name, c.events...)
-			if got := askCohortMetrics(t, executor, c.name, c.now, func(req *insightsv1.QueryRequest) {
+			if got := askRetentionTotals(t, executor, c.name, c.now, func(req *insightsv1.QueryRequest) {
 				from(at(1, 0), at(5, 0))(req)
 				for _, a := range c.asks {
 					a(req)
@@ -300,12 +318,12 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 			sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
 
-			perPerson = insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_PER_PERSON
-			inTotal   = insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL
+			perPerson = insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON
+			inTotal   = insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL
 		)
 		for _, c := range []struct {
 			aggregation            insightsv1.AggregationType
-			basis                  insightsv1.CohortMetricsBasis
+			measure                insightsv1.RetentionMeasure
 			overall, first, second string // by the day of the sign-up
 		}{
 			{total, perPerson, "0.75 1 1.333", "0.6667 1 1.333", "1 1"},
@@ -314,7 +332,8 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			{unique, inTotal, "2 2 2", "1 1 2", "1 1"},
 			{sum, perPerson, "3.25 4.25 5", "3.333 4.667 5", "3 3"},
 			{sum, inTotal, "13 17 15", "10 14 15", "3 3"},
-			{0, 0, "0.75 1 1.333", "0.6667 1 1.333", "1 1"}, // left out
+			{0, perPerson, "0.75 1 1.333", "0.6667 1 1.333", "1 1"}, // left out
+			{sum, 0, "3.25 4.25 5", "3.333 4.667 5", "3 3"},
 		} {
 			want := []string{
 				"everybody, 4: " + c.overall + " over [4 4 3]", "all, 4: " + c.overall + " over [4 4 3]",
@@ -323,12 +342,43 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			if c.aggregation == sum {
 				want = append(want, "USD", "1 skipped")
 			}
-			if got := askCohortMetrics(t, executor, t.Name(), at(4, 12), func(req *insightsv1.QueryRequest) {
+			if got := askRetentionTotals(t, executor, t.Name(), at(4, 12), func(req *insightsv1.QueryRequest) {
 				from(at(1, 0), at(5, 0))(req)
 				counting(c.aggregation)(req)
-				as(c.basis)(req)
+				as(c.measure)(req)
 			}); !slices.Equal(got, want) {
-				t.Errorf("%s, %s: got %q, want %q", c.aggregation, c.basis, got, want)
+				t.Errorf("%s, %s: got %q, want %q", c.aggregation, c.measure, got, want)
+			}
+		}
+	})
+
+	t.Run("a cohort is the one of who came back", func(t *testing.T) {
+		insertActions(t, ch.Conn, t.Name(), joined("ann", at(1, 20)), joined("bob", at(1, 21)), joined("cy", at(9, 9)), paid("ann", at(3, 9), 1.0))
+		cohorts := func(zone *time.Location, g insightsv1.Granularity, a insightsv1.AggregationType, m insightsv1.RetentionMeasure) []string {
+			req := lifetimeValueRequest()
+			for _, a := range []ask{from(at(1, 0).In(zone), at(10, 0).In(zone)), by(g), counting(a), as(m)} {
+				a(req)
+			}
+			resp, err := insights.ExecuteQuery(t.Context(), executor, t.Name(), req, at(12, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, c := range resp.GetRetention().GetSeries()[0].GetCohorts() {
+				names = append(names, fmt.Sprint(c.GetCohort(), ": ", c.GetCohortSize()))
+			}
+			return names
+		}
+		for _, zone := range []*time.Location{time.UTC, kolkata, santiago} {
+			for _, g := range []insightsv1.Granularity{
+				insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY,
+				insightsv1.Granularity_GRANULARITY_WEEK, insightsv1.Granularity_GRANULARITY_MONTH,
+			} {
+				got := cohorts(zone, g, insightsv1.AggregationType_AGGREGATION_TYPE_SUM, insightsv1.RetentionMeasure_RETENTION_MEASURE_UNSPECIFIED)
+				want := cohorts(zone, g, insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, insightsv1.RetentionMeasure_RETENTION_MEASURE_UNSPECIFIED)
+				if !slices.Equal(got, want) || len(got) == 0 {
+					t.Errorf("%s in %s: %q, want %q", g, zone, got, want)
+				}
 			}
 		}
 	})
@@ -414,7 +464,7 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 				{"sign-ups from the country it is now", total, signupsFrom("IN"), ann("all", "1")},
 				{"sign-ups from the country it was at first", total, signupsFrom("US"), []string{"everybody, 0:"}},
 			} {
-				if got := askCohortMetrics(t, executor, project, state.now, func(req *insightsv1.QueryRequest) {
+				if got := askRetentionTotals(t, executor, project, state.now, func(req *insightsv1.QueryRequest) {
 					from(at(1, 0), at(5, 0))(req)
 					counting(c.aggregation)(req)
 					if c.ask != nil {
@@ -431,17 +481,17 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 // ClickHouse should leave out events of other kinds before FINAL merges copies. If it didn't, the chart
 // would only take longer, which no answer shows. What isn't in the sort key has to wait for the merge,
 // or an older copy would count where the newest one fails a filter.
-func TestIntegration_CohortMetricsFiltersKindsFirst(t *testing.T) {
+func TestIntegration_RetentionTotalsFiltersKindsFirst(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	ch := testutil.SetupClickHouse(t)
 	from, to := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 	insertActions(t, ch.Conn, "acme", action{kind: "signup", user: "ann", at: from})
-	req := cohortMetricsRequest()
+	req := lifetimeValueRequest()
 	req.SetTimeRange(statsRange(from, to))
 	// Had both events the same end, ClickHouse would find their kinds without a condition of their own.
-	sql, args, err := insights.CohortMetricsQuery(req, "acme", to, to.AddDate(0, 0, 1))
+	sql, args, err := insights.RetentionTotalsQuery(req, "acme", to, to.AddDate(0, 0, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,11 +503,11 @@ func TestIntegration_CohortMetricsFiltersKindsFirst(t *testing.T) {
 	}
 }
 
-// cohortMetricsRequest asks by day what people who signed up have spent.
-func cohortMetricsRequest() *insightsv1.QueryRequest {
+// lifetimeValueRequest asks by day what people who signed up have spent.
+func lifetimeValueRequest() *insightsv1.QueryRequest {
 	return insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS.Enum(),
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
 			Events: []*insightsv1.EventQuery{
 				insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 				insightsv1.EventQuery_builder{
@@ -470,21 +520,17 @@ func cohortMetricsRequest() *insightsv1.QueryRequest {
 	}.Build()
 }
 
-// askCohortMetrics sends a cohortMetricsRequest that change has changed, and writes the answer out.
-func askCohortMetrics(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
+// askRetentionTotals sends a lifetimeValueRequest that change has changed, and writes the answer out.
+func askRetentionTotals(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
 	t.Helper()
-	req := cohortMetricsRequest()
+	req := lifetimeValueRequest()
 	change(req)
 	if err := protovalidate.Validate(req); err != nil {
-		t.Fatal(err)
-	}
-	loc, err := time.LoadLocation(req.GetTimezone())
-	if err != nil {
 		t.Fatal(err)
 	}
 	resp, err := insights.ExecuteQuery(t.Context(), executor, project, req, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return insights.CohortMetricsLines(resp.GetCohortMetrics(), loc)
+	return insights.RetentionTotalsLines(resp.GetRetention())
 }

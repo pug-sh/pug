@@ -80,6 +80,7 @@ func TestIntegration_RetentionKeepsCohortsNobodyCameBackFrom(t *testing.T) {
 					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 				},
+				RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK.Enum(),
 			}.Build()
 			if c.byCountry {
 				spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})

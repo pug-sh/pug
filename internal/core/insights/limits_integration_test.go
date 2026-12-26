@@ -107,8 +107,8 @@ func TestIntegration_EveryQueryHasItsLimits(t *testing.T) {
 			return err
 		},
 	}
-	for typ, spec := range everyInsight() {
-		asks[typ.String()] = func() error { _, err := svc.Query(ctx, "proj", askAt(storedNow, spec), storedNow); return err }
+	for name, spec := range everyInsight() {
+		asks[name] = func() error { _, err := svc.Query(ctx, "proj", askAt(storedNow, spec), storedNow); return err }
 	}
 	for _, name := range []string{"CountWindows", "CountDimensions", "DailyCounts", "NewestEvent"} {
 		asks[name] = func() error { return executorQueries(svc.executor)[name](ctx) }
@@ -248,7 +248,7 @@ func TestIntegration_SpillingChangesNoAnswer(t *testing.T) {
 		t.Run(typ.String(), func(t *testing.T) {
 			ask := func(e *Executor) *insightsv1.QueryResponse {
 				t.Helper()
-				resp, err := ExecuteQuery(ctx, e, "proj", askAt(storedNow, everyInsight()[typ]), storedNow)
+				resp, err := ExecuteQuery(ctx, e, "proj", askAt(storedNow, everyInsight()[typ.String()]), storedNow)
 				if err != nil {
 					t.Fatal(err)
 				}

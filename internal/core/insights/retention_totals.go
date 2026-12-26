@@ -12,7 +12,6 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/profiles"
@@ -24,9 +23,20 @@ import (
 // breakdown values and not from the events, so a small project can ask for as many as a big one.
 const maxCohortValues = 500_000
 
-// cohortMetrics answers a COHORT_METRICS request: what the people who joined in its time_range have
-// done until now. See docs/architecture/insights.md (Cohort Metrics).
-func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.CohortMetricsResult, error) {
+// retentionMeasure is what spec asks about each cohort. Without a word on it, a sum adds up.
+func retentionMeasure(spec *insightsv1.InsightQuerySpec) insightsv1.RetentionMeasure {
+	if m := spec.GetRetentionMeasure(); m != insightsv1.RetentionMeasure_RETENTION_MEASURE_UNSPECIFIED {
+		return m
+	}
+	if events := spec.GetEvents(); len(events) == 2 && events[1].GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_SUM {
+		return insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON
+	}
+	return insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK
+}
+
+// retentionTotals answers a RETENTION request that adds up: what the people who joined in its
+// time_range have done until now. See docs/architecture/insights.md (Running totals).
+func (e *Executor) retentionTotals(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.RetentionResult, error) {
 	loc, err := tzx.Load(req.GetTimezone())
 	if err != nil {
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
@@ -35,16 +45,16 @@ func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *ins
 	if to.After(now) {
 		to = now.In(loc)
 	}
-	buckets, values := cohortMetricsBuckets(req.GetGranularity(), from, to, now)
+	buckets, values := retentionTotalsBuckets(req.GetGranularity(), from, to, now)
 	properties := breakdownProps(req.GetSpec().GetBreakdowns())
-	var result []cohortMetricsRow
+	var result []retentionTotalsRow
 	if len(buckets) > 0 {
-		sql, args, err := cohortMetricsQuery(req, projectID, to, buckets[len(buckets)-1])
+		sql, args, err := retentionTotalsQuery(req, projectID, to, buckets[len(buckets)-1])
 		if err != nil {
-			return nil, buildQueryError(ctx, projectID, "cohort metrics", false, err)
+			return nil, buildQueryError(ctx, projectID, "retention", false, err)
 		}
-		if err := e.ch.eachRow(ctx, "query cohort metrics", projectID, sql, args, func(rows driver.Rows) error {
-			row := cohortMetricsRow{Breakdowns: make([]string, len(properties))}
+		if err := e.ch.eachRow(ctx, "query retention totals", projectID, sql, args, func(rows driver.Rows) error {
+			row := retentionTotalsRow{Breakdowns: make([]string, len(properties))}
 			dest := []any{&row.CohortTime, &row.Time, &row.Currency, &row.Value, &row.People, &row.Skipped}
 			for i := range row.Breakdowns {
 				dest = append(dest, &row.Breakdowns[i])
@@ -58,21 +68,21 @@ func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *ins
 			return nil, queryFailed(err)
 		}
 	}
-	answer, err := groupCohortMetrics(ctx, result, properties, effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), buckets, values)
+	answer, err := groupRetentionTotals(ctx, result, properties, effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), buckets, values)
 	if err != nil {
 		return nil, queryFailed(err)
 	}
-	if req.GetSpec().GetCohortMetricsBasis() != insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL {
+	if retentionMeasure(req.GetSpec()) == insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON {
 		perPerson(answer, req.GetSpec().GetEvents()[1].GetAggregation())
 	}
 	return answer, nil
 }
 
-// cohortMetricsBuckets returns the chart's buckets from the one of from on, of which every one but
+// retentionTotalsBuckets returns the chart's buckets from the one of from on, of which every one but
 // the last is over: they end with the one that now is in, or with one after the last value of who
 // joined right before to. A row has at most as many values as it returns too, which reach 48
 // hours, 90 days, 52 weeks or 24 months past the bucket they joined in.
-func cohortMetricsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]time.Time, int) {
+func retentionTotalsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]time.Time, int) {
 	values, end := 91, to.AddDate(0, 0, 91)
 	switch g {
 	case insightsv1.Granularity_GRANULARITY_HOUR:
@@ -89,8 +99,8 @@ func cohortMetricsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]
 	return chartBuckets(g, from, end), values
 }
 
-// cohortMetricsRow is what the people who joined in one bucket did in another, in one currency.
-type cohortMetricsRow struct {
+// retentionTotalsRow is what the people who joined in one bucket did in another, in one currency.
+type retentionTotalsRow struct {
 	CohortTime, Time time.Time
 	Currency         string // empty for an amount without a code, and for a count
 	Value            float64
@@ -99,9 +109,9 @@ type cohortMetricsRow struct {
 	Breakdowns       []string
 }
 
-// cohortMetricsQuery asks for cohortMetricsRows: who joined before to, and what they have done from
+// retentionTotalsQuery asks for retentionTotalsRows: who joined before to, and what they have done from
 // then on and before until. It reads events once.
-func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, until time.Time) (string, []any, error) {
+func retentionTotalsQuery(req *insightsv1.QueryRequest, projectID string, to, until time.Time) (string, []any, error) {
 	spec := req.GetSpec()
 	joins, err := buildEventConditionAliased(spec.GetEvents()[:1], projectID, "e")
 	if err != nil {
@@ -171,12 +181,12 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		WithPrewhereIfFinal().WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 }
 
-// groupCohortMetrics makes an answer with totals out of rows, given what cohortMetricsBuckets returns.
+// groupRetentionTotals makes an answer with totals out of rows, given what retentionTotalsBuckets returns.
 // The limit breakdown combinations with the most people keep a series of their own, and "$others" has
 // the rest.
-func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.CohortMetricsResult, error) {
+func groupRetentionTotals(ctx context.Context, rows []retentionTotalsRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.RetentionResult, error) {
 	// Unlike breakdownKey, this tells values with a NUL in them apart.
-	key := func(row cohortMetricsRow) string { return fmt.Sprintf("%q", row.Breakdowns) }
+	key := func(row retentionTotalsRow) string { return fmt.Sprintf("%q", row.Breakdowns) }
 	people, names := map[string]int64{}, map[string][]string{}
 	for _, row := range rows {
 		people[key(row)] += row.People
@@ -218,7 +228,7 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 		if c == nil {
 			c = &cohort{sums: make([]float64, min(values, len(buckets)-1-start))}
 			if total += len(c.sums); total > maxCohortValues {
-				slog.WarnContext(ctx, "cohort metrics answer has too many values", slog.Int("limit", maxCohortValues))
+				slog.WarnContext(ctx, "retention answer has too many values", slog.Int("limit", maxCohortValues))
 				return nil, errTooMuchMemory
 			}
 			g.cohorts[start] = c
@@ -233,11 +243,11 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 		}
 	}
 
-	var everybody cohortMetricsSum
-	series := make([]*insightsv1.CohortMetricsSeries, len(groups))
+	var everybody retentionSum
+	series := make([]*insightsv1.RetentionSeries, len(groups))
 	for i, g := range groups {
-		var overall cohortMetricsSum
-		var cohorts []*insightsv1.CohortMetricsRow
+		var overall retentionSum
+		var cohorts []*insightsv1.RetentionCohort
 		for start, c := range g.cohorts {
 			if c == nil {
 				continue
@@ -247,26 +257,26 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 			}
 			overall.add(c.people, c.sums)
 			everybody.add(c.people, c.sums)
-			cohorts = append(cohorts, insightsv1.CohortMetricsRow_builder{
-				StartTime: timestamppb.New(buckets[start]), PersonCount: proto.Int64(c.people), Values: c.sums,
+			cohorts = append(cohorts, insightsv1.RetentionCohort_builder{
+				Cohort: proto.String(buckets[start].Format(time.RFC3339)), CohortSize: proto.Float64(float64(c.people)), Values: c.sums,
 			}.Build())
 		}
-		series[i] = insightsv1.CohortMetricsSeries_builder{Breakdown: g.breakdown, Overall: overall.row(), Cohorts: cohorts}.Build()
+		series[i] = insightsv1.RetentionSeries_builder{Breakdown: g.breakdown, Overall: overall.overall(), Cohorts: cohorts}.Build()
 	}
-	return insightsv1.CohortMetricsResult_builder{
-		Overall: everybody.row(), Series: series, CurrencyCodes: slices.Sorted(maps.Keys(codes)), SkippedEventCount: proto.Int64(skipped),
+	return insightsv1.RetentionResult_builder{
+		Overall: everybody.overall(), Series: series, CurrencyCodes: slices.Sorted(maps.Keys(codes)), SkippedEventCount: proto.Int64(skipped),
 	}.Build(), nil
 }
 
-// cohortMetricsSum adds up cohorts: sums[n] is what the people whose n-th bucket is over had done by
+// retentionSum adds up cohorts: sums[n] is what the people whose n-th bucket is over had done by
 // its end, and mature[n] is how many they are.
-type cohortMetricsSum struct {
+type retentionSum struct {
 	people int64
 	sums   []float64
 	mature []int64
 }
 
-func (s *cohortMetricsSum) add(people int64, sums []float64) {
+func (s *retentionSum) add(people int64, sums []float64) {
 	s.people += people
 	for n, sum := range sums {
 		if n == len(s.sums) {
@@ -277,23 +287,23 @@ func (s *cohortMetricsSum) add(people int64, sums []float64) {
 	}
 }
 
-func (s *cohortMetricsSum) row() *insightsv1.CohortMetricsRow {
-	return insightsv1.CohortMetricsRow_builder{PersonCount: proto.Int64(s.people), Values: s.sums, MaturePersonCounts: s.mature}.Build()
+func (s *retentionSum) overall() *insightsv1.RetentionOverall {
+	return insightsv1.RetentionOverall_builder{PersonCount: proto.Int64(s.people), Values: s.sums, MaturePersonCounts: s.mature}.Build()
 }
 
 // perPerson divides the totals in an answer by the people they are of. For UNIQUE_USERS that makes
 // percentages.
-func perPerson(answer *insightsv1.CohortMetricsResult, aggregation insightsv1.AggregationType) {
+func perPerson(answer *insightsv1.RetentionResult, aggregation insightsv1.AggregationType) {
 	unit := 1.
 	if aggregation == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS {
 		unit = 100
 	}
-	overall := []*insightsv1.CohortMetricsRow{answer.GetOverall()}
+	overall := []*insightsv1.RetentionOverall{answer.GetOverall()}
 	for _, series := range answer.GetSeries() {
 		overall = append(overall, series.GetOverall())
-		for _, row := range series.GetCohorts() {
-			for n, total := range row.GetValues() {
-				row.GetValues()[n] = unit * total / float64(row.GetPersonCount())
+		for _, cohort := range series.GetCohorts() {
+			for n, total := range cohort.GetValues() {
+				cohort.GetValues()[n] = unit * total / cohort.GetCohortSize()
 			}
 		}
 	}

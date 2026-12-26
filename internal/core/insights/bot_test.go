@@ -190,18 +190,16 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			}.Build())
 			q, err := BuildRetentionQuery(req, "p1")
 			must(t, err)
-			// cohorts + return_events.
-			return []botScan{{"raw", q.SQL(), botNeedleAliased, 2}}
-		},
-
-		insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS: func(t *testing.T, include bool) []botScan {
-			spec := everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS]
+			spec := everyInsight()["lifetime value"]
 			spec.SetIncludeBots(include)
-			req := rollupDayReq(spec)
 			to := req.GetTimeRange().GetTo().AsTime()
-			sql, _, err := cohortMetricsQuery(req, "p1", to, to)
+			totals, _, err := retentionTotalsQuery(rollupDayReq(spec), "p1", to, to)
 			must(t, err)
-			return []botScan{{"raw", sql, botNeedleAliased, 1}}
+			return []botScan{
+				// cohorts + return_events.
+				{"came back", q.SQL(), botNeedleAliased, 2},
+				{"totals", totals, botNeedleAliased, 1},
+			}
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: func(t *testing.T, include bool) []botScan {

@@ -172,6 +172,14 @@ func ExecuteQuery(
 		resp.SetFunnel(insightsv1.FunnelResult_builder{Series: funnelSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION:
+		if retentionMeasure(req.GetSpec()) != insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK {
+			result, err := executor.retentionTotals(ctx, projectID, req, now)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetRetention(result)
+			break
+		}
 		q, err := BuildRetentionQuery(req, projectID)
 		if err != nil {
 			slog.WarnContext(ctx, "failed to build retention query", slogx.Error(err),
@@ -257,13 +265,6 @@ func ExecuteQuery(
 			return nil, err
 		}
 		resp.SetUsualRange(result)
-
-	case insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS:
-		result, err := executor.cohortMetrics(ctx, projectID, req, now)
-		if err != nil {
-			return nil, err
-		}
-		resp.SetCohortMetrics(result)
 
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())

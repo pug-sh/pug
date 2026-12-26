@@ -19,9 +19,8 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1";
 
 service InsightsService {
-  // Query runs one product-analytics insight over the project's events, for any
-  // project-wide or over-time question. spec.insight_type chooses it: trends,
-  // segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
+  // Query runs one product-analytics insight over the project's events. spec.insight_type
+  // chooses it: trends, segmentation, funnel, retention, user flow (Sankey), top-K, map (a
   // metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
   // usual range.
   // Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
@@ -33,14 +32,14 @@ service InsightsService {
   // answer can come from an earlier run, at computed_at.
   // A segmentation is one number over all its events, by the first one's aggregation:
   // ask for each on its own to tell them apart.
-  // Traffic tagged as a bot is excluded unless spec.include_bots is true, and that
-  // includes crawler_request events, one per crawler request a site reported.
+  // Traffic tagged as a bot and crawler_request events, one per request, are excluded
+  // unless spec.include_bots is true.
   // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
   // call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
   // for a single metric. The answer is session_stats: one entry per metric, in the order
   // asked, with its total over time_range and its points per granularity bucket of
-  // session start, leaving out buckets with no session (choose a coarse granularity when
-  // only the totals matter). To compare with an earlier period, also set
+  // session start, leaving out buckets with no session (for totals alone, take a coarse
+  // granularity). To compare with an earlier period, also set
   // comparison_time_range, and each entry carries comparison_total. A session counts in
   // the period it started in, and in neither when that was between the two.
   // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
@@ -53,19 +52,21 @@ service InsightsService {
   // if enough others are left. With too little history or under about 500 visitors a
   // day, usual_total and points are absent: nothing can then be said about what is
   // usual.
-  // Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what people do after they join,
-  // such as what they pay (lifetime value, LTV). Set two events: the one they join with,
-  // then the one to count until now. values[n] is, by the end of the n-th bucket after
-  // the one they joined in, the sum per person with AGGREGATION_TYPE_SUM and an
-  // aggregation_property, how often per person with TOTAL, or the percentage who have
-  // done it with UNIQUE_USERS. Per person lets you compare cohorts of any size. For how
-  // many or how much in total, set cohort_metrics_basis to COHORT_METRICS_BASIS_TOTAL.
-  // By day, values[6] covers 7 days. A missing value isn't 0: its bucket isn't over.
-  // People join with their first such event in time_range, even if they did it before,
-  // so take one they do once, like a sign-up. filter_groups and breakdowns go by it.
-  // currency_codes are the currencies of the events counted, even if the property added
-  // up isn't money. Amounts in several are added up as they are, so filter on one.
-  // Answers get long: past 30 days or with breakdowns, ask by week or month.
+  // Retention groups people by when they first did the first event in time_range, even if
+  // they did it before, so take one they do once, like a sign-up. A cohort's points are
+  // the percentage that did the second event in each bucket of time_range; a missing one
+  // is 0. To add up what they have done since, such as what they paid (lifetime value,
+  // LTV), give the second event AGGREGATION_TYPE_SUM and an aggregation_property:
+  // values[n] is then the sum per person by the end of the n-th bucket after their own,
+  // up to 48 hours, 90 days, 52 weeks or 24 months, and filter_groups and breakdowns go
+  // by the first event. By day, values[6] covers 7 days. A bucket that isn't over has no
+  // value, and overall leaves out cohorts without one, so it can fall.
+  // spec.retention_measure RETENTION_MEASURE_PER_PERSON gives how often per person with
+  // TOTAL, or the percentage who did it with UNIQUE_USERS, and RETENTION_MEASURE_TOTAL
+  // the totals. currency_codes are the events' currencies in upper case, even if the sum
+  // isn't money. Several are added up as they are, so filter the second event on one,
+  // spelled as in the events. values get long: past 30 days or with breakdowns, ask by
+  // week or month.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
@@ -219,7 +220,7 @@ message InsightQuerySpec {
       "    && this.breakdowns.size() == 1)"
   };
 
-  // Breakdowns are supported for trends, funnel, retention and cohort metrics.
+  // Breakdowns are supported for trends, funnel, and retention.
   // Segmentation ignores them; reject at the boundary instead.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.segmentation_no_breakdowns"
@@ -265,22 +266,35 @@ message InsightQuerySpec {
       "|| this.events.size() <= 20"
   };
 
-  // Cohort metrics uses events[0] as what people join with and events[1] as what to count
-  // from then on.
   option (buf.validate.message).cel = {
-    id: "insight_query_spec.cohort_metrics_two_events"
-    message: "cohort metrics insight type requires two events, each with a kind or a filter: the one people join with, without SUM, AVG, MIN or MAX, and the one to count, with TOTAL, UNIQUE_USERS or SUM"
+    id: "insight_query_spec.retention_measure_only_retention"
+    message: "retention_measure is only valid for retention insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_came_back_no_sum"
+    message: "retention_measure CAME_BACK takes no SUM: it adds nothing up"
     expression:
       "this.events.size() > 50"
-      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
+      "|| this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK"
+      "|| this.events.all(e, e.aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
+  };
+
+  // Retention that adds up uses events[0] as what people join with and events[1] as what
+  // to count from then on.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_adds_up_two_events"
+    message: "retention with SUM or with retention_measure PER_PERSON or TOTAL requires two events, each with a kind or a filter: the one people join with, and the one to count, with TOTAL, UNIQUE_USERS or SUM"
+    expression:
+      "this.events.size() > 50"
+      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK"
+      "|| (this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED"
+      "  && this.events.all(e, e.aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM))"
       "|| (this.events.size() == 2"
       "  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
-      "  && !(this.events[0].aggregation in ["
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
-      "  ])"
       "  && this.events[1].aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
@@ -289,28 +303,28 @@ message InsightQuerySpec {
       "  ])"
   };
 
-  option (buf.validate.message).cel = {
-    id: "insight_query_spec.cohort_metrics_only_basis"
-    message: "cohort_metrics_basis is only valid for cohort metrics insight type"
-    expression:
-      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
-      "|| this.cohort_metrics_basis == shared.insights.v1.CohortMetricsBasis.COHORT_METRICS_BASIS_UNSPECIFIED"
-  };
-
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and cohort metrics
-  // has a rule of its own above. Funnel and retention builders ignore the aggregation
-  // field, so reject early.
+  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and SUM for what
+  // retention adds up. The funnel builders ignore the aggregation field, and so does the
+  // retention of who came back, so reject early.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of cohort metrics"
+    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of retention"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
       "] || this.events.all(e,"
       "  !(e.aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
+      "  ]))"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "  && this.events.size() == 2"
+      "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "  && !(this.events[0].aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
@@ -351,7 +365,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
-  // Cohort metrics applies them to events[0] only.
+  // Retention that adds up (see RetentionMeasure) applies them to events[0] only.
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -395,8 +409,8 @@ message InsightQuerySpec {
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
   // appear: trends, segmentation, usual range, top K) and from person-based insights
-  // (funnel, retention, cohort metrics, user flow, and USER-dimension top K; these
-  // resolve people rather than events, so they exclude regardless of which metric is
+  // (funnel, retention, user flow, and USER-dimension top K; these resolve
+  // people rather than events, so they exclude regardless of which metric is
   // selected). Set true to include them. Event totals, numeric aggregations,
   // and all session metrics always count all traffic regardless of this flag.
   bool include_cookieless = 12;
@@ -417,9 +431,8 @@ message InsightQuerySpec {
   // series, not a formula's result.
   repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
 
-  // Whether cohort metrics are per person or totals. Only used for
-  // INSIGHT_TYPE_COHORT_METRICS.
-  CohortMetricsBasis cohort_metrics_basis = 16 [(buf.validate.field).enum.defined_only = true];
+  // What retention says about each cohort. Only used for INSIGHT_TYPE_RETENTION.
+  RetentionMeasure retention_measure = 16 [(buf.validate.field).enum.defined_only = true];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -707,11 +720,15 @@ message QueryRequest {
       "  && this.time_range.to - this.time_range.from <= duration('25h'))"
   };
   option (buf.validate.message).cel = {
-    id: "query_request.cohort_metrics_not_by_minute"
-    message: "cohort metrics insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    id: "query_request.retention_adds_up_not_by_minute"
+    message: "retention with SUM or with retention_measure PER_PERSON or TOTAL requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
     expression:
-      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
+      "this.spec.events.size() > 50"
       "|| this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE"
+      "|| this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| this.spec.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK"
+      "|| (this.spec.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED"
+      "  && this.spec.events.all(e, e.aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM))"
   };
   option (buf.validate.message).cel = {
     id: "query_request.comparison_requires_session_stats"
@@ -800,8 +817,6 @@ message QueryResponse {
     SessionStatsResult session_stats = 8;
     // USUAL_RANGE.
     UsualRangeResult usual_range = 10;
-    // COHORT_METRICS.
-    CohortMetricsResult cohort_metrics = 11;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
@@ -837,6 +852,10 @@ enum InsightType {
   INSIGHT_TYPE_TRENDS = 1;
   INSIGHT_TYPE_SEGMENTATION = 2;
   INSIGHT_TYPE_FUNNEL = 3;
+  // What people do after they join, by the bucket they joined in. events[0] is what they
+  // join with, such as a sign-up, and events[1] what to look for from then on.
+  // retention_measure says what about it: how many came back, or what they have done since,
+  // such as what they have paid (lifetime value, LTV).
   INSIGHT_TYPE_RETENTION = 4;
   INSIGHT_TYPE_USER_FLOW = 5;
   INSIGHT_TYPE_TOP_K = 6;
@@ -847,13 +866,6 @@ enum InsightType {
   // A count over at most 25 hours, and what is usual for the project over the same
   // clock times. The answer is usual_range.
   INSIGHT_TYPE_USUAL_RANGE = 9;
-  // What the people who joined in each bucket have done since, such as what they have
-  // paid (lifetime value, LTV). events[0] is what they join with, such as a sign-up, and
-  // events[1] what to count from then on: the sum of its aggregation_property with SUM,
-  // how often with TOTAL, or how many people have done it with UNIQUE_USERS.
-  // cohort_metrics_basis says whether per person or in total. The answer is
-  // cohort_metrics.
-  INSIGHT_TYPE_COHORT_METRICS = 10;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -880,15 +892,22 @@ enum AggregationType {
   AGGREGATION_TYPE_MAX = 7;
 }
 
-// CohortMetricsBasis is what the numbers of cohort metrics are.
-enum CohortMetricsBasis {
-  // Means PER_PERSON.
-  COHORT_METRICS_BASIS_UNSPECIFIED = 0;
-  // Averages over everybody who joined, and with UNIQUE_USERS the percentage of them. They
-  // compare cohorts of different sizes.
-  COHORT_METRICS_BASIS_PER_PERSON = 1;
+// RetentionMeasure is what retention says about a cohort. CAME_BACK looks at each bucket on
+// its own. PER_PERSON and TOTAL add up: they count events[1] from the moment somebody joined
+// until now, at most 48 hours, 90 days, 52 weeks or 24 months after the bucket they joined in,
+// by the granularity.
+enum RetentionMeasure {
+  // Means PER_PERSON when events[1] has AGGREGATION_TYPE_SUM, and CAME_BACK otherwise.
+  RETENTION_MEASURE_UNSPECIFIED = 0;
+  // The percentage of the cohort that did events[1] in a bucket of time_range, or events[0]
+  // again when there is no events[1].
+  RETENTION_MEASURE_CAME_BACK = 1;
+  // The sum of the aggregation_property of events[1] per person with SUM, how often per
+  // person with TOTAL, or the percentage who have done it with UNIQUE_USERS. People who did
+  // nothing count too, so it compares cohorts of different sizes.
+  RETENTION_MEASURE_PER_PERSON = 2;
   // The sum, the number of events or the number of people: how much there was.
-  COHORT_METRICS_BASIS_TOTAL = 2;
+  RETENTION_MEASURE_TOTAL = 3;
 }
 
 enum SessionMetric {
@@ -1161,8 +1180,8 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Used for trends, segmentation, usual range and the second event of cohort metrics;
-  // ignored for funnel and retention.
+  // Used for trends, segmentation, usual range, and the second event of retention that adds
+  // up, as it does with SUM (see RetentionMeasure); ignored for funnel and other retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
@@ -1331,10 +1350,20 @@ message FunnelStep {
   StepTiming timing = 3;
 }
 
-// RetentionResult contains one RetentionSeries per breakdown combination.
-// When no breakdown is requested, there is exactly one series with an empty breakdown map.
+// RetentionResult contains one RetentionSeries per breakdown combination, and none when nobody
+// joined. When no breakdown is requested, there is one series with an empty breakdown map.
 message RetentionResult {
+  // With PER_PERSON and TOTAL, those with the most people come first and "$others" last.
   repeated RetentionSeries series = 1;
+  // Everybody. Only with PER_PERSON and TOTAL.
+  RetentionOverall overall = 2;
+  // With SUM, the three-letter codes in the currency property of events[1], sorted and in
+  // upper case: a filter on one has to spell it as the events do. They are the currencies of
+  // the events counted, also when the property added up isn't an amount of money. The values
+  // add up amounts in several currencies as they are, and those without a code too.
+  repeated string currency_codes = 3;
+  // With SUM, how many of events[1] have no number in aggregation_property. They add nothing.
+  int64 skipped_event_count = 4;
 }
 
 // RetentionSeries groups retention cohorts for a single breakdown combination.
@@ -1342,6 +1371,8 @@ message RetentionResult {
 message RetentionSeries {
   map<string, string> breakdown = 1;
   repeated RetentionCohort cohorts = 2;
+  // Everybody in the series. Only with PER_PERSON and TOTAL.
+  RetentionOverall overall = 3;
 }
 
 // RetentionCohort is a single cohort's retention data. A cohort nobody came back
@@ -1350,55 +1381,22 @@ message RetentionCohort {
   // Cohort bucket timestamp (RFC3339).
   string cohort = 1;
   double cohort_size = 2;
-  // The percentage of the cohort that came back in each bucket. A bucket nobody
-  // came back in can be missing and counts as 0, so place a point by its time.
+  // With CAME_BACK, the percentage of the cohort that came back in each bucket. A bucket
+  // nobody came back in can be missing and counts as 0, so place a point by its time.
   repeated DataPoint points = 3;
+  // With PER_PERSON and TOTAL, values[n] is what the cohort has done by the end of the n-th
+  // bucket after its own. A bucket that isn't over has no value, so a missing one is no 0.
+  repeated double values = 4;
 }
 
-// CohortMetricsResult is what the people who joined in time_range have done since. A person
-// joins once, with their first events[0] in time_range, even if they did it before. Their
-// events[1] count from that moment until now, at most 48 hours, 90 days, 52 weeks or 24
-// months after the bucket they joined in, by the granularity.
-message CohortMetricsResult {
-  // Everybody.
-  CohortMetricsRow overall = 1;
-  // One series per breakdown combination, those with the most people first and "$others"
-  // last. Without breakdowns, one series with an empty breakdown map. None when nobody
-  // joined.
-  repeated CohortMetricsSeries series = 2;
-  // With SUM, the ISO 4217 codes in the currency property of events[1], sorted. They are the
-  // currencies of the events counted, also when the property added up isn't an amount of
-  // money. The values add up amounts in several currencies as they are, and those without a
-  // code too.
-  repeated string currency_codes = 3;
-  // With SUM, how many of events[1] have no number in aggregation_property. They add nothing.
-  int64 skipped_event_count = 4;
-}
-
-// CohortMetricsSeries has the people of one breakdown combination.
-// Map keys are property names from the request's breakdowns list; values are those of events[0].
-message CohortMetricsSeries {
-  map<string, string> breakdown = 1;
-  // Everybody in the series.
-  CohortMetricsRow overall = 2;
-  // One row per bucket that somebody joined in, the oldest first.
-  repeated CohortMetricsRow cohorts = 3;
-}
-
-// CohortMetricsRow is a group of people and what they have done.
-message CohortMetricsRow {
-  // The start of the bucket they joined in. Absent in an overall row.
-  google.protobuf.Timestamp start_time = 1;
-  int64 person_count = 2;
-  // values[n] is, by the end of the n-th bucket after the one they joined in, the sum per
-  // person with SUM, how often per person with TOTAL, or the percentage (0-100) who have
-  // done it with UNIQUE_USERS. People who did nothing count too. With
-  // COHORT_METRICS_BASIS_TOTAL it is the sum, the number of events or the number of people.
-  // A bucket that isn't over has no value. In an overall row, values[n] is over the cohorts
-  // old enough to have one, so it can be lower than the value before it.
-  repeated double values = 3;
-  // Overall rows only: how many people values[n] is over.
-  repeated int64 mature_person_counts = 4;
+// RetentionOverall is several cohorts together.
+message RetentionOverall {
+  int64 person_count = 1;
+  // As in a cohort, over the cohorts old enough to have an n-th value. The youngest drop out
+  // from one value to the next, so it can fall.
+  repeated double values = 2;
+  // How many people values[n] is over.
+  repeated int64 mature_person_counts = 3;
 }
 
 message DataPoint {

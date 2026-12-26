@@ -302,8 +302,8 @@ func TestEveryQueryWaitsInItsProjectsLine(t *testing.T) {
 			t.Errorf("%s without a turn: %v, want %v", name, err, errTooManyQueries)
 		}
 	}
-	for typ, spec := range everyInsight() {
-		check(typ.String(), func(e *Executor) error {
+	for name, spec := range everyInsight() {
+		check(name, func(e *Executor) error {
 			_, err := ExecuteQuery(t.Context(), e, "p", askAt(storedNow, spec), storedNow)
 			return err
 		})
@@ -389,7 +389,7 @@ func TestWhatARunCosts(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(before) })
 	svc := NewService(NewExecutor(rowConn{}), insightstest.NoRedis())
 	svc.pace = fastRuns // no run takes a lock
-	funnel := askAt(storedNow, everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_FUNNEL])
+	funnel := askAt(storedNow, everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.String()])
 	for name, tc := range map[string]struct {
 		req      *insightsv1.QueryRequest
 		takes    []time.Duration // how long its queries run, in the order they start
