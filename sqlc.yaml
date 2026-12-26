@@ -36,6 +36,15 @@ sql:
           - column: "goals.event"
             go_type:
               type: "[]byte"
+          - column: "ideas.event"
+            go_type:
+              type: "[]byte"
+          - column: "ideas.outcome"
+            go_type:
+              type: "[]byte"
+          - column: "ideas.test"
+            go_type:
+              type: "[]byte"
           - column: "week_summaries.details"
             go_type:
               type: "[]byte"
@@ -78,6 +87,15 @@ sql:
             go_type:
               type: "[]byte"
           - column: "goals.event"
+            go_type:
+              type: "[]byte"
+          - column: "ideas.event"
+            go_type:
+              type: "[]byte"
+          - column: "ideas.outcome"
+            go_type:
+              type: "[]byte"
+          - column: "ideas.test"
             go_type:
               type: "[]byte"
           - column: "week_summaries.details"

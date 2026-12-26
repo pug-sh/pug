@@ -419,6 +419,19 @@ func (q *Query) WithMaxRowsToRead(rows int) *Query {
 	return q
 }
 
+// WithMaxBlockSize has the query work in blocks of at most rows rows, which is also how many arrive at once. The driver holds
+// a whole block, so a result of wide rows, such as ones with arrays, needs smaller ones than ClickHouse's 65,409.
+// Apply only to the outermost query, same SETTINGS placement rule as WithQueryCache.
+//
+// Panics if rows is not positive.
+func (q *Query) WithMaxBlockSize(rows int) *Query {
+	if rows <= 0 {
+		panic(fmt.Sprintf("clickhouse: Query.WithMaxBlockSize: rows must be positive, got %d", rows))
+	}
+	q.settings = upsertSetting(q.settings, intSetting("max_block_size", rows))
+	return q
+}
+
 // With adds a named CTE. The sub-query's args are emitted before the main query's args.
 // Panics if sub is nil; pass a non-nil *Query or guard with a nil check before calling.
 //

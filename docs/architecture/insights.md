@@ -114,7 +114,7 @@ Dashboard tiles use `DASHBOARD_TILE_VIEW_MODE_MAP`, which is the only view a map
 
 ## Query Limits
 
-All projects share one ClickHouse, so each query an insight, a finding, a profiles list by event or a filter picker sends has limits of its own (`internal/core/insights/limits.go`). A query past one fails, and the others go on.
+All projects share one ClickHouse, so each query an insight, a finding, a test of an idea, a profiles list by event or a filter picker sends has limits of its own (`internal/core/insights/limits.go`). A query past one fails, and the others go on.
 
 | Limit | Value | Setting |
 |---|---|---|

@@ -1,0 +1,372 @@
+package ideas
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+// all is the rate at which nobody is left out. A higher one has room: as many times more people would all be read too.
+const all = 1_000_000
+
+const (
+	// enoughOthers is how many others a cell needs, or nobody in it counts. With fewer, a share is chance.
+	enoughOthers = 5
+	// forEach is how many others are read for each of those who did an idea, at most. Only those who had been as active
+	// count, and those are few when it is something that people do late in their day.
+	forEach = 10
+	// mostRead is how many people are read together, however many ideas they are for. They take about 100 MB.
+	mostRead = 300_000
+)
+
+// crowd is who a test looks at, in the order they came.
+type crowd struct {
+	arrivals []arrival
+	groups   []group
+	narrowed []uint64 // as walk takes it
+	rates    rates
+}
+
+// side is a number for those who reached the outcome, and one for those who didn't.
+type side struct{ reached, not float64 }
+
+func (s side) n() float64 { return s.reached + s.not }
+
+func (s side) of(reached bool) float64 {
+	if reached {
+		return s.reached
+	}
+	return s.not
+}
+
+// with is a side with one more on it.
+func (s side) with(reached bool) side {
+	if reached {
+		s.reached++
+	} else {
+		s.not++
+	}
+	return s
+}
+
+func (s side) by(t side) side { return side{s.reached * t.reached, s.not * t.not} }
+
+func (s side) atLeast(t side) side { return side{max(s.reached, t.reached), max(s.not, t.not)} }
+
+// read is how many are read of a side at these rates.
+func (s side) read(rate side) side {
+	return side{s.reached * min(all, rate.reached) / all, s.not * min(all, rate.not) / all}
+}
+
+// whole is how many there are of a side that was read at these rates.
+func (s side) whole(rate side) side {
+	return side{s.reached * all / min(all, rate.reached), s.not * all / min(all, rate.not)}
+}
+
+// share is how many of a side that was read at these rates reached the outcome, from 0 to 1, and the variance of that. The
+// variance takes half a person more on either part, or a cell in which everybody did would count as certain.
+func (s side) share(rate side) (share, variance float64) {
+	of := func(s side) float64 {
+		s = s.whole(rate)
+		return s.reached / s.n()
+	}
+	p := of(side{s.reached + 0.5, s.not + 0.5})
+	return of(s), p * p * (1 - p) * (1 - p) * (1/(s.reached+0.5) + 1/(s.not+0.5)) * (s.n() + 1) / s.n()
+}
+
+// counted is how many came in a window, also when only some of them are read.
+type counted struct {
+	came       side
+	did        []side // by idea
+	ofKind     []side // by kind, who did anything of it
+	first      time.Time
+	cookieless int64 // visitors without cookies, once a day. When the outcome is coming back, they aren't among who came
+}
+
+// rates say how many in a million are read: of all, whatever they did, of those who did each idea, and of those who did
+// anything of each kind. Few do some things and few reach some outcomes, and in a sample at one rate hardly any of them would
+// be left.
+type rates struct {
+	whoever     side
+	did, ofKind []side
+}
+
+// sampling is the rates for so many people. tries is what each idea has, and narrowed is as walk takes it. Whoever is read
+// whatever they did is one of the others for every idea, so the latest one says how many it takes: half of them reached the
+// outcome, when as many did. The same goes for those of a kind and its ideas.
+func sampling(n counted, tries []int, narrowed []uint64) rates {
+	others := func(of side, tries int) side {
+		half := forEach * mostWhoDid(tries)
+		rate := func(part, rest float64) float64 {
+			part = max(1, part)
+			return all * max(half/part, min(1, (2*half-rest)/part))
+		}
+		return side{rate(of.reached, of.not), rate(of.not, of.reached)}
+	}
+	out := rates{whoever: others(n.came, slices.Max(tries))}
+	for i, of := range tries {
+		most := mostWhoDid(of)
+		out.did = append(out.did, side{all * most / max(1, n.did[i].reached), all * most / max(1, n.did[i].not)})
+	}
+	for kind, ideas := range narrowed {
+		latest := 1
+		for i, of := range tries {
+			if ideas>>i&1 == 1 {
+				latest = max(latest, of)
+			}
+		}
+		out.ofKind = append(out.ofKind, others(n.ofKind[kind], latest))
+	}
+	for out.most(n) > mostRead {
+		out = out.times(0.95)
+	}
+	return out
+}
+
+// reads is about how many are read at these rates, or more, since somebody can be read for several reasons.
+func (r rates) reads(n counted) float64 {
+	read := n.came.read(r.whoever).n()
+	for i, rate := range r.did {
+		read += n.did[i].read(rate).n()
+	}
+	for kind, rate := range r.ofKind {
+		read += n.ofKind[kind].read(rate).n()
+	}
+	return min(n.came.n(), read)
+}
+
+// most is how many people get room at these rates. Who is in a sample is chance, and a few can come between the count and
+// the read, so there are more than reads says now and then, but hardly ever by six standard deviations.
+func (r rates) most(n counted) int {
+	expected := r.reads(n)
+	return int(math.Ceil(expected + 6*math.Sqrt(expected)))
+}
+
+func (r rates) times(by float64) rates {
+	factor := side{by, by}
+	out := rates{whoever: r.whoever.by(factor)}
+	for _, rate := range r.did {
+		out.did = append(out.did, rate.by(factor))
+	}
+	for _, rate := range r.ofKind {
+		out.ofKind = append(out.ofKind, rate.by(factor))
+	}
+	return out
+}
+
+// mostWhoDid is how many are read of those who did an idea and reached the outcome, and as many of those who did it and
+// didn't. When both are rare, a range that is narrow enough for an answer takes a quarter as many of the rarer ones. The
+// rest is for what the other parts leave to chance.
+func mostWhoDid(tries int) float64 {
+	z := wider * width(tries)
+	return 4 * 4 * z * z / (wellAhead * wellAhead)
+}
+
+// activity says beside whom those who did something stand.
+type activity int
+
+const (
+	// asActiveUntilThen is beside whoever took a step when they had been as active, and hadn't done it by then. Many of
+	// them do it later. Without those, only the less keen ones would be left.
+	asActiveUntilThen activity = iota
+	// asActiveAllDay is beside who never did it and was as active over the whole day.
+	asActiveAllDay
+	// asManyOfItsKind is beside whoever did something else of its kind, such as open another page, when they had done as many
+	// such things, and hadn't done it by then. Whoever presses anything is keener than whoever reads, so beside any other
+	// step every button would look good.
+	asManyOfItsKind
+	// itsKindAllDay is as asActiveAllDay, beside who did something else of its kind.
+	itsKindAllDay
+	// howeverActive is beside everybody who never did it, whenever and wherever they came from: what one sees at first
+	// sight. All of it is in the first group.
+	howeverActive
+)
+
+func (a activity) ofItsKind() bool { return a == asManyOfItsKind || a == itsKindAllDay }
+
+// didAt is the rates at which those who did an idea are read.
+func (c crowd) didAt(idea int) side { return c.rates.whoever.atLeast(c.rates.did[idea]) }
+
+// othersAt is the rates at which those are read whom an idea is compared with.
+func (c crowd) othersAt(idea int, as activity) side {
+	out := c.rates.whoever
+	for kind, ideas := range c.narrowed {
+		if as.ofItsKind() && ideas>>idea&1 == 1 {
+			out = out.atLeast(c.rates.ofKind[kind])
+		}
+	}
+	return out
+}
+
+// leavesOthers says whether an idea's event leaves others who do something else of its kind: at least a tenth as many as do
+// it. It has to have filters for that, and some that leave something out.
+func (c crowd) leavesOthers(idea int) bool {
+	var did, others side
+	didAt, othersAt := c.didAt(idea), c.othersAt(idea, asManyOfItsKind)
+	for _, a := range c.arrivals {
+		if _, ok := a.deed(idea); ok && a.draw < didAt.of(a.reached) {
+			did = did.with(a.reached)
+		}
+		if a.beside(idea) > 0 && a.draw < othersAt.of(a.reached) {
+			others = others.with(a.reached)
+		}
+	}
+	return others.n() > 0 && others.whole(othersAt).n() >= did.whole(didAt).n()/10
+}
+
+// cells count one idea's two sides, by group and by how active people were. Those in which nobody did it are left out, so
+// there are never more than people who did it, whatever systems and sources they made up.
+type cells struct {
+	of          []cell
+	did, others side // the rates at which each side is read
+}
+
+type cell struct {
+	group       int
+	did, others side
+	sure        int // of the others, how many the lower of their two rates reads
+}
+
+func (c crowd) compare(idea int, as activity) cells {
+	out := cells{did: c.didAt(idea), others: c.othersAt(idea, as)}
+	type place struct {
+		group int
+		at    state
+	}
+	in := func(a arrival, at state) place {
+		if as == howeverActive {
+			return place{}
+		}
+		return place{a.group, at}
+	}
+	cellAt := map[place]int{}
+	for _, a := range c.arrivals {
+		d, did := a.deed(idea)
+		if !did || a.draw >= out.did.of(a.reached) {
+			continue
+		}
+		at := a.path[d.at]
+		switch as {
+		case asActiveUntilThen, howeverActive:
+		case asManyOfItsKind:
+			at = stepClass(a.beside(idea))
+		case asActiveAllDay, itsKindAllDay:
+			at = stretchClass(d.rest)
+		}
+		p := in(a, at)
+		i, known := cellAt[p]
+		if !known {
+			i = len(out.of)
+			cellAt[p] = i
+			out.of = append(out.of, cell{group: p.group})
+		}
+		out.of[i].did = out.of[i].did.with(a.reached)
+	}
+	for _, a := range c.arrivals {
+		if a.landed>>idea&1 == 1 {
+			continue // no side is theirs: they were on the page before they could open it
+		}
+		if a.draw >= out.others.of(a.reached) {
+			continue
+		}
+		for _, at := range a.other(idea, as) {
+			i, known := cellAt[in(a, at)]
+			if !known {
+				continue
+			}
+			out.of[i].others = out.of[i].others.with(a.reached)
+			if a.draw < min(out.others.reached, out.others.not) {
+				out.of[i].sure++
+			}
+		}
+	}
+	return out
+}
+
+// other is in which states somebody was one of the others for an idea.
+func (a *arrival) other(idea int, as activity) []state {
+	d, did := a.deed(idea)
+	n := a.beside(idea)
+	switch {
+	case as == asActiveUntilThen && did:
+		return a.path[:d.at]
+	case as == asActiveUntilThen:
+		return a.path
+	case as == asManyOfItsKind && did:
+		return stepClasses[:stepClass(n)]
+	case as == asManyOfItsKind && n > 0:
+		return stepClasses[:stepClass(n-1)+1]
+	case did, as.ofItsKind() && n == 0:
+		return nil
+	}
+	return []state{stretchClass(a.day)}
+}
+
+var stepClasses = []state{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+
+// sides is what a comparison says of those who did something and of the others.
+type sides struct {
+	did, rest     float64 // how many did it, and how many others there are beside them
+	alike         float64 // how many of them have others like them. Only those count in the shares
+	share, others float64 // of each side, how many reached the outcome, from 0 to 1
+	low, high     float64 // the range of the difference
+}
+
+// sides puts the cells of the groups that in picks together, of all of them when it is nil. Each cell weighs as much as
+// it holds of those who did it. z is how many standard errors the range goes to either side.
+func (c cells) sides(z float64, in func(group int) bool) sides {
+	var s sides
+	var variance float64
+	for _, cell := range c.of {
+		if in != nil && !in(cell.group) {
+			continue
+		}
+		did := cell.did.whole(c.did).n()
+		s.did += did
+		s.rest += cell.others.whole(c.others).n()
+		if cell.sure < enoughOthers {
+			continue
+		}
+		s.alike += did
+		share, spread := cell.did.share(c.did)
+		s.share += did * share
+		variance += did * did * spread
+		share, spread = cell.others.share(c.others)
+		// Read at two rates, a few come out on one side too often. One more who is like them takes that out.
+		share, _ = side{cell.others.reached + share, cell.others.not + 1 - share}.share(c.others)
+		s.others += did * share
+		variance += did * did * spread
+	}
+	if s.alike == 0 {
+		return s
+	}
+	s.share /= s.alike
+	s.others /= s.alike
+	half := z * math.Sqrt(variance) / s.alike
+	s.low, s.high = s.share-s.others-half, s.share-s.others+half
+	return s
+}
+
+// grown is what the cells would hold had so many times as many people come: as many times more of each part, up to what
+// is read of it.
+func (c cells) grown(times float64) cells {
+	more := func(rate side) side {
+		of := func(rate float64) float64 { return min(times*all, rate) / min(all, rate) }
+		return side{of(rate.reached), of(rate.not)}
+	}
+	did, others, room := more(c.did), more(c.others), side{1 / times, 1 / times}
+	out := cells{of: make([]cell, len(c.of)), did: c.did.by(room), others: c.others.by(room)}
+	for i, cell := range c.of {
+		cell.did, cell.others = cell.did.by(did), cell.others.by(others)
+		out.of[i] = cell
+	}
+	return out
+}
+
+// width is how many standard errors a range goes to either side. With one try, luck puts 5 in 100 ranges beside the
+// truth. The tries share those 5, or whoever tries 40 ideas finds one that holds up by luck.
+func width(tries int) float64 { return math.Sqrt2 * math.Erfinv(1-0.05/float64(tries)) }
+
+// wider is how many times as wide the range is in every test after an idea's first one. They are about mostly the same
+// people, night after night, and each gives luck another chance.
+const wider = 1.4

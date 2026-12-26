@@ -1,0 +1,466 @@
+package ideas
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/pug-sh/pug/internal/cookieless"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/goals"
+	"github.com/pug-sh/pug/internal/core/profiles"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+)
+
+const (
+	// settlingIn is how long everybody looks new after a project's first visitors, also those who had come before pug did.
+	settlingIn = 28 * day
+	// mostSteps is how many steps of somebody's day are read. Few take more, and one more tells little by then.
+	mostSteps = 300
+	// mostCopies is how often an event is expected to be stored at most. An SDK can send one again, and NATS hands it over
+	// up to five times. A limit on rows leaves room for so many of each.
+	mostCopies = 10
+	// rowsAtOnce is how many rows come at once, each with somebody's steps. That is at most 30 MB, where ClickHouse would
+	// send 240.
+	rowsAtOnce = 8192
+	// mostSQL is how long their conditions may be together. ClickHouse takes no query of more than 256 KiB, and the
+	// outcome's stands in it too.
+	mostSQL = 128 << 10
+)
+
+// arrivalKinds are what somebody comes with: a page, an app's screen, or opening the app. A server sends none of them.
+var arrivalKinds = []string{"page_view", "screen_view", "app_open"}
+
+// landingKinds are those that show something. The first of a day is the landing.
+var landingKinds = arrivalKinds[:2]
+
+// window is when those whom a read looks at came. Both its ends are midnight UTC when they are visits.
+type window struct{ from, until time.Time }
+
+// question is what a read asks: who came to a project in a window, who of them reached an outcome, and which ideas they did
+// before that.
+type question struct {
+	projectID string
+	window
+	outcome *commonv1.EventFilter // nil when it is coming back
+	reaches chq.Condition         // that an event is the outcome's
+	did     []chq.Condition       // that an event is the idea's
+	tries   []int                 // that each idea has
+	kinds   []string              // those of which some ideas are only some events
+	// narrowed has these ideas by kind, as walk takes them.
+	narrowed []uint64
+}
+
+func ask(projectID string, ideas []stored, w window) (question, error) {
+	q := question{projectID: projectID, window: w}
+	for i, idea := range ideas {
+		event := idea.GetEvent()
+		did, err := goals.Condition(event, projectID)
+		if err != nil {
+			return question{}, fmt.Errorf("the event of idea %q: %w", idea.GetId(), err)
+		}
+		q.did, q.tries = append(q.did, did), append(q.tries, idea.tries)
+		if len(event.GetFilters()) == 0 {
+			continue
+		}
+		kind := slices.Index(q.kinds, event.GetKind())
+		if kind < 0 {
+			kind = len(q.kinds)
+			q.kinds, q.narrowed = append(q.kinds, event.GetKind()), append(q.narrowed, 0)
+		}
+		q.narrowed[kind] |= 1 << i
+	}
+	switch outcome := ideas[0].GetOutcome(); outcome.WhichKind() {
+	case ideasv1.Outcome_SecondWeekReturn_case:
+	case ideasv1.Outcome_SameDayEvent_case:
+		q.outcome = outcome.GetSameDayEvent().GetEvent()
+		var err error
+		if q.reaches, err = goals.Condition(q.outcome, projectID); err != nil {
+			return question{}, fmt.Errorf("the outcome of idea %q: %w", ideas[0].GetId(), err)
+		}
+	case ideasv1.Outcome_Kind_not_set_case:
+		return question{}, fmt.Errorf("idea %q has an outcome that this version doesn't know", ideas[0].GetId())
+	}
+	return q, nil
+}
+
+// batches splits ideas into those that one query can hold, in the same order. One whose event can't be put into a query is
+// alone, so that only it can't be tested.
+func batches(projectID string, ideas []stored) [][]stored {
+	var out [][]stored
+	size := 0 // of the last one's conditions
+	for _, idea := range ideas {
+		n := mostSQL // which leaves no room for another
+		if did, err := goals.Condition(idea.GetEvent(), projectID); err == nil {
+			n = len(did.SQL())
+			for _, arg := range did.Args() {
+				n += 2 + 2*len(fmt.Sprint(arg)) // in quotes, and with each character escaped at worst
+			}
+		}
+		if last := len(out) - 1; last >= 0 && len(out[last]) < mostIdeas && size+n <= mostSQL {
+			out[last] = append(out[last], idea)
+			size += n
+			continue
+		}
+		out = append(out, []stored{idea})
+		size = n
+	}
+	return out
+}
+
+// read hands see who came in a window, and what they did, as far as a test of ideas of one outcome needs it. It fails with
+// what the reader failed with. All tests on a server share the room for mostRead people, and wait for it.
+func (s *Service) read(ctx context.Context, projectID string, ideas []stored, w window, see func(crowd, counted)) error {
+	q, err := ask(projectID, ideas, w)
+	if err != nil {
+		return broken(ctx, err)
+	}
+	n, err := s.count(ctx, q)
+	if err != nil {
+		return err
+	}
+	r := sampling(n, q.tries, q.narrowed)
+	if n.came.n() == 0 {
+		see(crowd{narrowed: q.narrowed, rates: r}, n)
+		return nil
+	}
+	most := r.most(n)
+	if err := s.room.Acquire(ctx, int64(most)); err != nil {
+		return broken(ctx, fmt.Errorf("wait for the tests of other ideas: %w", err))
+	}
+	defer s.room.Release(int64(most))
+	c, err := s.arrivals(ctx, q, r, most)
+	if err != nil {
+		return err
+	}
+	see(c, n)
+	return nil
+}
+
+// perDay is how many milliseconds a day has in which somebody arrives once. New people do it once in all.
+func (q question) perDay() int64 {
+	if q.outcome == nil {
+		return math.MaxInt64
+	}
+	return day.Milliseconds()
+}
+
+// scan is the project's events in a time, of these kinds when there are any, with who did each, and when. All times are
+// in milliseconds. Bots are left out.
+func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
+	isOne := func(of []string) string { return "e.kind IN ('" + strings.Join(of, "', '") + "')" }
+	return chq.NewQuery().
+		Select(
+			profiles.IdentityUserKeyExpr()+" AS person",
+			"toUnixTimestamp64Milli(e.occur_time) AS at",
+			"toUInt32(cityHash64(e.event_id)) AS event",
+			"e.kind AS kind", "e.os AS os", "e.channel AS channel",
+			isOne(arrivalKinds)+" AS arrives", isOne(landingKinds)+" AS opens",
+		).
+		SelectExpr("intDiv(toUnixTimestamp64Milli(e.occur_time), ?) AS day", q.perDay()).
+		From(profiles.IdentityJoinedEvents()).
+		Where(
+			chq.Eq("e.project_id", q.projectID),
+			chq.BotFilter(false, "e"),
+			chq.Gte("e.occur_time", from),
+			chq.Lt("e.occur_time", until),
+			chq.When(len(kinds) > 0, chq.In("e.kind", kinds)),
+		)
+}
+
+// newcomers are the people who were first seen in the window or later, and when. A server's events count too: whomever it
+// knew, the project knew.
+func (q question) newcomers() *chq.Query {
+	first := chq.Gte("minMerge(e.first_seen_state)", q.from)
+	return chq.NewQuery().
+		Select(profiles.IdentityUserKeyExpr()+" AS person", "toUnixTimestamp64Milli(minMerge(e.first_seen_state)) AS first_seen").
+		From("distinct_id_activity_states e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id").
+		Where(chq.Eq("e.project_id", q.projectID), chq.Eq("e.bot", 0)).
+		GroupBy("person").
+		HavingExpr(first.SQL(), first.Args()...)
+}
+
+// query has the tables that both queries of a read select from. The last one, arrivals, says of each arrival who it was, on
+// which day and when they came, whether they had come before, whether they reached the outcome, when what they did no longer
+// counts, their system, the source of their first page, and what they did, with the bits of a step's matches.
+func (q question) query() *chq.Query {
+	query := profiles.WithIdentityUnion(chq.NewQuery(), q.projectID).With("newcomers", q.newcomers())
+	last := q.until
+	if q.outcome != nil {
+		q.addVisits(query)
+	} else {
+		q.addNewPeople(query)
+		last = last.Add(day) // the first day of whoever came last
+	}
+	matches := []string{fmt.Sprintf("if(opens, %d, 0)", uint64(opened))}
+	var args []any
+	for i, did := range q.did {
+		matches = append(matches, fmt.Sprintf("if(ifNull(%s, 0), %d, 0)", did.SQL(), uint64(1)<<i))
+		args = append(args, did.Args()...)
+	}
+	for i, kind := range q.kinds {
+		matches = append(matches, fmt.Sprintf("if(e.kind = ?, %d, 0)", uint64(1)<<(kindBit+i)))
+		args = append(args, kind)
+	}
+	// As walk has it: neither landing on a page is opening it, nor is opening it again.
+	const did = "bitAnd(groupBitOrIf(s.matches, s.at < c.ends AND (s.at, s.event) != c.landing), " +
+		"bitNot(bitAnd(groupBitOrIf(s.matches, (s.at, s.event) = c.landing), ?))) AS did"
+	return query.
+		With("steps", q.scan(q.from, last).SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...)).
+		With("arrivals", chq.NewQuery().
+			Select(
+				"s.person AS person", "s.day AS day",
+				"any(c.came) AS came", "any(c.visitor) AS visitor", "any(c.reached) AS reached", "any(c.ends) AS ends",
+				"argMinIf(s.os, (s.at, s.event), s.os != '') AS os",
+				"argMinIf(s.channel, (s.at, s.event), s.kind = 'page_view') AS channel").
+			SelectExpr(did, anyOf(q.narrowed)).
+			From("steps AS s INNER JOIN starts AS c ON c.person = s.person AND c.day = s.day").
+			Where(chq.RawCond(sameDay)).
+			GroupBy("s.person", "s.day"))
+}
+
+// sameDay is that a step s is one of the arrival c. The step at its end goes along, or nothing would be left of whoever
+// reached the outcome in the millisecond they came. walk leaves it out.
+const sameDay = "s.at >= c.came AND s.at <= c.ends"
+
+// addVisits adds starts: each visit with the person, the day, when they came, the page or screen they landed on, whether
+// they had come before, whether they reached the outcome, and when what they do no longer counts, which is then or at
+// midnight.
+func (q question) addVisits(query *chq.Query) {
+	kinds := []string{q.outcome.GetKind()}
+	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
+		kinds = arrivalKinds // or it isn't known who only landed on the outcome's page
+	}
+	query.
+		With("arriving", q.scan(q.from, q.until, arrivalKinds...)).
+		With("came", chq.NewQuery().
+			Select("person", "day", "min(at) AS came", "minIf((at, event), opens) AS landing").
+			From("arriving").
+			GroupBy("person", "day")).
+		With("reaching", q.scan(time.UnixMilli(0), q.until, kinds...).
+			SelectExpr("ifNull("+q.reaches.SQL()+", 0) AS reaches", q.reaches.Args()...)).
+		With("outcomes", chq.NewQuery().
+			Select("person",
+				fmt.Sprintf("groupArraySortedIf(%d)((at, event), reaches) AS first_ones", mostCopies+1),
+				"argMinIf(event, (at, event), arrives) AS arrival",
+				"argMinIf(event, (at, event), opens) AS landing").
+			From("reaching").
+			GroupBy("person", "day")).
+		// Neither what a day began with nor its landing is reaching anything. An outcome has one kind, so only one of the two
+		// can be among the first ones.
+		With("reached", chq.NewQuery().
+			Select("person", "min(o.1) AS reached_at").
+			From("outcomes ARRAY JOIN arrayFilter(x -> x.2 != arrival AND x.2 != landing, first_ones) AS o").
+			GroupBy("person")).
+		With("starts", chq.NewQuery().
+			Select("c.person AS person", "c.day AS day", "c.came AS came", "c.landing AS landing").
+			SelectExpr("toUInt8(multiIf(startsWith(c.person, ?), ?, intDiv(n.first_seen, ?) = c.day, ?, ?)) AS visitor",
+				cookieless.IDPrefix, unknowable, q.perDay(), firstTime, cameBefore).
+			SelectExpr("(r.reached_at > 0 AND intDiv(r.reached_at, ?) = c.day) AS reached", q.perDay()).
+			SelectExpr("if(reached, r.reached_at, (c.day + 1) * ?) AS ends", q.perDay()).
+			From("came AS c LEFT ANY JOIN reached AS r ON r.person = c.person LEFT ANY JOIN newcomers AS n ON n.person = c.person").
+			// What people do after they first reached it can't have led them there.
+			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
+}
+
+// addNewPeople adds starts as addVisits does, for newcomers. Their first day is 24 hours long, and the outcome is to come
+// back from day 7 on and before day 14.
+func (q question) addNewPeople(query *chq.Query) {
+	query.
+		With("arriving", q.scan(q.from, q.until.Add(secondWeekOver), arrivalKinds...)).
+		With("came", chq.NewQuery().
+			Select("person", "day", "min(at) AS came", "minIf((at, event), opens) AS landing").
+			From("arriving").
+			Where(chq.RawCond("person IN (SELECT person FROM newcomers)")).
+			GroupBy("person", "day").
+			HavingExpr("came < ?", q.until.UnixMilli())).
+		With("starts", chq.NewQuery().
+			Select("c.person AS person", "c.day AS day", "c.came AS came", "c.landing AS landing").
+			SelectExpr("toUInt8(?) AS visitor", firstTime).
+			SelectExpr("max(a.at >= c.came + ? AND a.at < c.came + ?) AS reached", (7*day).Milliseconds(), secondWeekOver.Milliseconds()).
+			SelectExpr("c.came + ? AS ends", day.Milliseconds()).
+			From("arriving AS a INNER JOIN came AS c ON c.person = a.person AND c.day = a.day").
+			GroupBy("c.person", "c.day", "c.came", "c.landing"))
+}
+
+// count counts everybody who came, who did each idea, and who did anything of each kind.
+func (s *Service) count(ctx context.Context, q question) (counted, error) {
+	n := counted{did: make([]side, len(q.did)), ofKind: make([]side, len(q.kinds))}
+	query := q.query().
+		Select("reached", "count()", "min(came)").
+		SelectExpr("countIf(startsWith(person, ?))", cookieless.IDPrefix).
+		SelectExpr("sumForEach(arrayMap(i -> toUInt64(bitTest(did, i)), range(?)))", kindBit+len(q.kinds)).
+		From("arrivals").
+		GroupBy("reached")
+	err := s.each(ctx, "ideas count", q.projectID, query, func(rows driver.Rows) error {
+		var (
+			reached              uint8
+			came, withoutCookies uint64
+			first                int64
+			did                  []uint64
+		)
+		if err := rows.Scan(&reached, &came, &first, &withoutCookies, &did); err != nil {
+			return err
+		}
+		part := func(s *side) *float64 {
+			if reached == 1 {
+				return &s.reached
+			}
+			return &s.not
+		}
+		*part(&n.came) = float64(came)
+		for i := range n.did {
+			*part(&n.did[i]) = float64(did[i])
+		}
+		for i := range n.ofKind {
+			*part(&n.ofKind[i]) = float64(did[kindBit+i])
+		}
+		n.cookieless += int64(withoutCookies)
+		if at := time.UnixMilli(first).UTC(); n.first.IsZero() || at.Before(n.first) {
+			n.first = at
+		}
+		return nil
+	})
+	if err == nil && q.outcome == nil {
+		n.cookieless, err = s.withoutCookies(ctx, q)
+	}
+	return n, err
+}
+
+// withoutCookies counts the visitors without cookies who came in the window, once a day.
+func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error) {
+	query := chq.NewQuery().
+		SelectExpr("uniqExact(e.distinct_id, intDiv(toUnixTimestamp64Milli(e.occur_time), ?))", day.Milliseconds()).
+		From("events e").
+		Where(
+			chq.Eq("e.project_id", q.projectID),
+			chq.BotFilter(false, "e"),
+			chq.Gte("e.occur_time", q.from),
+			chq.Lt("e.occur_time", q.until),
+			chq.In("e.kind", arrivalKinds),
+			chq.RawCond("startsWith(e.distinct_id, ?)", cookieless.IDPrefix),
+		)
+	var n uint64
+	err := s.each(ctx, "ideas cookieless count", q.projectID, query, func(rows driver.Rows) error { return rows.Scan(&n) })
+	return int64(n), err
+}
+
+// arrivals is who is in the sample at these rates. Whose turn it is goes by who they are, so it stays the same people from
+// night to night. It fails when more than most people come, which is all there is room for.
+func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (crowd, error) {
+	drawn := func(rate side) chq.Condition {
+		most := func(rate float64) int64 { return int64(math.Ceil(min(all, rate))) }
+		return chq.RawCond("draw < if(reached, ?, ?)", most(rate.reached), most(rate.not))
+	}
+	read := drawn(r.whoever)
+	for i, rate := range r.did {
+		read = chq.Or(read, chq.And(chq.RawCond("bitTest(did, ?)", i), drawn(rate)))
+	}
+	for i, rate := range r.ofKind {
+		read = chq.Or(read, chq.And(chq.RawCond("bitTest(did, ?)", kindBit+i), drawn(rate)))
+	}
+	// A copy of a step stands right beside it. ClickHouse works the same array out once.
+	theirs := fmt.Sprintf("arraySlice(arrayCompact(groupArraySorted(%d)((toUInt32(s.at - c.came), s.event, s.matches))), 1, %d)",
+		mostSteps*mostCopies, mostSteps)
+	query := q.query().
+		With("chosen", chq.NewQuery().
+			Select("person", "day", "came", "visitor", "reached", "ends", "os", "channel",
+				"toUInt32(cityHash64(person, day) % 1000000) AS draw", "toUInt32(cityHash64(person)) AS who").
+			From("arrivals").
+			Where(read)).
+		Select(
+			"any(c.came)", "any(c.visitor)", "any(c.reached)", "any(c.ends)", "any(c.draw)", "any(c.who)", "any(c.os)", "any(c.channel)",
+			"tupleElement("+theirs+", 1)", "tupleElement("+theirs+", 3)").
+		From("steps AS s INNER JOIN chosen AS c ON c.person = s.person AND c.day = s.day").
+		Where(chq.RawCond(sameDay)).
+		GroupBy("s.person", "s.day").
+		WithMaxBlockSize(rowsAtOnce)
+
+	c := crowd{arrivals: make([]arrival, 0, most), narrowed: q.narrowed, rates: r}
+	groups := map[group]int{}
+	err := s.each(ctx, "ideas arrivals", q.projectID, query, func(rows driver.Rows) error {
+		var (
+			came, ends      int64
+			visits, reached uint8
+			draw, who       uint32
+			system, channel string
+			ms              []uint32
+			matches         []uint64
+		)
+		if len(c.arrivals) == most {
+			return fmt.Errorf("more people came than the %d there is room for", most)
+		}
+		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &who, &system, &channel, &ms, &matches); err != nil {
+			return err
+		}
+		a := arrival{at: time.UnixMilli(came).UTC(), draw: float64(draw), reached: reached == 1, who: who}
+		g := group{month: a.at.Format("2006-01"), system: system, source: channel, visitor: visitor(visits)}
+		if _, known := groups[g]; !known {
+			groups[g] = len(c.groups)
+			c.groups = append(c.groups, g)
+		}
+		a.group = groups[g]
+		steps := make([]step, len(ms))
+		for i := range steps {
+			steps[i] = step{ms: ms[i], matches: matches[i]}
+		}
+		a.walk(steps, uint32(ends-came), q.narrowed)
+		c.arrivals = append(c.arrivals, a)
+		return nil
+	})
+	if err != nil {
+		return crowd{}, err
+	}
+	slices.SortFunc(c.arrivals, func(a, b arrival) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.draw, b.draw)) })
+	return c, nil
+}
+
+// countingFrom is from when on new people count: settlingIn after the first of the project's visitors came, who are 1 in
+// 100, since somebody always tries it out before. It is zero while nobody has come in a year whom pug can recognize later.
+func (s *Service) countingFrom(ctx context.Context, projectID string, now time.Time) (time.Time, error) {
+	came := chq.NewQuery().
+		Select("1").
+		From("events e").
+		Where(
+			chq.Eq("e.project_id", projectID),
+			chq.BotFilter(false, "e"),
+			chq.Gte("e.occur_time", now.Add(-longest)),
+			chq.Lt("e.occur_time", now),
+			chq.In("e.kind", arrivalKinds),
+			chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix),
+		).
+		Limit(1)
+	seen := chq.NewQuery().
+		Select("toUnixTimestamp64Milli(minMerge(first_seen_state)) AS first_seen").
+		From("distinct_id_activity_states").
+		Where(chq.Eq("project_id", projectID), chq.Eq("bot", 0)).
+		GroupBy("distinct_id")
+	query := chq.NewQuery().
+		With("came", came).
+		With("seen", seen).
+		Select("quantileExact(0.01)(first_seen)").
+		From("seen").
+		Where(chq.RawCond("(SELECT count() FROM came) > 0"))
+	var first int64
+	err := s.each(ctx, "ideas first visitors", projectID, query, func(rows driver.Rows) error { return rows.Scan(&first) })
+	if err != nil || first == 0 {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(first).UTC().Add(settlingIn), nil
+}
+
+// each runs a query and hands scan each row of its answer.
+func (s *Service) each(ctx context.Context, what, projectID string, query *chq.Query, scan func(driver.Rows) error) error {
+	sql, args, err := query.WithJoinDefaults().Build()
+	if err != nil {
+		return broken(ctx, fmt.Errorf("build the %s query: %w", what, err))
+	}
+	return s.ch.EachRow(ctx, what, projectID, sql, args, scan)
+}

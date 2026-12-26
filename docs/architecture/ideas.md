@@ -1,0 +1,206 @@
+# Ideas
+
+Status: built, except for the job that tests every idea each night. `dashboard.ideas.v1.IdeasService`,
+`internal/core/ideas`.
+
+An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
+on their first day come back in the second week more often". A project's team writes ideas down, and
+pug tests them on what its visitors did.
+
+Counting is the easy part. People who do anything at all are keener than those who don't, so nearly
+everything looks good at first sight. Pug compares those who did something with people like them who
+had been just as active and hadn't done it. That still doesn't prove that one thing led to the other,
+since they may have had another reason for both.
+
+## What an idea is
+
+An idea has an event and an outcome. The event is what a goal has (`goals.md`, "What a goal is"), so
+an idea can become a goal as it is. Landing on a page isn't opening it either, and an idea about any
+page is about the next one, since everybody lands on one.
+
+There are two kinds of outcomes:
+
+- **Coming back in the second week**, 7 to 14 days after the first visit. It is tested on new people.
+- **Doing an event on the same day**, such as a goal's. It is tested on visits: one person on one day
+  in UTC, new or not, with or without cookies.
+
+An idea can be renamed, but what it says can't change, or one could bend it until it holds up. The
+same idea written down twice is one, whatever order its filters are in.
+
+## Who counts
+
+Somebody arrives with a page view, an app's screen or the opening of an app. Distinct ids that belong
+to one profile are one person, and bots are left out. What somebody does counts from when they
+arrive until they reach the outcome, or until their day is over. A new person's first day is 24 hours
+long, and a visit ends at midnight UTC.
+
+For coming back, some people don't count:
+
+- Visitors without cookies, whom pug can't recognize the next day.
+- Whoever came in the last 14 days, since their second week isn't over.
+- Whoever came in a project's first 28 days. Everybody looks new then, also those who had used it long
+  before pug was there. The days start once the first 1 in 100 of its people have come, or a few
+  testers before the launch would use them up.
+
+For an event on the same day, visits of people who had done it on an earlier day don't count. Whoever
+signed up last week can't sign up again, so every page that customers read would look bad. Without
+cookies pug can't know that, and the test says how many such visitors there were.
+
+## Who is compared
+
+At the moment somebody does the thing for the first time that day, the others are all those who had
+been as active by then and hadn't done it yet. That means two things.
+
+They are in one group: they came in the same month, on the same system, and on a website from the
+same source. For an event on the same day they also both came for the first time, or both had come
+before.
+
+And they had taken as many steps, in as many stretches of ten minutes. The more steps somebody has
+taken, the less one more tells, so up to nine each number is a class of its own, and from ten on the
+classes get wider.
+
+Whoever does it later that day is one of the others until then. Those who stay longer have more
+chances to do it later, so without them only the less keen would be left, and anything at all would
+hold up.
+
+**An idea whose event has filters** is compared within its kind of event. Beside those who opened the
+pricing page are people who had opened as many other pages by then, and beside those who took one
+lesson are people who had taken as many others. Whoever presses anything is keener than whoever reads,
+so beside any other step every button would look good. Some filters leave hardly anybody who did
+something else of the kind, fewer than a tenth of those who did it. The others are then those who had
+been as active in any way, and keen people count again. `others_same_kind` says which others a
+comparison has.
+
+**Coming back has a second comparison**, over the whole first day. It is with those who never did it
+that day and were active in as many stretches of ten minutes. For those who did it, a stretch that
+holds nothing else doesn't count. An idea has to be ahead in both comparisons, and one of them is
+enough to say no. When they contradict each other, it depends on which one shows a lead:
+
+- **Only the whole day does, by a quarter or more.** Pug can't tell. It is so with something that ends
+  a visit, such as signing up. Whoever does it does less afterwards than the others at that moment. If
+  they were leaving anyway, the whole day is the fair comparison. If they left because of it, the
+  moment is. An idea that works in the first case and one that means nothing in the second give the
+  same numbers, so more people don't help either. They only help while that lead isn't clear yet. A
+  smaller lead contradicts nothing: keen people do more in the same time, so over the whole day nearly
+  everything is a little ahead.
+- **Only the moment does.** It only shows who is keen. Whoever does it goes on to do more than the
+  others that day, as keen people do. It may be the action that kept them there, but a wrong yes sends
+  a team after the wrong goal, and a wrong no costs it one idea.
+
+**A known limit:** of something that about half of all visitors do, pug may say that it can't tell,
+though it means nothing. Those who never did it that day are then the less keen half, and being active
+in as many stretches doesn't make up for all of that.
+
+Each class of a group weighs as much as it holds of those who did it. In one with fewer than five
+others a share would be chance, so those who did it there are left out.
+
+## What a test says
+
+The difference between the two shares has a range that it lies in most likely. By how much somebody
+is ahead is measured by the others' share, or by how many of them didn't reach the outcome where more
+than half did.
+
+| Verdict | When |
+|---|---|
+| Holds up | The range is above zero, they are ahead by a tenth or more, and they are ahead in each third of those who did it. |
+| Not the whole time | The same, but they aren't ahead in each third. |
+| Goes the other way | The range is below zero, and they are behind by a tenth or more. |
+| Only shows who is keen | The range rules out that they are a quarter ahead, though they look ahead beside everybody who didn't do it. |
+| Makes no difference | The range rules it out, and they don't even look ahead. |
+| Can't tell | Only for coming back: over the whole day the range is above zero and they are ahead by a quarter or more, and at that moment the range rules that out. |
+| Almost everybody does it | More than 8 in 10 do, so too few others are left. |
+| Needs more people | Fewer than 30 of those who did it have others like them, or less than half of them do, or a range is still too wide for an answer. |
+| Stopped holding up | It held up before, and now it only shows who is keen, makes no difference or goes the other way. |
+
+Somebody may have made a goal of an idea while it held up. So `held_up` stays set from then on, whatever
+a later test says.
+
+An idea that needs more people says about how many have to do it, and about when that many will have.
+It says so only when what pug reads can give an answer then, and names no day that is more than a year
+away.
+
+## Luck
+
+Of a hundred ideas that mean nothing, a few look good by chance. Four rules keep that rare:
+
+- **The more ideas a project tries for an outcome, the wider the range.** The first idea has one that
+  luck gets past in 5 of 100 cases, and `n` ideas share those 5. An idea keeps the number it had when
+  it was written down (`tried_count`). A deleted idea still counts as tried, and pug knows it by a hash
+  when somebody writes it down again.
+- **After an idea's first test its range is 1.4 times as wide.** Pug tests it again every night, on
+  mostly the same people, and each night is another chance for luck. In a simulation of a year of
+  nights, ideas that mean nothing held up on some night in 15 to 19 of 100 runs without this rule,
+  and in about 3 with it. The price is time: a true idea is found later, in a small project by months.
+- **Whoever came after an idea was written down counts alone** as soon as there are enough of them
+  for an answer. Nobody can have looked at them before.
+- **A verdict stays until the numbers say otherwise just as clearly.** It would go back and forth from
+  night to night.
+
+## What is read
+
+A test looks at the last 90 days. Only an idea that still needs more people gets a year, which takes
+four times as long to read. Whatever is older never counts.
+
+One query counts everybody, so `arrival_count` and `reached_count` are exact. A second one reads what
+a sample of them did, at most 300 steps each. An event that is stored twice is one step. Who is in the
+sample goes by a hash of the person and the day, so it is the same people every night. It has three
+parts:
+
+- Of those who did it, up to about 1,900 who reached the outcome and as many who didn't.
+- Ten times as many of everybody. Only those who had been as active are any use, and they are few when
+  people do the thing late in their day.
+- For an idea with filters, as many of those who did something of its kind.
+
+Those are the numbers for the first idea about an outcome. A later one has a wider range, which takes
+more people, so its numbers grow with it. Up to 20 ideas about one outcome are read together.
+
+Every query runs under the limits of an insight query (`insights.md`), through `Executor.EachRow`.
+Two more limits keep tests from filling a server's memory:
+
+- One read holds at most 300,000 people, which take about 100 MB. When it would be more, fewer are
+  read of each part. How many are in a sample is partly chance, and some people can come between the
+  two queries, so there is room for a few more than expected. The test fails when even more come.
+- All tests on a server share that room. A test that finds it taken waits, and fails only when its
+  time is up. The idea then keeps the test it had, and the nightly job, which has a room of its own
+  and does one read at a time, never has to wait.
+
+A comparison keeps only the groups in which somebody did it. The names of systems come from events,
+which anyone holding the project's public key can send, so there can be as many as there are visitors,
+and one can be about a single person. So a test names ten at most, and only those on which at least 15
+of the people it read did it. Whoever did it on several days is one of them.
+
+## Testing
+
+`Test` tests one idea now and has 55 seconds, since the app waits a minute. Whoever asks for the same
+idea meanwhile waits for that test. When another server or the job stored one first, or one of a later
+time is there, that one stays and is the answer. A test that fails leaves the idea the one it had.
+
+`List` says when the job last finished testing everybody's ideas (`nightly_test_time`). Where it is
+unset or old, nobody tests at night, and the app says so.
+
+## Limits
+
+- **50 ideas.** `Create` locks the project's row, so two people can't both add the last one, and an
+  idea that is there already is returned, also when there is no room for another.
+- **A name of 40 characters,** on one line, or none.
+- **8 KiB for an event as JSON,** as for goals.
+
+## Who can use it
+
+Viewers read, members write ideas down and test them, and admins inherit (`authz.ResourceIdea`). It
+takes a person who is signed in. Private keys and apps connected over MCP can't reach it yet.
+
+## Erasure, deletion, retention
+
+Ideas go with their project (`project-deletion.md`). One that somebody deleted leaves a row, for the
+ideas that were tried, but its name, its event and its outcome are gone. In their place are two hashes,
+one of the event and one of the outcome, each with the project's id in it. When somebody writes the same
+idea down again, pug finds the row by them, and it comes back with its date and its last test.
+
+A test holds counts, shares and times, and names nobody: the only words in it that come from events are
+the names of systems that at least 15 people had. So it stays when a person's data is erased, and when the
+idea is deleted. It can only see the events that retention has left.
+
+An idea's filter can name a person, as a goal's can, and data-subject erasure doesn't look there
+(`erasure.md`, "What erasure leaves"). Since what an idea says can't change, somebody on the team has to
+delete it.

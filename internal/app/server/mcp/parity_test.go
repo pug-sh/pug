@@ -78,6 +78,12 @@ var appRPCs = map[string]reach{
 	"/dashboard.dashboards.v1.DashboardsService/Update":         partly("upsert_dashboard", "turn sharing by link on or off, or edit a shared dashboard"),
 	"/dashboard.dashboards.v1.DashboardsService/Upsert":         partly("upsert_dashboard", "set "+tileLooks+", or edit a shared dashboard"),
 
+	"/dashboard.ideas.v1.IdeasService/Create": later("write down an idea"),
+	"/dashboard.ideas.v1.IdeasService/Delete": later("delete an idea"),
+	"/dashboard.ideas.v1.IdeasService/List":   later("list a project's ideas and what their tests found"),
+	"/dashboard.ideas.v1.IdeasService/Test":   later("test an idea"),
+	"/dashboard.ideas.v1.IdeasService/Update": later("rename an idea"),
+
 	"/dashboard.mcpgrants.v1.MCPGrantsService/ApproveAuthorization":  person(approval),
 	"/dashboard.mcpgrants.v1.MCPGrantsService/DescribeAuthorization": person(approval),
 	"/dashboard.mcpgrants.v1.MCPGrantsService/ListGrants":            person(approval),

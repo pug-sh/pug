@@ -400,6 +400,16 @@ export enum ErrorReason {
   // code is INVALID_ARGUMENT.
   ERROR_REASON_GOAL_EVENT_INVALID = 130;
 
+  // Ideas.
+  // The project has no idea with that id. Connect code is NOT_FOUND.
+  ERROR_REASON_IDEA_NOT_FOUND = 133;
+  // The project has as many ideas as it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_IDEA_LIMIT_REACHED = 134;
+  // The idea's event or its outcome's can't be stored, or both are the same
+  // event. The message says what to change. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_IDEA_EVENT_INVALID = 135;
+
   // Alert emails.
   // The server doesn't send that kind of alert email, so it wasn't turned on.
   // Connect code is FAILED_PRECONDITION.
