@@ -19,8 +19,9 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// spending is a sign-up or a purchase. Unlike testutil.Event it can have an amount that is a number.
-type spending struct {
+// action is something a person did, such as a sign-up or a purchase. Unlike testutil.Event it can
+// have an amount that is a number.
+type action struct {
 	kind, user string
 	at         time.Time
 	amount     any      // nil for none
@@ -28,7 +29,7 @@ type spending struct {
 	id         string   // empty for a new one
 }
 
-func insertSpending(t *testing.T, conn driver.Conn, project string, events ...spending) {
+func insertActions(t *testing.T, conn driver.Conn, project string, events ...action) {
 	t.Helper()
 	batch, err := conn.PrepareBatch(t.Context(), chq.EventsInsertStmt)
 	if err != nil {
@@ -74,11 +75,11 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 	executor := insights.NewExecutor(ch.Conn)
 
 	at := func(day, hour int) time.Time { return time.Date(2026, 1, day, hour, 0, 0, 0, time.UTC) }
-	joined := func(user string, at time.Time, props ...string) spending {
-		return spending{kind: "signup", user: user, at: at, props: props}
+	joined := func(user string, at time.Time, props ...string) action {
+		return action{kind: "signup", user: user, at: at, props: props}
 	}
-	paid := func(user string, at time.Time, amount any, props ...string) spending {
-		return spending{kind: "purchase", user: user, at: at, amount: amount, props: props}
+	paid := func(user string, at time.Time, amount any, props ...string) action {
+		return action{kind: "purchase", user: user, at: at, amount: amount, props: props}
 	}
 	kolkata, err := time.LoadLocation("Asia/Kolkata")
 	if err != nil {
@@ -110,6 +111,12 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			Property: proto.String(property), Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(), Value: proto.String("17"),
 		}
 	}
+	counting := func(a insightsv1.AggregationType) ask {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().GetEvents()[1].SetAggregation(a) }
+	}
+	as := func(b insightsv1.CohortMetricsBasis) ask {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetCohortMetricsBasis(b) }
+	}
 	split := func(limit int32) ask {
 		return func(req *insightsv1.QueryRequest) {
 			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("campaign")}.Build()})
@@ -119,15 +126,18 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 
 	buying := func(req *insightsv1.QueryRequest) { req.GetSpec().GetEvents()[0].GetEvent().SetKind("purchase") }
 
-	example := []spending{joined("ann", at(1, 9)), joined("bob", at(1, 10)), paid("ann", at(1, 11), 10.0), paid("ann", at(2, 11), 4.0), joined("cy", at(2, 9))}
-	months := []spending{joined("ann", at(1, 10)), paid("ann", at(1, 10).Add(50*time.Minute), 1.0), paid("ann", at(1, 12), 2.0), paid("ann", at(9, 9), 4.0),
+	example := []action{joined("ann", at(1, 9)), joined("bob", at(1, 10)), paid("ann", at(1, 11), 10.0), paid("ann", at(2, 11), 4.0), joined("cy", at(2, 9))}
+	once := []action{paid("ann", at(1, 9), 10.0), paid("ann", at(4, 9), 5.0), paid("bob", at(4, 9), 100.0)}
+	months := []action{joined("ann", at(1, 10)), paid("ann", at(1, 10).Add(50*time.Minute), 1.0), paid("ann", at(1, 12), 2.0), paid("ann", at(9, 9), 4.0),
 		paid("ann", at(33, 9), 8.0), paid("ann", at(91, 9), 16.0), paid("ann", at(92, 9), 32.0)}
-	strangers := []spending{joined("ann", at(1, 9)), joined("robot", at(1, 9), "$bot", "true"), joined("cookieless-1", at(1, 9)),
+	strangers := []action{joined("ann", at(1, 9)), joined("robot", at(1, 9), "$bot", "true"), joined("cookieless-1", at(1, 9)),
 		paid("ann", at(1, 10), 6.0), paid("robot", at(1, 10), 60.0, "$bot", "true"), paid("cookieless-1", at(1, 10), 600.0)}
 	// ann signs up a second time, after another campaign, and buys something then.
-	campaigns := []spending{joined("ann", at(1, 9), "campaign", "spring"), joined("bob", at(2, 9), "campaign", "spring"),
+	campaigns := []action{joined("ann", at(1, 9), "campaign", "spring"), joined("bob", at(2, 9), "campaign", "spring"),
 		joined("cy", at(1, 9), "campaign", "winter"), joined("di", at(1, 9)),
-		joined("ann", at(2, 9), "campaign", "winter"), paid("ann", at(2, 10), 8.0, "campaign", "winter"), paid("cy", at(3, 9), 5.0)}
+		joined("ann", at(2, 9), "campaign", "winter"), paid("ann", at(2, 10), 8.0, "campaign", "winter"), paid("cy", at(3, 9), 5.0), paid("di", at(3, 9), 1.0)}
+
+	const oneID = "6f0c1d1e-8a53-4c0e-9d0b-0c3f5a8e2b11"
 
 	const oneAccount = "one account under three ids"
 	for _, stmt := range []string{
@@ -142,7 +152,7 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 	// Each case is a project of its own, asked by day about who signed up from January 1 to 4.
 	for _, c := range []struct {
 		name   string
-		events []spending
+		events []action
 		now    time.Time
 		asks   []ask
 		want   []string
@@ -156,22 +166,40 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 		}},
 		{"on the first day nothing is over", example, at(1, 12), nil, []string{"everybody, 2:", "all, 2:", "all, 1 Jan 00:00, 2:"}},
 		{"days to come have nobody", example, at(0, 12), nil, []string{"everybody, 0:"}},
-		{"nobody signed up", []spending{paid("ann", at(1, 9), 5.0)}, at(5, 12), nil, []string{"everybody, 0:"}},
-		{"a device whose clock is ahead", []spending{joined("ann", at(2, 9)), joined("bob", at(3, 18)), paid("ann", at(3, 9), 5.0, "currency", "EUR")}, at(3, 12), nil, []string{
+		{"nobody signed up", []action{paid("ann", at(1, 9), 5.0)}, at(5, 12), nil, []string{"everybody, 0:"}},
+		{"a device whose clock is ahead", []action{joined("ann", at(2, 9)), joined("bob", at(3, 18)), paid("ann", at(3, 9), 5.0, "currency", "EUR")}, at(3, 12), nil, []string{
 			"everybody, 1: 0 over [1]", "all, 1: 0 over [1]", "all, 2 Jan 00:00, 1: 0",
 		}},
-		{"a purchase before the sign-up", []spending{paid("ann", at(1, 8), 1.0), joined("ann", at(1, 9)), paid("ann", at(1, 9), 2.0), paid("ann", at(1, 10), 4.0)}, at(2, 12), nil, []string{
+		{"a purchase before the sign-up", []action{paid("ann", at(1, 8), 1.0), joined("ann", at(1, 9)), paid("ann", at(1, 9), 2.0), paid("ann", at(1, 10), 4.0)}, at(2, 12), nil, []string{
 			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
 		}},
-		{"the first purchase instead of a sign-up", []spending{paid("ann", at(1, 9), 10.0), paid("ann", at(4, 9), 5.0), paid("bob", at(4, 9), 100.0)}, at(5, 12), []ask{
-			from(at(1, 0), at(3, 0)), buying,
-		}, []string{
+		{"the first purchase instead of a sign-up", once, at(5, 12), []ask{from(at(1, 0), at(3, 0)), buying}, []string{
 			"everybody, 1: 10 10 10 15 over [1 1 1 1]", "all, 1: 10 10 10 15 over [1 1 1 1]", "all, 1 Jan 00:00, 1: 10 10 10 15",
 		}},
-		{oneAccount, []spending{joined("anon-1", at(1, 9)), paid("acme-7", at(1, 10), 5.0), joined("p7", at(2, 9)), paid("anon-1", at(2, 10), 1.0)}, at(3, 12), nil, []string{
+		{"how often since the first purchase, which counts", once, at(5, 12), []ask{
+			from(at(1, 0), at(3, 0)), buying, counting(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL),
+		}, []string{
+			"everybody, 1: 1 1 1 2 over [1 1 1 1]", "all, 1: 1 1 1 2 over [1 1 1 1]", "all, 1 Jan 00:00, 1: 1 1 1 2",
+		}},
+		{"everybody has done what they joined with", once, at(5, 12), []ask{
+			from(at(1, 0), at(3, 0)), buying, counting(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS),
+		}, []string{
+			"everybody, 1: 100 100 100 100 over [1 1 1 1]", "all, 1: 100 100 100 100 over [1 1 1 1]", "all, 1 Jan 00:00, 1: 100 100 100 100",
+		}},
+		// The events table keeps them all, since its key has the kind and the minute too.
+		{"one id for three events", []action{joined("ann", at(1, 9)),
+			{kind: "purchase", user: "ann", at: at(1, 10), amount: 1.0, props: []string{"currency", "USD"}, id: oneID},
+			{kind: "purchase", user: "ann", at: at(1, 12), amount: 2.0, props: []string{"currency", "USD"}, id: oneID},
+			{kind: "donation", user: "ann", at: at(1, 10), amount: 4.0, props: []string{"currency", "USD"}, id: oneID},
+		}, at(2, 12), []ask{func(req *insightsv1.QueryRequest) { req.GetSpec().GetEvents()[1].GetEvent().ClearKind() },
+			only(1, commonv1.PropertyFilter_builder{Property: proto.String("currency"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("USD")}),
+		}, []string{
+			"everybody, 1: 7 over [1]", "all, 1: 7 over [1]", "all, 1 Jan 00:00, 1: 7", "USD",
+		}},
+		{oneAccount, []action{joined("anon-1", at(1, 9)), paid("acme-7", at(1, 10), 5.0), joined("p7", at(2, 9)), paid("anon-1", at(2, 10), 1.0)}, at(3, 12), nil, []string{
 			"everybody, 1: 5 6 over [1 1]", "all, 1: 5 6 over [1 1]", "all, 1 Jan 00:00, 1: 5 6",
 		}},
-		{"amounts and currencies as they come", []spending{joined("ann", at(1, 9)),
+		{"amounts and currencies as they come", []action{joined("ann", at(1, 9)),
 			paid("ann", at(1, 10), int64(7), "currency", "usd"), paid("ann", at(1, 11), 2.5, "currency", "EUR"), paid("ann", at(1, 12), "1.5", "currency", "Dollar"),
 			paid("ann", at(1, 13), nil, "currency", "GBP"), paid("ann", at(1, 14), "abc", "currency", "GBP"), paid("ann", at(1, 15), "inf", "currency", "GBP"),
 		}, at(2, 12), nil, []string{
@@ -187,38 +215,43 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			"everybody, 3: 222 over [3]", "all, 3: 222 over [3]", "all, 1 Jan 00:00, 3: 222",
 		}},
 		// Only sign-ups have a country here.
-		{"filter_groups choose people by their sign-up", []spending{joined("ann", at(1, 9), "$country", "US"), joined("bob", at(1, 9), "$country", "IN"),
+		{"filter_groups choose people by their sign-up", []action{joined("ann", at(1, 9), "$country", "US"), joined("bob", at(1, 9), "$country", "IN"),
 			paid("ann", at(1, 10), 6.0), paid("bob", at(1, 10), 60.0)}, at(2, 12), []ask{func(req *insightsv1.QueryRequest) {
 			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
 		}}, []string{
 			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
 		}},
-		{"purchases in one currency", []spending{joined("ann", at(1, 9)), joined("bob", at(1, 9)), paid("ann", at(1, 10), 6.0, "currency", "USD"), paid("bob", at(1, 10), 500.0, "currency", "JPY")}, at(2, 12), []ask{
+		{"purchases in one currency", []action{joined("ann", at(1, 9)), joined("bob", at(1, 9)), paid("ann", at(1, 10), 6.0, "currency", "USD"), paid("bob", at(1, 10), 500.0, "currency", "JPY")}, at(2, 12), []ask{
 			only(1, commonv1.PropertyFilter_builder{Property: proto.String("currency"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("USD")}),
 		}, []string{
 			"everybody, 2: 3 over [2]", "all, 2: 3 over [2]", "all, 1 Jan 00:00, 2: 3", "USD",
 		}},
 		// A comparison is NULL for a purchase without an amount.
-		{"the first purchase over 17 instead of a sign-up", []spending{
+		{"the first purchase over 17 instead of a sign-up", []action{
 			paid("ann", at(1, 8), nil), paid("ann", at(1, 9), 60.0), paid("ann", at(1, 10), nil), paid("ann", at(1, 11), 6.0), paid("bob", at(1, 9), nil),
 		}, at(2, 12), []ask{buying, only(0, over17("amount"))}, []string{
 			"everybody, 1: 66 over [1]", "all, 1: 66 over [1]", "all, 1 Jan 00:00, 1: 66", "1 skipped",
 		}},
-		{"purchases over 17 since the first of any", []spending{
+		{"purchases over 17 since the first of any", []action{
 			paid("ann", at(1, 9), nil), paid("ann", at(1, 10), 6.0), paid("ann", at(1, 11), 60.0), paid("ann", at(1, 12), nil),
 		}, at(2, 12), []ask{buying, only(1, over17("amount"))}, []string{
 			"everybody, 1: 60 over [1]", "all, 1: 60 over [1]", "all, 1 Jan 00:00, 1: 60",
 		}},
 		{"split by the campaign of the first sign-up", campaigns, at(4, 12), []ask{split(10)}, []string{
-			"everybody, 4: 0 2 4.333 over [4 4 3]",
+			"everybody, 4: 0 2 4.667 over [4 4 3]",
 			"spring, 2: 0 4 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
-			", 1: 0 0 0 over [1 1 1]", ", 1 Jan 00:00, 1: 0 0 0",
+			", 1: 0 0 1 over [1 1 1]", ", 1 Jan 00:00, 1: 0 0 1",
 			"winter, 1: 0 0 5 over [1 1 1]", "winter, 1 Jan 00:00, 1: 0 0 5",
 		}},
 		{"the campaign with the most people, and the others", campaigns, at(4, 12), []ask{split(1)}, []string{
-			"everybody, 4: 0 2 4.333 over [4 4 3]",
+			"everybody, 4: 0 2 4.667 over [4 4 3]",
 			"spring, 2: 0 4 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
-			"$others, 2: 0 0 2.5 over [2 2 2]", "$others, 1 Jan 00:00, 2: 0 0 2.5",
+			"$others, 2: 0 0 3 over [2 2 2]", "$others, 1 Jan 00:00, 2: 0 0 3",
+		}},
+		{"their totals", campaigns, at(4, 12), []ask{split(1), as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL)}, []string{
+			"everybody, 4: 0 8 14 over [4 4 3]",
+			"spring, 2: 0 8 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
+			"$others, 2: 0 0 6 over [2 2 2]", "$others, 1 Jan 00:00, 2: 0 0 6",
 		}},
 		{"for 90 days", months, at(130, 12), nil, []string{
 			"everybody, 1:" + strings.Repeat(" 3", 8) + strings.Repeat(" 7", 24) + strings.Repeat(" 15", 58) + " 31 over [1" + strings.Repeat(" 1", 90) + "]",
@@ -235,17 +268,17 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 			"everybody, 1: 7 15 over [1 1]", "all, 1: 7 15 over [1 1]", "all, 1 Jan 00:00, 1: 7 15",
 		}},
 		// 01:30 on January 2, and 22:30 on the same day.
-		{"in Kolkata", []spending{joined("ann", at(1, 20)), paid("ann", at(2, 17), 5.0)}, at(4, 0), []ask{from(time.Date(2026, 1, 1, 0, 0, 0, 0, kolkata), at(4, 0))}, []string{
+		{"in Kolkata", []action{joined("ann", at(1, 20)), paid("ann", at(2, 17), 5.0)}, at(4, 0), []ask{from(time.Date(2026, 1, 1, 0, 0, 0, 0, kolkata), at(4, 0))}, []string{
 			"everybody, 1: 5 5 over [1 1]", "all, 1: 5 5 over [1 1]", "all, 2 Jan 00:00, 1: 5 5",
 		}},
-		{"in Santiago, whose September 6 starts at 01:00", []spending{
+		{"in Santiago, whose September 6 starts at 01:00", []action{
 			joined("ann", september(5, 10, 0)), joined("bob", september(6, 10, 0)), paid("ann", september(6, 1, 30), 5.0), paid("bob", september(7, 0, 30), 3.0),
 		}, september(8, 12, 0), []ask{from(september(5, 0, 0), september(8, 0, 0))}, []string{
 			"everybody, 2: 0 4 5 over [2 2 1]", "all, 2: 0 4 5 over [2 2 1]", "all, 5 Sep 00:00, 1: 0 5 5", "all, 6 Sep 01:00, 1: 0 3",
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			insertSpending(t, ch.Conn, c.name, c.events...)
+			insertActions(t, ch.Conn, c.name, c.events...)
 			if got := askCohortMetrics(t, executor, c.name, c.now, func(req *insightsv1.QueryRequest) {
 				from(at(1, 0), at(5, 0))(req)
 				for _, a := range c.asks {
@@ -257,23 +290,76 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 		})
 	}
 
-	t.Run("a purchase that arrived twice", func(t *testing.T) {
-		// The two copies stay two rows, as they are until ClickHouse merges them. It drops one within a batch.
+	t.Run("per person and in total", func(t *testing.T) {
+		// ann buys twice on the first day and once on the second, bob on the third, cy never, and di before the sign-up and once after it.
+		insertActions(t, ch.Conn, t.Name(), joined("ann", at(1, 9)), joined("bob", at(1, 9)), joined("cy", at(1, 9)), joined("di", at(2, 9)),
+			paid("ann", at(1, 10), 10.0, "currency", "USD"), paid("ann", at(1, 11), nil, "currency", "USD"), paid("ann", at(2, 10), 4.0),
+			paid("bob", at(3, 10), 1.0), paid("di", at(2, 8), 100.0), paid("di", at(2, 10), 3.0))
+		const (
+			total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+			unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+			sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+
+			perPerson = insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_PER_PERSON
+			inTotal   = insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL
+		)
+		for _, c := range []struct {
+			aggregation            insightsv1.AggregationType
+			basis                  insightsv1.CohortMetricsBasis
+			overall, first, second string // by the day of the sign-up
+		}{
+			{total, perPerson, "0.75 1 1.333", "0.6667 1 1.333", "1 1"},
+			{total, inTotal, "3 4 4", "2 3 4", "1 1"},
+			{unique, perPerson, "50 50 66.67", "33.33 33.33 66.67", "100 100"},
+			{unique, inTotal, "2 2 2", "1 1 2", "1 1"},
+			{sum, perPerson, "3.25 4.25 5", "3.333 4.667 5", "3 3"},
+			{sum, inTotal, "13 17 15", "10 14 15", "3 3"},
+			{0, 0, "0.75 1 1.333", "0.6667 1 1.333", "1 1"}, // left out
+		} {
+			want := []string{
+				"everybody, 4: " + c.overall + " over [4 4 3]", "all, 4: " + c.overall + " over [4 4 3]",
+				"all, 1 Jan 00:00, 3: " + c.first, "all, 2 Jan 00:00, 1: " + c.second,
+			}
+			if c.aggregation == sum {
+				want = append(want, "USD", "1 skipped")
+			}
+			if got := askCohortMetrics(t, executor, t.Name(), at(4, 12), func(req *insightsv1.QueryRequest) {
+				from(at(1, 0), at(5, 0))(req)
+				counting(c.aggregation)(req)
+				as(c.basis)(req)
+			}); !slices.Equal(got, want) {
+				t.Errorf("%s, %s: got %q, want %q", c.aggregation, c.basis, got, want)
+			}
+		}
+	})
+
+	t.Run("purchases that arrived twice", func(t *testing.T) {
+		// The two copies stay two rows, as they are until ClickHouse merges them and keeps the newest. It drops one within a batch.
 		if err := ch.Conn.Exec(t.Context(), "SYSTEM STOP MERGES events"); err != nil {
 			t.Fatal(err)
 		}
 		project := t.Name()
-		paidOnce, noAmount := paid("ann", at(1, 10), 5.0), paid("ann", at(1, 10), nil)
-		paidOnce.id, noAmount.id = uuid.NewString(), uuid.NewString()
-		insertSpending(t, ch.Conn, project, joined("ann", at(1, 9)), paidOnce, noAmount, paid("ann", at(1, 10), 5.0))
-		insertSpending(t, ch.Conn, project, paidOnce, noAmount)
-		var rows uint64
-		if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM events WHERE project_id = ?", project).Scan(&rows); err != nil || rows != 6 {
-			t.Fatalf("%d rows, want 6 (%v)", rows, err)
+		raised, lowered, noAmount := paid("ann", at(1, 10), 5.0), paid("ann", at(1, 10), 90.0), paid("ann", at(1, 10), nil)
+		raised.id, lowered.id, noAmount.id = uuid.NewString(), uuid.NewString(), uuid.NewString()
+		insertActions(t, ch.Conn, project, joined("ann", at(1, 9)), raised, lowered, noAmount, paid("ann", at(1, 10), 5.0))
+		time.Sleep(5 * time.Millisecond)
+		raised.amount, lowered.amount = 7.0, 80.0
+		insertActions(t, ch.Conn, project, raised, lowered, noAmount)
+		var rows, times uint64
+		if err := ch.Conn.QueryRow(t.Context(), "SELECT count(), uniqExact(insert_time) FROM events WHERE project_id = ?", project).Scan(&rows, &times); err != nil || rows != 8 || times != 2 {
+			t.Fatalf("%d rows of %d times, want 8 of 2 (%v)", rows, times, err)
 		}
-		want := []string{"everybody, 1: 10 over [1]", "all, 1: 10 over [1]", "all, 1 Jan 00:00, 1: 10", "1 skipped"}
-		if got := askCohortMetrics(t, executor, project, at(2, 12), from(at(1, 0), at(5, 0))); !slices.Equal(got, want) {
-			t.Errorf("got %q, want %q", got, want)
+		for a, want := range map[insightsv1.AggregationType][]string{
+			insightsv1.AggregationType_AGGREGATION_TYPE_SUM:          {"everybody, 1: 92 over [1]", "all, 1: 92 over [1]", "all, 1 Jan 00:00, 1: 92", "1 skipped"},
+			insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL:        {"everybody, 1: 4 over [1]", "all, 1: 4 over [1]", "all, 1 Jan 00:00, 1: 4"},
+			insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS: {"everybody, 1: 100 over [1]", "all, 1: 100 over [1]", "all, 1 Jan 00:00, 1: 100"},
+		} {
+			if got := askCohortMetrics(t, executor, project, at(2, 12), func(req *insightsv1.QueryRequest) {
+				from(at(1, 0), at(5, 0))(req)
+				counting(a)(req)
+			}); !slices.Equal(got, want) {
+				t.Errorf("%s: got %q, want %q", a, got, want)
+			}
 		}
 	})
 }

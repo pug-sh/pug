@@ -24,57 +24,55 @@ service InsightsService {
   // segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
   // metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
   // usual range.
-  // Map, user flow and top-K each carry their own sub-message (spec.map /
-  // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
-  // country dimension is implicit, so spec.map may be empty. Session insights
-  // (trends, segmentation or usual range with spec.session.metric, or session
-  // stats) take no events either, and only trends takes breakdowns:
-  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one.
-  // Per-granularity range caps apply. Leave max_age out for live numbers: with it,
-  // the answer can come from an earlier run, at computed_at, over the window as it
-  // stood then.
-  // A segmentation is one number, so it takes several events together, by the first
-  // one's aggregation: ask for each on its own to tell them apart.
-  // Traffic tagged as a bot at ingest is excluded unless spec.include_bots is true,
-  // and that includes crawler_request events, one per crawler request a site reported.
-  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
-  // from one call, such as a site's traffic strip. Set spec.session.metrics to any
-  // of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
-  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, with
-  // spec.session.scope as for a single metric. The answer is session_stats: one entry
-  // per metric, in the order asked. An entry's total is the metric over all of
-  // time_range, and its points give the metric per granularity bucket of session
-  // start, leaving out buckets with no session (choose a coarse granularity when only
-  // the totals matter). To compare with an earlier period, such as yesterday for today,
-  // also set comparison_time_range, and each entry carries comparison_total, the metric
-  // over that period. A session counts in the period it started in, and in neither when
-  // that was between the two.
-  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
-  // time of day, such as today's visitors so far. Set one event with aggregation
-  // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
-  // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
-  // hours. The answer is usual_range: total is the count over time_range, usual_total
-  // the median of the same count on similar past days, and points the lowest and
-  // highest count of each hour on them, leaving out a day that was far from usual in
-  // that hour, unless fewer than 5 days would be left or that hour's median is 0. With
-  // too little history or under about 500 visitors a day, usual_total and points are
-  // absent: nothing can then be said about what is usual.
-  // Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
-  // they signed up. Set two events: the sign-up, then the payment with
-  // AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
-  // filter_groups and breakdowns go by the sign-up, and payments count until now.
-  // values[n] is the amount per person by the end of the n-th bucket after the
-  // sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
-  // isn't over. Amounts in several currency_codes are added up as they are, so filter
-  // the payment on one. Answers get long: past 30 days or with breakdowns, ask by week
-  // or month.
+  // Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
+  // / spec.top_k) and take no events or breakdowns; spec.map may be empty. Session
+  // insights (trends, segmentation or usual range with spec.session.metric, or session
+  // stats) take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY
+  // and SESSION_METRIC_EXIT need exactly one.
+  // Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
+  // answer can come from an earlier run, at computed_at.
+  // A segmentation is one number over all its events, by the first one's aggregation:
+  // ask for each on its own to tell them apart.
+  // Traffic tagged as a bot is excluded unless spec.include_bots is true, and that
+  // includes crawler_request events, one per crawler request a site reported.
+  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
+  // call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
+  // for a single metric. The answer is session_stats: one entry per metric, in the order
+  // asked, with its total over time_range and its points per granularity bucket of
+  // session start, leaving out buckets with no session (choose a coarse granularity when
+  // only the totals matter). To compare with an earlier period, also set
+  // comparison_time_range, and each entry carries comparison_total. A session counts in
+  // the period it started in, and in neither when that was between the two.
+  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
+  // of day, such as today's visitors so far. Set one event with
+  // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric to
+  // SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours.
+  // The answer is usual_range: total is the count over time_range, usual_total the
+  // median of the same count on similar past days, and points the lowest and highest
+  // count of each hour on them, leaving out days that were far from usual in that hour
+  // if enough others are left. With too little history or under about 500 visitors a
+  // day, usual_total and points are absent: nothing can then be said about what is
+  // usual.
+  // Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what people do after they join,
+  // such as what they pay (lifetime value, LTV). Set two events: the one they join with,
+  // then the one to count until now. values[n] is, by the end of the n-th bucket after
+  // the one they joined in, the sum per person with AGGREGATION_TYPE_SUM and an
+  // aggregation_property, how often per person with TOTAL, or the percentage who have
+  // done it with UNIQUE_USERS. Per person lets you compare cohorts of any size. For how
+  // many or how much in total, set cohort_metrics_basis to COHORT_METRICS_BASIS_TOTAL.
+  // By day, values[6] covers 7 days. A missing value isn't 0: its bucket isn't over.
+  // People join with their first such event in time_range, even if they did it before,
+  // so take one they do once, like a sign-up. filter_groups and breakdowns go by it.
+  // currency_codes are the currencies of the events counted, even if the property added
+  // up isn't money. Amounts in several are added up as they are, so filter on one.
+  // Answers get long: past 30 days or with breakdowns, ask by week or month.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
   // "$others", so a first event with no data in the window puts all of them
   // there: put first the event whose top values matter.
   // spec.formulas and an event's hidden only change what a dashboard tile draws:
-  // Query ignores them and returns every event's series, not a formula's result.
+  // Query ignores them and returns every event's series.
   // Call get_insights_filter_schema first for the valid event kinds and property keys.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -267,10 +265,11 @@ message InsightQuerySpec {
       "|| this.events.size() <= 20"
   };
 
-  // Cohort metrics uses events[0] as the sign-up and events[1] as the payment.
+  // Cohort metrics uses events[0] as what people join with and events[1] as what to count
+  // from then on.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.cohort_metrics_two_events"
-    message: "cohort metrics insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM"
+    message: "cohort metrics insight type requires two events, each with a kind or a filter: the one people join with, without SUM, AVG, MIN or MAX, and the one to count, with TOTAL, UNIQUE_USERS or SUM"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
@@ -282,15 +281,28 @@ message InsightQuerySpec {
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
       "  ])"
-      "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
+      "  && this.events[1].aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "  ])"
   };
 
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and cohort
-  // metrics has the rule above. Funnel and retention builders ignore the aggregation
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.cohort_metrics_only_basis"
+    message: "cohort_metrics_basis is only valid for cohort metrics insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_COHORT_METRICS"
+      "|| this.cohort_metrics_basis == shared.insights.v1.CohortMetricsBasis.COHORT_METRICS_BASIS_UNSPECIFIED"
+  };
+
+  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and cohort metrics
+  // has a rule of its own above. Funnel and retention builders ignore the aggregation
   // field, so reject early.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of cohort metrics"
+    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of cohort metrics"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
@@ -339,7 +351,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
-  // Cohort metrics applies them to the sign-up only.
+  // Cohort metrics applies them to events[0] only.
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -404,6 +416,10 @@ message InsightQuerySpec {
   // breakdown value. Query ignores them and hidden: it returns every event's
   // series, not a formula's result.
   repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
+
+  // Whether cohort metrics are per person or totals. Only used for
+  // INSIGHT_TYPE_COHORT_METRICS.
+  CohortMetricsBasis cohort_metrics_basis = 16 [(buf.validate.field).enum.defined_only = true];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -831,9 +847,12 @@ enum InsightType {
   // A count over at most 25 hours, and what is usual for the project over the same
   // clock times. The answer is usual_range.
   INSIGHT_TYPE_USUAL_RANGE = 9;
-  // What the people who signed up in each bucket have spent since, per person.
-  // events[0] is the sign-up, or whatever else makes someone new, and events[1] the
-  // payment, with SUM and the amount's property. The answer is cohort_metrics.
+  // What the people who joined in each bucket have done since, such as what they have
+  // paid (lifetime value, LTV). events[0] is what they join with, such as a sign-up, and
+  // events[1] what to count from then on: the sum of its aggregation_property with SUM,
+  // how often with TOTAL, or how many people have done it with UNIQUE_USERS.
+  // cohort_metrics_basis says whether per person or in total. The answer is
+  // cohort_metrics.
   INSIGHT_TYPE_COHORT_METRICS = 10;
 }
 
@@ -859,6 +878,17 @@ enum AggregationType {
   AGGREGATION_TYPE_AVG = 5;
   AGGREGATION_TYPE_MIN = 6;
   AGGREGATION_TYPE_MAX = 7;
+}
+
+// CohortMetricsBasis is what the numbers of cohort metrics are.
+enum CohortMetricsBasis {
+  // Means PER_PERSON.
+  COHORT_METRICS_BASIS_UNSPECIFIED = 0;
+  // Averages over everybody who joined, and with UNIQUE_USERS the percentage of them. They
+  // compare cohorts of different sizes.
+  COHORT_METRICS_BASIS_PER_PERSON = 1;
+  // The sum, the number of events or the number of people: how much there was.
+  COHORT_METRICS_BASIS_TOTAL = 2;
 }
 
 enum SessionMetric {
@@ -1131,7 +1161,7 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Used for trends, segmentation, usual range and the payment of cohort metrics;
+  // Used for trends, segmentation, usual range and the second event of cohort metrics;
   // ignored for funnel and retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
@@ -1325,43 +1355,47 @@ message RetentionCohort {
   repeated DataPoint points = 3;
 }
 
-// CohortMetricsResult is what the people who signed up in time_range have spent since,
-// per person. A person counts once, from their first events[0] in time_range. Their
-// payments, events[1], count from that moment until now, at most 48 hours, 90 days, 52
-// weeks or 24 months after the bucket they signed up in, by the granularity.
+// CohortMetricsResult is what the people who joined in time_range have done since. A person
+// joins once, with their first events[0] in time_range, even if they did it before. Their
+// events[1] count from that moment until now, at most 48 hours, 90 days, 52 weeks or 24
+// months after the bucket they joined in, by the granularity.
 message CohortMetricsResult {
   // Everybody.
   CohortMetricsRow overall = 1;
   // One series per breakdown combination, those with the most people first and "$others"
   // last. Without breakdowns, one series with an empty breakdown map. None when nobody
-  // signed up.
+  // joined.
   repeated CohortMetricsSeries series = 2;
-  // The ISO 4217 codes in the currency property of the payments, sorted. The values add
-  // up amounts in several currencies as they are.
+  // With SUM, the ISO 4217 codes in the currency property of events[1], sorted. They are the
+  // currencies of the events counted, also when the property added up isn't an amount of
+  // money. The values add up amounts in several currencies as they are, and those without a
+  // code too.
   repeated string currency_codes = 3;
-  // How many of the payments have no number in aggregation_property. They add nothing.
+  // With SUM, how many of events[1] have no number in aggregation_property. They add nothing.
   int64 skipped_event_count = 4;
 }
 
 // CohortMetricsSeries has the people of one breakdown combination.
-// Map keys are property names from the request's breakdowns list; values are the sign-up's.
+// Map keys are property names from the request's breakdowns list; values are those of events[0].
 message CohortMetricsSeries {
   map<string, string> breakdown = 1;
   // Everybody in the series.
   CohortMetricsRow overall = 2;
-  // One row per bucket that somebody signed up in, the oldest first.
+  // One row per bucket that somebody joined in, the oldest first.
   repeated CohortMetricsRow cohorts = 3;
 }
 
-// CohortMetricsRow is a group of people and what they have spent.
+// CohortMetricsRow is a group of people and what they have done.
 message CohortMetricsRow {
-  // The start of the bucket they signed up in. Absent in an overall row.
+  // The start of the bucket they joined in. Absent in an overall row.
   google.protobuf.Timestamp start_time = 1;
   int64 person_count = 2;
-  // values[n] is the amount per person, people who spent nothing included, by the end of
-  // the n-th bucket after the one they signed up in. A bucket that isn't over has no
-  // value. In an overall row, values[n] is over the cohorts old enough to have one, so
-  // it can be lower than the value before it.
+  // values[n] is, by the end of the n-th bucket after the one they joined in, the sum per
+  // person with SUM, how often per person with TOTAL, or the percentage (0-100) who have
+  // done it with UNIQUE_USERS. People who did nothing count too. With
+  // COHORT_METRICS_BASIS_TOTAL it is the sum, the number of events or the number of people.
+  // A bucket that isn't over has no value. In an overall row, values[n] is over the cohorts
+  // old enough to have one, so it can be lower than the value before it.
   repeated double values = 3;
   // Overall rows only: how many people values[n] is over.
   repeated int64 mature_person_counts = 4;

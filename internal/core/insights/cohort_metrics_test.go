@@ -14,7 +14,7 @@ import (
 )
 
 // CohortMetricsLines writes an answer out: everybody, then each group and its cohorts, the
-// currencies, and how many payments had no amount.
+// currencies, and how many events had no amount.
 func CohortMetricsLines(r *insightsv1.CohortMetricsResult, loc *time.Location) []string {
 	line := func(name string, row *insightsv1.CohortMetricsRow) string {
 		if row.HasStartTime() {
@@ -49,7 +49,7 @@ func CohortMetricsLines(r *insightsv1.CohortMetricsResult, loc *time.Location) [
 	return lines
 }
 
-// Every bucket but the last is over, and whoever signed up right before the range's end has all of
+// Every bucket but the last is over, and whoever joined right before the range's end has all of
 // their values once the last of them is.
 func TestCohortMetricsBuckets(t *testing.T) {
 	at := func(year int, month time.Month, day, hour int) time.Time {
@@ -91,11 +91,11 @@ func TestCohortMetricsBuckets(t *testing.T) {
 
 func TestGroupCohortMetrics(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
-	signedUp := func(on int, people int64, group ...string) cohortMetricsRow {
+	joined := func(on int, people int64, group ...string) cohortMetricsRow {
 		return cohortMetricsRow{CohortTime: day(on), Time: day(on), People: people, Breakdowns: group}
 	}
-	paid := func(on, at int, revenue float64, currency string, group ...string) cohortMetricsRow {
-		return cohortMetricsRow{CohortTime: day(on), Time: day(at), Revenue: revenue, Currency: currency, Breakdowns: group}
+	did := func(on, at int, value float64, currency string, group ...string) cohortMetricsRow {
+		return cohortMetricsRow{CohortTime: day(on), Time: day(at), Value: value, Currency: currency, Breakdowns: group}
 	}
 	skipped := func(on, at int, n int64) cohortMetricsRow {
 		return cohortMetricsRow{CohortTime: day(on), Time: day(at), Skipped: n}
@@ -108,61 +108,68 @@ func TestGroupCohortMetrics(t *testing.T) {
 		limit  int
 		want   []string
 	}{
-		{"everybody counts, whoever paid nothing too", []cohortMetricsRow{
-			signedUp(1, 2), paid(1, 1, 10, "USD"), paid(1, 2, 4, "USD"), signedUp(2, 1),
+		{"everybody counts, whoever did nothing too", []cohortMetricsRow{
+			joined(1, 2), did(1, 1, 10, "USD"), did(1, 2, 4, "USD"), joined(2, 1),
 		}, 3, 91, 10, []string{
-			"everybody, 3: 3.333 7 over [3 2]",
-			"all, 3: 3.333 7 over [3 2]",
-			"all, 1 Jan 00:00, 2: 5 7",
+			"everybody, 3: 10 14 over [3 2]",
+			"all, 3: 10 14 over [3 2]",
+			"all, 1 Jan 00:00, 2: 10 14",
 			"all, 2 Jan 00:00, 1: 0",
 			"USD",
 		}},
 		{"what comes too late or today adds nothing", []cohortMetricsRow{
-			signedUp(2, 1), paid(2, 2, 1, "USD"), paid(2, 4, 100, "GBP"),
-			signedUp(4, 1), paid(4, 5, 100, "JPY"),
+			joined(2, 1), did(2, 2, 1, "USD"), did(2, 4, 100, "GBP"),
+			joined(4, 1), did(4, 5, 100, "JPY"),
 			skipped(2, 2, 2), skipped(2, 4, 4), skipped(4, 5, 8),
 		}, 5, 2, 10, []string{
-			"everybody, 2: 0.5 1 over [2 1]",
-			"all, 2: 0.5 1 over [2 1]",
+			"everybody, 2: 1 1 over [2 1]",
+			"all, 2: 1 1 over [2 1]",
 			"all, 2 Jan 00:00, 1: 1 1",
 			"all, 4 Jan 00:00, 1: 0",
 			"USD",
 			"2 skipped",
 		}},
 		{"the groups with the most people stay", []cohortMetricsRow{
-			signedUp(1, 1, "rich"), paid(1, 1, 100, "", "rich"),
-			signedUp(1, 3, "big"), paid(1, 1, 3, "", "big"),
-			signedUp(2, 2, "new"),
+			joined(1, 1, "rich"), did(1, 1, 100, "", "rich"),
+			joined(1, 3, "big"), did(1, 1, 3, "", "big"),
+			joined(2, 2, "new"), did(2, 2, 7, "", "new"),
 		}, 3, 91, 1, []string{
-			"everybody, 6: 17.17 25.75 over [6 4]",
-			"big, 3: 1 1 over [3 3]",
-			"big, 1 Jan 00:00, 3: 1 1",
-			"$others, 3: 33.33 100 over [3 1]",
+			"everybody, 6: 110 103 over [6 4]",
+			"big, 3: 3 3 over [3 3]",
+			"big, 1 Jan 00:00, 3: 3 3",
+			"$others, 3: 107 100 over [3 1]",
 			"$others, 1 Jan 00:00, 1: 100 100",
-			"$others, 2 Jan 00:00, 2: 0",
+			"$others, 2 Jan 00:00, 2: 7",
 		}},
 		{"groups of one size go by name", []cohortMetricsRow{
-			signedUp(1, 1, "b"), signedUp(1, 1, "c"), signedUp(1, 1, "a"),
+			joined(1, 1, "b"), joined(1, 1, "c"), joined(1, 1, "a"),
 		}, 1, 91, 2, []string{
 			"everybody, 3:",
 			"a, 1:", "a, 1 Jan 00:00, 1:",
 			"b, 1:", "b, 1 Jan 00:00, 1:",
 			"$others, 1:", "$others, 1 Jan 00:00, 1:",
 		}},
+		{"groups whose values have a NUL", []cohortMetricsRow{
+			joined(1, 1, "a\x00b", "c"), joined(1, 2, "a", "b\x00c"),
+		}, 1, 91, 10, []string{
+			"everybody, 3:",
+			"a/b\x00c, 2:", "a/b\x00c, 1 Jan 00:00, 2:",
+			"a\x00b/c, 1:", "a\x00b/c, 1 Jan 00:00, 1:",
+		}},
 		{"currencies are named once", []cohortMetricsRow{
-			signedUp(1, 1), paid(1, 1, 1, "USD"), paid(1, 1, 1, "EUR"), paid(1, 2, 1, "USD"), paid(1, 2, 1, ""),
+			joined(1, 1), did(1, 1, 1, "USD"), did(1, 1, 1, "EUR"), did(1, 2, 1, "USD"), did(1, 2, 1, ""),
 		}, 3, 91, 10, []string{
 			"everybody, 1: 2 4 over [1 1]",
 			"all, 1: 2 4 over [1 1]",
 			"all, 1 Jan 00:00, 1: 2 4",
 			"EUR USD",
 		}},
-		{"nobody signed up", nil, 3, 91, 10, []string{"everybody, 0:"}},
+		{"nobody joined", nil, 3, 91, 10, []string{"everybody, 0:"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var properties []string
-			if len(c.rows) > 0 && len(c.rows[0].Breakdowns) > 0 {
-				properties = []string{"campaign"}
+			if len(c.rows) > 0 {
+				properties = []string{"campaign", "source"}[:len(c.rows[0].Breakdowns)]
 			}
 			buckets := chartBuckets(insightsv1.Granularity_GRANULARITY_DAY, day(1), day(c.today+1))
 			got, err := groupCohortMetrics(t.Context(), c.rows, properties, c.limit, buckets, c.values)
@@ -181,7 +188,7 @@ func TestCohortMetricsBucketOfARow(t *testing.T) {
 	day := func(d, hour int) time.Time { return time.Date(2026, 1, d, hour, 0, 0, 0, time.UTC) }
 	got, err := groupCohortMetrics(t.Context(), []cohortMetricsRow{
 		{CohortTime: day(1, 1), Time: day(1, 1), People: 1},
-		{CohortTime: day(1, 1), Time: day(1, 23), Revenue: 5},
+		{CohortTime: day(1, 1), Time: day(1, 23), Value: 5},
 	}, nil, 10, []time.Time{day(1, 0), day(2, 0), day(3, 0)}, 91)
 	if err != nil {
 		t.Fatal(err)

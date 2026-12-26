@@ -24,8 +24,8 @@ import (
 // breakdown values and not from the events, so a small project can ask for as many as a big one.
 const maxCohortValues = 500_000
 
-// cohortMetrics answers a COHORT_METRICS request: what the people who signed up in its time_range
-// have paid until now, per person. See docs/architecture/insights.md (Cohort Metrics).
+// cohortMetrics answers a COHORT_METRICS request: what the people who joined in its time_range have
+// done until now. See docs/architecture/insights.md (Cohort Metrics).
 func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.CohortMetricsResult, error) {
 	loc, err := tzx.Load(req.GetTimezone())
 	if err != nil {
@@ -45,7 +45,7 @@ func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *ins
 		}
 		if err := e.ch.eachRow(ctx, "query cohort metrics", projectID, sql, args, func(rows driver.Rows) error {
 			row := cohortMetricsRow{Breakdowns: make([]string, len(properties))}
-			dest := []any{&row.CohortTime, &row.Time, &row.Currency, &row.Revenue, &row.People, &row.Skipped}
+			dest := []any{&row.CohortTime, &row.Time, &row.Currency, &row.Value, &row.People, &row.Skipped}
 			for i := range row.Breakdowns {
 				dest = append(dest, &row.Breakdowns[i])
 			}
@@ -62,13 +62,16 @@ func (e *Executor) cohortMetrics(ctx context.Context, projectID string, req *ins
 	if err != nil {
 		return nil, queryFailed(err)
 	}
+	if req.GetSpec().GetCohortMetricsBasis() != insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL {
+		perPerson(answer, req.GetSpec().GetEvents()[1].GetAggregation())
+	}
 	return answer, nil
 }
 
 // cohortMetricsBuckets returns the chart's buckets from the one of from on, of which every one but
 // the last is over: they end with the one that now is in, or with one after the last value of who
-// signed up right before to. A row has at most as many values as it returns too, which reach 48
-// hours, 90 days, 52 weeks or 24 months past the bucket of the sign-up.
+// joined right before to. A row has at most as many values as it returns too, which reach 48
+// hours, 90 days, 52 weeks or 24 months past the bucket they joined in.
 func cohortMetricsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]time.Time, int) {
 	values, end := 91, to.AddDate(0, 0, 91)
 	switch g {
@@ -86,33 +89,33 @@ func cohortMetricsBuckets(g insightsv1.Granularity, from, to, now time.Time) ([]
 	return chartBuckets(g, from, end), values
 }
 
-// cohortMetricsRow is what the people who signed up in one bucket paid in another, in one currency.
+// cohortMetricsRow is what the people who joined in one bucket did in another, in one currency.
 type cohortMetricsRow struct {
 	CohortTime, Time time.Time
-	Currency         string // empty for a payment without a code
-	Revenue          float64
-	People           int64 // who signed up, in a row whose two buckets are the same
-	Skipped          int64 // payments without an amount
+	Currency         string // empty for an amount without a code, and for a count
+	Value            float64
+	People           int64 // who joined, in a row whose two buckets are the same
+	Skipped          int64 // events without an amount
 	Breakdowns       []string
 }
 
-// cohortMetricsQuery asks for cohortMetricsRows: who signed up before to, and what they have paid
-// from then on and before until. It reads events once.
+// cohortMetricsQuery asks for cohortMetricsRows: who joined before to, and what they have done from
+// then on and before until. It reads events once.
 func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, until time.Time) (string, []any, error) {
 	spec := req.GetSpec()
-	signUp, err := buildEventConditionAliased(spec.GetEvents()[:1], projectID, "e")
+	joins, err := buildEventConditionAliased(spec.GetEvents()[:1], projectID, "e")
 	if err != nil {
-		return "", nil, fmt.Errorf("sign-up: %w", err)
+		return "", nil, fmt.Errorf("first event: %w", err)
 	}
 	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
 	if err != nil {
 		return "", nil, err
 	}
-	payment, err := buildEventConditionAliased(spec.GetEvents()[1:], projectID, "e")
+	counts, err := buildEventConditionAliased(spec.GetEvents()[1:], projectID, "e")
 	if err != nil {
-		return "", nil, fmt.Errorf("payment: %w", err)
+		return "", nil, fmt.Errorf("second event: %w", err)
 	}
-	signUp, payment = chq.And(chq.Lt("e.occur_time", to), signUp, filters), chq.And(chq.Lt("e.occur_time", until), payment)
+	joins, counts = chq.And(chq.Lt("e.occur_time", to), joins, filters), chq.And(chq.Lt("e.occur_time", until), counts)
 	cohort, err := bucketExpr(req.GetGranularity(), "joined_time", req.GetTimezone())
 	if err != nil {
 		return "", nil, err
@@ -122,61 +125,74 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		return "", nil, err
 	}
 
+	// amount is what an event counts for. Of an event that arrived more than once, ClickHouse keeps the
+	// newest copy when it merges them, so only that one counts before too.
+	amount, currency := "1.", "''"
+	counted := "arrayFilter((c, copy) -> copy = 1 AND c.3 >= joined_time, copies, arrayEnumerateUniq(copies.1))"
+	if second := spec.GetEvents()[1]; second.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_SUM {
+		amount = "ifNull(toFloat64OrNull(" + chq.PropertyExprAliased(second.GetAggregationProperty(), "e") + "), nan)"
+		currency = "extract(upper(" + chq.PropertyExprAliased("currency", "e") + "), '^[A-Z][A-Z][A-Z]$')"
+	} else if second.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS {
+		counted = "arraySlice(arraySort(c -> c.3, " + counted + "), 1, 1)" // a person's first
+	}
+
 	scanned := chq.NewQuery().
-		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.event_id AS event_id", "e.occur_time AS occur_time").
-		SelectExpr(signUp.SQL()+" AS is_sign_up", signUp.Args()...).
-		SelectExpr(payment.SQL()+" AS is_payment", payment.Args()...).
-		Select("ifNull(toFloat64OrNull("+chq.PropertyExprAliased(spec.GetEvents()[1].GetAggregationProperty(), "e")+"), nan) AS amount",
-			"extract(upper("+chq.PropertyExprAliased("currency", "e")+"), '^[A-Z][A-Z][A-Z]$') AS currency").
+		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time", "e.insert_time AS insert_time",
+			"cityHash64(e.event_id, e.kind, toStartOfMinute(e.occur_time)) AS id", // what the events table merges copies by
+			amount+" AS amount", currency+" AS currency").
+		SelectExpr(joins.SQL()+" AS is_join", joins.Args()...).
+		SelectExpr(counts.SQL()+" AS is_counted", counts.Args()...).
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.Gte("e.occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			cookielessExclusionCond(excludeCookielessForPersons(spec), "e"),
 			botExclusionCond(excludeBots(spec), "e"),
-			chq.Or(signUp, payment),
+			chq.Or(joins, counts),
 		)
 	people := chq.NewQuery().
-		Select("minIf(occur_time, is_sign_up) AS joined_time",
-			// A payment that arrived twice counts once, also before ClickHouse has merged its copies.
-			"groupUniqArrayIf((event_id, occur_time, amount, currency), is_payment) AS payments").
+		Select("minIf(occur_time, is_join) AS joined_time",
+			"arrayReverseSort(c -> c.2, groupArrayIf((id, insert_time, occur_time, amount, currency), is_counted)) AS copies",
+			counted+" AS counted").
 		From("scanned").
 		GroupBy("user_key").
-		Having("countIf(is_sign_up) > 0")
-	// An entry is (time, currency, revenue, people, skipped): one for the person and one per payment.
+		Having("countIf(is_join) > 0")
+	// An entry is (time, currency, value, people, skipped): one for the person and one per event that counts.
 	q := chq.NewQuery().
 		Select(cohort+" AS cohort_time", bucket+" AS bucket_time", "entry.2 AS currency",
-			"sum(entry.3) AS revenue", "toInt64(sum(entry.4)) AS person_count", "toInt64(sum(entry.5)) AS skipped_count").
+			"sum(entry.3) AS value", "toInt64(sum(entry.4)) AS person_count", "toInt64(sum(entry.5)) AS skipped_count").
 		From("people ARRAY JOIN arrayConcat([(joined_time, '', 0., 1, 0)], arrayMap("+
-			"p -> if(isFinite(p.3), (p.2, p.4, p.3, 0, 0), (p.2, '', 0., 0, 1)), "+
-			"arrayFilter(p -> p.2 >= joined_time, payments))) AS entry").
+			"c -> if(isFinite(c.4), (c.3, c.5, c.4, 0, 0), (c.3, '', 0., 0, 1)), counted)) AS entry").
 		GroupBy("cohort_time", "bucket_time", "currency")
 	for i, b := range spec.GetBreakdowns() {
 		scanned.Select(fmt.Sprintf("%s AS property_%d", chq.PropertyExprAliased(b.GetProperty(), "e"), i))
-		people.Select(fmt.Sprintf("argMinIf(property_%d, occur_time, is_sign_up) AS breakdown_%d", i, i))
+		people.Select(fmt.Sprintf("argMinIf(property_%d, occur_time, is_join) AS breakdown_%d", i, i))
 		q.Select(fmt.Sprintf("breakdown_%d", i)).GroupBy(fmt.Sprintf("breakdown_%d", i))
 	}
 	return profiles.WithIdentityUnion(q, projectID).With("scanned", scanned).With("people", people).
 		WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 }
 
-// groupCohortMetrics makes the answer out of rows, given what cohortMetricsBuckets returns. The limit
-// breakdown combinations with the most people keep a series of their own, and "$others" has the rest.
+// groupCohortMetrics makes an answer with totals out of rows, given what cohortMetricsBuckets returns.
+// The limit breakdown combinations with the most people keep a series of their own, and "$others" has
+// the rest.
 func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.CohortMetricsResult, error) {
+	// Unlike breakdownKey, this tells values with a NUL in them apart.
+	key := func(row cohortMetricsRow) string { return fmt.Sprintf("%q", row.Breakdowns) }
 	people := map[string]int64{}
 	for _, row := range rows {
-		people[breakdownKey(row.Breakdowns)] += row.People
+		people[key(row)] += row.People
 	}
 	place := map[string]int{}
-	for i, key := range slices.SortedFunc(maps.Keys(people), func(a, b string) int {
+	for i, group := range slices.SortedFunc(maps.Keys(people), func(a, b string) int {
 		return cmp.Or(cmp.Compare(people[b], people[a]), cmp.Compare(a, b))
 	}) {
-		place[key] = min(i, limit)
+		place[group] = min(i, limit)
 	}
 
 	type cohort struct {
 		people int64
-		paid   []float64 // by bucket, from its own on
+		sums   []float64 // by bucket, from its own on
 	}
 	type group struct {
 		breakdown map[string]string
@@ -187,7 +203,7 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 	var skipped int64
 	total := 0
 	for _, row := range rows {
-		i := place[breakdownKey(row.Breakdowns)]
+		i := place[key(row)]
 		g := &groups[i]
 		if g.cohorts == nil {
 			g.breakdown, g.cohorts = map[string]string{}, make([]*cohort, len(buckets))
@@ -201,16 +217,16 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 		start := nearestBucket(buckets, row.CohortTime)
 		c := g.cohorts[start]
 		if c == nil {
-			c = &cohort{paid: make([]float64, min(values, len(buckets)-1-start))}
-			if total += len(c.paid); total > maxCohortValues {
+			c = &cohort{sums: make([]float64, min(values, len(buckets)-1-start))}
+			if total += len(c.sums); total > maxCohortValues {
 				slog.WarnContext(ctx, "cohort metrics answer has too many values", slog.Int("limit", maxCohortValues))
 				return nil, errTooMuchMemory
 			}
 			g.cohorts[start] = c
 		}
 		c.people += row.People
-		if n := nearestBucket(buckets, row.Time) - start; n < len(c.paid) {
-			c.paid[n] += row.Revenue
+		if n := nearestBucket(buckets, row.Time) - start; n < len(c.sums) {
+			c.sums[n] += row.Value
 			skipped += row.Skipped
 			if row.Currency != "" {
 				codes[row.Currency] = true
@@ -227,17 +243,13 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 			if c == nil {
 				continue
 			}
-			perPerson := make([]float64, len(c.paid))
-			for n := range c.paid {
-				if n > 0 {
-					c.paid[n] += c.paid[n-1]
-				}
-				perPerson[n] = c.paid[n] / float64(c.people)
+			for n := 1; n < len(c.sums); n++ {
+				c.sums[n] += c.sums[n-1]
 			}
-			overall.add(c.people, c.paid)
-			everybody.add(c.people, c.paid)
+			overall.add(c.people, c.sums)
+			everybody.add(c.people, c.sums)
 			cohorts = append(cohorts, insightsv1.CohortMetricsRow_builder{
-				StartTime: timestamppb.New(buckets[start]), PersonCount: proto.Int64(c.people), Values: perPerson,
+				StartTime: timestamppb.New(buckets[start]), PersonCount: proto.Int64(c.people), Values: c.sums,
 			}.Build())
 		}
 		series[i] = insightsv1.CohortMetricsSeries_builder{Breakdown: g.breakdown, Overall: overall.row(), Cohorts: cohorts}.Build()
@@ -247,31 +259,50 @@ func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties
 	}.Build(), nil
 }
 
-// cohortMetricsSum adds up cohorts: paid[n] is what the people whose n-th bucket is over had paid by
+// cohortMetricsSum adds up cohorts: sums[n] is what the people whose n-th bucket is over had done by
 // its end, and mature[n] is how many they are.
 type cohortMetricsSum struct {
 	people int64
-	paid   []float64
+	sums   []float64
 	mature []int64
 }
 
-func (s *cohortMetricsSum) add(people int64, paid []float64) {
+func (s *cohortMetricsSum) add(people int64, sums []float64) {
 	s.people += people
-	for n, p := range paid {
-		if n == len(s.paid) {
-			s.paid, s.mature = append(s.paid, 0), append(s.mature, 0)
+	for n, sum := range sums {
+		if n == len(s.sums) {
+			s.sums, s.mature = append(s.sums, 0), append(s.mature, 0)
 		}
-		s.paid[n] += p
+		s.sums[n] += sum
 		s.mature[n] += people
 	}
 }
 
 func (s *cohortMetricsSum) row() *insightsv1.CohortMetricsRow {
-	perPerson := make([]float64, len(s.paid))
-	for n, p := range s.paid {
-		perPerson[n] = p / float64(s.mature[n])
+	return insightsv1.CohortMetricsRow_builder{PersonCount: proto.Int64(s.people), Values: s.sums, MaturePersonCounts: s.mature}.Build()
+}
+
+// perPerson divides the totals in an answer by the people they are of. For UNIQUE_USERS that makes
+// percentages.
+func perPerson(answer *insightsv1.CohortMetricsResult, aggregation insightsv1.AggregationType) {
+	unit := 1.
+	if aggregation == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS {
+		unit = 100
 	}
-	return insightsv1.CohortMetricsRow_builder{PersonCount: proto.Int64(s.people), Values: perPerson, MaturePersonCounts: s.mature}.Build()
+	overall := []*insightsv1.CohortMetricsRow{answer.GetOverall()}
+	for _, series := range answer.GetSeries() {
+		overall = append(overall, series.GetOverall())
+		for _, row := range series.GetCohorts() {
+			for n, total := range row.GetValues() {
+				row.GetValues()[n] = unit * total / float64(row.GetPersonCount())
+			}
+		}
+	}
+	for _, row := range overall {
+		for n, total := range row.GetValues() {
+			row.GetValues()[n] = unit * total / float64(row.GetMaturePersonCounts()[n])
+		}
+	}
 }
 
 // nearestBucket is the index of the bucket that starts nearest to t. ClickHouse's time zone data can

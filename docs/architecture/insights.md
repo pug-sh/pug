@@ -177,18 +177,25 @@ A tile's `insight_query` JSONB stores only an `InsightQuerySpec` (insight_type, 
 
 ## Cohort Metrics
 
-`INSIGHT_TYPE_COHORT_METRICS` says how much money a new person has brought in by the end of each day since they signed up. `spec.events[0]` is the sign-up, which can be any event, and `events[1]` the payment, with the SUM of its `aggregation_property` (CEL `cohort_metrics_two_events`). It works by hour, day, week and month (CEL `cohort_metrics_not_by_minute`).
+`INSIGHT_TYPE_COHORT_METRICS` says what people do after they join: what they have spent by the end of each day since (lifetime value), how often they have done something, or how many of them have done it. `spec.events[0]` is what they join with, which can be any event, such as a sign-up, and `events[1]` is what counts from then on (CEL `cohort_metrics_two_events`). It works by hour, day, week and month (CEL `cohort_metrics_not_by_minute`).
 
-- **Who counts:** everybody who signed up in `time_range`, payers or not, in the bucket of their first sign-up there. One before the range doesn't matter. `filter_groups` pick people by that sign-up. The payment has only its own filters, since a payment that a customer's server sends knows no country, for example.
-- **What they paid:** every payment from the sign-up until now, past the range too, up to 48 hours, 90 days, 52 weeks or 24 months after the bucket of the sign-up. A payment that arrived twice counts once, also before ClickHouse has merged its copies. One whose amount isn't a finite number adds nothing, and `skipped_event_count` counts it. A refund sent as an event of its own isn't taken off, but a negative amount is.
-- **The values:** `values[n]` is what a row's people had paid by the end of the n-th bucket after their own, divided by all of them. A bucket that isn't over has no value, so a missing one is no 0. An overall row adds up the money and the people of the cohorts whose n-th bucket is over, and `mature_person_counts[n]` is how many people those are. It can fall from one value to the next, since the youngest cohorts drop out.
-- **Breakdowns** go by a property of that first sign-up. The groups with the most people stay, and `$others` divides the money of the rest by their people.
-- **Currencies:** amounts are added up as they are, since pug knows no exchange rates. `currency_codes` lists the codes in the payments' `currency`, and a filter on the payment picks one.
-- **One read:** `cohortMetricsQuery` reads the events of both kinds once, groups them by person, and returns a row per bucket of sign-up, bucket of payment, currency and breakdown values. No rollup serves this type.
+| Aggregation of `events[1]` | `values[n]` per person | in total |
+|---|---|---|
+| `SUM` of its `aggregation_property` | the sum per person, which is lifetime value (LTV) when the property is what they paid | the sum |
+| `TOTAL`, also when it is left out | how often per person | the number of events |
+| `UNIQUE_USERS` | the percentage (0-100) of people who have done it at least once | the number of people who have |
+
+- **Per person or in total:** `cohort_metrics_basis` says which, and it is per person when left out (CEL `cohort_metrics_only_basis` refuses it for other types). Per person compares cohorts of different sizes, and a total says how much there was. `groupCohortMetrics` makes totals, and `perPerson` divides them by `person_count`, or by `mature_person_counts` in an overall row. The answer has both either way, so a client can get from one to the other. Numbers of people can be added up here, since everybody joins once.
+- **Who counts:** everybody who joined in `time_range`, whether or not they did anything after, in the bucket of their first `events[0]` there. One before the range doesn't matter, so with an event that people do again and again, such as opening the app, regulars join too. `filter_groups` pick people by that first event. `events[1]` has only its own filters, since a payment that a customer's server sends knows no country, for example.
+- **What counts:** every `events[1]` from the moment somebody joined until now, past the range too, up to 48 hours, 90 days, 52 weeks or 24 months after the bucket they joined in. When both events are the same, the one they joined with counts, so `TOTAL` starts at 1 and `UNIQUE_USERS` at 100. An event that arrived twice counts once, also before ClickHouse has merged its copies, with the amount of the newest one, which is the one the merge keeps.
+- **The values:** `values[n]` is what a row's people had done by the end of the n-th bucket after their own, over all of them. A bucket that isn't over has no value, so a missing one is no 0. An overall row adds up the cohorts whose n-th bucket is over, and `mature_person_counts[n]` is how many people those have. It can fall from one value to the next, since the youngest cohorts drop out.
+- **Breakdowns** go by a property of that first event. The groups with the most people stay, and `$others` adds up the rest.
+- **Amounts** (`SUM` only) are added up as they are, since pug knows no exchange rates. `currency_codes` lists the codes in the events' `currency`, and a filter on `events[1]` picks one. It lists them for any property, so a sum of quantities can have a currency too, and only the property's name says whether the sum is money. An amount without a currency, or with one that isn't three letters, is in the sum but not in `currency_codes`. An event whose amount isn't a finite number adds nothing, and `skipped_event_count` counts it. A refund sent as an event of its own isn't taken off, but a negative amount is.
+- **One read:** `cohortMetricsQuery` reads the events of both kinds once, groups them by person, and returns a row per bucket people joined in, bucket of what counts, currency and breakdown values. No rollup serves this type.
 - **Buckets:** the answer has values where ClickHouse has no rows, so `chartBuckets` lists in Go the buckets that `bucketExpr` puts events in (`TestIntegration_ChartBucketsAreClickHouses`). `groupCohortMetrics` puts a row in the one that starts nearest to it.
 - **The limit on values:** they follow from the range and the breakdown values and not from the events, so a small project can ask for as many as a big one. A year by day fits 15 groups, `$others` included.
 
-A dashboard tile of this type is a table. A server from before it can't decode the stored spec, so after a rollback the Get of a dashboard with such a tile fails.
+A dashboard tile of this type is a table. A server from before this type can't decode the stored spec: after a rollback, that dashboard doesn't open, and the app's list of the project's dashboards fails as a whole.
 
 ## Identity Resolution (person stitching)
 

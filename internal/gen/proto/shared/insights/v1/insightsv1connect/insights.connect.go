@@ -54,57 +54,55 @@ type InsightsServiceClient interface {
 	// segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
 	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
 	// usual range.
-	// Map, user flow and top-K each carry their own sub-message (spec.map /
-	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
-	// country dimension is implicit, so spec.map may be empty. Session insights
-	// (trends, segmentation or usual range with spec.session.metric, or session
-	// stats) take no events either, and only trends takes breakdowns:
-	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it,
-	// the answer can come from an earlier run, at computed_at, over the window as it
-	// stood then.
-	// A segmentation is one number, so it takes several events together, by the first
-	// one's aggregation: ask for each on its own to tell them apart.
-	// Traffic tagged as a bot at ingest is excluded unless spec.include_bots is true,
-	// and that includes crawler_request events, one per crawler request a site reported.
-	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
-	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
-	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
-	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, with
-	// spec.session.scope as for a single metric. The answer is session_stats: one entry
-	// per metric, in the order asked. An entry's total is the metric over all of
-	// time_range, and its points give the metric per granularity bucket of session
-	// start, leaving out buckets with no session (choose a coarse granularity when only
-	// the totals matter). To compare with an earlier period, such as yesterday for today,
-	// also set comparison_time_range, and each entry carries comparison_total, the metric
-	// over that period. A session counts in the period it started in, and in neither when
-	// that was between the two.
-	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
-	// time of day, such as today's visitors so far. Set one event with aggregation
-	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
-	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
-	// hours. The answer is usual_range: total is the count over time_range, usual_total
-	// the median of the same count on similar past days, and points the lowest and
-	// highest count of each hour on them, leaving out a day that was far from usual in
-	// that hour, unless fewer than 5 days would be left or that hour's median is 0. With
-	// too little history or under about 500 visitors a day, usual_total and points are
-	// absent: nothing can then be said about what is usual.
-	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
-	// they signed up. Set two events: the sign-up, then the payment with
-	// AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
-	// filter_groups and breakdowns go by the sign-up, and payments count until now.
-	// values[n] is the amount per person by the end of the n-th bucket after the
-	// sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
-	// isn't over. Amounts in several currency_codes are added up as they are, so filter
-	// the payment on one. Answers get long: past 30 days or with breakdowns, ask by week
-	// or month.
+	// Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
+	// / spec.top_k) and take no events or breakdowns; spec.map may be empty. Session
+	// insights (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY
+	// and SESSION_METRIC_EXIT need exactly one.
+	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
+	// answer can come from an earlier run, at computed_at.
+	// A segmentation is one number over all its events, by the first one's aggregation:
+	// ask for each on its own to tell them apart.
+	// Traffic tagged as a bot is excluded unless spec.include_bots is true, and that
+	// includes crawler_request events, one per crawler request a site reported.
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
+	// call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
+	// for a single metric. The answer is session_stats: one entry per metric, in the order
+	// asked, with its total over time_range and its points per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse granularity when
+	// only the totals matter). To compare with an earlier period, also set
+	// comparison_time_range, and each entry carries comparison_total. A session counts in
+	// the period it started in, and in neither when that was between the two.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
+	// of day, such as today's visitors so far. Set one event with
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric to
+	// SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours.
+	// The answer is usual_range: total is the count over time_range, usual_total the
+	// median of the same count on similar past days, and points the lowest and highest
+	// count of each hour on them, leaving out days that were far from usual in that hour
+	// if enough others are left. With too little history or under about 500 visitors a
+	// day, usual_total and points are absent: nothing can then be said about what is
+	// usual.
+	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what people do after they join,
+	// such as what they pay (lifetime value, LTV). Set two events: the one they join with,
+	// then the one to count until now. values[n] is, by the end of the n-th bucket after
+	// the one they joined in, the sum per person with AGGREGATION_TYPE_SUM and an
+	// aggregation_property, how often per person with TOTAL, or the percentage who have
+	// done it with UNIQUE_USERS. Per person lets you compare cohorts of any size. For how
+	// many or how much in total, set cohort_metrics_basis to COHORT_METRICS_BASIS_TOTAL.
+	// By day, values[6] covers 7 days. A missing value isn't 0: its bucket isn't over.
+	// People join with their first such event in time_range, even if they did it before,
+	// so take one they do once, like a sign-up. filter_groups and breakdowns go by it.
+	// currency_codes are the currencies of the events counted, even if the property added
+	// up isn't money. Amounts in several are added up as they are, so filter on one.
+	// Answers get long: past 30 days or with breakdowns, ask by week or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
 	// spec.formulas and an event's hidden only change what a dashboard tile draws:
-	// Query ignores them and returns every event's series, not a formula's result.
+	// Query ignores them and returns every event's series.
 	// Call get_insights_filter_schema first for the valid event kinds and property keys.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -214,57 +212,55 @@ type InsightsServiceHandler interface {
 	// segmentation, funnel, retention, cohort metrics, user flow (Sankey), top-K, map (a
 	// metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
 	// usual range.
-	// Map, user flow and top-K each carry their own sub-message (spec.map /
-	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
-	// country dimension is implicit, so spec.map may be empty. Session insights
-	// (trends, segmentation or usual range with spec.session.metric, or session
-	// stats) take no events either, and only trends takes breakdowns:
-	// SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it,
-	// the answer can come from an earlier run, at computed_at, over the window as it
-	// stood then.
-	// A segmentation is one number, so it takes several events together, by the first
-	// one's aggregation: ask for each on its own to tell them apart.
-	// Traffic tagged as a bot at ingest is excluded unless spec.include_bots is true,
-	// and that includes crawler_request events, one per crawler request a site reported.
-	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
-	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
-	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
-	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, with
-	// spec.session.scope as for a single metric. The answer is session_stats: one entry
-	// per metric, in the order asked. An entry's total is the metric over all of
-	// time_range, and its points give the metric per granularity bucket of session
-	// start, leaving out buckets with no session (choose a coarse granularity when only
-	// the totals matter). To compare with an earlier period, such as yesterday for today,
-	// also set comparison_time_range, and each entry carries comparison_total, the metric
-	// over that period. A session counts in the period it started in, and in neither when
-	// that was between the two.
-	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
-	// time of day, such as today's visitors so far. Set one event with aggregation
-	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
-	// to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
-	// hours. The answer is usual_range: total is the count over time_range, usual_total
-	// the median of the same count on similar past days, and points the lowest and
-	// highest count of each hour on them, leaving out a day that was far from usual in
-	// that hour, unless fewer than 5 days would be left or that hour's median is 0. With
-	// too little history or under about 500 visitors a day, usual_total and points are
-	// absent: nothing can then be said about what is usual.
-	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what new people have spent since
-	// they signed up. Set two events: the sign-up, then the payment with
-	// AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
-	// filter_groups and breakdowns go by the sign-up, and payments count until now.
-	// values[n] is the amount per person by the end of the n-th bucket after the
-	// sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
-	// isn't over. Amounts in several currency_codes are added up as they are, so filter
-	// the payment on one. Answers get long: past 30 days or with breakdowns, ask by week
-	// or month.
+	// Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
+	// / spec.top_k) and take no events or breakdowns; spec.map may be empty. Session
+	// insights (trends, segmentation or usual range with spec.session.metric, or session
+	// stats) take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY
+	// and SESSION_METRIC_EXIT need exactly one.
+	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
+	// answer can come from an earlier run, at computed_at.
+	// A segmentation is one number over all its events, by the first one's aggregation:
+	// ask for each on its own to tell them apart.
+	// Traffic tagged as a bot is excluded unless spec.include_bots is true, and that
+	// includes crawler_request events, one per crawler request a site reported.
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
+	// call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
+	// for a single metric. The answer is session_stats: one entry per metric, in the order
+	// asked, with its total over time_range and its points per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse granularity when
+	// only the totals matter). To compare with an earlier period, also set
+	// comparison_time_range, and each entry carries comparison_total. A session counts in
+	// the period it started in, and in neither when that was between the two.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
+	// of day, such as today's visitors so far. Set one event with
+	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric to
+	// SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours.
+	// The answer is usual_range: total is the count over time_range, usual_total the
+	// median of the same count on similar past days, and points the lowest and highest
+	// count of each hour on them, leaving out days that were far from usual in that hour
+	// if enough others are left. With too little history or under about 500 visitors a
+	// day, usual_total and points are absent: nothing can then be said about what is
+	// usual.
+	// Cohort metrics (INSIGHT_TYPE_COHORT_METRICS) says what people do after they join,
+	// such as what they pay (lifetime value, LTV). Set two events: the one they join with,
+	// then the one to count until now. values[n] is, by the end of the n-th bucket after
+	// the one they joined in, the sum per person with AGGREGATION_TYPE_SUM and an
+	// aggregation_property, how often per person with TOTAL, or the percentage who have
+	// done it with UNIQUE_USERS. Per person lets you compare cohorts of any size. For how
+	// many or how much in total, set cohort_metrics_basis to COHORT_METRICS_BASIS_TOTAL.
+	// By day, values[6] covers 7 days. A missing value isn't 0: its bucket isn't over.
+	// People join with their first such event in time_range, even if they did it before,
+	// so take one they do once, like a sign-up. filter_groups and breakdowns go by it.
+	// currency_codes are the currencies of the events counted, even if the property added
+	// up isn't money. Amounts in several are added up as they are, so filter on one.
+	// Answers get long: past 30 days or with breakdowns, ask by week or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
 	// spec.formulas and an event's hidden only change what a dashboard tile draws:
-	// Query ignores them and returns every event's series, not a formula's result.
+	// Query ignores them and returns every event's series.
 	// Call get_insights_filter_schema first for the valid event kinds and property keys.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
