@@ -28,6 +28,8 @@ import (
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/ideas/v1/sharedideasv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/ideas/v1/sharedideasv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
@@ -63,14 +65,15 @@ const instructions = `pug is a product-analytics platform. Every tool reads, exc
 Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one project could fit the question, ask which.
 
 Start by discovering what data exists:
-- get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types available to filter and break down by.
-- get_insights_property_values (or get_activity_property_values) lists the observed values for a given property key.
+- get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types to filter and break down by.
+- get_insights_property_values (or get_activity_property_values) lists a property's observed values.
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
-- query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
+- query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events.
 - summarize_week says how one week went. Call it first when someone asks about a week.
 - When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
 - When someone asks what a release or a campaign changed, call explain_change with the annotation_id of its note. For a session figure, an average or a sum, ask query_insights about the windows it answers with.
+- When someone asks what brings people back or leads to a goal, call list_ideas first: it says which of the team's guesses hold up.
 - explore_events browses the raw event stream across all users.
 - check_tracking_health says what is wrong with a project's events, like one that stopped.
 
@@ -95,7 +98,7 @@ Emails:
 - list_email_subscriptions says which emails about a project the person gets from pug. When they want to hear without asking that visitors stopped, that a source sends far more, or how their week went, offer the one that fits, and turn it on with update_email_subscription only when they agree.
 
 Compliance:
-- get_deletion_request reports the status of a previously submitted data-erasure request.`
+- get_deletion_request reports the status of a data-erasure request.`
 
 // newHandler builds the /mcp streamable-HTTP handler. loopback is the server mux
 // that each tool call is replayed through in-process. It is unexported so Mount
@@ -158,6 +161,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		sharedalertsv1connect.NewAlertsServiceClient(client, loopbackBaseURL), filter, project)
 	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
 		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
+	sharedideasv1mcp.ForwardToConnectIdeasServiceClient(srv,
+		sharedideasv1connect.NewIdeasServiceClient(client, loopbackBaseURL), filter, project)
 	sharedtrackinghealthv1mcp.ForwardToConnectTrackingHealthServiceClient(srv,
 		sharedtrackinghealthv1connect.NewTrackingHealthServiceClient(client, loopbackBaseURL), filter, project)
 	shareddashboardsv1mcp.ForwardToConnectDashboardsServiceClient(srv,

@@ -521,6 +521,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.goals.v1.GoalsService/Create":                        true,
 		"/shared.goals.v1.GoalsService/Update":                        true,
 		"/shared.goals.v1.GoalsService/Delete":                        true,
+		"/shared.ideas.v1.IdeasService/List":                          true,
 		"/shared.dashboards.v1.DashboardsService/List":                true,
 		"/shared.dashboards.v1.DashboardsService/Get":                 true,
 		"/shared.dashboards.v1.DashboardsService/Upsert":              true,

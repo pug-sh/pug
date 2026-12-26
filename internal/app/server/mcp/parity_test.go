@@ -80,7 +80,7 @@ var appRPCs = map[string]reach{
 
 	"/dashboard.ideas.v1.IdeasService/Create": later("write down an idea"),
 	"/dashboard.ideas.v1.IdeasService/Delete": later("delete an idea"),
-	"/dashboard.ideas.v1.IdeasService/List":   later("list a project's ideas and what their tests found"),
+	"/dashboard.ideas.v1.IdeasService/List":   partly("list_ideas", "read an idea's months, systems and first sight"),
 	"/dashboard.ideas.v1.IdeasService/Test":   later("test an idea"),
 	"/dashboard.ideas.v1.IdeasService/Update": later("rename an idea"),
 

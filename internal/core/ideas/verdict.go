@@ -422,6 +422,35 @@ func roundUp(n float64) int64 {
 	return int64(math.Ceil(n/unit) * unit)
 }
 
+// Obstacle is why nobody at all counts for an idea, so that more people wouldn't help.
+type Obstacle int
+
+const (
+	NoObstacle Obstacle = iota
+	TooNew              // pug is so new in the project that everybody still looks new
+	NoCookies           // all visitors come without cookies, so nobody can be recognized later
+)
+
+// ObstacleTo returns what keeps an idea about coming back from being tested, and when that ends if it does so by itself: once
+// the first who count have their second week behind them. The app's page has the same rule, and an assistant has to say what
+// people read there.
+func ObstacleTo(idea *ideasv1.Idea, now time.Time) (Obstacle, time.Time) {
+	test := idea.GetTest()
+	if !idea.GetOutcome().HasSecondWeekReturn() || test.GetVerdict() != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+		return NoObstacle, time.Time{}
+	}
+	if !test.HasCountingStartTime() {
+		if test.GetCookielessCount() > 0 {
+			return NoCookies, time.Time{}
+		}
+		return NoObstacle, time.Time{} // nobody came at all
+	}
+	if until := test.GetCountingStartTime().AsTime().Add(secondWeekOver); until.After(now) {
+		return TooNew, until
+	}
+	return NoObstacle, time.Time{}
+}
+
 // settle is an idea's test after a new look at people, by what the last one said. A verdict stays until the numbers say
 // otherwise just as clearly, or it would go back and forth from night to night.
 func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {

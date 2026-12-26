@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
 	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1/goalsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/ideas/v1/sharedideasv1mcp"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
@@ -91,6 +92,9 @@ var toolPolicy = map[string]toolDisposition{
 	goalsv1mcp.GoalsService_CreateTool.Name:  exposeWrite("create_goal", "Set a goal"),
 	goalsv1mcp.GoalsService_UpdateTool.Name:  exposeWrite("update_goal", "Change a goal"),
 	goalsv1mcp.GoalsService_DeleteTool.Name:  exposeWrite("delete_goal", "Remove a goal"),
+
+	// ideas
+	sharedideasv1mcp.IdeasService_ListTool.Name: expose("list_ideas", "List ideas"),
 
 	// tracking health
 	sharedtrackinghealthv1mcp.TrackingHealthService_GetTrackingHealthTool.Name: expose("check_tracking_health", "Check tracking health"),
