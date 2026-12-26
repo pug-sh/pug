@@ -156,7 +156,7 @@ its id ([`payments.md`](payments.md) section 5). The row carries what pug owns:
 | Base plan | `base_plan_slug` | not a deal |
 | Allowance | `included_events_override` | the base plan's allowance |
 | Retention | `retention_days_override` | the base plan's retention |
-| Recordings | `recordings_monthly_limit` | the org can't record |
+| Recordings | `recordings_monthly_limit` | the org can't record while billing is on |
 | Display name | `display_name_override` | "Custom" |
 
 Term is `contract_ends_at`, and the paperwork lives in `note`. Nothing about a
