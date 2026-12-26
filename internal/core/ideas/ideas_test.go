@@ -492,7 +492,8 @@ func TestGoalsOfIdeas(t *testing.T) {
 	if idea.GetGoalId() != guide || idea.GetOutcomeGoalId() != signup {
 		t.Errorf("goals %q and %q, want %q and %q", idea.GetGoalId(), idea.GetOutcomeGoalId(), guide, signup)
 	}
-	other := s.create(t, does("tour_taken"), comesBack())
+	// With other filters it's another event, for a goal and for the outcome.
+	other := s.create(t, does("signup", is("step", "1")), reaches(does("signup")))
 	if other.HasGoalId() || other.HasOutcomeGoalId() {
 		t.Errorf("%v has a goal, want none", other)
 	}
