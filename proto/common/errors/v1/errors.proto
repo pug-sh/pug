@@ -412,4 +412,17 @@ export enum ErrorReason {
   // The windows to compare hold too many events to count. The message says what
   // to change. Connect code is RESOURCE_EXHAUSTED.
   ERROR_REASON_FINDING_TOO_LARGE = 117;
+
+  // Recordings.
+  // Recording isn't available for the session, because the project's switch is
+  // off, the org may not record, a cap or limit is reached, or the client's IP
+  // started too many sessions this hour, and the reason doesn't say which.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_RECORDING_UNAVAILABLE = 133;
+  // The upload came from a known crawler's user agent. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_RECORDING_REFUSED = 134;
+  // The project's recording uploads for the day passed its byte budget. Connect
+  // code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_RECORDING_BUDGET_EXHAUSTED = 135;
 }

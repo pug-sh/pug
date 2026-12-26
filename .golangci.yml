@@ -50,6 +50,9 @@ linters:
             # stores a sign-up's affiliate referral, so both are on the ingestion path.
             - "**/internal/core/auth/**"
             - "**/internal/core/affiliates/**"
+            # Imported by the SDK handlers. Its eligibility package reads an org's recordings
+            # limit, for session replay alone.
+            - "**/internal/core/recordings/*.go"
             - "!$test"
           deny:
             - pkg: github.com/pug-sh/pug/internal/core/billing

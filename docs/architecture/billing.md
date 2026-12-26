@@ -51,7 +51,9 @@ Four properties everything below preserves.
    `internal/core/billing` or any package under it, and none of them reads
    ClickHouse at all. A quota drives a banner; that is its entire job. This
    keeps the subsystem most likely to be misconfigured structurally incapable of
-   losing customer data.
+   losing customer data. Session replay is apart from this: its uploads do ask
+   whether the org may record (`internal/core/recordings/eligibility`), and no
+   event passes through them.
 2. **Signup never writes billing.** An org with no `billing_entitlements` row is
    the *normal* state, not a defect: it resolves free on the current plan, and
    its usage period anchors on `orgs.create_time` (section 6.1). Org creation therefore

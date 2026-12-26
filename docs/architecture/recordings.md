@@ -1,7 +1,10 @@
 # Session replay
 
-> **Status: BEING BUILT.** Uploads, the dashboard's reads and usage counts come next, each with its
-> part of this page. Nothing uploads yet: `sdk.recordings.v1` will. Written 2026-12-08.
+> **Status: BEING BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
+> `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested
+> but not mounted, so no SDK can record yet. When it is, `protocol.json` lists it as
+> `configurable`, since a server without file storage leaves it out. The dashboard's reads and
+> usage counts come next, each with its part of this page.
 
 Session replay lets a project watch a visitor's session back. The SDK records the page,
 compresses it into chunks of about ten seconds, and uploads them. pug counts each session against
@@ -34,6 +37,42 @@ The SDK applies the share, picking sessions at random. Triggers record a session
 didn't pick: a rage click, a dead click, or one of up to 20 event kinds the admin names. The
 server doesn't check which applied; the cap and the byte budget bound what a key holder can
 store either way.
+
+## Upload
+
+`sdk.recordings.v1` takes a public or a private key.
+
+- **`GetRecordingSettings`** is the one read on the SDK boundary, an approved exception to its write-only
+  rule, and a Connect GET so a browser can send JSON. It answers `enabled` with the project's
+  settings, or `enabled=false` and nothing else: switched off, an org not enabled and a reached
+  cap or limit all read alike. Its minimum length is `min_duration_ms`, milliseconds on the SDK
+  wire, where the dashboard API carries a `google.protobuf.Duration`.
+- **`UploadRecordingChunk`** takes one chunk, at most 900 KiB compressed (the request's `data`
+  `max_len`), so that it fits in a NATS message on a default server. A stream is one page load in
+  one tab and a session is all of a visitor's streams; `sequence_number` (the `seq` column) orders
+  a stream's chunks. Session and stream ids are UUIDs, and the session must have started within the
+  last 48 hours by the server's clock (and less than 24 hours ahead of it), by
+  `session_start_time`'s CEL rule. Device times are stored as sent. The handler checks, in order:
+  1. **Eligibility**: the project's switch and the org's entitlement, which `eligibility.Checker`
+     caches for a minute per org. The project row comes from the API-key cache, which `UpdateMeta`
+     invalidates, so a switch-off reaches the next upload. A refusal is `FAILED_PRECONDITION`,
+     reason `RECORDING_UNAVAILABLE`, with one message whatever the cause.
+  2. **Crawlers**, on the web only. A crawler user agent is refused with `PERMISSION_DENIED`,
+     reason `RECORDING_REFUSED`. A public-key upload from a datacenter network is kept,
+     flagged `bot`, and counted toward caps, limits and usage. An `X-Pug-ASN` that isn't an ASN
+     is read as no header, and counts on `recordings.cdn_header_parse_failed_total`. An app
+     upload skips both, since an app's HTTP client names no browser.
+  3. **The day's byte budget**: `RESOURCE_EXHAUSTED`, reason `RECORDING_BUDGET_EXHAUSTED`. It
+     comes before counting, so an upload it refuses spends no cap slot.
+  4. **Counting** (below). A reached cap or limit, or the per-IP brake, refuses with
+     `RECORDING_UNAVAILABLE`, as eligibility does, and gives the day's bytes back.
+  5. **Publish**: the chunk goes to NATS, where it waits to be saved. A chunk that fails here
+     gives back its bytes and, if it counted its session, the count, so the retry counts it again.
+
+  An outage of Postgres, Redis, ClickHouse or NATS, or a full stream, answers `UNAVAILABLE`, so the
+  SDK retries. A visitor who closes the tab after step 2 doesn't stop the upload.
+
+The recording reasons are 133 to 135 in `proto/common/errors/v1/errors.proto`.
 
 ## Waiting in NATS
 
@@ -86,6 +125,39 @@ ClickHouse migration 021 holds two tables, both partitioned by session day:
   when read. Read it with the `-Merge` functions, grouped by `(project_id, session_day,
   session_id)`.
 
+## Counting and limits
+
+A session counts once, the first time its span reaches the project's minimum length. The span is
+the chunk's last event less the session's first recorded moment, so the minimum is measured
+across every page and tab. Only a counted session is listed, readable and metered in usage. A
+shorter one's chunks are saved anyway, so it opens once a later chunk takes it past the minimum,
+earlier chunks included; if none does, they go at retention. `Limits`
+(`internal/core/recordings/limits.go`) keeps the state in Redis:
+
+| Key | Holds | Expires |
+|---|---|---|
+| `rec:first:<project>:<session>` | the session's first recorded moment; the first writer wins, since every tab writes | 48 h (`sessionKeyTTL`, the start window) |
+| `rec:counted:<project>:<session>` | the counting chunk's `<stream_id>:<seq>`, so a retry of that chunk counts again instead of being stored uncounted | 48 h (`sessionKeyTTL`) |
+| `rec:count:p:<project>:<period start>` | the project's counted sessions this usage period, against its cap | a day after the period |
+| `rec:count:o:<org>:<period start>` | the org's counted sessions this period, against its limit | a day after the period |
+| `rec:ip:<project>:<ip hash>:<hour>` | new sessions from one address this hour, against the per-IP brake (`perIPHourlyNewSessions`, 500) | 1 h |
+| `rec:bytes:<project>:<day>` | bytes uploaded today, against the byte budget | 48 h (`sessionKeyTTL`) |
+
+- **The usage period** is the org's, from its entitlement: the window `GetUsage` counts.
+- **Redis can lose state.** A lost counted mark is restored from ClickHouse, which holds the
+  counted chunk once it is saved, and a lost period counter is rebuilt from `recording_chunks`
+  (`ReadCountedSessions`). A session whose counted chunk isn't saved yet can count twice, or be
+  missed by a rebuilt counter: a few minutes' worth, or hours' worth while file storage is down.
+- **Caps and limits are soft.** Sessions that reach the minimum at the same moment can overshoot
+  by a few.
+- **The per-IP brake** stops a flood from whoever holds a public key, and sits well above what an
+  office or carrier NAT shares. The address is never stored: the key holds an HMAC of it under
+  the cookieless day salt. Behind no proxy there is no client IP header, and the brake is skipped.
+- **The byte budget** is four times a day's share of the cap at 2 MiB a recording
+  (`dailyBytesPerRecording`, in `DailyByteBudget`). It bounds the uncounted chunks a key holder can store, which the cap
+  doesn't. Bytes over budget are taken back out, so a refused upload doesn't count against a
+  smaller one later.
+
 ## Retention, purge and erasure
 
 - **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
@@ -130,3 +202,10 @@ ClickHouse migration 021 holds two tables, both partitioned by session day:
 - **Locally**, `make infra` runs versitygw as the `s3` service on port 9100 with the bucket
   `pug-recordings`, and `.env.example` holds its values. `pug dev` runs no scheduled jobs, so run
   `pug cron recordings` to see a recording.
+
+## Known limits
+
+- **App recordings share the web's byte budget.** `DailyByteBudget` is sized for the web; app
+  recordings run heavier and get their own sizing with Flutter replay.
+- **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
+  project's daily budget limits its bytes, not its number of chunks.

@@ -1,5 +1,5 @@
-// Package recordings is session replay's core: how chunks wait, are saved, read
-// and erased.
+// Package recordings is session replay's core: how chunks wait, are saved, counted,
+// read and erased. Package eligibility decides who may record.
 package recordings
 
 import (
