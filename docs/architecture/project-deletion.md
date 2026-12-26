@@ -115,7 +115,7 @@ a deleted project's answers, and `pug cron tiles` only looks at live projects.
 | `usage_daily` rows | the org's billing record | the usage prune, at about 13 months |
 | `usage_periods` rows | org totals, with no project column | kept |
 | the `project_deletions` row | proof of the deletion, with no personal data | kept |
-| NATS copies | Every stream keeps every message for 30 days, processed or not. Subjects carry no project id, so a deletion cannot pick them out. | 30 days |
+| NATS copies | Every stream but `recordings`, which drops a chunk once it is saved, keeps every message for 30 days, processed or not. Subjects carry no project id, so a deletion cannot pick them out. | 30 days |
 | logs and traces | they carry the project id, not event data | telemetry retention |
 | pug's own product analytics | when configured, the app sends the project's id and name as traits of the signed-in customer | kept |
 | backups | the deployment's own | their rotation |

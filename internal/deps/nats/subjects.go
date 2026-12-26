@@ -19,6 +19,11 @@ const (
 	// Events subjects
 	EventsIngestSubject = "events.ingest"
 
+	// Session replay. Each uploaded chunk waits here, whole, for `pug cron recordings`.
+	// Publishers add the chunk's group: recordings.chunks.<group>.
+	RecordingsStream        = "recordings"
+	RecordingsChunksSubject = "recordings.chunks"
+
 	// Misc subjects
 	MiscEmailJobsSubject = "misc.email.jobs"
 

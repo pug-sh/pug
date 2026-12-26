@@ -22,6 +22,22 @@ streams:
     max_age: 720h  # 30 days
     storage: "file"
 
+  # Uploaded session replay chunks (sdk.recordings.v1), whole, waiting for
+  # `pug cron recordings` to save them. Kept out of events.> because events-writer
+  # reads all of it.
+  - name: "recordings"
+    subjects: ["recordings.chunks.>"]
+    description: "Session replay chunks waiting to be saved"
+    retention_policy: "limits"
+    max_consumers: -1
+    max_msgs: -1
+    max_bytes: 1000000000  # ~1GB; NATS_RECORDINGS_MAX_BYTES replaces it
+    max_age: 720h  # 30 days, which purge's watch window assumes
+    storage: "file"
+    # A full stream refuses new chunks, and the upload fails for the SDK to retry. The
+    # default would drop the oldest, which nobody has saved yet.
+    discard: "new"
+
   - name: "misc"
     subjects: ["misc.>"]
     description: "Low-throughput miscellaneous jobs"

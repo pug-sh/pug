@@ -150,6 +150,45 @@ func TestRemovedStreamStillDeclared(t *testing.T) {
 	wantStreams(ctx, t, js, before)
 }
 
+// A deployment gives uploaded recordings the disk it can spare, and no other stream's
+// limit moves with it.
+func TestRecordingsMaxBytes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := t.Context()
+	tn := testutil.SetupNATS(t)
+	js := connect(t, tn)
+	useProbeSchema(t, tn)
+	schema := `streams:
+  - {name: "recordings", subjects: ["recordings.chunks.>"], max_consumers: -1, max_msgs: -1, max_bytes: 1000, storage: "memory"}
+  - {name: "` + probeStreamName + `", subjects: ["` + probeSubject + `"], max_consumers: -1, max_msgs: -1, max_bytes: 1000, storage: "memory"}
+`
+	if err := os.WriteFile(os.Getenv("NATS_STREAMS_CONFIG"), []byte(schema), 0o600); err != nil {
+		t.Fatalf("write streams fixture: %v", err)
+	}
+
+	for _, tc := range []struct {
+		set  string
+		want int64
+	}{{"", 1000}, {"5000", 5000}} {
+		t.Setenv("NATS_RECORDINGS_MAX_BYTES", tc.set)
+		if err := Run(ctx); err != nil {
+			t.Fatalf("NATS_RECORDINGS_MAX_BYTES=%q: %v", tc.set, err)
+		}
+		for name, want := range map[string]int64{"recordings": tc.want, probeStreamName: 1000} {
+			stream, err := js.Stream(ctx, name)
+			if err != nil {
+				t.Fatalf("get stream %s: %v", name, err)
+			}
+			if got := stream.CachedInfo().Config.MaxBytes; got != want {
+				t.Errorf("NATS_RECORDINGS_MAX_BYTES=%q: %s takes %d bytes, want %d", tc.set, name, got, want)
+			}
+		}
+	}
+}
+
 // useProbeSchema points Run at a one-stream schema with the given removed_streams. It cannot
 // use schema/nats/streams.yaml: SetupNATS has already created those streams on memory
 // storage, and JetStream refuses to change a stream's storage type.
