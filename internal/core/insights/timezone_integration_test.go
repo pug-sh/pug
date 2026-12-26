@@ -2,7 +2,6 @@ package insights_test
 
 import (
 	"context"
-	"slices"
 	"testing"
 	"time"
 
@@ -117,57 +116,6 @@ func TestIntegration_EmptyTimezoneBucketsInUTCOnNonUTCServer(t *testing.T) {
 		}
 		if got := series[0].GetPoints()[0].GetTime().AsTime(); !got.Equal(want) {
 			t.Errorf("timezone %q: bucket = %s, want %s", tz, got.UTC().Format(time.RFC3339), want.Format(time.RFC3339))
-		}
-	}
-}
-
-// The buckets Go lists for a cohort are the ones ClickHouse puts events in, on the days the clocks
-// change too. Go's time zone data and ClickHouse's can differ on a new rule, so the year is over.
-func TestIntegration_ChartBucketsAreClickHouses(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-
-	ch := testutil.SetupClickHouse(t)
-	from := time.Date(2025, 1, 10, 10, 30, 0, 0, time.UTC)
-	for _, tz := range []string{
-		"UTC", "Asia/Kolkata", "America/New_York",
-		"America/Santiago",    // skips midnight on 7 September
-		"America/Havana",      // has midnight twice on 2 November
-		"Australia/Lord_Howe", // moves its clocks by half an hour
-	} {
-		loc, err := time.LoadLocation(tz)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range []struct {
-			granularity insightsv1.Granularity
-			step        time.Duration // no bucket is shorter
-			to          time.Time
-		}{
-			{insightsv1.Granularity_GRANULARITY_MINUTE, time.Minute, from.Add(6 * time.Hour)},
-			{insightsv1.Granularity_GRANULARITY_HOUR, 30 * time.Minute, from.AddDate(1, 0, 0)},
-			{insightsv1.Granularity_GRANULARITY_DAY, 30 * time.Minute, from.AddDate(1, 0, 0)},
-			{insightsv1.Granularity_GRANULARITY_WEEK, 30 * time.Minute, from.AddDate(1, 0, 0)},
-			{insightsv1.Granularity_GRANULARITY_MONTH, 30 * time.Minute, from.AddDate(1, 0, 0)},
-		} {
-			bucket, err := insights.BucketExpr(c.granularity, "at", tz)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var want []int64
-			if err := ch.Conn.QueryRow(t.Context(), `SELECT arraySort(groupUniqArray(toInt64(toUnixTimestamp(`+bucket+`)))) FROM (
-				SELECT fromUnixTimestamp64Milli(toInt64(?) + number * ?) AS at FROM numbers(?))`,
-				from.UnixMilli(), c.step.Milliseconds(), int(c.to.Sub(from)/c.step)).Scan(&want); err != nil {
-				t.Fatalf("%s in %s: %v", c.granularity, tz, err)
-			}
-			var got []int64
-			for _, start := range insights.ChartBuckets(c.granularity, from.In(loc), c.to) {
-				got = append(got, start.Unix())
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%s in %s: Go's %d buckets aren't ClickHouse's %d", c.granularity, tz, len(got), len(want))
-			}
 		}
 	}
 }

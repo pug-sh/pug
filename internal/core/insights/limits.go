@@ -31,11 +31,6 @@ const (
 	maxTemporaryFiles uint64 = 5 << 30
 )
 
-// maxRetentionPoints is how many points a retention answer may have. They follow from the range and
-// the breakdown values and not from the events, so a small project can ask for as many as a big one.
-// This many take a server about 140 MB to build and send.
-const maxRetentionPoints = 500_000
-
 // ClickHouse's codes for a query that hit a limit.
 const (
 	tooManyRows           = 158 // max_rows_to_read

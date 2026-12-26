@@ -47,9 +47,6 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
 }
 
-// ChartBuckets lists a chart's buckets in Go, and BucketExpr puts events in them in ClickHouse.
-var ChartBuckets, BucketExpr = chartBuckets, bucketExpr
-
 // WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
 func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {
 	return e.windowCountsQuery(projectID, req, nil, windows, now)

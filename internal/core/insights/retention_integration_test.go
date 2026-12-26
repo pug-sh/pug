@@ -3,6 +3,7 @@ package insights_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,24 +15,24 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
-	"github.com/pug-sh/pug/internal/tzx"
 )
 
-// The app reads a cohort's points by position, so every cohort has one for each day or week since its
-// own, with or without buyers. Santiago's clocks skip midnight on 6 September.
-func TestIntegration_RetentionHasEveryCohortAndDay(t *testing.T) {
+// A cohort nobody came back from is listed at 0, and $others counts its users too. Santiago's clocks
+// skip midnight on 6 September.
+func TestIntegration_RetentionKeepsCohortsNobodyCameBackFrom(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 
 	ch := testutil.SetupClickHouse(t)
 	executor := insights.NewExecutor(ch.Conn)
-	const projectID, tz = "proj_retention_gaps", "America/Santiago"
+	const projectID, tz = "proj_retention", "America/Santiago"
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := func(day, hour int) time.Time { return time.Date(2026, 9, day, hour, 0, 0, 0, loc) }
+	date := func(t time.Time) string { return t.In(loc).Format("2 Jan") }
 
 	for _, e := range []struct {
 		user, kind, country string
@@ -51,43 +52,25 @@ func TestIntegration_RetentionHasEveryCohortAndDay(t *testing.T) {
 		}
 	}
 
-	const day, week = insightsv1.Granularity_GRANULARITY_DAY, insightsv1.Granularity_GRANULARITY_WEEK
-	byCountry := []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()}
 	for _, c := range []struct {
 		name        string
-		now         time.Time
 		granularity insightsv1.Granularity
-		breakdowns  []*insightsv1.Breakdown
+		byCountry   bool
 		want        []string
 	}{
-		{"a range that is over", at(20, 12), day, nil, []string{
-			"all, 4 September, 2 users: 50 50 0 0 0 0",
-			"all, 5 September, 2 users: 0 0 0 50 0",
-			"all, 7 September, 1 users: 0 0 0",
+		{"by day", insightsv1.Granularity_GRANULARITY_DAY, false, []string{
+			"all, 2 users of 4 Sep: 50% on 4 Sep, 50% on 5 Sep",
+			"all, 2 users of 5 Sep: 50% on 8 Sep",
+			"all, 1 users of 7 Sep: 0% on 7 Sep",
 		}},
-		{"a day that hasn't begun has no value", at(8, 12), day, nil, []string{
-			"all, 4 September, 2 users: 50 50 0 0 0",
-			"all, 5 September, 2 users: 0 0 0 50",
-			"all, 7 September, 1 users: 0 0",
+		{"by week", insightsv1.Granularity_GRANULARITY_WEEK, false, []string{
+			"all, 4 users of 30 Aug: 25% on 30 Aug, 25% on 6 Sep",
+			"all, 1 users of 6 Sep: 0% on 6 Sep",
 		}},
-		{"unless a device's clock is ahead", at(6, 12), day, nil, []string{
-			"all, 4 September, 2 users: 50 50 0 0 0",
-			"all, 5 September, 2 users: 0 0 0 50",
-			"all, 7 September, 1 users: 0 0",
-		}},
-		{"a range that hasn't begun has all its days", at(2, 12), day, nil, []string{
-			"all, 4 September, 2 users: 50 50 0 0 0 0",
-			"all, 5 September, 2 users: 0 0 0 50 0",
-			"all, 7 September, 1 users: 0 0 0",
-		}},
-		{"by country", at(20, 12), day, byCountry, []string{
-			"CL, 4 September, 2 users: 50 50 0 0 0 0",
-			"$others, 5 September, 2 users: 0 0 0 50 0",
-			"$others, 7 September, 1 users: 0 0 0",
-		}},
-		{"by week", at(20, 12), week, nil, []string{
-			"all, 30 August, 4 users: 25 25",
-			"all, 6 September, 1 users: 0",
+		{"by day and country", insightsv1.Granularity_GRANULARITY_DAY, true, []string{
+			"CL, 2 users of 4 Sep: 50% on 4 Sep, 50% on 5 Sep",
+			"$others, 2 users of 5 Sep: 0% on 5 Sep, 50% on 8 Sep",
+			"$others, 1 users of 7 Sep: 0% on 7 Sep",
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -97,9 +80,9 @@ func TestIntegration_RetentionHasEveryCohortAndDay(t *testing.T) {
 					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 				},
-				Breakdowns: c.breakdowns,
 			}.Build()
-			if c.breakdowns != nil {
+			if c.byCountry {
+				spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
 				spec.SetBreakdownLimit(1)
 			}
 			resp, err := insights.ExecuteQuery(t.Context(), executor, projectID, insightsv1.QueryRequest_builder{
@@ -107,15 +90,11 @@ func TestIntegration_RetentionHasEveryCohortAndDay(t *testing.T) {
 				TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(at(3, 15)), To: timestamppb.New(at(10, 0))}.Build(),
 				Granularity: c.granularity.Enum(),
 				Timezone:    proto.String(tz),
-			}.Build(), c.now)
+			}.Build(), at(20, 12))
 			if err != nil {
 				t.Fatalf("ExecuteQuery: %v", err)
 			}
 
-			days := 1
-			if c.granularity == week {
-				days = 7
-			}
 			var got []string
 			for _, s := range resp.GetRetention().GetSeries() {
 				country := s.GetBreakdown()["$country"]
@@ -123,18 +102,15 @@ func TestIntegration_RetentionHasEveryCohortAndDay(t *testing.T) {
 					country = "all"
 				}
 				for _, cohort := range s.GetCohorts() {
-					start, err := time.ParseInLocation(time.RFC3339, cohort.GetCohort(), loc)
+					start, err := time.Parse(time.RFC3339, cohort.GetCohort())
 					if err != nil {
 						t.Fatal(err)
 					}
-					line := fmt.Sprintf("%s, %s, %v users:", country, start.Format("2 January"), cohort.GetCohortSize())
-					for i, p := range cohort.GetPoints() {
-						line += fmt.Sprintf(" %v", p.GetValue())
-						if want := tzx.DayStart(loc, start.Year(), start.Month(), start.Day()+i*days); !p.GetTime().AsTime().Equal(want) {
-							t.Errorf("%s, point %d is at %s, want %s", line, i, p.GetTime().AsTime().In(loc), want)
-						}
+					var points []string
+					for _, p := range cohort.GetPoints() {
+						points = append(points, fmt.Sprintf("%v%% on %s", p.GetValue(), date(p.GetTime().AsTime())))
 					}
-					got = append(got, line)
+					got = append(got, fmt.Sprintf("%s, %v users of %s: %s", country, cohort.GetCohortSize(), date(start), strings.Join(points, ", ")))
 				}
 			}
 			if !slices.Equal(got, c.want) {

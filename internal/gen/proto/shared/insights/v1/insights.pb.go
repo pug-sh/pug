@@ -5506,9 +5506,8 @@ type RetentionCohort_builder struct {
 	// Cohort bucket timestamp (RFC3339).
 	Cohort     *string
 	CohortSize *float64
-	// The percentage of the cohort that came back in each bucket, 0 when nobody
-	// did. There is one point per bucket, from the cohort's own to the last of
-	// time_range that has begun, so points[n] is n buckets after the cohort's.
+	// The percentage of the cohort that came back in each bucket. A bucket nobody
+	// came back in can be missing and counts as 0, so place a point by its time.
 	Points []*DataPoint
 }
 

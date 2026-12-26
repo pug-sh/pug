@@ -1233,7 +1233,8 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 		Select(retainedSelect...).
 		From("cohorts c INNER JOIN return_events re ON re.user_key = c.user_key").
 		Where(chq.RawCond("re.occur_time >= c.first_event_time")).
-		GroupBy(retainedGroupBy...)
+		GroupBy(retainedGroupBy...).
+		Having("t >= c.cohort_time")
 
 	// Final join: retained with cohort_sizes on (cohort_time[, breakdown...]). A cohort
 	// nobody came back from gets one row, 0 in its own bucket.

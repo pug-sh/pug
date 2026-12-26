@@ -182,11 +182,7 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		buckets, err := retentionBuckets(req, rows, now)
-		if err != nil {
-			return nil, &InvalidQueryError{Message: err.Error(), err: err}
-		}
-		retentionSeries, err := GroupRetentionSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), buckets)
+		retentionSeries, err := GroupRetentionSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
 		if err != nil {
 			return nil, queryFailed(err)
 		}

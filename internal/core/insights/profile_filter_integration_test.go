@@ -115,7 +115,7 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 	}
 	cameBack := func(resp *insightsv1.QueryResponse) float64 {
 		visitors := resp.GetRetention().GetSeries()[0].GetCohorts()[0]
-		return visitors.GetCohortSize() * visitors.GetPoints()[1].GetValue() / 100
+		return visitors.GetCohortSize() * visitors.GetPoints()[0].GetValue() / 100
 	}
 	for _, tc := range []struct {
 		name                     string

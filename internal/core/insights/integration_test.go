@@ -708,11 +708,20 @@ func TestIntegration(t *testing.T) {
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
 
-		resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, req, time.Now())
+		q, err := insights.BuildRetentionQuery(req, testProjectID)
 		if err != nil {
-			t.Fatalf("ExecuteQuery: %v", err)
+			t.Fatalf("BuildRetentionQuery: %v", err)
 		}
-		series := resp.GetRetention().GetSeries()
+
+		rows, err := executor.QueryRetention(ctx, testProjectID, q)
+		if err != nil {
+			t.Fatalf("QueryRetention: %v", err)
+		}
+
+		series, err := insights.GroupRetentionSeries(ctx, rows, nil, 0)
+		if err != nil {
+			t.Fatalf("GroupRetentionSeries: %v", err)
+		}
 		// At least 1 series with 1 cohort (Mar 1 sign_ups).
 		if len(series) == 0 || len(series[0].GetCohorts()) == 0 {
 			t.Fatal("expected at least 1 retention cohort")
@@ -800,11 +809,20 @@ func TestIntegration(t *testing.T) {
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
 
-		resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, req, time.Now())
+		q, err := insights.BuildRetentionQuery(req, testProjectID)
 		if err != nil {
-			t.Fatalf("ExecuteQuery: %v", err)
+			t.Fatalf("BuildRetentionQuery: %v", err)
 		}
-		series := resp.GetRetention().GetSeries()
+
+		rows, err := executor.QueryRetention(ctx, testProjectID, q)
+		if err != nil {
+			t.Fatalf("QueryRetention: %v", err)
+		}
+
+		series, err := insights.GroupRetentionSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		if err != nil {
+			t.Fatalf("GroupRetentionSeries: %v", err)
+		}
 
 		hasOthers := false
 		for _, s := range series {
@@ -1174,11 +1192,20 @@ func TestIntegration(t *testing.T) {
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
 
-		resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, req, time.Now())
+		q, err := insights.BuildRetentionQuery(req, testProjectID)
 		if err != nil {
-			t.Fatalf("ExecuteQuery: %v", err)
+			t.Fatalf("BuildRetentionQuery: %v", err)
 		}
-		series := resp.GetRetention().GetSeries()
+
+		rows, err := executor.QueryRetention(ctx, testProjectID, q)
+		if err != nil {
+			t.Fatalf("QueryRetention: %v", err)
+		}
+
+		series, err := insights.GroupRetentionSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		if err != nil {
+			t.Fatalf("GroupRetentionSeries: %v", err)
+		}
 		if len(series) < 2 {
 			t.Fatalf("expected at least 2 breakdown series, got %d", len(series))
 		}
