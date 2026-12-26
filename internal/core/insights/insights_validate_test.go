@@ -1762,6 +1762,90 @@ func TestUsualRangeValidation(t *testing.T) {
 	}
 }
 
+func TestLifetimeValueValidation(t *testing.T) {
+	const (
+		none  = insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+		total = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		sum   = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+	)
+	event := func(kind string, agg insightsv1.AggregationType, property string) *insightsv1.EventQuery {
+		return insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(), Aggregation: agg.Enum(), AggregationProperty: proto.String(property),
+		}.Build()
+	}
+	signUp, payment := event("signup", none, ""), event("purchase", sum, "amount")
+	filtered := func(e *insightsv1.EventQuery) *insightsv1.EventQuery {
+		e.GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("currency"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("USD"),
+		}.Build()})
+		return e
+	}
+	events := func(events ...*insightsv1.EventQuery) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(events) }
+	}
+	by := func(g insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.SetTimeRange(statsRange(validQueryAnchor, validQueryAnchor.Add(6*time.Hour)))
+			req.SetGranularity(g)
+		}
+	}
+
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"a sign-up and a payment", func(*insightsv1.QueryRequest) {}, ""},
+		{"the sign-up's total", events(event("signup", total, ""), payment), ""},
+		{"by filters alone", events(filtered(event("", none, "")), filtered(event("", sum, "amount"))), ""},
+		{"by hour", by(insightsv1.Granularity_GRANULARITY_HOUR), ""},
+		{"by day", by(insightsv1.Granularity_GRANULARITY_DAY), ""},
+		{"by week", by(insightsv1.Granularity_GRANULARITY_WEEK), ""},
+		{"by month", by(insightsv1.Granularity_GRANULARITY_MONTH), ""},
+		{"a breakdown and filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+
+		{"no event", events(), "lifetime_value_two_events"},
+		{"the sign-up alone", events(signUp), "lifetime_value_two_events"},
+		{"a third event", events(signUp, payment, payment), "lifetime_value_two_events"},
+		{"any event as the sign-up", events(event("", none, ""), payment), "lifetime_value_two_events"},
+		{"any event as the payment", events(signUp, event("", sum, "amount")), "lifetime_value_two_events"},
+		{"payments counted", events(signUp, event("purchase", total, "")), "lifetime_value_two_events"},
+		{"payments averaged", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "lifetime_value_two_events"},
+		{"sign-ups added up", events(event("signup", sum, "amount"), payment), "lifetime_value_two_events"},
+		{"no amount", events(signUp, event("purchase", sum, "")), "property_required_for_numeric_agg"},
+		{"by minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "lifetime_value_not_by_minute"},
+		{"a session", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+		}, "session_only_trends_segmentation"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(validQueryAnchor.Add(-24*time.Hour), validQueryAnchor))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp, payment})
+			c.mutate(req)
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got %v", err)
+				}
+				return
+			}
+			if !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}
+
 // TestSessionValidation_AppRequestShapes builds every session request the
 // dashboard app sends today (pug-sh/app at 5923f44, src/pages/routegen/overview/)
 // and checks each still validates. Every spec carries include_cookieless

@@ -21,53 +21,52 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1
 service InsightsService {
   // Query runs one product-analytics insight over the project's events, for any
   // project-wide or over-time question. spec.insight_type chooses it: trends,
-  // segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per
-  // country, returned as top_k rows keyed by ISO alpha-2), session stats and usual
-  // range (is this count normal for the time of day?).
+  // segmentation, funnel, retention, lifetime value (what new people spend), user flow
+  // (Sankey), top-K, map (a metric per country, returned as top_k rows keyed by ISO
+  // alpha-2), session stats and usual range (is this count normal for the time of day?).
   // Map, user flow and top-K each carry their own sub-message (spec.map /
   // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
   // country dimension is implicit, so spec.map may be empty. Session insights
   // (trends, segmentation or usual range with spec.session.metric, or session
   // stats) take no events either, and only trends takes breakdowns:
-  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
-  // metrics take any number.
+  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one.
   // Per-granularity range caps apply. Leave max_age out for live numbers: with it,
   // the answer can come from an earlier run, at computed_at, over the window as it
   // stood then.
   // A segmentation is one number, so it takes several events together, by the first
   // one's aggregation: ask for each on its own to tell them apart.
-  // Traffic tagged as a bot at ingest is excluded unless
-  // spec.include_bots is true, and that includes crawler_request events, one per
-  // crawler request a site reported. On those, $bot_reason names the crawler,
-  // $crawler_category is answers, search, training, seo or other,
-  // $crawler_company is absent for most search engines and SEO tools, and
-  // $crawler_verified is verified, failed (an IP outside the operator's published
-  // ranges) or unchecked (no ranges or no usable IP to check).
+  // Traffic tagged as a bot at ingest is excluded unless spec.include_bots is true,
+  // and that includes crawler_request events, one per crawler request a site reported.
   // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
   // from one call, such as a site's traffic strip. Set spec.session.metrics to any
   // of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
-  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
-  // most once, with spec.session.scope as for a single metric, and leave
-  // spec.session.metric, events and breakdowns unset. The answer is session_stats:
-  // one entry per metric, in the order asked. An entry's total is the metric over
-  // all of time_range, and its points give the metric per granularity bucket of
-  // session start, leaving out buckets with no session (choose a coarse
-  // granularity when only the totals matter). To compare with an earlier period,
-  // such as yesterday for today, also set comparison_time_range: it must end at or
-  // before time_range starts, be at most 4 days longer than it, and start within
-  // 370 days of it, and each entry then carries comparison_total, the metric over
-  // that period. A session counts in the period it started in, so one that started
-  // between the two periods counts in neither.
+  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, with
+  // spec.session.scope as for a single metric. The answer is session_stats: one entry
+  // per metric, in the order asked. An entry's total is the metric over all of
+  // time_range, and its points give the metric per granularity bucket of session
+  // start, leaving out buckets with no session (choose a coarse granularity when only
+  // the totals matter). To compare with an earlier period, such as yesterday for today,
+  // also set comparison_time_range, and each entry carries comparison_total, the metric
+  // over that period. A session counts in the period it started in, and in neither when
+  // that was between the two.
   // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
   // time of day, such as today's visitors so far. Set one event with aggregation
   // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
   // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
-  // hours, and no breakdowns. The answer is usual_range: total is the count over
-  // time_range, usual_total the median of the same count on similar past days, and
-  // points the lowest and highest count of each hour on them, leaving out a day that
-  // was far from usual in that hour, unless fewer than 5 days would be left or that
-  // hour's median is 0. With too little history or under about 500 visitors a day,
-  // usual_total and points are absent: nothing can then be said about what is usual.
+  // hours. The answer is usual_range: total is the count over time_range, usual_total
+  // the median of the same count on similar past days, and points the lowest and
+  // highest count of each hour on them, leaving out a day that was far from usual in
+  // that hour, unless fewer than 5 days would be left or that hour's median is 0. With
+  // too little history or under about 500 visitors a day, usual_total and points are
+  // absent: nothing can then be said about what is usual.
+  // Lifetime value (INSIGHT_TYPE_LIFETIME_VALUE) says what new people have spent since
+  // they signed up. Set two events: the sign-up, then the payment with
+  // AGGREGATION_TYPE_SUM and the amount as aggregation_property. time_range,
+  // filter_groups and breakdowns go by the sign-up, and payments count until now.
+  // values[n] is the amount per person by the end of the n-th bucket after the
+  // sign-up's: by day, values[6] covers 7 days. A missing value isn't 0: its bucket
+  // isn't over. Amounts in several currency_codes are added up as they are, so filter
+  // the payment on one.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
@@ -75,7 +74,7 @@ service InsightsService {
   // there: put first the event whose top values matter.
   // spec.formulas and an event's hidden only change what a dashboard tile draws:
   // Query ignores them and returns every event's series, not a formula's result.
-  // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
+  // Call get_insights_filter_schema first for the valid event kinds and property keys.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
   // performed a given set of events (with optional filters) in a time range: the
@@ -93,6 +92,11 @@ service InsightsService {
   // IS_NOT_SET also match everybody the property isn't known for, visitors without a
   // profile included. Add an IS_SET filter to leave them out. An empty string among
   // the values of IN or NOT_IN stands for them.
+  //
+  // On crawler_request events, $bot_reason names the crawler, $crawler_category is
+  // answers, search, training, seo or other, $crawler_company is absent for most search
+  // engines and SEO tools, and $crawler_verified is verified, failed (an IP outside the
+  // operator's published ranges) or unchecked (no ranges or no usable IP to check).
   //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
@@ -216,7 +220,7 @@ message InsightQuerySpec {
       "    && this.breakdowns.size() == 1)"
   };
 
-  // Breakdowns are supported for trends, funnel, and retention.
+  // Breakdowns are supported for trends, funnel, retention and lifetime value.
   // Segmentation ignores them; reject at the boundary instead.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.segmentation_no_breakdowns"
@@ -262,16 +266,35 @@ message InsightQuerySpec {
       "|| this.events.size() <= 20"
   };
 
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation.
-  // Funnel and retention builders ignore the aggregation field, so reject early.
+  // Lifetime value uses events[0] as the sign-up and events[1] as the payment.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.lifetime_value_two_events"
+    message: "lifetime value insight type requires two events, each with a kind or a filter: the sign-up, without SUM, AVG, MIN or MAX, and the payment, with SUM"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "|| (this.events.size() == 2"
+      "  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
+      "  && !(this.events[0].aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
+      "  ])"
+      "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
+  };
+
+  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and lifetime
+  // value has the rule above. Funnel and retention builders ignore the aggregation
+  // field, so reject early.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation"
+    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the payment of lifetime value"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
       "] || this.events.all(e,"
       "  !(e.aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
@@ -314,6 +337,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
+  // Lifetime value applies them to the sign-up only.
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -357,8 +381,8 @@ message InsightQuerySpec {
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
   // appear: trends, segmentation, usual range, top K) and from person-based insights
-  // (funnel, retention, user flow, and USER-dimension top K; these resolve
-  // people rather than events, so they exclude regardless of which metric is
+  // (funnel, retention, lifetime value, user flow, and USER-dimension top K; these
+  // resolve people rather than events, so they exclude regardless of which metric is
   // selected). Set true to include them. Event totals, numeric aggregations,
   // and all session metrics always count all traffic regardless of this flag.
   bool include_cookieless = 12;
@@ -665,6 +689,13 @@ message QueryRequest {
       "  && this.time_range.to - this.time_range.from <= duration('25h'))"
   };
   option (buf.validate.message).cel = {
+    id: "query_request.lifetime_value_not_by_minute"
+    message: "lifetime value insight type requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_LIFETIME_VALUE"
+      "|| this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE"
+  };
+  option (buf.validate.message).cel = {
     id: "query_request.comparison_requires_session_stats"
     message: "comparison_time_range is only supported for session stats insight type"
     expression:
@@ -751,6 +782,8 @@ message QueryResponse {
     SessionStatsResult session_stats = 8;
     // USUAL_RANGE.
     UsualRangeResult usual_range = 10;
+    // LIFETIME_VALUE.
+    LifetimeValueResult lifetime_value = 11;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
@@ -796,6 +829,10 @@ enum InsightType {
   // A count over at most 25 hours, and what is usual for the project over the same
   // clock times. The answer is usual_range.
   INSIGHT_TYPE_USUAL_RANGE = 9;
+  // What the people who signed up in each bucket have spent since, per person.
+  // events[0] is the sign-up, or whatever else makes someone new, and events[1] the
+  // payment, with SUM and the amount's property. The answer is lifetime_value.
+  INSIGHT_TYPE_LIFETIME_VALUE = 10;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -1092,7 +1129,8 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Only used for trends and segmentation; ignored for funnel and retention.
+  // Used for trends, segmentation, usual range and the payment of lifetime value;
+  // ignored for funnel and retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
@@ -1283,6 +1321,48 @@ message RetentionCohort {
   // The percentage of the cohort that came back in each bucket. A bucket nobody
   // came back in can be missing and counts as 0, so place a point by its time.
   repeated DataPoint points = 3;
+}
+
+// LifetimeValueResult is what the people who signed up in time_range have spent since,
+// per person. A person counts once, from their first events[0] in time_range. Their
+// payments, events[1], count from that moment until now, at most 48 hours, 90 days, 52
+// weeks or 24 months after the bucket they signed up in, by the granularity.
+message LifetimeValueResult {
+  // Everybody.
+  LifetimeValueRow overall = 1;
+  // One series per breakdown combination, those with the most people first and "$others"
+  // last. Without breakdowns, one series with an empty breakdown map. None when nobody
+  // signed up.
+  repeated LifetimeValueSeries series = 2;
+  // The ISO 4217 codes in the currency property of the payments, sorted. The values add
+  // up amounts in several currencies as they are.
+  repeated string currency_codes = 3;
+  // How many of the payments have no number in aggregation_property. They add nothing.
+  int64 skipped_event_count = 4;
+}
+
+// LifetimeValueSeries has the people of one breakdown combination.
+// Map keys are property names from the request's breakdowns list; values are the sign-up's.
+message LifetimeValueSeries {
+  map<string, string> breakdown = 1;
+  // Everybody in the series.
+  LifetimeValueRow overall = 2;
+  // One row per bucket that somebody signed up in, the oldest first.
+  repeated LifetimeValueRow cohorts = 3;
+}
+
+// LifetimeValueRow is a group of people and what they have spent.
+message LifetimeValueRow {
+  // The start of the bucket they signed up in. Absent in an overall row.
+  google.protobuf.Timestamp start_time = 1;
+  int64 person_count = 2;
+  // values[n] is the amount per person, people who spent nothing included, by the end of
+  // the n-th bucket after the one they signed up in. A bucket that isn't over has no
+  // value. In an overall row, values[n] is over the cohorts old enough to have one, so
+  // it can be lower than the value before it.
+  repeated double values = 3;
+  // Overall rows only: how many people values[n] is over.
+  repeated int64 mature_person_counts = 4;
 }
 
 message DataPoint {
