@@ -406,35 +406,38 @@ func TestPropertyCondition_ProfileSource_Equals(t *testing.T) {
 		t.Errorf("expected profile subquery, got: %s", sql)
 	}
 	// Post-identify events are keyed by external_id, so the identity set needs it.
-	if !strings.Contains(sql, "SELECT [p.id, p.external_id] AS dist_ids FROM profiles p FINAL WHERE") {
+	if !strings.Contains(sql, "SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids") {
 		t.Errorf("expected both ids of a profile, got: %s", sql)
 	}
 	if !strings.Contains(sql, "UNION ALL") {
 		t.Errorf("expected UNION ALL for aliases, got: %s", sql)
 	}
-	if !strings.Contains(sql, "SELECT pa.alias_id FROM profile_aliases pa") {
+	if !strings.Contains(sql, "SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id") {
 		t.Errorf("expected profile_aliases subquery, got: %s", sql)
 	}
 	if !strings.Contains(sql, "coalesce(CAST(properties.`plan` AS Nullable(String)), '')") {
 		t.Errorf("expected JSON subcolumn read for profile property, got: %s", sql)
 	}
-	// Both reads of profiles leave a deleted one out, or an erased profile's
-	// events would be back in every profile-filtered insight. Neither asks for an
-	// external_id: a profile without one still resolves by its id and aliases, and
-	// only the empty id itself is dropped.
-	const liveProfiles = "FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND " +
-		"coalesce(CAST(properties.`plan` AS Nullable(String)), '') = ?\n"
-	if n := strings.Count(sql, liveProfiles); n != 2 {
-		t.Errorf("expected 2 reads of the live profiles, got %d: %s", n, sql)
+	// Every read of profiles leaves a deleted one out, or an erased profile's
+	// events would be back in every profile-filtered insight. The two that read the
+	// property don't ask for an external_id: a profile without one still resolves by
+	// its id and aliases, and only the empty id itself is dropped.
+	const liveProfiles = "FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND "
+	if n := strings.Count(sql, liveProfiles+"coalesce(CAST(properties.`plan` AS Nullable(String)), '') = ?\n"); n != 2 {
+		t.Errorf("expected 2 reads of the live profiles on the plan, got %d: %s", n, sql)
+	}
+	if !strings.Contains(sql, liveProfiles+"startsWith(p.external_id, 'anon-')\n") {
+		t.Errorf("expected the external ids that can be an alias too, got: %s", sql)
 	}
 	if !strings.Contains(sql, "ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''") {
 		t.Errorf("expected the empty id to be dropped, got: %s", sql)
 	}
-	// Exact args: [projectID, filterValue, projectID, projectID, filterValue]
+	// Exact args: [projectID, filterValue, projectID, projectID, projectID, filterValue]
 	// Maps to: a profile's own ids (p.project_id=?, ...plan=?), aliases
-	// (pa.project_id=?, inner p.project_id=?, ...plan=?).
+	// (pa.project_id=?), external ids that can be one too (p.project_id=?), and
+	// the owners of both (p.project_id=?, ...plan=?).
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", "pro", "proj_abc", "proj_abc", "pro"}
+	wantArgs := []any{"proj_abc", "pro", "proj_abc", "proj_abc", "proj_abc", "pro"}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -462,9 +465,9 @@ func TestPropertyCondition_ProfileSource_IsSet(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(CAST(properties.`email` AS Nullable(String)), '') != ''") {
 		t.Errorf("expected IS_SET condition for profile property, got: %s", sql)
 	}
-	// Zero-arg operator: args are only projectIDs (3 total: own ids, alias outer+inner)
+	// Zero-arg operator: args are only projectIDs, one for each table read.
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", "proj_abc", "proj_abc"}
+	wantArgs := []any{"proj_abc", "proj_abc", "proj_abc", "proj_abc"}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -526,10 +529,10 @@ func TestPropertyCondition_ProfileSource_In(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(CAST(properties.`plan` AS Nullable(String)), '') IN (?, ?)") {
 		t.Errorf("expected IN condition for profile property, got: %s", sql)
 	}
-	// Multi-value operator: one (projectID, val1, val2) group per branch (own
-	// ids, alias; the alias branch carries outer + inner projectIDs).
+	// Multi-value operator: (projectID, val1, val2) for a profile's own ids and
+	// for the owners, with the aliases' and external ids' projectIDs in between.
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", "pro", "enterprise", "proj_abc", "proj_abc", "pro", "enterprise"}
+	wantArgs := []any{"proj_abc", "pro", "enterprise", "proj_abc", "proj_abc", "proj_abc", "pro", "enterprise"}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -558,9 +561,9 @@ func TestPropertyCondition_ProfileSource_GTE(t *testing.T) {
 	if !strings.Contains(sql, "coalesce(properties.`score`.:Float64, CAST(properties.`score`.:Int64 AS Nullable(Float64)), toFloat64OrNull(properties.`score`.:String)) >= ?") {
 		t.Errorf("expected typed numeric condition for profile property, got: %s", sql)
 	}
-	// Numeric operator: one (projectID, numericValue) group per branch.
+	// Numeric operator: the same places, with the value as a number.
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", 42.5, "proj_abc", "proj_abc", 42.5}
+	wantArgs := []any{"proj_abc", 42.5, "proj_abc", "proj_abc", "proj_abc", 42.5}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}
@@ -1020,7 +1023,7 @@ func TestPropertyCondition_ProfileSource_Between(t *testing.T) {
 		t.Errorf("expected typed numeric condition for profile property, got: %s", sql)
 	}
 	args := cond.Args()
-	wantArgs := []any{"proj_abc", float64(10), float64(50), "proj_abc", "proj_abc", float64(10), float64(50)}
+	wantArgs := []any{"proj_abc", float64(10), float64(50), "proj_abc", "proj_abc", "proj_abc", float64(10), float64(50)}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("expected %d args, got %d: %v", len(wantArgs), len(args), args)
 	}

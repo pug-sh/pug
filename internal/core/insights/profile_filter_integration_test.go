@@ -18,8 +18,9 @@ import (
 
 // A filter on a person's property and its opposite share everybody out between them. Somebody
 // without the property is on the side of "is not", with a profile or without one. Whoever changed
-// is on the side of what they are now, before ClickHouse merges their older row away, and an
-// anonymous id is on the side of the person it was linked to last.
+// is on the side of what they are now, before ClickHouse merges their older row away. An anonymous
+// id is on the side of the person it was linked to last, and one that is somebody's external id too
+// on the side of whoever the charts count it for.
 func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -48,9 +49,10 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 	}
 
 	// Who each condition keeps, with how many visits: a ranking of people names them.
-	onPro := []string{"joined 3", "pro 3"}
-	unknown := []string{"anon-deleted 1", "anon-visitor 1", "cookieless-visitor 1", "deleted 1", "deleted@example.com 1", "none 3"}
-	notOnPro := append([]string{"free 4", "left 3"}, unknown...)
+	onPro := []string{"joined 3", "pro 6"}
+	unknown := []string{"a-gone 1", "anon-deleted 1", "anon-visitor 1", "cookieless-visitor 1", "deleted 1", "deleted@example.com 1", "none 3"}
+	onFree := []string{"a-guest 2", "free 3", "left 3", "z-guest 1"}
+	notOnPro := slices.Concat(onFree, unknown)
 	for _, tc := range []struct {
 		name     string
 		operator commonv1.FilterOperator
@@ -64,19 +66,20 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 		{name: "does not contain", operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS, value: "pr", want: notOnPro},
 		{name: "is one of", operator: commonv1.FilterOperator_FILTER_OPERATOR_IN, values: []string{"pro", "team"}, want: onPro},
 		{name: "is none of", operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN, values: []string{"pro", "team"}, want: notOnPro},
-		{name: "is set", operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, want: append([]string{"free 4", "left 3"}, onPro...)},
+		{name: "is set", operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, want: slices.Concat(onFree, onPro)},
 		{name: "is not set", operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET, want: unknown},
 		// An empty value in a list stands for whoever has none.
 		{name: "is one of nothing or", operator: commonv1.FilterOperator_FILTER_OPERATOR_IN, values: []string{"", "pro"},
-			want: append([]string{"joined 3", "pro 3"}, unknown...)},
+			want: slices.Concat(onPro, unknown)},
 		{name: "is none of nothing or", operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN, values: []string{"", "pro"},
-			want: []string{"free 4", "left 3"}},
+			want: onFree},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := ask(t, insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 				TopK: insightsv1.TopKQuery_builder{
 					Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
+					Limit:     proto.Int32(50),
 					Scope:     commonv1.EventFilter_builder{Kind: proto.String("visit")}.Build(),
 				}.Build(),
 				IncludeCookieless: proto.Bool(true),
@@ -121,14 +124,14 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 		cookieless               bool
 		everybody, pro, notOnPro float64
 	}{
-		{"visits", trend(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), sumTrendsValues, false, 21, 6, 15},
-		{"visits", trend(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), sumTrendsValues, true, 21, 6, 15},
-		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, false, 20, 6, 14},
-		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, true, 21, 6, 15},
-		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, false, 9, 2, 7},
-		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, true, 10, 2, 8},
-		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, false, 9, 2, 7},
-		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, true, 10, 2, 8},
+		{"visits", trend(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), sumTrendsValues, false, 27, 9, 18},
+		{"visits", trend(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), sumTrendsValues, true, 27, 9, 18},
+		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, false, 26, 9, 17},
+		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, true, 27, 9, 18},
+		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, false, 12, 2, 10},
+		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, true, 13, 2, 11},
+		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, false, 12, 2, 10},
+		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, true, 13, 2, 11},
 	} {
 		name := tc.name
 		if tc.cookieless {
@@ -165,27 +168,40 @@ func seedPlans(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, p
 
 	exec("SYSTEM STOP MERGES profiles")
 	for _, p := range []struct {
-		id, properties string
-		deleted        uint8
+		id, externalID, properties string
+		deleted                    uint8
 	}{
-		{"pro", `{"plan":"pro"}`, 0},
-		{"free", `{"plan":"free"}`, 0},
-		{"none", `{}`, 0},
-		{"left", `{"plan":"pro"}`, 0},
-		{"left", `{"plan":"free"}`, 0},
-		{"joined", `{"plan":"free"}`, 0},
-		{"joined", `{"plan":"pro"}`, 0},
-		{"deleted", `{"plan":"pro"}`, 0},
-		{"deleted", `{"plan":"pro"}`, 1},
+		{"pro", "pro@example.com", `{"plan":"pro"}`, 0},
+		{"free", "free@example.com", `{"plan":"free"}`, 0},
+		{"none", "none@example.com", `{}`, 0},
+		{"left", "left@example.com", `{"plan":"pro"}`, 0},
+		{"left", "left@example.com", `{"plan":"free"}`, 0},
+		{"joined", "joined@example.com", `{"plan":"free"}`, 0},
+		{"joined", "joined@example.com", `{"plan":"pro"}`, 0},
+		{"deleted", "deleted@example.com", `{"plan":"pro"}`, 0},
+		{"deleted", "deleted@example.com", `{"plan":"pro"}`, 1},
+		{"a-guest", "anon-a-guest", `{"plan":"free"}`, 0},
+		{"z-guest", "anon-z-guest", `{"plan":"free"}`, 0},
+		{"a-gone", "anon-a-gone", `{"plan":"free"}`, 0},
+		{"a-gone", "anon-a-gone", `{"plan":"free"}`, 1},
 	} {
 		inserted = inserted.Add(time.Second)
 		exec("INSERT INTO profiles (id, project_id, external_id, properties, is_deleted, insert_time) VALUES (?, ?, ?, ?, ?, ?)",
-			p.id, projectID, p.id+"@example.com", p.properties, p.deleted, inserted)
+			p.id, projectID, p.externalID, p.properties, p.deleted, inserted)
 	}
 
-	// Somebody on pro signed in first in the shared browser, and somebody on the free plan after them.
-	links := [][2]string{{"anon-shared", "pro"}, {"anon-shared", "free"}}
+	links := [][2]string{
+		// Somebody on the free plan signed in first in the shared browser, and somebody on pro after them.
+		{"anon-shared", "free"}, {"anon-shared", "pro"},
+		// The app first identified these three by their anonymous ids, and then somebody on pro in the same
+		// browser. Of two profiles that claim an id, the one with the smaller id has it: a-guest, but not
+		// z-guest. Nor does a-gone, who is deleted.
+		{"anon-a-guest", "pro"}, {"anon-z-guest", "pro"}, {"anon-a-gone", "pro"},
+	}
 	ids := []string{"anon-shared", "anon-visitor", "cookieless-visitor"}
+	for _, guest := range []string{"a-guest", "z-guest", "a-gone"} {
+		ids = append(ids, guest, "anon-"+guest)
+	}
 	for _, person := range []string{"pro", "free", "none", "left", "joined", "deleted"} {
 		links = append(links, [2]string{"anon-" + person, person})
 		ids = append(ids, person, person+"@example.com", "anon-"+person)

@@ -322,14 +322,26 @@ func routeOperator(f *commonv1.PropertyFilter, stringExpr, numericExpr string) (
 // The rows they replaced stay in the tables, a profile's until the parts merge
 // and an alias's for good, and would count somebody by what they were.
 //
+// Of an id that is one profile's external_id and another's alias, the profile
+// with the smaller id is the owner, as in the CTE. An alias always starts with
+// "anon-", so only such external ids are looked up beside the aliases. An alias
+// of a deleted profile still claims its id here until the erasure deletes it,
+// where the CTE ignores it at once.
+//
 // It generates: [alias.]distinct_id [NOT] IN (
 //
 //	SELECT dist_id FROM (
-//	    SELECT [p.id, p.external_id] AS dist_ids FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
+//	    SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids
+//	    FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
 //	) ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''
 //	UNION ALL
-//	SELECT pa.alias_id FROM profile_aliases pa WHERE pa.project_id=?
-//	GROUP BY pa.alias_id HAVING argMax(pa.profile_id, pa.insert_time) IN (
+//	SELECT dist_id FROM (
+//	    SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id
+//	    FROM profile_aliases pa WHERE pa.project_id=? GROUP BY pa.alias_id
+//	    UNION ALL
+//	    SELECT p.external_id, p.id
+//	    FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND startsWith(p.external_id, 'anon-')
+//	) GROUP BY dist_id HAVING min(profile_id) IN (
 //	    SELECT p.id FROM profiles p FINAL WHERE p.project_id=? AND p.is_deleted=0 AND <prop_op>
 //	)
 //
@@ -360,15 +372,21 @@ func profileFilterCondition(projectID string, f *commonv1.PropertyFilter, alias 
 
 	sql := fmt.Sprintf(`%[1]s %[2]s (
 		SELECT dist_id FROM (
-			SELECT [p.id, p.external_id] AS dist_ids FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND %[3]s
+			SELECT [p.id, if(startsWith(p.external_id, 'anon-'), '', p.external_id)] AS dist_ids
+			FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND %[3]s
 		) ARRAY JOIN dist_ids AS dist_id WHERE dist_id != ''
 		UNION ALL
-		SELECT pa.alias_id FROM profile_aliases pa WHERE pa.project_id = ?
-		GROUP BY pa.alias_id HAVING argMax(pa.profile_id, pa.insert_time) IN (
+		SELECT dist_id FROM (
+			SELECT pa.alias_id AS dist_id, argMax(pa.profile_id, pa.insert_time) AS profile_id
+			FROM profile_aliases pa WHERE pa.project_id = ? GROUP BY pa.alias_id
+			UNION ALL
+			SELECT p.external_id, p.id
+			FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND startsWith(p.external_id, 'anon-')
+		) GROUP BY dist_id HAVING min(profile_id) IN (
 			SELECT p.id FROM profiles p FINAL WHERE p.project_id = ? AND p.is_deleted = 0 AND %[3]s
 		)
 	)`, distinctIDCol, membership, innerCond.SQL())
-	args := slices.Concat([]any{projectID}, innerCond.Args(), []any{projectID, projectID}, innerCond.Args())
+	args := slices.Concat([]any{projectID}, innerCond.Args(), []any{projectID, projectID, projectID}, innerCond.Args())
 
 	if n := strings.Count(sql, "?"); n != len(args) {
 		return Condition{}, fmt.Errorf("internal: filter placeholder count mismatch (%d != %d)", n, len(args))
