@@ -299,7 +299,7 @@ var cronReleasesCmd = &cobra.Command{
 
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
-	Short: "Run a retention pass; with PUG_RETENTION_ENABLED off it only logs what it would delete",
+	Short: "Delete recordings past 30 days and events past their org's length; with PUG_RETENTION_ENABLED off it only logs the events",
 	Run:   run(retentioncron.Run),
 }
 

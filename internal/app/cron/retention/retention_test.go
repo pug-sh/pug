@@ -128,3 +128,33 @@ func deletes(t *testing.T, ch *testutil.TestClickHouse, projectID string) uint64
 	}
 	return n
 }
+
+// Run hands the server's file storage to the pass: objects past 30 days go, with
+// the switch off too, since recordings expire on every deployment.
+func TestRunExpiresRecordingObjectsFromTheConfiguredStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	s3 := testutil.SetupS3(t)
+	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
+	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	t.Setenv("PUG_RETENTION_ENABLED", "false")
+	for k, v := range s3.Env() {
+		t.Setenv(k, v)
+	}
+	project := xid.New().String()
+	old := s3.PutRecording(t, project, uuid.NewString(), time.Now().AddDate(0, 0, -40))
+	recent := s3.PutRecording(t, project, uuid.NewString(), time.Now().AddDate(0, 0, -2))
+
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if s3.Has(t, old) {
+		t.Error("the 40-day-old file is still there")
+	}
+	if !s3.Has(t, recent) {
+		t.Error("the 2-day-old file went")
+	}
+}

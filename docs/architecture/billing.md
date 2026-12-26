@@ -999,7 +999,7 @@ traffic and works for custom deals too.
 
 **Retention deletes only once switched on.** Every org resolves a length (section 6),
 and `pug cron retention` deletes on it, but it ships with `PUG_RETENTION_ENABLED`
-off and only logs what it would delete ([`data-retention.md`](data-retention.md)).
+off and only logs the events it would delete ([`data-retention.md`](data-retention.md)).
 There is no ClickHouse TTL and no query clamp. Invariant 1 keeps billing out of
 *ingestion*; deletion is the larger promise, so it is its own job rather than a
 switch flipped here. Until it is on, a free org can still query year-old data,

@@ -10,6 +10,7 @@ import (
 	"github.com/rs/xid"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -75,6 +76,7 @@ func TestTablesCoverEveryEventTable(t *testing.T) {
 	for _, tb := range tables {
 		got = append(got, tb.name)
 	}
+	got = append(got, recordings.SessionTables...)
 	slices.Sort(got)
 	var want []string
 	if err := ch.Conn.QueryRow(t.Context(), `
@@ -86,7 +88,7 @@ func TestTablesCoverEveryEventTable(t *testing.T) {
 		t.Fatalf("list project tables: %v", err)
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("cut and profile tables = %v, want every table with a project_id column: %v", got, want)
+		t.Errorf("cut, profile and recording tables = %v, want every table with a project_id column: %v", got, want)
 	}
 }
 

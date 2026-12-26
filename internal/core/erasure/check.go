@@ -39,26 +39,26 @@ type batchedRequest struct {
 	frozen
 	batch        *batch
 	first, count int
-	done         map[string]bool // the tables it is done on
+	done         map[string]bool // which of doneNames it is done on
 	stored       int             // how many of them its row holds
 }
 
-// doneOnAll says whether r is done on every table.
+// doneOnAll says whether r is done on every table and on its recordings.
 func (r *batchedRequest) doneOnAll() bool {
-	for _, t := range tables {
-		if !r.done[t.name] {
+	for _, name := range doneNames() {
+		if !r.done[name] {
 			return false
 		}
 	}
 	return true
 }
 
-// doneTables are the tables r is done on, in the order of tables.
+// doneTables are the doneNames r is done on, in their order.
 func (r *batchedRequest) doneTables() []string {
 	out := []string{}
-	for _, t := range tables {
-		if r.done[t.name] {
-			out = append(out, t.name)
+	for _, name := range doneNames() {
+		if r.done[name] {
+			out = append(out, name)
 		}
 	}
 	return out
@@ -138,8 +138,9 @@ type rowCheck struct {
 // check moves on the requests in batches, as if at now. It records the statements m shows done,
 // and reads the rows of each request due a row check or whose delete vanished. A request is done
 // on a table once a pass saw each of its statements there done, or found none of its rows there at
-// or before its cut. It completes each request done on every table, once its project's stored
-// answers are gone too, and takes a request whose delete vanished with rows left out of its batch.
+// or before its cut. It erases the requests' recordings, and completes each request done on every
+// table and on its recordings, once its project's stored answers are gone too. It takes a request
+// whose delete vanished with rows left out of its batch.
 // It returns an error for each batch a day old with a request still open.
 func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 	reqs, batches, err := s.listBatched(ctx)
@@ -177,6 +178,7 @@ func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 			lost = append(lost, c.r)
 		}
 	}
+	recordingsErr := s.eraseRecordings(ctx, reqs)
 	if err := s.store(ctx, reqs, batches, now); err != nil {
 		return err
 	}
@@ -197,7 +199,7 @@ func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 			open = append(open, r)
 		}
 	}
-	return stalled(ctx, batches, open, now)
+	return errors.Join(recordingsErr, stalled(ctx, batches, open, now))
 }
 
 // listBatched lists the processing erase requests in batches, and their batches.
@@ -510,9 +512,9 @@ func stalled(ctx context.Context, batches []*batch, open []*batchedRequest, now 
 			continue
 		}
 		var waits []string
-		for _, t := range tables {
-			if slices.ContainsFunc(open, func(r *batchedRequest) bool { return r.batch == b && !r.done[t.name] }) {
-				waits = append(waits, t.name)
+		for _, name := range doneNames() {
+			if slices.ContainsFunc(open, func(r *batchedRequest) bool { return r.batch == b && !r.done[name] }) {
+				waits = append(waits, name)
 			}
 		}
 		if len(waits) == 0 {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/xid"
 
 	"github.com/pug-sh/pug/internal/app/cron"
@@ -175,4 +176,28 @@ func status(t *testing.T, pg *testutil.TestPostgres, projectID string) string {
 		t.Fatalf("read status: %v", err)
 	}
 	return s
+}
+
+// Run hands the server's file storage to the pass: the deleted project's objects go.
+func TestRunDeletesRecordingObjectsFromTheConfiguredStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	s3 := testutil.SetupS3(t)
+	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
+	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	for k, v := range s3.Env() {
+		t.Setenv(k, v)
+	}
+	projectID := seedDeletion(t, pg, time.Now().Add(-48*time.Hour))
+	key := s3.PutRecording(t, projectID, uuid.NewString(), time.Now().Add(-72*time.Hour))
+
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if s3.Has(t, key) {
+		t.Fatal("the file is still there")
+	}
 }
