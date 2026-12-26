@@ -1233,9 +1233,11 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 		Select(retainedSelect...).
 		From("cohorts c INNER JOIN return_events re ON re.user_key = c.user_key").
 		Where(chq.RawCond("re.occur_time >= c.first_event_time")).
-		GroupBy(retainedGroupBy...)
+		GroupBy(retainedGroupBy...).
+		Having("t >= c.cohort_time")
 
-	// Final join: retained with cohort_sizes on (cohort_time[, breakdown...]).
+	// Final join: retained with cohort_sizes on (cohort_time[, breakdown...]). A cohort
+	// nobody came back from gets one row, 0 in its own bucket.
 	joinParts := make([]string, 0, 1+len(breakdowns))
 	joinParts = append(joinParts, "r.cohort_time = cs.cohort_time")
 	for j := range breakdowns {
@@ -1244,20 +1246,20 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 	joinCond := strings.Join(joinParts, " AND ")
 
 	finalSelect := []string{
-		"r.cohort_time",
-		"r.t",
+		"cs.cohort_time",
+		"if(r.retained_users = 0, cs.cohort_time, r.t) AS bucket_time",
 		"if(cs.cohort_size = 0, 0, (r.retained_users * 100.0) / cs.cohort_size) AS value",
 		"cs.cohort_size",
 	}
 	for j := range breakdowns {
-		finalSelect = append(finalSelect, fmt.Sprintf("r.breakdown_%d", j))
+		finalSelect = append(finalSelect, fmt.Sprintf("cs.breakdown_%d", j))
 	}
 
 	orderBy := make([]string, 0, len(breakdowns)+2)
 	for j := range breakdowns {
-		orderBy = append(orderBy, fmt.Sprintf("r.breakdown_%d ASC", j))
+		orderBy = append(orderBy, fmt.Sprintf("cs.breakdown_%d ASC", j))
 	}
-	orderBy = append(orderBy, "r.cohort_time ASC", "r.t ASC")
+	orderBy = append(orderBy, "cs.cohort_time ASC", "bucket_time ASC")
 
 	return profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("cohorts", cohortsAgg).
@@ -1265,9 +1267,9 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 		With("return_events", returnEvents).
 		With("retained", retained).
 		Select(finalSelect...).
-		From(fmt.Sprintf("retained r INNER JOIN cohort_sizes cs ON %s", joinCond)).
-		Where(chq.RawCond("r.t >= r.cohort_time")).
-		OrderBy(orderBy...), nil
+		From(fmt.Sprintf("retained r RIGHT JOIN cohort_sizes cs ON %s", joinCond)).
+		OrderBy(orderBy...).
+		WithJoinDefaults(), nil
 }
 
 // buildEventCondition extracts EventFilter from each EventQuery and delegates

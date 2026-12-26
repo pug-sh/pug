@@ -5398,7 +5398,8 @@ func (b0 RetentionSeries_builder) Build() *RetentionSeries {
 	return m0
 }
 
-// RetentionCohort is a single cohort's retention data.
+// RetentionCohort is a single cohort's retention data. A cohort nobody came back
+// from is listed too; a bucket nobody started in has no cohort.
 type RetentionCohort struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Cohort      *string                `protobuf:"bytes,1,opt,name=cohort"`
@@ -5505,7 +5506,9 @@ type RetentionCohort_builder struct {
 	// Cohort bucket timestamp (RFC3339).
 	Cohort     *string
 	CohortSize *float64
-	Points     []*DataPoint
+	// The percentage of the cohort that came back in each bucket. A bucket nobody
+	// came back in can be missing and counts as 0, so place a point by its time.
+	Points []*DataPoint
 }
 
 func (b0 RetentionCohort_builder) Build() *RetentionCohort {

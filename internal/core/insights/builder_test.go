@@ -1,7 +1,9 @@
 package insights_test
 
 import (
+	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -502,7 +504,7 @@ func TestRetention(t *testing.T) {
 	if !strings.Contains(sql, "cs.cohort_size") {
 		t.Errorf("expected cohort size selected in SQL, got: %s", sql)
 	}
-	if !strings.Contains(sql, "ORDER BY r.cohort_time ASC, r.t ASC") {
+	if !strings.Contains(sql, "ORDER BY cs.cohort_time ASC, bucket_time ASC") {
 		t.Errorf("expected deterministic retention ordering, got: %s", sql)
 	}
 
@@ -2651,6 +2653,10 @@ func TestBuildRetentionQuery_MultiBreakdown(t *testing.T) {
 	if !strings.Contains(sql, "r.breakdown_1 = cs.breakdown_1") {
 		t.Error("expected multi-column JOIN condition for breakdown_1")
 	}
+	// The top N counts a cohort once because its rows come next to each other.
+	if !strings.Contains(sql, "ORDER BY cs.breakdown_0 ASC, cs.breakdown_1 ASC, cs.cohort_time ASC, bucket_time ASC") {
+		t.Errorf("expected rows ordered by breakdown, then cohort, got: %s", sql)
+	}
 }
 
 // TestGroupSeries_MultiBreakdown verifies correct grouping with two breakdown dimensions.
@@ -2816,6 +2822,39 @@ func TestGroupRetentionSeries_OthersInTimeOrder(t *testing.T) {
 				t.Errorf("cohort %s point %d: got %s, want %s", c.GetCohort(), j, p.GetTime().AsTime(), want)
 			}
 		}
+	}
+}
+
+// A cohort's row carries its size whatever came back, so $others divides by every merged cohort, and
+// the top values are the ones with the most users, not the ones with the most rows.
+func TestGroupRetentionSeries_CountsEachCohortOnce(t *testing.T) {
+	day1, day2, day3 := mustTime("2024-01-01T00:00:00Z"), mustTime("2024-01-02T00:00:00Z"), mustTime("2024-01-03T00:00:00Z")
+	row := func(country string, cohort, at time.Time, value, size float64) insights.RetentionRow {
+		return insights.RetentionRow{CohortTime: cohort, Time: at, Value: value, CohortSize: size, Breakdowns: []string{country}}
+	}
+	rows := []insights.RetentionRow{
+		row("GB", day1, day1, 100, 10), row("GB", day1, day2, 100, 10), row("GB", day1, day3, 50, 10),
+		row("GB", day2, day2, 100, 50), row("GB", day2, day3, 100, 50),
+		row("IN", day1, day1, 0, 90),
+		row("US", day1, day1, 0, 100),
+	}
+
+	series, err := insights.GroupRetentionSeries(t.Context(), rows, []string{"$country"}, 1)
+	if err != nil {
+		t.Fatalf("GroupRetentionSeries: %v", err)
+	}
+	var got []string
+	for _, s := range series {
+		for _, c := range s.GetCohorts() {
+			var values []float64
+			for _, p := range c.GetPoints() {
+				values = append(values, p.GetValue())
+			}
+			got = append(got, fmt.Sprintf("%s of %v: %v", s.GetBreakdown()["$country"], c.GetCohortSize(), values))
+		}
+	}
+	if want := []string{"US of 100: [0]", "$others of 100: [10 10 5]", "$others of 50: [100 100]"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

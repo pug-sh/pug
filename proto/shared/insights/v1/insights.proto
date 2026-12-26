@@ -1274,11 +1274,14 @@ message RetentionSeries {
   repeated RetentionCohort cohorts = 2;
 }
 
-// RetentionCohort is a single cohort's retention data.
+// RetentionCohort is a single cohort's retention data. A cohort nobody came back
+// from is listed too; a bucket nobody started in has no cohort.
 message RetentionCohort {
   // Cohort bucket timestamp (RFC3339).
   string cohort = 1;
   double cohort_size = 2;
+  // The percentage of the cohort that came back in each bucket. A bucket nobody
+  // came back in can be missing and counts as 0, so place a point by its time.
   repeated DataPoint points = 3;
 }
 

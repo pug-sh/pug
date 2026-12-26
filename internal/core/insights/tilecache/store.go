@@ -1,9 +1,12 @@
 package tilecache
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -24,9 +27,10 @@ const (
 	lockTTL   = 30 * time.Second
 	endTTL    = 10 * time.Second // many times as long as a waiting request takes to look again
 
-	maxAnswerBytes = 256 << 10
-	maxAnswers     = 200
-	maxListed      = 200
+	maxAnswerBytes   = 256 << 10 // compressed, as Redis holds it
+	maxUnpackedBytes = 4 << 20   // every viewer unpacks it, and 8 at once fit in 512 MiB
+	maxAnswers       = 200
+	maxListed        = 200
 
 	// indexSlack keeps an answer in its project's index a little longer than in Redis, so
 	// that two servers' clocks can't hide an answer from Erase.
@@ -144,6 +148,23 @@ func (s *Store) Look(ctx context.Context, q Question, viewed time.Time) (State, 
 	return st, nil
 }
 
+// encode is answer as Redis holds it: the same bytes each time, so TooBig measures what Put stores.
+func encode(answer *insightsv1.QueryResponse) ([]byte, error) {
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(answer)
+	if err != nil {
+		return nil, err
+	}
+	var body bytes.Buffer
+	w := gzip.NewWriter(&body)
+	if _, err := w.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return body.Bytes(), nil
+}
+
 // decode reads a stored answer, or nil when there is none. One that won't decode counts as
 // none: the next run replaces it.
 func decode(ctx context.Context, q Question, body string) *insightsv1.QueryResponse {
@@ -151,12 +172,24 @@ func decode(ctx context.Context, q Question, body string) *insightsv1.QueryRespo
 		return nil
 	}
 	resp := &insightsv1.QueryResponse{}
-	if err := proto.Unmarshal([]byte(body), resp); err != nil {
+	raw, err := unpack(body)
+	if err == nil {
+		err = proto.Unmarshal(raw, resp)
+	}
+	if err != nil {
 		slog.WarnContext(ctx, "a stored answer doesn't decode", slogx.Error(err),
 			slog.String("project_id", q.projectID), slog.String("question", q.ID()))
 		return nil
 	}
 	return resp
+}
+
+func unpack(body string) ([]byte, error) {
+	r, err := gzip.NewReader(strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(r)
 }
 
 // Lock takes q's lock for a run that started at start. It returns that run and true, or else
@@ -304,7 +337,7 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
-	body, err := proto.Marshal(answer)
+	body, err := encode(answer)
 	if err != nil {
 		return false, fmt.Errorf("encode an answer: %w", err)
 	}
@@ -341,7 +374,16 @@ func (s *Store) Put(ctx context.Context, q Question, gen string, answer *insight
 }
 
 // TooBig reports whether answer is over the most an answer may take up.
-func TooBig(answer *insightsv1.QueryResponse) bool { return proto.Size(answer) > maxAnswerBytes }
+func TooBig(answer *insightsv1.QueryResponse) bool {
+	switch size := proto.Size(answer); {
+	case size <= maxAnswerBytes:
+		return false
+	case size > maxUnpackedBytes:
+		return true
+	}
+	body, err := encode(answer)
+	return err == nil && len(body) > maxAnswerBytes
+}
 
 // deleteAnswers deletes the answers members name along with their places in the index: an
 // answer left out of the index would be one Erase can't find.

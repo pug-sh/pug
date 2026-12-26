@@ -66,6 +66,7 @@ type UserFlowRow struct {
 }
 
 // RetentionRow is a single retention aggregate for one cohort bucket, time bucket, and breakdown combination.
+// A cohort nobody came back from has one, 0 in its own bucket.
 type RetentionRow struct {
 	CohortTime time.Time
 	Time       time.Time
@@ -928,9 +929,15 @@ func applyRetentionTopN(rows []RetentionRow, properties []string, limit int) []R
 		key       string
 		cohortSum float64
 	}
+	// Each of a cohort's rows has its size, which counts once. The query puts them next to each other.
+	startsCohort := func(i int) bool {
+		return i == 0 || !rows[i].CohortTime.Equal(rows[i-1].CohortTime) || !slices.Equal(rows[i].Breakdowns, rows[i-1].Breakdowns)
+	}
 	totals := map[string]float64{}
-	for _, r := range rows {
-		totals[breakdownKey(r.Breakdowns)] += r.CohortSize
+	for i, r := range rows {
+		if startsCohort(i) {
+			totals[breakdownKey(r.Breakdowns)] += r.CohortSize
+		}
 	}
 	sorted := make([]bdTotal, 0, len(totals))
 	for k, v := range totals {
@@ -960,44 +967,36 @@ func applyRetentionTopN(rows []RetentionRow, properties []string, limit int) []R
 		cohortTime time.Time
 		time       time.Time
 	}
-	type cellAgg struct {
-		retainedUsers float64
-		cohortSize    float64
-	}
-	othersCells := map[cellKey]*cellAgg{}
+	othersSizes := map[time.Time]float64{}
+	othersRetained := map[cellKey]float64{}
 
 	var result []RetentionRow
-	for _, r := range rows {
+	for i, r := range rows {
 		if topSet[breakdownKey(r.Breakdowns)] {
 			result = append(result, r)
 			continue
 		}
-		ck := cellKey{r.CohortTime, r.Time}
-		if existing, ok := othersCells[ck]; ok {
-			retainedThis := (r.Value / 100.0) * r.CohortSize
-			existing.retainedUsers += retainedThis
-			existing.cohortSize += r.CohortSize
-		} else {
-			retainedThis := (r.Value / 100.0) * r.CohortSize
-			othersCells[ck] = &cellAgg{retainedUsers: retainedThis, cohortSize: r.CohortSize}
+		if startsCohort(i) {
+			othersSizes[r.CohortTime] += r.CohortSize
 		}
+		othersRetained[cellKey{r.CohortTime, r.Time}] += (r.Value / 100.0) * r.CohortSize
 	}
 
-	// Sorted: the series keeps row order, and a cohort's points are read by position.
-	cells := slices.SortedFunc(maps.Keys(othersCells), func(a, b cellKey) int {
+	// Sorted: the series keeps row order.
+	cells := slices.SortedFunc(maps.Keys(othersRetained), func(a, b cellKey) int {
 		return cmp.Or(a.cohortTime.Compare(b.cohortTime), a.time.Compare(b.time))
 	})
 	for _, ck := range cells {
-		agg := othersCells[ck]
+		size := othersSizes[ck.cohortTime]
 		pct := 0.0
-		if agg.cohortSize > 0 {
-			pct = (agg.retainedUsers * 100.0) / agg.cohortSize
+		if size > 0 {
+			pct = (othersRetained[ck] * 100.0) / size
 		}
 		result = append(result, RetentionRow{
 			CohortTime: ck.cohortTime,
 			Time:       ck.time,
 			Value:      pct,
-			CohortSize: agg.cohortSize,
+			CohortSize: size,
 			Breakdowns: othersBreakdowns,
 		})
 	}

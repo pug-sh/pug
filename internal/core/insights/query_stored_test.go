@@ -1004,7 +1004,7 @@ func TestRefresh(t *testing.T) {
 	t.Run("too big to store", func(t *testing.T) {
 		s := newStored(t, testutil.SetupRedis(t).Client)
 		s.pace = slowRuns
-		go func() { s.conn.ends <- heldResult{text: strings.Repeat("x", 256<<10)} }()
+		go func() { s.conn.ends <- heldResult{text: strings.Repeat("x", 4<<20)} }()
 		if outcome, _, err := s.Refresh(t.Context(), "proj", topK(later, insightsv1.TopKQuery_DIMENSION_EVENT_KIND), 1, later); err != nil || outcome != OutcomeTooBig {
 			t.Errorf("Refresh = %v, %v; want too big", outcome, err)
 		}
@@ -1035,7 +1035,7 @@ func TestAnAnswerTooBigToStore(t *testing.T) {
 	a := &asked{svc: s.Service, executor: s.executor, projectID: "proj", now: storedNow, since: time.Now()}
 	a.question, _ = tilecache.NewQuestion("proj", total(storedNow, 0), storedNow)
 	big := insightsv1.QueryResponse_builder{TopK: insightsv1.TopKResult_builder{
-		Rows: []*insightsv1.TopKRow{insightsv1.TopKRow_builder{DimensionValue: proto.String(strings.Repeat("x", 256<<10))}.Build()},
+		Rows: []*insightsv1.TopKRow{insightsv1.TopKRow_builder{DimensionValue: proto.String(strings.Repeat("x", 4<<20))}.Build()},
 	}.Build()}.Build()
 	end, err := a.record(t.Context(), s.state(), ran{resp: big, took: time.Second}, false)
 	if err != nil || end != tilecache.EndNotStored {
