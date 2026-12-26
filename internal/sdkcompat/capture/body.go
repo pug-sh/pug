@@ -5,11 +5,13 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/andybalholm/brotli"
@@ -112,6 +114,32 @@ func readAll(encoding string, r io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %w", encoding, err)
 	}
 	return out, nil
+}
+
+// GETMessage reads the message of a Connect GET request from its query: the message parameter,
+// in URL-safe base64 with optional padding when base64=1, then decompressed by its compression
+// parameter. encoding is the query's encoding parameter, "proto" or "json".
+func GETMessage(query string) (msg []byte, encoding string, err error) {
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return nil, "", fmt.Errorf("query: %w", err)
+	}
+	encoding = q.Get("encoding")
+	if encoding != "proto" && encoding != "json" {
+		return nil, "", fmt.Errorf("unsupported query encoding %q", encoding)
+	}
+	msg = []byte(q.Get("message"))
+	if q.Get("base64") == "1" {
+		if msg, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(q.Get("message"), "=")); err != nil {
+			return nil, "", fmt.Errorf("query message: %w", err)
+		}
+	}
+	if c := q.Get("compression"); c != "" {
+		if msg, err = Decompress(c, msg); err != nil {
+			return nil, "", fmt.Errorf("query message: %w", err)
+		}
+	}
+	return msg, encoding, nil
 }
 
 // Code is the Connect code a client reads from an answer: "" for success, else a code such as

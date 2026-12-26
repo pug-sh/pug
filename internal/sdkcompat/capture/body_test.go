@@ -5,7 +5,9 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
+	"encoding/base64"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -170,6 +172,38 @@ func TestCode(t *testing.T) {
 				t.Errorf("Code = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestGETMessage(t *testing.T) {
+	msg := []byte{0x0a, 0x03, 'u', '_', '1'}
+	js := []byte(`{"externalId":"u 1&2"}`)
+	tests := []struct {
+		name     string
+		query    string
+		want     []byte
+		encoding string
+	}{
+		{"base64", "connect=v1&encoding=proto&base64=1&message=" + base64.RawURLEncoding.EncodeToString(msg), msg, "proto"},
+		{"padded base64", "encoding=proto&base64=1&message=" + url.QueryEscape(base64.URLEncoding.EncodeToString(msg)), msg, "proto"},
+		{"gzip", "encoding=proto&base64=1&compression=gzip&message=" + base64.RawURLEncoding.EncodeToString(gzipBytes(t, msg)), msg, "proto"},
+		{"json", "connect=v1&encoding=json&message=" + url.QueryEscape(string(js)), js, "json"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, encoding, err := capture.GETMessage(tt.query)
+			if err != nil {
+				t.Fatalf("GETMessage: %v", err)
+			}
+			if !bytes.Equal(got, tt.want) || encoding != tt.encoding {
+				t.Errorf("GETMessage = %q, %q; want %q, %q", got, encoding, tt.want, tt.encoding)
+			}
+		})
+	}
+	for _, bad := range []string{"encoding=xml&message=x", "encoding=proto&base64=1&message=***", "encoding=proto&compression=compress&message=x"} {
+		if _, _, err := capture.GETMessage(bad); err == nil {
+			t.Errorf("GETMessage(%q) accepted it", bad)
+		}
 	}
 }
 
