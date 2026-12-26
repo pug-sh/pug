@@ -142,12 +142,11 @@ func TestGroupCohortMetrics(t *testing.T) {
 			"$others, 2 Jan 00:00, 2: 7",
 		}},
 		{"groups of one size go by name", []cohortMetricsRow{
-			joined(1, 1, "b"), joined(1, 1, "c"), joined(1, 1, "a"),
-		}, 1, 91, 2, []string{
+			joined(1, 1, "b"), joined(1, 1, "a!"), joined(1, 1, "a"),
+		}, 1, 91, 1, []string{
 			"everybody, 3:",
 			"a, 1:", "a, 1 Jan 00:00, 1:",
-			"b, 1:", "b, 1 Jan 00:00, 1:",
-			"$others, 1:", "$others, 1 Jan 00:00, 1:",
+			"$others, 2:", "$others, 1 Jan 00:00, 2:",
 		}},
 		{"groups whose values have a NUL", []cohortMetricsRow{
 			joined(1, 1, "a\x00b", "c"), joined(1, 2, "a", "b\x00c"),

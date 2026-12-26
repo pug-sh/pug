@@ -333,41 +333,129 @@ func TestIntegration_CohortMetrics(t *testing.T) {
 		}
 	})
 
-	t.Run("purchases that arrived twice", func(t *testing.T) {
-		// The two copies stay two rows, as they are until ClickHouse merges them and keeps the newest. It drops one within a batch.
+	t.Run("events that arrived twice", func(t *testing.T) {
+		// Two copies stay two rows until ClickHouse merges them and keeps the newest. It drops one within a batch.
 		if err := ch.Conn.Exec(t.Context(), "SYSTEM STOP MERGES events"); err != nil {
 			t.Fatal(err)
 		}
 		project := t.Name()
+		signup := joined("ann", at(1, 9), "campaign", "spring", "$country", "US")
 		raised, lowered, noAmount := paid("ann", at(1, 10), 5.0), paid("ann", at(1, 10), 90.0), paid("ann", at(1, 10), nil)
-		raised.id, lowered.id, noAmount.id = uuid.NewString(), uuid.NewString(), uuid.NewString()
-		insertActions(t, ch.Conn, project, joined("ann", at(1, 9)), raised, lowered, noAmount, paid("ann", at(1, 10), 5.0))
-		time.Sleep(5 * time.Millisecond)
-		raised.amount, lowered.amount = 7.0, 80.0
-		insertActions(t, ch.Conn, project, raised, lowered, noAmount)
-		var rows, times uint64
-		if err := ch.Conn.QueryRow(t.Context(), "SELECT count(), uniqExact(insert_time) FROM events WHERE project_id = ?", project).Scan(&rows, &times); err != nil || rows != 8 || times != 2 {
-			t.Fatalf("%d rows of %d times, want 8 of 2 (%v)", rows, times, err)
+		for _, e := range []*action{&signup, &raised, &lowered, &noAmount} {
+			e.id = uuid.NewString()
 		}
-		for a, want := range map[insightsv1.AggregationType][]string{
-			insightsv1.AggregationType_AGGREGATION_TYPE_SUM:          {"everybody, 1: 92 over [1]", "all, 1: 92 over [1]", "all, 1 Jan 00:00, 1: 92", "1 skipped"},
-			insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL:        {"everybody, 1: 4 over [1]", "all, 1: 4 over [1]", "all, 1 Jan 00:00, 1: 4"},
-			insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS: {"everybody, 1: 100 over [1]", "all, 1: 100 over [1]", "all, 1 Jan 00:00, 1: 100"},
-		} {
-			if got := askCohortMetrics(t, executor, project, at(2, 12), func(req *insightsv1.QueryRequest) {
-				from(at(1, 0), at(5, 0))(req)
-				counting(a)(req)
-			}); !slices.Equal(got, want) {
-				t.Errorf("%s: got %q, want %q", a, got, want)
+		insertActions(t, ch.Conn, project, signup, raised, lowered, noAmount, paid("ann", at(1, 10), 5.0))
+		time.Sleep(5 * time.Millisecond)
+		signup.props, raised.amount, lowered.amount = []string{"campaign", "winter", "$country", "IN"}, 7.0, 80.0
+		insertActions(t, ch.Conn, project, signup, raised, lowered, noAmount)
+
+		const (
+			total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+			unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+			sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		)
+		over := func(amount string) ask {
+			return only(1, commonv1.PropertyFilter_builder{
+				Property: proto.String("amount"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(), Value: proto.String(amount),
+			})
+		}
+		equals := func(property, value string) commonv1.PropertyFilter_builder {
+			return commonv1.PropertyFilter_builder{
+				Property: proto.String(property), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String(value),
+			}
+		}
+		after := func(campaign string) ask { return only(0, equals("campaign", campaign)) }
+		// Countries have an index, by which ClickHouse can skip the newest copy and must not, so both events ask for one.
+		signupsFrom := func(country string) ask {
+			return func(req *insightsv1.QueryRequest) {
+				req.GetSpec().GetEvents()[1].GetEvent().SetKind("signup")
+				only(0, equals("$country", country))(req)
+				only(1, equals("$country", country))(req)
+			}
+		}
+		ann := func(group, value string, more ...string) []string {
+			return append([]string{"everybody, 1: " + value + " over [1]", group + ", 1: " + value + " over [1]", group + ", 1 Jan 00:00, 1: " + value}, more...)
+		}
+		for _, state := range []struct {
+			name string
+			rows uint64
+			// ClickHouse gives the same question the same answer for a minute, so the second one is asked an hour later.
+			now time.Time
+		}{{"two rows", 9, at(2, 12)}, {"merged", 5, at(2, 13)}} {
+			if state.name == "merged" {
+				for _, stmt := range []string{"SYSTEM START MERGES events", "OPTIMIZE TABLE events FINAL"} {
+					if err := ch.Conn.Exec(t.Context(), stmt); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			var rows uint64
+			if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM events WHERE project_id = ?", project).Scan(&rows); err != nil || rows != state.rows {
+				t.Fatalf("%s: %d rows, want %d (%v)", state.name, rows, state.rows, err)
+			}
+			for _, c := range []struct {
+				name        string
+				aggregation insightsv1.AggregationType
+				ask         ask
+				want        []string
+			}{
+				{"sum", sum, nil, ann("all", "92", "1 skipped")},
+				{"total", total, nil, ann("all", "4")},
+				{"unique", unique, nil, ann("all", "100")},
+				{"sum of what was over 85 at first", sum, over("85"), ann("all", "0")},
+				{"total of what was over 85 at first", total, over("85"), ann("all", "0")},
+				{"unique of what was over 85 at first", unique, over("85"), ann("all", "0")},
+				{"sum of what is over 6 now", sum, over("6"), ann("all", "87")},
+				{"total of what is over 6 now", total, over("6"), ann("all", "2")},
+				{"unique of what is over 6 now", unique, over("6"), ann("all", "100")},
+				{"by campaign", total, split(10), ann("winter", "4")},
+				{"sign-ups of the campaign it is now", total, after("winter"), ann("all", "4")},
+				{"sign-ups of the campaign it was at first", total, after("spring"), []string{"everybody, 0:"}},
+				{"sign-ups from the country it is now", total, signupsFrom("IN"), ann("all", "1")},
+				{"sign-ups from the country it was at first", total, signupsFrom("US"), []string{"everybody, 0:"}},
+			} {
+				if got := askCohortMetrics(t, executor, project, state.now, func(req *insightsv1.QueryRequest) {
+					from(at(1, 0), at(5, 0))(req)
+					counting(c.aggregation)(req)
+					if c.ask != nil {
+						c.ask(req)
+					}
+				}); !slices.Equal(got, c.want) {
+					t.Errorf("%s, %s: got %q, want %q", state.name, c.name, got, c.want)
+				}
 			}
 		}
 	})
 }
 
-// askCohortMetrics asks by day what people who signed up have spent, changed by change, and writes the answer out.
-func askCohortMetrics(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
-	t.Helper()
-	req := insightsv1.QueryRequest_builder{
+// ClickHouse should leave out events of other kinds before FINAL merges copies. If it didn't, the chart
+// would only take longer, which no answer shows. What isn't in the sort key has to wait for the merge,
+// or an older copy would count where the newest one fails a filter.
+func TestIntegration_CohortMetricsFiltersKindsFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	from, to := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	insertActions(t, ch.Conn, "acme", action{kind: "signup", user: "ann", at: from})
+	req := cohortMetricsRequest()
+	req.SetTimeRange(statsRange(from, to))
+	// Had both events the same end, ClickHouse would find their kinds without a condition of their own.
+	sql, args, err := insights.CohortMetricsQuery(req, "acme", to, to.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := explainPlan(t.Context(), t, ch.Conn, "actions = 1", sql, args)
+	_, first, _ := strings.Cut(plan, "Prewhere filter column:")
+	first, _, _ = strings.Cut(first, "\n")
+	if want := "project_id = 'acme' AND kind IN ('signup', 'purchase')"; strings.TrimSpace(first) != want {
+		t.Errorf("before it merges copies, ClickHouse filters by %q, want %q:\n%s", first, want, plan)
+	}
+}
+
+// cohortMetricsRequest asks by day what people who signed up have spent.
+func cohortMetricsRequest() *insightsv1.QueryRequest {
+	return insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS.Enum(),
 			Events: []*insightsv1.EventQuery{
@@ -380,6 +468,12 @@ func askCohortMetrics(t *testing.T, executor *insights.Executor, project string,
 		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 	}.Build()
+}
+
+// askCohortMetrics sends a cohortMetricsRequest that change has changed, and writes the answer out.
+func askCohortMetrics(t *testing.T, executor *insights.Executor, project string, now time.Time, change func(*insightsv1.QueryRequest)) []string {
+	t.Helper()
+	req := cohortMetricsRequest()
 	change(req)
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatal(err)

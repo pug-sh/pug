@@ -125,35 +125,33 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		return "", nil, err
 	}
 
-	// amount is what an event counts for. Of an event that arrived more than once, ClickHouse keeps the
-	// newest copy when it merges them, so only that one counts before too.
-	amount, currency := "1.", "''"
-	counted := "arrayFilter((c, copy) -> copy = 1 AND c.3 >= joined_time, copies, arrayEnumerateUniq(copies.1))"
+	amount, currency := "1.", "''" // what an event counts for
+	counted := "arrayFilter(c -> c.1 >= joined_time, groupArrayIf((occur_time, currency, amount), is_counted))"
 	if second := spec.GetEvents()[1]; second.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_SUM {
 		amount = "ifNull(toFloat64OrNull(" + chq.PropertyExprAliased(second.GetAggregationProperty(), "e") + "), nan)"
 		currency = "extract(upper(" + chq.PropertyExprAliased("currency", "e") + "), '^[A-Z][A-Z][A-Z]$')"
 	} else if second.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS {
-		counted = "arraySlice(arraySort(c -> c.3, " + counted + "), 1, 1)" // a person's first
+		counted = "arraySlice(arraySort(c -> c.1, " + counted + "), 1, 1)" // a person's first
 	}
 
+	// Only the newest copy of an event may count, and none does if that one fails a filter. ClickHouse can leave
+	// out events of other kinds before it merges copies, but it doesn't always find the kinds in the Or.
+	kinds := []string{spec.GetEvents()[0].GetEvent().GetKind(), spec.GetEvents()[1].GetEvent().GetKind()}
 	scanned := chq.NewQuery().
-		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time", "e.insert_time AS insert_time",
-			"cityHash64(e.event_id, e.kind, toStartOfMinute(e.occur_time)) AS id", // what the events table merges copies by
-			amount+" AS amount", currency+" AS currency").
+		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time", currency+" AS currency", amount+" AS amount").
 		SelectExpr(joins.SQL()+" AS is_join", joins.Args()...).
 		SelectExpr(counts.SQL()+" AS is_counted", counts.Args()...).
-		From(profiles.IdentityJoinedEvents()).
+		From(profiles.IdentityJoinedNewestEvents()).
 		Where(
 			chq.Eq("e.project_id", projectID),
+			chq.When(!slices.Contains(kinds, ""), chq.In("e.kind", kinds)),
 			chq.Gte("e.occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			cookielessExclusionCond(excludeCookielessForPersons(spec), "e"),
 			botExclusionCond(excludeBots(spec), "e"),
 			chq.Or(joins, counts),
 		)
 	people := chq.NewQuery().
-		Select("minIf(occur_time, is_join) AS joined_time",
-			"arrayReverseSort(c -> c.2, groupArrayIf((id, insert_time, occur_time, amount, currency), is_counted)) AS copies",
-			counted+" AS counted").
+		Select("minIf(occur_time, is_join) AS joined_time", counted+" AS counted").
 		From("scanned").
 		GroupBy("user_key").
 		Having("countIf(is_join) > 0")
@@ -162,7 +160,7 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		Select(cohort+" AS cohort_time", bucket+" AS bucket_time", "entry.2 AS currency",
 			"sum(entry.3) AS value", "toInt64(sum(entry.4)) AS person_count", "toInt64(sum(entry.5)) AS skipped_count").
 		From("people ARRAY JOIN arrayConcat([(joined_time, '', 0., 1, 0)], arrayMap("+
-			"c -> if(isFinite(c.4), (c.3, c.5, c.4, 0, 0), (c.3, '', 0., 0, 1)), counted)) AS entry").
+			"c -> if(isFinite(c.3), (c.1, c.2, c.3, 0, 0), (c.1, '', 0., 0, 1)), counted)) AS entry").
 		GroupBy("cohort_time", "bucket_time", "currency")
 	for i, b := range spec.GetBreakdowns() {
 		scanned.Select(fmt.Sprintf("%s AS property_%d", chq.PropertyExprAliased(b.GetProperty(), "e"), i))
@@ -170,7 +168,7 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 		q.Select(fmt.Sprintf("breakdown_%d", i)).GroupBy(fmt.Sprintf("breakdown_%d", i))
 	}
 	return profiles.WithIdentityUnion(q, projectID).With("scanned", scanned).With("people", people).
-		WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
+		WithPrewhereIfFinal().WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 }
 
 // groupCohortMetrics makes an answer with totals out of rows, given what cohortMetricsBuckets returns.
@@ -179,13 +177,14 @@ func cohortMetricsQuery(req *insightsv1.QueryRequest, projectID string, to, unti
 func groupCohortMetrics(ctx context.Context, rows []cohortMetricsRow, properties []string, limit int, buckets []time.Time, values int) (*insightsv1.CohortMetricsResult, error) {
 	// Unlike breakdownKey, this tells values with a NUL in them apart.
 	key := func(row cohortMetricsRow) string { return fmt.Sprintf("%q", row.Breakdowns) }
-	people := map[string]int64{}
+	people, names := map[string]int64{}, map[string][]string{}
 	for _, row := range rows {
 		people[key(row)] += row.People
+		names[key(row)] = row.Breakdowns
 	}
 	place := map[string]int{}
 	for i, group := range slices.SortedFunc(maps.Keys(people), func(a, b string) int {
-		return cmp.Or(cmp.Compare(people[b], people[a]), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(people[b], people[a]), slices.Compare(names[a], names[b]))
 	}) {
 		place[group] = min(i, limit)
 	}

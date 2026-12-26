@@ -600,6 +600,19 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithPrewhereIfFinal filters by key columns before FINAL merges", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events FINAL").
+				WithPrewhereIfFinal(),
+		)
+		want := "SELECT 1\nFROM events FINAL\nSETTINGS optimize_move_to_prewhere_if_final = 1"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("WithStandardGrouping pins GROUPING to the SQL standard", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().
