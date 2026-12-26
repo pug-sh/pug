@@ -69,8 +69,8 @@ type IdeasServiceClient interface {
 	// CANNOT_TELL: two ways to compare them contradict each other, as with what people do last in a visit. More people
 	// won't help.
 	// ALMOST_EVERYBODY: almost everybody does it, so too few others are left to compare them with.
-	// NOT_TESTABLE_YET: Pug is new here, so everybody still looks like a new person. It can be tested from answer_time
-	// on.
+	// NOT_TESTABLE_YET: when it was tested, Pug was so new here that everybody still looked like a new person. It can be
+	// tested from answer_time on. When that has passed, someone can test it right away on the Ideas page.
 	// NOT_TESTABLE_HERE: visitors haven't accepted cookies, so Pug can't tell who comes back. More people won't help.
 	// With these last two, what people do on the same day can still be tested.
 	// No verdict proves a cause. Say that people who did it reached the outcome more often, or less often, never that it
@@ -148,8 +148,8 @@ type IdeasServiceHandler interface {
 	// CANNOT_TELL: two ways to compare them contradict each other, as with what people do last in a visit. More people
 	// won't help.
 	// ALMOST_EVERYBODY: almost everybody does it, so too few others are left to compare them with.
-	// NOT_TESTABLE_YET: Pug is new here, so everybody still looks like a new person. It can be tested from answer_time
-	// on.
+	// NOT_TESTABLE_YET: when it was tested, Pug was so new here that everybody still looked like a new person. It can be
+	// tested from answer_time on. When that has passed, someone can test it right away on the Ideas page.
 	// NOT_TESTABLE_HERE: visitors haven't accepted cookies, so Pug can't tell who comes back. More people won't help.
 	// With these last two, what people do on the same day can still be tested.
 	// No verdict proves a cause. Say that people who did it reached the outcome more often, or less often, never that it

@@ -237,7 +237,8 @@ takes a person who is signed in.
 Private keys and apps connected over MCP only read them, through `shared.ideas.v1` (the tool
 `list_ideas`). It says less than the app's API, since an assistant passes on whatever it reads: the two
 shares come only with a verdict that compares them, and where nobody counts yet it says that instead of
-`NEEDS_MORE_PEOPLE`. `ObstacleTo` decides when that is, by the same rule as the app's page.
+`NEEDS_MORE_PEOPLE`. `ObstacleTo` decides when that is, by the same rule as the app's page. It goes by
+the last test: nobody counts until a later one has run.
 
 ## Erasure, deletion, retention
 

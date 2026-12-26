@@ -692,7 +692,8 @@ func TestWhatHeldUpOnce(t *testing.T) {
 	}
 }
 
-// More people don't help where nobody at all counts. That ends by itself in a new project, and never without cookies.
+// More people don't help where nobody at all counts. That ends by itself in a new project, once a test has run that can have
+// the first people in it, and never without cookies.
 func TestObstacleTo(t *testing.T) {
 	const (
 		more  = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
@@ -700,40 +701,46 @@ func TestObstacleTo(t *testing.T) {
 	)
 	signup := reaches(does("signup"))
 	start := today.AddDate(0, 0, 3)
-	end := today.AddDate(0, 0, 17) // when the first who count have their second week behind them
+	end := today.AddDate(0, 0, 18) // when a test has the first who count in it
 	tests := []struct {
 		name       string
 		outcome    *ideasv1.Outcome
 		verdict    ideasv1.Verdict
 		start      time.Time // from when on people count, zero when nobody came whom pug can recognize later
+		arrivals   int64
 		cookieless int64
-		now        time.Time
+		tested     time.Time // zero for a test that doesn't say when it ran
 		want       Obstacle
 		until      time.Time
 	}{
-		{"nobody counts yet", comesBack(), more, start, 0, today, TooNew, end},
-		{"nobody counts yet, and some come without cookies", comesBack(), more, start, 40, today, TooNew, end},
-		{"a second before the first can have come back", comesBack(), more, start, 0, end.Add(-time.Second), TooNew, end},
-		{"the first can have come back", comesBack(), more, start, 0, end, NoObstacle, time.Time{}},
-		{"all come without cookies", comesBack(), more, time.Time{}, 40, today, NoCookies, time.Time{}},
-		{"nobody came at all", comesBack(), more, time.Time{}, 0, today, NoObstacle, time.Time{}},
-		{"it has an answer from before", comesBack(), holds, start, 0, today, NoObstacle, time.Time{}},
-		{"it has an answer from before, and all come without cookies", comesBack(), holds, time.Time{}, 40, today, NoObstacle, time.Time{}},
-		{"on the same day, everybody counts", signup, more, time.Time{}, 40, today, NoObstacle, time.Time{}},
+		{"nobody counts yet", comesBack(), more, start, 0, 0, today, TooNew, end},
+		{"nobody counts yet, and some come without cookies", comesBack(), more, start, 0, 40, today, TooNew, end},
+		{"a second before a test has the first in it", comesBack(), more, start, 0, 0, end.Add(-time.Second), TooNew, end},
+		{"earlier that day, with the first in it", comesBack(), more, start, 2, 0, end.Add(-time.Second), NoObstacle, time.Time{}},
+		{"nobody has come since", comesBack(), more, start, 0, 0, end, NoObstacle, time.Time{}},
+		{"it ran nobody knows when", comesBack(), more, start, 0, 0, time.Time{}, TooNew, end},
+		{"all come without cookies", comesBack(), more, time.Time{}, 0, 40, today, NoCookies, time.Time{}},
+		{"nobody came at all", comesBack(), more, time.Time{}, 0, 0, today, NoObstacle, time.Time{}},
+		{"it has an answer from before", comesBack(), holds, start, 0, 0, today, NoObstacle, time.Time{}},
+		{"it has an answer from before, and all come without cookies", comesBack(), holds, time.Time{}, 0, 40, today, NoObstacle, time.Time{}},
+		{"on the same day, everybody counts", signup, more, time.Time{}, 0, 40, today, NoObstacle, time.Time{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			test := ideasv1.IdeaTest_builder{Verdict: &tt.verdict, CookielessCount: &tt.cookieless}.Build()
+			test := ideasv1.IdeaTest_builder{Verdict: &tt.verdict, ArrivalCount: &tt.arrivals, CookielessCount: &tt.cookieless}.Build()
 			if !tt.start.IsZero() {
 				test.SetCountingStartTime(timestamppb.New(tt.start))
 			}
-			got, until := ObstacleTo(ideasv1.Idea_builder{Outcome: tt.outcome, Test: test}.Build(), tt.now)
+			if !tt.tested.IsZero() {
+				test.SetTestTime(timestamppb.New(tt.tested))
+			}
+			got, until := ObstacleTo(ideasv1.Idea_builder{Outcome: tt.outcome, Test: test}.Build())
 			if got != tt.want || !until.Equal(tt.until) {
 				t.Errorf("ObstacleTo = %v until %v, want %v until %v", got, until, tt.want, tt.until)
 			}
 		})
 	}
-	if got, _ := ObstacleTo(ideasv1.Idea_builder{Outcome: comesBack()}.Build(), today); got != NoObstacle {
+	if got, _ := ObstacleTo(ideasv1.Idea_builder{Outcome: comesBack()}.Build()); got != NoObstacle {
 		t.Errorf("ObstacleTo an idea without a test = %v, want none", got)
 	}
 }

@@ -46,8 +46,8 @@ service IdeasService {
   // CANNOT_TELL: two ways to compare them contradict each other, as with what people do last in a visit. More people
   // won't help.
   // ALMOST_EVERYBODY: almost everybody does it, so too few others are left to compare them with.
-  // NOT_TESTABLE_YET: Pug is new here, so everybody still looks like a new person. It can be tested from answer_time
-  // on.
+  // NOT_TESTABLE_YET: when it was tested, Pug was so new here that everybody still looked like a new person. It can be
+  // tested from answer_time on. When that has passed, someone can test it right away on the Ideas page.
   // NOT_TESTABLE_HERE: visitors haven't accepted cookies, so Pug can't tell who comes back. More people won't help.
   // With these last two, what people do on the same day can still be tested.
   // No verdict proves a cause. Say that people who did it reached the outcome more often, or less often, never that it
@@ -138,8 +138,8 @@ export message IdeaTest {
   // About how many have to do it for an answer, always more than did_count. Only on VERDICT_NEEDS_MORE_PEOPLE, and
   // unset while Pug can't say, as when too few reached the outcome.
   int64 needed_count = 9;
-  // No answer comes before about then. On VERDICT_NEEDS_MORE_PEOPLE it is when needed_count will have done it at the
-  // present pace, unset when that takes more than a year, and it can have passed when nobody tested the idea since. On
-  // VERDICT_NOT_TESTABLE_YET it is when the first people count.
+  // No answer comes before about then, and it can have passed when nobody tested the idea since. On
+  // VERDICT_NEEDS_MORE_PEOPLE it is when needed_count will have done it at the present pace, unset when that takes more
+  // than a year. On VERDICT_NOT_TESTABLE_YET it is when the first people count.
   google.protobuf.Timestamp answer_time = 10;
 }

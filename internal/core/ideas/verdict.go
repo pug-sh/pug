@@ -431,10 +431,10 @@ const (
 	NoCookies           // all visitors come without cookies, so nobody can be recognized later
 )
 
-// ObstacleTo returns what keeps an idea about coming back from being tested, and when that ends if it does so by itself: once
-// the first who count have their second week behind them. The app's page has the same rule, and an assistant has to say what
-// people read there.
-func ObstacleTo(idea *ideasv1.Idea, now time.Time) (Obstacle, time.Time) {
+// ObstacleTo returns why nobody at all counted in the last test of an idea about coming back, and from when on a new test can
+// have somebody in it, which can have passed since. A test that doesn't say when it ran counts as one before that. The app's
+// page has the same rule, and an assistant has to say what people read there.
+func ObstacleTo(idea *ideasv1.Idea) (Obstacle, time.Time) {
 	test := idea.GetTest()
 	if !idea.GetOutcome().HasSecondWeekReturn() || test.GetVerdict() != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
 		return NoObstacle, time.Time{}
@@ -445,7 +445,9 @@ func ObstacleTo(idea *ideasv1.Idea, now time.Time) (Obstacle, time.Time) {
 		}
 		return NoObstacle, time.Time{} // nobody came at all
 	}
-	if until := test.GetCountingStartTime().AsTime().Add(secondWeekOver); until.After(now) {
+	// A test looks at whole days. The first who count can be in one from the day after the end of their second week on.
+	until := test.GetCountingStartTime().AsTime().Add(secondWeekOver + day)
+	if test.GetArrivalCount() == 0 && until.After(test.GetTestTime().AsTime()) {
 		return TooNew, until
 	}
 	return NoObstacle, time.Time{}

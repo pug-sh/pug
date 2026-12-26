@@ -809,9 +809,9 @@ type IdeaTest_builder struct {
 	// About how many have to do it for an answer, always more than did_count. Only on VERDICT_NEEDS_MORE_PEOPLE, and
 	// unset while Pug can't say, as when too few reached the outcome.
 	NeededCount *int64
-	// No answer comes before about then. On VERDICT_NEEDS_MORE_PEOPLE it is when needed_count will have done it at the
-	// present pace, unset when that takes more than a year, and it can have passed when nobody tested the idea since. On
-	// VERDICT_NOT_TESTABLE_YET it is when the first people count.
+	// No answer comes before about then, and it can have passed when nobody tested the idea since. On
+	// VERDICT_NEEDS_MORE_PEOPLE it is when needed_count will have done it at the present pace, unset when that takes more
+	// than a year. On VERDICT_NOT_TESTABLE_YET it is when the first people count.
 	AnswerTime *timestamppb.Timestamp
 }
 

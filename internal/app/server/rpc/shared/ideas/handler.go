@@ -5,7 +5,6 @@ package ideas
 import (
 	"context"
 	"errors"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -39,10 +38,9 @@ func (s *Server) List(
 		// The service logged and recorded it. An assistant reads this and passes it on.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("could not read this project's ideas, try again in a moment"))
 	}
-	now := time.Now()
 	ideas := make([]*sharedideasv1.Idea, len(saved))
 	for i, idea := range saved {
-		ideas[i] = ideaToRPC(idea, now)
+		ideas[i] = ideaToRPC(idea)
 	}
 	return connect.NewResponse(sharedideasv1.ListResponse_builder{Ideas: ideas}.Build()), nil
 }

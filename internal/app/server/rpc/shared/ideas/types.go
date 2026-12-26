@@ -1,8 +1,6 @@
 package ideas
 
 import (
-	"time"
-
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -11,15 +9,15 @@ import (
 	sharedideasv1 "github.com/pug-sh/pug/internal/gen/proto/shared/ideas/v1"
 )
 
-// ideaToRPC returns an idea as assistants read it at now. What the idea doesn't have is left out, or they would take an empty
-// name or a false for something that was said.
-func ideaToRPC(idea *ideasv1.Idea, now time.Time) *sharedideasv1.Idea {
+// ideaToRPC returns an idea as assistants read it. What the idea doesn't have is left out, or they would take an empty name or a
+// false for something that was said.
+func ideaToRPC(idea *ideasv1.Idea) *sharedideasv1.Idea {
 	out := sharedideasv1.Idea_builder{
 		Id:          proto.String(idea.GetId()),
 		DisplayName: proto.ValueOrNil(idea.GetDisplayName() != "", idea.GetDisplayName),
 		Event:       idea.GetEvent(),
 		GoalId:      proto.ValueOrNil(idea.GetGoalId() != "", idea.GetGoalId),
-		Test:        testToRPC(idea, now),
+		Test:        testToRPC(idea),
 	}
 	switch outcome := idea.GetOutcome(); outcome.WhichKind() {
 	case ideasv1.Outcome_SecondWeekReturn_case:
@@ -34,7 +32,7 @@ func ideaToRPC(idea *ideasv1.Idea, now time.Time) *sharedideasv1.Idea {
 
 // testToRPC returns what an idea's test found, or nil before there is one. It has only the numbers that mean something beside
 // its verdict, since the others would read like an answer.
-func testToRPC(idea *ideasv1.Idea, now time.Time) *sharedideasv1.IdeaTest {
+func testToRPC(idea *ideasv1.Idea) *sharedideasv1.IdeaTest {
 	if !idea.HasTest() {
 		return nil
 	}
@@ -45,7 +43,7 @@ func testToRPC(idea *ideasv1.Idea, now time.Time) *sharedideasv1.IdeaTest {
 		UsualStep:         proto.ValueOrNil(test.GetUsualStep(), test.GetUsualStep),
 		LaterArrivalsOnly: proto.ValueOrNil(test.HasEarlierComparison(), test.HasEarlierComparison),
 	}
-	switch obstacle, until := coreideas.ObstacleTo(idea, now); obstacle {
+	switch obstacle, until := coreideas.ObstacleTo(idea); obstacle {
 	case coreideas.TooNew:
 		out.Verdict = sharedideasv1.Verdict_VERDICT_NOT_TESTABLE_YET.Enum()
 		out.AnswerTime = timestamppb.New(until)

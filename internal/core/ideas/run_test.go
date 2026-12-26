@@ -275,6 +275,28 @@ func TestTestingByTheProjectsDays(t *testing.T) {
 	}
 }
 
+// A test counts whole days. So in a project's first weeks nobody counts for coming back until the day that ObstacleTo names,
+// and on that day somebody does at any hour.
+func TestTestingInTheFirstWeeks(t *testing.T) {
+	l := newLab(t, visitors("v", 140, at(2, 1, 0))...) // they count from March 30, 9:00 on
+	back, first := l.create(t, does("invite_sent"), comesBack()), at(45, 0, 0)
+	for now := at(43, 0, 0); now.Before(at(46, 0, 0)); now = now.Add(8 * time.Hour) {
+		got, err := l.Test(t.Context(), l.project, "", back.GetId(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		came := got.GetTest().GetArrivalCount()
+		obstacle, until := ObstacleTo(got)
+		if now.Before(first) {
+			if came != 0 || obstacle != TooNew || !midnight(until, 0).Equal(first) {
+				t.Errorf("at %v, %d count, and ObstacleTo = %v until %v, want nobody, and %v until some hour of %v", now, came, obstacle, until, TooNew, first)
+			}
+		} else if came == 0 || obstacle != NoObstacle {
+			t.Errorf("at %v, %d count, and ObstacleTo = %v until %v, want somebody, and none", now, came, obstacle, until)
+		}
+	}
+}
+
 func TestWhatATestAsks(t *testing.T) {
 	idea := about(nil, does("invite_sent"), does("invite_sent"))[1]
 	idea.SetCreateTime(timestamppb.New(at(10, 9, 0)))

@@ -55,15 +55,17 @@ func TestListNeedsAProject(t *testing.T) {
 	}
 }
 
-// Whether an idea can be tested yet goes by the time at which somebody asks, not by that of its last test.
+// An idea whose last test was too early for anybody to count stays one until a later test, however long ago that was.
 func TestList(t *testing.T) {
-	early := func(id string, days int) *ideasv1.Idea {
+	tested := func(id string, on *timestamppb.Timestamp) *ideasv1.Idea {
 		return ideasv1.Idea_builder{Id: &id, Outcome: comesBack(), Test: ideasv1.IdeaTest_builder{
-			TestTime: timestamppb.New(time.Now().AddDate(0, 0, -10)), Verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(),
-			CountingStartTime: timestamppb.New(time.Now().AddDate(0, 0, -days)),
+			TestTime: on, Verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(), CountingStartTime: timestamppb.New(time.Now().AddDate(0, 0, -60)),
 		}.Build()}.Build()
 	}
-	n := &notebook{ideas: []*ideasv1.Idea{early("newer", 13), early("older", 15), ideasv1.Idea_builder{Id: proto.String("untested")}.Build()}}
+	n := &notebook{ideas: []*ideasv1.Idea{
+		tested("early", timestamppb.New(time.Now().AddDate(0, 0, -50))), tested("late", timestamppb.New(time.Now().AddDate(0, 0, -40))),
+		ideasv1.Idea_builder{Id: proto.String("untested")}.Build(),
+	}}
 	ideas, err := list(inShop(t), n)
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -76,7 +78,7 @@ func TestList(t *testing.T) {
 		got = append(got, idea.GetId()+" "+idea.GetTest().GetVerdict().String())
 	}
 	if want := []string{
-		"newer VERDICT_NOT_TESTABLE_YET", "older VERDICT_NEEDS_MORE_PEOPLE", "untested VERDICT_UNSPECIFIED",
+		"early VERDICT_NOT_TESTABLE_YET", "late VERDICT_NEEDS_MORE_PEOPLE", "untested VERDICT_UNSPECIFIED",
 	}; !slices.Equal(got, want) {
 		t.Errorf("ideas = %q, want %q", got, want)
 	}

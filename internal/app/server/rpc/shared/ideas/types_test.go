@@ -17,9 +17,6 @@ func on(year int, month time.Month, day int) *timestamppb.Timestamp {
 	return timestamppb.New(time.Date(year, month, day, 0, 0, 0, 0, time.UTC))
 }
 
-// today is a day after the last test of these ideas.
-var today = on(2026, 12, 26).AsTime()
-
 func does(kind string, filters ...*commonv1.PropertyFilter) *commonv1.EventFilter {
 	return commonv1.EventFilter_builder{Kind: &kind, Filters: filters}.Build()
 }
@@ -91,7 +88,7 @@ func TestVerdicts(t *testing.T) {
 			continue
 		}
 		idea := ideasv1.Idea_builder{Outcome: comesBack(), Test: tested(v)}.Build()
-		if got := ideaToRPC(idea, today).GetTest(); !proto.Equal(got, want[v]) {
+		if got := ideaToRPC(idea).GetTest(); !proto.Equal(got, want[v]) {
 			t.Errorf("%s: assistants read\n%v\nwant\n%v", name, got, want[v])
 		}
 	}
@@ -121,14 +118,14 @@ func TestWhatNobodyCanSayYet(t *testing.T) {
 			TestTime: on(2026, 12, 25), Verdict: more, VerdictTime: on(2026, 12, 25), DidCount: proto.Int64(0),
 		}.Build()},
 	} {
-		if got := ideaToRPC(c.idea, today).GetTest(); !proto.Equal(got, c.want) {
+		if got := ideaToRPC(c.idea).GetTest(); !proto.Equal(got, c.want) {
 			t.Errorf("nobody can say %s: assistants read\n%v\nwant\n%v", c.name, got, c.want)
 		}
 	}
 }
 
-// Where nobody counts, assistants read that, rather than that more people are needed. It ends once the first people who
-// count have their second week behind them, also when nobody has tested the idea since.
+// Where nobody counts, assistants read that, rather than that more people are needed. It ends with the first test that has
+// people in it, and until then they read from when on there can be one.
 func TestNotTestable(t *testing.T) {
 	idea := func(countingFrom *timestamppb.Timestamp) *ideasv1.Idea {
 		return ideasv1.Idea_builder{Outcome: comesBack(), Test: ideasv1.IdeaTest_builder{
@@ -137,27 +134,27 @@ func TestNotTestable(t *testing.T) {
 			CookielessCount: proto.Int64(70), UsualStep: proto.Bool(false), HeldUp: proto.Bool(false),
 		}.Build()}.Build()
 	}
-	yet := sharedideasv1.IdeaTest_builder{
-		TestTime: on(2026, 12, 25), Verdict: sharedideasv1.Verdict_VERDICT_NOT_TESTABLE_YET.Enum(), VerdictTime: on(2026, 12, 25),
-		AnswerTime: on(2027, 1, 19),
-	}.Build()
+	yet := func(from *timestamppb.Timestamp) *sharedideasv1.IdeaTest {
+		return sharedideasv1.IdeaTest_builder{
+			TestTime: on(2026, 12, 25), Verdict: sharedideasv1.Verdict_VERDICT_NOT_TESTABLE_YET.Enum(), VerdictTime: on(2026, 12, 25), AnswerTime: from,
+		}.Build()
+	}
 	for _, c := range []struct {
 		name string
 		idea *ideasv1.Idea
-		now  time.Time
 		want *sharedideasv1.IdeaTest
 	}{
-		{"in a project's first weeks", idea(on(2027, 1, 5)), today, yet},
-		{"on the last day of them", idea(on(2027, 1, 5)), on(2027, 1, 19).AsTime().Add(-time.Second), yet},
-		{"after them", idea(on(2027, 1, 5)), on(2027, 1, 19).AsTime(), sharedideasv1.IdeaTest_builder{
+		{"in a project's first weeks", idea(on(2027, 1, 5)), yet(on(2027, 1, 20))},
+		{"on the last day of them", idea(on(2026, 12, 11)), yet(on(2026, 12, 26))},
+		{"after them", idea(on(2026, 12, 10)), sharedideasv1.IdeaTest_builder{
 			TestTime: on(2026, 12, 25), Verdict: sharedideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(), VerdictTime: on(2026, 12, 25),
 			DidCount: proto.Int64(0),
 		}.Build()},
-		{"where all visitors come without cookies", idea(nil), today, sharedideasv1.IdeaTest_builder{
+		{"where all visitors come without cookies", idea(nil), sharedideasv1.IdeaTest_builder{
 			TestTime: on(2026, 12, 25), Verdict: sharedideasv1.Verdict_VERDICT_NOT_TESTABLE_HERE.Enum(), VerdictTime: on(2026, 12, 25),
 		}.Build()},
 	} {
-		if got := ideaToRPC(c.idea, c.now).GetTest(); !proto.Equal(got, c.want) {
+		if got := ideaToRPC(c.idea).GetTest(); !proto.Equal(got, c.want) {
 			t.Errorf("%s: assistants read\n%v\nwant\n%v", c.name, got, c.want)
 		}
 	}
@@ -201,7 +198,7 @@ func TestIdeas(t *testing.T) {
 			}.Build(),
 		},
 	} {
-		if got := ideaToRPC(c.idea, today); !proto.Equal(got, c.want) {
+		if got := ideaToRPC(c.idea); !proto.Equal(got, c.want) {
 			t.Errorf("an idea %s: assistants read\n%v\nwant\n%v", c.name, got, c.want)
 		}
 	}
