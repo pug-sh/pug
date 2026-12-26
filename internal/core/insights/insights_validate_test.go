@@ -1762,6 +1762,108 @@ func TestUsualRangeValidation(t *testing.T) {
 	}
 }
 
+func TestCohortMetricsValidation(t *testing.T) {
+	const (
+		none   = insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+		total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+		sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+	)
+	event := func(kind string, agg insightsv1.AggregationType, property string) *insightsv1.EventQuery {
+		return insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(), Aggregation: agg.Enum(), AggregationProperty: proto.String(property),
+		}.Build()
+	}
+	signUp, purchase := event("signup", none, ""), event("purchase", sum, "amount")
+	filtered := func(e *insightsv1.EventQuery) *insightsv1.EventQuery {
+		e.GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("currency"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("USD"),
+		}.Build()})
+		return e
+	}
+	events := func(events ...*insightsv1.EventQuery) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(events) }
+	}
+	as := func(b insightsv1.CohortMetricsBasis) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetCohortMetricsBasis(b) }
+	}
+	by := func(g insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.SetTimeRange(statsRange(validQueryAnchor, validQueryAnchor.Add(6*time.Hour)))
+			req.SetGranularity(g)
+		}
+	}
+
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"what people spend", func(*insightsv1.QueryRequest) {}, ""},
+		{"how often they buy", events(signUp, event("purchase", total, "")), ""},
+		{"how often, by default", events(signUp, event("purchase", none, "")), ""},
+		{"how many have bought something", events(signUp, event("purchase", unique, "")), ""},
+		{"one event in both places", events(event("purchase", none, ""), event("purchase", total, "")), ""},
+		{"the first event's total", events(event("signup", total, ""), purchase), ""},
+		{"by filters alone", events(filtered(event("", none, "")), filtered(event("", sum, "amount"))), ""},
+		{"by hour", by(insightsv1.Granularity_GRANULARITY_HOUR), ""},
+		{"by day", by(insightsv1.Granularity_GRANULARITY_DAY), ""},
+		{"by week", by(insightsv1.Granularity_GRANULARITY_WEEK), ""},
+		{"by month", by(insightsv1.Granularity_GRANULARITY_MONTH), ""},
+		{"a breakdown and filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"per person", as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_PER_PERSON), ""},
+		{"in total", as(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL), ""},
+
+		{"a basis there isn't", as(3), "enum.defined_only"},
+		{"retention in total", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_RETENTION)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp})
+			req.GetSpec().SetCohortMetricsBasis(insightsv1.CohortMetricsBasis_COHORT_METRICS_BASIS_TOTAL)
+		}, "cohort_metrics_only_basis"},
+		{"no event", events(), "cohort_metrics_two_events"},
+		{"one event", events(signUp), "cohort_metrics_two_events"},
+		{"a third event", events(signUp, purchase, purchase), "cohort_metrics_two_events"},
+		{"any event as the first", events(event("", none, ""), purchase), "cohort_metrics_two_events"},
+		{"any event as the second", events(signUp, event("", sum, "amount")), "cohort_metrics_two_events"},
+		{"an average", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "cohort_metrics_two_events"},
+		{"the lowest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MIN, "amount")), "cohort_metrics_two_events"},
+		{"the highest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "amount")), "cohort_metrics_two_events"},
+		{"per person who does it", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "")), "cohort_metrics_two_events"},
+		{"a sum of the first event", events(event("signup", sum, "amount"), purchase), "cohort_metrics_two_events"},
+		{"no amount", events(signUp, event("purchase", sum, "")), "property_required_for_numeric_agg"},
+		{"by minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "cohort_metrics_not_by_minute"},
+		{"a session", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+		}, "session_only_trends_segmentation"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(validQueryAnchor.Add(-24*time.Hour), validQueryAnchor))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp, purchase})
+			c.mutate(req)
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got %v", err)
+				}
+				return
+			}
+			if !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}
+
 // TestSessionValidation_AppRequestShapes builds every session request the
 // dashboard app sends today (pug-sh/app at 5923f44, src/pages/routegen/overview/)
 // and checks each still validates. Every spec carries include_cookieless

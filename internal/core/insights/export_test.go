@@ -42,10 +42,17 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 		return q.SQL(), used, err
 	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
-		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
+		insightsv1.InsightType_INSIGHT_TYPE_COHORT_METRICS:
 	}
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
 }
+
+// ChartBuckets lists a chart's buckets in Go, and BucketExpr puts events in them in ClickHouse.
+var ChartBuckets, BucketExpr = chartBuckets, bucketExpr
+
+// CohortMetricsQuery is the statement behind a cohort metrics chart.
+var CohortMetricsQuery = cohortMetricsQuery
 
 // WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
 func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {
