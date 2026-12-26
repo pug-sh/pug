@@ -53,6 +53,22 @@ func (q *Queries) CreateRelease(ctx context.Context, arg CreateReleaseParams) er
 	return err
 }
 
+const lockAppReleases = `-- name: LockAppReleases :exec
+select pg_advisory_xact_lock(1886742323, hashtext($1::text || ':' || $2::text))
+`
+
+type LockAppReleasesParams struct {
+	ProjectID string
+	Platform  string
+}
+
+// Serializes the versions stored of a project's app on one platform, for the rest of the transaction. It takes the two-int
+// form, as LockBurstSetup does, under the class 1886742323 ("pug3"), which is used for nothing else.
+func (q *Queries) LockAppReleases(ctx context.Context, arg LockAppReleasesParams) error {
+	_, err := q.db.Exec(ctx, lockAppReleases, arg.ProjectID, arg.Platform)
+	return err
+}
+
 const saveReleaseSite = `-- name: SaveReleaseSite :exec
 insert into release_sites (project_id, hostname, look_time, key_found_time, found_key_id, read_time, read_version, turned_away_time)
 select p.id, $1, $2, $3, $4, $5, $6, $7

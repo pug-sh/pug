@@ -84,23 +84,41 @@ func (s *Service) apps(ctx context.Context, now time.Time) (Result, error) {
 			return Result{}, err
 		}
 	}
-	var res Result
-	var errs []error
-	for _, a := range slices.SortedFunc(maps.Keys(out), func(a, b app) int {
-		return cmp.Or(cmp.Compare(a.project, b.project), cmp.Compare(a.platform, b.platform))
-	}) {
-		fresh, err := s.saveAppVersions(ctx, a, out[a], look.LastRunAt.Time, now)
-		res.AppVersions += fresh
-		errs = append(errs, err)
-	}
-	// A pass that failed is no look: a version it couldn't store was out by then.
-	if err := errors.Join(errs...); err != nil {
+	fresh, err := s.saveVersions(ctx, out, look.LastRunAt.Time, now)
+	res := Result{AppVersions: fresh}
+	if err != nil { // A pass that failed is no look: a version it couldn't store was out by then.
 		return res, err
 	}
 	if err := s.write.MarkCronRun(ctx, dbwrite.MarkCronRunParams{Task: appsLook, LastRunAt: postgres.NewTimestamptz(now)}); err != nil {
 		return res, failed(ctx, "save when pug last looked at the apps", err)
 	}
 	return res, nil
+}
+
+// LookAtApps stores the versions of one project's apps that are out at now, as a pass would have then: now can lie in the past.
+// looked is when the caller last looked at them. A pass doesn't count it as a look at every app.
+func (s *Service) LookAtApps(ctx context.Context, projectID string, looked, now time.Time) error {
+	out := make(map[app][]appVersion)
+	if err := s.versionsOut(ctx, out, []string{projectID}, now); err != nil {
+		return err
+	}
+	_, err := s.saveVersions(ctx, out, looked, now)
+	return err
+}
+
+// saveVersions stores the versions in out, app by app, and returns how many of them are new. An app that fails stops no other.
+// looked is when the caller last looked at them all.
+func (s *Service) saveVersions(ctx context.Context, out map[app][]appVersion, looked, now time.Time) (int, error) {
+	var fresh int
+	var errs []error
+	for _, a := range slices.SortedFunc(maps.Keys(out), func(a, b app) int {
+		return cmp.Or(cmp.Compare(a.project, b.project), cmp.Compare(a.platform, b.platform))
+	}) {
+		n, err := s.saveAppVersions(ctx, a, out[a], looked, now)
+		fresh += n
+		errs = append(errs, err)
+	}
+	return fresh, errors.Join(errs...)
 }
 
 // versionsOut adds the versions of projectIDs' apps that are out to out. It counts an app's people after its versions'.
@@ -154,35 +172,27 @@ func (s *Service) versionsOut(ctx context.Context, out map[app][]appVersion, pro
 }
 
 // saveAppVersions stores an app's versions that are out, and returns how many of them are new. None is when pug knows no version
-// of the last rememberFor to compare them with, as in the first pass over an app. looked is when a pass last looked at every app.
+// of the last rememberFor to compare them with, as in the first pass over an app. looked is when the caller last looked at it. An
+// app that has been looked at after now stays as it is, since that look knew more.
 func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVersion, looked, now time.Time) (int, error) {
 	attrs := []any{slog.String("project_id", a.project), slog.String("platform", a.platform)}
-	stored, err := s.read.ListSeenReleases(ctx, dbread.ListSeenReleasesParams{
-		ProjectID: a.project, Kind: string(App), Target: a.platform, SeenSince: postgres.NewTimestamptz(now.Add(-rememberFor)),
-	})
+	list := func(q *dbread.Queries) ([]dbread.Release, error) {
+		return q.ListSeenReleases(ctx, dbread.ListSeenReleasesParams{
+			ProjectID: a.project, Kind: string(App), Target: a.platform, SeenSince: postgres.NewTimestamptz(now.Add(-rememberFor)),
+		})
+	}
+	stored, err := list(s.read)
 	if err != nil {
 		return 0, failed(ctx, "list an app's versions", err, attrs...)
 	}
-	known := make(map[string]dbread.Release, len(stored))
-	after := looked        // when the new versions weren't out yet
-	var released time.Time // when pug first saw a version that is no test build
-	for _, r := range stored {
-		known[r.Version] = r
-		if r.LastSeenTime.Time.After(after) { // by a pass that stored this app's versions and then failed
-			after = r.LastSeenTime.Time
-		}
-		if released.IsZero() && !isTestBuild(r.Version) {
-			released = r.SeenTime.Time
-		}
-	}
 	var unknown []string
 	for _, v := range versions {
-		if _, ok := known[v.name]; !ok {
+		if !slices.ContainsFunc(stored, func(r dbread.Release) bool { return r.Version == v.name }) {
 			unknown = append(unknown, v.name)
 		}
 	}
 	old := make(map[string]bool)
-	if len(stored) > 0 && len(unknown) > 0 {
+	if len(unknown) > 0 { // asked before the transaction, which holds the app's lock
 		if old, err = s.oldVersions(ctx, a, unknown, now); err != nil {
 			return 0, err
 		}
@@ -191,6 +201,29 @@ func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVers
 	var fresh []appVersion
 	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
 		write := s.write.WithTx(tx)
+		// The job's pass and a look can be at the same app. The second waits here, and then knows what the first stored.
+		if err := write.LockAppReleases(ctx, dbwrite.LockAppReleasesParams{ProjectID: a.project, Platform: a.platform}); err != nil {
+			return fmt.Errorf("lock the app: %w", err)
+		}
+		stored, err := list(s.read.WithTx(tx))
+		if err != nil {
+			return fmt.Errorf("list its versions: %w", err)
+		}
+		known := make(map[string]dbread.Release, len(stored))
+		after := looked        // when the new versions weren't out yet
+		var released time.Time // when pug first saw a version that is no test build
+		for _, r := range stored {
+			if r.LastSeenTime.Time.After(now) {
+				return nil
+			}
+			known[r.Version] = r
+			if r.LastSeenTime.Time.After(after) { // by a pass that stored this app's versions and then failed
+				after = r.LastSeenTime.Time
+			}
+			if released.IsZero() && !isTestBuild(r.Version) {
+				released = r.SeenTime.Time
+			}
+		}
 		for _, v := range versions {
 			visitors, all := postgres.NewOptionalInt8(v.visitors), postgres.NewOptionalInt8(v.platformVisitors)
 			if r, ok := known[v.name]; ok {

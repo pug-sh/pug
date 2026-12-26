@@ -115,7 +115,7 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch, now: now}
+	r := s.reader(now)
 	for _, z := range byZone(projects) {
 		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)

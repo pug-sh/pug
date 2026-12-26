@@ -42,7 +42,7 @@ func (s *Service) LostEvents(ctx context.Context, from, to time.Time) error {
 	}
 	var lost error
 	for _, end := range append(ends, to.Truncate(halfHour)) {
-		counts, err := reader{ch: s.ch, now: end}.readGapCounts(ctx, ids, end)
+		counts, err := s.reader(end).readGapCounts(ctx, ids, end)
 		if err != nil {
 			return fmt.Errorf("read the projects' 24-hour blocks: %w", err)
 		}
