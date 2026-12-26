@@ -183,17 +183,27 @@ night (image `cron-ideas`, `cmd/cron/ideas`), under its own advisory lock (`cron
 - The ideas untested for longest come first. Those tested since midnight are left out, since nobody new
   counts before the next one, so a second run in a night goes on where the first stopped. When somebody
   tests an idea while the job runs, their test stays, and the job is done with that idea.
-- A project's ideas about one outcome are read together, up to 20 at a time.
+- Ideas it tried in vain come after all others, the longest untried first. A few that run into the 2
+  minutes would otherwise take its time every night. It marks an idea before it tests it
+  (`attempt_time`), and a stored test takes the mark away, also one that somebody asked for. So an idea
+  that brings the whole job down keeps the mark too, and the others have had their turn before it does
+  so again.
+- A project's ideas about one outcome are read together, up to 20 at a time, those it tried in vain
+  apart from the others.
 - It runs one query at a time, on a quarter of ClickHouse's cores and for at most 2 minutes, since
   nobody waits for the answers. A query's memory is an insight query's
   (`PUG_INSIGHTS_MAX_MEMORY_USAGE`).
 - It starts nothing in its last 10 minutes. What is left comes first the next night.
-- An idea that can't be tested is logged and keeps the test it had, and the others go on. The run fails
-  when not one could be tested.
+- An idea that can't be read or tested is logged and keeps the test it had, and the others go on. The
+  run fails when not one could be tested.
+- When the lock's connection breaks, the run goes on without the lock and fails at its end. A second
+  one that starts meanwhile tests the same ideas: each keeps the test that was stored first, the time
+  below never goes back, and ClickHouse has twice the work.
 
-At its end it logs how many ideas were tested, how many failed and how many were left, and stamps the
-time (`cron_state`), also when there was nothing to test. `List` returns that as `nightly_test_time`.
-Where it is unset or old, nobody tests at night, and the app says so.
+At its end it logs how many ideas were tested, how many failed and how many were left, and stamps when
+it began (`cron_state`), also when some failed or were left, or there was nothing to test. `List`
+returns that as `nightly_test_time`. It says only that the job runs: when an idea was tested is in its
+own test. Where it is unset or old, nobody tests at night, and the app says so.
 
 ## Limits
 

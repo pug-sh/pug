@@ -2,6 +2,7 @@ package ideas
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/rs/xid"
@@ -148,11 +149,70 @@ func TestRunFails(t *testing.T) {
 	}
 }
 
-// The pools record their own failures on the pass's span.
-func TestRunRecordsAPoolFailureOnce(t *testing.T) {
+// recorded makes a run, which has to fail, and returns the errors on the pass's span.
+func recorded(t *testing.T) []string {
+	t.Helper()
 	if _, err := telemetry.SetupSDK(t.Context()); err != nil { // Its first call sets the provider, so before the test does.
 		t.Fatalf("SetupSDK: %v", err)
 	}
+	spans := tracetest.NewInMemoryExporter()
+	old := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
+	defer otel.SetTracerProvider(old)
+
+	if err := Run(t.Context()); err == nil {
+		t.Fatal("Run = nil, want an error")
+	}
+	var messages []string
+	for _, span := range spans.GetSpans() {
+		if span.Name != "ideas.pass" {
+			continue
+		}
+		for _, event := range span.Events {
+			for _, a := range event.Attributes {
+				if a.Key == "exception.message" {
+					messages = append(messages, a.Value.AsString())
+				}
+			}
+		}
+	}
+	return messages
+}
+
+// What fails a run is recorded where it arises, and not again at the run's end.
+func TestRunRecordsAFailureOnce(t *testing.T) {
+	for name, c := range map[string]struct {
+		breaks func(t *testing.T, s stack)
+		says   string
+	}{
+		"no idea could be tested": {func(t *testing.T, s stack) {
+			if err := s.ch.Conn.Exec(t.Context(), "drop table events"); err != nil {
+				t.Fatal(err)
+			}
+		}, "none of 1 ideas could be tested"},
+		"no place for the time it ran": {func(t *testing.T, s stack) { s.exec(t, "drop table cron_state") }, "cron_state"},
+		"a limit before the first test": {func(t *testing.T, s stack) {
+			t.Setenv("PUG_INSIGHTS_MAX_MEMORY_USAGE", "1")
+			t.Setenv("CLICKHOUSE_URL", s.ch.URL+"?max_untracked_memory=0") // or ClickHouse lets the first 4 MiB go
+		}, "how many cores it has"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.breaks(t, setupStack(t))
+			got, n := recorded(t), 0
+			for _, message := range got {
+				if strings.Contains(message, c.says) {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("the pass's span has the errors %q, want %q once", got, c.says)
+			}
+		})
+	}
+}
+
+// The pools record their own failures on the pass's span.
+func TestRunRecordsAPoolFailureOnce(t *testing.T) {
 	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
 	for name, url := range map[string]string{
 		"a Postgres address that can't be read": "postgres://127.0.0.1:port/pug",
@@ -160,22 +220,8 @@ func TestRunRecordsAPoolFailureOnce(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("DATABASE_URL", url)
-			spans := tracetest.NewInMemoryExporter()
-			old := otel.GetTracerProvider()
-			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
-			defer otel.SetTracerProvider(old)
-
-			if err := Run(t.Context()); err == nil {
-				t.Fatal("Run = nil, want an error")
-			}
-			recorded := 0
-			for _, span := range spans.GetSpans() {
-				if span.Name == "ideas.pass" {
-					recorded += len(span.Events)
-				}
-			}
-			if recorded != 1 {
-				t.Errorf("the pass's span has %d errors, want the failure once", recorded)
+			if got := recorded(t); len(got) != 1 {
+				t.Errorf("the pass's span has the errors %q, want the failure once", got)
 			}
 		})
 	}

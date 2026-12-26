@@ -82,6 +82,9 @@ func Run(ctx context.Context) error {
 		executor := coreinsights.NewExecutor(ch, coreinsights.WithMaxMemoryUsage(insightsCfg.MaxMemoryUsage))
 		cores, err := executor.Cores(ctx)
 		if err != nil {
+			if _, limited := errors.AsType[*coreinsights.LimitError](err); limited {
+				telemetry.RecordError(ctx, err) // It was only a warning where it arose.
+			}
 			return err
 		}
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
@@ -95,9 +98,7 @@ func Run(ctx context.Context) error {
 			slog.InfoContext(ctx, "another pass holds the ideas lock; nothing to do")
 			return nil
 		}
-		// A query past one of its limits is only a warning where it fails, so this marks the pass's root span.
-		slog.ErrorContext(ctx, "ideas pass failed", slogx.Error(err))
-		telemetry.RecordErrorOnSpan(span, err)
+		slog.ErrorContext(ctx, "ideas pass failed", slogx.Error(err)) // puglint:exempt (recorded where it arose)
 		return err
 	}
 	return nil

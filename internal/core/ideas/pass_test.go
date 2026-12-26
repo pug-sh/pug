@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/rs/xid"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -39,6 +41,16 @@ func (s *store) testedAt(t *testing.T, idea *ideasv1.Idea) time.Time {
 		return time.Time{}
 	}
 	return at.UTC()
+}
+
+// logged collects what the test logs.
+func logged(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return &logs
 }
 
 func (s *store) setTested(t *testing.T, at time.Time, ideas ...*ideasv1.Idea) {
@@ -69,8 +81,6 @@ func TestPass(t *testing.T) {
 	l.exec(t, "update projects set deletion_time = now() where id = $1", gone)
 	newer := l.createIn(t, l.other, does("search"), purchase)
 	l.exec(t, `update ideas set outcome = '{"addedLater": {}}' where id = $1`, newer.GetId())
-	garbled := l.createIn(t, l.other, does("tour_taken"), purchase)
-	l.exec(t, "update ideas set event = '[]' where id = $1", garbled.GetId())
 
 	if err := l.Pass(t.Context(), lastNight); err != nil {
 		t.Fatal(err)
@@ -82,7 +92,6 @@ func TestPass(t *testing.T) {
 		"tested last night": {last, lastNight}, "tested long ago": {longAgo, lastNight}, "never tested": {never, lastNight},
 		"with one that never was": {withIt, lastNight}, "tested since midnight": {today, at(290, 0, 0)},
 		"deleted": {deleted, time.Time{}}, "of a deleted project": {inGone, time.Time{}}, "of a newer version": {newer, time.Time{}},
-		"that can't be read": {garbled, time.Time{}},
 	} {
 		if got := l.testedAt(t, c.idea); !got.Equal(c.want) {
 			t.Errorf("the idea %s: tested at %v, want %v", name, got, c.want)
@@ -154,13 +163,176 @@ func TestPassWhenReadsFail(t *testing.T) {
 	}
 }
 
+// An idea that can't be read is one that couldn't be tested. One about an outcome that only a newer version knows is not.
+func TestPassWithUnreadableIdeas(t *testing.T) {
+	logs := logged(t)
+	l := newLab(t, visitors("v", 100, at(250, 2, 0))...)
+	newer := l.create(t, does("search"), reaches(does("purchase")))
+	l.exec(t, `update ideas set outcome = '{"addedLater": {}}' where id = $1`, newer.GetId())
+	if err := l.Pass(t.Context(), lastNight); err != nil {
+		t.Errorf("a pass with only an idea of a newer version = %v, want nil", err)
+	}
+	garbled := l.create(t, does("tour_taken"), reaches(does("signup")))
+	l.exec(t, "update ideas set event = '[]' where id = $1", garbled.GetId())
+	if err := l.Pass(t.Context(), lastNight); err == nil {
+		t.Error("a pass with only an idea that can't be read = nil, want an error")
+	}
+	l.create(t, does("invite_sent"), reaches(does("signup")))
+	logs.Reset()
+	if err := l.Pass(t.Context(), lastNight); err != nil || !strings.Contains(logs.String(), "tested=1 failed=1 left=0") {
+		t.Errorf("a pass that could test another = %v and says %q, want tested=1 failed=1 left=0", err, logs)
+	}
+}
+
+// twoIdeas is a lab with an idea in each of two projects. That of l.project is the older one, so it comes first.
+func twoIdeas(t *testing.T) (l *lab, first, second *ideasv1.Idea) {
+	t.Helper()
+	l = newLab(t, visitors("v", 100, at(250, 2, 0))...)
+	insert(t, l.ch, l.other, visitors("w", 100, at(250, 2, 0)))
+	signup := reaches(does("signup"))
+	return l, l.createIn(t, l.project, does("invite_sent"), signup), l.createIn(t, l.other, does("invite_sent"), signup)
+}
+
+// turns runs a pass and returns the projects whose ideas had their turn, in that order.
+func (l *lab) turns(t *testing.T, now time.Time) []string {
+	t.Helper()
+	l.about = nil
+	if err := l.Pass(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	return slices.Compact(l.about)
+}
+
+// failFirst runs a pass in which the first of two ideas can't be tested. With stop, that ends it before the other's turn.
+func (l *lab) failFirst(t *testing.T, stop bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	l.before = func() error {
+		switch {
+		case l.about[len(l.about)-1] != l.project:
+			return nil
+		case stop:
+			cancel()
+			return ctx.Err()
+		}
+		return &insights.LimitError{Message: "too slow"}
+	}
+	if err := l.Pass(ctx, lastNight); (err != nil) != stop {
+		t.Fatalf("the first night = %v, want an error = %t", err, stop)
+	}
+	l.before = nil
+}
+
+// What can't be tested comes last the next night, or a few such ideas could take everybody's time every night.
+func TestPassTriesWhatFailedLast(t *testing.T) {
+	for name, stop := range map[string]bool{"when its test failed": false, "when its test ended the pass": true} {
+		t.Run(name, func(t *testing.T) {
+			l, _, _ := twoIdeas(t)
+			l.failFirst(t, stop)
+			if got, want := l.turns(t, lastNight.Add(day)), []string{l.other, l.project}; !slices.Equal(got, want) {
+				t.Errorf("the next night the turns were %q, want %q", got, want)
+			}
+			// It has been tested by then, so it is like any other again.
+			if got, want := l.turns(t, lastNight.Add(2*day)), []string{l.project, l.other}; !slices.Equal(got, want) {
+				t.Errorf("the night after the turns were %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A test that somebody asked for says as well that it can be tested.
+func TestPassAfterSomebodyTestedWhatFailed(t *testing.T) {
+	l, first, second := twoIdeas(t)
+	l.failFirst(t, false)
+	if _, err := l.Test(t.Context(), l.project, first.GetId(), lastNight.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Test(t.Context(), l.other, second.GetId(), lastNight.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := l.turns(t, lastNight.Add(day)), []string{l.project, l.other}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+}
+
+// Ideas about one outcome are tested together, but not one that failed with one that didn't, or either would lose its turn.
+func TestPassKeepsWhatFailedApart(t *testing.T) {
+	l, _, _ := twoIdeas(t)
+	l.failFirst(t, false)
+	l.create(t, does("search"), reaches(does("signup")))
+	if got, want := l.turns(t, lastNight.Add(day)), []string{l.project, l.other, l.project}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+}
+
+// Those that fail take turns too, however many there are.
+func TestPassTriesTheLongestUntriedFirst(t *testing.T) {
+	l, first, second := twoIdeas(t)
+	l.exec(t, "update ideas set attempt_time = $2 where id = $1", first.GetId(), at(289, 3, 30))
+	l.exec(t, "update ideas set attempt_time = $2 where id = $1", second.GetId(), at(288, 3, 30))
+	if got, want := l.turns(t, lastNight), []string{l.other, l.project}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+}
+
+// An idea that changed since the pass read it wasn't tried in vain, so it isn't last the next night.
+func TestPassWhenAnIdeaChangesBeforeItsTurn(t *testing.T) {
+	for name, c := range map[string]struct {
+		meanwhile, byDay func(ctx context.Context, l *lab, idea *ideasv1.Idea) error
+	}{
+		"somebody tests it": {
+			meanwhile: func(ctx context.Context, l *lab, idea *ideasv1.Idea) error { // asked for just before the pass began
+				_, err := NewService(l.pg, l.real, l.goals).Test(ctx, l.other, idea.GetId(), lastNight.Add(-time.Minute))
+				return err
+			},
+			byDay: func(context.Context, *lab, *ideasv1.Idea) error { return nil },
+		},
+		"somebody deletes it, and writes it again": {
+			meanwhile: func(ctx context.Context, l *lab, idea *ideasv1.Idea) error {
+				return l.Delete(ctx, l.other, idea.GetId())
+			},
+			byDay: func(ctx context.Context, l *lab, idea *ideasv1.Idea) error {
+				_, err := l.Create(ctx, l.other, l.person, idea.GetEvent(), idea.GetOutcome())
+				return err
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, _, second := twoIdeas(t)
+			l.before = func() error { l.before = nil; return c.meanwhile(t.Context(), l, second) }
+			l.turns(t, lastNight)
+			if err := c.byDay(t.Context(), l, second); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := l.turns(t, lastNight.Add(day)), []string{l.other, l.project}; !slices.Equal(got, want) {
+				t.Errorf("the next night the turns were %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The mark is written before the test. Where that fails, these ideas couldn't be tested, and the others still can.
+func TestPassWhenItCannotMark(t *testing.T) {
+	logs := logged(t)
+	l, first, second := twoIdeas(t)
+	l.exec(t, "create function refuse() returns trigger language plpgsql as 'begin raise exception ''refused''; end'")
+	l.exec(t, fmt.Sprintf(`create trigger refuse before update of attempt_time on ideas for each row
+		when (new.project_id = '%s' and new.attempt_time is not null) execute function refuse()`, l.project))
+	if got, want := l.turns(t, lastNight), []string{l.other}; !slices.Equal(got, want) {
+		t.Errorf("the turns were %q, want %q", got, want)
+	}
+	if first, second := l.testedAt(t, first), l.testedAt(t, second); !first.IsZero() || !second.Equal(lastNight) {
+		t.Errorf("the ideas were tested at %v and %v, want never and %v", first, second, lastNight)
+	}
+	if n := strings.Count(logs.String(), "level=ERROR"); n != 1 || !strings.Contains(logs.String(), "tested=1 failed=1 left=0") {
+		t.Errorf("the pass logs %d errors and says %q, want one, and tested=1 failed=1 left=0", n, logs)
+	}
+}
+
 // Somebody can test an idea once the job has begun. Their test is newer and stays, and the job is done with that idea.
 func TestPassWhenSomebodyTestsMeanwhile(t *testing.T) {
-	var logs bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(before) })
-
+	logs := logged(t)
 	l := newLab(t, visitors("v", 30, at(205, 2, 0))...)
 	idea, theirs := l.create(t, does("invite_sent"), comesBack()), lastNight.Add(time.Minute)
 	other := NewService(l.pg, l.real, l.goals)
@@ -176,11 +348,28 @@ func TestPassWhenSomebodyTestsMeanwhile(t *testing.T) {
 		t.Errorf("the idea was tested at %v, want theirs of %v to stay", got, theirs)
 	}
 	if want := "tested=1 failed=0 left=0"; !strings.Contains(logs.String(), want) {
-		t.Errorf("the pass says %q, want %s", logs.String(), want)
+		t.Errorf("the pass says %q, want %s", logs, want)
 	}
 	l.asked = nil
 	if err := l.Pass(t.Context(), lastNight.Add(time.Hour)); err != nil || len(l.asked) != 0 {
 		t.Errorf("another pass that night = %v after %q, want nothing to do", err, l.asked)
+	}
+}
+
+// A pass that was stopped says so on its span, and only once.
+func TestPassRecordsThatItWasStopped(t *testing.T) {
+	l, _, _ := twoIdeas(t)
+	spans := tracetest.NewSpanRecorder()
+	ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("").Start(t.Context(), "pass")
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	l.before = func() error { stop(); return ctx.Err() }
+	if err := l.Pass(ctx, lastNight); !errors.Is(err, context.Canceled) {
+		t.Errorf("a pass that was stopped = %v, want why", err)
+	}
+	span.End()
+	if events := spans.Ended()[0].Events(); len(events) != 1 {
+		t.Errorf("its span has %d errors, want that it was stopped: %v", len(events), events)
 	}
 }
 

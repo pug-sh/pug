@@ -14,7 +14,7 @@ import (
 const markCronRun = `-- name: MarkCronRun :exec
 insert into cron_state (task, last_run_at)
 values ($1, $2)
-on conflict (task) do update set last_run_at = excluded.last_run_at
+on conflict (task) do update set last_run_at = greatest(cron_state.last_run_at, excluded.last_run_at)
 `
 
 type MarkCronRunParams struct {
@@ -22,6 +22,8 @@ type MarkCronRunParams struct {
 	LastRunAt pgtype.Timestamptz
 }
 
+// The later of the two times stays: a pass that lost its lock can finish after one
+// that began later.
 func (q *Queries) MarkCronRun(ctx context.Context, arg MarkCronRunParams) error {
 	_, err := q.db.Exec(ctx, markCronRun, arg.Task, arg.LastRunAt)
 	return err
@@ -35,7 +37,7 @@ select pg_try_advisory_xact_lock($1::bigint) as acquired
 // outlives the call that took it, which through a pool cuts both ways: an unlock
 // routed to a different connection silently fails (postgres only lets the holding
 // session release it), so the lock rides its original connection back into the
-// pool never released -- and a later caller handed that same connection can
+// pool never released, and a later caller handed that same connection can
 // release a lock it never took.
 func (q *Queries) TryCronLock(ctx context.Context, lockKey int64) (bool, error) {
 	row := q.db.QueryRow(ctx, tryCronLock, lockKey)

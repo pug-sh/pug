@@ -42,6 +42,32 @@ func TestStateRoundTrips(t *testing.T) {
 	}
 }
 
+// A pass that lost its lock can finish after one that began later, and must not
+// take that one's time back.
+func TestStateKeepsTheLaterRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	s := cron.NewState(pg.PgRO, pg.PgW, cron.JobIdeas)
+
+	later := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{later.Add(-time.Hour), later, later.Add(-time.Minute)} {
+		if err := s.MarkRun(ctx, cron.TaskTestIdeas, at); err != nil {
+			t.Fatalf("MarkRun: %v", err)
+		}
+	}
+	got, err := s.LastRun(ctx, cron.TaskTestIdeas)
+	if err != nil {
+		t.Fatalf("LastRun: %v", err)
+	}
+	if !got.Equal(later) {
+		t.Errorf("LastRun = %s, want the later run at %s", got, later)
+	}
+}
+
 // The job name is bound at construction and prefixed onto every key, so two jobs
 // picking the same task name do not share a row.
 func TestStateIsNamespacedByJob(t *testing.T) {

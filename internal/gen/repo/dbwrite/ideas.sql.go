@@ -14,7 +14,7 @@ import (
 const createIdea = `-- name: CreateIdea :one
 insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, created_by)
 values ($1, $2, $3, $4, $5, $6, $7, $8)
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
 `
 
 type CreateIdeaParams struct {
@@ -54,6 +54,7 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
@@ -91,11 +92,37 @@ func (q *Queries) LockProjectForIdeas(ctx context.Context, id string) error {
 	return err
 }
 
+const markIdeasAttempted = `-- name: MarkIdeasAttempted :exec
+update ideas
+set attempt_time = $1
+where project_id = $2 and id = any($3::text[]) and delete_time is null
+  and (test_time is null or test_time < $4)
+`
+
+type MarkIdeasAttemptedParams struct {
+	AttemptTime pgtype.Timestamptz
+	ProjectID   string
+	Ids         []string
+	Midnight    pgtype.Timestamptz
+}
+
+// The nightly job marks ideas before it tests them, and SaveIdeaTest takes the mark away. One that was deleted since the job
+// read it, or tested since midnight, isn't tried in vain and gets none.
+func (q *Queries) MarkIdeasAttempted(ctx context.Context, arg MarkIdeasAttemptedParams) error {
+	_, err := q.db.Exec(ctx, markIdeasAttempted,
+		arg.AttemptTime,
+		arg.ProjectID,
+		arg.Ids,
+		arg.Midnight,
+	)
+	return err
+}
+
 const renameIdea = `-- name: RenameIdea :one
 update ideas
 set display_name = $1
 where project_id = $2 and id = $3 and delete_time is null
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
 `
 
 type RenameIdeaParams struct {
@@ -121,6 +148,7 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
@@ -129,7 +157,7 @@ const restoreIdea = `-- name: RestoreIdea :one
 update ideas
 set delete_time = null, event = $1, outcome = $2
 where project_id = $3 and id = $4
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
 `
 
 type RestoreIdeaParams struct {
@@ -162,17 +190,18 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
 
 const saveIdeaTest = `-- name: SaveIdeaTest :one
 update ideas
-set test = $1, test_time = $2
+set test = $1, test_time = $2, attempt_time = null
 where project_id = $3 and id = $4 and delete_time is null
   and test_time is not distinct from $5::timestamptz
   and (test_time is null or test_time <= $2)
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
 `
 
 type SaveIdeaTestParams struct {
@@ -208,6 +237,7 @@ func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) (Ide
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.DeleteTime,
+		&i.AttemptTime,
 	)
 	return i, err
 }
