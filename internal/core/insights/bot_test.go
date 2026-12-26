@@ -194,6 +194,16 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			return []botScan{{"raw", q.SQL(), botNeedleAliased, 2}}
 		},
 
+		insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE: func(t *testing.T, include bool) []botScan {
+			spec := everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE]
+			spec.SetIncludeBots(include)
+			req := rollupDayReq(spec)
+			to := req.GetTimeRange().GetTo().AsTime()
+			sql, _, err := lifetimeValueQuery(req, "p1", to, to)
+			must(t, err)
+			return []botScan{{"raw", sql, botNeedleAliased, 1}}
+		},
+
 		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: func(t *testing.T, include bool) []botScan {
 			req := rollupDayReq(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),

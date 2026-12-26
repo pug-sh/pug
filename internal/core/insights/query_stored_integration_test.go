@@ -62,6 +62,9 @@ func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRe
 
 // everyInsight is a question of each insight type.
 func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
+	spent := eventQueries("view", "buy")
+	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
+	spent[1].SetAggregationProperty("amount")
 	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
 			Events:     eventQueries("view", "buy"),
@@ -80,7 +83,8 @@ func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: insightsv1.InsightQuerySpec_builder{Session: insightsv1.SessionQuery_builder{
 			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
 		}.Build()}.Build(),
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:    insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE: insightsv1.InsightQuerySpec_builder{Events: spent}.Build(),
 	}
 	for typ, spec := range specs {
 		spec.SetInsightType(typ)

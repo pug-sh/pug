@@ -106,7 +106,7 @@ func personal(spec *insightsv1.InsightQuerySpec) bool {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
 		insightsv1.InsightType_INSIGHT_TYPE_MAP, insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE, insightsv1.InsightType_INSIGHT_TYPE_LIFETIME_VALUE:
 		return len(spec.GetBreakdowns()) > 0
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
 	}
