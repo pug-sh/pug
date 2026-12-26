@@ -126,6 +126,11 @@ A new version went out between `after_time`, the pass before the one that found 
 (`cron_state`, `releases.apps`). So the two are 15 minutes apart, or as long as the job paused. When any
 version was last out says less: where few people use an app, none may be for days.
 
+`LookAtApps` looks at one project's apps at a time its caller gives, which can lie in the past, as in
+the demo's history ([demo.md](demo.md)). `after_time` is then its caller's look before that one, and the
+job's own time stays as it is. It leaves an app alone that has been looked at after that time, as the job
+can while the demo's last day is being written.
+
 A version that is out for the first time is new, with two exceptions:
 
 - None is new when pug knows no version of the last 30 days to compare with, as in the first pass over a
