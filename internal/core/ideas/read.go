@@ -41,8 +41,11 @@ var arrivalKinds = []string{"page_view", "screen_view", "app_open"}
 // landingKinds are those that show something. The first of a day is the landing.
 var landingKinds = arrivalKinds[:2]
 
-// window is when those whom a read looks at came. Both its ends are midnight UTC when they are visits.
+// window is when those whom a read looks at came. Both its ends are the project's midnights when they are visits.
 type window struct{ from, until time.Time }
+
+// zone is the project's time zone, by whose days people come and visits end.
+func (w window) zone() *time.Location { return w.until.Location() }
 
 // question is what a read asks: who came to a project in a window, who of them reached an outcome, and which ideas they did
 // before that.
@@ -93,8 +96,8 @@ func ask(projectID string, ideas []stored, w window) (question, error) {
 
 // batches splits ideas into those that one query can hold, in the same order. One whose event can't be put into a query is
 // alone, so that only it can't be tested.
-func batches(projectID string, ideas []stored) [][]stored {
-	var out [][]stored
+func batches[T interface{ GetEvent() *commonv1.EventFilter }](projectID string, ideas []T) [][]T {
+	var out [][]T
 	size := 0 // of the last one's conditions
 	for _, idea := range ideas {
 		n := mostSQL // which leaves no room for another
@@ -109,7 +112,7 @@ func batches(projectID string, ideas []stored) [][]stored {
 			size += n
 			continue
 		}
-		out = append(out, []stored{idea})
+		out = append(out, []T{idea})
 		size = n
 	}
 	return out
@@ -144,19 +147,18 @@ func (s *Service) read(ctx context.Context, projectID string, ideas []stored, w 
 	return nil
 }
 
-// perDay is how many milliseconds a day has in which somebody arrives once. New people do it once in all.
-func (q question) perDay() int64 {
-	if q.outcome == nil {
-		return math.MaxInt64
-	}
-	return day.Milliseconds()
-}
-
 // scan is the project's events in a time, of these kinds when there are any, with who did each, and when. All times are
-// in milliseconds. Bots are left out.
+// in milliseconds. Somebody arrives once a day, which is the project's, counted from 1970 on. New people do it once in all, so
+// all their events have the same day. Bots are left out.
 func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 	isOne := func(of []string) string { return "e.kind IN ('" + strings.Join(of, "', '") + "')" }
-	return chq.NewQuery().
+	query := chq.NewQuery()
+	if q.outcome == nil {
+		query.Select("toInt64(0) AS day")
+	} else {
+		query.SelectExpr("toInt64(toDate(e.occur_time, ?)) AS day", q.zone().String())
+	}
+	return query.
 		Select(
 			profiles.IdentityUserKeyExpr()+" AS person",
 			"toUnixTimestamp64Milli(e.occur_time) AS at",
@@ -164,7 +166,6 @@ func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 			"e.kind AS kind", "e.os AS os", "e.channel AS channel",
 			isOne(arrivalKinds)+" AS arrives", isOne(landingKinds)+" AS opens",
 		).
-		SelectExpr("intDiv(toUnixTimestamp64Milli(e.occur_time), ?) AS day", q.perDay()).
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", q.projectID),
@@ -175,12 +176,13 @@ func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 		)
 }
 
-// newcomers are the people who were first seen in the window or later, and when. A server's events count too: whomever it
-// knew, the project knew.
+// newcomers are the people who were first seen in the window or later, and on which day. A server's events count too:
+// whomever it knew, the project knew.
 func (q question) newcomers() *chq.Query {
 	first := chq.Gte("minMerge(e.first_seen_state)", q.from)
 	return chq.NewQuery().
-		Select(profiles.IdentityUserKeyExpr()+" AS person", "toUnixTimestamp64Milli(minMerge(e.first_seen_state)) AS first_seen").
+		Select(profiles.IdentityUserKeyExpr()+" AS person").
+		SelectExpr("toInt64(toDate(minMerge(e.first_seen_state), ?)) AS first_day", q.zone().String()).
 		From("distinct_id_activity_states e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id").
 		Where(chq.Eq("e.project_id", q.projectID), chq.Eq("e.bot", 0)).
 		GroupBy("person").
@@ -231,8 +233,8 @@ func (q question) query() *chq.Query {
 const sameDay = "s.at >= c.came AND s.at <= c.ends"
 
 // addVisits adds starts: each visit with the person, the day, when they came, the page or screen they landed on, whether
-// they had come before, whether they reached the outcome, and when what they do no longer counts, which is then or at
-// midnight.
+// they had come before, whether they reached the outcome, and when what they do no longer counts, which is then or at the
+// end of the day.
 func (q question) addVisits(query *chq.Query) {
 	kinds := []string{q.outcome.GetKind()}
 	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
@@ -261,10 +263,10 @@ func (q question) addVisits(query *chq.Query) {
 			GroupBy("person")).
 		With("starts", chq.NewQuery().
 			Select("c.person AS person", "c.day AS day", "c.came AS came", "c.landing AS landing").
-			SelectExpr("toUInt8(multiIf(startsWith(c.person, ?), ?, intDiv(n.first_seen, ?) = c.day, ?, ?)) AS visitor",
-				cookieless.IDPrefix, unknowable, q.perDay(), firstTime, cameBefore).
-			SelectExpr("(r.reached_at > 0 AND intDiv(r.reached_at, ?) = c.day) AS reached", q.perDay()).
-			SelectExpr("if(reached, r.reached_at, (c.day + 1) * ?) AS ends", q.perDay()).
+			SelectExpr("toUInt8(multiIf(startsWith(c.person, ?), ?, n.first_day = c.day, ?, ?)) AS visitor",
+				cookieless.IDPrefix, unknowable, firstTime, cameBefore).
+			SelectExpr("toUnixTimestamp64Milli(toDateTime64(toDate(c.day + 1), 3, ?)) AS next_day", q.zone().String()).
+			Select("(r.reached_at > 0 AND r.reached_at < next_day) AS reached", "if(reached, r.reached_at, next_day) AS ends").
 			From("came AS c LEFT ANY JOIN reached AS r ON r.person = c.person LEFT ANY JOIN newcomers AS n ON n.person = c.person").
 			// What people do after they first reached it can't have led them there.
 			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
@@ -334,7 +336,8 @@ func (s *Service) count(ctx context.Context, q question) (counted, error) {
 	return n, err
 }
 
-// withoutCookies counts the visitors without cookies who came in the window, once a day.
+// withoutCookies counts the visitors without cookies who came in the window, once a day. Theirs is a day in UTC, whatever the
+// project's zone, since that is how long they keep an id.
 func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error) {
 	query := chq.NewQuery().
 		SelectExpr("uniqExact(e.distinct_id, intDiv(toUnixTimestamp64Milli(e.occur_time), ?))", day.Milliseconds()).
@@ -400,7 +403,7 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 		if err := rows.Scan(&came, &visits, &reached, &ends, &draw, &who, &system, &channel, &ms, &matches); err != nil {
 			return err
 		}
-		a := arrival{at: time.UnixMilli(came).UTC(), draw: float64(draw), reached: reached == 1, who: who}
+		a := arrival{at: time.UnixMilli(came).In(q.zone()), draw: float64(draw), reached: reached == 1, who: who}
 		g := group{month: a.at.Format("2006-01"), system: system, source: channel, visitor: visitor(visits)}
 		if _, known := groups[g]; !known {
 			groups[g] = len(c.groups)

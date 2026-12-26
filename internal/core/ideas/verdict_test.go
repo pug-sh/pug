@@ -582,6 +582,24 @@ func TestAnIdeaStartsWithItsFirstDay(t *testing.T) {
 	}
 }
 
+// That day is the project's, which began before the midnight in UTC.
+func TestAnIdeaStartsWithItsFirstDayThere(t *testing.T) {
+	c := crowd{groups: []group{{system: "Android"}}, rates: everybody(1)}
+	come := func(at time.Time, reached bool, steps ...step) {
+		for range 300 {
+			a := arrival{at: at, reached: reached, who: uint32(len(c.arrivals))}
+			a.walk(steps, math.MaxUint32, nil)
+			c.arrivals = append(c.arrivals, a)
+		}
+	}
+	come(inIndia(62, 23, 0), true, click(0), click(minute))
+	come(inIndia(63, 1, 0), false, click(0), click(minute))
+	come(inIndia(63, 9, 0), true, click(0), click(minute, 0)) // the first who did it
+	if got := lookAt(c, 1, today).everybody.comparison; !got.HasRestReachedShare() || got.GetRestReachedShare() != 0 {
+		t.Errorf("of those who didn't do it, %v came back, want none, since only those of that day count", got)
+	}
+}
+
 // Those who have nobody like them count at first sight, and in no comparison.
 func TestFirstSightHasEverybodyWhoDidIt(t *testing.T) {
 	c := crowd{rates: everybody(1)}.

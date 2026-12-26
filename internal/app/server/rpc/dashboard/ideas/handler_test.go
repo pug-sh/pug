@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -44,11 +45,13 @@ type office struct {
 	project string
 	tokens  map[string]string // by person
 	query   func(context.Context) error
+	args    []any // of all queries
 	nightly func() (time.Time, error)
 }
 
 // EachRow answers each ClickHouse query with no rows.
-func (o *office) EachRow(ctx context.Context, _, _, _ string, _ []any, _ func(driver.Rows) error) error {
+func (o *office) EachRow(ctx context.Context, _, _, _ string, args []any, _ func(driver.Rows) error) error {
+	o.args = append(o.args, args...)
 	return o.query(ctx)
 }
 
@@ -269,6 +272,18 @@ func TestIdeaErrors(t *testing.T) {
 	o.query = func(context.Context) error { return errors.New("no ClickHouse here") }
 	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
 	wantRefusal(t, "a test that failed", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
+
+func TestTestsByTheProjectsDays(t *testing.T) {
+	o := open(t)
+	o.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", o.project)
+	id := o.create(t, "invite_sent")
+	if _, err := ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: &id}.Build()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(o.args, any("Asia/Kolkata")) {
+		t.Errorf("the queries have the arguments %v, want the project's time zone among them", o.args)
+	}
 }
 
 // The page says so when nobody tests at night, so it has to know that from a server that couldn't tell.

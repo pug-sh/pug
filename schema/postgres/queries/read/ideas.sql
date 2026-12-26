@@ -22,9 +22,10 @@ select
   (select o.outcome from ideas o where o.project_id = @project_id and o.outcome_key = @outcome_key and o.delete_time is null limit 1) as outcome;
 
 -- name: ListIdeasToTest :many
--- The ideas of live projects that weren't tested since, the longest untested first. Those that the nightly job has tried in
--- vain come after all others, the longest untried first, or a few of them could take its time every night.
-select i.* from ideas i
+-- The ideas of live projects with their project's time zone, the longest untested first. Those that the nightly job has tried in
+-- vain come after all others, the longest untried first, or a few of them could take its time every night. Which of them have
+-- their turn is for the caller to say, since one zone that Postgres doesn't know would fail this query for all.
+select sqlc.embed(i), p.reporting_timezone from ideas i
 join projects p on p.id = i.project_id
-where i.delete_time is null and p.deletion_time is null and (i.test_time is null or i.test_time < @since)
+where i.delete_time is null and p.deletion_time is null
 order by i.attempt_time nulls first, i.test_time nulls first, i.id;

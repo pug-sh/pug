@@ -215,9 +215,10 @@ type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Ideas []*Idea
-	// When the nightly job that tests everybody's ideas began its last run that worked. Some may have failed then, or waited for
-	// the next night, so when an idea was tested is in its own test. A run in which not one could be tested doesn't count, so
-	// this is unset or old when nobody runs the job, and also when every run fails. Ideas are then tested only when somebody asks.
+	// When the job that tests everybody's ideas began its last run that worked. A project has its turn once a day, in the first
+	// run after its own midnight, so when an idea was tested is in its own test. A run in which not one could be tested doesn't
+	// count, so this is unset or days old when nobody runs the job, and also when every run fails. Ideas are then tested only
+	// when somebody asks.
 	NightlyTestTime *timestamppb.Timestamp
 }
 
@@ -1348,8 +1349,9 @@ func (b0 SecondWeekReturn_builder) Build() *SecondWeekReturn {
 	return m0
 }
 
-// Doing an event later on the same day, in UTC. It is tested on visits: one visitor on one day, new or not, with or
-// without cookies. Visits of people who had done it on an earlier day are left out.
+// Doing an event later on the same day, in the project's reporting time zone. It is tested on visits: one visitor on one
+// day, new or not, with or without cookies. Without cookies a visitor is another one from midnight UTC on. Visits of people
+// who had done it on an earlier day are left out.
 type SameDayEvent struct {
 	state            protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Event *v1.EventFilter        `protobuf:"bytes,1,opt,name=event"`
@@ -2315,7 +2317,7 @@ func (x *MonthComparison) ClearOthersReachedShare() {
 type MonthComparison_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The month in UTC, as YYYY-MM.
+	// The month in the reporting time zone that the project had when this was counted, as YYYY-MM.
 	Month *string
 	// As in Comparison.
 	ReachedShare *float64

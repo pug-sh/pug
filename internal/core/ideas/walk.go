@@ -8,7 +8,7 @@ import (
 
 // group is what people have in common from the start. Only those of one group are compared.
 type group struct {
-	month   string // in which they came, in UTC, such as 2006-01
+	month   string // in which they came by the project's clock, such as 2006-01
 	system  string // their $os, "" when nobody knows it
 	source  string // on a website, the $channel of their first page
 	visitor visitor
@@ -40,9 +40,9 @@ const (
 
 // arrival is somebody's first day, or a visit, as far as a comparison needs it.
 type arrival struct {
-	at      time.Time
-	draw    float64 // under all: their place in a sample
-	group   int     // among the crowd's
+	at      time.Time // by the project's clock
+	draw    float64   // under all: their place in a sample
+	group   int       // among the crowd's
 	reached bool
 	who     uint32  // a hash of the person, the same on each of their days
 	path    []state // the states in which they took a step, in order

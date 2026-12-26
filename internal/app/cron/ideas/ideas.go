@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	// passTimeout bounds one pass, which starts nothing in its last 10 minutes. The lock is held throughout, so a hang would
-	// turn every later run into a green no-op.
-	passTimeout = time.Hour
+	// passTimeout bounds one pass, which starts nothing in its last 10 minutes. It is over before the next one is due an hour
+	// later. The lock is held throughout, so a hang would turn every later run into a green no-op.
+	passTimeout = 45 * time.Minute
 	// Nobody waits for the answers, so each query leaves most of ClickHouse's cores to those who do, and has longer for it.
 	coreShare    = 4 // it runs on one in this many
 	queryTimeout = 2 * time.Minute
@@ -88,7 +88,8 @@ func Run(ctx context.Context) error {
 			return err
 		}
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
-		if err := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly)).Pass(ctx, now); err != nil {
+		works, err := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly)).Pass(ctx, now)
+		if err != nil || !works {
 			return err
 		}
 		return cron.NewState(pgW, pgW, cron.JobIdeas).MarkRun(ctx, cron.TaskTestIdeas, now)

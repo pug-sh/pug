@@ -92,7 +92,7 @@ type finding struct {
 func look(c crowd, q asked, until time.Time) found {
 	// Whoever came before anybody did it may not have been able to, as with an event that is new in an app.
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
-		c = c.between(c.arrivals[first].at.UTC().Truncate(day), until)
+		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
 	q.ofItsKind = c.leavesOthers(q.idea)
 	z := q.width()
