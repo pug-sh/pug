@@ -325,6 +325,11 @@ where dt.id = $13
   and d.id = dt.dashboard_id
   and d.project_id = $15
   and dt.payload_hash <> $12
+  and (dt.display_name, dt.description, dt.kind, dt.view_mode, dt.insight_query, dt.markdown_body,
+       dt.position, dt.compare, dt.thresholds, dt.header, dt.visualization)
+      is distinct from
+      ($1, $2, $3, $4, $5, $6,
+       $7, $8, $9, $10, $11)
 `
 
 type UpsertDashboardTileUpdateParams struct {
@@ -346,9 +351,11 @@ type UpsertDashboardTileUpdateParams struct {
 }
 
 // Full-replace update gated on payload_hash. If the stored hash matches the
-// caller's hash, zero rows are touched and update_time stays put. Existence /
-// ownership is validated by the caller via the prior tile-id load; the join
-// onto dashboards is defense-in-depth.
+// caller's hash, zero rows are touched and update_time stays put. The columns are
+// compared too, since a tile saved as unreadable has a hash that isn't its
+// content's (keepStored). A column left out of the comparison loses its changes.
+// Existence / ownership is validated by the caller via the prior tile-id load; the
+// join onto dashboards is defense-in-depth.
 func (q *Queries) UpsertDashboardTileUpdate(ctx context.Context, arg UpsertDashboardTileUpdateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, upsertDashboardTileUpdate,
 		arg.DisplayName,

@@ -32,9 +32,11 @@ returning *;
 
 -- name: UpsertDashboardTileUpdate :execrows
 -- Full-replace update gated on payload_hash. If the stored hash matches the
--- caller's hash, zero rows are touched and update_time stays put. Existence /
--- ownership is validated by the caller via the prior tile-id load; the join
--- onto dashboards is defense-in-depth.
+-- caller's hash, zero rows are touched and update_time stays put. The columns are
+-- compared too, since a tile saved as unreadable has a hash that isn't its
+-- content's (keepStored). A column left out of the comparison loses its changes.
+-- Existence / ownership is validated by the caller via the prior tile-id load; the
+-- join onto dashboards is defense-in-depth.
 update dashboard_tiles dt
 set
   display_name  = @display_name,
@@ -54,7 +56,12 @@ where dt.id = @id
   and dt.dashboard_id = @dashboard_id
   and d.id = dt.dashboard_id
   and d.project_id = @project_id
-  and dt.payload_hash <> @payload_hash;
+  and dt.payload_hash <> @payload_hash
+  and (dt.display_name, dt.description, dt.kind, dt.view_mode, dt.insight_query, dt.markdown_body,
+       dt.position, dt.compare, dt.thresholds, dt.header, dt.visualization)
+      is distinct from
+      (@display_name, @description, @kind, @view_mode, @insight_query, @markdown_body,
+       @position, @compare, @thresholds, @header, @visualization);
 
 -- name: DeleteDashboardTilesNotIn :execrows
 -- Deletes every tile on the dashboard whose id is not in keep_ids. Used by

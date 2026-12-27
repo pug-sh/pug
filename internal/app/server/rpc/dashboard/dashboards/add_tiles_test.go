@@ -107,13 +107,14 @@ func TestAddTilesRequest_Validation(t *testing.T) {
 		req   *dashboardsv1.DashboardsServiceAddTilesRequest
 		valid bool
 	}{
-		"one tile":         {addTilesRequest("dash", markdownTile("a")), true},
-		"an empty id":      {addTilesRequest("dash", dashboardsv1.DashboardTileInput_builder{Id: proto.String(""), Markdown: withID.GetMarkdown()}.Build()), true},
-		"no dashboard":     {dashboardsv1.DashboardsServiceAddTilesRequest_builder{Tiles: many[:1]}.Build(), false},
-		"no tiles":         {addTilesRequest("dash"), false},
-		"too many tiles":   {addTilesRequest("dash", many...), false},
-		"a tile's own id":  {addTilesRequest("dash", withID), false},
-		"a tile's content": {addTilesRequest("dash", &dashboardsv1.DashboardTileInput{}), false},
+		"one tile":           {addTilesRequest("dash", markdownTile("a")), true},
+		"an empty id":        {addTilesRequest("dash", dashboardsv1.DashboardTileInput_builder{Id: proto.String(""), Markdown: withID.GetMarkdown()}.Build()), true},
+		"no dashboard":       {dashboardsv1.DashboardsServiceAddTilesRequest_builder{Tiles: many[:1]}.Build(), false},
+		"no tiles":           {addTilesRequest("dash"), false},
+		"too many tiles":     {addTilesRequest("dash", many...), false},
+		"a tile's own id":    {addTilesRequest("dash", withID), false},
+		"a tile's content":   {addTilesRequest("dash", &dashboardsv1.DashboardTileInput{}), false},
+		"an unreadable tile": {addTilesRequest("dash", dashboardsv1.DashboardTileInput_builder{Unreadable: &dashboardsv1.UnreadableTileContent{}}.Build()), false},
 	} {
 		if err := protovalidate.Validate(tc.req); (err == nil) != tc.valid {
 			t.Errorf("%s: err = %v, want valid %v", name, err, tc.valid)

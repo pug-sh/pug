@@ -15,6 +15,9 @@ import (
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // TilePayload is the canonical input for a tile write: everything stored on a
@@ -95,6 +98,41 @@ func (p TilePayload) Encode() (EncodedTilePayload, error) {
 		Position:      positionMap,
 		PayloadHash:   hash,
 	}, nil
+}
+
+// keepStored is what to save for a stored tile whose content the call doesn't
+// change: all of row, with the name, description and position of p. A nil position
+// keeps the stored one.
+func keepStored(row dbread.DashboardTile, p TilePayload) (EncodedTilePayload, error) {
+	enc := EncodedTilePayload{
+		Kind:          TileKind(row.Kind),
+		ViewMode:      row.ViewMode,
+		InsightQuery:  row.InsightQuery,
+		MarkdownBody:  row.MarkdownBody,
+		Compare:       row.Compare,
+		Thresholds:    row.Thresholds,
+		Header:        row.Header,
+		Visualization: row.Visualization,
+		Position:      row.Position,
+		PayloadHash:   row.PayloadHash, // so that an unchanged tile isn't written
+	}
+	var stored dashboardsv1.GridPosition
+	moved := p.Position != nil && (MapToMessage(row.Position, &stored) != nil || !proto.Equal(&stored, p.Position))
+	if !moved && p.DisplayName == row.DisplayName && p.Description == row.Description {
+		return enc, nil
+	}
+	if moved {
+		position, err := messageToMap(p.Position)
+		if err != nil {
+			return EncodedTilePayload{}, fmt.Errorf("marshal position: %w", err)
+		}
+		enc.Position = position
+	}
+	// It can't be the content's hash, as the server may not be able to read that. It
+	// only has to differ from the stored one, or the update would write nothing.
+	hash := sha256.Sum256(row.PayloadHash)
+	enc.PayloadHash = hash[:]
+	return enc, nil
 }
 
 // computeTilePayloadHash returns sha256 of the deterministic-marshaled
@@ -223,6 +261,27 @@ func LogUnknownEnumOnce(ctx context.Context, enumType, column, value string) {
 		slog.String("enum", enumType),
 		slog.String("column", column),
 		slog.String("value", value))
+	telemetry.RecordError(ctx, err)
+}
+
+// unreadableTileSeen dedups LogUnreadableTileOnce by tile, for the same reason as
+// unknownEnumSeen.
+var unreadableTileSeen sync.Map
+
+// LogUnreadableTileOnce warns that a stored tile can't be read, once per process:
+// per chart kind the server doesn't know, however many tiles have it, and per tile
+// for anything else.
+func LogUnreadableTileOnce(ctx context.Context, tileID string, insightQuery map[string]any, err error) {
+	if kind, ok := insightQuery["insightType"].(string); ok {
+		if _, known := insightsv1.InsightType_value[kind]; !known {
+			LogUnknownEnumOnce(ctx, "InsightType", "dashboard_tiles.insight_query", kind)
+			return
+		}
+	}
+	if _, loaded := unreadableTileSeen.LoadOrStore(tileID, struct{}{}); loaded {
+		return
+	}
+	slog.WarnContext(ctx, "can't read a stored dashboard tile", slogx.Error(err), slog.String("tile_id", tileID))
 	telemetry.RecordError(ctx, err)
 }
 

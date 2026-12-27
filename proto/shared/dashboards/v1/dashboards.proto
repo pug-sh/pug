@@ -27,8 +27,9 @@ service DashboardsService {
   // chart and its position on the 12-column grid. A trends tile also draws its
   // spec's formulas and leaves off each event with hidden set. It may also draw a
   // rolling average, a running total or shares of each bucket, set in the app and
-  // not returned here. Pass update_time to upsert_dashboard when you edit the
-  // dashboard.
+  // not returned here. A tile with unreadable set can't be shown right now, but it
+  // is still saved: tell the person, and don't replace it. Pass update_time to
+  // upsert_dashboard when you edit the dashboard.
   rpc Get(GetRequest) returns (GetResponse);
   // Upsert creates a dashboard or edits one. It returns the dashboard's link, if
   // the server has one, which you give to the person, and the ids of the tiles
@@ -43,7 +44,9 @@ service DashboardsService {
   // are. To remove a tile, list its id in remove, and only when the person asked
   // for it. Every insight tile shows the dashboard's default_time_range and
   // default_granularity (the last 30 days by day when unset), so work out each
-  // one with query_insights over that window first. Dashboards can't show
+  // one with query_insights over that window first. When you change these
+  // defaults, every tile's spec must fit the new ones; a tile with unreadable
+  // set can't be checked, so it may not fit. Dashboards can't show
   // segmentation insights or session metrics. chart applies to trends and top K
   // only. A trends spec can hold up to 10 formulas: arithmetic between its
   // events, lettered A, B, C in order, with + - * / %, ** for a power (not ^) and
@@ -130,6 +133,10 @@ export message Tile {
   ];
   Chart chart = 6 [(buf.validate.field).enum.defined_only = true];
   Position position = 7;
+  // Output only: an upsert ignores it. True for a tile the server can't read, so
+  // it has no spec, markdown or chart. Its name, description and position can
+  // still change, and it can be removed.
+  bool unreadable = 8;
 }
 
 // Chart is how a trends or top K tile is drawn. The other insight types each
