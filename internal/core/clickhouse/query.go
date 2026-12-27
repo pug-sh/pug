@@ -365,6 +365,17 @@ func (q *Query) WithAnalyzer() *Query {
 	return q
 }
 
+// WithPrewhereIfFinal has ClickHouse filter by the sort key's columns before FINAL
+// merges a row's versions (optimize_move_to_prewhere_if_final), so the merge holds
+// less. Versions share their key, so that drops all of them or none. Conditions on
+// other columns still wait for the merge: applied before it, one that the newest
+// version fails would bring back an older version that passes. Apply only to the
+// outermost query, same SETTINGS placement rule as WithQueryCache.
+func (q *Query) WithPrewhereIfFinal() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("optimize_move_to_prewhere_if_final", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).

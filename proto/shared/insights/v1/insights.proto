@@ -19,63 +19,61 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1";
 
 service InsightsService {
-  // Query runs one product-analytics insight over the project's events, for any
-  // project-wide or over-time question. spec.insight_type chooses it: trends,
-  // segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per
-  // country, returned as top_k rows keyed by ISO alpha-2), session stats and usual
-  // range (is this count normal for the time of day?).
-  // Map, user flow and top-K each carry their own sub-message (spec.map /
-  // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
-  // country dimension is implicit, so spec.map may be empty. Session insights
-  // (trends, segmentation or usual range with spec.session.metric, or session
-  // stats) take no events either, and only trends takes breakdowns:
-  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
-  // metrics take any number.
-  // Per-granularity range caps apply. Leave max_age out for live numbers: with it,
-  // the answer can come from an earlier run, at computed_at, over the window as it
-  // stood then.
-  // A segmentation is one number, so it takes several events together, by the first
-  // one's aggregation: ask for each on its own to tell them apart.
-  // Traffic tagged as a bot at ingest is excluded unless
-  // spec.include_bots is true, and that includes crawler_request events, one per
-  // crawler request a site reported. On those, $bot_reason names the crawler,
-  // $crawler_category is answers, search, training, seo or other,
-  // $crawler_company is absent for most search engines and SEO tools, and
-  // $crawler_verified is verified, failed (an IP outside the operator's published
-  // ranges) or unchecked (no ranges or no usable IP to check).
-  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
-  // from one call, such as a site's traffic strip. Set spec.session.metrics to any
-  // of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
-  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
-  // most once, with spec.session.scope as for a single metric, and leave
-  // spec.session.metric, events and breakdowns unset. The answer is session_stats:
-  // one entry per metric, in the order asked. An entry's total is the metric over
-  // all of time_range, and its points give the metric per granularity bucket of
-  // session start, leaving out buckets with no session (choose a coarse
-  // granularity when only the totals matter). To compare with an earlier period,
-  // such as yesterday for today, also set comparison_time_range: it must end at or
-  // before time_range starts, be at most 4 days longer than it, and start within
-  // 370 days of it, and each entry then carries comparison_total, the metric over
-  // that period. A session counts in the period it started in, so one that started
-  // between the two periods counts in neither.
-  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
-  // time of day, such as today's visitors so far. Set one event with aggregation
-  // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
-  // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
-  // hours, and no breakdowns. The answer is usual_range: total is the count over
-  // time_range, usual_total the median of the same count on similar past days, and
-  // points the lowest and highest count of each hour on them, leaving out a day that
-  // was far from usual in that hour, unless fewer than 5 days would be left or that
-  // hour's median is 0. With too little history or under about 500 visitors a day,
-  // usual_total and points are absent: nothing can then be said about what is usual.
+  // Query runs one product-analytics insight over the project's events. spec.insight_type
+  // chooses it: trends, segmentation, funnel, retention, user flow (Sankey), top-K, map (a
+  // metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
+  // usual range.
+  // Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
+  // / spec.top_k) and take no events or breakdowns; spec.map may be empty. Session
+  // insights (trends, segmentation or usual range with spec.session.metric, or session
+  // stats) take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY
+  // and SESSION_METRIC_EXIT need exactly one.
+  // Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
+  // answer can come from an earlier run, at computed_at.
+  // A segmentation is one number over all its events, by the first one's aggregation:
+  // ask for each on its own to tell them apart.
+  // Traffic tagged as a bot and crawler_request events, one per request, are excluded
+  // unless spec.include_bots is true.
+  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
+  // call. Set spec.session.metrics to any but ENTRY and EXIT. The answer is session_stats:
+  // one entry per metric with its total over time_range and its points per bucket of
+  // session start, leaving out buckets with no session (for totals alone, take a coarse
+  // granularity). With comparison_time_range, an earlier period, each entry carries
+  // comparison_total too. A session counts in the period it started in.
+  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time of
+  // day, such as today's visitors so far. Set one event with AGGREGATION_TYPE_UNIQUE_USERS
+  // or AGGREGATION_TYPE_TOTAL, or spec.session.metric to SESSION_METRIC_SESSIONS, with
+  // GRANULARITY_HOUR and a time_range of at most 25 hours. The answer is usual_range:
+  // total is the count over time_range, usual_total the median of the same count on
+  // similar past days, and points each hour's lowest and highest on them. With too little
+  // history or under about 500 visitors a day, usual_total and points are absent: nothing
+  // can then be said about what is usual.
+  // Retention groups people by when they first did the first event in time_range. If they
+  // can have done it before, as with app opens, retention_join
+  // RETENTION_JOIN_FIRST_EVER leaves out those who did. A cohort's points are the
+  // percentage that did the second event in each bucket of time_range; a missing one is 0.
+  // Every other spec.retention_measure answers in values and goes on past time_range:
+  // values[n] is for the end of the n-th bucket after their own, up to 48 hours, 90 days,
+  // 52 weeks or 24 months. By day, values[6] covers 7 days. A bucket that isn't over has
+  // no value, and overall leaves out cohorts without one, so it can fall. filter_groups
+  // and breakdowns then go by the first event.
+  // PER_PERSON is what they have done by then: what they paid (lifetime value, LTV) if the
+  // second event has AGGREGATION_TYPE_SUM and an aggregation_property, how often with
+  // TOTAL, or the percentage who did it with UNIQUE_USERS. TOTAL doesn't divide it, and
+  // PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is
+  // the sum as a percentage of what retention_spend, such as an ad_spend event's amount,
+  // adds up for the same bucket and breakdown values: without spend there is no value.
+  // CAME_BACK_ON_OR_AFTER is the percentage that did it in the n-th bucket or later.
+  // retention_rolling_days counts 24-hour days since each person joined. With
+  // retention_day_ranges, values[i] is for the i-th range alone, such as days 1 to 3. With
+  // either, CAME_BACK has values.
+  // values get long: past 30 days or with breakdowns, ask by week or month.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
   // "$others", so a first event with no data in the window puts all of them
   // there: put first the event whose top values matter.
-  // spec.formulas and an event's hidden only change what a dashboard tile draws:
-  // Query ignores them and returns every event's series, not a formula's result.
-  // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
+  // Call get_insights_filter_schema first for the valid event kinds and property keys.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
   // performed a given set of events (with optional filters) in a time range: the
@@ -93,6 +91,27 @@ service InsightsService {
   // IS_NOT_SET also match everybody the property isn't known for, visitors without a
   // profile included. Add an IS_SET filter to leave them out. An empty string among
   // the values of IN or NOT_IN stands for them.
+  //
+  // On crawler_request events, $bot_reason names the crawler, $crawler_category is
+  // answers, search, training, seo or other, $crawler_company is absent for most search
+  // engines and SEO tools, and $crawler_verified is verified, failed (an IP outside the
+  // operator's published ranges) or unchecked (no ranges or no usable IP to check).
+  //
+  // Amounts are added up as they are, since pug converts no currencies. When an event has
+  // a currency property, filter on one, spelled as the events have it: retention lists the
+  // codes it found as currency_codes, in upper case.
+  // For return on ad spend, look for an event the project sends with what it spent, and for
+  // the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
+  // source, medium, campaign, term and content. retention_spend.breakdown_properties needs
+  // one of them for each breakdown, such as campaign for $utmCampaign. filter_groups don't
+  // apply to the spend: with a filter on $country, one country's revenue is divided by what
+  // was spent on all of them. If the spend has such a property too, filter
+  // retention_spend.event by it, and otherwise say that the value reads too low.
+  // Web events have $utmCampaign only while the page's address does, so most sign-ups have
+  // none. Then start from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by
+  // the campaign of their first visit. pug's app SDKs send no $utmCampaign.
+  // What an app earned by showing somebody ads is the amount of ad_impression, pug's own
+  // event for it. Lifetime value is then that and what they paid, added up.
   //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
@@ -262,11 +281,116 @@ message InsightQuerySpec {
       "|| this.events.size() <= 20"
   };
 
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation.
-  // Funnel and retention builders ignore the aggregation field, so reject early.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_measure_only_retention"
+    message: "retention_measure is only valid for retention insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_join_only_retention"
+    message: "retention_join is only valid for retention insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| this.retention_join == shared.insights.v1.RetentionJoin.RETENTION_JOIN_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_days_only_retention"
+    message: "retention_rolling_days and retention_day_ranges are only valid for retention insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| !this.retention_rolling_days && this.retention_day_ranges.size() == 0"
+  };
+  // Several measures can add up a SUM, so one without a measure could mean any of them.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_sum_needs_measure"
+    message: "retention adds up a SUM only with a retention_measure that adds up, such as PER_PERSON"
+    expression:
+      "this.events.size() > 50"
+      "|| this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "|| !(this.retention_measure in ["
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED,"
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK,"
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER"
+      "]) || this.events.all(e, e.aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
+  };
+
+  // Retention that adds up uses events[0] as what people join with and events[1] as what
+  // to count from then on.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_adds_up_two_events"
+    message: "a retention_measure that adds up requires two events, each with a kind or a filter: the one people join with, and the one to count, with TOTAL, UNIQUE_USERS or SUM"
+    expression:
+      "this.events.size() > 50"
+      "|| this.retention_measure in ["
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED,"
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK,"
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER"
+      "] || (this.events.size() == 2"
+      "  && this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
+      "  && this.events[1].aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "  ])"
+  };
+
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_kind_or_filter"
+    message: "retention_measure CAME_BACK_ON_OR_AFTER, retention_join FIRST_EVER, retention_rolling_days and retention_day_ranges require a kind or a filter in each event"
+    expression:
+      "this.events.size() > 50"
+      "|| (this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER"
+      "  && this.retention_join != shared.insights.v1.RetentionJoin.RETENTION_JOIN_FIRST_EVER"
+      "  && !this.retention_rolling_days && this.retention_day_ranges.size() == 0)"
+      "|| this.events.all(e, e.event.kind != '' || e.event.filters.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_on_or_after_no_day_ranges"
+    message: "retention_measure CAME_BACK_ON_OR_AFTER takes no retention_day_ranges, since a range has an end"
+    expression:
+      "this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER"
+      "|| this.retention_day_ranges.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_per_converted_person_not_unique"
+    message: "retention_measure PER_CONVERTED_PERSON takes no UNIQUE_USERS on the second event: everybody it is over has done it"
+    expression:
+      "this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_PER_CONVERTED_PERSON"
+      "|| this.events.size() < 2"
+      "|| this.events[1].aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_return_on_spend_sum"
+    message: "retention_measure RETURN_ON_SPEND requires AGGREGATION_TYPE_SUM on the second event"
+    expression:
+      "this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND"
+      "|| (this.events.size() == 2"
+      "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_spend_with_return_on_spend"
+    message: "retention_measure RETURN_ON_SPEND requires retention_spend, and nothing else takes it"
+    expression:
+      "has(this.retention_spend)"
+      "== (this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.retention_spend_breakdown_properties"
+    message: "retention_spend.breakdown_properties must have one property for each of breakdowns"
+    expression:
+      "!has(this.retention_spend)"
+      "|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()"
+  };
+
+  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and SUM for what
+  // retention adds up. The funnel builders ignore the aggregation field, and so does the
+  // retention of who came back, so reject early.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation"
+    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of retention"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
@@ -274,6 +398,15 @@ message InsightQuerySpec {
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
       "] || this.events.all(e,"
       "  !(e.aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
+      "  ]))"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
+      "  && this.events.size() == 2"
+      "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "  && !(this.events[0].aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
@@ -314,6 +447,7 @@ message InsightQuerySpec {
   // Optional grouped filters for top-level conditions.
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
+  // Retention that adds up (see RetentionMeasure) applies them to events[0] only.
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -378,6 +512,32 @@ message InsightQuerySpec {
   // breakdown value. Query ignores them and hidden: it returns every event's
   // series, not a formula's result.
   repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
+
+  // What retention says about each cohort. Only used for INSIGHT_TYPE_RETENTION.
+  RetentionMeasure retention_measure = 16 [(buf.validate.field).enum.defined_only = true];
+  // What was spent to get people to join. Only with RETENTION_MEASURE_RETURN_ON_SPEND.
+  RetentionSpend retention_spend = 17;
+  // Who joins a cohort. Only used for INSIGHT_TYPE_RETENTION.
+  RetentionJoin retention_join = 18 [(buf.validate.field).enum.defined_only = true];
+  // Counts 24-hour days from the moment each person joined, up to day 90: day 0 is their first
+  // 24 hours. Needs GRANULARITY_DAY, which cohorts go by, unless there are
+  // retention_day_ranges. With either of the two, CAME_BACK counts as the other measures do
+  // and has values. Only used for INSIGHT_TYPE_RETENTION.
+  bool retention_rolling_days = 19;
+  // Asks for one value per range, for what people did on those days alone, instead of one per
+  // bucket. Needs GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH, and doesn't go with
+  // CAME_BACK_ON_OR_AFTER. Only used for INSIGHT_TYPE_RETENTION.
+  repeated RetentionDayRange retention_day_ranges = 20 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).cel = {
+      id: "insight_query_spec.retention_day_ranges_order"
+      message: "retention_day_ranges must be in order of last_day"
+      expression:
+        "this.size() > 20"
+        "|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]"
+        ".all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)"
+    }
+  ];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -665,6 +825,28 @@ message QueryRequest {
       "  && this.time_range.to - this.time_range.from <= duration('25h'))"
   };
   option (buf.validate.message).cel = {
+    id: "query_request.retention_adds_up_not_by_minute"
+    message: "a retention_measure other than CAME_BACK requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    expression:
+      "this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE"
+      "|| this.spec.retention_measure in ["
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_UNSPECIFIED,"
+      "  shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK"
+      "]"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.retention_days_granularity"
+    message: "retention_day_ranges require GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH, and retention_rolling_days without them GRANULARITY_DAY"
+    expression:
+      "this.granularity == shared.insights.v1.Granularity.GRANULARITY_DAY"
+      "|| (this.spec.retention_day_ranges.size() == 0"
+      "  ? !this.spec.retention_rolling_days"
+      "  : this.granularity in ["
+      "    shared.insights.v1.Granularity.GRANULARITY_WEEK,"
+      "    shared.insights.v1.Granularity.GRANULARITY_MONTH"
+      "  ])"
+  };
+  option (buf.validate.message).cel = {
     id: "query_request.comparison_requires_session_stats"
     message: "comparison_time_range is only supported for session stats insight type"
     expression:
@@ -786,6 +968,10 @@ enum InsightType {
   INSIGHT_TYPE_TRENDS = 1;
   INSIGHT_TYPE_SEGMENTATION = 2;
   INSIGHT_TYPE_FUNNEL = 3;
+  // What people do after they join, by the bucket they joined in. events[0] is what they
+  // join with, such as a sign-up, and events[1] what to look for from then on.
+  // retention_measure says what about it: how many came back, or what they have done since,
+  // such as what they have paid (lifetime value, LTV).
   INSIGHT_TYPE_RETENTION = 4;
   INSIGHT_TYPE_USER_FLOW = 5;
   INSIGHT_TYPE_TOP_K = 6;
@@ -820,6 +1006,100 @@ enum AggregationType {
   AGGREGATION_TYPE_AVG = 5;
   AGGREGATION_TYPE_MIN = 6;
   AGGREGATION_TYPE_MAX = 7;
+}
+
+// RetentionMeasure is what retention says about a cohort. CAME_BACK looks at each bucket on
+// its own. The others count what people do from the moment they join until now, and have a
+// value for each bucket up to 48 hours, 90 days, 52 weeks or 24 months after the one they
+// joined in, by the granularity. retention_rolling_days and retention_day_ranges change what a
+// value is about, and make CAME_BACK count until now too.
+enum RetentionMeasure {
+  // Means CAME_BACK.
+  RETENTION_MEASURE_UNSPECIFIED = 0;
+  // The percentage of the cohort that did events[1] in a bucket of time_range, or events[0]
+  // again when there is no events[1].
+  RETENTION_MEASURE_CAME_BACK = 1;
+  // The sum of the aggregation_property of events[1] per person with SUM, how often per
+  // person with TOTAL, or the percentage who have done it with UNIQUE_USERS. People who did
+  // nothing count too, so it compares cohorts of different sizes.
+  RETENTION_MEASURE_PER_PERSON = 2;
+  // The sum, the number of events or the number of people: how much there was.
+  RETENTION_MEASURE_TOTAL = 3;
+  // The sum as a percentage of what retention_spend says was spent to get these people: return
+  // on ad spend (ROAS). Both have the same bucket and breakdown values, and where nothing was
+  // spent there are no values.
+  RETENTION_MEASURE_RETURN_ON_SPEND = 4;
+  // As PER_PERSON with SUM or TOTAL, over the people who have done events[1] by then: what
+  // somebody who pays has paid so far. An event without an amount to add makes nobody one of
+  // them.
+  RETENTION_MEASURE_PER_CONVERTED_PERSON = 5;
+  // The percentage that did events[1], or events[0] again when there is no events[1], in the
+  // n-th bucket after their own or in any later one, also in one that isn't over. Older cohorts
+  // have had longer to come back.
+  RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER = 6;
+}
+
+// RetentionJoin is who joins a cohort of retention.
+enum RetentionJoin {
+  // Means FIRST_IN_RANGE.
+  RETENTION_JOIN_UNSPECIFIED = 0;
+  // Everybody who did events[0] in time_range, by the first one in it, also if they had done it
+  // before. For an event people do once, such as a sign-up.
+  RETENTION_JOIN_FIRST_IN_RANGE = 1;
+  // Only people who had never done events[0] before time_range, as far back as pug keeps
+  // events. Somebody whose first one filter_groups leave out doesn't join by a later one.
+  RETENTION_JOIN_FIRST_EVER = 2;
+}
+
+// RetentionDayRange is some of the days since a person joined, both included. Day 0 is the day
+// they joined, in the request's timezone.
+message RetentionDayRange {
+  option (buf.validate.message).cel = {
+    id: "retention_day_range.order"
+    message: "first_day must not be after last_day"
+    expression: "this.first_day <= this.last_day"
+  };
+  int32 first_day = 1 [(buf.validate.field).int32.gte = 0];
+  int32 last_day = 2 [(buf.validate.field).int32.lte = 730];
+}
+
+// RetentionSpend is an event with an amount that was spent to get people to join, such as an
+// ad_spend event per campaign and day. It belongs to no person: it counts once for everybody who
+// joined in the bucket it was spent in, and with breakdowns for those with the same values.
+message RetentionSpend {
+  // Needs a kind or a filter. filter_groups don't apply to it.
+  common.v1.EventFilter event = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "retention_spend.event_required"
+      message: "retention_spend.event needs a kind or a filter"
+      expression: "this.kind != '' || this.filters.size() > 0"
+    },
+    (buf.validate.field).cel = {
+      id: "retention_spend.event_not_profile"
+      message: "retention_spend belongs to no person, so its event can't be filtered by a profile property"
+      expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+    }
+  ];
+  // The property with the amount.
+  string amount_property = 2 [(buf.validate.field) = {
+    required: true
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+      max_len: 1024
+    }
+  }];
+  // For each of spec.breakdowns, the property of the spend that has its values, such as
+  // campaign for $utmCampaign, also when both have the same name.
+  repeated string breakdown_properties = 3 [(buf.validate.field).repeated = {
+    max_items: 5
+    items: {
+      string: {
+        pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+        max_len: 1024
+      }
+    }
+  }];
 }
 
 enum SessionMetric {
@@ -1092,7 +1372,8 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Only used for trends and segmentation; ignored for funnel and retention.
+  // Used for trends, segmentation, usual range, and the second event of retention that adds
+  // up (see RetentionMeasure); ignored for funnel and other retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
@@ -1261,10 +1542,27 @@ message FunnelStep {
   StepTiming timing = 3;
 }
 
-// RetentionResult contains one RetentionSeries per breakdown combination.
-// When no breakdown is requested, there is exactly one series with an empty breakdown map.
+// RetentionResult contains one RetentionSeries per breakdown combination, and none when there
+// are no cohorts. When no breakdown is requested, there is one series with an empty breakdown
+// map.
 message RetentionResult {
+  // With values, those with the most spend come first, then those with the most people, and
+  // "$others" last.
   repeated RetentionSeries series = 1;
+  // Everybody. Only when cohorts have values.
+  RetentionOverall overall = 2;
+  // With SUM, the three-letter codes in the currency property of events[1], sorted and in
+  // upper case: a filter on one has to spell it as the events do. They are the currencies of
+  // the events counted, also when the property added up isn't an amount of money. The values
+  // add up amounts in several currencies as they are, and those without a code too.
+  repeated string currency_codes = 3;
+  // With SUM, how many of events[1] have no number in aggregation_property. They add nothing.
+  int64 skipped_event_count = 4;
+  // With RETURN_ON_SPEND, the codes of the spend. Amounts in different currencies are divided as
+  // they are, so the values mean something only when both lists have the same single code.
+  repeated string spend_currency_codes = 5;
+  // With RETURN_ON_SPEND, how many spend events have no number in amount_property.
+  int64 skipped_spend_event_count = 6;
 }
 
 // RetentionSeries groups retention cohorts for a single breakdown combination.
@@ -1272,17 +1570,48 @@ message RetentionResult {
 message RetentionSeries {
   map<string, string> breakdown = 1;
   repeated RetentionCohort cohorts = 2;
+  // Everybody in the series. Only when cohorts have values.
+  RetentionOverall overall = 3;
 }
 
 // RetentionCohort is a single cohort's retention data. A cohort nobody came back
-// from is listed too; a bucket nobody started in has no cohort.
+// from is listed too; a bucket nobody started in has no cohort, unless there was spend in it.
 message RetentionCohort {
   // Cohort bucket timestamp (RFC3339).
   string cohort = 1;
   double cohort_size = 2;
-  // The percentage of the cohort that came back in each bucket. A bucket nobody
-  // came back in can be missing and counts as 0, so place a point by its time.
+  // With CAME_BACK, unless it counts days since each person joined: the percentage of the cohort
+  // that came back in each bucket. A bucket nobody came back in can be missing and counts as 0,
+  // so place a point by its time.
   repeated DataPoint points = 3;
+  // In every other answer. values[n] is what the cohort has done by the end of the n-th bucket
+  // after its own, or with CAME_BACK_ON_OR_AFTER in that bucket or later. A bucket that isn't
+  // over has no value, so a missing one is no 0.
+  // With retention_rolling_days, it is by the end of each person's n-th 24 hours, and with
+  // CAME_BACK in them alone. With retention_day_ranges, values[i] is what they did in the i-th
+  // range alone. Either is over once it is for the last who can have joined.
+  repeated double values = 4;
+  // With RETURN_ON_SPEND, what was spent to get the cohort. Where it is 0 there are no values.
+  double spend = 5;
+  // With PER_CONVERTED_PERSON, how many have done events[1] by the end of the n-th bucket, or in
+  // the i-th of retention_day_ranges. The value is over them, and 0 when there are none.
+  repeated int64 converted_person_counts = 6;
+}
+
+// RetentionOverall is several cohorts together.
+message RetentionOverall {
+  int64 person_count = 1;
+  // As in a cohort, over the cohorts old enough to have an n-th value. The youngest drop out
+  // from one value to the next, so it can fall.
+  repeated double values = 2;
+  // How many people values[n] is over. With RETURN_ON_SPEND, those in cohorts with spend.
+  repeated int64 mature_person_counts = 3;
+  // With RETURN_ON_SPEND, what was spent to get all the cohorts.
+  double spend = 4;
+  // With RETURN_ON_SPEND, the spend that values[n] is a percentage of.
+  repeated double mature_spends = 5;
+  // With PER_CONVERTED_PERSON, as in a cohort, over the cohorts old enough.
+  repeated int64 converted_person_counts = 6;
 }
 
 message DataPoint {
