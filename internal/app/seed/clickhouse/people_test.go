@@ -15,6 +15,24 @@ func testScript(size float64) *Script {
 	return &Script{ProjectID: "proj", Start: cycleStart(18), Size: size}
 }
 
+func testWorld(t *testing.T, s *Script) *world {
+	t.Helper()
+	w, err := newWorld(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func testStream(t *testing.T, s *Script, at time.Time) *Stream {
+	t.Helper()
+	st, err := s.From(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 // eachCycle runs do for n cycles from the first on, side by side.
 func eachCycle(first, n int, do func(c int)) {
 	var wg sync.WaitGroup
@@ -32,7 +50,7 @@ func eachCycle(first, n int, do func(c int)) {
 // TestLives goes through whole lives, and holds each to what can happen to somebody at a shop.
 func TestLives(t *testing.T) {
 	s := testScript(0.4)
-	w := newWorld(t.Context(), s)
+	w := testWorld(t, s)
 	type release struct {
 		name string
 		out  time.Time
@@ -57,7 +75,8 @@ func TestLives(t *testing.T) {
 		for place := range w.crowd(day).size() {
 			p := w.person(day, place)
 			var last time.Time
-			var signedUp, tried, member, known bool
+			var signedUp, tried, member bool
+			var known *visit                     // the first one that the shop knows them on
 			versions := map[*deviceProfile]int{} // the app's on each phone, as an index into releases
 			for i, v := range w.life(p) {
 				app, down := isApp(v.device.platform), w.during(v.at, shopDown) != nil
@@ -128,10 +147,13 @@ func TestLives(t *testing.T) {
 				}
 				member = member || has("subscription_started")
 
-				tells := !v.at.Before(s.Start) && signedUp && (!known || has("subscription_started"))
-				check(v.known.IsZero() == !tells, "has a profile written when there is nothing new, or none when there is")
-				check(!tells || !v.known.After(v.at) && !v.known.Before(s.Start), "is known from a wrong time on")
-				known = known || tells
+				if known == nil && signedUp && !v.at.Before(s.Start) {
+					known = &v
+				}
+				check((v.known == nil) == (known == nil) && (known == nil || v.known.at.Equal(known.at)), "is known since a wrong visit")
+				if has("trial_converted") && v.earlier != nil && v.earlier.n == 0 && v.n > 1 {
+					seen["comes again while the first visit's trial lasts"]++
+				}
 				for _, kind := range []string{"signup", "trial_started", "subscription_started", "purchase", "order_refunded", "app_install"} {
 					if has(kind) {
 						seen[kind]++
@@ -152,6 +174,7 @@ func TestLives(t *testing.T) {
 	for _, what := range []string{
 		"updates", "ads", "finds the shop down", "signup", "trial_started", "subscription_started", "purchase", "order_refunded", "app_install",
 		"reminded", "told of a new product", "hasn't updated yet", "comes for a sale", "comes with another device",
+		"comes again while the first visit's trial lasts",
 	} {
 		if seen[what] < 10 {
 			t.Errorf("%q came up %d times among %d people, so the test says little about it", what, seen[what], seen["people"])
@@ -160,6 +183,32 @@ func TestLives(t *testing.T) {
 	// 45 of 100 are to join when their trial ends, whether or not they come for other things before and after that.
 	if joined, tried := seen["subscription_started"], seen["trial_started"]; 100*joined < 30*tried || 100*joined > 60*tried {
 		t.Errorf("%d of %d people who try the Club join it", joined, tried)
+	}
+}
+
+// TestVisitsToComeAreInOrder looks at what somebody has before them when their first visit is over. What comes of that visit, such as the
+// end of a trial, waits among the others by then, and any that belong before it would be lost behind it.
+func TestVisitsToComeAreInOrder(t *testing.T) {
+	w, before := testWorld(t, testScript(1)), 0
+	for day := dayOf(cycleStart(20)); day < dayOf(cycleStart(21)); day++ {
+		for place := range w.crowd(day).size() {
+			l := &life{w: w, p: w.person(day, place), installed: map[*deviceProfile]time.Time{}}
+			l.come(due{at: l.p.first})
+			if len(l.visits) == 0 {
+				continue
+			}
+			follows := len(l.due) > 0
+			l.plan()
+			if !slices.IsSortedFunc(l.due, func(a, b due) int { return a.at.Compare(b.at) }) {
+				t.Fatalf("%s has %d visits before them, and they aren't in order", l.p.id(), len(l.due))
+			}
+			if follows && l.due[0].why == ofThemselves {
+				before++
+			}
+		}
+	}
+	if before < 10 {
+		t.Errorf("only %d people come before what follows from their first visit, so the test says little", before)
 	}
 }
 
@@ -181,7 +230,7 @@ func TestReaders(t *testing.T) {
 	s := testScript(1)
 	type total struct{ expected, came, signedUp, back float64 }
 	totals := make([]total, len(sites))
-	w := newWorld(t.Context(), s)
+	w := testWorld(t, s)
 	for c := 18; c < 42; c++ {
 		for _, h := range w.happenings(c) {
 			if h.kind != siteSends {
@@ -236,7 +285,11 @@ func TestShopGrowsEvenly(t *testing.T) {
 	var orders, visits, fromAI [30 * cycles]int // by day
 	var mu sync.Mutex
 	eachCycle(18-15, cycles+15, func(c int) { // some who came 15 cycles before still do
-		w := newWorld(t.Context(), s)
+		w, err := newWorld(s)
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		for day := dayOf(cycleStart(c)); day < dayOf(cycleStart(c+1)); day++ {
 			for place := range w.crowd(day).size() {
 				for _, v := range w.life(w.person(day, place)) {
@@ -292,7 +345,7 @@ func TestShopGrowsEvenly(t *testing.T) {
 
 // TestShopLevelsOff keeps a demo that runs for years at a size its server can hold.
 func TestShopLevelsOff(t *testing.T) {
-	w := newWorld(t.Context(), testScript(1))
+	w := testWorld(t, testScript(1))
 	for years, want := range map[int][2]float64{0: {1, 1}, 1: {2, 2.6}, 10: {5, 8}} {
 		if g := w.growth(w.script.Start.AddDate(years, 0, 0)); g < want[0] || g > want[1] {
 			t.Errorf("after %d years the shop is %.1f times as big, want %.1f to %.1f", years, g, want[0], want[1])
@@ -302,7 +355,7 @@ func TestShopLevelsOff(t *testing.T) {
 
 // TestNewcomers counts who comes for the first time while there is a sale, and while the shop is down.
 func TestNewcomers(t *testing.T) {
-	w := newWorld(t.Context(), testScript(1))
+	w := testWorld(t, testScript(1))
 	var inSale, before, down, came float64
 	for c := 18; c < 18+12; c++ {
 		for _, h := range w.happenings(c) {
@@ -337,7 +390,7 @@ func TestNewcomers(t *testing.T) {
 // TestHabitThatHelps leaves something to find for whoever asks what makes people come back: an account does, and a product saved on
 // the first visit, but not a help article.
 func TestHabitThatHelps(t *testing.T) {
-	w := newWorld(t.Context(), testScript(1))
+	w := testWorld(t, testScript(1))
 	type group struct{ all, back float64 }
 	groups := map[string]*group{"signup": {}, "wishlist_added": {}, "help_article_viewed": {}, "": {}}
 	for day := dayOf(cycleStart(20)); day < dayOf(cycleStart(26)); day++ {
@@ -419,7 +472,7 @@ func TestTopPull(t *testing.T) {
 
 // TestPeopleSleep checks that visits follow the clock where somebody lives, and not the server's.
 func TestPeopleSleep(t *testing.T) {
-	w := newWorld(t.Context(), testScript(0.5))
+	w := testWorld(t, testScript(0.5))
 	type count struct{ night, all int }
 	counts := map[string]*count{}
 	for _, v := range w.visitsIn(cycleStart(20), cycleStart(21)) {

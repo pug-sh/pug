@@ -368,12 +368,6 @@ func (f *sessionFactory) location(ctx context.Context, name string) *time.Locati
 	if loc, ok := f.locs[name]; ok {
 		return loc
 	}
-	loc := loadZone(ctx, name)
-	f.locs[name] = loc
-	return loc
-}
-
-func loadZone(ctx context.Context, name string) *time.Location {
 	loc, err := time.LoadLocation(name)
 	if err != nil {
 		// Falling back to UTC silently would collapse every region's diurnal
@@ -383,8 +377,9 @@ func loadZone(ctx context.Context, name string) *time.Location {
 			slog.WarnContext(ctx, "timezone not found, defaulting to UTC (diurnal curve for this region will be wrong)",
 				slog.String("timezone", name), slogx.Error(err))
 		}
-		return time.UTC
+		loc = time.UTC
 	}
+	f.locs[name] = loc
 	return loc
 }
 
