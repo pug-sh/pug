@@ -44,7 +44,11 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{pg: pg, ch: ch, notes: coreannotations.NewService(pg), org: org}
-	if err := ch.Conn.QueryRow(t.Context(), rollup30m.BuildIDQuery).Scan(&f.build); err != nil {
+	query, args, err := rollup30m.BuildIDQuery().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Conn.QueryRow(t.Context(), query, args...).Scan(&f.build); err != nil {
 		t.Fatal(err)
 	}
 	f.svc = f.service(Config{})

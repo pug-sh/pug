@@ -376,7 +376,7 @@ func gapLength(t *testing.T, projectID string, lim limits) int {
 			hi = mid
 		}
 	}
-	if q, args := countQuery([]pair{{projectID, strings.Repeat("g", hi)}}); renderedLen(q, args) > lim.bytes {
+	if q, args := built(t, countQuery([]pair{{projectID, strings.Repeat("g", hi)}})); renderedLen(q, args) > lim.bytes {
 		t.Fatalf("a count can't hold an identifier of %d bytes either; there is no gap to test", hi)
 	}
 	return hi

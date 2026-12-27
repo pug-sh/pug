@@ -183,8 +183,12 @@ func (s *Service) Look(ctx context.Context, p Project, now time.Time) error {
 // rollupBuild returns the id of the 30-minute rollup's finished build, or ""
 // when it has none.
 func (s *Service) rollupBuild(ctx context.Context) (string, error) {
+	query, args, err := rollup30m.BuildIDQuery().Build()
+	if err != nil {
+		return "", err
+	}
 	var id string
-	if err := s.ch.QueryRow(ctx, rollup30m.BuildIDQuery).Scan(&id); err != nil {
+	if err := s.ch.QueryRow(ctx, query, args...).Scan(&id); err != nil {
 		return "", err
 	}
 	return id, nil

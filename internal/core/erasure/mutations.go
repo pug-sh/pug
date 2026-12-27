@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -23,14 +24,22 @@ type mutations []mutation
 
 // readMutations reads system.mutations on the tables erasure deletes from.
 func (s *Service) readMutations(ctx context.Context) (mutations, error) {
-	names := make([]any, len(tables))
+	names := make([]string, len(tables))
 	for i, t := range tables {
 		names[i] = t.name
 	}
-	q := "SELECT table, command, is_done, latest_fail_reason FROM system.mutations " +
-		"WHERE database = currentDatabase() AND table IN (" + placeholders(len(names), "?") + ")"
+	q, args, err := chq.NewQuery().
+		Select("table", "command", "is_done", "latest_fail_reason").
+		From("system.mutations").
+		Where(chq.RawCond("database = currentDatabase()"), chq.In("table", names)).
+		Build()
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to build the query for ClickHouse's mutations", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, err
+	}
 	var m mutations
-	if err := s.scan(ctx, q, names, func(rows interface{ Scan(...any) error }) error {
+	if err := s.scan(ctx, q, args, func(rows interface{ Scan(...any) error }) error {
 		var mu mutation
 		var done uint8
 		if err := rows.Scan(&mu.table, &mu.command, &done, &mu.failReason); err != nil {

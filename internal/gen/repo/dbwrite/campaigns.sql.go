@@ -68,16 +68,16 @@ func (q *Queries) DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) 
 
 const updateCampaign = `-- name: UpdateCampaign :one
 update campaigns
-set name = coalesce(nullif($1, ''), name),
-    notification_data = coalesce(nullif($2, ''), notification_data),
+set name = coalesce(nullif($1::text, ''), name),
+    notification_data = coalesce(nullif($2::text, '')::jsonb, notification_data),
     scheduled_time = coalesce($3, scheduled_time)
 where id = $4 and project_id = $5
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
 
 type UpdateCampaignParams struct {
-	Name             interface{}
-	NotificationData interface{}
+	Name             string
+	NotificationData string
 	ScheduledTime    pgtype.Timestamptz
 	ID               string
 	ProjectID        string

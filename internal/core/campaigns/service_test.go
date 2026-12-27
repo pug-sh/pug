@@ -155,25 +155,32 @@ func TestCampaignsService(t *testing.T) {
 		if campaignID == "" {
 			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
 		}
-		newFuture := time.Now().Add(48 * time.Hour)
-
-		// Use raw SQL to update — the sqlc-generated UpdateCampaign uses
-		// coalesce(nullif($2, ''), notification_data) which forces $2 to text type,
-		// conflicting with the jsonb column when called through pgx's extended protocol.
-		// The RPC handler works because Connect RPC uses the simple protocol.
-		if _, err := db.PgW.Exec(ctx,
-			`UPDATE campaigns SET name = $1, scheduled_time = $2 WHERE id = $3 AND project_id = $4`,
-			"Updated Campaign", newFuture, campaignID, project.ID); err != nil {
-			t.Fatalf("update campaign: %v", err)
+		if _, err := write.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:               campaignID,
+			ProjectID:        project.ID,
+			NotificationData: `{"title": "Updated"}`,
+		}); err != nil {
+			t.Fatalf("UpdateCampaign (notification): %v", err)
+		}
+		if _, err := write.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			Name:          "Updated Campaign",
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(48 * time.Hour)),
+		}); err != nil {
+			t.Fatalf("UpdateCampaign (name): %v", err)
 		}
 
-		// Verify the service reads back the updated values correctly.
+		// An update keeps what it leaves empty.
 		camp, err := svc.GetCampaignByID(ctx, campaignID)
 		if err != nil {
 			t.Fatalf("GetCampaignByID after update: %v", err)
 		}
 		if camp.Name != "Updated Campaign" {
 			t.Errorf("Name = %q, want %q", camp.Name, "Updated Campaign")
+		}
+		if camp.NotificationData["title"] != "Updated" {
+			t.Errorf("NotificationData = %v, want the title %q", camp.NotificationData, "Updated")
 		}
 	})
 

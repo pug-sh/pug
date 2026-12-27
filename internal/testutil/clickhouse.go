@@ -270,12 +270,16 @@ func buildTemplate(ctx context.Context, admin *sql.DB, template, dsn string) ([]
 	}
 
 	// .inner tables belong to materialized views without TO, which recreate them.
-	rows, err := admin.QueryContext(ctx, `
-		select create_table_query
-		from system.tables
-		where database = ? and not startsWith(name, '.inner')
-		order by multiIf(engine = 'MaterializedView', 1, engine = 'View', 2, 0), name`,
-		template)
+	query, args, err := chq.NewQuery().
+		Select("create_table_query").
+		From("system.tables").
+		Where(chq.Eq("database", template), chq.RawCond("NOT startsWith(name, '.inner')")).
+		OrderBy("multiIf(engine = 'MaterializedView', 1, engine = 'View', 2, 0)", "name").
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the template schema query: %w", err)
+	}
+	rows, err := admin.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read template schema: %w", err)
 	}
@@ -317,9 +321,16 @@ func (sc *sharedClickHouse) replaySchema(ctx context.Context, db string) error {
 
 	// A refreshable view refreshes as it is created, replacing its target, so a
 	// test that wrote there first would lose its rows.
+	query, args, err := chq.NewQuery().
+		Select("groupArray(view)").
+		From("system.view_refreshes").
+		Where(chq.Eq("database", db)).
+		Build()
+	if err != nil {
+		return fmt.Errorf("build the refreshable views query: %w", err)
+	}
 	var views []string
-	if err := sc.admin.QueryRowContext(ctx,
-		"select groupArray(view) from system.view_refreshes where database = ?", db).Scan(&views); err != nil {
+	if err := sc.admin.QueryRowContext(ctx, query, args...).Scan(&views); err != nil {
 		return fmt.Errorf("list refreshable views: %w", err)
 	}
 	for _, v := range views {

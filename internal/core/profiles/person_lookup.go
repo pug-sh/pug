@@ -104,7 +104,7 @@ func personLookupQuery(projectID, id string, includeBots bool, match personMatch
 		Select("id", "project_id", "external_id", "properties", "create_time", "update_time").
 		From("latest_profiles").
 		Where(chq.Eq("is_deleted", uint8(0)))
-	ids := "SELECT distinct_id FROM identity_union WHERE profile_id IN (SELECT id FROM matched)"
+	ids := "states.distinct_id IN (SELECT distinct_id FROM identity_union WHERE profile_id IN (SELECT id FROM matched)"
 	var idArgs []any
 	switch match {
 	case matchAnyID:
@@ -130,7 +130,7 @@ func personLookupQuery(projectID, id string, includeBots bool, match personMatch
 		From("distinct_id_activity_states states").
 		Where(
 			chq.Eq("states.project_id", projectID),
-			chq.RawCond("states.distinct_id IN ("+ids+")", idArgs...),
+			chq.RawCond(ids+")", idArgs...),
 			chq.BotFilter(includeBots, "states"),
 			// A crawler is never a person, as in the list.
 			chq.RawCond("NOT startsWith(states.distinct_id, '"+crawlerIDPrefix+"')"),
@@ -152,8 +152,8 @@ func personLookupQuery(projectID, id string, includeBots bool, match personMatch
 	return q, nil
 }
 
-// linkTargetQuery is the profile an anonymous id was last linked to, read as
-// resolveAliasTarget reads it: one row, with an empty id when it is not linked.
+// linkTargetQuery is the profile an anonymous id was last linked to: one row,
+// with an empty id when it is not linked.
 func linkTargetQuery(projectID, aliasID string) *chq.Query {
 	return chq.NewQuery().
 		Select("argMax(profile_id, insert_time)").

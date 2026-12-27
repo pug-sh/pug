@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -132,23 +133,19 @@ func identifiers(externalID, profileID string, aliases []string) []string {
 // id is an identifier of any length, and one too long to read is left out: it is among its
 // request's identifiers, so the count, a query no shorter, fails the request for it.
 func (s *Service) aliases(ctx context.Context, profiles []pair) (map[pair][]string, error) {
-	runs, _ := chunks(profiles, emptyQueryLen(aliasQuery), s.lim)
 	out := map[pair][]string{}
-	for _, run := range runs {
-		q, args := aliasQuery(run)
-		if err := s.scan(ctx, q, args, func(rows interface{ Scan(...any) error }) error {
-			var p pair
-			var alias string
-			if err := rows.Scan(&p.project, &p.id, &alias); err != nil {
-				return err
-			}
-			out[p] = append(out[p], alias)
-			return nil
-		}); err != nil {
-			slog.ErrorContext(ctx, "failed to read the aliases of erase requests", slogx.Error(err))
-			telemetry.RecordError(ctx, err)
-			return nil, err
+	if _, err := s.scanPairs(ctx, profiles, aliasQuery, func(rows interface{ Scan(...any) error }) error {
+		var p pair
+		var alias string
+		if err := rows.Scan(&p.project, &p.id, &alias); err != nil {
+			return err
 		}
+		out[p] = append(out[p], alias)
+		return nil
+	}); err != nil {
+		slog.ErrorContext(ctx, "failed to read the aliases of erase requests", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, err
 	}
 	for _, as := range out {
 		slices.Sort(as)
@@ -168,23 +165,20 @@ func (s *Service) countEvents(ctx context.Context, open []*pendingRequest) error
 			pairs = append(pairs, pair{r.projectID, id})
 		}
 	}
-	runs, tooLong := chunks(pairs, emptyQueryLen(countQuery), s.lim)
 	counts := map[pair]int64{}
-	for _, run := range runs {
-		q, args := countQuery(run)
-		if err := s.scan(ctx, q, args, func(rows interface{ Scan(...any) error }) error {
-			var p pair
-			var n uint64
-			if err := rows.Scan(&p.project, &p.id, &n); err != nil {
-				return err
-			}
-			counts[p] = int64(n)
-			return nil
-		}); err != nil {
-			slog.ErrorContext(ctx, "failed to count the events of erase requests", slogx.Error(err))
-			telemetry.RecordError(ctx, err)
+	tooLong, err := s.scanPairs(ctx, pairs, countQuery, func(rows interface{ Scan(...any) error }) error {
+		var p pair
+		var n uint64
+		if err := rows.Scan(&p.project, &p.id, &n); err != nil {
 			return err
 		}
+		counts[p] = int64(n)
+		return nil
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to count the events of erase requests", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return err
 	}
 	for _, r := range open {
 		if r.failure != nil {
@@ -200,6 +194,27 @@ func (s *Service) countEvents(ctx context.Context, open []*pendingRequest) error
 		}
 	}
 	return nil
+}
+
+// scanPairs runs the query read makes for pairs, in as many runs as it takes to keep each within
+// s.lim, and hands each row to row. It returns the pairs too long for a query of their own, which
+// it reads nothing for.
+func (s *Service) scanPairs(ctx context.Context, pairs []pair, read func([]pair) *chq.Query, row func(interface{ Scan(...any) error }) error) (tooLong []pair, err error) {
+	empty, err := emptyQueryLen(read)
+	if err != nil {
+		return nil, err
+	}
+	runs, tooLong := chunks(pairs, empty, s.lim)
+	for _, run := range runs {
+		q, args, err := read(run).Build()
+		if err != nil {
+			return nil, err
+		}
+		if err := s.scan(ctx, q, args, row); err != nil {
+			return nil, err
+		}
+	}
+	return tooLong, nil
 }
 
 // scan runs a ClickHouse query and hands each row to row.

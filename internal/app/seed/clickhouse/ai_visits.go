@@ -9,6 +9,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/pug-sh/pug/internal/attribution"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
 
 // aiWebShare is the share of all web sessions an AI product sends: aiVisitShare
@@ -135,14 +136,19 @@ func BackfillAIVisits(ctx context.Context, ch driver.Conn, projectID string, gro
 }
 
 func (s chStore) earliestAIVisit(ctx context.Context, projectID string) (time.Time, bool, error) {
+	query, args, err := chq.NewQuery().
+		Select("min(occur_time)", "count()").
+		From("events").
+		Where(chq.Eq("project_id", projectID), chq.Eq("channel", attribution.ChannelAIAssistants)).
+		Build()
+	if err != nil {
+		return time.Time{}, false, err
+	}
 	var (
 		earliest time.Time
 		n        uint64
 	)
-	if err := s.ch.QueryRow(ctx,
-		"SELECT min(occur_time), count() FROM events WHERE project_id = ? AND channel = ?",
-		projectID, attribution.ChannelAIAssistants,
-	).Scan(&earliest, &n); err != nil {
+	if err := s.ch.QueryRow(ctx, query, args...).Scan(&earliest, &n); err != nil {
 		return time.Time{}, false, err
 	}
 	return earliest, n > 0, nil
@@ -150,13 +156,21 @@ func (s chStore) earliestAIVisit(ctx context.Context, projectID string) (time.Ti
 
 // webSessionsByDay counts human web sessions per UTC day, keyed "2006-01-02".
 func (s chStore) webSessionsByDay(ctx context.Context, projectID string, from time.Time) (map[string]uint64, error) {
-	rows, err := s.ch.Query(ctx, `
-		SELECT toString(toDate(occur_time, 'UTC')), uniqExact(session_id)
-		FROM events
-		WHERE project_id = ? AND platform = 'web' AND NOT bot AND occur_time >= toDateTime64(?, 3)
-		GROUP BY 1`,
-		projectID, from,
-	)
+	query, args, err := chq.NewQuery().
+		Select("toString(toDate(occur_time, 'UTC')) AS day", "uniqExact(session_id)").
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Eq("platform", "web"),
+			chq.BotFilter(false, ""),
+			chq.Gte("occur_time", from),
+		).
+		GroupBy("day").
+		Build()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +190,15 @@ func (s chStore) webSessionsByDay(ctx context.Context, projectID string, from ti
 }
 
 func (s chStore) profiledUsers(ctx context.Context, projectID string) (map[string]bool, error) {
-	rows, err := s.ch.Query(ctx, "SELECT DISTINCT id FROM profiles WHERE project_id = ?", projectID)
+	query, args, err := chq.NewQuery().
+		Select("DISTINCT id").
+		From("profiles").
+		Where(chq.Eq("project_id", projectID)).
+		Build()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

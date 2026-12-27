@@ -54,8 +54,12 @@ func (p projectSite) hasKey(now time.Time) bool { return now.Before(p.found.Add(
 // websites asks the live projects' busiest sites for their front pages and stores the versions it finds. A site it can't
 // read is no failure: the log counts those.
 func (s *Service) websites(ctx context.Context, now time.Time) (Result, error) {
+	query, args, err := rollup30m.BuiltQuery().Build()
+	if err != nil {
+		return Result{}, failed(ctx, "build the 30-minute rollup's lookup", err)
+	}
 	var built uint64
-	if err := s.ch.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&built); err != nil {
+	if err := s.ch.QueryRow(ctx, query, args...).Scan(&built); err != nil {
 		return Result{}, failed(ctx, "look up the 30-minute rollup", err)
 	}
 	if built == 0 {

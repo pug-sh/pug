@@ -192,7 +192,7 @@ func (s *server) Update(
 		ID:               req.Msg.GetId(),
 		ProjectID:        principal.Project.ID,
 		Name:             req.Msg.GetName(),
-		NotificationData: req.Msg.GetNotificationData(),
+		NotificationData: string(req.Msg.GetNotificationData()),
 		ScheduledTime:    postgres.TimestampToTimestamptz(req.Msg.GetScheduledTime()),
 	})
 	if err != nil {

@@ -147,8 +147,16 @@ func backfillFrom(now time.Time) time.Time {
 // crawler requests, which have a backfill of their own. The demo worker uses it
 // to decide whether a one-time backfill is needed before live traffic.
 func EventCount(ctx context.Context, ch driver.Conn, projectID string) (uint64, error) {
+	query, args, err := chq.NewQuery().
+		Select("count()").
+		From("events").
+		Where(chq.Eq("project_id", projectID), chq.Neq("kind", crawler.EventKind)).
+		Build()
+	if err != nil {
+		return 0, err
+	}
 	var n uint64
-	if err := ch.QueryRow(ctx, "SELECT count() FROM events WHERE project_id = ? AND kind != ?", projectID, crawler.EventKind).Scan(&n); err != nil {
+	if err := ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return 0, err
 	}
 	return n, nil
@@ -158,8 +166,16 @@ func EventCount(ctx context.Context, ch driver.Conn, projectID string) (uint64, 
 // worker uses it to detect the events-present-but-profiles-missing state left by
 // a seed that crashed after the event backfill but before profiles finished.
 func ProfileCount(ctx context.Context, ch driver.Conn, projectID string) (uint64, error) {
+	query, args, err := chq.NewQuery().
+		Select("count()").
+		From("profiles").
+		Where(chq.Eq("project_id", projectID)).
+		Build()
+	if err != nil {
+		return 0, err
+	}
 	var n uint64
-	if err := ch.QueryRow(ctx, "SELECT count() FROM profiles WHERE project_id = ?", projectID).Scan(&n); err != nil {
+	if err := ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return 0, err
 	}
 	return n, nil
