@@ -172,6 +172,22 @@ func ExecuteQuery(
 		resp.SetFunnel(insightsv1.FunnelResult_builder{Series: funnelSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION:
+		if retentionInValues(req.GetSpec()) {
+			result, err := executor.retentionTotals(ctx, projectID, req, now)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetRetention(result)
+			break
+		}
+		if retentionFirstEver(req.GetSpec()) {
+			result, err := executor.retentionFirstEverPoints(ctx, projectID, req)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetRetention(result)
+			break
+		}
 		q, err := BuildRetentionQuery(req, projectID)
 		if err != nil {
 			slog.WarnContext(ctx, "failed to build retention query", slogx.Error(err),

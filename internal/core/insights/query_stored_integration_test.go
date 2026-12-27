@@ -60,8 +60,8 @@ func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRe
 	return req
 }
 
-// everyInsight is a question of each insight type.
-func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
+// everyInsight is a question of each insight type, by its name, and one of each other way that retention runs.
+func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
 			Events:     eventQueries("view", "buy"),
@@ -82,10 +82,33 @@ func everyInsight() map[insightsv1.InsightType]*insightsv1.InsightQuerySpec {
 		}.Build()}.Build(),
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
 	}
+	spent := eventQueries("view", "buy")
+	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
+	spent[1].SetAggregationProperty("amount")
+	asks := map[string]*insightsv1.InsightQuerySpec{
+		"lifetime value": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
+			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
+		}.Build(),
+		"return on ad spend": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
+			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_RETURN_ON_SPEND.Enum(),
+			RetentionSpend:   insightsv1.RetentionSpend_builder{Event: spent[1].GetEvent(), AmountProperty: proto.String("amount")}.Build(),
+		}.Build(),
+		"who came back since the first time ever": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: eventQueries("view", "view"),
+			RetentionJoin: insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER.Enum(),
+		}.Build(),
+		"who came back on some days": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: eventQueries("view", "view"),
+			RetentionDayRanges: []*insightsv1.RetentionDayRange{insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(1), LastDay: proto.Int32(3)}.Build()},
+		}.Build(),
+	}
 	for typ, spec := range specs {
 		spec.SetInsightType(typ)
+		asks[typ.String()] = spec
 	}
-	return specs
+	return asks
 }
 
 func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
@@ -102,16 +125,14 @@ func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
 		}
 	}
 
+	asks := everyInsight()
 	for value, name := range insightsv1.InsightType_name {
-		typ := insightsv1.InsightType(value)
-		if typ == insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED {
-			continue
+		if asks[name] == nil && insightsv1.InsightType(value) != insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED {
+			t.Errorf("this test asks nothing of %s", name)
 		}
+	}
+	for name, spec := range asks {
 		t.Run(name, func(t *testing.T) {
-			spec, ok := everyInsight()[typ]
-			if !ok {
-				t.Fatal("this test asks nothing of the insight type")
-			}
 			req := askAt(storedNow, spec)
 			made, err := svc.Query(ctx, "proj", req, storedNow)
 			if err != nil {

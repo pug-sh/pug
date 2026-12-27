@@ -66,9 +66,10 @@ What looks like a goal comes first, then what the most visitors did.
 - It suggests pages by path, clicks by the text of the button or link, and other events by kind.
 - It leaves out the site's root, clicked texts of over 40 characters, which are no button's, forms,
   scrolls, rage and dead clicks and crawlers' requests, and what is a goal already.
-- It leaves out what happens to an app rather than in it: opening, closing, updates, crashes, and
-  notifications that came or were dismissed. It also leaves out screens, which would take most of
-  the ten places. A screen can still be a goal: `screen_view` with its `screenName`.
+- It leaves out what happens to an app rather than in it: opening, closing, updates, crashes,
+  notifications that came or were dismissed, and ads that were shown. It also leaves out screens,
+  which would take most of the ten places. A screen can still be a goal: `screen_view` with its
+  `screenName`.
 - It also leaves out what couldn't be set as it is: a path that ends in two slashes, since the
   goal's filter takes the path with one slash or none, and a clicked text or an event kind with
   nothing in it to make a name of.

@@ -171,9 +171,7 @@ func TestEveryInsightSaysThatItHitALimit(t *testing.T) {
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
 		}.Build(),
 	}
-	for typ, spec := range everyInsight() {
-		asks[typ.String()] = spec
-	}
+	maps.Copy(asks, everyInsight())
 	for name, spec := range asks {
 		_, err := ExecuteQuery(t.Context(), NewExecutor(insightstest.OverMemory{}), "proj", askAt(storedNow, spec), storedNow)
 		if !errors.Is(err, errTooMuchMemory) {

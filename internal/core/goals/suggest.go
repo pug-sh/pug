@@ -34,7 +34,7 @@ const (
 var notSuggested = []string{
 	"scroll", "rage_click", "dead_click", "crawler_request", "form_start", "form_submit",
 	"screen_view", "app_open", "app_close", "app_update", "app_backgrounded", "app_foregrounded", "app_crashed",
-	"notification_received", "notification_dismissed",
+	"notification_received", "notification_dismissed", "ad_impression",
 }
 
 // Suggestion is something visitors did that could be a goal.

@@ -3,6 +3,7 @@ package insights_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1747,6 +1748,241 @@ func TestUsualRangeValidation(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := usual()
+			c.mutate(req)
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got %v", err)
+				}
+				return
+			}
+			if !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}
+
+func TestRetentionMeasureValidation(t *testing.T) {
+	const (
+		none   = insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+		total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		unique = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+		sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		minute = insightsv1.Granularity_GRANULARITY_MINUTE
+	)
+	event := func(kind string, agg insightsv1.AggregationType, property string) *insightsv1.EventQuery {
+		return insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(), Aggregation: agg.Enum(), AggregationProperty: proto.String(property),
+		}.Build()
+	}
+	signUp, purchase := event("signup", none, ""), event("purchase", sum, "amount")
+	filtered := func(e *insightsv1.EventQuery) *insightsv1.EventQuery {
+		e.GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("currency"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("USD"),
+		}.Build()})
+		return e
+	}
+	events := func(events ...*insightsv1.EventQuery) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(events) }
+	}
+	as := func(m insightsv1.RetentionMeasure) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetRetentionMeasure(m) }
+	}
+	each := func(mutate ...func(*insightsv1.QueryRequest)) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			for _, m := range mutate {
+				m(req)
+			}
+		}
+	}
+	noMeasure, cameBack := as(insightsv1.RetentionMeasure_RETENTION_MEASURE_UNSPECIFIED), as(insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK)
+	by := func(g insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.SetTimeRange(statsRange(validQueryAnchor, validQueryAnchor.Add(6*time.Hour)))
+			req.SetGranularity(g)
+		}
+	}
+	perConverted := as(insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_CONVERTED_PERSON)
+	onOrAfter := as(insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER)
+	join := func(j insightsv1.RetentionJoin) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().SetRetentionJoin(j) }
+	}
+	firstEver := join(insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER)
+	by24Hours := func(req *insightsv1.QueryRequest) { req.GetSpec().SetRetentionRollingDays(true) }
+	// onDays asks for ranges of days, by the first and the last of each in turn.
+	onDays := func(days ...int32) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			var ranges []*insightsv1.RetentionDayRange
+			for r := range slices.Chunk(days, 2) {
+				ranges = append(ranges, insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(r[0]), LastDay: proto.Int32(r[1])}.Build())
+			}
+			req.GetSpec().SetRetentionDayRanges(ranges)
+		}
+	}
+	// spend sets what ad_spend events add up in amount, after change has changed it.
+	spend := func(change func(*insightsv1.RetentionSpend)) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			s := insightsv1.RetentionSpend_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("ad_spend")}.Build(), AmountProperty: proto.String("amount"),
+			}.Build()
+			change(s)
+			req.GetSpec().SetRetentionSpend(s)
+		}
+	}
+	onSpend := func(change func(*insightsv1.RetentionSpend)) func(*insightsv1.QueryRequest) {
+		return each(as(insightsv1.RetentionMeasure_RETENTION_MEASURE_RETURN_ON_SPEND), spend(change))
+	}
+	unchanged := func(*insightsv1.RetentionSpend) {}
+	byCampaign := func(properties ...string) func(*insightsv1.QueryRequest) {
+		return each(onSpend(func(s *insightsv1.RetentionSpend) { s.SetBreakdownProperties(properties) }), func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$utmCampaign")}.Build()})
+		})
+	}
+
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"what people spend", func(*insightsv1.QueryRequest) {}, ""},
+		{"how often they buy", events(signUp, event("purchase", total, "")), ""},
+		{"how often, by default", events(signUp, event("purchase", none, "")), ""},
+		{"how many have bought something", events(signUp, event("purchase", unique, "")), ""},
+		{"one event in both places", events(event("purchase", none, ""), event("purchase", total, "")), ""},
+		{"the first event's total", events(event("signup", total, ""), purchase), ""},
+		{"by filters alone", events(filtered(event("", none, "")), filtered(event("", sum, "amount"))), ""},
+		{"by hour", by(insightsv1.Granularity_GRANULARITY_HOUR), ""},
+		{"by day", by(insightsv1.Granularity_GRANULARITY_DAY), ""},
+		{"by week", by(insightsv1.Granularity_GRANULARITY_WEEK), ""},
+		{"by month", by(insightsv1.Granularity_GRANULARITY_MONTH), ""},
+		{"a breakdown and filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"in total", as(insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL), ""},
+		{"who came back", each(cameBack, events(signUp, event("purchase", total, ""))), ""},
+		// As the app and the tiles saved before retention had a measure ask it.
+		{"who came back, by default", each(noMeasure, events(event("signup", total, ""), event("purchase", total, ""))), ""},
+		{"who came back, with an aggregation nobody reads", each(noMeasure, events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""))), ""},
+		{"who came back to one event, by minute", each(cameBack, events(signUp), by(minute)), ""},
+		{"who came back to one event, by minute, by default", each(noMeasure, events(signUp), by(minute)), ""},
+		{"what somebody who pays spends", perConverted, ""},
+		{"how often somebody buys who does at all", each(perConverted, events(signUp, event("purchase", total, ""))), ""},
+		{"how often somebody buys who does at all, by default", each(perConverted, events(signUp, event("purchase", none, ""))), ""},
+		{"who came back on a day or after it", each(onOrAfter, events(signUp, event("purchase", total, ""))), ""},
+		{"who came back on a day or after it, with an aggregation nobody reads", each(onOrAfter, events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""))), ""},
+		{"who did the only event on a day or after it, by filters alone", each(onOrAfter, events(filtered(event("", none, "")))), ""},
+		{"what people spend since the first time ever", firstEver, ""},
+		{"who came back since the first time ever, by minute", each(cameBack, firstEver, events(signUp), by(minute)), ""},
+		{"what people spend since the first time in the range", join(insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_IN_RANGE), ""},
+		{"who came back in each 24 hours", each(cameBack, events(signUp), by24Hours), ""},
+		{"what people spend by the end of each 24 hours", by24Hours, ""},
+		{"who came back in some 24 hours or after them", each(onOrAfter, events(signUp), by24Hours), ""},
+		{"what people spend on some days", onDays(0, 0, 1, 7), ""},
+		{"who came back on days that end with the same one, by week", each(cameBack, events(signUp), onDays(0, 7, 4, 7), by(insightsv1.Granularity_GRANULARITY_WEEK)), ""},
+		{"who came back on some days, by month", each(noMeasure, events(signUp), onDays(0, 730), by(insightsv1.Granularity_GRANULARITY_MONTH)), ""},
+		{"some 24-hour days, by week", each(by24Hours, onDays(1, 3), by(insightsv1.Granularity_GRANULARITY_WEEK)), ""},
+		{"20 ranges of days", onDays(slices.Repeat([]int32{0, 1}, 20)...), ""},
+		{"return on spend", onSpend(unchanged), ""},
+		{"return on spend, by filters alone", onSpend(func(s *insightsv1.RetentionSpend) { s.SetEvent(filtered(event("", none, "")).GetEvent()) }), ""},
+		{"return on spend by campaign", byCampaign("campaign_id"), ""},
+
+		{"a measure there isn't", as(99), "enum.defined_only"},
+		{"trends in total", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_TOTAL)
+		}, "retention_measure_only_retention"},
+		{"a sum of who came back", cameBack, "retention_sum_needs_measure"},
+		{"a sum without a measure", noMeasure, "retention_sum_needs_measure"},
+		{"no event", events(), "retention_adds_up_two_events"},
+		{"one event", events(signUp), "retention_adds_up_two_events"},
+		{"a third event", events(signUp, purchase, purchase), "retention_max_events"},
+		{"any event as the first", events(event("", none, ""), purchase), "retention_adds_up_two_events"},
+		{"any event as the second", events(signUp, event("", sum, "amount")), "retention_adds_up_two_events"},
+		{"an average", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"the lowest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MIN, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"the highest", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "amount")), "numeric_agg_only_trends_segmentation"},
+		{"per person who does it", events(signUp, event("purchase", insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "")), "retention_adds_up_two_events"},
+		{"a sum of the first event", events(event("signup", sum, "amount"), purchase), "numeric_agg_only_trends_segmentation"},
+		{"a sum of the only event", events(purchase), "numeric_agg_only_trends_segmentation"},
+		{"no amount", events(signUp, event("purchase", sum, "")), "property_required_for_numeric_agg"},
+		{"by minute", by(minute), "retention_adds_up_not_by_minute"},
+		{"how often, by minute", each(events(signUp, event("purchase", total, "")), by(minute)), "retention_adds_up_not_by_minute"},
+		{"the share of buyers who have bought something", each(perConverted, events(signUp, event("purchase", unique, ""))), "retention_per_converted_person_not_unique"},
+		{"what somebody who does the only event has done", each(perConverted, events(signUp)), "retention_adds_up_two_events"},
+		{"what somebody who pays spends, by minute", each(perConverted, by(minute)), "retention_adds_up_not_by_minute"},
+		{"a sum of who came back on a day or after it", onOrAfter, "retention_sum_needs_measure"},
+		{"who came back on a day or after it, to any event", each(onOrAfter, events(signUp, event("", none, ""))), "retention_kind_or_filter"},
+		{"who did any event on a day or after it", each(onOrAfter, events(event("", none, ""))), "retention_kind_or_filter"},
+		{"who came back on a minute or after it", each(onOrAfter, events(signUp), by(minute)), "retention_adds_up_not_by_minute"},
+		{"a way to join there isn't", join(99), "enum.defined_only"},
+		{"trends since the first time ever", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().ClearRetentionMeasure()
+			firstEver(req)
+		}, "retention_join_only_retention"},
+		{"who came back since any first event ever", each(cameBack, firstEver, events(event("", none, ""))), "retention_kind_or_filter"},
+		{"trends by 24 hours", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().ClearRetentionMeasure()
+			by24Hours(req)
+		}, "retention_days_only_retention"},
+		{"trends on some days", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().ClearRetentionMeasure()
+			onDays(1, 3)(req)
+		}, "retention_days_only_retention"},
+		{"who did anything in each 24 hours", each(cameBack, events(event("", none, "")), by24Hours), "retention_kind_or_filter"},
+		{"who did anything on some days", each(cameBack, events(event("", none, "")), onDays(1, 3)), "retention_kind_or_filter"},
+		{"who came back on some days or after them", each(onOrAfter, events(signUp), onDays(1, 3)), "retention_on_or_after_no_day_ranges"},
+		{"24 hours, by hour", each(by24Hours, by(insightsv1.Granularity_GRANULARITY_HOUR)), "retention_days_granularity"},
+		{"24 hours, by week", each(by24Hours, by(insightsv1.Granularity_GRANULARITY_WEEK)), "retention_days_granularity"},
+		{"who came back in each 24 hours, by minute", each(cameBack, events(signUp), by24Hours, by(minute)), "retention_days_granularity"},
+		{"some days, by hour", each(onDays(1, 3), by(insightsv1.Granularity_GRANULARITY_HOUR)), "retention_days_granularity"},
+		{"some 24-hour days, by hour", each(by24Hours, onDays(1, 3), by(insightsv1.Granularity_GRANULARITY_HOUR)), "retention_days_granularity"},
+		{"days before they joined", onDays(-1, 3), "int32.gte"},
+		{"days after two years", onDays(0, 731), "int32.lte"},
+		{"days that end before they start", onDays(3, 1), "retention_day_range.order"},
+		{"days in another order", onDays(4, 7, 1, 3), "retention_day_ranges_order"},
+		{"days of which the last is in another order", onDays(append(slices.Repeat([]int32{0, 1}, 19), 0, 0)...), "retention_day_ranges_order"},
+		{"21 ranges of days", onDays(slices.Repeat([]int32{0, 1}, 21)...), "repeated.max_items"},
+		{"return on spend without the spend", as(insightsv1.RetentionMeasure_RETENTION_MEASURE_RETURN_ON_SPEND), "retention_spend_with_return_on_spend"},
+		{"spend per person", spend(unchanged), "retention_spend_with_return_on_spend"},
+		{"spend in trends", func(req *insightsv1.QueryRequest) {
+			spend(unchanged)(req)
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+			req.GetSpec().ClearRetentionMeasure()
+		}, "retention_spend_with_return_on_spend"},
+		{"the number of purchases by spend", each(onSpend(unchanged), events(signUp, event("purchase", total, ""))), "retention_return_on_spend_sum"},
+		{"return on spend by minute", each(onSpend(unchanged), by(minute)), "retention_adds_up_not_by_minute"},
+		{"spend that is no event", onSpend((*insightsv1.RetentionSpend).ClearEvent), "required"},
+		{"spend that is any event", onSpend(func(s *insightsv1.RetentionSpend) { s.GetEvent().ClearKind() }), "retention_spend.event_required"},
+		{"spend of people on a plan", onSpend(func(s *insightsv1.RetentionSpend) {
+			s.SetEvent(filtered(event("ad_spend", none, "")).GetEvent())
+			s.GetEvent().GetFilters()[0].SetSource(commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)
+		}), "retention_spend.event_not_profile"},
+		{"spend without an amount", onSpend((*insightsv1.RetentionSpend).ClearAmountProperty), "required"},
+		{"an amount whose name ends the text", onSpend(func(s *insightsv1.RetentionSpend) { s.SetAmountProperty("a']") }), "string.pattern"},
+		{"a campaign whose name ends the text", byCampaign("a']"), "string.pattern"},
+		{"a breakdown the spend has no name for", byCampaign(), "retention_spend_breakdown_properties"},
+		{"two names for one breakdown", byCampaign("campaign", "source"), "retention_spend_breakdown_properties"},
+		{"a name without a breakdown", onSpend(func(s *insightsv1.RetentionSpend) { s.SetBreakdownProperties([]string{"campaign"}) }), "retention_spend_breakdown_properties"},
+		{"a session", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+		}, "session_only_trends_segmentation"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(validQueryAnchor.Add(-24*time.Hour), validQueryAnchor))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_RETENTION)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{signUp, purchase})
+			req.GetSpec().SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON)
 			c.mutate(req)
 			err := protovalidate.Validate(req)
 			if c.wantRule == "" {

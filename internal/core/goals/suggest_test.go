@@ -131,7 +131,7 @@ func TestSuggestInAnApp(t *testing.T) {
 		for n, kind := range []string{
 			"app_install", "app_open", "screen_view", "chapter_opened", "screen_view",
 			"app_backgrounded", "app_foregrounded", "app_crashed", "app_close", "app_update", "app_open",
-			"notification_received", "notification_dismissed",
+			"notification_received", "notification_dismissed", "ad_impression",
 		} {
 			events = append(events, act(s.project, fmt.Sprintf("viewer-%d", i), kind, opened.Add(time.Duration(n)*time.Second), "", nil))
 		}
