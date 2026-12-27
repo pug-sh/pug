@@ -322,7 +322,8 @@ func groupRetentionTotals(ctx context.Context, spec *insightsv1.InsightQuerySpec
 			spend[row.origin(buckets)] += row.Spend
 			skippedSpend += row.SkippedSpend
 		}
-		counts = func(o retentionOrigin) bool { return spend[o] > 0 }
+		// Spend that was taken back in full can add up to a rounding error instead of 0.
+		counts = func(o retentionOrigin) bool { return spend[o] > 1e-4 }
 		rows = slices.DeleteFunc(rows, func(row retentionTotalsRow) bool { return row.People == 0 && !counts(row.origin(buckets)) })
 	}
 

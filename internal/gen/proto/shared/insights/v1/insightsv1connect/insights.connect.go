@@ -132,11 +132,14 @@ type InsightsServiceClient interface {
 	// codes it found as currency_codes, in upper case.
 	// For return on ad spend, look for an event the project sends with what it spent, and for
 	// the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
-	// source, medium, campaign, term and content. retention_spend.breakdown_properties pairs
-	// them with the breakdowns, such as campaign with $utmCampaign. Web events have
-	// $utmCampaign only while the page's address does, so most sign-ups have none. Then start
-	// from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by the campaign of
-	// their first visit. pug's app SDKs send no $utmCampaign.
+	// source, medium, campaign, term and content. retention_spend.breakdown_properties needs
+	// one of them for each breakdown, such as campaign for $utmCampaign. filter_groups don't
+	// apply to the spend: with a filter on $country, one country's revenue is divided by what
+	// was spent on all of them. If the spend has such a property too, filter
+	// retention_spend.event by it, and otherwise say that the value reads too low.
+	// Web events have $utmCampaign only while the page's address does, so most sign-ups have
+	// none. Then start from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by
+	// the campaign of their first visit. pug's app SDKs send no $utmCampaign.
 	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
 	// event for it. Lifetime value is then that and what they paid, added up.
 	//
@@ -303,11 +306,14 @@ type InsightsServiceHandler interface {
 	// codes it found as currency_codes, in upper case.
 	// For return on ad spend, look for an event the project sends with what it spent, and for
 	// the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
-	// source, medium, campaign, term and content. retention_spend.breakdown_properties pairs
-	// them with the breakdowns, such as campaign with $utmCampaign. Web events have
-	// $utmCampaign only while the page's address does, so most sign-ups have none. Then start
-	// from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by the campaign of
-	// their first visit. pug's app SDKs send no $utmCampaign.
+	// source, medium, campaign, term and content. retention_spend.breakdown_properties needs
+	// one of them for each breakdown, such as campaign for $utmCampaign. filter_groups don't
+	// apply to the spend: with a filter on $country, one country's revenue is divided by what
+	// was spent on all of them. If the spend has such a property too, filter
+	// retention_spend.event by it, and otherwise say that the value reads too low.
+	// Web events have $utmCampaign only while the page's address does, so most sign-ups have
+	// none. Then start from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by
+	// the campaign of their first visit. pug's app SDKs send no $utmCampaign.
 	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
 	// event for it. Lifetime value is then that and what they paid, added up.
 	//

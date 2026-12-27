@@ -30,7 +30,7 @@ enum RetentionMeasure {
 message RetentionSpend {                        // 1
   common.v1.EventFilter event = 1;              // a kind or a filter, and no filter by a profile property
   string amount_property = 2;                   // needed
-  repeated string breakdown_properties = 3;     // none, or one for each of spec.breakdowns
+  repeated string breakdown_properties = 3;     // one for each of spec.breakdowns
 }
 
 enum RetentionJoin {                            // 4
@@ -73,8 +73,8 @@ What goes with what. Anything else is refused, and so are these fields on any ot
 - 24-hour days need `GRANULARITY_DAY`. With day ranges, 24-hour or not, rows can be days, weeks or months.
 - A board has one granularity for all its tiles. Where a tile's option doesn't go with it, such as 24-hour
   days on a board by week, `QueryDashboard` gives that tile an `error_message` and the others their answers.
-- **The app has to know an option before the server does.** It drops a field it doesn't know when it reads a
-  tile, and the next save of that board stores the tile without it.
+- **An app that doesn't know an option loses it.** It drops a field it doesn't know when it reads a tile, and
+  the next save of that board stores the tile without it.
 
 ## The answer
 
@@ -250,9 +250,10 @@ are one person once the site has identified them.
 - **Groups** are ranked by spend, then by people. A campaign that costs a lot and brings nobody is the one
   to see.
 - **It is a percentage**, as every share in a retention answer is. A client can draw 140 as 1.4x.
-- **The spend can have other names for the breakdowns.** `breakdown_properties` lists them, and without it
-  the names have to be the same. A project on an SDK needs that for `$utmCampaign`, since its own properties
-  can't start with `$`. The values have to be the same text.
+- **Every breakdown needs the spend's name for it**, in `breakdown_properties`, also when it is the same one.
+  Pug refuses a request without it: all spend would land in the group without a campaign, and nothing would
+  say so. The names mostly differ, since a project on an SDK can't start its own properties with `$`. The
+  values have to be the same text.
 - **`filter_groups` don't apply to spend.** They pick people by their first event, and a spend event rarely
   has the same properties. With `$country` is India, the table has India's sign-ups over the whole world's
   spend, so ROAS reads too low, and a client has to say so. Spend has filters of its own.

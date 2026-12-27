@@ -2366,7 +2366,7 @@ type RetentionSpend_builder struct {
 	// The property with the amount.
 	AmountProperty *string
 	// For each of spec.breakdowns, the property of the spend that has its values, such as
-	// campaign for $utmCampaign. Left out, the names are the same.
+	// campaign for $utmCampaign, also when both have the same name.
 	BreakdownProperties []string
 }
 
@@ -6729,7 +6729,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\x9a\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8e\x9a\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -6757,7 +6757,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x0eretention_join\x18\x12 \x01(\x0e2!.shared.insights.v1.RetentionJoinB\b\xbaH\x05\x82\x01\x02\x10\x01R\rretentionJoin\x124\n" +
 	"\x16retention_rolling_days\x18\x13 \x01(\bR\x14retentionRollingDays\x12\xea\x02\n" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
-	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges:\x84\x8c\x01\xbaH\xff\x8b\x01\x1a\xa5\x02\n" +
+	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges:\xf3\x8b\x01\xbaH\xee\x8b\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xa7\x03\n" +
@@ -6785,8 +6785,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"6insight_query_spec.retention_on_or_after_no_day_ranges\x12_retention_measure CAME_BACK_ON_OR_AFTER takes no retention_day_ranges, since a range has an end\x1a\x8d\x01this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_CAME_BACK_ON_OR_AFTER|| this.retention_day_ranges.size() == 0\x1a\x93\x03\n" +
 	"<insight_query_spec.retention_per_converted_person_not_unique\x12rretention_measure PER_CONVERTED_PERSON takes no UNIQUE_USERS on the second event: everybody it is over has done it\x1a\xde\x01this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_PER_CONVERTED_PERSON|| this.events.size() < 2|| this.events[1].aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS\x1a\xdf\x02\n" +
 	"0insight_query_spec.retention_return_on_spend_sum\x12Sretention_measure RETURN_ON_SPEND requires AGGREGATION_TYPE_SUM on the second event\x1a\xd5\x01this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND|| (this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)\x1a\x8f\x02\n" +
-	"7insight_query_spec.retention_spend_with_return_on_spend\x12Uretention_measure RETURN_ON_SPEND requires retention_spend, and nothing else takes it\x1a}has(this.retention_spend)== (this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND)\x1a\x87\x02\n" +
-	"7insight_query_spec.retention_spend_breakdown_properties\x12^retention_spend.breakdown_properties must be empty or have one property for each of breakdowns\x1al!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() in [0, this.breakdowns.size()]\x1a\xd7\b\n" +
+	"7insight_query_spec.retention_spend_with_return_on_spend\x12Uretention_measure RETURN_ON_SPEND requires retention_spend, and nothing else takes it\x1a}has(this.retention_spend)== (this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND)\x1a\xf6\x01\n" +
+	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xd7\b\n" +
 	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12{SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of retention\x1a\x9e\athis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && !(this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
 	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xc8\x01\n" +

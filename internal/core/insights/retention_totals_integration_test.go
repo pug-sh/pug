@@ -159,12 +159,12 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			req.GetSpec().SetRetentionDayRanges(ranges)
 		}
 	}
-	// onSpend asks for the return on what ad_spend events add up, whose campaign can be in a property of another name.
-	onSpend := func(campaign ...string) ask {
+	// onSpend asks for the return on what ad_spend events add up, by what they call each breakdown.
+	onSpend := func(properties ...string) ask {
 		return func(req *insightsv1.QueryRequest) {
 			req.GetSpec().SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_RETURN_ON_SPEND)
 			req.GetSpec().SetRetentionSpend(insightsv1.RetentionSpend_builder{
-				Event: commonv1.EventFilter_builder{Kind: proto.String("ad_spend")}.Build(), AmountProperty: proto.String("amount"), BreakdownProperties: campaign,
+				Event: commonv1.EventFilter_builder{Kind: proto.String("ad_spend")}.Build(), AmountProperty: proto.String("amount"), BreakdownProperties: properties,
 			}.Build())
 		}
 	}
@@ -255,6 +255,9 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		{"a purchase before the sign-up", []action{paid("ann", at(1, 8), 1.0), joined("ann", at(1, 9)), paid("ann", at(1, 9), 2.0), paid("ann", at(1, 10), 4.0)}, at(2, 12), nil, []string{
 			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
 		}},
+		{"a refund as an amount below 0", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 10.0), paid("ann", at(1, 11), -4.0)}, at(2, 12), nil, []string{
+			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
+		}},
 		{"the first purchase instead of a sign-up", once, at(5, 12), []ask{from(at(1, 0), at(3, 0)), buying}, []string{
 			"everybody, 1: 10 10 10 15 over [1 1 1 1]", "all, 1: 10 10 10 15 over [1 1 1 1]", "all, 1 Jan 00:00, 1: 10 10 10 15",
 		}},
@@ -303,6 +306,9 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		}}, []string{
 			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
 		}},
+		{"filter_groups choose a later sign-up when the first fails them", []action{joined("ann", at(1, 9), "$country", "IN"), joined("ann", at(2, 9), "$country", "US"), paid("ann", at(2, 10), 5.0)}, at(3, 12), []ask{fromUS}, []string{
+			"everybody, 1: 5 over [1]", "all, 1: 5 over [1]", "all, 2 Jan 00:00, 1: 5",
+		}},
 		{"purchases in one currency", []action{joined("ann", at(1, 9)), joined("bob", at(1, 9)), paid("ann", at(1, 10), 6.0, "currency", "USD"), paid("bob", at(1, 10), 500.0, "currency", "JPY")}, at(2, 12), []ask{
 			only(1, equals("currency", "USD")),
 		}, []string{
@@ -324,6 +330,12 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			"spring, 2: 0 4 8 over [2 2 1]", "spring, 1 Jan 00:00, 1: 0 8 8", "spring, 2 Jan 00:00, 1: 0 0",
 			", 1: 0 0 1 over [1 1 1]", ", 1 Jan 00:00, 1: 0 0 1",
 			"winter, 1: 0 0 5 over [1 1 1]", "winter, 1 Jan 00:00, 1: 0 0 5",
+		}},
+		{"split by the campaign of the sign-up, not of a purchase before it", []action{paid("ann", at(1, 8), 9.0), joined("ann", at(1, 9), "campaign", "spring"), paid("ann", at(1, 10), 5.0)}, at(2, 12), []ask{split(10)}, []string{
+			"everybody, 1: 5 over [1]", "spring, 1: 5 over [1]", "spring, 1 Jan 00:00, 1: 5",
+		}},
+		{"split without a limit, which means 10", []action{joined("ann", at(1, 9), "campaign", "spring"), paid("ann", at(1, 10), 5.0)}, at(2, 12), []ask{split(0)}, []string{
+			"everybody, 1: 5 over [1]", "spring, 1: 5 over [1]", "spring, 1 Jan 00:00, 1: 5",
 		}},
 		{"the campaign with the most people, and the others", campaigns, at(4, 12), []ask{split(1)}, []string{
 			"everybody, 4: 0 2 4.667 over [4 4 3]",
@@ -423,6 +435,17 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			paid("ann", at(2, 10), 50.0), paid("bob", at(2, 10), 3.0)}, at(3, 12), []ask{firstEver, fromUS}, []string{
 			"everybody, 1: 3 over [1]", "all, 1: 3 over [1]", "all, 2 Jan 00:00, 1: 3",
 		}},
+		{"who had never signed up before, not from another country either", []action{joined("ann", at(-11, 9), "$country", "IN"), joined("ann", at(1, 9), "$country", "US"), joined("bob", at(1, 9), "$country", "US"),
+			paid("ann", at(1, 10), 50.0), paid("bob", at(1, 10), 3.0)}, at(2, 12), []ask{firstEver, fromUS}, []string{
+			"everybody, 1: 3 over [1]", "all, 1: 3 over [1]", "all, 1 Jan 00:00, 1: 3",
+		}},
+		{"who had never signed up before, not over a year ago either", []action{joined("ann", at(-400, 9)), joined("ann", at(1, 9)), joined("bob", at(1, 9)),
+			paid("ann", at(1, 10), 50.0), paid("bob", at(1, 10), 3.0)}, at(2, 12), []ask{firstEver}, []string{
+			"everybody, 1: 3 over [1]", "all, 1: 3 over [1]", "all, 1 Jan 00:00, 1: 3",
+		}},
+		{"who had never signed up before, and somebody who never did", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 6.0), paid("bob", at(1, 10), 100.0)}, at(2, 12), []ask{firstEver}, []string{
+			"everybody, 1: 6 over [1]", "all, 1: 6 over [1]", "all, 1 Jan 00:00, 1: 6",
+		}},
 		// ann only bought something small in December.
 		{"whose first purchase over 17 ever it was", []action{paid("ann", at(-11, 9), 6.0), paid("ann", at(1, 9), 60.0), paid("bob", at(-11, 9), 70.0), paid("bob", at(1, 9), 80.0)}, at(2, 12), []ask{buying, only(0, over17("amount")), firstEver}, []string{
 			"everybody, 1: 60 over [1]", "all, 1: 60 over [1]", "all, 1 Jan 00:00, 1: 60",
@@ -452,6 +475,9 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			joined("cy", at(1, 9)), paid("cy", at(2, 10), nil), paid("cy", at(2, 11), nil)}, at(4, 12), []ask{cameBack, by24Hours}, []string{
 			"everybody, 3: 33.33 66.67 over [3 3]", "all, 3: 33.33 66.67 over [3 3]", "all, 1 Jan 00:00, 3: 33.33 66.67",
 		}},
+		{"nor does the aggregation change who came back in each 24 hours", comeBack, at(6, 12), []ask{by24Hours, cameBack, counting(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)}, []string{
+			"everybody, 4: 25 25 25 25 over [4 4 4 4]", "all, 4: 25 25 25 25 over [4 4 4 4]", "all, 1 Jan 00:00, 4: 25 25 25 25",
+		}},
 		{"24 hours that aren't over for who joins at midnight", []action{joined("ann", at(1, 0)), paid("ann", at(1, 1), nil)}, at(3, 0).Add(-time.Millisecond), []ask{cameBack, by24Hours}, []string{
 			"everybody, 1:", "all, 1:", "all, 1 Jan 00:00, 1:",
 		}},
@@ -467,6 +493,10 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		// ann's last time is 72 hours after she joined, on a day that isn't over.
 		{"who came back in some 24 hours or after them", comeBack, at(5, 12), []ask{by24Hours, onOrAfter}, []string{
 			"everybody, 4: 75 50 50 over [4 4 4]", "all, 4: 75 50 50 over [4 4 4]", "all, 1 Jan 00:00, 4: 75 50 50",
+		}},
+		{"who came back after the last 24 hours there is a value for", []action{joined("ann", at(1, 9)), paid("ann", at(100, 9), nil)}, at(130, 12), []ask{by24Hours, onOrAfter}, []string{
+			"everybody, 1:" + strings.Repeat(" 100", 91) + " over [1" + strings.Repeat(" 1", 90) + "]", "all, 1:" + strings.Repeat(" 100", 91) + " over [1" + strings.Repeat(" 1", 90) + "]",
+			"all, 1 Jan 00:00, 1:" + strings.Repeat(" 100", 91),
 		}},
 		{"up to the 24 hours after 90 days", []action{joined("ann", at(1, 10)), paid("ann", at(91, 10), nil), paid("ann", at(92, 10), nil)}, at(130, 12), []ask{cameBack, by24Hours}, []string{
 			"everybody, 1:" + strings.Repeat(" 0", 90) + " 100 over [1" + strings.Repeat(" 1", 90) + "]", "all, 1:" + strings.Repeat(" 0", 90) + " 100 over [1" + strings.Repeat(" 1", 90) + "]",
@@ -537,6 +567,9 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		{"some days in Kolkata", []action{joined("ann", at(1, 20)), paid("ann", at(2, 17), nil)}, at(4, 0), []ask{onDays(0, 0, 1, 1), cameBack, from(time.Date(2026, 1, 1, 0, 0, 0, 0, kolkata), at(4, 0))}, []string{
 			"everybody, 1: 100 0 over [1 1]", "all, 1: 100 0 over [1 1]", "all, 2 Jan 00:00, 1: 100 0",
 		}},
+		{"some days without a time zone", []action{joined("ann", at(1, 9)), paid("ann", at(2, 9), nil)}, at(4, 0), []ask{onDays(1, 1), cameBack, func(req *insightsv1.QueryRequest) { req.SetTimezone("") }}, []string{
+			"everybody, 1: 100 over [1]", "all, 1: 100 over [1]", "all, 1 Jan 00:00, 1: 100",
+		}},
 		// ann comes back after 40 minutes, and bob after 37 and a half hours.
 		{"some days in Santiago, whose September 6 has 23 hours", santiagoDays, september(8, 0, 0), []ask{onDays(1, 1, 2, 2), cameBack, from(september(5, 0, 0), september(6, 1, 0))}, []string{
 			"everybody, 2: 50 50 over [2 2]", "all, 2: 50 50 over [2 2]", "all, 5 Sep 00:00, 2: 50 50",
@@ -557,7 +590,7 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			", 1 for 0:", ", 1 Jan 00:00, 1 for 0:",
 		}},
 		{"by campaign, which the spend calls the same", []action{joined("ann", at(1, 9), "campaign", "spring"), paid("ann", at(1, 10), 5.0),
-			spent(at(1, 6), 4.0, "campaign", "spring"), spent(at(1, 7), 6.0, "campaign", "spring"), spent(at(1, 7), 9.0, "campaign", "winter")}, at(2, 12), []ask{onSpend(), split(10)}, []string{
+			spent(at(1, 6), 4.0, "campaign", "spring"), spent(at(1, 7), 6.0, "campaign", "spring"), spent(at(1, 7), 9.0, "campaign", "winter")}, at(2, 12), []ask{onSpend("campaign"), split(10)}, []string{
 			"everybody, 1 for 19: 26.32 over [1] for [19]",
 			"spring, 1 for 10: 50 over [1] for [10]", "spring, 1 Jan 00:00, 1 for 10: 50",
 			"winter, 0 for 9: 0 over [0] for [9]", "winter, 1 Jan 00:00, 0 for 9: 0",
@@ -568,6 +601,19 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		}},
 		{"spend dated later today", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 5.0), spent(at(1, 0), 10.0), spent(at(2, 11), 20.0), spent(at(2, 13), 40.0)}, at(2, 12), []ask{onSpend()}, []string{
 			"everybody, 1 for 30: 50 over [1] for [10]", "all, 1 for 30: 50 over [1] for [10]", "all, 1 Jan 00:00, 1 for 10: 50", "all, 2 Jan 00:00, 0 for 20:",
+		}},
+		{"spend corrected by an amount below 0", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 5.0), spent(at(1, 6), 12.0), spent(at(1, 7), -2.0)}, at(2, 12), []ask{onSpend()}, []string{
+			"everybody, 1 for 10: 50 over [1] for [10]", "all, 1 for 10: 50 over [1] for [10]", "all, 1 Jan 00:00, 1 for 10: 50",
+		}},
+		// As floats, what the first day's spend adds up to is a little above 0.
+		{"spend taken back in full", []action{joined("ann", at(1, 9)), joined("bob", at(2, 9)), paid("ann", at(1, 10), 10.0), paid("bob", at(2, 10), 50.0),
+			spent(at(1, 6), 14.5), spent(at(1, 7), 56.77), spent(at(1, 8), -71.27), spent(at(2, 6), 100.0)}, at(3, 12), []ask{onSpend()}, []string{
+			"everybody, 2 for 100: 50 over [1] for [100]", "all, 2 for 100: 50 over [1] for [100]", "all, 1 Jan 00:00, 1 for 0:", "all, 2 Jan 00:00, 1 for 100: 50",
+		}},
+		{"spend whose amount the purchases call something else", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 5.0), spent(at(1, 6), nil, "cost", "10")}, at(2, 12), []ask{onSpend(), func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetRetentionSpend().SetAmountProperty("cost")
+		}}, []string{
+			"everybody, 1 for 10: 50 over [1] for [10]", "all, 1 for 10: 50 over [1] for [10]", "all, 1 Jan 00:00, 1 for 10: 50",
 		}},
 		{"rupees over dollars, and amounts as they come", []action{joined("ann", at(1, 9)), paid("ann", at(1, 10), 500.0, "currency", "INR"),
 			spent(at(1, 6), int64(7), "currency", "usd"), spent(at(1, 7), "1.5", "currency", "EUR"), spent(at(1, 8), 1.5, "currency", "Dollar"),

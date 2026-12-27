@@ -1886,8 +1886,7 @@ func TestRetentionMeasureValidation(t *testing.T) {
 		{"20 ranges of days", onDays(slices.Repeat([]int32{0, 1}, 20)...), ""},
 		{"return on spend", onSpend(unchanged), ""},
 		{"return on spend, by filters alone", onSpend(func(s *insightsv1.RetentionSpend) { s.SetEvent(filtered(event("", none, "")).GetEvent()) }), ""},
-		{"return on spend by campaign", byCampaign(), ""},
-		{"return on spend by campaign, which the spend calls something else", byCampaign("campaign_id"), ""},
+		{"return on spend by campaign", byCampaign("campaign_id"), ""},
 
 		{"a measure there isn't", as(99), "enum.defined_only"},
 		{"trends in total", func(req *insightsv1.QueryRequest) {
@@ -1966,6 +1965,7 @@ func TestRetentionMeasureValidation(t *testing.T) {
 		{"spend without an amount", onSpend((*insightsv1.RetentionSpend).ClearAmountProperty), "required"},
 		{"an amount whose name ends the text", onSpend(func(s *insightsv1.RetentionSpend) { s.SetAmountProperty("a']") }), "string.pattern"},
 		{"a campaign whose name ends the text", byCampaign("a']"), "string.pattern"},
+		{"a breakdown the spend has no name for", byCampaign(), "retention_spend_breakdown_properties"},
 		{"two names for one breakdown", byCampaign("campaign", "source"), "retention_spend_breakdown_properties"},
 		{"a name without a breakdown", onSpend(func(s *insightsv1.RetentionSpend) { s.SetBreakdownProperties([]string{"campaign"}) }), "retention_spend_breakdown_properties"},
 		{"a session", func(req *insightsv1.QueryRequest) {

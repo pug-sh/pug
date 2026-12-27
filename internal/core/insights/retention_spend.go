@@ -39,11 +39,7 @@ func retentionSpendQuery(req *insightsv1.QueryRequest, projectID string, to time
 			"sumIf(amount, isFinite(amount)) AS spend", "toInt64(countIf(NOT isFinite(amount))) AS skipped_count").
 		From("spent").
 		GroupBy("bucket_time", "code")
-	properties := spend.GetBreakdownProperties()
-	if len(properties) == 0 {
-		properties = breakdownProps(spec.GetBreakdowns())
-	}
-	for i, property := range properties {
+	for i, property := range spend.GetBreakdownProperties() {
 		breakdown := fmt.Sprintf("breakdown_%d", i)
 		spent.Select(chq.PropertyExprAliased(property, "e") + " AS " + breakdown)
 		q.Select(breakdown).GroupBy(breakdown)
