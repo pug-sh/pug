@@ -2,6 +2,7 @@ package insights
 
 import (
 	"fmt"
+	"time"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/tzx"
@@ -35,4 +36,34 @@ func bucketExpr(g insightsv1.Granularity, column, tz string) (string, error) {
 		tz = "UTC"
 	}
 	return fmt.Sprintf("toDateTime(%s(toTimeZone(%s, '%s')), '%s')", fn, column, tz, tz), nil
+}
+
+// chartBuckets returns the start of each of the chart's buckets that [from, to) touches: the ones
+// bucketExpr puts events in, in from's time zone.
+func chartBuckets(g insightsv1.Granularity, from, to time.Time) []time.Time {
+	var starts []time.Time
+	y, m, d := from.Date()
+	months, days := time.Month(0), 1
+	switch g {
+	case insightsv1.Granularity_GRANULARITY_MINUTE:
+		for t := from.Truncate(time.Minute); t.Before(to); t = t.Add(time.Minute) {
+			starts = append(starts, t)
+		}
+		return starts
+	case insightsv1.Granularity_GRANULARITY_HOUR:
+		return chartHours(from, to)
+	case insightsv1.Granularity_GRANULARITY_DAY:
+	case insightsv1.Granularity_GRANULARITY_WEEK:
+		d, days = d-int(from.Weekday()), 7
+	case insightsv1.Granularity_GRANULARITY_MONTH:
+		d, days, months = 1, 0, 1
+	}
+	for t := tzx.DayStart(from.Location(), y, m, d); t.Before(to); t = tzx.DayStart(from.Location(), y, m, d) {
+		// A day that the zone skips would start when the next one does.
+		if len(starts) == 0 || t.After(starts[len(starts)-1]) {
+			starts = append(starts, t)
+		}
+		m, d = m+months, d+days
+	}
+	return starts
 }

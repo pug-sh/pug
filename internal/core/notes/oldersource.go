@@ -35,7 +35,7 @@ func (s *Service) olderSources(ctx context.Context, projects []Project, now time
 			if res.Extended+len(errs) == maxOlderNotes || ctx.Err() != nil {
 				break
 			}
-			if err := s.addUsual(ctx, reader{ch: s.ch, now: now}, p, n, &res); err != nil {
+			if err := s.addUsual(ctx, s.reader(now), p, n, &res); err != nil {
 				errs = append(errs, err)
 			}
 		}

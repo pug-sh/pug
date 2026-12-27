@@ -59,9 +59,10 @@ type source struct {
 	// name is its log line's and Pass's key: "traffic_source", "traffic_gap",
 	// "milestone", "page_launch", "cookieless_shift", "release", "content_launch" or
 	// "older_traffic_source".
-	name string
-	on   bool // its switch
-	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
+	name    string
+	on      bool // its switch
+	repairs bool // it mends notes that older passes wrote, which only a pass does
+	run     func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
 
 // passEvery is how often the CronJob runs a pass.
@@ -76,9 +77,11 @@ type Service struct {
 	releases releaseReader
 	cfg      Config
 	sources  []source
-	// build is the 30-minute rollup's build the running pass reads, by its id.
-	// Pass sets it, so a Service runs one pass at a time.
+	// build is the 30-minute rollup's build the running pass reads, by its id, and
+	// past whether that pass is a look at a past day. Pass and Look set both, so a
+	// Service runs one of them at a time.
 	build string
+	past  bool
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
@@ -93,7 +96,7 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		// Behind the others that write new notes, since its reads are the heaviest, also with its switch off.
 		{name: "content_launch", on: cfg.ContentLaunches, run: s.contentLaunches},
 		// Last, so its reads can't keep any source from a new note.
-		{name: "older_traffic_source", on: cfg.TrafficSources, run: s.olderSources},
+		{name: "older_traffic_source", on: cfg.TrafficSources, repairs: true, run: s.olderSources},
 	}
 	return s
 }
@@ -112,7 +115,7 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it, or pug clickhouse rebuild-rollup --truncate after a rebuild that was cut short")
 		return map[string]Result{}, nil
 	}
-	s.build = build
+	s.build, s.past = build, false
 	projects, err := s.projects(ctx)
 	if err != nil {
 		return nil, failed(ctx, "list projects", err)
@@ -135,6 +138,46 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 			slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped), slog.Bool("failed", err != nil))
 	}
 	return results, errors.Join(errs...)
+}
+
+// Look runs the sources over p alone, as a pass at now would have. now can lie in
+// the past, and p.Created can be another time than the project's own: a demo's
+// history is written at once, and is older than its project. Its caller looks at
+// the days in their order, since a look at an earlier day would write over what one
+// at a later day counted. Only new content is never found in such a history, since
+// that source counts no event that arrived after the day it judges. A source that
+// fails has logged and recorded its failure, and the next one still runs. Look also
+// fails, where Pass only warns, when the 30-minute rollup isn't built or a rebuild
+// of it began meanwhile, since no later pass looks at a past day.
+func (s *Service) Look(ctx context.Context, p Project, now time.Time) error {
+	build, err := s.rollupBuild(ctx)
+	if err == nil && build == "" {
+		err = errors.New("it is not built")
+	}
+	if err != nil {
+		return failed(ctx, "look up the 30-minute rollup", err)
+	}
+	s.build, s.past = build, true
+	var errs []error
+	for _, src := range s.sources {
+		if src.repairs {
+			continue
+		}
+		_, err := src.run(ctx, []Project{p}, now)
+		errs = append(errs, err)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	// A source may have found nothing in a table that was filled only in part.
+	after, err := s.rollupBuild(ctx)
+	if err == nil && after != build {
+		err = errors.New("a rebuild of it began meanwhile")
+	}
+	if err != nil {
+		return failed(ctx, "look up the 30-minute rollup", err)
+	}
+	return nil
 }
 
 // rollupBuild returns the id of the 30-minute rollup's finished build, or ""

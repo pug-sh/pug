@@ -127,7 +127,7 @@ func (s *Service) cookielessShifts(ctx context.Context, projects []Project, now 
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch, now: now}
+	r := s.reader(now)
 	for _, z := range byZone(projects) {
 		if err := s.shiftsInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)

@@ -103,11 +103,12 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 			Events:      []*insightsv1.EventQuery{eventRow("visit", aggregation)},
 		}.Build()
 	}
-	visitThenPurchase := func(kind insightsv1.InsightType) *insightsv1.InsightQuerySpec {
+	visitThenPurchase := func(kind insightsv1.InsightType, measure insightsv1.RetentionMeasure) *insightsv1.InsightQuerySpec {
 		total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 		return insightsv1.InsightQuerySpec_builder{
-			InsightType: kind.Enum(),
-			Events:      []*insightsv1.EventQuery{eventRow("visit", total), eventRow("purchase", total)},
+			InsightType:      kind.Enum(),
+			Events:           []*insightsv1.EventQuery{eventRow("visit", total), eventRow("purchase", total)},
+			RetentionMeasure: measure.Enum(),
 		}.Build()
 	}
 	finished := func(resp *insightsv1.QueryResponse) float64 {
@@ -116,6 +117,9 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 	cameBack := func(resp *insightsv1.QueryResponse) float64 {
 		visitors := resp.GetRetention().GetSeries()[0].GetCohorts()[0]
 		return visitors.GetCohortSize() * visitors.GetPoints()[0].GetValue() / 100
+	}
+	came := func(resp *insightsv1.QueryResponse) float64 {
+		return float64(resp.GetRetention().GetOverall().GetPersonCount())
 	}
 	for _, tc := range []struct {
 		name                     string
@@ -128,10 +132,12 @@ func TestIntegrationProfileFilterAndItsOpposite(t *testing.T) {
 		{"visits", trend(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL), sumTrendsValues, true, 27, 9, 18},
 		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, false, 26, 9, 17},
 		{"visitors", trend(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), sumTrendsValues, true, 27, 9, 18},
-		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, false, 12, 2, 10},
-		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), finished, true, 13, 2, 11},
-		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, false, 12, 2, 10},
-		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), cameBack, true, 13, 2, 11},
+		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, 0), finished, false, 12, 2, 10},
+		{"funnel", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, 0), finished, true, 13, 2, 11},
+		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION, 0), cameBack, false, 12, 2, 10},
+		{"retention", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION, 0), cameBack, true, 13, 2, 11},
+		{"retention per person", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON), came, false, 12, 2, 10},
+		{"retention per person", visitThenPurchase(insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON), came, true, 13, 2, 11},
 	} {
 		name := tc.name
 		if tc.cookieless {

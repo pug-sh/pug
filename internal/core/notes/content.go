@@ -75,7 +75,7 @@ func (s *Service) contentLaunches(ctx context.Context, projects []Project, now t
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch, now: now}
+	r := s.reader(now)
 	for _, z := range byZone(projects) {
 		if ctx.Err() != nil {
 			break

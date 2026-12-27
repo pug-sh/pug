@@ -42,7 +42,7 @@ func TestIdentityUnionCTE_ReadsEachSourceOnce(t *testing.T) {
 }
 
 // arrayDistinct over the concatenated sources is what keeps a value repeated
-// between id, external_id and an alias_id from emitting two rows — an INNER
+// between id, external_id and an alias_id from emitting two rows: an INNER
 // JOIN consumer (profileActivitySummaryCTE) would merge its state twice.
 func TestIdentityUnionCTE_DedupsAcrossIDSources(t *testing.T) {
 	sql, _, err := profiles.IdentityUnionCTE().Build()
@@ -73,7 +73,9 @@ func TestIdentityUnionCTE_ResolvesCollisionsDeterministically(t *testing.T) {
 // caller registering a differently-scoped CTE would otherwise resolve a
 // distinct_id against another project's profiles.
 func TestIdentityJoinedEvents_ScopesByProject(t *testing.T) {
-	if got := profiles.IdentityJoinedEvents(); !strings.Contains(got, "i.project_id = e.project_id") {
-		t.Errorf("expected project_id in the join predicate, got: %s", got)
+	for _, got := range []string{profiles.IdentityJoinedEvents(), profiles.IdentityJoinedNewestEvents()} {
+		if !strings.Contains(got, "i.project_id = e.project_id") {
+			t.Errorf("expected project_id in the join predicate, got: %s", got)
+		}
 	}
 }

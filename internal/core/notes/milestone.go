@@ -206,7 +206,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch, now: now}
+	r := s.reader(now)
 	settled := now.Add(-burstSettle).Truncate(halfHour)
 	for _, z := range byZone(projects) {
 		if err := s.bestDaysInZone(ctx, r, z, settled, &res); err != nil {
