@@ -107,7 +107,7 @@ What a cohort has says which rules its numbers follow.
 | Used by | `CAME_BACK` | every other measure, and `CAME_BACK` with 24-hour days or day ranges |
 | What counts | what people did within `time_range` | what they did until now, past the range too |
 | `filter_groups` | apply to both events | pick people by their first event |
-| A missing number | is 0 | isn't over yet |
+| A missing number | is 0 | isn't over yet, or with `RETURN_ON_SPEND` had no spend |
 | `overall` | no | yes |
 
 With 24-hour days or day ranges, `CAME_BACK` follows the rules of `values`. By those of `points`, days 8 to
@@ -470,10 +470,10 @@ The answer has the same fields as without it, for whichever measure is asked:
 
 Without it, the cohort has two people, and January 2 says 50%.
 
-- **A day's cohort is the same whatever range is asked.** To keep it so, `filter_groups` look at somebody's
-  first time ever and at no later one: whoever first signed up in the US doesn't join India's cohort with a
-  second sign-up from there. `events[0]`'s own filters are part of the event, so "first purchase over $100"
-  is the first one over $100.
+- **A day's cohort is the same in every range that has the whole day.** To keep it so, `filter_groups` look
+  at somebody's first time ever and at no later one: whoever first signed up in the US doesn't join India's
+  cohort with a second sign-up from there. `events[0]`'s own filters are part of the event, so "first
+  purchase over $100" is the first one over $100.
 - **It goes by this event**, not by when pug first saw the person. Somebody who visits in December and signs
   up in January belongs to January's sign-ups.
 - **"Ever" is what pug keeps.** With billing on, a free org keeps a year

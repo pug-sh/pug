@@ -170,7 +170,7 @@ A tile's `insight_query` JSONB stores only an `InsightQuerySpec` (insight_type, 
 | What counts | `events[1]` within `time_range` | every `events[1]` until now, past the range too |
 | `filter_groups` | apply to both events | apply to `events[0]` |
 | What a cohort has | `points`: the percentage that came back in each bucket | `values`: what they had done by the end of each bucket |
-| A missing number | counts as 0: nobody came back | isn't 0: the bucket isn't over |
+| A missing number | counts as 0: nobody came back | isn't 0: the bucket isn't over, or with `RETURN_ON_SPEND` nothing was spent on the cohort |
 
 The answer is `QueryResponse.retention` (a `RetentionResult`):
 
@@ -234,7 +234,7 @@ What people have spent by the end of each day since they joined (lifetime value)
 
 With `spec.retention_join` at `FIRST_EVER`, only people join who had never done `events[0]` before `time_range`. It goes with every measure.
 
-- **A day's cohort is the same whatever range is asked.** To keep it so, `filter_groups` look at somebody's first time ever and at no later one: whoever first signed up in the US doesn't join India's cohort with a second sign-up from there. The filters of `events[0]` are part of the event, so "first purchase over $100" is the first one over $100.
+- **A day's cohort is the same in every range that has the whole day.** To keep it so, `filter_groups` look at somebody's first time ever and at no later one: whoever first signed up in the US doesn't join India's cohort with a second sign-up from there. The filters of `events[0]` are part of the event, so "first purchase over $100" is the first one over $100.
 - **"Ever" is what pug keeps** ([data-retention.md](data-retention.md)). In a project's first weeks everybody looks new.
 - **`regularsQuery` reads the whole history** before the range for who did `events[0]`, and `retentionTotalsQuery` leaves them out. It needs `FINAL` only when `events[0]` has filters, since all copies of an event have the same kind. [retention-options.md](retention-options.md#what-first-time-ever-costs) says what that costs.
 - **Who came back** then goes through `retentionTotalsQuery` too, and keeps its own rules and its `points` (`retentionFirstEverPoints`). `BuildRetentionQuery` names its cohorts twice, so ClickHouse would read the history twice.

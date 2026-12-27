@@ -363,7 +363,7 @@ traffic. Its events go straight to ClickHouse, without NATS.
   direct, or come from search and social sites. Every web event keeps the landing
   referrer, as a single-page store's `document.referrer` does, so `$channel` holds
   for the whole session.
-- **Club trials.** The first session 3 to 14 days after a trial settles it. 45% of
+- **Club trials.** A web session 3 to 14 days after a trial settles it. 45% of
   them convert, on the trial's plan, and a subscriber never tries again. The
   trial's id decides, so a restart changes no outcome. When the worker starts, it
   reads back from the stored events who has signed up, who has subscribed and who
