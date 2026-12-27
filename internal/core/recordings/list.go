@@ -9,6 +9,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
@@ -23,12 +24,18 @@ type ChunkMeta struct {
 
 // ReadChunkMeta reads up to limit of a stream's chunks from seq from on, in seq order.
 func ReadChunkMeta(ctx context.Context, ch driver.Conn, projectID, sessionID, streamID string, from uint32, limit int) ([]ChunkMeta, error) {
-	rows, err := ch.Query(ctx, `
-		SELECT seq, first_event_at, last_event_at, object, object_offset, bytes
-		FROM recording_chunks FINAL
-		WHERE project_id = ? AND session_id = toUUID(?) AND stream_id = toUUID(?) AND seq >= ?
-		ORDER BY seq
-		LIMIT ?`, projectID, sessionID, streamID, from, limit)
+	q := chq.NewQuery().
+		Select("seq", "first_event_at", "last_event_at", "object", "object_offset", "bytes").
+		From("recording_chunks FINAL").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Eq("session_id", sessionID),
+			chq.Eq("stream_id", streamID),
+			chq.Gte("seq", from),
+		).
+		OrderBy("seq").
+		Limit(int64(limit))
+	rows, err := query(ctx, ch, q)
 	if err != nil {
 		return nil, fmt.Errorf("recordings: read chunks of stream %s: %w", streamID, err)
 	}
