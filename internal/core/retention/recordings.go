@@ -8,6 +8,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
@@ -36,11 +37,21 @@ func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recording
 	defer cancel()
 	before := cutoff.UTC().Format("20060102")
 	for _, table := range recordings.SessionTables {
+		query, args, err := chq.NewQuery().
+			Select("arraySort(groupUniqArray(partition_id))").
+			From("system.parts").
+			Where(
+				chq.RawCond("database = currentDatabase()"),
+				chq.Eq("table", table),
+				chq.RawCond("active"),
+				chq.Lt("partition_id", before),
+			).
+			Build()
+		if err != nil {
+			return failed(ctx, "build the query of "+table+"'s partitions", err)
+		}
 		var ids []string
-		if err := ch.QueryRow(ctx, `
-			SELECT arraySort(groupUniqArray(partition_id)) FROM system.parts
-			WHERE database = currentDatabase() AND table = ? AND active AND partition_id < ?`,
-			table, before).Scan(&ids); err != nil {
+		if err := ch.QueryRow(ctx, query, args...).Scan(&ids); err != nil {
 			return failed(ctx, "list the partitions of "+table, err)
 		}
 		if store == nil && len(ids) > 0 {

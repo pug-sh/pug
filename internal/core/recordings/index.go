@@ -8,6 +8,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
@@ -89,24 +90,38 @@ func InsertChunks(ctx context.Context, ch driver.Conn, rows []ChunkRow) error {
 	return nil
 }
 
-// sessionSummarySelect reads recording_sessions rows into SessionSummary's column
-// order. Callers add a WHERE and group by session_id, session_day.
-const sessionSummarySelect = `SELECT
-	toString(session_id),
-	any(distinct_id),
-	session_day,
-	min(first_at),
-	max(last_at),
-	toInt32(uniqExactMerge(streams)),
-	toInt32(length(groupUniqArrayIfMerge(50)(pages))),
-	argMinIfMerge(first_page),
-	toInt32(arraySum(maxMapMerge(rage).2)),
-	toInt32(arraySum(maxMapMerge(dead).2)),
-	any(platform),
-	any(trigger),
-	max(counted),
-	max(bot)
-FROM recording_sessions`
+func query(ctx context.Context, ch driver.Conn, q *chq.Query) (driver.Rows, error) {
+	sql, args, err := q.Build()
+	if err != nil {
+		return nil, err
+	}
+	return ch.Query(ctx, sql, args...)
+}
+
+// sessionSummaries selects a project's recorded sessions, in the column order
+// scanSessionSummary reads. Callers narrow it.
+func sessionSummaries(projectID string) *chq.Query {
+	return chq.NewQuery().
+		Select(
+			"toString(session_id)",
+			"any(distinct_id)",
+			"session_day",
+			"min(first_at)",
+			"max(last_at)",
+			"toInt32(uniqExactMerge(streams))",
+			"toInt32(length(groupUniqArrayIfMerge(50)(pages)))",
+			"argMinIfMerge(first_page)",
+			"toInt32(arraySum(maxMapMerge(rage).2))",
+			"toInt32(arraySum(maxMapMerge(dead).2))",
+			"any(platform)",
+			"any(trigger)",
+			"max(counted)",
+			"max(bot)",
+		).
+		From("recording_sessions").
+		Where(chq.Eq("project_id", projectID)).
+		GroupBy("session_id", "session_day")
+}
 
 func scanSessionSummary(rows driver.Rows) (SessionSummary, error) {
 	var (
@@ -122,9 +137,7 @@ func scanSessionSummary(rows driver.Rows) (SessionSummary, error) {
 // ReadSessionSummary reads one session's summary. ok is false when the session has
 // no recording.
 func ReadSessionSummary(ctx context.Context, ch driver.Conn, projectID, sessionID string) (SessionSummary, bool, error) {
-	rows, err := ch.Query(ctx, sessionSummarySelect+`
-		WHERE project_id = ? AND session_id = ?
-		GROUP BY session_id, session_day`, projectID, sessionID)
+	rows, err := query(ctx, ch, sessionSummaries(projectID).Where(chq.Eq("session_id", sessionID)))
 	if err != nil {
 		return SessionSummary{}, false, fmt.Errorf("recordings: read session %s: %w", sessionID, err)
 	}

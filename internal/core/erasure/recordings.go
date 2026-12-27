@@ -10,6 +10,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -53,10 +54,21 @@ func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) e
 		return err
 	}
 	// Read before the rows, so a delete that finishes in between isn't queued again.
+	q, args, err := chq.NewQuery().
+		Select("count()", "argMax(table, latest_fail_reason)", "max(latest_fail_reason)").
+		From("system.mutations").
+		Where(
+			chq.RawCond("database = currentDatabase()"),
+			chq.Eq("is_done", 0),
+			chq.RawCond("position(command, ?) > 0", recordings.EraseMarker),
+		).
+		Build()
+	if err != nil {
+		return fail("failed to build the query of unfinished deletes of recordings", err)
+	}
 	var unfinished uint64
 	var failing, reason string
-	if err := s.ch.QueryRow(ctx, "SELECT count(), argMax(table, latest_fail_reason), max(latest_fail_reason) FROM system.mutations "+
-		"WHERE database = currentDatabase() AND is_done = 0 AND position(command, ?) > 0", recordings.EraseMarker).Scan(&unfinished, &failing, &reason); err != nil {
+	if err := s.ch.QueryRow(ctx, q, args...).Scan(&unfinished, &failing, &reason); err != nil {
 		return fail("failed to read the unfinished deletes of recordings", err)
 	}
 	recorded, err := s.recordedSessions(ctx, reqs)
@@ -123,9 +135,9 @@ func (s *Service) recordedSessions(ctx context.Context, reqs []*batchedRequest) 
 		}
 	}
 	out := map[pair][]recordings.Session{}
+	columns := []string{"DISTINCT project_id", "distinct_id", "toString(session_id)", "toString(session_day)"}
 	for _, tb := range recordings.SessionTables {
-		q := "SELECT DISTINCT project_id, distinct_id, toString(session_id), toString(session_day) FROM " + tb
-		if err := s.recordingRows(ctx, q, "distinct_id", pairs, func(rows interface{ Scan(...any) error }) error {
+		if err := s.recordingRows(ctx, tb, columns, "distinct_id", pairs, func(rows interface{ Scan(...any) error }) error {
 			var p pair
 			var id, day string
 			if err := rows.Scan(&p.project, &p.id, &id, &day); err != nil {
@@ -152,7 +164,7 @@ func (s *Service) summarized(ctx context.Context, sessions map[recordings.Sessio
 		pairs = append(pairs, pair{rs.ProjectID, rs.ID})
 	}
 	out := map[pair]bool{}
-	err := s.recordingRows(ctx, "SELECT DISTINCT project_id, toString(session_id) FROM recording_sessions", "session_id", pairs,
+	err := s.recordingRows(ctx, "recording_sessions", []string{"DISTINCT project_id", "toString(session_id)"}, "session_id", pairs,
 		func(rows interface{ Scan(...any) error }) error {
 			var p pair
 			if err := rows.Scan(&p.project, &p.id); err != nil {
@@ -164,16 +176,27 @@ func (s *Service) summarized(ctx context.Context, sessions map[recordings.Sessio
 	return out, err
 }
 
-// recordingRows hands row each row q finds for pairs by key, of the rows the table holds.
-func (s *Service) recordingRows(ctx context.Context, q, key string, pairs []pair, row func(interface{ Scan(...any) error }) error) error {
-	read := func(ps []pair) (string, []any) {
+// recordingRows reads columns of tb's rows for pairs by key, of the rows the table holds, and
+// hands each to row.
+func (s *Service) recordingRows(ctx context.Context, tb string, columns []string, key string, pairs []pair, row func(interface{ Scan(...any) error }) error) error {
+	read := func(ps []pair) (string, []any, error) {
 		w, args := where(table{key: key}, ps)
-		return q + " WHERE " + w, args
+		return chq.NewQuery().
+			Select(columns...).
+			From(tb). // puglint:exempt (where names the project of each pair)
+			Where(chq.RawCond(w, args...)).
+			Build()
+	}
+	q, args, err := read(nil)
+	if err != nil {
+		return err
 	}
 	// An identifier too long to read is longer than any an upload takes, so it recorded nothing.
-	runs, _ := chunks(pairs, emptyQueryLen(read), s.lim)
+	runs, _ := chunks(pairs, renderedLen(q, args), s.lim)
 	for _, run := range runs {
-		q, args := read(run)
+		if q, args, err = read(run); err != nil {
+			return err
+		}
 		if err := s.scan(clickhouse.Context(ctx, rowsThere), q, args, row); err != nil {
 			return err
 		}

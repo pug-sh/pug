@@ -25,6 +25,8 @@ var tenantTables = map[string]bool{
 	"property_keys":                 true,
 	"property_keys_event_monthly":   true,
 	"property_keys_profile_current": true,
+	"recording_chunks":              true,
+	"recording_sessions":            true,
 }
 
 var ChqTenant = &analysis.Analyzer{
