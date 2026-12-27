@@ -127,22 +127,28 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 // meterRecordings counts the sessions whose recording counted, per project and
 // per day the session started, by platform, over the days of [from, to).
 func (s *Service) meterRecordings(ctx context.Context, projectID string, from, to time.Time) ([]DailyUsage, error) {
-	args := []any{FloorDayUTC(from), CeilDayUTC(to)}
-	projectFilter := ""
-	if projectID != "" {
-		projectFilter = " AND project_id = ?"
-		args = append(args, projectID)
+	counted := chq.NewQuery().
+		Select("project_id", "session_day", "any(platform) AS platform").
+		From("recording_sessions").
+		Where(
+			chq.When(projectID != "", chq.Eq("project_id", projectID)),
+			chq.RawCond("session_day >= toDate(?)", FloorDayUTC(from)),
+			chq.RawCond("session_day < toDate(?)", CeilDayUTC(to)),
+		).
+		GroupBy("project_id", "session_day", "session_id").
+		Having("max(counted) = 1")
+	query, args, err := chq.NewQuery().
+		With("counted_sessions", counted).
+		Select("project_id", "session_day", "toInt64(countIf(platform = 'web'))", "toInt64(countIf(platform = 'app'))").
+		From("counted_sessions").
+		GroupBy("project_id", "session_day").
+		Build()
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to build the recordings meter query", slogx.Error(err), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return nil, err
 	}
-	rows, err := s.ch.Query(ctx, `
-		SELECT project_id, session_day, toInt64(countIf(platform = 'web')), toInt64(countIf(platform = 'app'))
-		FROM (
-			SELECT project_id, session_day, any(platform) AS platform
-			FROM recording_sessions
-			WHERE session_day >= toDate(?) AND session_day < toDate(?)`+projectFilter+`
-			GROUP BY project_id, session_day, session_id
-			HAVING max(counted) = 1
-		)
-		GROUP BY project_id, session_day`, args...)
+	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to meter recordings", slogx.Error(err), slog.String("project_id", projectID)) // puglint:exempt (chdb.Conn.Query recorded it on the query span)
 		return nil, err
