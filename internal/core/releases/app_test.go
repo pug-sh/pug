@@ -8,8 +8,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/xid"
 
 	"github.com/pug-sh/pug/internal/autoprop"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -305,6 +309,149 @@ func TestAppVersionStart(t *testing.T) {
 	exec("delete from cron_state")
 	ok(25*day, "2.7.0")
 	start("in the first pass that keeps its time", "2.7.0", 20*day+2*passEvery, 25*day)
+}
+
+// A look at a past day stores an app's versions as a pass would have then. It leaves an app alone that a pass has looked at
+// since, as one can while a demo's last day is being written.
+func TestLookAtApps(t *testing.T) {
+	f := newFixture(t)
+	p, other := f.keylessProject(t), f.keylessProject(t)
+	for _, id := range []string{p, other} {
+		for _, some := range []people{
+			{platform: "android", version: "2.3.0", to: 200, at: 3 * time.Hour},
+			{platform: "android", version: "2.4.0", to: 20, at: 7 * time.Hour},
+			{platform: "android", version: "2.5.0", to: 20, at: 39 * time.Hour},
+			{platform: "android", version: "2.6.0", to: 20, at: 40*time.Hour + 30*time.Minute},
+			{platform: "ios", version: "1.0.0", to: 20, at: 17*time.Hour + 30*time.Minute}, // out until 41:30
+		} {
+			f.insert(t, some.events(id)...)
+		}
+	}
+	look := func(looked, now time.Duration) {
+		t.Helper()
+		if err := f.svc.LookAtApps(t.Context(), p, passNow.Add(looked), passNow.Add(now)); err != nil {
+			t.Fatalf("the look after %s: %v", now, err)
+		}
+	}
+	check := func(want ...string) {
+		t.Helper()
+		rows, err := f.pg.Query(t.Context(), `select target, version, after_time, seen_time, last_seen_time from releases
+			where project_id = $1 order by target, seen_time`, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+			var target, version string
+			var after *time.Time
+			var seen, last time.Time
+			if err := row.Scan(&target, &version, &after, &seen, &last); err != nil {
+				return "", err
+			}
+			said := fmt.Sprintf("%s %s seen from %gh to %gh", target, version, seen.Sub(passNow).Hours(), last.Sub(passNow).Hours())
+			if after != nil {
+				said += fmt.Sprintf(", new after %gh", after.Sub(passNow).Hours())
+			}
+			return said, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("versions:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := f.pg.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	look(0, 4*time.Hour)
+	look(4*time.Hour, 8*time.Hour)
+	exec("alter table releases add constraint refused check (version <> '2.5.0')")
+	if err := f.svc.LookAtApps(t.Context(), p, passNow.Add(36*time.Hour), passNow.Add(40*time.Hour)); err == nil {
+		t.Error("a look that can't store a version didn't fail")
+	}
+	check("android 2.3.0 seen from 4h to 8h", "android 2.4.0 seen from 8h to 8h, new after 4h", "ios 1.0.0 seen from 40h to 40h")
+	exec("alter table releases drop constraint refused")
+	look(36*time.Hour, 40*time.Hour)
+	check("android 2.3.0 seen from 4h to 8h", "android 2.4.0 seen from 8h to 8h, new after 4h",
+		"android 2.5.0 seen from 40h to 40h, new after 36h", "ios 1.0.0 seen from 40h to 40h")
+	if n := f.count(t, "releases"); n != 4 {
+		t.Errorf("%d versions stored, want 4 and none of the project that wasn't looked at", n)
+	}
+	if n := f.count(t, "cron_state"); n != 0 {
+		t.Error("a look moved when a pass last looked at every app")
+	}
+
+	if _, err := f.svc.apps(t.Context(), passNow.Add(42*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	look(40*time.Hour, 41*time.Hour)
+	check("android 2.3.0 seen from 4h to 8h", "android 2.4.0 seen from 8h to 8h, new after 4h",
+		"android 2.5.0 seen from 40h to 42h, new after 36h", "android 2.6.0 seen from 42h to 42h, new after 40h", "ios 1.0.0 seen from 40h to 41h")
+}
+
+// The job's pass can store an app's versions while a look at a demo's last day is about to. The look waits for it, and then
+// finds them stored.
+func TestLookWaitsForThePass(t *testing.T) {
+	f := newFixture(t)
+	p := f.keylessProject(t)
+	for _, some := range []people{
+		{platform: "android", version: "2.3.0", to: 200, at: 3 * time.Hour},
+		{platform: "android", version: "2.4.0", to: 20, at: 7 * time.Hour},
+	} {
+		f.insert(t, some.events(p)...)
+	}
+	if err := f.svc.LookAtApps(t.Context(), p, passNow, passNow.Add(4*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	pass, err := f.pg.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pass.Rollback(t.Context()) }()
+	write := dbwrite.New(pass)
+	if err := write.LockAppReleases(t.Context(), dbwrite.LockAppReleasesParams{ProjectID: p, Platform: "android"}); err != nil {
+		t.Fatal(err)
+	}
+	var lookErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lookErr = f.svc.LookAtApps(t.Context(), p, passNow.Add(4*time.Hour), passNow.Add(8*time.Hour))
+	}()
+	testutil.WaitForAdvisoryLockWaiter(t, f.pg, done)
+	select {
+	case <-done:
+		t.Fatalf("the look was done (%v) while a pass was at the same app", lookErr)
+	default:
+	}
+	seen := postgres.NewTimestamptz(passNow.Add(7 * time.Hour))
+	if err := write.CreateRelease(t.Context(), dbwrite.CreateReleaseParams{
+		ID: xid.New().String(), ProjectID: p, Kind: string(App), Target: "android", Version: "2.4.0", Files: []string{},
+		AfterTime: postgres.NewTimestamptz(passNow.Add(4 * time.Hour)), SeenTime: seen, LastSeenTime: seen,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pass.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if <-done; lookErr != nil {
+		t.Fatal(lookErr)
+	}
+
+	var n int
+	var first, last time.Time
+	if err := f.pg.QueryRow(t.Context(), "select count(*), min(seen_time), max(last_seen_time) from releases where project_id = $1 and version = '2.4.0'", p).Scan(&n, &first, &last); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || !first.Equal(passNow.Add(7*time.Hour)) || !last.Equal(passNow.Add(8*time.Hour)) {
+		t.Errorf("version 2.4.0 is stored %d times, seen from %s to %s, want once, first by the pass and then by the look", n, first, last)
+	}
 }
 
 func TestIsTestBuild(t *testing.T) {

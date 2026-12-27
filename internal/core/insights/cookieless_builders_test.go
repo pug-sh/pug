@@ -200,6 +200,17 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 		if got := strings.Count(q.SQL(), cookielessNeedleAliased); got != 2 {
 			t.Errorf("retention must exclude cookieless in both scans (cohorts + return_events), got %d:\n%s", got, q.SQL())
 		}
+
+		req.GetSpec().SetRetentionJoin(insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER)
+		to := req.GetTimeRange().GetTo().AsTime()
+		firstEver, _, err := insights.RetentionTotalsQuery(req, "p1", to, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Their ids change every day, so a long history has far more of them than of people.
+		if got := strings.Count(firstEver, cookielessNeedleAliased); got != 2 {
+			t.Errorf("first time ever must exclude cookieless in the range and in the history, got %d:\n%s", got, firstEver)
+		}
 	})
 
 	t.Run("user_flow_excludes_by_default", func(t *testing.T) {

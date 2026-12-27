@@ -26,8 +26,14 @@ const readSpillThreshold = readMaxMemory / 2
 // which read events. It returns errors without logging them; the pass logs each
 // one once.
 type reader struct {
-	ch  *chdb.Conn
-	now time.Time // the pass's time
+	ch   *chdb.Conn
+	now  time.Time // the pass's time
+	past bool      // whether the pass is a look at a past day, for which nothing after now has happened
+}
+
+// reader returns the reader of the running pass, whose time is now.
+func (s *Service) reader(now time.Time) reader {
+	return reader{ch: s.ch, now: now, past: s.past}
 }
 
 // views are the visitors of some page views, each counted once, and the starts

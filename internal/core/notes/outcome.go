@@ -234,6 +234,10 @@ func (r reader) nextSteps(ctx context.Context, projectID string, a arrival, q qu
 			to = span.End
 		}
 	}
+	until := to.Add(stepWindow)
+	if r.past && r.now.Before(until) {
+		until = r.now
+	}
 	after := ">"
 	if a.reaches {
 		after = ">="
@@ -269,7 +273,7 @@ func (r reader) nextSteps(ctx context.Context, projectID string, a arrival, q qu
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
 			chq.Gte("e.occur_time", from.UTC()),
-			chq.Lt("e.occur_time", to.Add(stepWindow).UTC()),
+			chq.Lt("e.occur_time", until.UTC()),
 			chq.Or(q.did...),
 		)
 	// ASOF: each arrival meets only its person's first step after it. Meeting every step of theirs would cost a person with
