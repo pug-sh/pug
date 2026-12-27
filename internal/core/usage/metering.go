@@ -20,6 +20,10 @@ import (
 // which the server never does.
 var ErrNoMeteringConn = errors.New("usage: no clickhouse connection for metering")
 
+// ErrRecordingsUnread comes with the events' cells, when only the recordings could
+// not be read.
+var ErrRecordingsUnread = errors.New("usage: recordings not read")
+
 // DailyUsage is one metered (project, day) cell.
 type DailyUsage struct {
 	ProjectID  string
@@ -28,6 +32,8 @@ type DailyUsage struct {
 	// Session replay recordings counted that day, by where they were made.
 	WebRecordings int64
 	AppRecordings int64
+	// The day's recordings were not read, so storing the cell keeps the stored counts.
+	RecordingsUnread bool
 }
 
 // MeterWindow counts distinct events per project per day over [from, to), in no
@@ -99,7 +105,7 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 		// midnight is 18:30Z the day before). Take the calendar day as reported and
 		// re-stamp it, so what gets stored is the day ClickHouse named.
 		utcDay := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
-		out = append(out, DailyUsage{ProjectID: projectID, Day: utcDay, EventCount: int64(count)})
+		out = append(out, DailyUsage{ProjectID: projectID, Day: utcDay, EventCount: int64(count), RecordingsUnread: true})
 	}
 	// Recorded on the ClickHouse span by tracedRows.Err; log only.
 	if err := rows.Err(); err != nil {
@@ -114,9 +120,9 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 
 	recs, err := s.meterRecordings(ctx, projectID, from, to)
 	if err != nil {
-		return nil, err
+		return out, fmt.Errorf("%w: %w", ErrRecordingsUnread, err)
 	}
-	merged, unmatched := mergeRecordings(out, recs)
+	merged, unmatched := mergeRecordings(out, recs, FloorDayUTC(to.Add(-recordingsKept)))
 	if unmatched > 0 {
 		slog.WarnContext(ctx, "metered recordings for projects the events read returned nothing for; not storing them",
 			append([]any{slog.Int("cells", unmatched)}, attrs...)...)
@@ -180,12 +186,16 @@ func (s *Service) meterRecordings(ctx context.Context, projectID string, from, t
 	return out, nil
 }
 
+// recordingsKept is recordings.Kept, without the storage clients its package imports.
+const recordingsKept = 30 * 24 * time.Hour
+
 // mergeRecordings adds recording counts to the events' cells, with a cell of its
 // own for a day that has recordings and no events. A project the events read
 // returned nothing for gets none, and they are counted in unmatched: every recorded
 // session sends events, so its recordings alone mean the events read missed the
 // project, and storing them would overwrite its stored event counts with zeros.
-func mergeRecordings(events, recs []DailyUsage) (merged []DailyUsage, unmatched int) {
+// Before keptFrom, retention has deleted the recordings, so a day with none is unread.
+func mergeRecordings(events, recs []DailyUsage, keptFrom time.Time) (merged []DailyUsage, unmatched int) {
 	type key struct {
 		project string
 		day     int64
@@ -195,6 +205,7 @@ func mergeRecordings(events, recs []DailyUsage) (merged []DailyUsage, unmatched 
 	for i, u := range events {
 		at[key{u.ProjectID, u.Day.Unix()}] = i
 		projects[u.ProjectID] = true
+		events[i].RecordingsUnread = u.Day.Before(keptFrom)
 	}
 	merged = events
 	for _, r := range recs {
@@ -204,6 +215,7 @@ func mergeRecordings(events, recs []DailyUsage) (merged []DailyUsage, unmatched 
 		}
 		if i, ok := at[key{r.ProjectID, r.Day.Unix()}]; ok {
 			merged[i].WebRecordings, merged[i].AppRecordings = r.WebRecordings, r.AppRecordings
+			merged[i].RecordingsUnread = false
 			continue
 		}
 		merged = append(merged, r)
@@ -229,8 +241,8 @@ func (s *Service) RecordDailyUsage(ctx context.Context, usage []DailyUsage) erro
 				Day:               postgres.NewDate(u.Day),
 				EventCount:        u.EventCount,
 				ProjectID:         u.ProjectID,
-				WebRecordingCount: u.WebRecordings,
-				AppRecordingCount: u.AppRecordings,
+				WebRecordingCount: pgtype.Int8{Int64: u.WebRecordings, Valid: !u.RecordingsUnread},
+				AppRecordingCount: pgtype.Int8{Int64: u.AppRecordings, Valid: !u.RecordingsUnread},
 			})
 		}
 

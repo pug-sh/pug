@@ -19,8 +19,12 @@ var (
 
 const upsertUsageDaily = `-- name: UpsertUsageDaily :batchexec
 insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
-select $1, $2, p.org_id, $3, $4, $5
-from projects p where p.id = $3 and p.deletion_time is null
+select $1, $2, p.org_id, $3,
+       coalesce($4::bigint, d.web_recording_count, 0),
+       coalesce($5::bigint, d.app_recording_count, 0)
+from projects p
+left join usage_daily d on d.project_id = p.id and d.day = $1
+where p.id = $3 and p.deletion_time is null
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
     web_recording_count = excluded.web_recording_count,
@@ -41,12 +45,13 @@ type UpsertUsageDailyParams struct {
 	Day               pgtype.Date
 	EventCount        int64
 	ProjectID         string
-	WebRecordingCount int64
-	AppRecordingCount int64
+	WebRecordingCount pgtype.Int8
+	AppRecordingCount pgtype.Int8
 }
 
 // The org comes from a live project row, so a cell whose project is being
 // deleted or gone writes nothing, and its stored days stay as they were.
+// A null recording count was not read, and keeps the stored one.
 // Gated on a changed count so a finished day inside the rescan window is not
 // rewritten every tick.
 func (q *Queries) UpsertUsageDaily(ctx context.Context, arg []UpsertUsageDailyParams) *UpsertUsageDailyBatchResults {

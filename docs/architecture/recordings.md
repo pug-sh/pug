@@ -259,5 +259,3 @@ events' counts.
 - **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
   project's daily budget limits its bytes, not its number of chunks. Each new session id in such a
   flood also leaves a key in Redis for 48 hours.
-- **`PUG_USAGE_RESCAN_DAYS` above 30** meters days whose recordings retention has deleted, and
-  writes 0 over their stored recording counts; see [`usage.md`](usage.md) section 8.

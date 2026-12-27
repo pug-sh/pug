@@ -22,6 +22,8 @@ func TestGetUsageReturnsRecordingCounts(t *testing.T) {
 	periodStart, periodEnd := coreusage.PeriodFor(time.Now().UTC(), 1)
 	first, second := periodStart, periodStart.AddDate(0, 0, 1)
 	if err := svc.RecordDailyUsage(t.Context(), []coreusage.DailyUsage{
+		// The period before: in neither the series nor the totals.
+		{Day: periodStart.AddDate(0, 0, -1), EventCount: 9, WebRecordings: 9, AppRecordings: 9, ProjectID: projectID},
 		{Day: first, EventCount: 3, WebRecordings: 2, AppRecordings: 1, ProjectID: projectID},
 		{Day: second, WebRecordings: 4, ProjectID: projectID},
 	}); err != nil {
@@ -39,7 +41,8 @@ func TestGetUsageReturnsRecordingCounts(t *testing.T) {
 	if len(daily) != 2 {
 		t.Fatalf("daily = %+v, want two cells", daily)
 	}
-	if daily[0].GetWebRecordingCount() != 2 || daily[0].GetAppRecordingCount() != 1 || daily[1].GetWebRecordingCount() != 4 {
+	if daily[0].GetWebRecordingCount() != 2 || daily[0].GetAppRecordingCount() != 1 ||
+		daily[1].GetWebRecordingCount() != 4 || daily[1].GetAppRecordingCount() != 0 {
 		t.Errorf("daily recordings = %d/%d, %d/%d; want 2/1, 4/0", daily[0].GetWebRecordingCount(), daily[0].GetAppRecordingCount(),
 			daily[1].GetWebRecordingCount(), daily[1].GetAppRecordingCount())
 	}

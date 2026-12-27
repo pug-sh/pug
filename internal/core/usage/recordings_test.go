@@ -185,3 +185,47 @@ func TestRecordDailyUsageUpdatesRecordingsAlone(t *testing.T) {
 		t.Errorf("stored = %+v, want web recordings 2", stored)
 	}
 }
+
+// Retention deletes recordings after recordings.Kept, so a rescan reaching further back
+// finds none where some were counted. Those days keep their stored counts. A day still
+// inside it with none left lost them to an erasure, and goes to zero.
+func TestMeterKeepsRecordingCountsPastRetention(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	ch := testutil.SetupClickHouse(t)
+	svc := f.svc.WithClickHouse(ch.Conn)
+	ctx := t.Context()
+
+	now := time.Date(2026, 7, 31, 9, 0, 0, 0, time.UTC)
+	kept := coreusage.FloorDayUTC(now.Add(-recordings.Kept))
+	expired := kept.AddDate(0, 0, -1)
+	var stored []coreusage.DailyUsage
+	for _, day := range []time.Time{expired, kept} {
+		stored = append(stored, coreusage.DailyUsage{ProjectID: f.projectID, Day: day, EventCount: 5, WebRecordings: 2, AppRecordings: 1})
+		insertEvent(t, ch.Conn, f.projectID, uuid.NewString(), day.Add(time.Hour))
+	}
+	if err := svc.RecordDailyUsage(ctx, stored); err != nil {
+		t.Fatalf("RecordDailyUsage: %v", err)
+	}
+
+	usage, err := svc.MeterWindow(ctx, expired, now)
+	if err != nil {
+		t.Fatalf("MeterWindow: %v", err)
+	}
+	if err := svc.RecordDailyUsage(ctx, usage); err != nil {
+		t.Fatalf("RecordDailyUsage: %v", err)
+	}
+	got, err := svc.ListDailyUsage(ctx, f.orgID, expired, now)
+	if err != nil {
+		t.Fatalf("ListDailyUsage: %v", err)
+	}
+	want := []coreusage.DailyUsage{
+		{ProjectID: f.projectID, Day: expired, EventCount: 1, WebRecordings: 2, AppRecordings: 1},
+		{ProjectID: f.projectID, Day: kept, EventCount: 1},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("stored cells = %+v, want %+v", got, want)
+	}
+}

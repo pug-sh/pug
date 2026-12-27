@@ -73,8 +73,15 @@ day the session started, split into web and app. They merge into the events' cel
 - **An empty events read stays empty**, whatever the recordings read returned:
   recordings alone are no evidence of a window's usage, and section 4's empty-read
   guard judges the window as before.
+- **A day older than 30 days keeps its stored recording counts** when the pass counts
+  its events again, since its recordings are deleted by then. Only a
+  `PUG_USAGE_RESCAN_DAYS` above 30 reaches that far back.
 
-Nothing bills on recordings: the billing meter reads `event_count` alone.
+Nothing bills on recordings: the billing meter reads `event_count` alone. So when only
+the recordings can't be read, the pass still stores the event counts and refreshes every
+period, and billing goes on. It keeps the stored recording counts, drops no days, and
+exits non-zero. Until a pass reads the recordings again, their counts are older than
+`usage_computed_at` says.
 
 ## 3. Storage
 
@@ -423,10 +430,10 @@ Three layers that do work, in order of usefulness:
    fails its CronJob as `stale_usage` three hours in.
 
    It only works because nothing advances the stamp on a pass that did not verify
-   a count. That is why a suspicious empty read (section 4) refreshes no period at
-   all: the one failure this layer could otherwise miss is the one where the
-   ClickHouse query *succeeds* and returns nothing, since every other failure
-   already stops the pass before it refreshes. Its idle twin, empty with nothing
+   its event counts. That is why a suspicious empty read (section 4) refreshes no
+   period at all: the one failure this layer could otherwise miss is the one where the
+   ClickHouse query *succeeds* and returns nothing, since every other failure to count
+   events already stops the pass before it refreshes. Its idle twin, empty with nothing
    stored, does refresh, because a zero cross-checked against no stored cells is
    a verified count rather than a missing one.
 2. **The CronJob's own Job objects**: start/completion times and exit codes, which
@@ -506,11 +513,6 @@ Three layers that do work, in order of usefulness:
   client rendering it in a local zone west of UTC shows the previous day for every
   cell. `google.type.Date` would make that unrepresentable, at the cost of a new
   buf module dependency.
-- **A trailing rescan wider than 30 days zeroes old recording counts.** Recordings
-  are deleted after 30 days, so with `PUG_USAGE_RESCAN_DAYS` above 30 the meter reads
-  days whose recordings are gone and writes 0 over their stored recording counts. A
-  current period never starts that far back, so its totals stand, but the daily series
-  loses those counts. At the default (2) the window never reaches a deleted day.
 - **Usage is as stale as the schedule**, and every surface that shows it must say
   so from `usage_computed_at` rather than assuming a cadence.
 

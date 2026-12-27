@@ -1,11 +1,16 @@
 -- name: UpsertUsageDaily :batchexec
 -- The org comes from a live project row, so a cell whose project is being
 -- deleted or gone writes nothing, and its stored days stay as they were.
+-- A null recording count was not read, and keeps the stored one.
 -- Gated on a changed count so a finished day inside the rescan window is not
 -- rewritten every tick.
 insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
-select @day, @event_count, p.org_id, @project_id, @web_recording_count, @app_recording_count
-from projects p where p.id = @project_id and p.deletion_time is null
+select @day, @event_count, p.org_id, @project_id,
+       coalesce(sqlc.narg('web_recording_count')::bigint, d.web_recording_count, 0),
+       coalesce(sqlc.narg('app_recording_count')::bigint, d.app_recording_count, 0)
+from projects p
+left join usage_daily d on d.project_id = p.id and d.day = @day
+where p.id = @project_id and p.deletion_time is null
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
     web_recording_count = excluded.web_recording_count,
