@@ -77,29 +77,74 @@ func TestRecordingsDeletedAt30DaysWhateverTheSwitch(t *testing.T) {
 	}
 }
 
-type noDeletes struct{ recordings.Store }
+// brokenDay fails the delete of one day's files.
+type brokenDay struct {
+	recordings.Store
+	day s3store.Prefix
+}
 
-func (noDeletes) DeletePrefix(context.Context, s3store.Prefix) (int, error) {
-	return 0, errors.New("storage is down")
+func (s brokenDay) DeletePrefix(ctx context.Context, p s3store.Prefix) (int, error) {
+	if p == s.day {
+		return 0, errors.New("storage is down")
+	}
+	return s.Store.DeletePrefix(ctx, p)
 }
 
 // The rows are gone by then, so nothing but the failed pass says that files outlived their 30 days.
+// The days after the failed one still go.
 func TestAFailedFileDeleteFailsThePass(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	f := newFixture(t)
 	s3 := testutil.SetupS3(t)
-	gone := f.seedRecordingDay(t, s3, 31)
+	left, gone := f.seedRecordingDay(t, s3, 32), f.seedRecordingDay(t, s3, 31)
+	day, err := s3store.DayPrefix(recordingsNow.AddDate(0, 0, -32))
+	if err != nil {
+		t.Fatalf("DayPrefix: %v", err)
+	}
 	svc := f.service(t, billing.Config{}, false)
 
-	if err := svc.WithRecordings(noDeletes{s3.Store}).Pass(t.Context(), recordingsNow); err == nil {
+	if err := svc.WithRecordings(brokenDay{s3.Store, day}).Pass(t.Context(), recordingsNow); err == nil {
 		t.Fatal("the delete failed, and the pass did not")
+	}
+	if s3.Has(t, gone) {
+		t.Error("the day after the failed one kept its file")
 	}
 
 	pass(t, svc.WithRecordings(s3.Store), recordingsNow)
-	if s3.Has(t, gone) {
+	if s3.Has(t, left) {
 		t.Error("the next pass left the file")
+	}
+}
+
+// timedStore notes when a pass's time for file storage ends.
+type timedStore struct {
+	recordings.Store
+	ends time.Time
+}
+
+func (s *timedStore) ListDays(ctx context.Context) ([]time.Time, error) {
+	s.ends, _ = ctx.Deadline()
+	return s.Store.ListDays(ctx)
+}
+
+// Storage that hangs takes only part of the pass, so the orgs' deletes still get their time.
+func TestFileStorageLeavesTheOrgsTheirTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	store := &timedStore{Store: testutil.SetupS3(t).Store}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
+	defer cancel()
+
+	if err := f.service(t, billing.Config{}, false).WithRecordings(store).Pass(ctx, recordingsNow); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	ends, _ := ctx.Deadline()
+	if left := ends.Sub(store.ends); store.ends.IsZero() || left < 15*time.Minute {
+		t.Errorf("file storage may take until %s, which leaves the orgs %s of 30 minutes", store.ends, left)
 	}
 }
 

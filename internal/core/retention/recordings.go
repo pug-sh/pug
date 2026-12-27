@@ -14,6 +14,10 @@ import (
 
 var errNoRecordingStore = errors.New("recordings are past 30 days, and no file storage is configured to delete their files from")
 
+// recordingsTimeout bounds a pass's work on recordings, so slow file storage leaves the orgs' event
+// history most of the pass's time.
+const recordingsTimeout = 10 * time.Minute
+
 // recordingsCutoff is the first session day kept at now: the UTC date of now less
 // 30 days.
 func recordingsCutoff(now time.Time) time.Time {
@@ -28,6 +32,8 @@ func recordingsCutoff(now time.Time) time.Time {
 // store it drops nothing and fails if anything is due: files nothing lists would
 // then outlive their 30 days without a word.
 func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recordings.Store, cutoff time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, recordingsTimeout)
+	defer cancel()
 	before := cutoff.UTC().Format("20060102")
 	for _, table := range recordings.SessionTables {
 		var ids []string
@@ -54,21 +60,28 @@ func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recording
 	if err != nil {
 		return failed(ctx, "list the stored recording days", err)
 	}
+	var errs []error
 	for _, day := range days {
 		if !day.Before(cutoff) {
 			continue
 		}
+		// Else a pass past its time reports every day left as a failed delete.
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, failed(ctx, "cut short deleting recordings", err))...)
+		}
 		prefix, err := s3store.DayPrefix(day)
 		if err != nil {
-			return failed(ctx, "name the recordings of "+day.Format(time.DateOnly), err)
+			errs = append(errs, failed(ctx, "name the recordings of "+day.Format(time.DateOnly), err))
+			continue
 		}
 		n, err := store.DeletePrefix(ctx, prefix)
 		if err != nil {
-			return failed(ctx, "delete the recordings of "+day.Format(time.DateOnly), err)
+			errs = append(errs, failed(ctx, "delete the recordings of "+day.Format(time.DateOnly), err))
+			continue
 		}
 		slog.InfoContext(ctx, "recording objects expired", slog.String("day", day.Format(time.DateOnly)), slog.Int("objects", n))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // WithRecordings returns the service expiring recordings from store. Without it, a

@@ -154,7 +154,9 @@ of `recording_chunks` and `recording_sessions` for session days before the UTC
 date 30 days ago, then deletes those days' files from file storage. Both
 tables are partitioned by the day a session started, so a drop is instant and
 queues no mutation. The rows go first: a failed file delete leaves files
-nothing lists, and the next run finds them again. Recordings go before event
+nothing lists, and the next run finds them again. One day's failure doesn't
+stop the other days. Recordings take at most 10 of the run's 30 minutes, so slow
+file storage leaves event history the rest. Recordings go before event
 history, so slow orgs can't use up their time. Without file storage a run drops
 nothing, and fails once a recording is past 30 days. A deployment that
 never schedules this job keeps every recording.
