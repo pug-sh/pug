@@ -489,7 +489,9 @@ func TestPlaceNewTiles(t *testing.T) {
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), viewTable),
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW), viewSankey),
 	}
-	placeNewTiles(tiles)
+	if err := placeNewTiles(tiles); err != nil {
+		t.Fatalf("placeNewTiles: %v", err)
+	}
 
 	// The doc's table in display columns, six stored units each. The line chart
 	// takes the table's height in their shared row.

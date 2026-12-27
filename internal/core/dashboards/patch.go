@@ -164,7 +164,9 @@ func (s *Service) PatchDashboard(ctx context.Context, projectID string, in Patch
 	if len(tiles) > MaxDashboardTiles {
 		return PatchDashboardResult{}, ErrDashboardTileLimit
 	}
-	placeNewTiles(tiles)
+	if err := placeNewTiles(tiles); err != nil {
+		return PatchDashboardResult{}, recordServiceError(ctx, "failed to place new tiles for patch", err, attrs...)
+	}
 	if err := checkPlacement(tiles); err != nil {
 		return PatchDashboardResult{}, err
 	}
@@ -539,17 +541,25 @@ func (a rect) overlaps(b rect) bool {
 
 // placeNewTiles puts each new tile the call didn't place below the lowest tile,
 // filling rows left to right. Every tile in a row takes the row's height, but for
-// one the call sized.
-func placeNewTiles(tiles []patchTile) {
+// one the call sized. It fails if a stored tile's position can't be read, since a
+// new tile could then cover that one.
+func placeNewTiles(tiles []patchTile) error {
 	var bottom int32
 	var pending []int
+	var lost string // a stored tile whose position can't be read
 	for i, t := range tiles {
 		if t.id == "" && t.payload.Position == nil {
 			pending = append(pending, i)
 			continue
 		}
+		if t.payload.Position == nil && t.row != nil && len(t.row.Position) > 0 {
+			lost = t.id
+		}
 		r := t.rect()
 		bottom = max(bottom, r.y+r.h)
+	}
+	if lost != "" && len(pending) > 0 {
+		return fmt.Errorf("can't read the position of tile %s", lost)
 	}
 
 	x, y, rowH := int32(0), bottom, int32(0)
@@ -576,6 +586,7 @@ func placeNewTiles(tiles []patchTile) {
 		x += w
 	}
 	endRow()
+	return nil
 }
 
 // checkPlacement refuses a tile the call placed that is shorter than its floor

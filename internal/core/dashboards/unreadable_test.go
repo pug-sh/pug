@@ -39,12 +39,18 @@ func fullRow(t *testing.T) dbread.DashboardTile {
 }
 
 func TestATileItCantReadSaysSo(t *testing.T) {
+	retention, err := SpecMessageToMap(lifetimeValueSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	retention["retentionFromLater"] = true
 	for name, change := range map[string]func(*dbread.DashboardTile){
 		"a chart kind it doesn't know": func(r *dbread.DashboardTile) { r.InsightQuery["insightType"] = laterKind },
 		"an option it doesn't know":    func(r *dbread.DashboardTile) { r.InsightQuery["fromLater"] = true },
 		"an option's value it doesn't know": func(r *dbread.DashboardTile) {
 			r.InsightQuery["events"] = []any{map[string]any{"aggregation": "AGGREGATION_TYPE_FROM_LATER"}}
 		},
+		"a retention option from later":    func(r *dbread.DashboardTile) { r.InsightQuery = retention },
 		"no query":                         func(r *dbread.DashboardTile) { r.InsightQuery = nil },
 		"a tile kind it doesn't know":      func(r *dbread.DashboardTile) { r.Kind = 3 },
 		"thresholds that aren't a list":    func(r *dbread.DashboardTile) { r.Thresholds = []byte(`{}`) },
@@ -217,6 +223,22 @@ func (b laterBoard) save(tiles ...UpsertTileInput) (DashboardWithTiles, error) {
 	})
 }
 
+// goForward has the server read the broken tile, as a later release does.
+func (b laterBoard) goForward(t *testing.T) {
+	t.Helper()
+	b.exec(t, `update dashboard_tiles set insight_query = insight_query || '{"insightType": "INSIGHT_TYPE_TRENDS"}' where id = $1`, b.broken.ID)
+}
+
+// patch is an assistant's edit of the board that sends one tile.
+func (b laterBoard) patch(t *testing.T, tile PatchTileInput) error {
+	t.Helper()
+	dash, _ := b.load(t)
+	_, err := b.svc.PatchDashboard(t.Context(), b.projectID, PatchDashboardInput{
+		ID: b.dash.ID, UpdateTime: dash.UpdateTime.Time, Tiles: []PatchTileInput{tile},
+	})
+	return err
+}
+
 // sentUnreadable is a tile as the app sends it back after it came as unreadable.
 func sentUnreadable(row dbread.DashboardTile, position *dashboardsv1.GridPosition) UpsertTileInput {
 	return UpsertTileInput{ID: row.ID, Payload: TilePayload{
@@ -255,7 +277,7 @@ func TestUpsertDashboard_KeepsATileItCantRead(t *testing.T) {
 // A tab can hold a tile as unreadable while the server has gone forward and reads it again.
 func TestUpsertDashboard_KeepsAReadableTileSentAsUnreadable(t *testing.T) {
 	b := seedLaterBoard(t)
-	b.exec(t, `update dashboard_tiles set insight_query = insight_query || '{"insightType": "INSIGHT_TYPE_TRENDS"}' where id = $1`, b.broken.ID)
+	b.goForward(t)
 	_, tiles := b.load(t)
 	if msg := tileMessage(t, tiles[b.broken.ID]); !msg.HasInsight() {
 		t.Fatalf("tile = %v, want one the server can read", msg)
@@ -279,6 +301,40 @@ func TestUpsertDashboard_KeepsAReadableTileSentAsUnreadable(t *testing.T) {
 	want.DisplayName, want.PayloadHash, want.UpdateTime = "Renamed", got.PayloadHash, got.UpdateTime
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("renamed:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+// A save as unreadable leaves a hash that isn't the content's, so the next save can't
+// go by the hash alone to see that nothing changed.
+func TestUpsertDashboard_WritesNothingWhenTheTileIsUnchangedSince(t *testing.T) {
+	for name, readable := range map[string]bool{"it could read the tile": true, "only a later release can": false} {
+		t.Run(name, func(t *testing.T) {
+			b := seedLaterBoard(t)
+			if readable {
+				b.goForward(t)
+			}
+			renamed := sentUnreadable(b.broken, nil)
+			renamed.Payload.DisplayName = "Renamed"
+			if _, err := b.save(renamed); err != nil {
+				t.Fatalf("UpsertDashboard renaming it: %v", err)
+			}
+			if !readable {
+				b.goForward(t)
+			}
+
+			dash, tiles := b.load(t)
+			before := b.stored(t, b.broken.ID)
+			saved, err := b.save(UpsertTileInput{ID: b.broken.ID, Payload: payloadFromTile(tileMessage(t, tiles[b.broken.ID]))})
+			if err != nil {
+				t.Fatalf("UpsertDashboard: %v", err)
+			}
+			if got := b.stored(t, b.broken.ID); got != before {
+				t.Errorf("the save wrote the tile again:\n got %s\nwant %s", got, before)
+			}
+			if !saved.Dashboard.UpdateTime.Time.Equal(dash.UpdateTime.Time) {
+				t.Error("a save that changes nothing moved the dashboard's update_time")
+			}
+		})
 	}
 }
 
@@ -382,12 +438,8 @@ func TestPatchDashboard_EditsWhatItCanOfATileItCantRead(t *testing.T) {
 	b := seedLaterBoard(t)
 	before := b.stored(t, b.broken.ID)
 	edit := func(change PatchTileInput) error {
-		dash, _ := b.load(t)
 		change.ID = b.broken.ID
-		_, err := b.svc.PatchDashboard(t.Context(), b.projectID, PatchDashboardInput{
-			ID: b.dash.ID, UpdateTime: dash.UpdateTime.Time, Tiles: []PatchTileInput{change},
-		})
-		return err
+		return b.patch(t, change)
 	}
 
 	for name, change := range map[string]PatchTileInput{
@@ -448,5 +500,34 @@ func TestAddTiles_BelowATileItCantRead(t *testing.T) {
 	}
 	if got := b.stored(t, b.broken.ID); got != before {
 		t.Errorf("AddTiles changed the tile:\n got %s\nwant %s", got, before)
+	}
+}
+
+// A new tile goes below the others, so it could cover one whose position can't be read.
+func TestNewTilesNeedEveryPosition(t *testing.T) {
+	b := seedLaterBoard(t)
+	b.exec(t, `update dashboard_tiles set position = '{"w": "wide"}' where id = $1`, b.broken.ID)
+	add := func() error {
+		_, err := b.svc.AddTiles(t.Context(), b.projectID, b.dash.ID, []TilePayload{chart("Added", viewLine, nil)})
+		return err
+	}
+	if add() == nil {
+		t.Error("AddTiles added a tile")
+	}
+	if b.patch(t, PatchTileInput{Markdown: proto.String("Added")}) == nil {
+		t.Error("PatchDashboard added a tile")
+	}
+	if _, tiles := b.load(t); len(tiles) != 3 {
+		t.Errorf("%d tiles, want the 3 there were", len(tiles))
+	}
+
+	if err := b.patch(t, PatchTileInput{ID: b.note.ID, Markdown: proto.String("New")}); err != nil {
+		t.Errorf("an edit that adds no tile: %v", err)
+	}
+	if err := b.patch(t, PatchTileInput{ID: b.broken.ID, Position: gridPos(0, 60, 72, 15)}); err != nil {
+		t.Errorf("a new position for the tile: %v", err)
+	}
+	if err := add(); err != nil {
+		t.Errorf("AddTiles once every position can be read: %v", err)
 	}
 }

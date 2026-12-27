@@ -70,7 +70,9 @@ type DashboardsServiceClient interface {
 	// are. To remove a tile, list its id in remove, and only when the person asked
 	// for it. Every insight tile shows the dashboard's default_time_range and
 	// default_granularity (the last 30 days by day when unset), so work out each
-	// one with query_insights over that window first. Dashboards can't show
+	// one with query_insights over that window first. When you change these
+	// defaults, every tile's spec must fit the new ones; a tile with unreadable
+	// set can't be checked, so it may not fit. Dashboards can't show
 	// segmentation insights or session metrics. chart applies to trends and top K
 	// only. A trends spec can hold up to 10 formulas: arithmetic between its
 	// events, lettered A, B, C in order, with + - * / %, ** for a power (not ^) and
@@ -168,7 +170,9 @@ type DashboardsServiceHandler interface {
 	// are. To remove a tile, list its id in remove, and only when the person asked
 	// for it. Every insight tile shows the dashboard's default_time_range and
 	// default_granularity (the last 30 days by day when unset), so work out each
-	// one with query_insights over that window first. Dashboards can't show
+	// one with query_insights over that window first. When you change these
+	// defaults, every tile's spec must fit the new ones; a tile with unreadable
+	// set can't be checked, so it may not fit. Dashboards can't show
 	// segmentation insights or session metrics. chart applies to trends and top K
 	// only. A trends spec can hold up to 10 formulas: arithmetic between its
 	// events, lettered A, B, C in order, with + - * / %, ** for a power (not ^) and

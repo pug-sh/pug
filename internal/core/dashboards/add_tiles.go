@@ -69,7 +69,7 @@ func (s *Service) AddTiles(ctx context.Context, projectID, dashboardID string, p
 	tiles := make([]patchTile, 0, len(stored)+len(payloads))
 	taken := make(map[string]bool, len(stored)+len(payloads))
 	for _, row := range stored {
-		tiles = append(tiles, patchTile{id: row.ID, payload: payloadFromTile(TileToRPC(ctx, row))})
+		tiles = append(tiles, patchTile{id: row.ID, payload: payloadFromTile(TileToRPC(ctx, row)), row: &row})
 		taken[strings.ToLower(row.DisplayName)] = true
 	}
 	for _, p := range payloads {
@@ -85,7 +85,9 @@ func (s *Service) AddTiles(ctx context.Context, projectID, dashboardID string, p
 		t.payload = p
 		tiles = append(tiles, t)
 	}
-	placeNewTiles(tiles)
+	if err := placeNewTiles(tiles); err != nil {
+		return nil, recordServiceError(ctx, "failed to place tiles to add", err, attrs...)
+	}
 
 	added = make([]dbread.DashboardTile, len(payloads))
 	for i, t := range tiles[len(stored):] {
