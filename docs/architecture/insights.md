@@ -165,8 +165,8 @@ A tile's `insight_query` JSONB stores only an `InsightQuerySpec` (insight_type, 
 
 | | Who came back | Running totals |
 |---|---|---|
-| Asked with | `CAME_BACK`, or no measure | `PER_PERSON` or `TOTAL`. A `SUM` on `events[1]` without a measure means `PER_PERSON` |
-| `events[1]` | optional, `events[0]` again when it is left out. Its aggregation is ignored | required, with `TOTAL`, `UNIQUE_USERS` or `SUM` |
+| Asked with | `CAME_BACK`, or no measure | `PER_PERSON`, `TOTAL`, `PER_CONVERTED_PERSON` or `RETURN_ON_SPEND`. [`CAME_BACK_ON_OR_AFTER`](#on-or-after) follows these rules too, and so does `CAME_BACK` with [24-hour days or ranges of days](#24-hour-days-and-ranges-of-days) |
+| `events[1]` | optional, `events[0]` again when it is left out. Its aggregation is ignored, but not a `SUM` (below) | required, with `TOTAL`, `UNIQUE_USERS` or `SUM`. `RETURN_ON_SPEND` takes only `SUM`, and `PER_CONVERTED_PERSON` no `UNIQUE_USERS`. `CAME_BACK_ON_OR_AFTER` takes it as `CAME_BACK` does |
 | What counts | `events[1]` within `time_range` | every `events[1]` until now, past the range too |
 | `filter_groups` | apply to both events | apply to `events[0]` |
 | What a cohort has | `points`: the percentage that came back in each bucket | `values`: what they had done by the end of each bucket |
@@ -174,13 +174,15 @@ A tile's `insight_query` JSONB stores only an `InsightQuerySpec` (insight_type, 
 
 The answer is `QueryResponse.retention` (a `RetentionResult`):
 
-- `series` is `repeated RetentionSeries`: one entry per breakdown combination, a single one without breakdowns, and none when nobody joined
+- `series` is `repeated RetentionSeries`: one entry per breakdown combination, a single one without breakdowns, and none when nobody joined and nothing was spent
 - `RetentionSeries.breakdown` is a `map<string, string>` from property key to value for this series
 - `RetentionSeries.cohorts` contains `repeated RetentionCohort`, one per bucket somebody started in, also when nobody did anything after
 - `RetentionCohort.cohort` stores the cohort timestamp (RFC3339), which is the same in both forms, and `cohort_size` the number of people in it
 - `RetentionResult.overall` and `RetentionSeries.overall` add the cohorts up. Only running totals have them
 
-A dashboard tile of either form is a table. A server from before `retention_measure` can't decode a stored spec that has one: after a rollback, that dashboard doesn't open, and the app's list of the project's dashboards fails as a whole. A tile whose spec only has the `SUM` fails alone.
+A dashboard tile of either form is a table.
+
+**A `SUM` needs a measure** (CEL `retention_sum_needs_measure`), since more than one measure can add it up. An app drops a measure it doesn't know when it reads a tile, and sends the tile back without it on the next save. If a `SUM` meant one of the measures by itself, that save would turn the tile into another chart. This way the save is refused.
 
 ### Who came back
 
@@ -190,23 +192,69 @@ A dashboard tile of either form is a table. A server from before `retention_meas
 
 ### Running totals
 
-What people have spent by the end of each day since they joined (lifetime value), how often they have done something, or how many of them have done it. Both events need a kind or a filter (CEL `retention_adds_up_two_events`), and it works by hour, day, week and month (CEL `retention_adds_up_not_by_minute`).
+What people have spent by the end of each day since they joined (lifetime value), how often they have done something, how many of them have done it, or what they brought in for [what was spent on them](#return-on-ad-spend). Both events need a kind or a filter (CEL `retention_adds_up_two_events`), and it works by hour, day, week and month, as every measure but `CAME_BACK` does (CEL `retention_adds_up_not_by_minute`).
 
-| Aggregation of `events[1]` | `values[n]` with `PER_PERSON` | with `TOTAL` |
-|---|---|---|
-| `SUM` of its `aggregation_property` | the sum per person, which is lifetime value (LTV) when the property is what they paid | the sum |
-| `TOTAL`, also when it is left out | how often per person | the number of events |
-| `UNIQUE_USERS` | the percentage (0-100) of people who have done it at least once | the number of people who have |
+| Aggregation of `events[1]` | `values[n]` with `PER_PERSON` | with `TOTAL` | with `PER_CONVERTED_PERSON` |
+|---|---|---|---|
+| `SUM` of its `aggregation_property` | the sum per person, which is lifetime value (LTV) when the property is what they paid, or what showing them [ads earned](retention-options.md#what-showing-ads-earns) | the sum | the sum per person who has done it: what somebody who pays has paid |
+| `TOTAL`, also when it is left out | how often per person | the number of events | how often per person who has done it |
+| `UNIQUE_USERS` | the percentage (0-100) of people who have done it at least once | the number of people who have | refused, since it is over people who have (CEL `retention_per_converted_person_not_unique`) |
 
-- **Per person or in total:** per person compares cohorts of different sizes, and a total says how much there was. `groupRetentionTotals` makes totals, and `perPerson` divides them by `cohort_size`, or by `mature_person_counts` in an overall row. The answer has both either way, so a client can get from one to the other. Numbers of people can be added up here, since everybody joins once.
-- **Who counts:** everybody who joined in `time_range`, whether or not they did anything after. An `events[0]` before the range doesn't matter, so with an event that people do again and again, such as opening the app, regulars join too. `filter_groups` pick people by that first event. `events[1]` has only its own filters, since a payment that a customer's server sends knows no country, for example.
+- **Per person or in total:** per person compares cohorts of different sizes, and a total says how much there was. `groupRetentionTotals` adds up, and `retentionSum.values` divides by `cohort_size`, or by `mature_person_counts` in an overall row. The answer has both either way, so a client can get from one to the other. Numbers of people can be added up here, since everybody joins once.
+- **Per person who has done it** (`PER_CONVERTED_PERSON`) divides by `converted_person_counts[n]`, the people who have done `events[1]` by the end of that bucket. So the value can fall, when somebody starts with a small payment. Where nobody has done it, both are 0. An event without a readable amount makes nobody one of them, and an amount of 0 does. The query returns each person's first event that counts beside the events themselves.
+- **Who counts:** everybody who joined in `time_range`, whether or not they did anything after. An `events[0]` before the range doesn't matter, so with an event that people do again and again, such as opening the app, regulars join too, unless the request asks for the [first time ever](#first-time-ever). `filter_groups` pick people by that first event. `events[1]` has only its own filters, since a payment that a customer's server sends knows no country, for example.
 - **What counts:** every `events[1]` from the moment somebody joined until now, up to 48 hours, 90 days, 52 weeks or 24 months after the bucket they joined in. When both events are the same, the one they joined with counts, so everybody has done it by the first value: `UNIQUE_USERS` is 100 there (in total, the number of people), and `TOTAL` is at least 1 (in total, at least that number). An event that arrived twice counts once, as its newest copy has it, whether or not ClickHouse has merged the two. When that copy fails a filter, the event doesn't count, even if an older one passes.
 - **The values:** `values[n]` is what a row's people had done by the end of the n-th bucket after their own, over all of them. A bucket that isn't over has no value. An overall row adds up the cohorts whose n-th bucket is over, and `mature_person_counts[n]` is how many people those have. It can fall from one value to the next, since the youngest cohorts drop out.
 - **Breakdowns** go by a property of that first event. The groups with the most people stay, and `$others` adds up the rest.
 - **Amounts** (`SUM` only) are added up as they are, since pug knows no exchange rates. `currency_codes` lists the codes in the events' `currency` in upper case, and a filter on `events[1]` picks one, spelled as the events have it: `USD` doesn't match an event sent with `usd`. It lists them for any property, so a sum of quantities can have a currency too, and only the property's name says whether the sum is money. An amount without a currency, or with one that isn't three letters, is in the sum but not in `currency_codes`. An event whose amount isn't a finite number adds nothing, and `skipped_event_count` counts it. A refund sent as an event of its own isn't taken off, but a negative amount is.
 - **One read:** `retentionTotalsQuery` reads the events of both kinds once, with `FINAL` for the copies ([clickhouse.md](clickhouse.md)), groups them by person, and returns a row per bucket people joined in, bucket of what counts, currency and breakdown values. No rollup serves retention.
 - **Buckets:** the answer has values where ClickHouse has no rows, so `chartBuckets` lists in Go the buckets that `bucketExpr` puts events in (`TestIntegration_ChartBucketsAreClickHouses`). `groupRetentionTotals` puts a row in the one that starts nearest to it.
-- **The limit on values:** they follow from the range and the breakdown values and not from the events, so a small project can ask for as many as a big one. A year by day fits 15 groups, `$others` included.
+- **The limit on values:** they follow from the range and the breakdown values and not from the events, so a small project can ask for as many as a big one. A year by day fits 15 groups, `$others` included. A cohort counts where it is made, also one that only has spend.
+
+### Return on ad spend
+
+`RETURN_ON_SPEND` is what a cohort has brought in by then, as a percentage of what was spent to get it (ROAS). The spend is an event the project sends, such as pug's own `ad_spend` (`AdSpendProperties`) with an amount per campaign and day, or any other. `spec.retention_spend` names it, its `amount_property`, and in `breakdown_properties` what it calls each of the breakdowns, when that isn't the same (`campaign` for `$utmCampaign`). [retention-options.md](retention-options.md#1-return-on-ad-spend) has an example and what a project has to know to send spend.
+
+- **By campaign, a website's table starts from `page_view`.** Most sign-ups have no `$utmCampaign`, since an event has it only while the page's address does ([who joins then](retention-options.md#where-somebodys-campaign-is)).
+- **Spend belongs to nobody**, so it has a query of its own, `retentionSpendQuery`, which adds it up by bucket, currency and breakdown values and runs beside the one for people. It counts once, however many people joined. Its own filters and `include_bots` apply to it, and `filter_groups` and `include_cookieless` don't. A day's spend that is sent again with the same `event_id` and time replaces the first.
+- **Without spend there is no value.** `spend` is then 0 and `values` is empty. Spend below 0 is taken for none. What such a cohort brought in is in no overall row either, and not in `$others`, so `groupRetentionTotals` looks at each bucket and combination of breakdown values before it merges the small ones. Its people are in `person_count`, but not in `mature_person_counts`.
+- **Spend that brought nobody** makes a cohort of size 0, with a 0 for every bucket that is over. Without it, the overall row would look better than it is.
+- **The groups with the most spend come first**, then those with the most people.
+- **Currencies** are divided as they are. `currency_codes` has those of what came in and `spend_currency_codes` those of the spend, and a value means something only when both have the same single code.
+
+### On or after
+
+`CAME_BACK_ON_OR_AFTER` is the percentage of a cohort that did `events[1]` in the n-th bucket or in any later one, for products that people don't use every day.
+
+- **It counts until now**, since "or later" has no end: also what people did past the last value, and in the bucket that isn't over. The other running totals leave that bucket out.
+- **It never rises along a row**, except in an overall row, where the youngest cohorts drop out. Older cohorts have had longer to come back, so only cohorts of about one age compare.
+- **It isn't built on `points`**, which leave out empty buckets and end with `time_range`. `retentionTotalsQuery` keeps each person's last event instead of the first, and `groupRetentionTotals` adds up from the end.
+
+### First time ever
+
+With `spec.retention_join` at `FIRST_EVER`, only people join who had never done `events[0]` before `time_range`. It goes with every measure.
+
+- **A day's cohort is the same whatever range is asked.** To keep it so, `filter_groups` look at somebody's first time ever and at no later one: whoever first signed up in the US doesn't join India's cohort with a second sign-up from there. The filters of `events[0]` are part of the event, so "first purchase over $100" is the first one over $100.
+- **"Ever" is what pug keeps** ([data-retention.md](data-retention.md)). In a project's first weeks everybody looks new.
+- **`regularsQuery` reads the whole history** before the range for who did `events[0]`, and `retentionTotalsQuery` leaves them out. It needs `FINAL` only when `events[0]` has filters, since all copies of an event have the same kind. [retention-options.md](retention-options.md#what-first-time-ever-costs) says what that costs.
+- **Who came back** then goes through `retentionTotalsQuery` too, and keeps its own rules and its `points` (`retentionFirstEverPoints`). `BuildRetentionQuery` names its cohorts twice, so ClickHouse would read the history twice.
+
+### 24-hour days and ranges of days
+
+Both count days since each person joined, where everything else counts the chart's buckets since the one they joined in. They follow the rules of the running totals with every measure, so with them `CAME_BACK` has `values` and an `overall` too.
+
+| Asked with | What a value is about | By |
+|---|---|---|
+| `retention_rolling_days` | one 24 hours after another, from the moment somebody joined up to day 90 | day (CEL `query_request.retention_days_granularity`) |
+| `retention_day_ranges` | one range of days, such as 1 to 3, where day 0 is the calendar day they joined | day, week or month |
+| both | one range of 24-hour days | day, week or month |
+
+- **`CAME_BACK` says who came back on each day**, and every other measure adds up as it does by bucket.
+- **A range stands alone.** `values[i]` is what people did on the days of `retention_day_ranges[i]`, whatever the measure. `UNIQUE_USERS` counts those who did it on these days, and `PER_CONVERTED_PERSON` divides by them. LTV by day 7 is the range from day 0 to day 6. Somebody who came back on two days of a range counts once in it, which is why a client can't add days up.
+- **Ranges may overlap, and are in order of their last day** (CEL `retention_day_ranges_order`), so that those which aren't over are at the end. An event without an amount is in `skipped_event_count` once, however many ranges it is in.
+- **A day is over once it is for the last who can have joined in the row**: right before its bucket ends, or `time_range` does. `retentionDayBuckets` works out how many values each row has.
+- **ClickHouse works out the day** (`retentionDaysExpr`), since it depends on when each person joined. Calendar days are those of the request's timezone.
+- **`CAME_BACK_ON_OR_AFTER` takes no ranges**, since a range has an end.
 
 ## Identity Resolution (person stitching)
 
@@ -218,7 +266,7 @@ A person accumulates events under up to three distinct_ids: `cookieless-...` pre
 - **Profile filters mirror the same set** (`profileFilterCondition`): a `PROPERTY_SOURCE_PROFILE` filter compiles to `distinct_id IN (id, external_id and alias ids of matching profiles)` as a self-contained subquery; it cannot reference the CTE (a `Condition` embeds in arbitrary queries), so the id sources are mirrored, with the doc comment cross-linking both. Like the CTE, it goes by a profile's latest row, which it reads with `FINAL`, and by the profile an alias was linked to last. The rows they replaced stay in the tables, a profile's until its parts merge and an alias's for good, and would count somebody by what they were. An id that is one profile's external_id and another's alias belongs to the profile with the smaller id in both, except that an alias of a deleted profile takes part here until the erasure has deleted it. Aliases start with `anon-`, so the filter compares only such external_ids with them. An empty `external_id` is dropped by itself, as by the CTE's per-value `arrayFilter`, so a never-identified profile still resolves by its id and aliases (`TestIdentityResolution/anonymous_profile_filter_resolves`).
 - **A profile filter and its opposite share everybody out between them.** "is not", "does not contain", "is none of" and "is not set" match somebody without the property, so they match somebody without a profile too, as they do in a list of people. An empty string in a list of values stands for them: "is one of" then matches them too, and "is none of" doesn't. No lookup finds them, so the condition looks up the profiles that don't match and leaves their ids out: `distinct_id NOT IN (...)`. A deleted person counts as somebody without a profile. Pinned by `TestIntegrationProfileFilterAndItsOpposite`.
 - **Cookieless ids never resolve**: no profile row can carry one (`Identify.anonymous_id` is pinned to `^$|^anon-` and `external_id` rejects the prefix), so a cookieless event's key is always its raw id; resolution cannot merge consent-rejecting strangers. Pinned by `TestIdentityResolution/topk_cookieless_never_merges`.
-- **Cost**: ClickHouse inlines a CTE per reference, and `identity_union` reads `latest_profiles` and `latest_profile_aliases` once each, so profiles reads equal the reference count: funnel counts once, funnel timing twice (pre-filter + tagged), retention three times (`cohorts` is referenced by both `cohort_sizes` and `retained`, plus `return_events`) or once for its running totals, top-K USER once. Analytical counts from the inlining model, not EXPLAIN-verified. Accepted at current scale; the escape hatch is a flat worker-maintained table from `distinct_id` to `profile_id`.
+- **Cost**: ClickHouse inlines a CTE per reference, and `identity_union` reads `latest_profiles` and `latest_profile_aliases` once each, so profiles reads equal the reference count: funnel counts once, funnel timing twice (pre-filter + tagged), retention three times (`cohorts` is referenced by both `cohort_sizes` and `retained`, plus `return_events`), or once for its running totals and once more for the first time ever, top-K USER once. Analytical counts from the inlining model, not EXPLAIN-verified. Accepted at current scale; the escape hatch is a flat worker-maintained table from `distinct_id` to `profile_id`.
 
 `TestIdentityResolution` (integration) seeds one person split across `anon-...`/external_id plus an unsplit control and pins funnel/retention/timing/top-K/profile-filter behavior end-to-end.
 
@@ -237,7 +285,7 @@ Always use the type-specific builders; they provide compile-time safety between 
 | Top K                | `BuildTopKQuery`           | `TopKQuery`           |
 | Session stats        | `BuildSessionStatsQueries` | `[]SessionStatsQuery` |
 
-A usual range runs a segmentation and one query of its own, which `usual_range.go` builds and reads ([Usual range](#usual-range)). `retention_totals.go` does both for the one query of retention's [running totals](#running-totals).
+A usual range runs a segmentation and one query of its own, which `usual_range.go` builds and reads ([Usual range](#usual-range)). `retention_totals.go` does both for the one query of retention's [running totals](#running-totals), `retention_spend.go` builds the one for [what was spent](#return-on-ad-spend), and `retention_days.go` has what differs when it counts [days since each person joined](#24-hour-days-and-ranges-of-days).
 
 All query types expose `.SQL()` and `.Args()`. All types except `ScalarQuery`, `UserFlowQuery`, `TopKQuery` and `SessionStatsQuery` also expose `.Properties()` and `.NumBreakdowns()`. `FunnelTimingQuery` also exposes `.Kinds()` and `.WindowSec()`. `UserFlowQuery` also exposes `.MaxNodes()` and `.MaxLinks()`. `TopKQuery` also exposes `.Limit()` and `.Dimension()`. `SessionStatsQuery` also exposes `.NumMetrics()`.
 
@@ -272,7 +320,7 @@ No-breakdown trends and segmentation read the synthetic `$__total__` dimension r
 
 `InsightQuerySpec.include_cookieless` (default false) governs ids prefixed `cookieless-`, the server-derived daily-rotating identities of consent-rejecting visitors ([ingestion.md](ingestion.md)). Because one returning human becomes a new id every day, those ids are **excluded by default** from user-counting metrics (UNIQUE_USERS and PER_USER_AVG, numerator and denominator alike, wherever they appear: trends, segmentation, usual range, top K) and from person-based insights (funnel, retention, user flow, and USER-dimension top K; rotating ids zero cross-day retention and break sequences). TOTAL, numeric aggregations, and **every session metric** always count all traffic; a consent-rejector's pageview is still a pageview, and session builders never read `distinct_id`, so the flag is inert for session queries by construction.
 
-- **Raw path:** `cookielessExclusionCond` (`internal/core/insights/cookieless.go`) injects `NOT startsWith(distinct_id, 'cookieless-')`; the decision helpers are `excludeCookielessForAgg` (metric-scoped) and `excludeCookielessForPersons` (insight-scoped), plus one unconditional site: `BuildSegmentUsersQuery` passes `true`, since `SegmentUsersRequest` carries no `InsightQuerySpec` and so has no toggle to consult. Threading is per-branch: the multi-event single-scan trends builder puts the predicate **inside each event's `countIf`/`uniqIf` condition**, never the shared WHERE; a mixed TOTAL+UNIQUE_USERS tile must keep counting all traffic in the TOTAL branch. The identity-resolving builders' event scans are `e.`-aliased under the join, so their predicates read `e.distinct_id`: funnel counts, retention in both scans (cohorts + return_events) or the one of its running totals, funnel timing in both scans (pre-filter + tagged), and top-K-of-USERS regardless of metric (it ranks people). User flow is person-based for the toggle but is not identity-joined, so it stays unaliased.
+- **Raw path:** `cookielessExclusionCond` (`internal/core/insights/cookieless.go`) injects `NOT startsWith(distinct_id, 'cookieless-')`; the decision helpers are `excludeCookielessForAgg` (metric-scoped) and `excludeCookielessForPersons` (insight-scoped), plus one unconditional site: `BuildSegmentUsersQuery` passes `true`, since `SegmentUsersRequest` carries no `InsightQuerySpec` and so has no toggle to consult. Threading is per-branch: the multi-event single-scan trends builder puts the predicate **inside each event's `countIf`/`uniqIf` condition**, never the shared WHERE; a mixed TOTAL+UNIQUE_USERS tile must keep counting all traffic in the TOTAL branch. The identity-resolving builders' event scans are `e.`-aliased under the join, so their predicates read `e.distinct_id`: funnel counts, retention in both scans (cohorts + return_events), or the one of its running totals and the history of the first time ever, funnel timing in both scans (pre-filter + tagged), and top-K-of-USERS regardless of metric (it ranks people). User flow is person-based for the toggle but is not identity-joined, so it stays unaliased.
 - **Rollup path:** migration 011 added a `cookieless UInt8` **key column** to `dashboard_event_rollup_daily` (computed in the MV as `toUInt8(startsWith(distinct_id, 'cookieless-'))`), so exclusion is `WHERE cookieless = 0` and inclusion is simply no predicate (states merge across both key values). **Both toggle states stay on the fast path**; the eligibility predicates (`canUseEventRollup`, `canUseTopKRollup`) do not consult the flag. Breakdown top-N ranking follows the raw path's shared list: each branch's `top_grain_<i>` reads the first event's rows with the first event's predicate and metric (and aggregates at the query's bucket grain), and `top_vals_<i>` sums it to pick the top N. A later event keeps those values even when its own metric counts a different population. Since every event names the same values, `fillMultiEventTrendZeros` zero-fills every absent (bucket, value, event) cell, `$others` included.
 - Builder-level pins: `TestCookielessExclusion_RawBuilders` / `TestCookielessExclusion_RollupBuilders`; end-to-end (counts, toggle, rollup and raw parity, funnel): `TestIntegrationCookieless`.
 
@@ -280,7 +328,7 @@ No-breakdown trends and segmentation read the synthetic `$__total__` dimension r
 
 `InsightQuerySpec.include_bots` (default false) governs events tagged `bot` at ingest: crawler user agents, datacenter networks and headless Chrome's 800x600 screen ([bot-detection.md](bot-detection.md)). Unlike the cookieless toggle it is neither metric- nor insight-scoped: a monitor's pageview is as wrong in a pageview count as in a visitor count, so **every insight and every metric excludes by default** and the toggle re-admits them everywhere. Helpers live in `internal/core/insights/bot.go`, over the row-level predicate `chq.BotFilter` shares with the activity readers.
 
-- **Raw path:** `botExclusionCond` injects the literal `bot = 0` (`e.bot = 0` under the identity join, no bound arg) into every events scan: trends (the multi-event single scan puts it in the shared WHERE once, since no sibling branch keeps bots), segmentation, funnel counts, funnel timing (both scans), retention (both scans, or the one of its running totals), top K in every dimension, map (via the top-K rewrite). `BuildSegmentUsersQuery` excludes unconditionally, as for cookieless; it has no spec to consult, so it lists the default population every insight reports (an opted-in tile has no matching drill-down).
+- **Raw path:** `botExclusionCond` injects the literal `bot = 0` (`e.bot = 0` under the identity join, no bound arg) into every events scan: trends (the multi-event single scan puts it in the shared WHERE once, since no sibling branch keeps bots), segmentation, funnel counts, funnel timing (both scans), retention (both scans, or the ones of its running totals, of what was spent and of the first time ever), top K in every dimension, map (via the top-K rewrite). `BuildSegmentUsersQuery` excludes unconditionally, as for cookieless; it has no spec to consult, so it lists the default population every insight reports (an opted-in tile has no matching drill-down).
 - **Session-level:** queries that `GROUP BY session_id` (the session CTE and user flow) exclude with `HAVING max(bot) = 0` via `botSessionHaving`, so one tagged event within the query's scope excludes the whole session. A row-level predicate would keep the untagged half of a straddling session (a false bounce, a truncated entry/exit or path).
 - **Rollup path:** migration 012's `bot` key column on the event rollup makes exclusion `WHERE bot = 0` and inclusion simply no predicate; the eligibility predicates never consult the flag, so **both toggle states stay on the fast path**. Rows from before 012 read `bot = 0` and count as human.
 - **Not applied** to the `GetFilterSchema` discovery scans (`buildPropertyValuesQuery`, `BuildPromotedAutoPropertyKeysQuery`): they enumerate what exists, as for cookieless; a value picker that hid `$bot_reason` would leave nothing to filter on with `include_bots`.

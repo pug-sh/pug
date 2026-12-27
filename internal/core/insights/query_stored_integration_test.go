@@ -60,8 +60,7 @@ func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRe
 	return req
 }
 
-// everyInsight is a question of each insight type, by its name, and one of retention that adds up,
-// which has a query of its own.
+// everyInsight is a question of each insight type, by its name, and one of each other way that retention runs.
 func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
@@ -87,7 +86,23 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
 	spent[1].SetAggregationProperty("amount")
 	asks := map[string]*insightsv1.InsightQuerySpec{
-		"lifetime value": insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent}.Build(),
+		"lifetime value": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
+			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
+		}.Build(),
+		"return on ad spend": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
+			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_RETURN_ON_SPEND.Enum(),
+			RetentionSpend:   insightsv1.RetentionSpend_builder{Event: spent[1].GetEvent(), AmountProperty: proto.String("amount")}.Build(),
+		}.Build(),
+		"who came back since the first time ever": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: eventQueries("view", "view"),
+			RetentionJoin: insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER.Enum(),
+		}.Build(),
+		"who came back on some days": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: eventQueries("view", "view"),
+			RetentionDayRanges: []*insightsv1.RetentionDayRange{insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(1), LastDay: proto.Int32(3)}.Build()},
+		}.Build(),
 	}
 	for typ, spec := range specs {
 		spec.SetInsightType(typ)

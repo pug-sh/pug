@@ -65,45 +65,44 @@ type InsightsServiceClient interface {
 	// Traffic tagged as a bot and crawler_request events, one per request, are excluded
 	// unless spec.include_bots is true.
 	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
-	// call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
-	// for a single metric. The answer is session_stats: one entry per metric, in the order
-	// asked, with its total over time_range and its points per granularity bucket of
+	// call. Set spec.session.metrics to any but ENTRY and EXIT. The answer is session_stats:
+	// one entry per metric with its total over time_range and its points per bucket of
 	// session start, leaving out buckets with no session (for totals alone, take a coarse
-	// granularity). To compare with an earlier period, also set
-	// comparison_time_range, and each entry carries comparison_total. A session counts in
-	// the period it started in, and in neither when that was between the two.
-	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
-	// of day, such as today's visitors so far. Set one event with
-	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric to
-	// SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours.
-	// The answer is usual_range: total is the count over time_range, usual_total the
-	// median of the same count on similar past days, and points the lowest and highest
-	// count of each hour on them, leaving out days that were far from usual in that hour
-	// if enough others are left. With too little history or under about 500 visitors a
-	// day, usual_total and points are absent: nothing can then be said about what is
-	// usual.
-	// Retention groups people by when they first did the first event in time_range, even if
-	// they did it before, so take one they do once, like a sign-up. A cohort's points are
-	// the percentage that did the second event in each bucket of time_range; a missing one
-	// is 0. To add up what they have done since, such as what they paid (lifetime value,
-	// LTV), give the second event AGGREGATION_TYPE_SUM and an aggregation_property:
-	// values[n] is then the sum per person by the end of the n-th bucket after their own,
-	// up to 48 hours, 90 days, 52 weeks or 24 months, and filter_groups and breakdowns go
-	// by the first event. By day, values[6] covers 7 days. A bucket that isn't over has no
-	// value, and overall leaves out cohorts without one, so it can fall.
-	// spec.retention_measure RETENTION_MEASURE_PER_PERSON gives how often per person with
-	// TOTAL, or the percentage who did it with UNIQUE_USERS, and RETENTION_MEASURE_TOTAL
-	// the totals. currency_codes are the events' currencies in upper case, even if the sum
-	// isn't money. Several are added up as they are, so filter the second event on one,
-	// spelled as in the events. values get long: past 30 days or with breakdowns, ask by
-	// week or month.
+	// granularity). With comparison_time_range, an earlier period, each entry carries
+	// comparison_total too. A session counts in the period it started in.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time of
+	// day, such as today's visitors so far. Set one event with AGGREGATION_TYPE_UNIQUE_USERS
+	// or AGGREGATION_TYPE_TOTAL, or spec.session.metric to SESSION_METRIC_SESSIONS, with
+	// GRANULARITY_HOUR and a time_range of at most 25 hours. The answer is usual_range:
+	// total is the count over time_range, usual_total the median of the same count on
+	// similar past days, and points each hour's lowest and highest on them. With too little
+	// history or under about 500 visitors a day, usual_total and points are absent: nothing
+	// can then be said about what is usual.
+	// Retention groups people by when they first did the first event in time_range. If they
+	// can have done it before, as with app opens, retention_join
+	// RETENTION_JOIN_FIRST_EVER leaves out those who did. A cohort's points are the
+	// percentage that did the second event in each bucket of time_range; a missing one is 0.
+	// Every other spec.retention_measure answers in values and goes on past time_range:
+	// values[n] is for the end of the n-th bucket after their own, up to 48 hours, 90 days,
+	// 52 weeks or 24 months. By day, values[6] covers 7 days. A bucket that isn't over has
+	// no value, and overall leaves out cohorts without one, so it can fall. filter_groups
+	// and breakdowns then go by the first event.
+	// PER_PERSON is what they have done by then: what they paid (lifetime value, LTV) if the
+	// second event has AGGREGATION_TYPE_SUM and an aggregation_property, how often with
+	// TOTAL, or the percentage who did it with UNIQUE_USERS. TOTAL doesn't divide it, and
+	// PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is
+	// the sum as a percentage of what retention_spend, such as an ad_spend event's amount,
+	// adds up for the same bucket and breakdown values: without spend there is no value.
+	// CAME_BACK_ON_OR_AFTER is the percentage that did it in the n-th bucket or later.
+	// retention_rolling_days counts 24-hour days since each person joined. With
+	// retention_day_ranges, values[i] is for the i-th range alone, such as days 1 to 3. With
+	// either, CAME_BACK has values.
+	// values get long: past 30 days or with breakdowns, ask by week or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
-	// spec.formulas and an event's hidden only change what a dashboard tile draws:
-	// Query ignores them and returns every event's series.
 	// Call get_insights_filter_schema first for the valid event kinds and property keys.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -127,6 +126,19 @@ type InsightsServiceClient interface {
 	// answers, search, training, seo or other, $crawler_company is absent for most search
 	// engines and SEO tools, and $crawler_verified is verified, failed (an IP outside the
 	// operator's published ranges) or unchecked (no ranges or no usable IP to check).
+	//
+	// Amounts are added up as they are, since pug converts no currencies. When an event has
+	// a currency property, filter on one, spelled as the events have it: retention lists the
+	// codes it found as currency_codes, in upper case.
+	// For return on ad spend, look for an event the project sends with what it spent, and for
+	// the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
+	// source, medium, campaign, term and content. retention_spend.breakdown_properties pairs
+	// them with the breakdowns, such as campaign with $utmCampaign. Web events have
+	// $utmCampaign only while the page's address does, so most sign-ups have none. Then start
+	// from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by the campaign of
+	// their first visit. pug's app SDKs send no $utmCampaign.
+	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
+	// event for it. Lifetime value is then that and what they paid, added up.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
@@ -224,45 +236,44 @@ type InsightsServiceHandler interface {
 	// Traffic tagged as a bot and crawler_request events, one per request, are excluded
 	// unless spec.include_bots is true.
 	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
-	// call. Set spec.session.metrics to any but ENTRY and EXIT, with spec.session.scope as
-	// for a single metric. The answer is session_stats: one entry per metric, in the order
-	// asked, with its total over time_range and its points per granularity bucket of
+	// call. Set spec.session.metrics to any but ENTRY and EXIT. The answer is session_stats:
+	// one entry per metric with its total over time_range and its points per bucket of
 	// session start, leaving out buckets with no session (for totals alone, take a coarse
-	// granularity). To compare with an earlier period, also set
-	// comparison_time_range, and each entry carries comparison_total. A session counts in
-	// the period it started in, and in neither when that was between the two.
-	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time
-	// of day, such as today's visitors so far. Set one event with
-	// AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric to
-	// SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours.
-	// The answer is usual_range: total is the count over time_range, usual_total the
-	// median of the same count on similar past days, and points the lowest and highest
-	// count of each hour on them, leaving out days that were far from usual in that hour
-	// if enough others are left. With too little history or under about 500 visitors a
-	// day, usual_total and points are absent: nothing can then be said about what is
-	// usual.
-	// Retention groups people by when they first did the first event in time_range, even if
-	// they did it before, so take one they do once, like a sign-up. A cohort's points are
-	// the percentage that did the second event in each bucket of time_range; a missing one
-	// is 0. To add up what they have done since, such as what they paid (lifetime value,
-	// LTV), give the second event AGGREGATION_TYPE_SUM and an aggregation_property:
-	// values[n] is then the sum per person by the end of the n-th bucket after their own,
-	// up to 48 hours, 90 days, 52 weeks or 24 months, and filter_groups and breakdowns go
-	// by the first event. By day, values[6] covers 7 days. A bucket that isn't over has no
-	// value, and overall leaves out cohorts without one, so it can fall.
-	// spec.retention_measure RETENTION_MEASURE_PER_PERSON gives how often per person with
-	// TOTAL, or the percentage who did it with UNIQUE_USERS, and RETENTION_MEASURE_TOTAL
-	// the totals. currency_codes are the events' currencies in upper case, even if the sum
-	// isn't money. Several are added up as they are, so filter the second event on one,
-	// spelled as in the events. values get long: past 30 days or with breakdowns, ask by
-	// week or month.
+	// granularity). With comparison_time_range, an earlier period, each entry carries
+	// comparison_total too. A session counts in the period it started in.
+	// Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time of
+	// day, such as today's visitors so far. Set one event with AGGREGATION_TYPE_UNIQUE_USERS
+	// or AGGREGATION_TYPE_TOTAL, or spec.session.metric to SESSION_METRIC_SESSIONS, with
+	// GRANULARITY_HOUR and a time_range of at most 25 hours. The answer is usual_range:
+	// total is the count over time_range, usual_total the median of the same count on
+	// similar past days, and points each hour's lowest and highest on them. With too little
+	// history or under about 500 visitors a day, usual_total and points are absent: nothing
+	// can then be said about what is usual.
+	// Retention groups people by when they first did the first event in time_range. If they
+	// can have done it before, as with app opens, retention_join
+	// RETENTION_JOIN_FIRST_EVER leaves out those who did. A cohort's points are the
+	// percentage that did the second event in each bucket of time_range; a missing one is 0.
+	// Every other spec.retention_measure answers in values and goes on past time_range:
+	// values[n] is for the end of the n-th bucket after their own, up to 48 hours, 90 days,
+	// 52 weeks or 24 months. By day, values[6] covers 7 days. A bucket that isn't over has
+	// no value, and overall leaves out cohorts without one, so it can fall. filter_groups
+	// and breakdowns then go by the first event.
+	// PER_PERSON is what they have done by then: what they paid (lifetime value, LTV) if the
+	// second event has AGGREGATION_TYPE_SUM and an aggregation_property, how often with
+	// TOTAL, or the percentage who did it with UNIQUE_USERS. TOTAL doesn't divide it, and
+	// PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is
+	// the sum as a percentage of what retention_spend, such as an ad_spend event's amount,
+	// adds up for the same bucket and breakdown values: without spend there is no value.
+	// CAME_BACK_ON_OR_AFTER is the percentage that did it in the n-th bucket or later.
+	// retention_rolling_days counts 24-hour days since each person joined. With
+	// retention_day_ranges, values[i] is for the i-th range alone, such as days 1 to 3. With
+	// either, CAME_BACK has values.
+	// values get long: past 30 days or with breakdowns, ask by week or month.
 	// In trends, each series names its event by event_index, its index in
 	// spec.events. With two or more events and a breakdown, every event keeps the
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
-	// spec.formulas and an event's hidden only change what a dashboard tile draws:
-	// Query ignores them and returns every event's series.
 	// Call get_insights_filter_schema first for the valid event kinds and property keys.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -286,6 +297,19 @@ type InsightsServiceHandler interface {
 	// answers, search, training, seo or other, $crawler_company is absent for most search
 	// engines and SEO tools, and $crawler_verified is verified, failed (an IP outside the
 	// operator's published ranges) or unchecked (no ranges or no usable IP to check).
+	//
+	// Amounts are added up as they are, since pug converts no currencies. When an event has
+	// a currency property, filter on one, spelled as the events have it: retention lists the
+	// codes it found as currency_codes, in upper case.
+	// For return on ad spend, look for an event the project sends with what it spent, and for
+	// the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
+	// source, medium, campaign, term and content. retention_spend.breakdown_properties pairs
+	// them with the breakdowns, such as campaign with $utmCampaign. Web events have
+	// $utmCampaign only while the page's address does, so most sign-ups have none. Then start
+	// from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by the campaign of
+	// their first visit. pug's app SDKs send no $utmCampaign.
+	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
+	// event for it. Lifetime value is then that and what they paid, added up.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.

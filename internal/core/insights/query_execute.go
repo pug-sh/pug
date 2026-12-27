@@ -172,8 +172,16 @@ func ExecuteQuery(
 		resp.SetFunnel(insightsv1.FunnelResult_builder{Series: funnelSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION:
-		if retentionMeasure(req.GetSpec()) != insightsv1.RetentionMeasure_RETENTION_MEASURE_CAME_BACK {
+		if retentionInValues(req.GetSpec()) {
 			result, err := executor.retentionTotals(ctx, projectID, req, now)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetRetention(result)
+			break
+		}
+		if retentionFirstEver(req.GetSpec()) {
+			result, err := executor.retentionFirstEverPoints(ctx, projectID, req)
 			if err != nil {
 				return nil, err
 			}

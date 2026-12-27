@@ -72,8 +72,9 @@ func lifetimeValueSpec() *insightsv1.InsightQuerySpec {
 	paid.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
 	paid.SetAggregationProperty("amount")
 	return insightsv1.InsightQuerySpec_builder{
-		InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
-		Events:      []*insightsv1.EventQuery{eventQuery("signup"), paid},
+		InsightType:      insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
+		RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
+		Events:           []*insightsv1.EventQuery{eventQuery("signup"), paid},
 	}.Build()
 }
 

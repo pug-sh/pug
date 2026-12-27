@@ -190,15 +190,23 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			}.Build())
 			q, err := BuildRetentionQuery(req, "p1")
 			must(t, err)
-			spec := everyInsight()["lifetime value"]
+			spec := everyInsight()["return on ad spend"]
 			spec.SetIncludeBots(include)
 			to := req.GetTimeRange().GetTo().AsTime()
 			totals, _, err := retentionTotalsQuery(rollupDayReq(spec), "p1", to, to)
+			must(t, err)
+			spend, _, err := retentionSpendQuery(rollupDayReq(spec), "p1", to)
+			must(t, err)
+			spec.SetRetentionJoin(insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER)
+			firstEver, _, err := retentionTotalsQuery(rollupDayReq(spec), "p1", to, to)
 			must(t, err)
 			return []botScan{
 				// cohorts + return_events.
 				{"came back", q.SQL(), botNeedleAliased, 2},
 				{"totals", totals, botNeedleAliased, 1},
+				// The history before the range too.
+				{"first time ever", firstEver, botNeedleAliased, 2},
+				{"spend", spend, botNeedleAliased, 1},
 			}
 		},
 

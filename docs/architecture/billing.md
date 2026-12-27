@@ -13,7 +13,7 @@ port and its vocabulary, `entitlement` is what this document describes, and
 > 2026-09-27 for usage billing:** the fixed-price tiers and the trial are gone.
 > The catalog is one usage plan of quantities (a free allowance and tier
 > boundaries) and every rate lives on the provider's product. **Revised
-> 2026-10-10 for retention** ([`data-retention.md`](data-retention.md) phase 1):
+> 2026-10-10 for retention** ([`data-retention.md`](data-retention.md)):
 > free keeps a year, a subscriber its plan's five, and the override applies on
 > its own. The code is the authority; this document explains why it is shaped the
 > way it is. This is the first billing slice (section 11); checkout is
@@ -922,11 +922,10 @@ rewrites what this one stores.
    - **Annual terms.** Standard, and it interacts with section 6.1: an annual contract
      renews yearly while the usage period stays monthly, so `contract_ends_at`
      and the anchor do different jobs and both are needed.
-3. **Retention enforcement**, designed in [`data-retention.md`](data-retention.md):
-   its own daily job deletes whole months past each org's length, and a shorter
-   length waits 30 days first. Its phase 1, the length every org resolves (section 6),
-   shipped; until the deletes ship pug keeps everything, which over-delivers on
-   every plan.
+3. **Retention enforcement**, in [`data-retention.md`](data-retention.md): its
+   own daily job deletes whole months past each org's length (section 6), and a
+   shorter length waits 30 days first. Switched off, pug keeps everything, which
+   over-delivers on every plan.
 4. **Payment ledger**: invoices, recorded manual payments, refunds and
    chargebacks, on a separate admin-only resource, because amounts and invoice
    references do not belong on the viewer floor the allowance banner sits on. A

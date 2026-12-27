@@ -50,8 +50,9 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 // ChartBuckets lists a chart's buckets in Go, and BucketExpr puts events in them in ClickHouse.
 var ChartBuckets, BucketExpr = chartBuckets, bucketExpr
 
-// RetentionTotalsQuery is the statement behind a retention chart that adds up.
-var RetentionTotalsQuery = retentionTotalsQuery
+// RetentionTotalsQuery is the statement behind a retention chart that adds up, and RetentionSpendQuery the one
+// for what was spent.
+var RetentionTotalsQuery, RetentionSpendQuery = retentionTotalsQuery, retentionSpendQuery
 
 // WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
 func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {

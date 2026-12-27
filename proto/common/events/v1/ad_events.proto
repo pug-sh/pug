@@ -1,0 +1,63 @@
+edition = "2024";
+package common.events.v1;
+
+import "buf/validate/validate.proto";
+import "common/events/v1/options.proto";
+import option "google/protobuf/cpp_features.proto";
+
+// The Flutter SDK discovers these messages from unprefixed source declarations.
+option features.default_symbol_visibility = EXPORT_TOP_LEVEL;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1";
+
+// Ad events.
+//
+// `ad_spend` is what a project pays for its own ads, and `ad_impression` what it
+// earns by showing other people's.
+
+// What one campaign cost on one day, on any ad network. The Retention insight
+// divides what the campaign's people brought in by it (return on ad spend). It is a
+// report and nothing a person did, so its kind has no past tense.
+//
+//   - Its time is on the day the money was spent, also when it is sent later.
+//   - `source`, `medium`, `campaign`, `term` and `content` are what the ads' links
+//     have in `utm_source` and so on, letter for letter: they match `$utmSource` and
+//     so on of the page people land on. `source` tells the networks apart.
+//   - Several events of a day add up. Send a later correction as the difference,
+//     which can be below 0.
+message AdSpendProperties {
+  option (common.events.v1.kind) = "ad_spend";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  double amount = 1 [(buf.validate.field).required = true];
+  string currency = 2 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string source = 3;
+  string medium = 4;
+  string campaign = 5;
+  string term = 6;
+  string content = 7;
+  int32 impressions = 8;
+  int32 clicks = 9;
+}
+
+// One ad shown to somebody, and what it earned. `amount` has the same name as in
+// `purchase`, so that one chart can add up both. The kind has no past tense, since
+// ad SDKs call it this.
+//
+//   - Send one for each ad, from where the ad SDK reports what it earned.
+//   - `amount` is in dollars, euros and so on, and mostly less than 0.01. AdMob on
+//     Android reports millionths (`valueMicros`), so divide those by 1,000,000.
+//   - `source` is the ad network the ad came from. `format` is `banner`,
+//     `interstitial`, `rewarded` and the like, `unit` the ad unit, and `placement`
+//     where it was shown, such as `level_end`.
+message AdImpressionProperties {
+  option (common.events.v1.kind) = "ad_impression";
+  double amount = 1 [(buf.validate.field).double.gte = 0];
+  string currency = 2 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string source = 3;
+  string format = 4;
+  string unit = 5;
+  string placement = 6;
+}
