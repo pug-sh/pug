@@ -140,14 +140,22 @@ type Stream struct {
 
 // ReadStreams reads a session's streams, oldest first, and whether it counted.
 func ReadStreams(ctx context.Context, ch driver.Conn, projectID, sessionID string) ([]Stream, bool, error) {
-	rows, err := ch.Query(ctx, `
-		SELECT toString(stream_id), min(first_event_at), max(last_event_at),
-			argMinIf(page_url, seq, page_url != ''), toUInt32(count()), max(seq),
-			toInt64(sum(bytes)), max(counted)
-		FROM recording_chunks FINAL
-		WHERE project_id = ? AND session_id = toUUID(?)
-		GROUP BY stream_id
-		ORDER BY min(first_event_at), stream_id`, projectID, sessionID)
+	q := chq.NewQuery().
+		Select(
+			"toString(stream_id)",
+			"min(first_event_at)",
+			"max(last_event_at)",
+			"argMinIf(page_url, seq, page_url != '')",
+			"toUInt32(count())",
+			"max(seq)",
+			"toInt64(sum(bytes))",
+			"max(counted)",
+		).
+		From("recording_chunks FINAL").
+		Where(chq.Eq("project_id", projectID), chq.Eq("session_id", sessionID)).
+		GroupBy("stream_id").
+		OrderBy("min(first_event_at)", "stream_id")
+	rows, err := query(ctx, ch, q)
 	if err != nil {
 		return nil, false, fmt.Errorf("recordings: read streams of session %s: %w", sessionID, err)
 	}
@@ -247,12 +255,12 @@ func ReadChunks(ctx context.Context, store Store, chunks []ChunkMeta) ([][]byte,
 // ReadFlaggedSessions counts the project's sessions counted in [from, to) whose
 // counting chunk came from a datacenter network, by the day each session started.
 func ReadFlaggedSessions(ctx context.Context, ch driver.Conn, projectID string, from, to time.Time) (int64, error) {
+	q := chq.NewQuery().
+		Select("uniqExact(session_id)").
+		From("recording_chunks").
+		Where(chq.Eq("project_id", projectID), chq.Eq("counted", 1), chq.Eq("bot", 1), startedIn(from, to))
 	var n uint64
-	if err := ch.QueryRow(ctx, `
-		SELECT uniqExact(session_id)
-		FROM recording_chunks
-		WHERE project_id = ? AND counted = 1 AND bot = 1 AND session_day >= toDate(?) AND session_day < toDate(?)`,
-		projectID, from.UTC(), to.UTC()).Scan(&n); err != nil {
+	if err := queryRow(ctx, ch, q, &n); err != nil {
 		return 0, fmt.Errorf("recordings: count flagged sessions of project %s: %w", projectID, err)
 	}
 	return int64(n), nil
@@ -263,17 +271,22 @@ func ReadFlaggedSessions(ctx context.Context, ch driver.Conn, projectID string, 
 // at least minDuration long by their events. A bot tag on any event makes the whole
 // session a bot's, as the insights read it.
 func EstimateSessions(ctx context.Context, ch driver.Conn, projectID string, since time.Time, minDuration time.Duration) (int64, error) {
+	recordable := chq.NewQuery().
+		Select("session_id").
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Gte("occur_time", since),
+			chq.Eq("platform", "web"),
+			chq.Neq("session_id", uuid.Nil.String()),
+			chq.RawCond("NOT startsWith(distinct_id, 'cookieless-')"),
+		).
+		GroupBy("session_id").
+		Having("max(bot) = 0").
+		HavingExpr("dateDiff('millisecond', min(occur_time), max(occur_time)) >= ?", minDuration.Milliseconds())
+	q := chq.NewQuery().With("recordable", recordable).Select("count()").From("recordable")
 	var n uint64
-	if err := ch.QueryRow(ctx, `
-		SELECT count() FROM (
-			SELECT session_id
-			FROM events
-			WHERE project_id = ? AND occur_time >= ? AND platform = 'web'
-				AND session_id != toUUID('00000000-0000-0000-0000-000000000000')
-				AND NOT startsWith(distinct_id, 'cookieless-')
-			GROUP BY session_id
-			HAVING max(bot) = 0 AND dateDiff('millisecond', min(occur_time), max(occur_time)) >= ?
-		)`, projectID, since.UTC(), minDuration.Milliseconds()).Scan(&n); err != nil {
+	if err := queryRow(ctx, ch, q, &n); err != nil {
 		return 0, fmt.Errorf("recordings: estimate sessions of project %s: %w", projectID, err)
 	}
 	return int64(n), nil
@@ -286,12 +299,13 @@ func CountedSessions(ctx context.Context, ch driver.Conn, projectID string, sess
 	if len(sessionIDs) == 0 {
 		return out, nil
 	}
-	rows, err := ch.Query(ctx, `
-		SELECT toString(session_id)
-		FROM recording_sessions
-		WHERE project_id = ? AND has(?, toString(session_id))
-		GROUP BY session_id
-		HAVING max(counted) = 1`, projectID, sessionIDs)
+	q := chq.NewQuery().
+		Select("toString(session_id)").
+		From("recording_sessions").
+		Where(chq.Eq("project_id", projectID), chq.In("toString(session_id)", sessionIDs)).
+		GroupBy("session_id").
+		Having("max(counted) = 1")
+	rows, err := query(ctx, ch, q)
 	if err != nil {
 		return nil, fmt.Errorf("recordings: read counted sessions of project %s: %w", projectID, err)
 	}

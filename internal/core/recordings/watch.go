@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -92,10 +93,12 @@ func watchWaiting(ctx context.Context, js jetstream.JetStream, now time.Time) {
 // checkRetention reads the oldest session day with recordings, and whether it is
 // overdue at now. No recordings is never overdue.
 func checkRetention(ctx context.Context, ch driver.Conn, now time.Time) (time.Time, bool, error) {
+	q := chq.NewQuery().
+		Select("min(partition_id)").
+		From("system.parts").
+		Where(chq.RawCond("database = currentDatabase()"), chq.Eq("table", "recording_chunks"), chq.RawCond("active"))
 	var oldest string
-	if err := ch.QueryRow(ctx, `
-		SELECT min(partition_id) FROM system.parts
-		WHERE database = currentDatabase() AND table = 'recording_chunks' AND active`).Scan(&oldest); err != nil {
+	if err := queryRow(ctx, ch, q, &oldest); err != nil {
 		return time.Time{}, false, fmt.Errorf("recordings: read the oldest day: %w", err)
 	}
 	if oldest == "" {
