@@ -399,6 +399,7 @@ machine and are only indicative; the rows and bytes don't depend on load.
 |---|---|
 | A delete on one of the four tables shows `latest_fail_reason` | Records an error naming the table and the reason, every pass. Queues no new batch. Marks nothing failed: ClickHouse retries the delete, and it may still finish. A delete applied together with a failing one reports a fail reason too. |
 | A table holds 100 unfinished deletes | Records an error naming the table, every pass. Queues no new batch. |
+| A delete of recordings' rows shows `latest_fail_reason` | Records an error naming the table and the reason, every pass, while a request has recordings left. Queues no more deletes of recordings. Requests with no recordings left still complete. |
 | One of a request's statements is gone from `system.mutations` before a pass saw it finish, and the request has rows at or before its cut on that table | The pass cannot tell a killed delete from a finished one that ClickHouse pruned (`finished_mutations_to_keep`, 100 by default) with an uncovered row left. Either way the rows still need deleting. Once none of the request's statements on any table is still unfinished in `system.mutations`, the request goes back to no batch and joins the next batch on all four tables, and the pass logs it. Waiting for them keeps a second delete of its identifiers from being queued while one is still there. |
 | Same, and the request has no rows at or before its cut there | The request is done on that table. |
 | A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. A `processing` request in no batch with none, which neither the freeze nor the old worker leaves, is failed by the batch that would take it, with the same error. |
@@ -439,20 +440,22 @@ A person's session replay recordings ([recordings.md](recordings.md)) are files
 in S3-compatible storage, with rows in `recording_chunks` and
 `recording_sessions`. Each pass's check erases them for the requests in batches:
 
-1. It reads from `recording_chunks` every session one of a request's
-   identifiers recorded in. A session goes whole, since any chunk of it can show
-   the person.
+1. It reads from both tables every session one of a request's identifiers
+   recorded in. A session goes whole, since any chunk of it can show the person.
+   A request with none left gets `recordings` in its `done_tables`.
 2. It deletes each session's folder of files.
-3. It queues the deletes of the sessions' rows, in `recording_sessions` and then
-   in `recording_chunks`, with `mutations_sync = 0`.
-4. A pass that finds none of a request's sessions left, and no such delete
-   unfinished, adds `recordings` to its `done_tables`.
+3. It queues the delete of the session's summary, in `recording_sessions`, with
+   `mutations_sync = 0`.
+4. Once a later pass finds the summary gone, it queues the delete of the
+   session's rows in `recording_chunks` the same way.
 
-Files go before rows, and `recording_chunks` last, because its rows lead the
-next pass back to a recording whose deletion failed part way. The deletes share
-one marker, `'erasure:recordings' != ''`, and no pass queues more while one is
-unfinished. They need no batch: the two tables are partitioned by day and keep
-30 days, so a delete rewrites little.
+Files go before rows, and `recording_chunks` last. Only its rows name every
+person in a session, while the summary keeps one of them. So they lead a later
+pass back to a recording whose deletion failed part way, or whose delete was
+killed. The deletes share one marker, `'erasure:recordings' != ''`, and no pass
+queues more while one is unfinished. They need no batch: the two tables are
+partitioned by day and keep 30 days, so a delete rewrites little. A request with
+recordings takes two passes longer than one without.
 
 Without file storage, a request of someone with recordings stays open and each
 pass fails naming the missing storage, because without the rows nothing would
@@ -658,7 +661,7 @@ that never finish. The server reports that at startup.
 The pass logs and records errors like `pug cron purge`, and exits non-zero when a
 step failed. It records an error when:
 
-1. a delete on one of the four tables is failing;
+1. a delete on one of the four tables, or of recordings' rows, is failing;
 2. a table holds 100 unfinished deletes; or
 3. a request is still `processing` a day after its batch was queued.
 

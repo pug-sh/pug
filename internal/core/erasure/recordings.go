@@ -3,8 +3,8 @@ package erasure
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"time"
 
@@ -35,9 +35,10 @@ func (s *Service) WithRecordings(store recordings.Store) *Service {
 const recordingsTimeout = time.Minute
 
 // eraseRecordings erases the recordings of reqs: every session one of a person's identifiers
-// recorded in, whole, since any chunk of it can show them. The files go first, then the rows, which
-// lead a later pass back to whatever this one missed. A request is done once a pass finds none of
-// its sessions left and no such delete unfinished. A chunk saved since the freeze is `pug cron
+// recorded in, whole, since any chunk of it can show them. The files go first, then the sessions'
+// summaries. The chunks' rows wait until a later pass finds the summaries gone: only those rows
+// name every person in a session, so they lead back to whatever is left of it. A request is done
+// once a pass finds none of its sessions left. A chunk saved since the freeze is `pug cron
 // recordings`' to erase.
 func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) error {
 	reqs = slices.DeleteFunc(slices.Clone(reqs), func(r *batchedRequest) bool { return r.done[recordingsDone] })
@@ -51,13 +52,12 @@ func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) e
 		telemetry.RecordError(ctx, err)
 		return err
 	}
+	// Read before the rows, so a delete that finishes in between isn't queued again.
 	var unfinished uint64
-	if err := s.ch.QueryRow(ctx, "SELECT count() FROM system.mutations "+
-		"WHERE database = currentDatabase() AND is_done = 0 AND position(command, ?) > 0", recordings.EraseMarker).Scan(&unfinished); err != nil {
+	var failing, reason string
+	if err := s.ch.QueryRow(ctx, "SELECT count(), argMax(table, latest_fail_reason), max(latest_fail_reason) FROM system.mutations "+
+		"WHERE database = currentDatabase() AND is_done = 0 AND position(command, ?) > 0", recordings.EraseMarker).Scan(&unfinished, &failing, &reason); err != nil {
 		return fail("failed to read the unfinished deletes of recordings", err)
-	}
-	if unfinished > 0 {
-		return nil
 	}
 	recorded, err := s.recordedSessions(ctx, reqs)
 	if err != nil {
@@ -78,23 +78,43 @@ func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) e
 	if len(left) == 0 {
 		return nil
 	}
+	if reason != "" {
+		return fail("erasure left recordings in place", fmt.Errorf("an unfinished mutation on %s is failing: %s", failing, reason))
+	}
+	if unfinished > 0 {
+		return nil
+	}
 	if s.recordings == nil {
 		return fail("erasure left recordings in place", errNoRecordingStore)
 	}
-	sessions := slices.Collect(maps.Keys(left))
-	files, err := recordings.EraseSessions(ctx, s.ch, s.recordings, sessions)
+	summarized, err := s.summarized(ctx, left)
+	if err != nil {
+		return fail("failed to read the summaries of erase requests' recordings", err)
+	}
+	var withSummary, without []recordings.Session
+	for rs := range left {
+		if summarized[pair{rs.ProjectID, rs.ID}] {
+			withSummary = append(withSummary, rs)
+		} else {
+			without = append(without, rs)
+		}
+	}
+	files, err := recordings.EraseSummaries(ctx, s.ch, s.recordings, withSummary)
 	if err != nil {
 		return fail("failed to erase the recordings of erase requests", err)
 	}
-	if files == 0 {
-		slog.WarnContext(ctx, "erasure found recordings but none of their files", slog.Int("sessions", len(sessions)))
+	if files == 0 && len(withSummary) > 0 {
+		slog.WarnContext(ctx, "erasure found recordings but none of their files", slog.Int("sessions", len(withSummary)))
+	}
+	if _, err := recordings.EraseSessions(ctx, s.ch, s.recordings, without); err != nil {
+		return fail("failed to erase the recordings of erase requests", err)
 	}
 	return nil
 }
 
-// recordedSessions reads the sessions each identifier of reqs recorded in, from the rows the
-// table holds. A session's day comes as text: the driver reads a Date as midnight in the server's
-// zone, which can be another day in UTC.
+// recordedSessions reads the sessions each identifier of reqs recorded in, from either table. A
+// session's day comes as text: the driver reads a Date as midnight in the server's zone, which can
+// be another day in UTC.
 func (s *Service) recordedSessions(ctx context.Context, reqs []*batchedRequest) (map[pair][]recordings.Session, error) {
 	var pairs []pair
 	for _, r := range reqs {
@@ -102,16 +122,10 @@ func (s *Service) recordedSessions(ctx context.Context, reqs []*batchedRequest) 
 			pairs = append(pairs, pair{r.projectID, id})
 		}
 	}
-	read := func(ps []pair) (string, []any) {
-		w, args := where(table{key: "distinct_id"}, ps)
-		return "SELECT DISTINCT project_id, distinct_id, toString(session_id), toString(session_day) FROM recording_chunks WHERE " + w, args
-	}
-	// An identifier too long to read is longer than any an upload takes, so it recorded nothing.
-	runs, _ := chunks(pairs, emptyQueryLen(read), s.lim)
 	out := map[pair][]recordings.Session{}
-	for _, run := range runs {
-		q, args := read(run)
-		if err := s.scan(clickhouse.Context(ctx, rowsThere), q, args, func(rows interface{ Scan(...any) error }) error {
+	for _, tb := range recordings.SessionTables {
+		q := "SELECT DISTINCT project_id, distinct_id, toString(session_id), toString(session_day) FROM " + tb
+		if err := s.recordingRows(ctx, q, "distinct_id", pairs, func(rows interface{ Scan(...any) error }) error {
 			var p pair
 			var id, day string
 			if err := rows.Scan(&p.project, &p.id, &id, &day); err != nil {
@@ -128,4 +142,41 @@ func (s *Service) recordedSessions(ctx context.Context, reqs []*batchedRequest) 
 		}
 	}
 	return out, nil
+}
+
+// summarized reads which of sessions have a summary, on whatever day: a delete takes a session's
+// rows of every day.
+func (s *Service) summarized(ctx context.Context, sessions map[recordings.Session]bool) (map[pair]bool, error) {
+	pairs := make([]pair, 0, len(sessions))
+	for rs := range sessions {
+		pairs = append(pairs, pair{rs.ProjectID, rs.ID})
+	}
+	out := map[pair]bool{}
+	err := s.recordingRows(ctx, "SELECT DISTINCT project_id, toString(session_id) FROM recording_sessions", "session_id", pairs,
+		func(rows interface{ Scan(...any) error }) error {
+			var p pair
+			if err := rows.Scan(&p.project, &p.id); err != nil {
+				return err
+			}
+			out[p] = true
+			return nil
+		})
+	return out, err
+}
+
+// recordingRows hands row each row q finds for pairs by key, of the rows the table holds.
+func (s *Service) recordingRows(ctx context.Context, q, key string, pairs []pair, row func(interface{ Scan(...any) error }) error) error {
+	read := func(ps []pair) (string, []any) {
+		w, args := where(table{key: key}, ps)
+		return q + " WHERE " + w, args
+	}
+	// An identifier too long to read is longer than any an upload takes, so it recorded nothing.
+	runs, _ := chunks(pairs, emptyQueryLen(read), s.lim)
+	for _, run := range runs {
+		q, args := read(run)
+		if err := s.scan(clickhouse.Context(ctx, rowsThere), q, args, row); err != nil {
+			return err
+		}
+	}
+	return nil
 }

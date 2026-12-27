@@ -111,7 +111,12 @@ func (f *fixture) waitForDeletesOn(t *testing.T, tables ...string) {
 // kill kills a batch's mutations on table, as an operator might, and waits until they are gone.
 func (f *fixture) kill(t *testing.T, table, batchID string) {
 	t.Helper()
-	mk := "erasure:" + batchID + ":"
+	f.killNamed(t, table, "erasure:"+batchID+":")
+}
+
+// killNamed kills the mutations on table whose command holds mk, and waits until they are gone.
+func (f *fixture) killNamed(t *testing.T, table, mk string) {
+	t.Helper()
 	if err := f.ch.Conn.Exec(t.Context(),
 		"KILL MUTATION WHERE database = currentDatabase() AND table = ? AND position(command, ?) > 0", table, mk); err != nil {
 		t.Fatalf("kill the %s mutation: %v", table, err)

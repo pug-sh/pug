@@ -172,6 +172,26 @@ func (f *fixture) waitForDeletes(t *testing.T) {
 	}
 }
 
+// waitForAFailingDelete waits until ClickHouse has tried and failed to apply a delete.
+func (f *fixture) waitForAFailingDelete(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var failing uint64
+		if err := f.ch.Conn.QueryRow(t.Context(), `SELECT count() FROM system.mutations
+			WHERE database = currentDatabase() AND is_done = 0 AND latest_fail_reason != ''`).Scan(&failing); err != nil {
+			t.Fatalf("read mutations: %v", err)
+		}
+		if failing > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the delete never failed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func (f *fixture) form(t *testing.T) {
 	t.Helper()
 	if err := f.svc.form(t.Context()); err != nil {
@@ -433,21 +453,7 @@ func TestQueueRefusesWhileADeleteFails(t *testing.T) {
 	t.Cleanup(func() {
 		_ = f.ch.Conn.Exec(context.Background(), "KILL MUTATION WHERE database = currentDatabase() AND table = 'events'")
 	})
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		var failing uint64
-		if err := f.ch.Conn.QueryRow(t.Context(), `SELECT count() FROM system.mutations
-			WHERE database = currentDatabase() AND is_done = 0 AND latest_fail_reason != ''`).Scan(&failing); err != nil {
-			t.Fatalf("read mutations: %v", err)
-		}
-		if failing > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the delete never failed")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	f.waitForAFailingDelete(t)
 
 	err := f.svc.Pass(t.Context(), time.Now())
 

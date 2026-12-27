@@ -24,7 +24,7 @@ const Kept = 30 * 24 * time.Hour
 // rows, which alone hold every distinct id.
 var SessionTables = []string{"recording_sessions", "recording_chunks"}
 
-// EraseMarker names EraseSessions' deletes in system.mutations.
+// EraseMarker names the deletes of recordings' rows in system.mutations.
 const EraseMarker = "'erasure:recordings' != ''"
 
 const (
@@ -42,6 +42,16 @@ type Session struct {
 // EraseSessions deletes sessions' files, then queues the deletes of their rows, which lead a retry
 // back to files this failed to delete. It returns how many files it deleted.
 func EraseSessions(ctx context.Context, ch driver.Conn, store Store, sessions []Session) (int64, error) {
+	return erase(ctx, ch, store, sessions, SessionTables)
+}
+
+// EraseSummaries is EraseSessions without the rows of recording_chunks, which lead a later pass
+// back to the sessions while their summaries aren't gone.
+func EraseSummaries(ctx context.Context, ch driver.Conn, store Store, sessions []Session) (int64, error) {
+	return erase(ctx, ch, store, sessions, []string{"recording_sessions"})
+}
+
+func erase(ctx context.Context, ch driver.Conn, store Store, sessions []Session, tables []string) (int64, error) {
 	var files atomic.Int64
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(foldersAtOnce)
@@ -59,7 +69,7 @@ func EraseSessions(ctx context.Context, ch driver.Conn, store Store, sessions []
 	if err := g.Wait(); err != nil {
 		return files.Load(), fmt.Errorf("recordings: delete the files of sessions: %w", err)
 	}
-	for _, table := range SessionTables {
+	for _, table := range tables {
 		for run := range slices.Chunk(sessions, sessionsPerDelete) {
 			args := make([]any, 0, 2*len(run))
 			for _, s := range run {
