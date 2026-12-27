@@ -50,7 +50,7 @@ func generatedEvents(t *testing.T) map[string][]event {
 	}
 
 	s := testScript(0.02)
-	stream := s.From(t.Context(), cycleStart(20)) // cards fail in one of three cycles, the shop is down in the next, and so on
+	stream := testStream(t, s, cycleStart(20)) // cards fail in one of three cycles, the shop is down in the next, and so on
 	for _, e := range stream.Until(cycleStart(23)).Events {
 		sources["script"] = append(sources["script"], stored(e))
 	}

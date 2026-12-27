@@ -24,7 +24,7 @@ func TestStreamInPieces(t *testing.T) {
 	s := testScript(0.05)
 	s.Start = cycleStart(20)
 	end := s.Start.Add(40 * oneDay)
-	whole := s.From(t.Context(), s.Start).Until(end)
+	whole := testStream(t, s, s.Start).Until(end)
 	same := func(name string, from time.Time, pieces []Part) {
 		t.Helper()
 		first := slices.IndexFunc(whole.Events, func(e LiveEvent) bool { return !e.OccurTime.Before(from) })
@@ -61,7 +61,7 @@ func TestStreamInPieces(t *testing.T) {
 	}
 
 	r := rand.New(rand.NewPCG(1, 2))
-	st := s.From(t.Context(), s.Start)
+	st := testStream(t, s, s.Start)
 	if first := st.visits[0].at; first.Before(s.Start) {
 		t.Errorf("the history begins at %s, in the middle of a visit from %s", s.Start, first)
 	}
@@ -78,23 +78,120 @@ func TestStreamInPieces(t *testing.T) {
 	signup := whole.Profiles[len(whole.Profiles)/2].UpdateTime.Sub(s.Start)
 	for _, after := range []time.Duration{20 * time.Minute, signup + time.Minute, 29*oneDay + 23*time.Hour + 50*time.Minute, 30 * oneDay, 36*oneDay + 7*time.Hour} {
 		from := s.Start.Add(after)
-		same(fmt.Sprintf("from %s on", after), from, []Part{s.From(t.Context(), from).Until(end)})
+		same(fmt.Sprintf("from %s on", after), from, []Part{testStream(t, s, from).Until(end)})
 	}
 }
 
-// TestScriptEvents checks what the tables and the worker count on in every event: an id of its own that no stranger's event has, a
-// time that the table keeps, and that a visit ends.
+// TestProfilesFollowEvents cuts the story right before everybody's sign-up, and before they join the Club. Until then the shop doesn't
+// know it, however long they have been there, and from then on it does, also in a stream that begins in the middle of their visit.
+func TestProfilesFollowEvents(t *testing.T) {
+	s := testScript(0.3)
+	s.Start = cycleStart(20)
+	end := s.Start.Add(20 * oneDay)
+	first, signedUp, joined := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
+	var cuts []time.Time
+	for _, e := range testStream(t, s, s.Start).Until(end).Events {
+		if _, ok := first[e.DistinctID]; !ok {
+			first[e.DistinctID] = e.OccurTime
+		}
+		switch e.Kind {
+		case "signup":
+			signedUp[e.DistinctID] = e.OccurTime
+		case "subscription_started":
+			joined[e.DistinctID] = e.OccurTime
+		default:
+			continue
+		}
+		cuts = append(cuts, e.OccurTime)
+	}
+
+	states := map[string][]LiveProfile{}
+	st, from := testStream(t, s, s.Start), s.Start
+	for _, until := range append(cuts, end) {
+		for _, p := range st.Until(until).Profiles {
+			if p.UpdateTime.Before(from) || !p.UpdateTime.Before(until) {
+				t.Fatalf("from %s until %s the profile of %s changes at %s", from, until, p.ID, p.UpdateTime)
+			}
+			states[p.ID] = append(states[p.ID], p)
+		}
+		from = until
+	}
+
+	var atOnce int // the shop gets to know them on the visit on which they join
+	for id := range first {
+		known, isNew := signedUp[id]
+		joins, member := joined[id]
+		got := states[id]
+		if !isNew {
+			known = first[id] // they had signed up before the history began, or never do
+			if member && joins.Sub(known) < pause {
+				atOnce++
+			}
+		}
+		if len(got) == 0 && !isNew && !member {
+			continue
+		}
+		want := []time.Time{known}
+		if member {
+			want = append(want, joins)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("the profile of %s has %d states, want %d", id, len(got), len(want))
+		}
+		for i, p := range got {
+			if !p.CreateTime.Equal(known) || !p.UpdateTime.Equal(want[i]) {
+				t.Errorf("state %d of %s is of %s, and they are known since %s, want %s and %s", i, id, p.UpdateTime, p.CreateTime, want[i], known)
+			}
+			if in := p.Properties["pug_club"] == true; member && in != (i == 1) || isNew && !member && in {
+				t.Errorf("state %d of %s says pug_club = %v, and they join at %s", i, id, in, joins)
+			}
+		}
+	}
+	if len(signedUp) < 100 || len(joined) < 10 || atOnce == 0 {
+		t.Errorf("only %d people sign up and %d join, %d of these on the history's first visit of theirs", len(signedUp), len(joined), atOnce)
+	}
+
+	for _, at := range []map[string]time.Time{signedUp, joined} {
+		for _, id := range slices.Sorted(maps.Keys(at))[:3] {
+			want := slices.DeleteFunc(slices.Clone(states[id]), func(p LiveProfile) bool { return !p.UpdateTime.Equal(at[id]) })
+			got := testStream(t, s, at[id]).Until(at[id].Add(time.Millisecond)).Profiles
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("a stream that begins in the middle of a visit of %s has another profile: %s", id, diff)
+			}
+		}
+	}
+}
+
+// TestFromWithoutAZone takes the rules of a time zone away. With UTC in their place everybody there would come at other times, and the
+// story would be another one.
+func TestFromWithoutAZone(t *testing.T) {
+	all := geoPool
+	t.Cleanup(func() { geoPool = all })
+	geoPool = append(slices.Clone(all), geoEntry{city: "Atlantis", timezone: "Atlantic/Atlantis", weight: 1})
+	if _, err := testScript(0.01).From(cycleStart(18)); err == nil || !strings.Contains(err.Error(), "Atlantic/Atlantis") {
+		t.Errorf("without the rules of a zone From returns %v, want an error that names it", err)
+	}
+}
+
+// TestScriptEvents checks what the tables and the worker count on in every event: an id that nobody else's has, be it another project's
+// or the old generator's, a time that the table keeps, and that a visit ends.
 func TestScriptEvents(t *testing.T) {
 	s := testScript(0.05)
 	from := s.Start.Add(100 * oneDay)
-	part := s.From(t.Context(), from).Until(from.Add(20 * oneDay))
+	part := testStream(t, s, from).Until(from.Add(20 * oneDay))
 	other := *s
 	other.ProjectID = "other"
 	others, theirs := map[string]bool{}, 0
-	for _, e := range other.From(t.Context(), from).Until(from.Add(20 * oneDay)).Events {
+	for _, e := range testStream(t, &other, from).Until(from.Add(20 * oneDay)).Events {
 		others[e.EventID] = true
 		if e.Kind != "crawler_request" {
 			theirs++
+		}
+	}
+	for day := range 20 {
+		start := from.AddDate(0, 0, day)
+		for _, e := range crawlerDay(s.ProjectID, start, start.Add(oneDay), from) {
+			others[e.eventID] = true
 		}
 	}
 
@@ -102,7 +199,7 @@ func TestScriptEvents(t *testing.T) {
 	last := from
 	for _, e := range part.Events {
 		if id, err := uuid.Parse(e.EventID); err != nil || id.Version() != 5 || ids[e.EventID] || others[e.EventID] {
-			t.Fatalf("event id %q is no UUID of version 5, or is there twice, or in another project", e.EventID)
+			t.Fatalf("event id %q is no UUID of version 5, or is there twice, or is somebody else's", e.EventID)
 		}
 		ids[e.EventID] = true
 		if e.OccurTime.Before(last) || !e.OccurTime.Equal(e.OccurTime.Truncate(time.Millisecond)) {
@@ -141,7 +238,7 @@ func TestScriptEvents(t *testing.T) {
 // TestSessionShowsItsVisit finds in the events what was decided for their visit: who comes, by what way, where they land, and with
 // which version of the app.
 func TestSessionShowsItsVisit(t *testing.T) {
-	w := newWorld(t.Context(), testScript(0.1))
+	w := testWorld(t, testScript(0.1))
 	names, landed, members := map[string]any{}, 0, 0
 	var starts, opened [2]float64 // how long the app takes to open on Android, in all, and how often: usually, and after an update
 	for _, v := range w.visitsIn(cycleStart(20), cycleStart(22)) {
@@ -202,8 +299,8 @@ func TestSessionShowsItsVisit(t *testing.T) {
 				t.Fatalf("a visit begins on %v, want %s", path, stepPath(v.landing))
 			}
 		}
-		if !v.known.IsZero() {
-			name := v.profile(p).Properties["name"]
+		for _, profile := range w.profiles(&v, events) {
+			name := profile.Properties["name"]
 			if before, ok := names[p.id()]; ok && before != name {
 				t.Fatalf("%s was %v, and is %v now", p.id(), before, name)
 			}
@@ -213,8 +310,8 @@ func TestSessionShowsItsVisit(t *testing.T) {
 	if landed < 50 || members == 0 {
 		t.Errorf("only %d visits begin on a certain page, and %d orders are by members of the Club", landed, members)
 	}
-	if usual, after := starts[0]/opened[0], starts[1]/opened[1]; after < 1.2*usual {
-		t.Errorf("the app takes %.0f ms to open after an update, and usually %.0f", after, usual)
+	if usual, after := starts[0]/opened[0], starts[1]/opened[1]; opened[0] == 0 || opened[1] == 0 || after < 1.2*usual {
+		t.Errorf("the app takes %.0f ms to open after an update (%.0f times), and usually %.0f (%.0f times)", after, opened[1], usual, opened[0])
 	}
 }
 
@@ -222,7 +319,7 @@ func TestSessionShowsItsVisit(t *testing.T) {
 // year.
 func TestScriptCrawlers(t *testing.T) {
 	week := func(size float64, after int) (answers, others float64) {
-		st := &Stream{w: newWorld(t.Context(), testScript(size))}
+		st := &Stream{w: testWorld(t, testScript(size))}
 		for day := range 7 {
 			st.day = st.w.script.Start.AddDate(0, 0, after+day)
 			for _, e := range st.crawlers() {
@@ -254,10 +351,11 @@ func TestScriptCrawlers(t *testing.T) {
 func TestStoredPeople(t *testing.T) {
 	s := testScript(0.1)
 	s.Start = cycleStart(20)
-	part := s.From(t.Context(), s.Start).Until(s.Start.Add(60 * oneDay))
+	part := testStream(t, s, s.Start).Until(s.Start.Add(60 * oneDay))
 	type somebody struct {
 		places, phones   map[string]bool
 		signedUp, joined time.Time
+		member           bool               // by an order of theirs
 		orders           map[string]float64 // what they paid, by order
 		trials           map[string]string  // the plan, by trial
 		cart             map[string]bool    // the products they ever put in one
@@ -285,6 +383,7 @@ func TestStoredPeople(t *testing.T) {
 			p.cart[c["productId"].(string)] = true
 		case "purchase":
 			p.orders[c["orderId"].(string)] = c["amount"].(float64)
+			p.member = p.member || c["membership"] == "Member"
 			if c["quantity"].(int) < 1 || c["amount"].(float64) > 1000 {
 				t.Errorf("%s pays %v for %v things", e.DistinctID, c["amount"], c["quantity"])
 			}
@@ -337,10 +436,17 @@ func TestStoredPeople(t *testing.T) {
 		}
 		if member := p.Properties["pug_club"] == true; !who.joined.IsZero() && !member || who.joined.IsZero() && member && !who.signedUp.IsZero() {
 			t.Errorf("the profile of %s says pug_club = %v, and they joined at %s", p.ID, member, who.joined)
+		} else if who.member && !member {
+			t.Errorf("%s orders as a member of the Club, and their profile says they aren't one", p.ID)
+		} else if member && who.joined.IsZero() {
+			counts["members from before the first day"]++
 		}
-		if !who.signedUp.IsZero() && (p.CreateTime.After(who.signedUp) || who.signedUp.Sub(p.CreateTime) > pause) {
+		if !who.signedUp.IsZero() && !p.CreateTime.Equal(who.signedUp) {
 			t.Errorf("%s signed up at %s and is known since %s", p.ID, who.signedUp, p.CreateTime)
 		}
+	}
+	if counts["members from before the first day"] == 0 {
+		t.Error("nobody was in the Club before the first day")
 	}
 	if len(external) != len(profiles) || len(profiles) < 100 {
 		t.Errorf("%d ids of the shop's own for %d profiles", len(external), len(profiles))
@@ -368,7 +474,11 @@ func TestScriptShowsItsDays(t *testing.T) {
 			}
 			m[what][int(at.Sub(cycleStart(c)).Hours())]++
 		}
-		st := s.From(t.Context(), cycleStart(c))
+		st, err := s.From(cycleStart(c))
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		for day := 1; day <= 30; day++ {
 			for _, e := range st.Until(cycleStart(c).Add(days(float64(day)))).Events {
 				platform, medium := e.AutoProperties["$platform"], e.AutoProperties["$utmMedium"]
@@ -397,7 +507,7 @@ func TestScriptShowsItsDays(t *testing.T) {
 		months[c-first] = m
 	})
 
-	w := newWorld(t.Context(), s)
+	w := testWorld(t, s)
 	var appOrders int // while cards fail on the website
 	for i, m := range months {
 		c := first + i

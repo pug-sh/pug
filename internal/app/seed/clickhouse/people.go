@@ -2,7 +2,6 @@ package seed
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -81,17 +80,22 @@ type world struct {
 	shelves map[int]*shelf // by the number of products that have come out
 }
 
-func newWorld(ctx context.Context, s *Script) *world {
+func newWorld(s *Script) (*world, error) {
 	w := &world{
 		script: s, zones: map[string]*time.Location{}, cycles: map[int][]happening{}, noises: map[int]float64{}, crowds: map[int]*crowd{},
 		shelves: map[int]*shelf{},
 	}
 	for _, g := range geoPool {
-		if w.zones[g.timezone] == nil {
-			w.zones[g.timezone] = loadZone(ctx, g.timezone)
+		if w.zones[g.timezone] != nil {
+			continue
 		}
+		zone, err := time.LoadLocation(g.timezone)
+		if err != nil {
+			return nil, fmt.Errorf("load the time zone of %s: %w", g.city, err)
+		}
+		w.zones[g.timezone] = zone
 	}
-	return w
+	return w, nil
 }
 
 func (w *world) happenings(c int) []happening {
@@ -387,8 +391,8 @@ type visit struct {
 	campaign      string
 	landing       step // where on the website they come in, or none for the first of steps
 	steps         []step
-	member        bool      // whether they're in the Club when they come
-	known         time.Time // since when the shop knows them, if it writes that down on this visit
+	member        bool   // whether they're in the Club when they come
+	known         *visit // the history's first one on which the shop knows them, or nil if it doesn't yet
 	earlier       *visit
 }
 
@@ -399,7 +403,7 @@ type life struct {
 	signedUp  bool
 	tried     bool // the Club, once in their life
 	member    bool // of the Club
-	known     time.Time
+	known     *visit
 	installed map[*deviceProfile]time.Time
 	due       []due // what is still to come, oldest first
 	visits    []visit
@@ -451,7 +455,7 @@ func (l *life) plan() {
 			break
 		}
 		if r.Float64()*topPull < w.pull(at, zone) {
-			l.due = append(l.due, due{at: at})
+			l.expect(due{at: at})
 		}
 	}
 	if slices.ContainsFunc(p.devices, func(d *deviceProfile) bool { return isApp(d.platform) }) {
@@ -525,14 +529,12 @@ func (l *life) come(d due) {
 		v.steps = append([]step{{"app_install", ""}}, v.steps...)
 	}
 
-	joins := does(v.steps, "subscription_started")
-	l.signedUp, l.tried, l.member = l.signedUp || does(v.steps, "signup"), l.tried || does(v.steps, "trial_started"), l.member || joins
-	if l.signedUp && !v.at.Before(w.script.Start) && (l.known.IsZero() || joins) {
-		if l.known.IsZero() {
-			l.known = v.at
-		}
-		v.known = l.known
+	l.signedUp, l.tried = l.signedUp || does(v.steps, "signup"), l.tried || does(v.steps, "trial_started")
+	l.member = l.member || does(v.steps, "subscription_started")
+	if l.known == nil && l.signedUp && !v.at.Before(w.script.Start) {
+		l.known = &v
 	}
+	v.known = l.known
 	l.visits = append(l.visits, v)
 
 	switch {
