@@ -289,9 +289,11 @@ func (j *job) meter(ctx context.Context, now time.Time) error {
 	full := now.Sub(lastFull) >= fullRecomputeInterval
 	from := meterFrom(now, j.rescanDays, full, windows)
 
-	usage, err := j.service.MeterWindow(ctx, from, now)
-	if err != nil {
-		return err
+	// Events are billed and recordings are not, so a failed read of recordings alone
+	// fails the pass only at its end.
+	usage, recordingsErr := j.service.MeterWindow(ctx, from, now)
+	if recordingsErr != nil && !errors.Is(recordingsErr, coreusage.ErrRecordingsUnread) {
+		return recordingsErr
 	}
 	if err := j.service.RecordDailyUsage(ctx, usage); err != nil {
 		return err
@@ -355,9 +357,12 @@ func (j *job) meter(ctx context.Context, now time.Time) error {
 		}
 
 		// Guarded here and again inside DeleteUnmeteredDays: with no cells to keep,
-		// every stored row in the window counts as unmetered.
-		if dropped, err = j.service.DeleteUnmeteredDays(ctx, usage, from, now); err != nil {
-			return err
+		// every stored row in the window counts as unmetered. So does a day with only
+		// recordings when they were not read.
+		if recordingsErr == nil {
+			if dropped, err = j.service.DeleteUnmeteredDays(ctx, usage, from, now); err != nil {
+				return err
+			}
 		}
 		if dropped > 0 {
 			// Recorded, not merely warned. Inside a healthy deployment the only cause
@@ -376,7 +381,7 @@ func (j *job) meter(ctx context.Context, now time.Time) error {
 		}
 	}
 	// Stamping a read we would not reconcile on defers the next wide window 24h.
-	if full && len(usage) > 0 {
+	if full && len(usage) > 0 && recordingsErr == nil {
 		if err := j.state.MarkRun(ctx, taskFullRecompute, now); err != nil {
 			return err
 		}
@@ -426,7 +431,7 @@ func (j *job) meter(ctx context.Context, now time.Time) error {
 		slog.Time("from", from), slog.Int("cells", len(usage)),
 		slog.Int64("dropped", dropped),
 		slog.Int("orgs_refreshed", refreshed), slog.Bool("full_period", full))
-	return nil
+	return recordingsErr
 }
 
 func (j *job) prune(ctx context.Context, now time.Time) error {

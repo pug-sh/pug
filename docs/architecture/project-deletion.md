@@ -299,7 +299,9 @@ lower a period's count.
 3. Before any delete, the job counts the project's events per day one last time,
    over its org's current period and the month to date. It uses the meter's query, filtered to
    the project, and stores the result in the same transaction that sets
-   `deleting`. This runs once per deletion, because a row never goes back to
+   `deleting`. It counts the project's recordings too. If either count fails,
+   nothing is deleted and the next pass tries again, since what is deleted can't
+   be counted later. This runs once per deletion, because a row never goes back to
    `pending`. A reopen goes from `done` straight to `deleting`. Counting again
    then would overwrite the frozen days with only the late rows. A row without
    `org_id` skips the count. That project was deleted before this shipped, and

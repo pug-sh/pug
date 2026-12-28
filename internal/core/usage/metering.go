@@ -16,15 +16,24 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-// ErrNoMeteringConn is returned when a Service built without ClickHouse meters —
-// the server never does.
+// ErrNoMeteringConn is returned when a Service built without ClickHouse meters,
+// which the server never does.
 var ErrNoMeteringConn = errors.New("usage: no clickhouse connection for metering")
+
+// ErrRecordingsUnread comes with the events' cells, when only the recordings could
+// not be read.
+var ErrRecordingsUnread = errors.New("usage: recordings not read")
 
 // DailyUsage is one metered (project, day) cell.
 type DailyUsage struct {
 	ProjectID  string
 	Day        time.Time
 	EventCount int64
+	// Session replay recordings counted that day, by where they were made.
+	WebRecordings int64
+	AppRecordings int64
+	// The day's recordings were not read, so storing the cell keeps the stored counts.
+	RecordingsUnread bool
 }
 
 // MeterWindow counts distinct events per project per day over [from, to), in no
@@ -40,7 +49,7 @@ func (s *Service) MeterProject(ctx context.Context, projectID string, from, to t
 }
 
 // meter counts with uniqExact over raw events, no FINAL; see
-// docs/architecture/usage.md §2. An empty projectID meters every project.
+// docs/architecture/usage.md section 2. An empty projectID meters every project.
 func (s *Service) meter(ctx context.Context, projectID string, from, to time.Time) ([]DailyUsage, error) {
 	if s.ch == nil {
 		return nil, ErrNoMeteringConn
@@ -69,7 +78,7 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 	// logs the window it failed over without re-recording it.
 	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to meter events", append([]any{slogx.Error(err)}, attrs...)...) // puglint:exempt — chdb.Conn.Query recorded it on the query span
+		slog.ErrorContext(ctx, "failed to meter events", append([]any{slogx.Error(err)}, attrs...)...) // puglint:exempt (chdb.Conn.Query recorded it on the query span)
 		return nil, err
 	}
 	defer func() {
@@ -91,22 +100,130 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 			return nil, err
 		}
 		// toDate arrives stamped in the ClickHouse server's timezone. Converting that
-		// to UTC -- which postgres.NewDate does on the way to storage -- would shift
+		// to UTC (which postgres.NewDate does on the way to storage) would shift
 		// midnight on a server *east* of UTC back into the previous day (Asia/Kolkata
 		// midnight is 18:30Z the day before). Take the calendar day as reported and
 		// re-stamp it, so what gets stored is the day ClickHouse named.
 		utcDay := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
-		out = append(out, DailyUsage{ProjectID: projectID, Day: utcDay, EventCount: int64(count)})
+		out = append(out, DailyUsage{ProjectID: projectID, Day: utcDay, EventCount: int64(count), RecordingsUnread: true})
 	}
 	// Recorded on the ClickHouse span by tracedRows.Err; log only.
 	if err := rows.Err(); err != nil {
-		slog.ErrorContext(ctx, "failed while iterating metered usage", slogx.Error(err)) // puglint:exempt — tracedRows.Err recorded it on the ClickHouse span
+		slog.ErrorContext(ctx, "failed while iterating metered usage", slogx.Error(err)) // puglint:exempt (tracedRows.Err recorded it on the ClickHouse span)
+		return nil, err
+	}
+	if len(out) == 0 {
+		// An empty read stays empty: recordings alone are no evidence of a window's
+		// usage (see mergeRecordings), and the caller's empty-read guard judges it.
+		return out, nil
+	}
+
+	recs, err := s.meterRecordings(ctx, projectID, from, to)
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", ErrRecordingsUnread, err)
+	}
+	merged, unmatched := mergeRecordings(out, recs, FloorDayUTC(to.Add(-recordingsKept)))
+	if unmatched > 0 {
+		slog.WarnContext(ctx, "metered recordings for projects the events read returned nothing for; not storing them",
+			append([]any{slog.Int("cells", unmatched)}, attrs...)...)
+	}
+	return merged, nil
+}
+
+// meterRecordings counts the sessions whose recording counted, per project and
+// per day the session started, by platform, over the days of [from, to).
+func (s *Service) meterRecordings(ctx context.Context, projectID string, from, to time.Time) ([]DailyUsage, error) {
+	counted := chq.NewQuery().
+		Select("project_id", "session_day", "any(platform) AS platform").
+		From("recording_sessions").
+		Where(
+			chq.When(projectID != "", chq.Eq("project_id", projectID)),
+			chq.RawCond("session_day >= toDate(?)", FloorDayUTC(from)),
+			chq.RawCond("session_day < toDate(?)", CeilDayUTC(to)),
+		).
+		GroupBy("project_id", "session_day", "session_id").
+		Having("max(counted) = 1")
+	query, args, err := chq.NewQuery().
+		With("counted_sessions", counted).
+		Select("project_id", "session_day", "toInt64(countIf(platform = 'web'))", "toInt64(countIf(platform = 'app'))").
+		From("counted_sessions").
+		GroupBy("project_id", "session_day").
+		Build()
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to build the recordings meter query", slogx.Error(err), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return nil, err
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to meter recordings", slogx.Error(err), slog.String("project_id", projectID)) // puglint:exempt (chdb.Conn.Query recorded it on the query span)
+		return nil, err
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.WarnContext(ctx, "failed to close recording metering rows", slogx.Error(closeErr))
+		}
+	}()
+	var out []DailyUsage
+	for rows.Next() {
+		var (
+			u   DailyUsage
+			day time.Time
+		)
+		if err := rows.Scan(&u.ProjectID, &day, &u.WebRecordings, &u.AppRecordings); err != nil {
+			slog.ErrorContext(ctx, "failed to scan metered recordings", slogx.Error(err))
+			telemetry.RecordError(ctx, err)
+			return nil, err
+		}
+		// The calendar day as ClickHouse named it; see the events read above.
+		u.Day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		slog.ErrorContext(ctx, "failed while iterating metered recordings", slogx.Error(err)) // puglint:exempt (tracedRows.Err recorded it on the ClickHouse span)
 		return nil, err
 	}
 	return out, nil
 }
 
-// Bounds the pgx batch, not the buffer — MeterWindow has already materialized
+// recordingsKept is recordings.Kept, without the storage clients its package imports.
+const recordingsKept = 30 * 24 * time.Hour
+
+// mergeRecordings adds recording counts to the events' cells, with a cell of its
+// own for a day that has recordings and no events. A project the events read
+// returned nothing for gets none, and they are counted in unmatched: every recorded
+// session sends events, so its recordings alone mean the events read missed the
+// project, and storing them would overwrite its stored event counts with zeros.
+// Before keptFrom, retention has deleted the recordings, so a day with none is unread.
+func mergeRecordings(events, recs []DailyUsage, keptFrom time.Time) (merged []DailyUsage, unmatched int) {
+	type key struct {
+		project string
+		day     int64
+	}
+	at := make(map[key]int, len(events))
+	projects := make(map[string]bool)
+	for i, u := range events {
+		at[key{u.ProjectID, u.Day.Unix()}] = i
+		projects[u.ProjectID] = true
+		events[i].RecordingsUnread = u.Day.Before(keptFrom)
+	}
+	merged = events
+	for _, r := range recs {
+		if !projects[r.ProjectID] {
+			unmatched++
+			continue
+		}
+		if i, ok := at[key{r.ProjectID, r.Day.Unix()}]; ok {
+			merged[i].WebRecordings, merged[i].AppRecordings = r.WebRecordings, r.AppRecordings
+			merged[i].RecordingsUnread = false
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged, unmatched
+}
+
+// Bounds the pgx batch, not the buffer: MeterWindow has already materialized
 // every cell by the time this runs.
 const usageBatchChunk = 1000
 
@@ -121,9 +238,11 @@ func (s *Service) RecordDailyUsage(ctx context.Context, usage []DailyUsage) erro
 		params := make([]dbwrite.UpsertUsageDailyParams, 0, len(chunk))
 		for _, u := range chunk {
 			params = append(params, dbwrite.UpsertUsageDailyParams{
-				Day:        postgres.NewDate(u.Day),
-				EventCount: u.EventCount,
-				ProjectID:  u.ProjectID,
+				Day:               postgres.NewDate(u.Day),
+				EventCount:        u.EventCount,
+				ProjectID:         u.ProjectID,
+				WebRecordingCount: pgtype.Int8{Int64: u.WebRecordings, Valid: !u.RecordingsUnread},
+				AppRecordingCount: pgtype.Int8{Int64: u.AppRecordings, Valid: !u.RecordingsUnread},
 			})
 		}
 
@@ -141,12 +260,12 @@ func (s *Service) RecordDailyUsage(ctx context.Context, usage []DailyUsage) erro
 			failedChunkStart = start
 			slog.ErrorContext(ctx, "failed to upsert daily usage", slogx.Error(err),
 				slog.String("project_id", chunk[i].ProjectID),
-				slog.Time("day", chunk[i].Day)) // puglint:exempt — otelpgx records it on the batch span
+				slog.Time("day", chunk[i].Day)) // puglint:exempt (otelpgx records it on the batch span)
 		})
 		// Exec's generated body closes the batch but throws Close's error away, and
 		// the trailing Sync/ReadyForQuery is read there rather than by any Exec. A
-		// chunk that dies after its last statement result -- connection loss, a
-		// failure surfacing at the implicit transaction's commit -- therefore reaches
+		// chunk that dies after its last statement result (connection loss, a
+		// failure surfacing at the implicit transaction's commit) therefore reaches
 		// no callback. Closing again returns the error pgx latched (a second Close on
 		// a clean batch is a nil-returning no-op), so the pass cannot go on to stamp
 		// usage_computed_at over counts it never wrote.
@@ -154,7 +273,7 @@ func (s *Service) RecordDailyUsage(ctx context.Context, usage []DailyUsage) erro
 			firstErr = closeErr
 			failedChunkStart = start
 			slog.ErrorContext(ctx, "daily usage batch failed at close", slogx.Error(closeErr),
-				slog.Int("chunk_start", start), slog.Int("chunk_size", len(chunk))) // puglint:exempt — otelpgx records it on the batch span
+				slog.Int("chunk_start", start), slog.Int("chunk_size", len(chunk))) // puglint:exempt (otelpgx records it on the batch span)
 		}
 	}
 	if firstErr != nil {
@@ -176,15 +295,21 @@ func FreezeDailyUsageInTx(ctx context.Context, w *dbwrite.Queries, orgID, projec
 	}
 	days := make([]pgtype.Date, 0, len(usage))
 	counts := make([]int64, 0, len(usage))
+	web := make([]int64, 0, len(usage))
+	app := make([]int64, 0, len(usage))
 	for _, u := range usage {
 		days = append(days, postgres.NewDate(u.Day))
 		counts = append(counts, u.EventCount)
+		web = append(web, u.WebRecordings)
+		app = append(app, u.AppRecordings)
 	}
 	if err := w.FreezeUsageDaily(ctx, dbwrite.FreezeUsageDailyParams{
-		Days:        days,
-		EventCounts: counts,
-		OrgID:       orgID,
-		ProjectID:   projectID,
+		Days:               days,
+		EventCounts:        counts,
+		OrgID:              orgID,
+		ProjectID:          projectID,
+		WebRecordingCounts: web,
+		AppRecordingCounts: app,
 	}); err != nil {
 		slog.ErrorContext(ctx, "failed to freeze daily usage", slogx.Error(err), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
@@ -211,7 +336,7 @@ func (s *Service) CountStoredDays(ctx context.Context, from, to time.Time) (int6
 
 // CountKnownProjects reports how many of the given project ids exist in Postgres.
 // The meter uses it to tell a routine deleted project apart from a Postgres that
-// does not know the projects ClickHouse is reporting at all — the second would
+// does not know the projects ClickHouse is reporting at all. The second would
 // otherwise reconcile every stored cell away and stamp every org with a zero,
 // because an unknown project's upsert writes nothing and reports success.
 func (s *Service) CountKnownProjects(ctx context.Context, projectIDs []string) (int64, error) {
@@ -284,7 +409,7 @@ func (s *Service) DeleteUnmeteredDays(ctx context.Context, usage []DailyUsage, f
 // it falls in the period containing its own UTC midnight.
 //
 // That is why both bounds use CeilDayUTC where every other call site pairs
-// Floor/Ceil, and it is exact only while periods start at midnight — which is
+// Floor/Ceil, and it is exact only while periods start at midnight, which is
 // why PeriodFor takes a day-of-month rather than an instant. An anchor carrying
 // a time of day would make Ceil silently drop the first partial day from this
 // sum while ListDailyUsage's Floor keeps it in the series, and the two would
@@ -327,7 +452,7 @@ type OrgPeriod struct {
 // reads as a metered zero.
 //
 // The windows are per-org because quotas run on a billing anniversary, so unlike
-// a calendar month they do not all start on the same day — and an org whose anchor
+// a calendar month they do not all start on the same day, and an org whose anchor
 // day is still ahead in the month is inside a period that began in the previous
 // one, which is why a full pass widens its rescan to the earliest of them.
 func (s *Service) OrgPeriods(ctx context.Context, now time.Time) ([]OrgPeriod, error) {

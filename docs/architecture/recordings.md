@@ -190,6 +190,14 @@ alike.
 `shared.activity`'s `GetProfileSessions` sets `recorded` on a session with a counted
 recording.
 
+## Usage
+
+`pug cron usage` counts recordings beside events: sessions whose recording counted, per project
+and per day the session started, split by platform, in `web_recording_count` and
+`app_recording_count` on `usage_daily` and `usage_periods` (migration 057). `GetUsage` returns
+them, and nothing bills on them. [`usage.md`](usage.md) section 2.1 has how they merge with the
+events' counts.
+
 ## Retention, purge and erasure
 
 - **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
