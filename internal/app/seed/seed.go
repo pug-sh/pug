@@ -1,19 +1,18 @@
-// Package seed orchestrates the `pug seed` command: it resets the data stores
-// (or clears just the demo rows) and runs the same event-gated demo flow as the
-// demo worker (internal/app/workers/demo). The CLI layer (cmd/pug) only parses
-// flags and calls Run, keeping the orchestration testable and out of main.
+// Package seed orchestrates the `pug seed` command: it resets the data stores and
+// builds the demo as the demo worker does (internal/app/workers/demo), without
+// going on to play it. The CLI layer (cmd/pug) only parses flags and calls Run,
+// keeping the orchestration testable and out of main.
 package seed
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	migrateclickhouse "github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratepostgres "github.com/pug-sh/pug/internal/app/migrate/postgres"
-	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
+	"github.com/pug-sh/pug/internal/app/workers/demo"
 	chdeps "github.com/pug-sh/pug/internal/deps/clickhouse"
 	pgdeps "github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -22,31 +21,69 @@ import (
 
 // Options configures a seed run. The CLI populates these from its flags.
 type Options struct {
-	Count     int64 // total number of events to generate
-	BatchSize int   // events per ClickHouse insert batch
-	NoReset   bool  // skip migrate down/up; clear the demo tables and re-seed instead
+	Months  int  // of history in a new demo, 1 to 6
+	NoReset bool // keep the stores as they are, and only bring the demo up to now
 }
 
-// Run resets the stores (unless NoReset) and seeds the demo project. By default
-// it rolls both stores' migrations down then up so they start from a clean
-// schema; NoReset leaves the schema in place and clears just the demo rows
-// before re-seeding (so a re-seed never pairs fresh events with a stale profile
-// set).
+// Run resets the stores (unless NoReset) and builds the demo. The reset rolls
+// both stores' migrations down then up, so they start from a clean schema.
+// NoReset deletes nothing: an unfinished demo is finished, a finished one goes on
+// where it stopped, and beside an old one the new one is built.
 func Run(ctx context.Context, opts Options) error {
-	// A bad demo admin password fails here, before the reset drops anything.
+	// Whatever is wrong fails here, before the reset drops anything.
+	if opts.Months < 1 || opts.Months > 6 {
+		return fmt.Errorf("the demo's history can be 1 to 6 months long, not %d", opts.Months)
+	}
 	if _, err := pgseed.AdminPasswordFromEnv(); err != nil {
 		return err
 	}
-	// Clear the existing demo rows only on the NoReset path: the reset path drops
-	// and recreates the schema, so it already starts empty. That condition is
-	// exactly opts.NoReset, so bind it directly rather than defaulting and flipping.
-	clearDemoRows := opts.NoReset
+	var pgCfg pgdeps.Config
+	if err := envconfig.Process(ctx, &pgCfg); err != nil {
+		return err
+	}
+	pg, err := pgdeps.NewWriterPool(ctx, &pgCfg)
+	if err != nil {
+		return err
+	}
+	defer pg.Close()
+	lock, err := demo.TakeLock(ctx, pg)
+	if err != nil {
+		return err
+	}
+	defer lock.Close(ctx)
+
 	if !opts.NoReset {
 		if err := resetStores(ctx); err != nil {
 			return err
 		}
 	}
-	return seedDemoData(ctx, opts.Count, opts.BatchSize, clearDemoRows)
+
+	var chCfg chdeps.Config
+	if err := envconfig.Process(ctx, &chCfg); err != nil {
+		return err
+	}
+	chDB, err := chdeps.NewFromConfig(ctx, &chCfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := chDB.Conn.Close(); err != nil {
+			slog.WarnContext(ctx, "failed to close ClickHouse connection", slogx.Error(err))
+		}
+	}()
+
+	project, kind, err := pgseed.SeedAccount(ctx, pg, true)
+	if err != nil {
+		return fmt.Errorf("seed account: %w", err)
+	}
+	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
+		return fmt.Errorf("seed demo dashboards: %w", err)
+	}
+	if _, err := demo.Build(ctx, lock, pg, chDB.Conn, project, kind, demo.BuildOptions{Months: opts.Months}); err != nil {
+		return fmt.Errorf("build the demo: %w", err)
+	}
+	slog.InfoContext(ctx, "demo seed complete", slog.String("project_id", project.ID))
+	return nil
 }
 
 // resetStores rolls Postgres and ClickHouse migrations all the way down then
@@ -68,99 +105,5 @@ func resetStores(ctx context.Context) error {
 			return fmt.Errorf("migrate %s up: %w", m.name, err)
 		}
 	}
-	return nil
-}
-
-// seedDemoData runs the same event-gated flow as the demo worker
-// (internal/app/workers/demo): ensure the demo account, backfill events, seed
-// Postgres profiles for exactly the users that produced events, copy those
-// profiles into ClickHouse, then backfill crawler requests. When clearDemoRows
-// is set (the NoReset path) it first clears the demo events + profiles from
-// ClickHouse and the demo profiles from Postgres, so a re-seed starts clean
-// instead of pairing fresh events with stale profiles.
-func seedDemoData(ctx context.Context, count int64, batchSize int, clearDemoRows bool) error {
-	var pgCfg pgdeps.Config
-	if err := envconfig.Process(ctx, &pgCfg); err != nil {
-		return err
-	}
-	pg, err := pgdeps.NewWriterPool(ctx, &pgCfg)
-	if err != nil {
-		return err
-	}
-	defer pg.Close()
-
-	var chCfg chdeps.Config
-	if err := envconfig.Process(ctx, &chCfg); err != nil {
-		return err
-	}
-	chDB, err := chdeps.NewFromConfig(ctx, &chCfg)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := chDB.Conn.Close(); err != nil {
-			slog.WarnContext(ctx, "failed to close ClickHouse connection", slogx.Error(err))
-		}
-	}()
-	ch := chDB.Conn
-
-	project, err := pgseed.SeedAccount(ctx, pg)
-	if err != nil {
-		return fmt.Errorf("seed account: %w", err)
-	}
-
-	if clearDemoRows {
-		// events and profiles are shared tables keyed by project_id, so scope the
-		// wipe to the demo project: a blanket TRUNCATE would delete every other
-		// project's data. ALTER ... DELETE WHERE project_id mirrors the Postgres
-		// ResetDemoProfiles below; mutations_sync = 1 blocks until the rows are
-		// physically gone so the re-backfill that follows can't race stale
-		// survivors (events carry fresh ids each run, so leftovers would
-		// double-count rather than dedup).
-		for _, table := range []string{"events", "profiles"} {
-			slog.InfoContext(ctx, "clearing clickhouse demo rows",
-				slog.String("table", table), slog.String("project_id", project.ID))
-			query := fmt.Sprintf("ALTER TABLE %s DELETE WHERE project_id = ? SETTINGS mutations_sync = 1", table)
-			if err := ch.Exec(ctx, query, project.ID); err != nil {
-				return fmt.Errorf("clear %s for project %s: %w", table, project.ID, err)
-			}
-		}
-		// Clear the Postgres demo profiles too. Without this, the leftover rows
-		// trip seedProfilesForUsers' idempotency skip and the fresh backfill's
-		// events get paired with the stale profile set (orphan profiles/events).
-		slog.InfoContext(ctx, "clearing postgres demo profiles", slog.String("project_id", project.ID))
-		if err := pgseed.ResetDemoProfiles(ctx, pg, project.ID); err != nil {
-			return err
-		}
-	}
-
-	indices, err := chseed.BackfillEvents(ctx, ch, project.ID, project.CreateTime.Time, count, batchSize)
-	if err != nil {
-		return fmt.Errorf("backfill events: %w", err)
-	}
-	if err := pgseed.SeedProfilesForUsers(ctx, pg, project.ID, indices); err != nil {
-		return fmt.Errorf("seed profiles: %w", err)
-	}
-	if err := chseed.CopyProfilesToClickHouse(ctx, pg, ch, project.ID); err != nil {
-		return fmt.Errorf("copy profiles to clickhouse: %w", err)
-	}
-	if err := chseed.BackfillCrawlerRequests(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
-		return err
-	}
-
-	// Saved showcase dashboards are static config (they reference event kinds /
-	// properties, not rows), so they are ensured idempotently after the data is
-	// in place rather than cleared/recreated on the --no-reset path.
-	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
-		return fmt.Errorf("seed demo dashboards: %w", err)
-	}
-	if err := pgseed.SeedDemoNotes(ctx, pg, project, time.Now()); err != nil {
-		return fmt.Errorf("seed demo notes: %w", err)
-	}
-
-	slog.InfoContext(ctx, "demo seed complete",
-		slog.String("project_id", project.ID),
-		slog.Int("profiles", len(indices)),
-	)
 	return nil
 }

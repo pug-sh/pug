@@ -121,19 +121,18 @@ func TestStartWorkerReadsUsersBack(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	want := errors.New("boom")
-	if err := StartWorker(ctx, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
+	if err := StartWorker(ctx, nil, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
 		t.Errorf("StartWorker() = %v, want %v", err, want)
 	}
 }
 
-// The worker writes the notes itself, into the Postgres its settings name.
+// The worker writes the notes itself.
 func TestStartWorkerWritesNotes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	ch, pg := testutil.SetupClickHouse(t), testutil.SetupPostgres(t)
-	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
-	project, err := pgseed.SeedAccount(t.Context(), pg.PgW)
+	project, _, err := pgseed.SeedAccount(t.Context(), pg.PgW, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +144,7 @@ func TestStartWorkerWritesNotes(t *testing.T) {
 	least, got := scripted(), 0
 	var worker sync.WaitGroup
 	worker.Go(func() {
-		if err := StartWorker(ctx, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
+		if err := StartWorker(ctx, pg.PgW, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
 			t.Error(err)
 		}
 	})

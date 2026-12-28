@@ -188,9 +188,9 @@ Google and generic OIDC sign-in are documented in
 
 ### Demo data
 
-`./bin/pug seed` fills a "Pug & Pals" demo project with ~6 months of history, so
-dashboards, insights, and profiles have something to show. Profiles are seeded
-only for users that produced events, so the data is internally consistent.
+`./bin/pug seed` fills a "Pug & Pals" demo project with two months of history, so
+dashboards, insights, notes, goals and profiles have something to show. It is a shop
+with good and bad days, and Pug notes them as it would for a real one.
 
 > **Local databases only.** By default `seed` migrates Postgres and ClickHouse
 > all the way down and back up, dropping every table, not just the demo rows.
@@ -199,11 +199,9 @@ only for users that produced events, so the data is internally consistent.
 > exported variable beats `.env`. Point it at a disposable local or demo
 > database.
 
-Pass `--no-reset` to keep the schema; it then deletes the demo project's own
-events and profiles before re-seeding them, leaving other projects untouched.
-Volume is tunable with `--count` (default 500,000 events) and `--batch` (default
-10,000 events per insert). Run it from the repo root; it reads the same `.env`
-as the rest of the CLI.
+Pass `--no-reset` to delete nothing: it then only writes what has happened in the
+shop since the last run. `--months` says how much history a new demo gets, from 1 to
+6 months. Run it from the repo root; it reads the same `.env` as the rest of the CLI.
 
 Two read-only accounts are seeded, plus an admin if you ask for one:
 
@@ -218,12 +216,10 @@ Two read-only accounts are seeded, plus an admin if you ask for one:
   restores the admin's role only while they match. A default `pug seed` resets
   the database, though, and so recreates the admin from the current value.
 
-For a live stream of traffic instead of a one-shot backfill, set
-`PUG_DEMO_ENABLED=true`: `./bin/pug dev` then also runs the demo worker. It
-backfills an **empty** project once, so after `pug seed` it skips straight to
-playing new sessions out in real time. If you seed with a smaller `--count`,
-lower `PUG_DEMO_SEED_COUNT` to match: the worker reads a project holding fewer
-events than that as an interrupted backfill and warns rather than topping it up.
+For live traffic too, set `PUG_DEMO_ENABLED=true`: `./bin/pug dev` then also runs
+the demo worker, which goes on where `pug seed` stopped. Only one process can write
+the demo at a time, so `pug seed` refuses to run beside it. A demo that an earlier
+version seeded goes on as before until you run `pug seed` again.
 
 ## Development
 

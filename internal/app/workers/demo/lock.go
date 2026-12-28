@@ -1,0 +1,83 @@
+package demo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/pug-sh/pug/internal/slogx"
+)
+
+// lockClass is the first number of the demo's advisory lock. The jobs' locks have one number, and the ones in sqlc's queries that have two
+// begin with "pug1" to "pug3".
+const lockClass = 1886742324 // "pug4"
+
+// checkTimeout is how long a check of the lock waits for Postgres.
+const checkTimeout = 10 * time.Second
+
+var (
+	// ErrBusy is TakeLock's answer while somebody else writes the demo.
+	ErrBusy    = errors.New("another process is writing the demo: a `pug worker demo`, `pug dev` or `pug seed`")
+	errDeleted = errors.New("the demo's project was deleted")
+)
+
+// Lock lets one process at a time write the demo. Two would store the same events twice, since each asks only once what is there. A build
+// can take hours, so the lock lasts as long as a connection of its own does, not one transaction as the jobs' locks do. That rules out a
+// pooler in transaction mode between here and Postgres.
+type Lock struct{ conn *pgx.Conn }
+
+// TakeLock takes the lock, or returns ErrBusy.
+func TakeLock(ctx context.Context, pg *pgxpool.Pool) (*Lock, error) {
+	cfg := pg.Config().ConnConfig
+	cfg.Tracer = nil // it would trace a check every few seconds
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect for the demo's lock: %w", err)
+	}
+	l := &Lock{conn: conn}
+	// Postgres mustn't end a connection that is only idle. One whose machine is gone ends within two minutes, and the lock with it.
+	if _, err := conn.Exec(ctx, `SET idle_session_timeout = 0; SET tcp_keepalives_idle = 60; SET tcp_keepalives_interval = 10;
+		SET tcp_keepalives_count = 6`); err != nil {
+		l.Close(ctx)
+		return nil, fmt.Errorf("prepare the demo's lock: %w", err)
+	}
+	var taken bool
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1, 0)", lockClass).Scan(&taken); err != nil {
+		l.Close(ctx)
+		return nil, fmt.Errorf("take the demo's lock: %w", err)
+	}
+	if !taken {
+		l.Close(ctx)
+		return nil, ErrBusy
+	}
+	return l, nil
+}
+
+// check returns an error once the connection is gone, and the lock with it, or once the demo's project is.
+func (l *Lock) check(ctx context.Context, projectID string) error {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	var live bool
+	if err := l.conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1 AND deletion_time IS NULL)", projectID).
+		Scan(&live); err != nil {
+		return fmt.Errorf("check the demo's lock: %w", err)
+	}
+	if !live {
+		return errDeleted
+	}
+	return nil
+}
+
+// Close gives the lock back, also when ctx is done.
+func (l *Lock) Close(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
+	defer cancel()
+	if err := l.conn.Close(ctx); err != nil {
+		slog.WarnContext(ctx, "failed to close the connection of the demo's lock", slogx.Error(err))
+	}
+}

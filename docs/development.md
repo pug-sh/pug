@@ -71,16 +71,16 @@ migration, add `--direction down --num 1`. NATS has no down.
 The seed:
 
 1. Resets Postgres and ClickHouse by migrating them down and back up.
-2. Creates the demo org and its project. Both are named `default`.
-3. Writes about six months of events (500,000 by default) and the profiles
-   behind them.
-4. Adds the demo dashboards.
-5. Creates `admin@pug.example` as the demo org's admin, with
+2. Creates the demo org, named `default`, and its project.
+3. Creates `admin@pug.example` as the demo org's admin, with
    `PUG_DEMO_ADMIN_PASSWORD` as its password.
+4. Adds the demo's dashboards and goals.
+5. Writes two months of the shop's history, with its profiles and the notes that
+   Pug would have written about it. The project is named `Pug & Pals (being built)`
+   until this is done, and `Pug & Pals` after it.
 
-A default run takes a minute or two. Pass `--count 50000` for a quicker one. If
-you also run the demo worker (`PUG_DEMO_ENABLED=true`), set
-`PUG_DEMO_SEED_COUNT` to the same number.
+A default run takes a few minutes. Pass `--months 1` for a quicker one, or
+`--months 6` for as much history as the public demo starts with.
 
 > **The seed wipes both databases.** The reset drops every table in whatever
 > `DATABASE_URL` and `CLICKHOUSE_URL` point at, with no prompt. Only run it
@@ -97,8 +97,10 @@ These accounts exist after a seed:
 | `woof@pug.sh` | None | Owns the demo data. Read-only. |
 | `snoop@pug.sh` | None | Read-only viewer. Open `/demo` with `PUG_DEMO_ENABLED=true` to sign in as it. |
 
-`./bin/pug seed --no-reset` re-seeds without the reset. It keeps the schema and
-every other project, and replaces only the demo project's events and profiles.
+`./bin/pug seed --no-reset` deletes nothing. It writes what has happened in the shop
+since the last run, or builds the new demo beside one that an earlier version seeded.
+Stop `pug dev` first if it runs the demo worker (`PUG_DEMO_ENABLED=true`): only one
+process can write the demo at a time.
 
 ## 5. Start Pug
 
