@@ -443,7 +443,8 @@ in S3-compatible storage, with rows in `recording_chunks` and
 1. It reads from both tables every session one of a request's identifiers
    recorded in. A session goes whole, since any chunk of it can show the person.
    A request with none left gets `recordings` in its `done_tables`.
-2. It deletes each session's folder of files.
+2. It writes the sessions on their requests, in `session_ids`, then deletes each
+   session's folder of files.
 3. It queues the delete of the session's summary, in `recording_sessions`, with
    `mutations_sync = 0`.
 4. Once a later pass finds the summary gone, it queues the delete of the
@@ -461,6 +462,10 @@ Without file storage, a request of someone with recordings stays open and each
 pass fails naming the missing storage, because without the rows nothing would
 lead to the files. The step gets one of the pass's three minutes, so slow storage
 leaves the rest its time.
+
+A chunk saved after the freeze is `pug cron recordings`' to erase: it checks each
+batch it saves against the erasure requests, by person and by `session_ids`
+([recordings.md](recordings.md)).
 
 ### What erasure leaves
 

@@ -49,6 +49,17 @@ func (f *fixture) wantRecording(t *testing.T, s3 *testutil.TestS3, projectID, se
 	}
 }
 
+// erasedSessions reads the sessions written down on a request, sorted.
+func (f *fixture) erasedSessions(t *testing.T, id string) []string {
+	t.Helper()
+	var sessions []string
+	if err := f.pg.PgW.QueryRow(t.Context(), "select session_ids from compliance_requests where id = $1", id).Scan(&sessions); err != nil {
+		t.Fatalf("read the sessions of request %s: %v", id, err)
+	}
+	slices.Sort(sessions)
+	return sessions
+}
+
 // passAfterDeletes runs a pass once every delete queued so far is applied.
 func (f *fixture) passAfterDeletes(t *testing.T) {
 	t.Helper()
@@ -106,6 +117,11 @@ func TestErasureTakesEveryRecordingOfThePerson(t *testing.T) {
 	f.passAfterDeletes(t)
 
 	f.wantCompleted(t, id)
+	want := []string{known, anonymous}
+	slices.Sort(want)
+	if got := f.erasedSessions(t, id); !slices.Equal(got, want) {
+		t.Errorf("the request names sessions %v, want %v", got, want)
+	}
 	for key, session := range gone {
 		f.wantRecording(t, s3, f.projectID, session, key, false)
 	}
@@ -197,6 +213,9 @@ func TestAFailedRecordingDeleteIsRetried(t *testing.T) {
 			}
 			if o := f.outcome(t, id); o.status != "processing" {
 				t.Fatalf("request is %s after a failed delete, want processing", o.status)
+			}
+			if got := f.erasedSessions(t, id); !slices.Equal(got, []string{session}) {
+				t.Errorf("the request names sessions %v once their delete began, want %s", got, session)
 			}
 			f.passUntilCompleted(t, id)
 			f.wantRecording(t, s3, f.projectID, session, key, false)

@@ -11,9 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addErasedSessions = `-- name: AddErasedSessions :exec
+update compliance_requests
+set session_ids = array(select unnest(session_ids) union select unnest($1::text[]))
+where id = $2 and project_id = $3 and kind = 'erase'
+`
+
+type AddErasedSessionsParams struct {
+	SessionIds []string
+	ID         string
+	ProjectID  string
+}
+
+// Adds to the sessions whose recordings go with an erase request. Written before they go: a chunk
+// of one that is saved later can name someone else, and only this ties it to the request.
+func (q *Queries) AddErasedSessions(ctx context.Context, arg AddErasedSessionsParams) error {
+	_, err := q.db.Exec(ctx, addErasedSessions, arg.SessionIds, arg.ID, arg.ProjectID)
+	return err
+}
+
 const completeEraseRequest = `-- name: CompleteEraseRequest :execrows
 update compliance_requests
-set status = 'completed', completed_at = now()
+set status = 'completed', completed_at = clock_timestamp()
 where id = $1 and project_id = $2 and kind = 'erase' and status = 'processing'
   and batch_id = $3::char(20)
 `
@@ -26,6 +45,8 @@ type CompleteEraseRequestParams struct {
 
 // Completes a processing erase request in a batch.
 // One another writer moved on, such as the old worker during the cutover, is left as it is.
+// Not now(), which is when the transaction began, before it waited for note writes: a recording
+// chunk that arrived during the wait would count as sent after the erasure.
 func (q *Queries) CompleteEraseRequest(ctx context.Context, arg CompleteEraseRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeEraseRequest, arg.ID, arg.ProjectID, arg.BatchID)
 	if err != nil {

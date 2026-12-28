@@ -13,6 +13,7 @@ import (
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -76,14 +77,15 @@ func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) e
 		return fail("failed to read the recordings of erase requests", err)
 	}
 	left := map[recordings.Session]bool{}
+	takes := map[*batchedRequest][]string{}
 	for _, r := range reqs {
-		done := true
 		for _, id := range r.ids {
 			for _, rs := range recorded[pair{r.projectID, id}] {
-				left[rs], done = true, false
+				left[rs] = true
+				takes[r] = append(takes[r], rs.ID)
 			}
 		}
-		if done {
+		if len(takes[r]) == 0 {
 			r.done[recordingsDone] = true
 		}
 	}
@@ -109,6 +111,13 @@ func (s *Service) eraseRecordings(ctx context.Context, reqs []*batchedRequest) e
 			withSummary = append(withSummary, rs)
 		} else {
 			without = append(without, rs)
+		}
+	}
+	for r, sessions := range takes {
+		if err := s.write.AddErasedSessions(ctx, dbwrite.AddErasedSessionsParams{
+			SessionIds: sessions, ID: r.id, ProjectID: r.projectID,
+		}); err != nil {
+			return fail("failed to record the sessions erase requests take", err)
 		}
 	}
 	files, err := recordings.EraseSummaries(ctx, s.ch, s.recordings, withSummary)
