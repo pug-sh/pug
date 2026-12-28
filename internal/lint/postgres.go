@@ -2,7 +2,9 @@ package lint
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
+	"reflect"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -26,43 +28,233 @@ func runPgType(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	eachFile(pass, func(w *fileWalk, file *ast.File) {
-		report := func(n, marked ast.Node, t types.Type) {
-			if isGoNull(t) && !w.exempt(marked) {
-				pass.Reportf(n.Pos(), "%s crosses to or from Postgres; a value that can be null is a pgtype value", typeName(t))
-			}
-		}
+		literals := argumentLiterals(pass.TypesInfo, file)
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				fn := callee(pass, n)
-				if !isPgx(fn) {
-					return true
-				}
-				switch fn.Name() {
-				case "Exec", "Query", "QueryRow", "Queue":
-					for _, arg := range n.Args {
-						report(arg, n, pass.TypesInfo.TypeOf(arg))
+				if isPgx(fn) && fn.Signature().Variadic() {
+					if w.exempt(n) {
+						return true
 					}
-				case "Scan":
-					for _, arg := range n.Args {
-						if ptr, ok := pass.TypesInfo.TypeOf(arg).(*types.Pointer); ok {
-							report(arg, n, ptr.Elem())
-						}
-					}
+					checkPgxCall(pass, n, fn, literals)
 				}
 			case *ast.Ident:
-				// pgx.RowTo[*time.Time] scans into its type argument.
-				if !isPgx(pass.TypesInfo.Uses[n]) || !strings.HasPrefix(n.Name, "RowTo") {
-					return true
-				}
-				for t := range pass.TypesInfo.Instances[n].TypeArgs.Types() {
-					report(n, n, t)
+				if isPgx(pass.TypesInfo.Uses[n]) && strings.HasPrefix(n.Name, "RowTo") && !w.exempt(n) {
+					checkPgxCollector(pass, n)
 				}
 			}
 			return true
 		})
 	})
 	return nil, nil
+}
+
+func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, literals map[types.Object]*ast.CompositeLit) {
+	switch fn.Name() {
+	case "Exec", "Query", "QueryRow", "Queue", "Scan":
+	default:
+		return
+	}
+	info := pass.TypesInfo
+	// The fixed parameters are the context and SQL (or just SQL for Queue).
+	fixed := fn.Signature().Params().Len() - 1
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		if selection := info.Selections[sel]; selection != nil && selection.Kind() == types.MethodExpr {
+			fixed++
+		}
+	}
+	args := call.Args[fixed:]
+	if call.Ellipsis.IsValid() {
+		lit := resolveArgumentLiteral(info, args[0], literals)
+		if lit == nil {
+			return
+		}
+		args = argumentElements(lit)
+	}
+
+	if fn.Name() == "Scan" {
+		for _, arg := range args {
+			// Scan takes the address of the destination, so only its element type
+			// represents the actual value read from Postgres.
+			if ptr, ok := info.TypeOf(arg).Underlying().(*types.Pointer); ok {
+				reportPgNull(pass, arg, ptr.Elem())
+			}
+		}
+		return
+	}
+
+	rewriter := pgxRewriter(fn.Pkg())
+	options := true
+	for _, arg := range args {
+		t := info.TypeOf(arg)
+		if options && rewriter != nil && types.Implements(t, rewriter) {
+			if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+				t = ptr.Elem()
+			}
+			if name := pgxTypeName(t); name == "NamedArgs" || name == "StrictNamedArgs" {
+				if lit := resolveArgumentLiteral(info, arg, literals); lit != nil {
+					for _, value := range argumentElements(lit) {
+						reportPgNull(pass, value, info.TypeOf(value))
+					}
+				}
+			}
+			continue
+		}
+		if fn.Name() != "Queue" && options {
+			switch pgxTypeName(t) {
+			case "QueryExecMode":
+				continue
+			case "QueryResultFormats", "QueryResultFormatsByOID":
+				if fn.Name() != "Exec" {
+					continue
+				}
+			}
+		}
+		options = false
+		reportPgNull(pass, arg, t)
+	}
+}
+
+func reportPgNull(pass *analysis.Pass, n ast.Node, t types.Type) {
+	if isGoNull(t) {
+		pass.Reportf(n.Pos(), "%s crosses to or from Postgres; a value that can be null is a pgtype value", typeName(t))
+	}
+}
+
+func pgxRewriter(pkg *types.Package) *types.Interface {
+	if pkg.Path() != pgxPkg {
+		for _, imported := range pkg.Imports() {
+			if imported.Path() == pgxPkg {
+				pkg = imported
+				break
+			}
+		}
+	}
+	if pkg.Path() == pgxPkg {
+		if obj := pkg.Scope().Lookup("QueryRewriter"); obj != nil {
+			return obj.Type().Underlying().(*types.Interface)
+		}
+	}
+	return nil
+}
+
+func pgxTypeName(t types.Type) string {
+	if named, ok := types.Unalias(t).(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == pgxPkg {
+		return named.Obj().Name()
+	}
+	return ""
+}
+
+func argumentElements(lit *ast.CompositeLit) []ast.Expr {
+	values := make([]ast.Expr, 0, len(lit.Elts))
+	for _, expr := range lit.Elts {
+		if entry, ok := expr.(*ast.KeyValueExpr); ok {
+			expr = entry.Value
+		}
+		values = append(values, expr)
+	}
+	return values
+}
+
+// argumentLiterals tracks local literal initializers when the variable's only
+// use is the argument. A second use could mutate it or pass it to other code.
+func argumentLiterals(info *types.Info, file *ast.File) map[types.Object]*ast.CompositeLit {
+	literals := map[types.Object]*ast.CompositeLit{}
+	used := map[types.Object]bool{}
+	record := func(n ast.Expr, value ast.Expr) {
+		if id, ok := n.(*ast.Ident); ok && id.Name != "_" {
+			if obj := info.Defs[id]; obj != nil && obj.Parent() != obj.Pkg().Scope() {
+				if lit := resolveArgumentLiteral(info, value, nil); lit != nil {
+					literals[obj] = lit
+				}
+			}
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if n.Tok == token.DEFINE && len(n.Lhs) == len(n.Rhs) {
+				for i, value := range n.Rhs {
+					record(n.Lhs[i], value)
+				}
+			}
+		case *ast.ValueSpec:
+			if len(n.Names) == len(n.Values) {
+				for i, value := range n.Values {
+					record(n.Names[i], value)
+				}
+			}
+		case *ast.Ident:
+			if obj := info.Uses[n]; literals[obj] != nil {
+				if used[obj] {
+					delete(literals, obj)
+				}
+				used[obj] = true
+			}
+		}
+		return true
+	})
+	return literals
+}
+
+func resolveArgumentLiteral(info *types.Info, expr ast.Expr, literals map[types.Object]*ast.CompositeLit) *ast.CompositeLit {
+	expr = ast.Unparen(expr)
+	if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.AND {
+		expr = ast.Unparen(unary.X)
+	}
+	switch expr := expr.(type) {
+	case *ast.CompositeLit:
+		return expr
+	case *ast.Ident:
+		return literals[info.Uses[expr]]
+	}
+	return nil
+}
+
+func checkPgxCollector(pass *analysis.Pass, use *ast.Ident) {
+	for t := range pass.TypesInfo.Instances[use].TypeArgs.Types() {
+		switch use.Name {
+		case "RowTo", "RowToAddrOf":
+			reportPgNull(pass, use, t)
+		case "RowToStructByPos", "RowToAddrOfStructByPos":
+			checkPgxStructFields(pass, use, t, false)
+		case "RowToStructByName", "RowToAddrOfStructByName", "RowToStructByNameLax", "RowToAddrOfStructByNameLax":
+			checkPgxStructFields(pass, use, t, true)
+		}
+	}
+}
+
+func checkPgxStructFields(pass *analysis.Pass, use *ast.Ident, t types.Type, byName bool) {
+	row, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	var checkFields func(*types.Struct)
+	checkFields = func(st *types.Struct) {
+		for i := range st.NumFields() {
+			field := st.Field(i)
+			if field.Embedded() {
+				if embedded, ok := field.Type().Underlying().(*types.Struct); ok {
+					checkFields(embedded)
+					continue
+				}
+			}
+			scannable := field.Exported() || byName && field.Embedded()
+			if !scannable {
+				continue
+			}
+			tag := reflect.StructTag(st.Tag(i)).Get("db")
+			if byName {
+				tag, _, _ = strings.Cut(tag, ",")
+			}
+			if tag != "-" && isGoNull(field.Type()) {
+				pass.Reportf(use.Pos(), "%s.%s crosses to or from Postgres as %s; a value that can be null is a pgtype value",
+					typeName(t), field.Name(), typeName(field.Type()))
+			}
+		}
+	}
+	checkFields(row)
 }
 
 // checkRepoTypes reads what sqlc generated: the fields of every struct, and what
