@@ -9,8 +9,8 @@ where id = @id and project_id = @project_id;
 
 -- name: UpdateCampaign :one
 update campaigns
-set name = coalesce(nullif(@name, ''), name),
-    notification_data = coalesce(nullif(@notification_data, ''), notification_data),
+set name = coalesce(nullif(@name::text, ''), name),
+    notification_data = coalesce(nullif(@notification_data::text, '')::jsonb, notification_data),
     scheduled_time = coalesce(@scheduled_time, scheduled_time)
 where id = @id and project_id = @project_id
 returning *;

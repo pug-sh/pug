@@ -6,7 +6,7 @@ returning *;
 -- name: UpdateDashboard :one
 update dashboards
 set display_name        = @display_name,
-    description         = coalesce(nullif(@description, ''), description),
+    description         = coalesce(nullif(@description::text, ''), description),
     default_time_range  = @default_time_range,
     default_granularity = @default_granularity
 where id = @id and project_id = @project_id

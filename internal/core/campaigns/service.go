@@ -94,9 +94,12 @@ func (s *Service) UpdateCampaign(ctx context.Context, arg dbwrite.UpdateCampaign
 		return campaign, err
 	}
 
-	scheduledTime := arg.ScheduledTime.Time
+	// The worker sends whatever is published, so a campaign it already took would go out twice.
+	if campaign.Status != StatusScheduled {
+		return campaign, nil
+	}
 
-	if err := s.sendCampaignToNATS(ctx, campaign, scheduledTime); err != nil {
+	if err := s.sendCampaignToNATS(ctx, campaign, campaign.ScheduledTime.Time); err != nil {
 		slog.ErrorContext(ctx, "failed to send updated campaign to NATS", slogx.Error(err), slog.String("campaign_id", campaign.ID))
 		telemetry.RecordError(ctx, err)
 	}

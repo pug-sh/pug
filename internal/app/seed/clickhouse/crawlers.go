@@ -392,14 +392,19 @@ type chStore struct {
 }
 
 func (s chStore) earliestCrawlerRequest(ctx context.Context, projectID string) (time.Time, bool, error) {
+	query, args, err := chq.NewQuery().
+		Select("min(occur_time)", "count()").
+		From("events").
+		Where(chq.Eq("project_id", projectID), chq.Eq("kind", crawler.EventKind)).
+		Build()
+	if err != nil {
+		return time.Time{}, false, err
+	}
 	var (
 		earliest time.Time
 		n        uint64
 	)
-	if err := s.ch.QueryRow(ctx,
-		"SELECT min(occur_time), count() FROM events WHERE project_id = ? AND kind = ?",
-		projectID, crawler.EventKind,
-	).Scan(&earliest, &n); err != nil {
+	if err := s.ch.QueryRow(ctx, query, args...).Scan(&earliest, &n); err != nil {
 		return time.Time{}, false, err
 	}
 	return earliest, n > 0, nil

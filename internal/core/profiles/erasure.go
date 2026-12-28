@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pug-sh/pug/internal/cookieless"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -304,14 +305,7 @@ func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, i
 // directly. Pinned by TestErasure_ByID_CookielessIsErasable.
 func (s *Service) hasErasableActivity(ctx context.Context, projectID, distinctID string) (bool, error) {
 	if strings.HasPrefix(distinctID, cookieless.IDPrefix) {
-		var n uint64
-		if err := s.ch.QueryRow(ctx,
-			"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?",
-			projectID, distinctID,
-		).Scan(&n); err != nil {
-			return false, err
-		}
-		return n > 0, nil
+		return s.hasRows(ctx, "events", projectID, distinctID)
 	}
 	return s.hasActivity(ctx, projectID, distinctID)
 }
@@ -327,11 +321,20 @@ func (s *Service) hasErasableActivity(ctx context.Context, projectID, distinctID
 // It is NOT a valid probe for cookieless ids, see hasErasableActivity, which
 // routes those to the events table instead.
 func (s *Service) hasActivity(ctx context.Context, projectID, distinctID string) (bool, error) {
+	return s.hasRows(ctx, "distinct_id_activity_states", projectID, distinctID)
+}
+
+func (s *Service) hasRows(ctx context.Context, table, projectID, distinctID string) (bool, error) {
+	query, args, err := chq.NewQuery().
+		Select("count()").
+		From(table).
+		Where(chq.Eq("project_id", projectID), chq.Eq("distinct_id", distinctID)).
+		Build()
+	if err != nil {
+		return false, err
+	}
 	var n uint64
-	if err := s.ch.QueryRow(ctx,
-		"SELECT count() FROM distinct_id_activity_states WHERE project_id = ? AND distinct_id = ?",
-		projectID, distinctID,
-	).Scan(&n); err != nil {
+	if err := s.ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil

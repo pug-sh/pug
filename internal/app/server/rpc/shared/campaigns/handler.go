@@ -187,12 +187,19 @@ func (s *server) Update(
 		return nil, err
 	}
 
+	if data := req.Msg.GetNotificationData(); len(data) > 0 {
+		var object map[string]any
+		if err := json.Unmarshal(data, &object); err != nil || object == nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidNotificationData, "notification_data is not a JSON object")
+		}
+	}
+
 	// SQL uses COALESCE to preserve existing values for empty/null fields
 	campaign, err := s.service.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
 		ID:               req.Msg.GetId(),
 		ProjectID:        principal.Project.ID,
 		Name:             req.Msg.GetName(),
-		NotificationData: req.Msg.GetNotificationData(),
+		NotificationData: string(req.Msg.GetNotificationData()),
 		ScheduledTime:    postgres.TimestampToTimestamptz(req.Msg.GetScheduledTime()),
 	})
 	if err != nil {

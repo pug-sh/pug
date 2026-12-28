@@ -1,6 +1,6 @@
 -- name: SaveProfileDevice :one
 insert into profile_devices (id, platform, profile_id, project_id, properties, status, token)
-values (@id, @platform, @profile_id, @project_id, coalesce(@properties::jsonb, '{}'), @status, nullif(@token, ''))
+values (@id, @platform, @profile_id, @project_id, coalesce(@properties::jsonb, '{}'), @status, nullif(@token::text, ''))
 on conflict (project_id, id) do update set
   platform = excluded.platform,
   -- Preserve existing profile link if the new value is NULL (anonymous re-subscribe).

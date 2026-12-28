@@ -3,9 +3,8 @@
 // backfill of every event stamped before the view existed. Migration 019 builds
 // it on upgrade, and `pug clickhouse rebuild-rollup` rebuilds it on demand.
 //
-// It runs on a *sql.DB, the handle goose gives a Go migration, and imports no pug
-// package, so the test harness can run migration 019 without importing insights,
-// whose own tests import the harness.
+// It runs on a *sql.DB, the handle goose gives a Go migration, and doesn't import
+// insights, whose own tests import the test harness, which runs migration 019.
 package rollup30m
 
 import (
@@ -17,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -35,13 +35,23 @@ const (
 // BuiltQuery counts View in the connection's database: 1 once a build has
 // finished, 0 before one has and while one runs. Built runs it here, and the
 // server runs it on its own connection at start.
-const BuiltQuery = "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
+func BuiltQuery() *chq.Query {
+	return chq.NewQuery().
+		Select("count()").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.Eq("name", View))
+}
 
 // BuildIDQuery returns View's UUID in the connection's database, or "" before a
 // build has finished and while one runs. A build drops View before it empties
 // Table, and creates another, with a UUID of its own. So a reader that gets the
 // same UUID before and after its reads knows that no build emptied Table between.
-const BuildIDQuery = "SELECT any(toString(uuid)) FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
+func BuildIDQuery() *chq.Query {
+	return chq.NewQuery().
+		Select("any(toString(uuid))").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.Eq("name", View))
+}
 
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
@@ -177,7 +187,7 @@ ARRAY JOIN [
     ('$utmContent', coalesce(utm_content, '')),
     ('$browserVersion', coalesce(browser_version, '')),
     ('$osVersion', coalesce(os_version, ''))
-] AS dim`
+] AS dim` // puglint:exempt (part of a CREATE and an INSERT, and the builder only writes SELECTs)
 
 // Keys are the columns Select groups by: every column but the aggregates.
 const Keys = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
@@ -265,12 +275,15 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 
 // refuseInUse returns ErrInUse while the rollup holds rows or has a view.
 func refuseInUse(ctx context.Context, db *sql.DB) error {
-	var rows, views uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+Table).Scan(&rows); err != nil {
+	rows, err := count(ctx, db, chq.NewQuery().Select("count()").From(Table)) // puglint:exempt (any project's rows count)
+	if err != nil {
 		return fmt.Errorf("count %s: %w", Table, err)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name IN ('"+
-		View+"', '"+buildingView+"')").Scan(&views); err != nil {
+	views, err := count(ctx, db, chq.NewQuery().
+		Select("count()").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.In("name", []string{View, buildingView})))
+	if err != nil {
 		return fmt.Errorf("look up %s: %w", View, err)
 	}
 	if rows > 0 || views > 0 {
@@ -368,11 +381,22 @@ func createViewBeforeCutover(ctx context.Context, db *sql.DB, lead time.Duration
 
 // Built reports whether a build has finished: whether View exists.
 func Built(ctx context.Context, db *sql.DB) (bool, error) {
-	var n uint64
-	if err := db.QueryRowContext(ctx, BuiltQuery).Scan(&n); err != nil {
+	n, err := count(ctx, db, BuiltQuery())
+	if err != nil {
 		return false, fmt.Errorf("look up %s: %w", View, err)
 	}
 	return n > 0, nil
+}
+
+// count runs a query of one row that holds a count.
+func count(ctx context.Context, db *sql.DB, q *chq.Query) (uint64, error) {
+	query, args, err := q.Build()
+	if err != nil {
+		return 0, err
+	}
+	var n uint64
+	err = db.QueryRowContext(ctx, query, args...).Scan(&n)
+	return n, err
 }
 
 // Drop removes both views and empties the table, leaving the rollup as migration
@@ -413,8 +437,11 @@ func finish(ctx context.Context, db *sql.DB) error {
 
 // eventsEmpty reports whether events holds no row, reading at most one.
 func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
-	var n uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM (SELECT 1 FROM events LIMIT 1)").Scan(&n); err != nil {
+	n, err := count(ctx, db, chq.NewQuery().
+		With("event", chq.NewQuery().Select("1").From("events").Limit(1)). // puglint:exempt (any project's event counts)
+		Select("count()").
+		From("event"))
+	if err != nil {
 		return false, fmt.Errorf("look for events: %w", err)
 	}
 	return n == 0, nil
@@ -426,10 +453,14 @@ func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
 // server's default database, and its query names the table it writes. A query
 // that holds the name for another reason costs only a cutover.
 func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
-	var n uint64
-	if err := db.QueryRowContext(ctx,
-		"SELECT count() FROM system.processes WHERE query_kind IN ('Insert', 'AsyncInsertFlush')"+
-			" AND (current_database = currentDatabase() OR position(query, currentDatabase()) > 0)").Scan(&n); err != nil {
+	n, err := count(ctx, db, chq.NewQuery().
+		Select("count()").
+		From("system.processes").
+		Where(
+			chq.In("query_kind", []string{"Insert", "AsyncInsertFlush"}),
+			chq.RawCond("(current_database = currentDatabase() OR position(query, currentDatabase()) > 0)"),
+		))
+	if err != nil {
 		return false, fmt.Errorf("look for running inserts: %w", err)
 	}
 	return n > 0, nil
@@ -449,9 +480,16 @@ const backfillQuery = "INSERT INTO " + Table + " (" + Columns + ")\n" + Select +
 // backfillMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.
 func backfillMonths(ctx context.Context, db *sql.DB, cutover time.Time) ([]time.Time, error) {
-	rows, err := db.QueryContext(ctx,
-		"SELECT DISTINCT toYYYYMM(occur_time, 'UTC') AS m FROM events WHERE insert_time < toDateTime64(?, 3, 'UTC') ORDER BY m",
-		cutover)
+	query, args, err := chq.NewQuery().
+		Select("DISTINCT toYYYYMM(occur_time, 'UTC') AS m").
+		From("events"). // puglint:exempt (the rollup is built from every project's events)
+		Where(chq.Lt("insert_time", cutover)).
+		OrderBy("m").
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the months query: %w", err)
+	}
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list months: %w", err)
 	}

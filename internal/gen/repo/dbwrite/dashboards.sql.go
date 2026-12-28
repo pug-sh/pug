@@ -176,7 +176,7 @@ func (q *Queries) DeleteDashboardTilesNotIn(ctx context.Context, arg DeleteDashb
 const updateDashboard = `-- name: UpdateDashboard :one
 update dashboards
 set display_name        = $1,
-    description         = coalesce(nullif($2, ''), description),
+    description         = coalesce(nullif($2::text, ''), description),
     default_time_range  = $3,
     default_granularity = $4
 where id = $5 and project_id = $6
@@ -185,7 +185,7 @@ returning id, project_id, display_name, description, default_time_range, default
 
 type UpdateDashboardParams struct {
 	DisplayName        string
-	Description        interface{}
+	Description        string
 	DefaultTimeRange   string
 	DefaultGranularity string
 	ID                 string

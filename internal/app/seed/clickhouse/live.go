@@ -51,18 +51,26 @@ func NewLiveGenerator() *LiveGenerator {
 func (g *LiveGenerator) Recall(ctx context.Context, ch driver.Conn, projectID string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	rows, err := ch.Query(ctx, `
-		SELECT distinct_id,
-			countIf(kind = 'signup'),
-			countIf(kind IN ('trial_converted', 'subscription_started')),
-			maxIf(occur_time, kind = 'trial_started'),
-			argMaxIf(`+chq.PropertyExpr("trialId")+`, occur_time, kind = 'trial_started'),
-			argMaxIf(`+chq.PropertyExpr("planId")+`, occur_time, kind = 'trial_started')
-		FROM events
-		WHERE project_id = ? AND kind IN ('signup', 'trial_started', 'trial_converted', 'subscription_started')
-		GROUP BY distinct_id`,
-		projectID,
-	)
+	query, args, err := chq.NewQuery().
+		Select(
+			"distinct_id",
+			"countIf(kind = 'signup')",
+			"countIf(kind IN ('trial_converted', 'subscription_started'))",
+			"maxIf(occur_time, kind = 'trial_started')",
+			"argMaxIf("+chq.PropertyExpr("trialId")+", occur_time, kind = 'trial_started')",
+			"argMaxIf("+chq.PropertyExpr("planId")+", occur_time, kind = 'trial_started')",
+		).
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.In("kind", []string{"signup", "trial_started", "trial_converted", "subscription_started"}),
+		).
+		GroupBy("distinct_id").
+		Build()
+	if err != nil {
+		return err
+	}
+	rows, err := ch.Query(ctx, query, args...)
 	if err != nil {
 		return err
 	}

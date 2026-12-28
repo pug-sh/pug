@@ -61,8 +61,12 @@ func Rollup30mUsable(ctx context.Context, conn driver.Conn, cfg Config) bool {
 // database: whether a build, migration 019's or `pug clickhouse rebuild-rollup`'s,
 // has finished. One still running or cut off part way doesn't count.
 func Rollup30mBuilt(ctx context.Context, conn driver.Conn) (bool, error) {
+	query, args, err := rollup30m.BuiltQuery().Build()
+	if err != nil {
+		return false, err
+	}
 	var n uint64
-	if err := conn.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&n); err != nil {
+	if err := conn.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return false, fmt.Errorf("look up %s: %w", rollup30m.View, err)
 	}
 	return n > 0, nil

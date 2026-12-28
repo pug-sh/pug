@@ -118,7 +118,7 @@ New MVs go in `schema/clickhouse/migrations/` as goose migrations; pair the roll
 
 ## ClickHouse Query Builder Conventions
 
-- Prefer `internal/core/clickhouse` query builder for ClickHouse query construction in core packages (`insights`, `events`, filters-related query helpers).
+- Build every ClickHouse `SELECT` with the query builder in `internal/core/clickhouse` (`chq.NewQuery`). The `chqbuilder` lint fails one written as a string: the `chqtenant` lint, which fails a read of a tenant's table with no `project_id` filter, sees only built queries. What the builder can't write stays a string: a delete, an insert, a schema change, and a `SELECT` with no `FROM`. Neither lint checks tests.
 - Use parameterized limits (`LIMIT ?`) through `Query.Limit(...)` and pass `int64` values consistently.
 - Use `RawCond(...)` only for expression-level fragments that are awkward to model otherwise (for example `occur_time >= now() - INTERVAL 30 DAY` or `IN ?` tuple bindings). Keep full query structure (`SELECT/FROM/WHERE/GROUP/ORDER/LIMIT`) in the builder.
 - For property-values query helpers, query builder methods now return build errors; callers must propagate those errors instead of relying on raw-SQL fallbacks.

@@ -541,8 +541,12 @@ func TestIntegration_RebuildChangesTheBuildID(t *testing.T) {
 	db := open(t, ch)
 	buildID := func() string {
 		t.Helper()
+		query, args, err := rollup30m.BuildIDQuery().Build()
+		if err != nil {
+			t.Fatalf("build the build id query: %v", err)
+		}
 		var id string
-		if err := db.QueryRowContext(ctx, rollup30m.BuildIDQuery).Scan(&id); err != nil {
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
 			t.Fatalf("read the build's id: %v", err)
 		}
 		return id

@@ -319,6 +319,247 @@ func TestChqTenant(t *testing.T) {
 	assertDiagnostics(t, got, want)
 }
 
+const fixtureChqBuilder = `package fixtures
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+)
+
+const declared = "SELECT count() FROM events WHERE project_id = ?"
+
+const table = "events"
+
+func inline(ctx context.Context, conn driver.Conn, projectID string) error {
+	return conn.QueryRow(ctx, "SELECT count() FROM "+table+" WHERE project_id = ?", projectID).Err()
+}
+
+func concatenated(columns, where string) string {
+	return "SELECT " + columns + " FROM events WHERE " + where
+}
+
+func formatted(from string) string {
+	return fmt.Sprintf("SELECT count() FROM %s", from)
+}
+
+func lowercaseOverLines() string {
+	return "\n\tselect distinct_id\n\tfrom events"
+}
+
+func commonTable() string {
+	return "WITH seen AS (SELECT id FROM profiles) SELECT count() FROM seen"
+}
+
+func startsWithADeclaredOne() string {
+	return declared + " AND bot = 0"
+}
+
+func inACallback(rows pgx.Rows) ([]string, error) {
+	return pgx.CollectRows(rows, func(pgx.CollectableRow) (string, error) {
+		return "SELECT count() FROM events", nil
+	})
+}
+
+func built(projectID string) *chq.Query {
+	return chq.NewQuery().Select("count()").From("events").
+		Where(chq.Eq("project_id", projectID), chq.RawCond("distinct_id IN (SELECT id FROM seen)"))
+}
+
+func readsNoTable() string { return "SELECT currentDatabase()" }
+
+func notASelect() string { return "INSERT INTO copied SELECT * FROM events" }
+
+func prose() string { return "with the rows from the last run" }
+
+func onPostgres(ctx context.Context, tx pgx.Tx, orgID string) (n int, err error) {
+	return n, tx.QueryRow(ctx, "select count(*) from projects where org_id = $1", orgID).Scan(&n)
+}
+
+func exempted() string {
+	return "SELECT count() FROM events" // puglint:exempt
+}
+
+func exemptedOnTheClosingLine(ctx context.Context, conn driver.Conn, projectID string) error {
+	return conn.Exec(ctx, "SELECT count() FROM events WHERE project_id = ?",
+		projectID) // puglint:exempt
+}
+
+func readsAQuotedFrom() string { return "SELECT 'from'" }
+
+func afterALineComment() string { return "-- what's live\nSELECT count() FROM events" }
+
+func afterABlockComment() string { return "/* row count */ SELECT count() FROM events" }
+
+func dashesInAQuotedName() string { return "SELECT count() AS \"total--events\" FROM events" }
+
+func dashesInABacktickedName() string { return "SELECT count() AS \x60total--events\x60 FROM events" }
+`
+
+func TestChqBuilder(t *testing.T) {
+	const why = " writes a SELECT as a string; build a ClickHouse one with chq.NewQuery, and keep a Postgres one in schema/postgres/queries"
+	got := analyzeFixture(t, lint.ChqBuilder, "internal/lint/fixtures", fixtureChqBuilder)
+	want := []string{
+		"13: declared" + why,
+		"18: inline" + why,
+		"22: concatenated" + why,
+		"26: formatted" + why,
+		"30: lowercaseOverLines" + why,
+		"34: commonTable" + why,
+		"38: startsWithADeclaredOne" + why,
+		"43: inACallback" + why,
+		"73: afterALineComment" + why,
+		"75: afterABlockComment" + why,
+		"77: dashesInAQuotedName" + why,
+		"79: dashesInABacktickedName" + why,
+	}
+	assertDiagnostics(t, got, want)
+}
+
+func TestChqBuilderSkipsTheBuilderItself(t *testing.T) {
+	assertDiagnostics(t, analyze(t, lint.ChqBuilder, nil, "github.com/pug-sh/pug/internal/core/clickhouse"), nil)
+}
+
+const fixturePgType = `package fixtures
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func pointerArgument(ctx context.Context, pool *pgxpool.Pool, end *time.Time) error {
+	_, err := pool.Exec(ctx, "update notes set end_time = $1", end)
+	return err
+}
+
+func sqlNullArguments(ctx context.Context, tx pgx.Tx, text sql.NullString, visitors sql.Null[int64]) error {
+	_, err := tx.Query(ctx, "update notes set text = $1, visitors = $2 returning id", text,
+		visitors)
+	return err
+}
+
+func queuedPointer(b *pgx.Batch, visitors *int64) {
+	b.Queue("update notes set visitors = $1", visitors)
+}
+
+func pointerDestination(ctx context.Context, pool *pgxpool.Pool, text *string) (end *time.Time, err error) {
+	return end, pool.QueryRow(ctx, "select end_time from notes where text = $1", text).Scan(&end)
+}
+
+func sqlNullDestination(rows pgx.Rows) error {
+	var text sql.NullString
+	return rows.Scan(&text)
+}
+
+func pointerRows(rows pgx.Rows) ([]*time.Time, error) {
+	return pgx.CollectRows(rows, pgx.RowTo[*time.Time])
+}
+
+func good(ctx context.Context, pool *pgxpool.Pool, end pgtype.Timestamptz, id string) (start time.Time, err error) {
+	var text pgtype.Text
+	return start, pool.QueryRow(ctx, "update notes set end_time = $1 where id = $2 returning start_time, text", end, id).
+		Scan(&start, &text)
+}
+
+func goodRows(rows pgx.Rows) ([]time.Time, error) {
+	return pgx.CollectRows(rows, pgx.RowTo[time.Time])
+}
+
+func notPostgres(ctx context.Context, db *sql.DB) (at *time.Time, err error) {
+	return at, db.QueryRowContext(ctx, "select now()").Scan(&at)
+}
+
+func exempted(ctx context.Context, pool *pgxpool.Pool, end *time.Time) error {
+	_, err := pool.Exec(ctx, "update notes set end_time = $1", end) // puglint:exempt
+	return err
+}
+
+func exemptedOnTheClosingLine(ctx context.Context, pool *pgxpool.Pool, end *time.Time, id string) error {
+	_, err := pool.Exec(ctx, "update notes set end_time = $1 where id = $2", end,
+		id) // puglint:exempt
+	return err
+}
+`
+
+const fixturePgTypeGenerated = `package dbwrite
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type LintFixtureKind string
+
+type LintFixtureParams struct {
+	Untyped  interface{}
+	Untypeds []interface{}
+	Pointer  *string
+	Kind     *LintFixtureKind
+	SQLNull  sql.NullString
+	Null     pgtype.Text
+	Text     string
+	JSON     map[string]any
+}
+
+type LintFixtureResults struct {
+	br pgx.BatchResults
+}
+
+func (q *Queries) LintFixture(ctx context.Context, name interface{}) (*int64, error) {
+	return nil, nil
+}
+
+func (q *Queries) LintFixtureBatch(ctx context.Context, arg []LintFixtureParams) *LintFixtureResults {
+	return nil
+}
+`
+
+func TestPgType(t *testing.T) {
+	const why = " crosses to or from Postgres; a value that can be null is a pgtype value"
+	got := analyzeFixture(t, lint.PgType, "internal/lint/fixtures", fixturePgType)
+	want := []string{
+		"14: *time.Time" + why,
+		"19: sql.NullString" + why,
+		"20: sql.Null[int64]" + why,
+		"25: *int64" + why,
+		"29: *string" + why,
+		"29: *time.Time" + why,
+		"34: sql.NullString" + why,
+		"38: *time.Time" + why,
+	}
+	assertDiagnostics(t, got, want)
+}
+
+func TestPgTypeInGeneratedCode(t *testing.T) {
+	const (
+		untyped  = " is untyped because sqlc can't tell its type; cast it in the query, as in nullif(@name::text, '')"
+		nullable = "; have sqlc generate a pgtype value for a column that can be null"
+	)
+	got := analyzeFixture(t, lint.PgType, "internal/gen/repo/dbwrite", fixturePgTypeGenerated)
+	want := []string{
+		"14: LintFixtureParams.Untyped" + untyped,
+		"15: LintFixtureParams.Untypeds" + untyped,
+		"16: LintFixtureParams.Pointer is *string" + nullable,
+		"17: LintFixtureParams.Kind is *dbwrite.LintFixtureKind" + nullable,
+		"18: LintFixtureParams.SQLNull is sql.NullString" + nullable,
+		"28: LintFixture's name" + untyped,
+		"28: LintFixture's result is *int64" + nullable,
+	}
+	assertDiagnostics(t, got, want)
+}
+
 func TestSlogxErr(t *testing.T) {
 	got := analyzeFixture(t, lint.SlogxErr, "internal/lint/fixtures", fixtureSlogxErr)
 	want := []string{

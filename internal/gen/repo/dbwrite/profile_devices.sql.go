@@ -78,7 +78,7 @@ func (q *Queries) LinkDeviceToProfile(ctx context.Context, arg LinkDeviceToProfi
 
 const saveProfileDevice = `-- name: SaveProfileDevice :one
 insert into profile_devices (id, platform, profile_id, project_id, properties, status, token)
-values ($1, $2, $3, $4, coalesce($5::jsonb, '{}'), $6, nullif($7, ''))
+values ($1, $2, $3, $4, coalesce($5::jsonb, '{}'), $6, nullif($7::text, ''))
 on conflict (project_id, id) do update set
   platform = excluded.platform,
   -- Preserve existing profile link if the new value is NULL (anonymous re-subscribe).
@@ -96,7 +96,7 @@ type SaveProfileDeviceParams struct {
 	ProjectID  string
 	Properties map[string]any
 	Status     string
-	Token      interface{}
+	Token      string
 }
 
 func (q *Queries) SaveProfileDevice(ctx context.Context, arg SaveProfileDeviceParams) (ProfileDevice, error) {
