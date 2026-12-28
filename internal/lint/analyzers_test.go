@@ -383,6 +383,17 @@ func onPostgres(ctx context.Context, tx pgx.Tx, orgID string) (n int, err error)
 func exempted() string {
 	return "SELECT count() FROM events" // puglint:exempt
 }
+
+func exemptedOnTheClosingLine(ctx context.Context, conn driver.Conn, projectID string) error {
+	return conn.Exec(ctx, "SELECT count() FROM events WHERE project_id = ?",
+		projectID) // puglint:exempt
+}
+
+func readsAQuotedFrom() string { return "SELECT 'from'" }
+
+func afterALineComment() string { return "-- what's live\nSELECT count() FROM events" }
+
+func afterABlockComment() string { return "/* row count */ SELECT count() FROM events" }
 `
 
 func TestChqBuilder(t *testing.T) {
@@ -397,6 +408,8 @@ func TestChqBuilder(t *testing.T) {
 		"34: commonTable" + why,
 		"38: startsWithADeclaredOne" + why,
 		"43: inACallback" + why,
+		"73: afterALineComment" + why,
+		"75: afterABlockComment" + why,
 	}
 	assertDiagnostics(t, got, want)
 }
@@ -461,6 +474,12 @@ func notPostgres(ctx context.Context, db *sql.DB) (at *time.Time, err error) {
 
 func exempted(ctx context.Context, pool *pgxpool.Pool, end *time.Time) error {
 	_, err := pool.Exec(ctx, "update notes set end_time = $1", end) // puglint:exempt
+	return err
+}
+
+func exemptedOnTheClosingLine(ctx context.Context, pool *pgxpool.Pool, end *time.Time, id string) error {
+	_, err := pool.Exec(ctx, "update notes set end_time = $1 where id = $2", end,
+		id) // puglint:exempt
 	return err
 }
 `

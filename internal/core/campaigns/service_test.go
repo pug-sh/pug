@@ -155,14 +155,15 @@ func TestCampaignsService(t *testing.T) {
 		if campaignID == "" {
 			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
 		}
-		if _, err := write.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+		// The nil producer panics if an update that sends no time publishes the campaign.
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
 			ID:               campaignID,
 			ProjectID:        project.ID,
 			NotificationData: `{"title": "Updated"}`,
 		}); err != nil {
 			t.Fatalf("UpdateCampaign (notification): %v", err)
 		}
-		if _, err := write.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
 			ID:            campaignID,
 			ProjectID:     project.ID,
 			Name:          "Updated Campaign",

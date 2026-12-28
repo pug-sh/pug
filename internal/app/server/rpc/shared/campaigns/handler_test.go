@@ -79,3 +79,24 @@ func TestCreate_InvalidNotificationData(t *testing.T) {
 		t.Errorf("want reason %q, got %q", apperr.ReasonInvalidNotificationData, ae.Reason())
 	}
 }
+
+func TestUpdate_InvalidNotificationData(t *testing.T) {
+	s := &server{service: fakeCampaignService{}}
+	_, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(campaignsv1.UpdateRequest_builder{
+		NotificationData: []byte(`[]`),
+	}.Build()))
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		t.Fatalf("want *apperr.Error, got %T: %v", err, err)
+	}
+	if ae.Reason() != apperr.ReasonInvalidNotificationData {
+		t.Errorf("want reason %q, got %q", apperr.ReasonInvalidNotificationData, ae.Reason())
+	}
+}
+
+func TestUpdate_NoNotificationData(t *testing.T) {
+	s := &server{service: fakeCampaignService{}}
+	if _, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{})); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+}

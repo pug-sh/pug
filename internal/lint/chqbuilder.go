@@ -19,8 +19,12 @@ var ChqBuilder = &analysis.Analyzer{
 // a query the builder writes, or a statement it doesn't.
 var wholeSelect = regexp.MustCompile(`(?is)^\s*(?:select|with\b.*\bselect)\b.*\bfrom\b`)
 
+// A comment can stand before the SELECT, and a quoted 'from' names no table.
+var commentOrQuoted = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:[^'\\]|\\.)*'`)
+
 func runChqBuilder(pass *analysis.Pass) (any, error) {
-	if pass.Pkg.Path() == chqPkg {
+	switch pass.Pkg.Path() {
+	case chqPkg, dbreadPkg, dbwritePkg:
 		return nil, nil
 	}
 	eachFile(pass, func(w *fileWalk, file *ast.File) {
@@ -32,24 +36,23 @@ func runChqBuilder(pass *analysis.Pass) (any, error) {
 			case *ast.GenDecl:
 				name = declName(d)
 			}
-			postgres := map[ast.Expr]bool{}
+			calls := map[ast.Expr]*ast.CallExpr{}
 			ast.Inspect(decl, func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.CallExpr:
-					if isPgx(callee(pass, n)) {
-						for _, arg := range n.Args {
-							postgres[arg] = true
-						}
+					for _, arg := range n.Args {
+						calls[arg] = n
 					}
 				case *ast.BasicLit, *ast.BinaryExpr:
 					e := n.(ast.Expr)
-					if postgres[e] {
+					call := calls[e]
+					if call != nil && isPgx(callee(pass, call)) {
 						return false
 					}
-					if !wholeSelect.MatchString(literalText(pass, e)) {
+					if !wholeSelect.MatchString(commentOrQuoted.ReplaceAllString(literalText(pass, e), " ")) {
 						return true
 					}
-					if !w.exempt(e) {
+					if !w.exempt(e) && (call == nil || !w.exempt(call)) {
 						pass.Reportf(e.Pos(), "%s writes a SELECT as a string; build a ClickHouse one with chq.NewQuery, and keep a Postgres one in schema/postgres/queries", name)
 					}
 					return false

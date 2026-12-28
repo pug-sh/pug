@@ -26,8 +26,8 @@ func runPgType(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	eachFile(pass, func(w *fileWalk, file *ast.File) {
-		report := func(n ast.Node, t types.Type) {
-			if isGoNull(t) && !w.exempt(n) {
+		report := func(n, marked ast.Node, t types.Type) {
+			if isGoNull(t) && !w.exempt(marked) {
 				pass.Reportf(n.Pos(), "%s crosses to or from Postgres; a value that can be null is a pgtype value", typeName(t))
 			}
 		}
@@ -41,12 +41,12 @@ func runPgType(pass *analysis.Pass) (any, error) {
 				switch fn.Name() {
 				case "Exec", "Query", "QueryRow", "Queue":
 					for _, arg := range n.Args {
-						report(arg, pass.TypesInfo.TypeOf(arg))
+						report(arg, n, pass.TypesInfo.TypeOf(arg))
 					}
 				case "Scan":
 					for _, arg := range n.Args {
 						if ptr, ok := pass.TypesInfo.TypeOf(arg).(*types.Pointer); ok {
-							report(arg, ptr.Elem())
+							report(arg, n, ptr.Elem())
 						}
 					}
 				}
@@ -56,7 +56,7 @@ func runPgType(pass *analysis.Pass) (any, error) {
 					return true
 				}
 				for t := range pass.TypesInfo.Instances[n].TypeArgs.Types() {
-					report(n, t)
+					report(n, n, t)
 				}
 			}
 			return true
