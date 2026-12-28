@@ -2035,6 +2035,7 @@ AT-M120	Style Folder	ALT.mive
 AT-M130	Kids Phone	ALT.mive
 AT-M140	Style Folder 2	ALT.mive
 AT-M150	Kids Phone 2	ALT.mive
+AT-M160	Style Folder 3	ALT.mive
 AT10-A	AT10-A/AT15-A (Japan: AT503)	Toshiba
 AT10LE-A	AT10LE-A/AT15LE-A/AT10PE-A/AT15PE-A (Japan: AT703)	Toshiba
 AT10PE-A	AT10LE-A/AT15LE-A/AT10PE-A/AT15PE-A (Japan: AT703)	Toshiba
@@ -2652,6 +2653,7 @@ C2305	Xperia C	Sony
 C26	C26_EEA	Oukitel
 C26 Mini	C26_Mini_go_EEA	Oukitel
 C27 Pro	C27_Pro_EEA	Oukitel
+C3017	C3017_EEA	HUIHUANG
 C31	C31_EEA	Oukitel
 C31 Pro	C31_Pro_EEA	Oukitel
 C32	C32_EEA	Oukitel
@@ -3106,6 +3108,7 @@ CPH2943	OnePlus Nord CE6 Lite	OnePlus
 CPH2955	OnePlus N6	OnePlus
 CPH2967	Reno16 F 5G	Oppo
 CPH2971	OnePlus N6x	OnePlus
+CPH2975	Reno17 5G	Oppo
 CPH2993	OnePlus N6 Lite	OnePlus
 CPH3007	K14 Lite	Oppo
 CPH3009	K14 Plus 5G	Oppo
@@ -3652,6 +3655,7 @@ E940-3044-01	GX30 EP	Gigaset
 E940-3045-00	Gigaset GX50	Gigaset
 E940-3045-01	Gigaset GX50 EP	Gigaset
 E940-3060-00	GTX50	Gigaset
+E940-3080-00	vtech VKS 10	vtech
 E980U	E980	eTera
 E9XG-A05-M	Chameleon-H	Chameleon
 EA Connected	Wear	Fossil
@@ -4191,6 +4195,7 @@ GFY-LX2	HONOR X5b	Honor
 GFY-LX2P	HONOR X5b Plus	Honor
 GGuardTV	G GuardTV	G-Guard
 GH1	GHIA	Altron
+GH6121	LENIX 100	LENIX
 GH67A1	MTNsmart Plus	MTN
 GI-IFP	Geeken_IFPD	Geeken
 GINKGO	Redmi Note 8	Redmi
@@ -4256,6 +4261,7 @@ GS370_Plus	Gigaset GS370_Plus	Gigaset
 GS53-6	ME Pure	Gigaset
 GS55-6	ME	Gigaset
 GS57-6	ME Pro	Gigaset
+GS6806	NXE5001	NX(Dubai)
 GSI on ARM64	A10M2	Acer
 GSmart G1317D	GSmart G1317	Gigabyte
 GSmart7Tab	TM75A	Gigabyte
@@ -5416,6 +5422,7 @@ Hisense Y83 Pro	HLTE243E	Hisense
 Hit4G	Jinga Hit4G	Jinga
 Honor T1 8.0	t1_8p0lte	Huawei
 Hope	Nokia C21 Plus	Nokia
+Hot 200	Hot_200G	SEGO
 Hot2	S6539Q	Ruio
 HotahOTG	Hotah	MobiIoT
 Huawei 858	V858	Huawei
@@ -5535,6 +5542,7 @@ IDbot553	ID bot 553	Logicom
 IDbot553PLUS	ID bot 553+	Logicom
 IF195a	Big Tab	Infocus
 IF236a	Big Tab	Infocus
+IF5075W76C	InteractiveFlatPanel	DreamSource
 IF9008	Vision 3 Lite	Infocus
 IF9009	SHARP A2 Mini	Sharp
 IF9029	Vision 3 Pro	Infocus
@@ -5544,6 +5552,7 @@ IFP41_1	IFP41_1_Series	ViewSonic
 IFP51	IFP51_Series	ViewSonic
 IFP53	IFP53_Series	ViewSonic
 IFP63	IFP63 Series	ViewSonic
+IFPD3576_Pro	Interactive_Touchscreen_Display	Clevertouch
 IFPO3V7PRO	IFPXX03-V7PRO	V7
 IHTPRO64	OT8_EEA	Oukitel
 IKU A55	Azumi_IKU_A55_MB	Azumi
@@ -7858,6 +7867,7 @@ M01T	arrows Tab M01T	Fujitsu
 M025EC	Xiaomi 17T Pro	Xiaomi
 M06	arrows We2 Plus M06	FCNT
 M07	arrows We2 M07	FCNT
+M077CE	REDMI Note 18	Redmi
 M07R7	SMY_M07R7	Excelvan
 M07R7_EEA	SMY-M07R7	Excelvan
 M08	arrows Alpha M08	FCNT
@@ -7986,6 +7996,7 @@ M51w	Xperia Z1 Compact	Sony
 M521	Smart V1	Morep
 M531DA	Xiaomi 17T	Xiaomi
 M532	STYLISTIC M532	Fujitsu
+M540BF	REDMI Note 18 Pro	Redmi
 M5E01	Mint_Jane	CZ Electronics
 M610BB	Xiaomi 18 Pro	Xiaomi
 M610DS	Mavic_Plus_DS	Morep
@@ -8008,6 +8019,7 @@ M816-EEA	Tablet_a	MAXLEGEN
 M823	n1 max	China Mobile
 M830	Morep Mavic 10	Morep
 M850	Mavic 10	Morep
+M8AUltra	Horion_M8AUltra	Horion
 M9000	V793	ZTE
 M9300	Echo	Kyocera
 M9601	Mytel M9601	mytel
@@ -8678,6 +8690,7 @@ N9517	Blade Force	ZTE
 N9519	Warp 7	ZTE
 N9560	BOLTON	ZTE
 N962	hera_pro_se	MiTAC
+N9700	B866V2FIX	Vialis
 N986+	N986D	ZTE
 NA3615	Nakamichi NA3615	Nakamichi
 NAA-LX2	HONOR X5d	Honor
@@ -8933,6 +8946,7 @@ OPD2608	OnePlus Pad Go 2r	OnePlus
 OPD2613	Pad Air6	Oppo
 OPD2614	Pad Air6	Oppo
 OPD2615	Pad 6 F Lite Edition	Oppo
+OPD2620	Pad 6	Oppo
 OPD2621	OnePlus Pad Go 2r Lite Edition	OnePlus
 OPG01	Find X2 Pro	Oppo
 OPG02	OPG02_jp_kdi	Oppo
@@ -9560,6 +9574,7 @@ Panther2	Panther2_EEA	LAGENIO
 Panther2 Pro	Panther2_Pro_EEA	LAGENIO
 Pass4G	Jinga Pass4G	Jinga
 PassPlus	Pass Plus	Jinga
+PatePhone 01	PatePhone_01_EEA	PateplayLab
 Pavapro10bk	Pavapro10	Pavapro
 Pearl+_M5PD	MINT_Pearl_plus	Mint
 Pebble_Quad	PTPC01	Pebble Quad
@@ -9681,6 +9696,7 @@ Q-Smart_III_Plus	myPhone Q-Smart III Plus	Myphone
 Q-Smart_Plus	myPhone Q-Smart Plus	MyPhone (PL)
 Q.4094	Smartphone 5" Q.4094	Auchan
 Q1K	Q1	PEICHENG
+Q28	Q28_EEA	Zinwa
 Q4514	Q.4514	Auchan
 Q4T10INK	QILIVE	Auchan
 Q5002	StarQ_Q5002	Haier
@@ -15317,6 +15333,7 @@ VOX_S513_4G_VS5035ML	DIGMA VOX S513 4G VS5035ML	Digma
 VP0703L	VP0703L-Liv	VILLAON
 VP10001L	V-Pad1	VILLAON
 VP1001L_Liv	V-Pad1	VILLAON
+VP2601	Pad FE	vivo
 VP5004A	Tempo 5	Vulcan
 VP700	vizio VP700	Foxconn
 VP800	vizio VP800	Foxconn
@@ -15328,6 +15345,8 @@ VR5014	TEMPO R14	Vulcan
 VR5533	Vulcan VR5533	Vulcan
 VR6031	Vulcan VR6031	Vulcan
 VR6032	Vulcan VR6032	Vulcan
+VS102-M	Verifone Victa SoftPOS Mobile	verifone
+VS102-P	Softpos portable	verifone
 VS1688	VS1688_EEA	Vison
 VS4011	TEMPO S11	Vulcan
 VS415PP	LG Optimus Zone 2	LGE
@@ -15628,6 +15647,7 @@ WP70	WP70_EEA	Oukitel
 WP70 Ultra	WP70_Ultra_EEA	Oukitel
 WS107	WS107_eea	Yokis
 WSCU3	WSCU	Panasonic
+WT1	ORCATAB_WT1	ORCATAB
 WT3 Pro	ORCATAB_WT3_Pro	ORCATAB
 WT6300	Zebra Technologies WT6300	Zebra
 WTCELERO5G	Celero 5G	Dish
@@ -15705,6 +15725,7 @@ X5_G	X5_G_EEA	Phone Max
 X5_T	X5_T_EEA	Phone Max
 X5max	X5 MAX	Doogee
 X5max_PRO	X5 max pro	Doogee
+X6B	X6B_E	AEEZO
 X75-2021	X750-2021	Premio
 X7_Soul_Pro	X7_Soul_Pro_EEA	AllView
 X8 PRO	X8PRO	DIALN
