@@ -55,7 +55,7 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 	// No transaction stays open while the pushes go out: slow ones would use up the
 	// writer's connections, and an edit would wait for them.
 	campaign, err := dbwrite.New(w.pgW).ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
-		ID: msg.CampaignID, ProjectID: msg.ProjectID,
+		ID: msg.CampaignID, ProjectID: msg.ProjectID, ClaimSeconds: campaigns.ClaimLength.Seconds(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w.retryWhileDue(ctx, msg)
@@ -67,13 +67,19 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 	}
 
 	slog.InfoContext(ctx, "Processing campaign", slog.String("campaign_id", campaign.ID))
-	if err := w.deliverAndSave(ctx, campaign); err != nil {
-		slog.ErrorContext(ctx, "failed to process campaign", slogx.Error(err), slog.String("campaign_id", campaign.ID))
-		telemetry.RecordError(ctx, err)
-		w.release(ctx, campaign)
-		return err
+	status, err := w.deliver(ctx, dbread.Campaign(campaign))
+	if err == nil {
+		err = w.end(ctx, campaign, status)
 	}
-	return nil
+	if err == nil {
+		return nil
+	}
+	slog.ErrorContext(ctx, "failed to process campaign", slogx.Error(err), slog.String("campaign_id", campaign.ID))
+	telemetry.RecordError(ctx, err)
+	// The delivery may have failed because its time ran out.
+	endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return errors.Join(err, w.end(endCtx, campaign, campaigns.StatusInProgress))
 }
 
 // retryWhileDue settles a message that couldn't claim its campaign. One that is
@@ -98,31 +104,15 @@ func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessag
 	return fmt.Errorf("campaign %s is already being delivered", msg.CampaignID)
 }
 
-func (w *Worker) deliverAndSave(ctx context.Context, campaign dbwrite.Campaign) error {
-	status, err := w.deliver(ctx, dbread.Campaign(campaign))
-	if err != nil {
-		return err
-	}
-	if _, err := dbwrite.New(w.pgW).UpdateCampaignStatus(ctx, dbwrite.UpdateCampaignStatusParams{
-		ID: campaign.ID, Status: status,
+// end saves what came of a delivery. If that fails, the claim ends on its own, before
+// the next retry.
+func (w *Worker) end(ctx context.Context, campaign dbwrite.Campaign, status string) error {
+	if err := dbwrite.New(w.pgW).EndDelivery(ctx, dbwrite.EndDeliveryParams{
+		ID: campaign.ID, StartTime: campaign.StartTime, Status: status,
 	}); err != nil {
 		return fmt.Errorf("update campaign status to %s: %w", status, err)
 	}
 	return nil
-}
-
-// release lets the next retry claim the campaign. If it fails, the claim lapses on
-// its own.
-func (w *Worker) release(ctx context.Context, campaign dbwrite.Campaign) {
-	// The delivery may have failed because its time ran out.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-	if err := dbwrite.New(w.pgW).ReleaseCampaign(ctx, dbwrite.ReleaseCampaignParams{
-		ID: campaign.ID, StartTime: campaign.StartTime,
-	}); err != nil {
-		slog.ErrorContext(ctx, "failed to release campaign", slogx.Error(err), slog.String("campaign_id", campaign.ID))
-		telemetry.RecordError(ctx, err)
-	}
 }
 
 func (w *Worker) deliver(ctx context.Context, campaign dbread.Campaign) (string, error) {

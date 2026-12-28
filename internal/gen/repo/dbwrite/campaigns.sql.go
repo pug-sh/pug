@@ -16,21 +16,22 @@ update campaigns
 set status = 'in-progress', start_time = now()
 where id = $1 and project_id = $2
   and status in ('scheduled', 'in-progress') and scheduled_time <= now()
-  and (start_time is null or start_time <= now() - interval '30 seconds')
+  and (start_time is null or start_time <= now() - make_interval(secs => $3::float8))
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
 
 type ClaimDueCampaignParams struct {
-	ID        string
-	ProjectID string
+	ID           string
+	ProjectID    string
+	ClaimSeconds float64
 }
 
 // A queued message is only a hint, so this checks the campaign itself. start_time
-// says when a delivery took it. For 30 seconds, longer than a delivery may run, no
-// other can. In-progress is saved before the first send: left scheduled, a campaign
-// whose delivery failed would be queued on every poll.
+// says when a delivery took it, and for claim_seconds from then no other can.
+// In-progress is saved before the first send: left scheduled, a campaign whose
+// delivery failed would be queued on every poll.
 func (q *Queries) ClaimDueCampaign(ctx context.Context, arg ClaimDueCampaignParams) (Campaign, error) {
-	row := q.db.QueryRow(ctx, claimDueCampaign, arg.ID, arg.ProjectID)
+	row := q.db.QueryRow(ctx, claimDueCampaign, arg.ID, arg.ProjectID, arg.ClaimSeconds)
 	var i Campaign
 	err := row.Scan(
 		&i.CreateTime,
@@ -102,19 +103,23 @@ func (q *Queries) DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) 
 	return err
 }
 
-const releaseCampaign = `-- name: ReleaseCampaign :exec
-update campaigns set start_time = null
-where id = $1 and start_time = $2
+const endDelivery = `-- name: EndDelivery :exec
+update campaigns
+set status = $1::text,
+    start_time = case when $1::text = 'in-progress' then null else start_time end
+where id = $2 and start_time = $3
 `
 
-type ReleaseCampaignParams struct {
+type EndDeliveryParams struct {
+	Status    string
 	ID        string
 	StartTime pgtype.Timestamptz
 }
 
-// Ends the claim of a delivery that failed, so that a retry can take the campaign.
-func (q *Queries) ReleaseCampaign(ctx context.Context, arg ReleaseCampaignParams) error {
-	_, err := q.db.Exec(ctx, releaseCampaign, arg.ID, arg.StartTime)
+// Saves what came of a delivery, unless another has the campaign by now. One that
+// failed stays in-progress and gives up its claim, for a retry or an edit.
+func (q *Queries) EndDelivery(ctx context.Context, arg EndDeliveryParams) error {
+	_, err := q.db.Exec(ctx, endDelivery, arg.Status, arg.ID, arg.StartTime)
 	return err
 }
 
@@ -125,6 +130,8 @@ set name = coalesce(nullif($1::text, ''), name),
     scheduled_time = coalesce($3, scheduled_time),
     status = case when status = 'in-progress' and $3 > now() then 'scheduled' else status end
 where id = $4 and project_id = $5
+  and (status <> 'in-progress' or start_time is null
+    or start_time <= now() - make_interval(secs => $6::float8))
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
 
@@ -134,10 +141,12 @@ type UpdateCampaignParams struct {
 	ScheduledTime    pgtype.Timestamptz
 	ID               string
 	ProjectID        string
+	ClaimSeconds     float64
 }
 
-// The scheduler only picks up scheduled campaigns, so postponing one whose
-// delivery failed has to schedule it again.
+// Takes no edit of a campaign that a delivery has: what goes out was read before it.
+// The scheduler only picks up scheduled campaigns, so postponing one whose delivery
+// failed has to schedule it again.
 func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, updateCampaign,
 		arg.Name,
@@ -145,6 +154,7 @@ func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) 
 		arg.ScheduledTime,
 		arg.ID,
 		arg.ProjectID,
+		arg.ClaimSeconds,
 	)
 	var i Campaign
 	err := row.Scan(

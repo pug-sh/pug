@@ -3,10 +3,12 @@ package campaigns
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/pug-sh/pug/internal/core/projects"
@@ -23,6 +25,13 @@ const (
 	StatusComplete   = "complete"
 	StatusFail       = "fail"
 )
+
+// ClaimLength is how long a delivery has its campaign to itself. The delivery has to
+// end before that.
+const ClaimLength = 30 * time.Second
+
+// ErrBeingSent is the answer to an edit of a campaign that a delivery has.
+var ErrBeingSent = errors.New("campaign is being sent")
 
 type Service struct {
 	read        *dbread.Queries
@@ -86,7 +95,13 @@ func (s *Service) DeleteCampaign(ctx context.Context, id string, projectID strin
 }
 
 func (s *Service) UpdateCampaign(ctx context.Context, arg dbwrite.UpdateCampaignParams) (dbwrite.Campaign, error) {
+	arg.ClaimSeconds = ClaimLength.Seconds()
 	campaign, err := s.write.UpdateCampaign(ctx, arg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, missing := s.GetCampaignByIDAndProjectID(ctx, arg.ID, arg.ProjectID); missing == nil {
+			return campaign, ErrBeingSent
+		}
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to update campaign", slogx.Error(err),
 			slog.String("campaign_id", arg.ID), slog.String("project_id", arg.ProjectID))

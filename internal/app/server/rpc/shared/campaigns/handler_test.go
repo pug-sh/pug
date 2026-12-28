@@ -10,13 +10,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/campaigns"
 	campaignsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
 // fakeCampaignService satisfies campaignService for handler unit tests.
-type fakeCampaignService struct{ getErr error }
+type fakeCampaignService struct{ getErr, updateErr error }
 
 func (f fakeCampaignService) CreateCampaign(context.Context, dbwrite.CreateCampaignParams) (dbwrite.Campaign, error) {
 	return dbwrite.Campaign{}, nil
@@ -29,7 +30,7 @@ func (f fakeCampaignService) GetCampaignsByProjectID(context.Context, string) ([
 }
 func (f fakeCampaignService) DeleteCampaign(context.Context, string, string) error { return nil }
 func (f fakeCampaignService) UpdateCampaign(context.Context, dbwrite.UpdateCampaignParams) (dbwrite.Campaign, error) {
-	return dbwrite.Campaign{}, nil
+	return dbwrite.Campaign{}, f.updateErr
 }
 
 func TestGet_NotFound(t *testing.T) {
@@ -101,5 +102,14 @@ func TestUpdate_NoNotificationData(t *testing.T) {
 	s := &server{service: fakeCampaignService{}}
 	if _, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{})); err != nil {
 		t.Fatalf("Update: %v", err)
+	}
+}
+
+func TestUpdate_BeingSent(t *testing.T) {
+	s := &server{service: fakeCampaignService{updateErr: campaigns.ErrBeingSent}}
+	_, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{}))
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
+		t.Errorf("Update: %v, want code %s", err, connect.CodeFailedPrecondition)
 	}
 }

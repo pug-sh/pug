@@ -192,15 +192,29 @@ func TestCampaignsService(t *testing.T) {
 		if campaignID == "" {
 			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
 		}
-		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusInProgress); err != nil {
-			t.Fatalf("UpdateCampaignStatus: %v", err)
+		if _, err := db.PgW.Exec(ctx, "update campaigns set status = 'in-progress', start_time = now() where id = $1", campaignID); err != nil {
+			t.Fatalf("claim: %v", err)
 		}
-		// The nil producer panics if this starts a second delivery.
-		camp, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+		edit := dbwrite.UpdateCampaignParams{
 			ID:            campaignID,
 			ProjectID:     project.ID,
 			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Hour)),
-		})
+		}
+		if _, err := svc.UpdateCampaign(ctx, edit); !errors.Is(err, campaigns.ErrBeingSent) {
+			t.Errorf("UpdateCampaign: %v, want %v", err, campaigns.ErrBeingSent)
+		}
+		unknown := edit
+		unknown.ID = xid.New().String()
+		if _, err := svc.UpdateCampaign(ctx, unknown); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("UpdateCampaign of an unknown campaign: %v, want %v", err, pgx.ErrNoRows)
+		}
+
+		// Its delivery failed, and a retry follows.
+		if _, err := db.PgW.Exec(ctx, "update campaigns set start_time = null where id = $1", campaignID); err != nil {
+			t.Fatalf("end of the claim: %v", err)
+		}
+		// The nil producer panics if this starts a second delivery.
+		camp, err := svc.UpdateCampaign(ctx, edit)
 		if err != nil {
 			t.Fatalf("UpdateCampaign: %v", err)
 		}

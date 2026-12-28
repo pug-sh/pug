@@ -202,6 +202,10 @@ func (s *server) Update(
 		NotificationData: string(req.Msg.GetNotificationData()),
 		ScheduledTime:    postgres.TimestampToTimestamptz(req.Msg.GetScheduledTime()),
 	})
+	if errors.Is(err, campaigns.ErrBeingSent) {
+		return nil, apperr.FailedPrecondition(apperr.ReasonFailedPrecondition,
+			"the campaign is being sent, so it can't be edited right now")
+	}
 	if err != nil {
 		// Service logs+records at source per the log-at-source convention.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
