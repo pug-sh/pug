@@ -93,13 +93,11 @@ func TestPurchaseCarriesBoardProperties(t *testing.T) {
 		"ios":     {"apple_pay": true, "card": true, "paypal": true},
 		"android": {"google_pay": true, "card": true, "paypal": true},
 	}
-	f := newSessionFactory()
-	end := time.Now()
-	start := end.AddDate(0, -1, 0)
+	f, sessions := backfillOnce()
 
 	checked := 0
-	for range 20_000 {
-		for _, e := range f.session(t.Context(), start, end) {
+	for _, sess := range sessions {
+		for _, e := range sess {
 			if e.kind != "purchase" {
 				continue
 			}
@@ -129,7 +127,7 @@ func TestPurchaseCarriesBoardProperties(t *testing.T) {
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no purchases generated in 20k sessions")
+		t.Fatalf("no purchases generated in %d sessions", len(sessions))
 	}
 }
 
@@ -158,13 +156,9 @@ func TestBotProfilesTagLikeIngest(t *testing.T) {
 }
 
 func TestAppAndClubEventProperties(t *testing.T) {
-	f := newSessionFactory()
-	end := time.Now()
-	start := end.AddDate(0, -1, 0)
-
 	opens, invoices := 0, 0
-	for range 20_000 {
-		for _, e := range f.session(t.Context(), start, end) {
+	for _, events := range generatedEvents(t) {
+		for _, e := range events {
 			switch e.kind {
 			case "app_open":
 				opens++

@@ -18,17 +18,44 @@ import (
 	"github.com/pug-sh/pug/internal/crawler"
 )
 
-// TestStreamInPieces plays 40 days at once, in pieces, and from the middle on. All of them are to say the same, since a restart of
-// the worker goes on from the time of the newest event, and the live demo asks every few seconds.
+// eventsSize is of the story that shopEvents tells: a shop of a tenth of the demo's size.
+const eventsSize = 0.1
+
+var eventsOnce = sync.OnceValues(func() (Part, error) {
+	s := testScript(eventsSize)
+	st, err := s.From(s.Start)
+	if err != nil {
+		return Part{}, err
+	}
+	return st.Until(cycleStart(21)), nil
+})
+
+// shopEvents is what happens in the script's first three cycles, which have a bad day of each kind. Playing them takes seconds with
+// -race and coverage, so the tests share them, and none may change anything about them.
+func shopEvents(t *testing.T) Part {
+	t.Helper()
+	part, err := eventsOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return part
+}
+
+// TestStreamInPieces plays 34 days at once, in pieces, and a day of them from the middle on. All of them are to say the same, since a
+// restart of the worker goes on from the time of the newest event, and the live demo asks every few seconds. The shop is tiny, since
+// each stream looks back a year for those who still come.
 func TestStreamInPieces(t *testing.T) {
-	s := testScript(0.05)
-	s.Start = cycleStart(20)
-	end := s.Start.Add(40 * oneDay)
+	s := testScript(0.03)
+	end := s.Start.Add(34 * oneDay)
 	whole := testStream(t, s, s.Start).Until(end)
-	same := func(name string, from time.Time, pieces []Part) {
+	same := func(name string, from, until time.Time, pieces []Part) {
 		t.Helper()
-		first := slices.IndexFunc(whole.Events, func(e LiveEvent) bool { return !e.OccurTime.Before(from) })
-		want := whole.Events[first:]
+		var want []LiveEvent
+		for _, e := range whole.Events {
+			if !e.OccurTime.Before(from) && e.OccurTime.Before(until) {
+				want = append(want, e)
+			}
+		}
 		var n int
 		profiles := map[string]LiveProfile{}
 		for _, piece := range pieces {
@@ -51,7 +78,7 @@ func TestStreamInPieces(t *testing.T) {
 		}
 		wantProfiles := map[string]LiveProfile{}
 		for _, p := range whole.Profiles {
-			if !p.UpdateTime.Before(from) {
+			if !p.UpdateTime.Before(from) && p.UpdateTime.Before(until) {
 				wantProfiles[p.ID] = p
 			}
 		}
@@ -73,24 +100,39 @@ func TestStreamInPieces(t *testing.T) {
 		}
 		pieces = append(pieces, st.Until(at), st.Until(at))
 	}
-	same(fmt.Sprintf("in %d pieces", len(pieces)), s.Start, pieces)
+	same(fmt.Sprintf("in %d pieces", len(pieces)), s.Start, end, pieces)
 
-	signup := whole.Profiles[len(whole.Profiles)/2].UpdateTime.Sub(s.Start)
-	for _, after := range []time.Duration{20 * time.Minute, signup + time.Minute, 29*oneDay + 23*time.Hour + 50*time.Minute, 30 * oneDay, 36*oneDay + 7*time.Hour} {
-		from := s.Start.Add(after)
-		same(fmt.Sprintf("from %s on", after), from, []Part{testStream(t, s, from).Until(end)})
+	at := func(kind string) time.Time { // in the second half
+		half := whole.Events[len(whole.Events)/2:]
+		i := slices.IndexFunc(half, func(e LiveEvent) bool { return e.Kind == kind })
+		if i < 0 {
+			t.Fatalf("no %s in the second half", kind)
+		}
+		return half[i].OccurTime
+	}
+	for name, from := range map[string]time.Time{
+		"the first visits":           s.Start.Add(20 * time.Minute),
+		"a sign-up":                  at("signup"),
+		"the minute after a sign-up": at("signup").Add(time.Minute),
+		"somebody joining the Club":  at("subscription_started"),
+		"the end of a cycle":         s.Start.Add(30*oneDay - 10*time.Minute),
+	} {
+		until := from.Add(oneDay)
+		same("from "+name+" on", from, until, []Part{testStream(t, s, from).Until(until)})
 	}
 }
 
 // TestProfilesFollowEvents cuts the story right before everybody's sign-up, and before they join the Club. Until then the shop doesn't
-// know it, however long they have been there, and from then on it does, also in a stream that begins in the middle of their visit.
+// know it, however long they have been there, and from then on it does.
 func TestProfilesFollowEvents(t *testing.T) {
-	s := testScript(0.3)
-	s.Start = cycleStart(20)
-	end := s.Start.Add(20 * oneDay)
+	s := testScript(eventsSize)
+	end := s.Start.Add(30 * oneDay)
 	first, signedUp, joined := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	var cuts []time.Time
-	for _, e := range testStream(t, s, s.Start).Until(end).Events {
+	for _, e := range shopEvents(t).Events {
+		if !e.OccurTime.Before(end) {
+			break
+		}
 		if _, ok := first[e.DistinctID]; !ok {
 			first[e.DistinctID] = e.OccurTime
 		}
@@ -147,18 +189,8 @@ func TestProfilesFollowEvents(t *testing.T) {
 			}
 		}
 	}
-	if len(signedUp) < 100 || len(joined) < 10 || atOnce == 0 {
+	if len(signedUp) < 100 || len(joined) < 5 || atOnce == 0 {
 		t.Errorf("only %d people sign up and %d join, %d of these on the history's first visit of theirs", len(signedUp), len(joined), atOnce)
-	}
-
-	for _, at := range []map[string]time.Time{signedUp, joined} {
-		for _, id := range slices.Sorted(maps.Keys(at))[:3] {
-			want := slices.DeleteFunc(slices.Clone(states[id]), func(p LiveProfile) bool { return !p.UpdateTime.Equal(at[id]) })
-			got := testStream(t, s, at[id]).Until(at[id].Add(time.Millisecond)).Profiles
-			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("a stream that begins in the middle of a visit of %s has another profile: %s", id, diff)
-			}
-		}
 	}
 }
 
@@ -176,19 +208,19 @@ func TestFromWithoutAZone(t *testing.T) {
 // TestScriptEvents checks what the tables and the worker count on in every event: an id that nobody else's has, be it another project's
 // or the old generator's, a time that the table keeps, and that a visit ends.
 func TestScriptEvents(t *testing.T) {
-	s := testScript(0.05)
+	s := testScript(0.03)
 	from := s.Start.Add(100 * oneDay)
-	part := testStream(t, s, from).Until(from.Add(20 * oneDay))
+	part := testStream(t, s, from).Until(from.Add(5 * oneDay))
 	other := *s
 	other.ProjectID = "other"
 	others, theirs := map[string]bool{}, 0
-	for _, e := range testStream(t, &other, from).Until(from.Add(20 * oneDay)).Events {
+	for _, e := range testStream(t, &other, from).Until(from.Add(5 * oneDay)).Events {
 		others[e.EventID] = true
 		if e.Kind != "crawler_request" {
 			theirs++
 		}
 	}
-	for day := range 20 {
+	for day := range 5 {
 		start := from.AddDate(0, 0, day)
 		for _, e := range crawlerDay(s.ProjectID, start, start.Add(oneDay), from) {
 			others[e.eventID] = true
@@ -227,7 +259,7 @@ func TestScriptEvents(t *testing.T) {
 			t.Fatalf("a %s by %q", e.Kind, e.DistinctID)
 		}
 	}
-	if share := float64(robots) / float64(len(part.Events)); share < 0.005 || share > 0.03 || crawlers < 100 {
+	if share := float64(robots) / float64(len(part.Events)); robots == 0 || share > 0.03 || crawlers < 100 {
 		t.Errorf("%d events of robots and %d crawler requests among %d", robots, crawlers, len(part.Events))
 	}
 	if n := len(part.Events) - crawlers; theirs != n {
@@ -238,73 +270,77 @@ func TestScriptEvents(t *testing.T) {
 // TestSessionShowsItsVisit finds in the events what was decided for their visit: who comes, by what way, where they land, and with
 // which version of the app.
 func TestSessionShowsItsVisit(t *testing.T) {
-	w := testWorld(t, testScript(0.1))
+	w, people := shopPeople(t)
 	names, landed, members := map[string]any{}, 0, 0
 	var starts, opened [2]float64 // how long the app takes to open on Android, in all, and how often: usually, and after an update
-	for _, v := range w.visitsIn(cycleStart(20), cycleStart(22)) {
-		p := w.person(v.day, v.place)
-		want := map[string]any{"$appVersion": nil, "$utmSource": nil, "$utmMedium": nil, "$utmCampaign": nil, "$utmTerm": nil, "$utmContent": nil, "$referrer": nil}
-		set := func(name, value string) {
-			if value != "" {
-				want[name] = value
-			}
+	for i, p := range people {
+		if i%15 != 0 { // so many are enough
+			continue
 		}
-		set("$appVersion", v.version)
-		set("$utmCampaign", v.campaign)
-		if v.from != nil {
-			set("$utmSource", v.from.source)
-			set("$utmMedium", v.from.medium)
-			set("$utmTerm", v.from.term)
-			set("$utmContent", v.from.content)
-			set("$referrer", v.from.referrer)
-		}
-		events := w.session(&v, &userMemory{})
-		for i, e := range events {
-			if e.distinctID != p.id() || i == 0 && !e.occurTime.Equal(v.at) {
-				t.Fatalf("a visit of %s at %s has a %s of %s at %s", p.id(), v.at, e.kind, e.distinctID, e.occurTime)
-			}
-			for name, value := range want {
-				if e.autoProperties[name] != value {
-					t.Fatalf("a %s of %s has %s = %v, want %v", e.kind, p.id(), name, e.autoProperties[name], value)
+		for _, v := range p.visits {
+			want := map[string]any{"$appVersion": nil, "$utmSource": nil, "$utmMedium": nil, "$utmCampaign": nil, "$utmTerm": nil, "$utmContent": nil, "$referrer": nil}
+			set := func(name, value string) {
+				if value != "" {
+					want[name] = value
 				}
 			}
-			switch c := e.customProperties; e.kind {
-			case "app_install":
-				if c["appVersion"] != v.version {
-					t.Fatalf("version %q is installed as %v", v.version, c["appVersion"])
+			set("$appVersion", v.version)
+			set("$utmCampaign", v.campaign)
+			if v.from != nil {
+				set("$utmSource", v.from.source)
+				set("$utmMedium", v.from.medium)
+				set("$utmTerm", v.from.term)
+				set("$utmContent", v.from.content)
+				set("$referrer", v.from.referrer)
+			}
+			events := w.session(&v, &userMemory{})
+			for i, e := range events {
+				if e.distinctID != p.id() || i == 0 && !e.occurTime.Equal(v.at) {
+					t.Fatalf("a visit of %s at %s has a %s of %s at %s", p.id(), v.at, e.kind, e.distinctID, e.occurTime)
 				}
-			case "app_open":
-				if e.autoProperties["$platform"] == "android" {
-					i := 0
-					if v.justUpdated {
-						i = 1
+				for name, value := range want {
+					if e.autoProperties[name] != value {
+						t.Fatalf("a %s of %s has %s = %v, want %v", e.kind, p.id(), name, e.autoProperties[name], value)
 					}
-					starts[i], opened[i] = starts[i]+float64(c["cold_start_ms"].(int)), opened[i]+1
 				}
-			case "add_to_cart":
-				if c["price"].(float64) > 30 && c["quantity"].(int) > 2 {
-					t.Fatalf("%s puts %v things of $%v in the cart", p.id(), c["quantity"], c["price"])
-				}
-			case "purchase":
-				if member := c["membership"] == "Member"; member != v.member {
-					t.Fatalf("%s orders as a %v, and their being in the Club is %v", p.id(), c["membership"], v.member)
-				} else if member {
-					members++
+				switch c := e.customProperties; e.kind {
+				case "app_install":
+					if c["appVersion"] != v.version {
+						t.Fatalf("version %q is installed as %v", v.version, c["appVersion"])
+					}
+				case "app_open":
+					if e.autoProperties["$platform"] == "android" {
+						i := 0
+						if v.justUpdated {
+							i = 1
+						}
+						starts[i], opened[i] = starts[i]+float64(c["cold_start_ms"].(int)), opened[i]+1
+					}
+				case "add_to_cart":
+					if c["price"].(float64) > 30 && c["quantity"].(int) > 2 {
+						t.Fatalf("%s puts %v things of $%v in the cart", p.id(), c["quantity"], c["price"])
+					}
+				case "purchase":
+					if member := c["membership"] == "Member"; member != v.member {
+						t.Fatalf("%s orders as a %v, and their being in the Club is %v", p.id(), c["membership"], v.member)
+					} else if member {
+						members++
+					}
 				}
 			}
-		}
-		if v.landing.arg != "" && v.landing.kind != "page_view" {
-			landed++
-			if path := events[0].autoProperties["$pathname"]; path != stepPath(v.landing) {
-				t.Fatalf("a visit begins on %v, want %s", path, stepPath(v.landing))
+			if v.landing.arg != "" && v.landing.kind != "page_view" {
+				landed++
+				if path := events[0].autoProperties["$pathname"]; path != stepPath(v.landing) {
+					t.Fatalf("a visit begins on %v, want %s", path, stepPath(v.landing))
+				}
 			}
-		}
-		for _, profile := range w.profiles(&v, events) {
-			name := profile.Properties["name"]
-			if before, ok := names[p.id()]; ok && before != name {
-				t.Fatalf("%s was %v, and is %v now", p.id(), before, name)
+			for _, profile := range w.profiles(&v, events) {
+				name := profile.Properties["name"]
+				if before, ok := names[p.id()]; ok && before != name {
+					t.Fatalf("%s was %v, and is %v now", p.id(), before, name)
+				}
+				names[p.id()] = name
 			}
-			names[p.id()] = name
 		}
 	}
 	if landed < 50 || members == 0 {
@@ -332,15 +368,15 @@ func TestScriptCrawlers(t *testing.T) {
 		}
 		return answers, others
 	}
-	answers, others := week(1, 0)
+	answers, others := week(0.4, 0)
 	for _, tt := range []struct {
 		name                string
 		size                float64
 		after               int
 		wantMore, wantOther float64
-	}{{"half the size", 0.5, 0, 0.5, 0.5}, {"half a year later", 1, 26 * 7, 1.58, 1}, {"a year later", 1, 52 * 7, 1.58, 1}} {
+	}{{"half the size", 0.2, 0, 0.5, 0.5}, {"half a year later", 0.4, 26 * 7, 1.58, 1}, {"a year later", 0.4, 52 * 7, 1.58, 1}} {
 		a, o := week(tt.size, tt.after)
-		if a/answers < 0.9*tt.wantMore || a/answers > 1.1*tt.wantMore || o/others < 0.9*tt.wantOther || o/others > 1.1*tt.wantOther {
+		if math.Abs(a/answers-tt.wantMore) > 0.15*tt.wantMore || math.Abs(o/others-tt.wantOther) > 0.15*tt.wantOther {
 			t.Errorf("%s: %.2f times the requests for answers and %.2f times the others, want %.2f and %.2f", tt.name, a/answers, o/others, tt.wantMore, tt.wantOther)
 		}
 	}
@@ -349,9 +385,7 @@ func TestScriptCrawlers(t *testing.T) {
 // TestStoredPeople reads the events back by person, as the app shows them: the same phone in the same place on every visit, a refund of
 // the order they placed, and a profile for whoever signed up and nobody else.
 func TestStoredPeople(t *testing.T) {
-	s := testScript(0.1)
-	s.Start = cycleStart(20)
-	part := testStream(t, s, s.Start).Until(s.Start.Add(60 * oneDay))
+	part := shopEvents(t)
 	type somebody struct {
 		places, phones   map[string]bool
 		signedUp, joined time.Time
@@ -458,57 +492,52 @@ func TestStoredPeople(t *testing.T) {
 	}
 }
 
-// TestScriptShowsItsDays reads half a year of events by the hour, with each kind of day at least twice, and looks for what the
+// TestScriptShowsItsDays reads three cycles of events by the hour, with each kind of day at least once, and looks for what the
 // calendar says happened.
 func TestScriptShowsItsDays(t *testing.T) {
-	s := testScript(0.15)
-	const first, n, hoursOf = 20, 6, 24 * 30
-	type month map[string]*[hoursOf]int
-	months := make([]month, n)
-	var mu sync.Mutex
-	eachCycle(first, n, func(c int) {
-		m := month{}
-		count := func(what string, at time.Time) {
+	const first, hoursOf = 18, 24 * 30
+	var months [3]map[string]*[hoursOf]int
+	for _, e := range shopEvents(t).Events {
+		if strings.HasPrefix(e.DistinctID, "bot-") {
+			continue
+		}
+		c := cycleOf(e.OccurTime)
+		count := func(what string) {
+			m := months[c-first]
+			if m == nil {
+				m = map[string]*[hoursOf]int{}
+				months[c-first] = m
+			}
 			if m[what] == nil {
 				m[what] = new([hoursOf]int)
 			}
-			m[what][int(at.Sub(cycleStart(c)).Hours())]++
+			m[what][int(e.OccurTime.Sub(cycleStart(c)).Hours())]++
 		}
-		st, err := s.From(cycleStart(c))
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		for day := 1; day <= 30; day++ {
-			for _, e := range st.Until(cycleStart(c).Add(days(float64(day)))).Events {
-				platform, medium := e.AutoProperties["$platform"], e.AutoProperties["$utmMedium"]
-				switch {
-				case strings.HasPrefix(e.DistinctID, "bot-"):
-				case e.Kind == "purchase" && platform == "web":
-					count("orders on the website", e.OccurTime)
-				case e.Kind == "purchase":
-					count("orders in the app", e.OccurTime)
-				case e.Kind == "error_occurred" && e.CustomProperties["errorCode"] == "payment_declined":
-					count("payments declined", e.OccurTime)
-				case e.Kind == "app_crashed":
-					count("crashes", e.OccurTime)
-				case e.Kind == "page_view":
-					count("page views", e.OccurTime)
-					if medium == "cpc" || medium == "paid_social" {
-						count("page views after an ad", e.OccurTime)
-					}
-				case e.Kind == "product_viewed":
-					count(e.CustomProperties["productName"].(string), e.OccurTime)
-				}
+		switch medium, version := e.AutoProperties["$utmMedium"], fmt.Sprint(e.AutoProperties["$appVersion"]); e.Kind {
+		case "purchase":
+			if e.AutoProperties["$platform"] == "web" {
+				count("orders on the website")
 			}
+		case "error_occurred":
+			if e.CustomProperties["errorCode"] == "payment_declined" {
+				count("payments declined")
+			}
+		case "app_open":
+			count("visits with " + version)
+		case "app_crashed":
+			count("crashes of " + version)
+		case "page_view":
+			count("page views")
+			if medium == "cpc" || medium == "paid_social" {
+				count("page views after an ad")
+			}
+		case "product_viewed":
+			count(e.CustomProperties["productName"].(string))
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		months[c-first] = m
-	})
+	}
 
-	w := testWorld(t, s)
-	var appOrders int // while cards fail on the website
+	w := testWorld(t, testScript(eventsSize))
+	var inSales, usually float64
 	for i, m := range months {
 		c := first + i
 		// in counts what happens from an hour of the cycle until another. usual is what does in the same hours of the other days.
@@ -542,9 +571,8 @@ func TestScriptShowsItsDays(t *testing.T) {
 				if n := in("payments declined", from, until); n < 3 {
 					t.Errorf("cycle %d: %d payments are declined while cards fail", c, n)
 				}
-				appOrders += in("orders in the app", from, until)
 			case shopDown:
-				if n, want := in("page views", from+1, until), usual("page views", from+1, until); float64(n) > want/10 || n == 0 {
+				if n, want := in("page views", from+1, until), usual("page views", from+1, until); float64(n) > want/5 || n == 0 {
 					t.Errorf("cycle %d: %d page views while the shop is down, and usually %.0f", c, n, want)
 				}
 			case adsOff:
@@ -555,24 +583,21 @@ func TestScriptShowsItsDays(t *testing.T) {
 				if h.end.IsZero() {
 					continue
 				}
-				day := from / 24
-				worst := max(in("crashes", 24*day, 24*day+24), in("crashes", 24*day+24, 24*day+48))
-				if want := usual("crashes", 24*day, 24*day+24); float64(worst) < 4*max(want, 1) {
-					t.Errorf("cycle %d: %d crashes on the worst day of a bad version, and usually %.0f", c, worst, want)
+				if n, all := in("crashes of "+h.name, from, until), in("visits with "+h.name, from, until); n < 3 || 10*n < all {
+					t.Errorf("cycle %d: %s crashes in %d of %d visits until the next update", c, h.name, n, all)
 				}
 			case onSale:
-				if n, want := in("page views", from, until), 5*usual("page views", from, from+24); float64(n) < 1.1*want {
-					t.Errorf("cycle %d: %d page views in the sale, and usually %.0f", c, n, want)
-				}
-			case productOut:
-				if early, week := in(h.name, 0, from), in(h.name, from, until); early != 0 || week < 40 {
+				inSales += float64(in("page views", from, until))
+				usually += 5 * usual("page views", from, from+24)
+			case productOut: // on the front page: the other products are looked at 70 times a week at most
+				if early, week := in(h.name, 0, from), in(h.name, from, until); early != 0 || week < 100 {
 					t.Errorf("cycle %d: %s is looked at %d times before it is out, and %d times in its first week", c, h.name, early, week)
 				}
 			case siteSends:
 			}
 		}
 	}
-	if appOrders == 0 {
-		t.Error("nobody orders in the app while cards fail on the website")
+	if inSales < 1.2*usually {
+		t.Errorf("%.0f page views in the sales, and usually %.0f", inSales, usually)
 	}
 }

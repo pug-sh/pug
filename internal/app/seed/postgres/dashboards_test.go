@@ -196,14 +196,14 @@ func TestDemoTilesReadGeneratedData(t *testing.T) {
 
 	t.Run("from the script", func(t *testing.T) {
 		start := chseed.HistoryStart(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), 1)
-		s := &chseed.Script{ProjectID: "proj", Start: start.AddDate(0, 0, -90), Size: 0.2}
+		s := &chseed.Script{ProjectID: "proj", Start: start.AddDate(0, 0, -90), Size: 0.05}
 		var profiles []chseed.LiveProfile
 		stream, err := s.From(start)
 		if err != nil {
 			t.Fatal(err)
 		}
 		checkTiles(t, func(add func(chseed.LiveEvent)) {
-			for day := 1; day <= 60; day++ {
+			for day := 1; day <= 30; day++ {
 				part := stream.Until(start.AddDate(0, 0, day))
 				profiles = append(profiles, part.Profiles...)
 				for _, e := range part.Events {
