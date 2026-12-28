@@ -128,11 +128,7 @@ func loadBoard(t *testing.T, svc *Service, projectID, dashboardID string) (dbrea
 
 func tileMessage(t *testing.T, row dbread.DashboardTile) *dashboardsv1.DashboardTile {
 	t.Helper()
-	msg, err := TileToRPC(context.Background(), row)
-	if err != nil {
-		t.Fatalf("TileToRPC(%s): %v", row.ID, err)
-	}
-	return msg
+	return TileToRPC(t.Context(), row)
 }
 
 func TestPatchDashboard_Create(t *testing.T) {
@@ -493,7 +489,9 @@ func TestPlaceNewTiles(t *testing.T) {
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), viewTable),
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW), viewSankey),
 	}
-	placeNewTiles(tiles)
+	if err := placeNewTiles(tiles); err != nil {
+		t.Fatalf("placeNewTiles: %v", err)
+	}
 
 	// The doc's table in display columns, six stored units each. The line chart
 	// takes the table's height in their shared row.

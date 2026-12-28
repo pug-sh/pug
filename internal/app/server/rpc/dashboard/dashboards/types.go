@@ -20,14 +20,10 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWithTiles) (*dashboardsv1.Dashboard, error) {
+func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWithTiles) *dashboardsv1.Dashboard {
 	tiles := make([]*dashboardsv1.DashboardTile, 0, len(dashboard.Tiles))
 	for _, tile := range dashboard.Tiles {
-		msg, err := coredashboards.TileToRPC(ctx, tile)
-		if err != nil {
-			return nil, fmt.Errorf("tile %s: %w", tile.ID, err)
-		}
-		tiles = append(tiles, msg)
+		tiles = append(tiles, coredashboards.TileToRPC(ctx, tile))
 	}
 	out := dashboardsv1.Dashboard_builder{
 		Id:                 proto.String(dashboard.Dashboard.ID),
@@ -45,7 +41,7 @@ func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWit
 	if dashboard.Share != nil {
 		out.SetShareId(dashboard.Share.ShareToken)
 	}
-	return out, nil
+	return out
 }
 
 // wDashboardToRPC encodes a freshly-created dashboard. The Tiles slice is
@@ -105,6 +101,8 @@ func upsertTileInputFromRPC(in *dashboardsv1.DashboardTileInput) (coredashboards
 		content = coredashboards.InsightTile{Spec: in.GetInsight().GetSpec()}
 	case dashboardsv1.DashboardTileInput_Markdown_case:
 		content = coredashboards.MarkdownTile{Body: in.GetMarkdown().GetBody()}
+	case dashboardsv1.DashboardTileInput_Unreadable_case:
+		content = coredashboards.UnreadableTile{}
 	case dashboardsv1.DashboardTileInput_Content_not_set_case:
 		return coredashboards.UpsertTileInput{}, errors.New("unknown tile content")
 	}

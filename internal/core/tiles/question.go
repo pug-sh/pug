@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
-	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -17,7 +16,6 @@ import (
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
@@ -123,7 +121,8 @@ func (q question) due(seen tilecache.Seen, now time.Time) bool {
 }
 
 // warm returns each live project's questions on the cron's list that a saved tile asks, the
-// most recently viewed first, and takes the others off the list.
+// most recently viewed first, and takes the others off the list. It takes none off while a
+// tile of the project can't be read, since any of them may be that tile's.
 func (s *Service) warm(ctx context.Context, now time.Time) (map[string][]question, error) {
 	live, err := s.read.ListLiveProjects(ctx)
 	if err != nil {
@@ -143,13 +142,14 @@ func (s *Service) warm(ctx context.Context, now time.Time) (map[string][]questio
 		return nil, fmt.Errorf("list saved tiles: %w", err)
 	}
 	saved := map[string]map[asks]question{}
+	unreadable := map[string]bool{}
 	for _, t := range tiles {
 		if saved[t.ProjectID] == nil {
 			saved[t.ProjectID] = map[asks]question{}
 		}
 		if err := asked(ctx, t, saved[t.ProjectID]); err != nil {
-			slog.WarnContext(ctx, "can't keep a saved tile warm", slogx.Error(err),
-				slog.String("project_id", t.ProjectID), slog.String("tile_id", t.ID))
+			dashboards.LogUnreadableTileOnce(ctx, t.ID, t.InsightQuery, err)
+			unreadable[t.ProjectID] = true
 		}
 	}
 
@@ -159,7 +159,9 @@ func (s *Service) warm(ctx context.Context, now time.Time) (map[string][]questio
 		for _, e := range entries {
 			q, ok := saved[id][asks{hash: e.Hash, days: e.Range.Days, before: e.Range.Before}]
 			if !ok {
-				gone = append(gone, e)
+				if !unreadable[id] {
+					gone = append(gone, e)
+				}
 				continue
 			}
 			if len(out[id]) < maxWarm {

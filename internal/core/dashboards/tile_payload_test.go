@@ -308,6 +308,10 @@ func TestUnmarshalThresholds_MalformedJSON(t *testing.T) {
 // a hash distinct from the all-zero payload's hash. If the test starts failing
 // after a proto edit because a new field is added with no hash coverage, that
 // is the contract regression.
+//
+// The same changes are then saved one by one, because an update writes a tile only
+// if a column it compares has changed (UpsertDashboardTileUpdate). One that it
+// doesn't compare would lose its change.
 func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 	zero := TilePayload{Content: MarkdownTile{Body: "x"}}
 	zeroHash := mustEncode(t, zero).PayloadHash
@@ -327,6 +331,7 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 			p.Content = InsightTile{Spec: insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build()}
 			p.ViewMode = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA
 		}, []string{"view_mode"}},
+		{"content/insight, another query", func(p *TilePayload) { p.Content = InsightTile{Spec: trendsSpec("signup")} }, []string{"insight"}},
 		{"compare", func(p *TilePayload) { p.Compare = dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR }, []string{"compare"}},
 		{"thresholds", func(p *TilePayload) {
 			p.Thresholds = []*dashboardsv1.ThresholdRule{dashboardsv1.ThresholdRule_builder{Operator: dashboardsv1.ThresholdRule_OPERATOR_GT.Enum(), Value: proto.Float64(1), Tone: dashboardsv1.ThresholdRule_TONE_GOOD.Enum()}.Build()}
@@ -351,6 +356,24 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 		})
 	}
 
+	t.Run("saved one by one", func(t *testing.T) {
+		svc, projectID := newPatchTestService(t)
+		sent := zero
+		seeded := seedBoard(t, svc, projectID, UpsertTileInput{Payload: sent})
+		b := laterBoard{svc: svc, projectID: projectID, dash: seeded.Dashboard}
+		for _, tc := range cases {
+			tc.mut(&sent)
+			saved, err := b.save(UpsertTileInput{ID: seeded.Tiles[0].ID, Payload: sent})
+			if err != nil {
+				t.Fatalf("%s: UpsertDashboard: %v", tc.name, err)
+			}
+			got := payloadFromTile(tileMessage(t, saved.Tiles[0]))
+			if !bytes.Equal(mustEncode(t, got).PayloadHash, mustEncode(t, sent).PayloadHash) {
+				t.Errorf("%s: the change was lost:\n got %+v\nwant %+v", tc.name, got, sent)
+			}
+		}
+	})
+
 	// Sentinel: enumerate the proto descriptor's top-level fields and report
 	// any that don't appear in the case list above. Catches drift the other
 	// direction: a new proto field whose hash status nobody decided.
@@ -358,6 +381,8 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 	covered := map[string]bool{
 		// id is intentionally excluded: hash represents content, not identity.
 		"id": true,
+		// An unreadable tile has no content to hash: keepStored goes by its row.
+		"unreadable": true,
 	}
 	for _, tc := range cases {
 		for _, f := range tc.fields {

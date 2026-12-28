@@ -47,7 +47,7 @@ type TileContent interface {
 }
 
 // InsightTile is the insight-kind variant of TileContent. Spec is a shared
-// pointer; callers must not mutate it after constructing the tile — Encode
+// pointer; callers must not mutate it after constructing the tile, since Encode
 // snapshots it via protojson before any DB write. The time window and
 // granularity live on the dashboard, not the tile.
 type InsightTile struct {
@@ -60,8 +60,14 @@ type MarkdownTile struct {
 	Body string
 }
 
-func (InsightTile) isTileContent()  {}
-func (MarkdownTile) isTileContent() {}
+// UnreadableTile stands for the content of a stored tile the server can't read,
+// such as a chart kind it doesn't know. Saving the tile keeps what is stored
+// (keepStored).
+type UnreadableTile struct{}
+
+func (InsightTile) isTileContent()    {}
+func (MarkdownTile) isTileContent()   {}
+func (UnreadableTile) isTileContent() {}
 
 // Encode translates the insight payload to the DB-shaped tuple. The jsonb
 // column is map[string]any per sqlc.yaml; nil map maps to SQL NULL via pgx.
@@ -74,10 +80,15 @@ func (i InsightTile) Encode() (EncodedTileContent, error) {
 }
 
 // Encode translates the markdown payload to the DB-shaped tuple. Empty body
-// is preserved verbatim — pgtype.Text{Valid: true, String: ""} is distinct
+// is preserved verbatim: pgtype.Text{Valid: true, String: ""} is distinct
 // from SQL NULL, which is what the CHECK constraint requires for kind = 2.
 func (m MarkdownTile) Encode() (EncodedTileContent, error) {
 	return EncodedTileContent{Kind: TileKindMarkdown, MarkdownBody: pgtype.Text{String: m.Body, Valid: true}}, nil
+}
+
+// Encode always fails: only the stored row has an unreadable tile's content.
+func (UnreadableTile) Encode() (EncodedTileContent, error) {
+	return EncodedTileContent{}, errors.New("an unreadable tile has no content of its own")
 }
 
 // EncodedTileContent is the DB-shaped result of TileContent.Encode: the
@@ -91,7 +102,7 @@ type EncodedTileContent struct {
 
 // DashboardWithTiles bundles a dashboard with its ordered tiles and optional
 // share. Invariant: Share is non-nil only when the dashboard is publicly shared
-// (the share row is enabled); a nil Share means private — never shared OR sharing
+// (the share row is enabled); a nil Share means private: never shared OR sharing
 // disabled. Producers must establish this via enabledShare, never by attaching a
 // raw share row, because the RPC encoder treats Share != nil as "shared".
 type DashboardWithTiles struct {
@@ -153,7 +164,7 @@ func (s *Service) ListDashboards(ctx context.Context, projectID string) ([]Dashb
 
 	// Batch-load enabled shares so List reports share_id consistently with Get.
 	// The query returns only enabled rows, so each entry satisfies the
-	// DashboardWithTiles.Share invariant (non-nil ⇒ shared).
+	// DashboardWithTiles.Share invariant (non-nil means shared).
 	shares, err := s.read.ListEnabledDashboardSharesByProjectID(ctx, projectID)
 	if err != nil {
 		return nil, recordServiceError(ctx, "failed to list dashboard shares", err,
@@ -204,8 +215,8 @@ func (s *Service) GetDashboard(ctx context.Context, projectID, dashboardID strin
 
 	// The share is supplementary metadata; a transient dashboard_shares read
 	// failure must not fail the whole dashboard read. lookupShare has already
-	// logged+recorded any real error, so degrade to a private view (Share = nil)
-	// — except for client cancellation/deadline, which should surface.
+	// logged+recorded any real error, so degrade to a private view (Share = nil),
+	// except for client cancellation/deadline, which should surface.
 	share, err := lookupShare(ctx, s.read, dashboardID)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -245,7 +256,7 @@ type UpdateDashboardInput struct {
 // reflects the current share), while a non-nil value enables/disables it.
 func (s *Service) UpdateDashboard(ctx context.Context, projectID, dashboardID string, in UpdateDashboardInput) (result DashboardWithTiles, retErr error) {
 	// One transaction so the metadata write and the share toggle commit (or roll
-	// back) together — consistent with the Upsert path's atomicity. Without it, a
+	// back) together, consistent with the Upsert path's atomicity. Without it, a
 	// share-write failure after the metadata write lands would leave the rename
 	// applied but the toggle dropped while the client sees an error.
 	tx, err := s.pgW.Begin(ctx)
@@ -388,6 +399,8 @@ func SpecMessageToMap(msg *insightsv1.InsightQuerySpec) (map[string]any, error) 
 	return out, nil
 }
 
+// MapToSpecMessage reads a stored spec. It is strict, so that a chart kind or an
+// option the server doesn't know is an error and never passes for another chart.
 func MapToSpecMessage(data map[string]any) (*insightsv1.InsightQuerySpec, error) {
 	if len(data) == 0 {
 		return &insightsv1.InsightQuerySpec{}, nil
@@ -405,7 +418,7 @@ func MapToSpecMessage(data map[string]any) (*insightsv1.InsightQuerySpec, error)
 
 // normalizedDashboardDefaultTimeRange returns the preset unchanged for a known
 // value, defaulting unknown/UNSPECIFIED to LAST_30_DAYS. Mirrors
-// normalizedDashboardGranularity — no parallel enum, so nothing to keep in sync.
+// normalizedDashboardGranularity: no parallel enum, so nothing to keep in sync.
 func normalizedDashboardDefaultTimeRange(tr commonv1.TimeRangePreset) commonv1.TimeRangePreset {
 	switch tr {
 	case commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_1_HOUR,
@@ -425,7 +438,7 @@ func normalizedDashboardDefaultTimeRange(tr commonv1.TimeRangePreset) commonv1.T
 
 // dashboardDefaultTimeRangeDBName stores the preset as its proto enum name,
 // normalizing unknown/UNSPECIFIED to LAST_30_DAYS. Self-normalizing and thus
-// safe to call directly — mirrors dashboardGranularityDBName.
+// safe to call directly; mirrors dashboardGranularityDBName.
 func dashboardDefaultTimeRangeDBName(tr commonv1.TimeRangePreset) string {
 	return normalizedDashboardDefaultTimeRange(tr).String()
 }
