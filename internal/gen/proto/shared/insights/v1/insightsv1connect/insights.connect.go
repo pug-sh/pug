@@ -143,6 +143,13 @@ type InsightsServiceClient interface {
 	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
 	// event for it. Lifetime value is then that and what they paid, added up.
 	//
+	// For what is typical of a property's values, trends and segmentation take
+	// AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
+	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
+	// numbers. DISTINCT is how many different values there are, texts included. With these five,
+	// each series of a trend has total, the number over all of time_range. Take it from there: it
+	// can't be made from the points, since a median of medians is no median.
+	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -316,6 +323,13 @@ type InsightsServiceHandler interface {
 	// the campaign of their first visit. pug's app SDKs send no $utmCampaign.
 	// What an app earned by showing somebody ads is the amount of ad_impression, pug's own
 	// event for it. Lifetime value is then that and what they paid, added up.
+	//
+	// For what is typical of a property's values, trends and segmentation take
+	// AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
+	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
+	// numbers. DISTINCT is how many different values there are, texts included. With these five,
+	// each series of a trend has total, the number over all of time_range. Take it from there: it
+	// can't be made from the points, since a median of medians is no median.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.

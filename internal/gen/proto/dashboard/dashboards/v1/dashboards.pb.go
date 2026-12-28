@@ -1808,6 +1808,7 @@ type VisualizationOptions struct {
 	xxx_hidden_RunningTotal   bool                                `protobuf:"varint,13,opt,name=running_total,json=runningTotal"`
 	xxx_hidden_PercentStack   bool                                `protobuf:"varint,14,opt,name=percent_stack,json=percentStack"`
 	xxx_hidden_GoalLines      *[]*GoalLine                        `protobuf:"bytes,15,rep,name=goal_lines,json=goalLines"`
+	xxx_hidden_TrendLine      bool                                `protobuf:"varint,16,opt,name=trend_line,json=trendLine"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -1949,73 +1950,85 @@ func (x *VisualizationOptions) GetGoalLines() []*GoalLine {
 	return nil
 }
 
+func (x *VisualizationOptions) GetTrendLine() bool {
+	if x != nil {
+		return x.xxx_hidden_TrendLine
+	}
+	return false
+}
+
 func (x *VisualizationOptions) SetYAxisFormat(v VisualizationOptions_YAxisFormat) {
 	x.xxx_hidden_YAxisFormat = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 15)
 }
 
 func (x *VisualizationOptions) SetLogScale(v bool) {
 	x.xxx_hidden_LogScale = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 15)
 }
 
 func (x *VisualizationOptions) SetHideLegend(v bool) {
 	x.xxx_hidden_HideLegend = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 15)
 }
 
 func (x *VisualizationOptions) SetZeroBaseline(v bool) {
 	x.xxx_hidden_ZeroBaseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 15)
 }
 
 func (x *VisualizationOptions) SetHideSparkline(v bool) {
 	x.xxx_hidden_HideSparkline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 15)
 }
 
 func (x *VisualizationOptions) SetLegendPosition(v VisualizationOptions_LegendPosition) {
 	x.xxx_hidden_LegendPosition = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 15)
 }
 
 func (x *VisualizationOptions) SetHidePieLabels(v bool) {
 	x.xxx_hidden_HidePieLabels = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 15)
 }
 
 func (x *VisualizationOptions) SetDecimals(v int32) {
 	x.xxx_hidden_Decimals = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 15)
 }
 
 func (x *VisualizationOptions) SetPrefix(v string) {
 	x.xxx_hidden_Prefix = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 15)
 }
 
 func (x *VisualizationOptions) SetSuffix(v string) {
 	x.xxx_hidden_Suffix = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 15)
 }
 
 func (x *VisualizationOptions) SetRollingWindow(v int32) {
 	x.xxx_hidden_RollingWindow = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 15)
 }
 
 func (x *VisualizationOptions) SetRunningTotal(v bool) {
 	x.xxx_hidden_RunningTotal = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 15)
 }
 
 func (x *VisualizationOptions) SetPercentStack(v bool) {
 	x.xxx_hidden_PercentStack = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 15)
 }
 
 func (x *VisualizationOptions) SetGoalLines(v []*GoalLine) {
 	x.xxx_hidden_GoalLines = &v
+}
+
+func (x *VisualizationOptions) SetTrendLine(v bool) {
+	x.xxx_hidden_TrendLine = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 15)
 }
 
 func (x *VisualizationOptions) HasYAxisFormat() bool {
@@ -2109,6 +2122,13 @@ func (x *VisualizationOptions) HasPercentStack() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
 }
 
+func (x *VisualizationOptions) HasTrendLine() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
+}
+
 func (x *VisualizationOptions) ClearYAxisFormat() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_YAxisFormat = VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED
@@ -2174,6 +2194,11 @@ func (x *VisualizationOptions) ClearPercentStack() {
 	x.xxx_hidden_PercentStack = false
 }
 
+func (x *VisualizationOptions) ClearTrendLine() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 14)
+	x.xxx_hidden_TrendLine = false
+}
+
 type VisualizationOptions_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2206,6 +2231,9 @@ type VisualizationOptions_builder struct {
 	PercentStack *bool
 	// Trends line, area and bar charts only.
 	GoalLines []*GoalLine
+	// Trends line, area and bar charts only: draw the line of best fit through each series, and
+	// print how fast it grows.
+	TrendLine *bool
 }
 
 func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
@@ -2213,58 +2241,62 @@ func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.YAxisFormat != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 15)
 		x.xxx_hidden_YAxisFormat = *b.YAxisFormat
 	}
 	if b.LogScale != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 15)
 		x.xxx_hidden_LogScale = *b.LogScale
 	}
 	if b.HideLegend != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 15)
 		x.xxx_hidden_HideLegend = *b.HideLegend
 	}
 	if b.ZeroBaseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
 		x.xxx_hidden_ZeroBaseline = *b.ZeroBaseline
 	}
 	if b.HideSparkline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 15)
 		x.xxx_hidden_HideSparkline = *b.HideSparkline
 	}
 	if b.LegendPosition != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 15)
 		x.xxx_hidden_LegendPosition = *b.LegendPosition
 	}
 	if b.HidePieLabels != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 15)
 		x.xxx_hidden_HidePieLabels = *b.HidePieLabels
 	}
 	if b.Decimals != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 15)
 		x.xxx_hidden_Decimals = *b.Decimals
 	}
 	if b.Prefix != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 15)
 		x.xxx_hidden_Prefix = b.Prefix
 	}
 	if b.Suffix != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 15)
 		x.xxx_hidden_Suffix = b.Suffix
 	}
 	if b.RollingWindow != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 15)
 		x.xxx_hidden_RollingWindow = *b.RollingWindow
 	}
 	if b.RunningTotal != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 15)
 		x.xxx_hidden_RunningTotal = *b.RunningTotal
 	}
 	if b.PercentStack != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 15)
 		x.xxx_hidden_PercentStack = *b.PercentStack
 	}
 	x.xxx_hidden_GoalLines = &b.GoalLines
+	if b.TrendLine != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 15)
+		x.xxx_hidden_TrendLine = *b.TrendLine
+	}
 	return m0
 }
 
@@ -5222,7 +5254,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\x88\r\n" +
+	"borderless\"\xa7\r\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -5240,7 +5272,9 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rrunning_total\x18\r \x01(\bR\frunningTotal\x12#\n" +
 	"\rpercent_stack\x18\x0e \x01(\bR\fpercentStack\x12J\n" +
 	"\n" +
-	"goal_lines\x18\x0f \x03(\v2!.dashboard.dashboards.v1.GoalLineB\b\xbaH\x05\x92\x01\x02\x10\x05R\tgoalLines\"\xe9\x03\n" +
+	"goal_lines\x18\x0f \x03(\v2!.dashboard.dashboards.v1.GoalLineB\b\xbaH\x05\x92\x01\x02\x10\x05R\tgoalLines\x12\x1d\n" +
+	"\n" +
+	"trend_line\x18\x10 \x01(\bR\ttrendLine\"\xe9\x03\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
