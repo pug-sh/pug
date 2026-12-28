@@ -171,8 +171,8 @@ type laterBoard struct {
 	broken, later, note dbread.DashboardTile
 }
 
-// seedLaterBoard saves a board with a tile it can't read (broken), one it can but for its view
-// and two options (later), and a note.
+// seedLaterBoard saves a board with a tile it can't read (broken), one it can but for its view and
+// some options (later), and a note.
 func seedLaterBoard(t *testing.T) laterBoard {
 	t.Helper()
 	svc, projectID := newPatchTestService(t)
@@ -185,7 +185,9 @@ func seedLaterBoard(t *testing.T) laterBoard {
 	)
 	b := laterBoard{svc: svc, projectID: projectID, dash: seeded.Dashboard}
 	b.exec(t, `update dashboard_tiles set insight_query = insight_query || jsonb_build_object('insightType', $2::text) where id = $1`, seeded.Tiles[0].ID, laterKind)
-	b.exec(t, `update dashboard_tiles set view_mode = 'DASHBOARD_TILE_VIEW_MODE_FROM_LATER', header = '{"fromLater": 1}', visualization = '{"suffix": "x", "fromLater": 1}' where id = $1`, seeded.Tiles[1].ID)
+	b.exec(t, `update dashboard_tiles set view_mode = 'DASHBOARD_TILE_VIEW_MODE_FROM_LATER', compare = 'COMPARE_PERIOD_FROM_LATER',
+		thresholds = '[{"value": 5, "fromLater": 1}]', header = '{"fromLater": 1}', visualization = '{"suffix": "x", "fromLater": 1}',
+		position = position || '{"fromLater": 1}' where id = $1`, seeded.Tiles[1].ID)
 	_, tiles := b.load(t)
 	b.broken, b.later, b.note = tiles[seeded.Tiles[0].ID], tiles[seeded.Tiles[1].ID], tiles[seeded.Tiles[2].ID]
 	return b
@@ -484,6 +486,59 @@ func TestPatchDashboard_EditsWhatItCanOfATileItCantRead(t *testing.T) {
 	}
 	if _, tiles := b.load(t); len(tiles) != 2 {
 		t.Errorf("%d tiles left, want 2", len(tiles))
+	}
+}
+
+// What the server can't read of a tile stays, whatever else of the tile an edit changes.
+func TestPatchDashboard_KeepsWhatItCantReadOfATileItChanges(t *testing.T) {
+	b := seedLaterBoard(t)
+	before := b.stored(t, b.later.ID)
+	if err := b.patch(t, PatchTileInput{ID: b.later.ID}); err != nil {
+		t.Fatalf("an edit without a change: %v", err)
+	}
+	if got := b.stored(t, b.later.ID); got != before {
+		t.Errorf("an edit without a change wrote the tile:\n got %s\nwant %s", got, before)
+	}
+
+	want := b.later
+	purchases := InsightTile{Spec: trendsSpec("purchase")}
+	for _, edit := range []struct {
+		of     string
+		change PatchTileInput
+		apply  func()
+	}{
+		{"name", PatchTileInput{DisplayName: proto.String("Renamed")}, func() { want.DisplayName = "Renamed" }},
+		{"query", PatchTileInput{Spec: purchases.Spec}, func() { want.InsightQuery = mustEncode(t, TilePayload{Content: purchases}).InsightQuery }},
+		{"position", PatchTileInput{Position: gridPos(36, 0, 36, 30)}, func() { want.Position = map[string]any{"x": 36.0, "y": 0.0, "w": 36.0, "h": 30.0} }},
+		{"view", PatchTileInput{ViewMode: viewBar}, func() { want.ViewMode = viewBar.String() }},
+	} {
+		edit.change.ID = b.later.ID
+		if err := b.patch(t, edit.change); err != nil {
+			t.Fatalf("a change of its %s: %v", edit.of, err)
+		}
+		edit.apply()
+		_, tiles := b.load(t)
+		got := tiles[b.later.ID]
+		want.PayloadHash, want.UpdateTime = got.PayloadHash, got.UpdateTime
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("after a change of its %s:\n got %+v\nwant %+v", edit.of, got, want)
+		}
+	}
+}
+
+// A server that can read such an option can drop it again after that edit.
+func TestUpsertDashboard_DropsWhatAPatchKept(t *testing.T) {
+	b := seedLaterBoard(t)
+	if err := b.patch(t, PatchTileInput{ID: b.later.ID, DisplayName: proto.String("Renamed")}); err != nil {
+		t.Fatalf("PatchDashboard: %v", err)
+	}
+	_, tiles := b.load(t)
+	saved, err := b.save(UpsertTileInput{ID: b.later.ID, Payload: payloadFromTile(tileMessage(t, tiles[b.later.ID]))})
+	if err != nil {
+		t.Fatalf("UpsertDashboard: %v", err)
+	}
+	if got, want := saved.Tiles[0].Visualization, map[string]any{"suffix": "x"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("visualization = %v, want %v", got, want)
 	}
 }
 

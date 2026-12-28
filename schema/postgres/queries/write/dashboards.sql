@@ -33,8 +33,9 @@ returning *;
 -- name: UpsertDashboardTileUpdate :execrows
 -- Full-replace update gated on payload_hash. If the stored hash matches the
 -- caller's hash, zero rows are touched and update_time stays put. The columns are
--- compared too, since a tile saved as unreadable has a hash that isn't its
--- content's (keepStored). A column left out of the comparison loses its changes.
+-- compared too, since a tile saved as unreadable or changed by a patch has a hash
+-- that isn't its content's (keepStored, patchTile.encode). A column left out of the
+-- comparison loses its changes.
 -- Existence / ownership is validated by the caller via the prior tile-id load; the
 -- join onto dashboards is defense-in-depth.
 update dashboard_tiles dt
