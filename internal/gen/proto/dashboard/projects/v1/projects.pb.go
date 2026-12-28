@@ -864,7 +864,8 @@ func (b0 Project_builder) Build() *Project {
 	return m0
 }
 
-// RecordingSettings is a project's session replay settings, which an update replaces whole.
+// RecordingSettings is a project's session replay settings, which an update replaces whole. Whether
+// replay is available to the project at all is GetRecordingStatus's answer, not this.
 type RecordingSettings struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Enabled     bool                   `protobuf:"varint,1,opt,name=enabled"`

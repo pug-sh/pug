@@ -101,7 +101,8 @@ export message Project {
   RecordingSettings recording = 9;
 }
 
-// RecordingSettings is a project's session replay settings, which an update replaces whole.
+// RecordingSettings is a project's session replay settings, which an update replaces whole. Whether
+// replay is available to the project at all is GetRecordingStatus's answer, not this.
 export message RecordingSettings {
   bool enabled = 1 [(buf.validate.field).required = true];
   // Share of sessions to record, from 0 to 1.

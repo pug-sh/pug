@@ -93,7 +93,7 @@ even on a server that never uses replay.
 | Postgres | The job fails and chunks wait in NATS. Uploads get `UNAVAILABLE` within a minute, once the server's copy of the org's entitlement runs out. |
 | NATS or Redis | Uploads get `UNAVAILABLE`. |
 | The job, part way through | The next run repeats the batch. |
-| The job was never scheduled | No recording shows up, and in the end the stream fills. |
+| The job was never scheduled | No recording shows up, and in the end the stream fills. The server checks every hour, and logs an error when the oldest chunk has waited over an hour. |
 
 A project's deletion starts an hour after the request, and by then waiting chunks are normally
 saved. If an outage held some back, their rows show up later and the deletion runs again. It watches
@@ -133,6 +133,9 @@ longer clear the stream in one go.
   file in each.
 - **A chunk sent again after more than 2 minutes is stored twice**, since NATS drops a repeat only
   within 2. Its row points at one copy.
+- **Lowering a batch limit right after a run failed past its insert** makes the repeat's files
+  shorter than the rows say. The chunks past the end can't be played until the next batch saves
+  them.
 
 [`recordings.md`](recordings.md) has the rest.
 
