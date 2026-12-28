@@ -951,6 +951,8 @@ func TestIntegration_Total(t *testing.T) {
 		event("dan", "purchase", utc(11, 20, 9, 0), "0"),
 		event(cookieless.IDPrefix+"eve", "purchase", utc(11, 21, 9, 0), ""),
 		event("dan", "purchase", utc(11, 22, 9, 0), "free"),
+		event("dan", "purchase", utc(11, 23, 9, 0), "inf"),
+		event("dan", "purchase", utc(11, 23, 9, 1), "-inf"),
 	}
 	events[3].Auto["$country"] = "US"
 	events[6].SessionID = events[3].SessionID // so one of four sessions didn't bounce
@@ -1013,6 +1015,7 @@ func TestIntegration_Total(t *testing.T) {
 		"a median of 0":                             {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 20, 9, 0))},
 		"a median of nothing":                       {chart: purchases(aggPercentile, "amount"), window: quiet, none: true},
 		"a median of no numbers":                    {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"a median of no finite number":              {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 23, 9, 0)), none: true},
 		"a deviation of one number":                 {chart: purchases(aggStddev, "amount"), window: hour(utc(11, 20, 9, 0))},
 		"a deviation of no numbers":                 {chart: purchases(aggStddev, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
 		"different values":                          {chart: purchases(aggDistinct, "amount"), window: window, want: 4},
