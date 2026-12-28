@@ -81,7 +81,8 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 // another delivery, maybe this message's own from before its worker died, so the
 // message has to come back.
 func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessage) error {
-	due, err := dbwrite.New(w.pgW).IsCampaignDue(ctx, dbwrite.IsCampaignDueParams{
+	// Asked of the writer: a reader that lags behind could lose the message.
+	due, err := dbread.New(w.pgW).IsCampaignDue(ctx, dbread.IsCampaignDueParams{
 		ID: msg.CampaignID, ProjectID: msg.ProjectID,
 	})
 	if err != nil {

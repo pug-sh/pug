@@ -30,14 +30,6 @@ where id = @id and project_id = @project_id
   and (start_time is null or start_time <= now() - interval '30 seconds')
 returning *;
 
--- name: IsCampaignDue :one
--- True for a campaign that ClaimDueCampaign refused only because a delivery has it.
-select exists (
-  select 1 from campaigns
-  where id = @id and project_id = @project_id
-    and status in ('scheduled', 'in-progress') and scheduled_time <= now()
-)::boolean as due;
-
 -- name: ReleaseCampaign :exec
 -- Ends the claim of a delivery that failed, so that a retry can take the campaign.
 update campaigns set start_time = null

@@ -127,3 +127,24 @@ func (q *Queries) GetScheduledCampaigns(ctx context.Context) ([]Campaign, error)
 	}
 	return items, nil
 }
+
+const isCampaignDue = `-- name: IsCampaignDue :one
+select exists (
+  select 1 from campaigns
+  where id = $1 and project_id = $2
+    and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+)::boolean as due
+`
+
+type IsCampaignDueParams struct {
+	ID        string
+	ProjectID string
+}
+
+// True for a campaign that ClaimDueCampaign refused only because a delivery has it.
+func (q *Queries) IsCampaignDue(ctx context.Context, arg IsCampaignDueParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isCampaignDue, arg.ID, arg.ProjectID)
+	var due bool
+	err := row.Scan(&due)
+	return due, err
+}
