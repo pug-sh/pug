@@ -100,6 +100,10 @@ func Build(
 		}
 		slog.InfoContext(ctx, "the demo is finished", slog.String("project_id", project.ID))
 	}
+	// Not before, or the nightly job could test them on a part of the history. A demo that was finished without them gets them too.
+	if err := pgseed.SeedDemoIdeas(ctx, pg, project.ID); err != nil {
+		return nil, err
+	}
 	return d, nil
 }
 

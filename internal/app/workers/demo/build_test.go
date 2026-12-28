@@ -21,6 +21,7 @@ import (
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/goals"
+	"github.com/pug-sh/pug/internal/core/ideas"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/core/notes"
 	"github.com/pug-sh/pug/internal/core/projects"
@@ -134,6 +135,16 @@ func (s *smallShop) notes(t *testing.T, projectID string) []*annotationsv1.Annot
 	return all
 }
 
+// ideas is how many ideas the project has.
+func (s *smallShop) ideas(t *testing.T, projectID string) int {
+	t.Helper()
+	all, err := ideas.NewService(s.pg, nil, goals.NewService(s.pg, nil)).List(t.Context(), projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(all)
+}
+
 // hasNote tells whether one of notes has all of parts in its text.
 func hasNote(notes []*annotationsv1.Annotation, parts ...string) bool {
 	return slices.ContainsFunc(notes, func(n *annotationsv1.Annotation) bool {
@@ -201,6 +212,9 @@ func TestBuild(t *testing.T) {
 	if byOwner != 1 {
 		t.Errorf("the owner has made %d notes, want the sale's", byOwner)
 	}
+	if n := s.ideas(t, p.ID); n != 0 {
+		t.Errorf("a demo that isn't finished has %d ideas, which the nightly job would test on a part of its history", n)
+	}
 
 	d, err := s.build(t, ctx, func(*Lock) {})
 	if err != nil {
@@ -214,6 +228,9 @@ func TestBuild(t *testing.T) {
 	}
 	if left, err := goalsOf.List(ctx, p.ID); err != nil || !cmp.Equal(saved[1:], left, protocmp.Transform()) {
 		t.Errorf("the goals are %v (err %v), want the two that were left", left, err)
+	}
+	if n := s.ideas(t, p.ID); n != 3 {
+		t.Errorf("the demo has %d ideas, want 3", n)
 	}
 	written := s.notes(t, p.ID)
 	if i := slices.IndexFunc(written, func(n *annotationsv1.Annotation) bool { return !byPug(n) }); i >= 0 {
@@ -231,13 +248,19 @@ func TestBuild(t *testing.T) {
 		t.Errorf("the notes job changed the notes (-before +after):\n%s", diff)
 	}
 
-	// A finished demo keeps the name that somebody gives it.
+	// A finished demo keeps the name that somebody gives it. One from before there were ideas gets them.
 	if _, err := s.pg.Exec(ctx, "update projects set display_name = 'Our shop' where id = $1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pg.Exec(ctx, "delete from ideas"); err != nil {
 		t.Fatal(err)
 	}
 	s.now = s.now.Add(30 * time.Hour)
 	if d, err = s.build(t, ctx, func(*Lock) {}); err != nil {
 		t.Fatal(err)
+	}
+	if n := s.ideas(t, p.ID); n != 3 {
+		t.Errorf("a demo that was finished without ideas has %d now, want 3", n)
 	}
 	s.checkEvents(t, p.ID)
 	s.now = s.now.Add(3 * time.Hour)
