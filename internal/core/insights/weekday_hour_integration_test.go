@@ -75,7 +75,7 @@ func TestIntegration_WeekdayHourMatchesACount(t *testing.T) {
 		{name: "an end as the app sends it", tz: "Asia/Kolkata", from: "2026-03-09 00:00:00", to: "2026-03-22 23:59:59.999", now: "2026-04-10 00:00:00", until: "2026-03-23 00:00:00", rollup: true, skipped: -1, twice: -1},
 		{name: "the clocks go forward", tz: "America/New_York", from: "2026-03-01 00:00:00", to: "2026-03-22 00:00:00", now: "2026-04-10 00:00:00", rollup: true, skipped: 2, twice: -1},
 		{name: "the clocks go back", tz: "Australia/Sydney", from: "2026-03-22 00:00:00", to: "2026-04-12 00:00:00", now: "2026-04-20 00:00:00", rollup: true, skipped: -1, twice: 2},
-		{name: "a zone 45 minutes off", tz: "Asia/Kathmandu", from: "2026-03-10 00:00:00", to: "2026-03-20 00:00:00", now: "2026-04-10 00:00:00", skipped: -1, twice: -1},
+		{name: "a zone 45 minutes off", tz: "Asia/Kathmandu", from: "2026-03-10 00:00:00", to: "2026-03-19 23:59:59.999", now: "2026-04-10 00:00:00", until: "2026-03-20 00:00:00", skipped: -1, twice: -1},
 	} {
 		loc, err := time.LoadLocation(tc.tz)
 		if err != nil {

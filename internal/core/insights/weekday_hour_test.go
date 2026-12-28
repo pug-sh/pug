@@ -57,6 +57,45 @@ func TestWholeHours(t *testing.T) {
 	}
 }
 
+// The app ends a range on its last millisecond, and the hour that ends there counts. The clock itself is
+// taken at its word: an hour with a millisecond left isn't over.
+func TestCountedHours(t *testing.T) {
+	const week = 7 * 24
+	for _, tc := range []struct {
+		name, tz, to, now string
+		count             int
+	}{
+		{"on the hour", "Asia/Kolkata", "2026-03-23 00:00:00", "2026-04-10 00:00:00", week},
+		{"the app's end", "Asia/Kolkata", "2026-03-22 23:59:59.999", "2026-04-10 00:00:00", week},
+		{"the app's end in a zone 45 minutes off", "Asia/Kathmandu", "2026-03-22 23:59:59.999", "2026-04-10 00:00:00", week},
+		{"two milliseconds early", "Asia/Kathmandu", "2026-03-22 23:59:59.998", "2026-04-10 00:00:00", week - 1},
+		{"just over", "Asia/Kathmandu", "2026-03-22 23:59:59.999", "2026-03-23 00:00:00", week},
+		{"a millisecond left", "Asia/Kathmandu", "2026-03-22 23:59:59.999", "2026-03-22 23:59:59.999", week - 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at := func(s string) time.Time {
+				t.Helper()
+				v, err := time.ParseInLocation("2006-01-02 15:04:05", s, zone(t, tc.tz))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return v
+			}
+			req := insightsv1.QueryRequest_builder{
+				TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(at("2026-03-16 00:00:00")), To: timestamppb.New(at(tc.to))}.Build(),
+				Timezone:  proto.String(tc.tz),
+			}.Build()
+			hours, err := countedHours(req, at(tc.now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(hours) != tc.count {
+				t.Errorf("%d hours, want %d; the last is %v", len(hours), tc.count, hours[len(hours)-1])
+			}
+		})
+	}
+}
+
 // Each square is the average of its own hours, and there are always 168 of them.
 func TestWeekdayHours(t *testing.T) {
 	// Three Wednesdays and Thursdays, the first Wednesday from 10:00 on.

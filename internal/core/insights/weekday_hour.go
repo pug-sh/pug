@@ -50,8 +50,12 @@ func countedHours(req *insightsv1.QueryRequest, now time.Time) ([]time.Time, err
 	if err != nil {
 		return nil, err
 	}
-	window := normalizeInclusiveEnd(req).GetTimeRange()
-	from, to := window.GetFrom().AsTime().In(loc), window.GetTo().AsTime().In(loc)
+	from, to := req.GetTimeRange().GetFrom().AsTime().In(loc), req.GetTimeRange().GetTo().AsTime().In(loc)
+	// The app ends a range on its last millisecond. normalizeInclusiveEnd moves such an end only on the
+	// 30-minute grid, where no hour of a zone 45 minutes off ends.
+	if end := to.Add(time.Millisecond); hourStart(end).Equal(end) {
+		to = end
+	}
 	if to.After(now) {
 		to = now.In(loc)
 	}
