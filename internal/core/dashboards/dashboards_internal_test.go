@@ -112,6 +112,8 @@ func TestNormalizedTileViewModeProto(t *testing.T) {
 		{"insight_table", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE},
 		{"insight_kpi", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI},
 		{"insight_sankey", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY},
+		{"insight_how_often", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN},
+		{"insight_weekday_hour", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR},
 		{"insight_pie", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE},
 		{"insight_unspecified_defaults_line", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE},
 		{"insight_unknown_defaults_line", TileKindInsight, dashboardsv1.DashboardTileViewMode(99), dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE},
@@ -126,5 +128,19 @@ func TestNormalizedTileViewModeProto(t *testing.T) {
 				t.Fatalf("normalizedTileViewModeProto(%v, %v) = %v, want %v", tc.kind, tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+// A view that only one of saving and reading knows would come back as a line chart.
+func TestEveryTileViewIsReadBack(t *testing.T) {
+	for n, name := range dashboardsv1.DashboardTileViewMode_name {
+		view := dashboardsv1.DashboardTileViewMode(n)
+		if view == dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED {
+			continue
+		}
+		saved := normalizedTileViewModeProto(TileKindInsight, view)
+		if read := TileViewModeToRPC(t.Context(), TileKindInsight, saved.String()); read != view {
+			t.Errorf("%s is saved as %s and read as %s", name, saved, read)
+		}
 	}
 }

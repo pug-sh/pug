@@ -122,7 +122,10 @@ func TestAKeyStartsWithTheBuilderVersion(t *testing.T) {
 
 func TestPersonalAnswers(t *testing.T) {
 	req := trends("view")
-	for _, typ := range []insightsv1.InsightType{insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_RETENTION} {
+	for _, typ := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
+	} {
 		req.GetSpec().SetInsightType(typ)
 		if question(t, req).personal {
 			t.Errorf("%s without a breakdown names nobody", typ)

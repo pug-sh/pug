@@ -574,6 +574,20 @@ func TestInsightTileContent_RejectsUsualRange(t *testing.T) {
 	}
 }
 
+func TestInsightTileContent_AcceptsHowOftenAndWeekdayHour(t *testing.T) {
+	for _, insightType := range []insightsv1.InsightType{insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR} {
+		spec := insightsv1.InsightQuerySpec_builder{
+			InsightType: insightType.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+			}.Build()},
+		}.Build()
+		if err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build()); err != nil {
+			t.Errorf("%s: %v", insightType, err)
+		}
+	}
+}
+
 func TestInsightTileContent_RejectsSessionMetricsOnTrends(t *testing.T) {
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),

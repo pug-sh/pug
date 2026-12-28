@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,12 +77,6 @@ func TestUpsertRequestRules(t *testing.T) {
 		{"segmentation", with(create(), func(r *shareddashboardsv1.UpsertRequest) {
 			r.GetTiles()[0].GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
 		})},
-		{"session metric", with(create(), func(r *shareddashboardsv1.UpsertRequest) {
-			r.GetTiles()[0].SetSpec(insightsv1.InsightQuerySpec_builder{
-				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-				Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
-			}.Build())
-		})},
 		{"session stats", with(create(), func(r *shareddashboardsv1.UpsertRequest) {
 			r.GetTiles()[0].SetSpec(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
@@ -130,9 +125,64 @@ func TestUpsertRequestRules(t *testing.T) {
 	}
 }
 
+// A tile takes what the dashboard page draws. A session metric's trend is one of them, but its landing and exit
+// pages aren't.
+func TestTileSpecDrawable(t *testing.T) {
+	tile := func(spec *insightsv1.InsightQuerySpec) error {
+		return protovalidate.Validate(shareddashboardsv1.Tile_builder{DisplayName: proto.String("Tile"), Spec: spec}.Build())
+	}
+	session := func(insightType insightsv1.InsightType, metric insightsv1.SessionMetric) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insightType.Enum(),
+			Session:     insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+			Breakdowns:  []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$pathname")}.Build()},
+		}.Build()
+	}
+	drawn := map[insightsv1.SessionMetric]bool{
+		insightsv1.SessionMetric_SESSION_METRIC_SESSIONS:               true,
+		insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION:           true,
+		insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE:            true,
+		insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION: true,
+		insightsv1.SessionMetric_SESSION_METRIC_ENTRY:                  false,
+		insightsv1.SessionMetric_SESSION_METRIC_EXIT:                   false,
+	}
+	for n := range insightsv1.SessionMetric_name {
+		metric := insightsv1.SessionMetric(n)
+		if metric == insightsv1.SessionMetric_SESSION_METRIC_UNSPECIFIED {
+			continue
+		}
+		want, listed := drawn[metric]
+		if !listed {
+			t.Errorf("decide whether a tile can show %s", metric)
+		}
+		spec := session(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, metric)
+		if err := protovalidate.Validate(spec); err != nil {
+			t.Fatalf("%s breaks a rule of its own: %v", metric, err)
+		}
+		if err := tile(spec); (err == nil) != want || err != nil && !refusedAsUndrawable(err) {
+			t.Errorf("%s: %v, want it accepted: %v", metric, err, want)
+		}
+	}
+	for _, insightType := range []insightsv1.InsightType{insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR} {
+		spec := trendsSpec("signup")
+		spec.SetInsightType(insightType)
+		if err := tile(spec); err != nil {
+			t.Errorf("%s: %v", insightType, err)
+		}
+	}
+}
+
+func refusedAsUndrawable(err error) bool {
+	var ve *protovalidate.ValidationError
+	return errors.As(err, &ve) && slices.ContainsFunc(ve.Violations, func(v *protovalidate.Violation) bool {
+		return v.Proto.GetRuleId() == "tile.spec_drawable"
+	})
+}
+
 // The specs leave session out, so only the type can trip tile.spec_drawable.
 func TestTileSpecDrawableRefusesByType(t *testing.T) {
 	for _, insightType := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
 	} {
@@ -141,17 +191,9 @@ func TestTileSpecDrawableRefusesByType(t *testing.T) {
 				DisplayName: proto.String("Stats"),
 				Spec:        insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build(),
 			}.Build()
-			err := protovalidate.Validate(tile)
-			var ve *protovalidate.ValidationError
-			if !errors.As(err, &ve) {
-				t.Fatalf("expected a validation error, got %v", err)
+			if err := protovalidate.Validate(tile); !refusedAsUndrawable(err) {
+				t.Fatalf("tile.spec_drawable did not refuse the spec: %v", err)
 			}
-			for _, v := range ve.Violations {
-				if v.Proto.GetRuleId() == "tile.spec_drawable" {
-					return
-				}
-			}
-			t.Fatalf("tile.spec_drawable did not refuse the spec: %v", err)
 		})
 	}
 }

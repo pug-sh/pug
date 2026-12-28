@@ -302,6 +302,8 @@ func TestCompareValidation(t *testing.T) {
 		{"two events", id, events(trends, "sign_up", "purchase"), false},
 		{"a formula", id, scaled, false},
 		{"a chart's usual range", id, events(usualRange, "sign_up"), false},
+		{"how often, a figure for each range", id, events(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, "sign_up"), false},
+		{"weekday and hour, a figure for each hour", id, events(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, "sign_up"), false},
 		{"entry pages, a figure for each page", id, by("$pathname", session(trends, insightsv1.SessionMetric_SESSION_METRIC_ENTRY)), false},
 		{"exit pages", id, by("$pathname", session(trends, insightsv1.SessionMetric_SESSION_METRIC_EXIT)), false},
 	} {

@@ -488,8 +488,8 @@ session rollup deleted row-level by `session_id`, new states ride along), protov
    (`clickhouse.PromotedStringAutoProperties` + a symmetrically widened dedup predicate in
    `mergePromotedAutoDimensions`); typed injection for the bool/numeric bot fields stays out of
    scope.
-6. **"Web analytics" demo dashboard**: deferred, since dashboard tiles can't render session insights
-   yet, so a seeded board could only carry the event-rollup panels; revisit with the FE page.
+6. **"Web analytics" demo dashboard**: deferred. Dashboard tiles couldn't render session insights
+   then, so a seeded board could only have carried the event-rollup panels.
 
 ## Out of scope
 

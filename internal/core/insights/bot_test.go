@@ -133,6 +133,26 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			}
 		},
 
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN: func(t *testing.T, include bool) []botScan {
+			spec := insightsv1.InsightQuerySpec_builder{Events: eventQueries("page_view"), IncludeBots: proto.Bool(include)}.Build()
+			sql, _, err := howOftenQuery(rollupDayReq(spec), "p1")
+			must(t, err)
+			return []botScan{{"raw", sql, botNeedleAliased, 1}}
+		},
+
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: func(t *testing.T, include bool) []botScan {
+			spec := rollupSegSpec(uu, "page_view")
+			spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR)
+			spec.SetIncludeBots(include)
+			from := time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)
+			hours := wholeHours(from, from.Add(48*time.Hour))
+			raw, _, _, err := (&Executor{rollup: useDailyRollup}).hourCountsQuery("p1", rollupDayReq(spec), hours, from.AddDate(0, 1, 0))
+			must(t, err)
+			rollup, _, _, err := (&Executor{rollup: use30mRollup}).hourCountsQuery("p1", rollupDayReq(spec), hours, from.AddDate(0, 1, 0))
+			must(t, err)
+			return []botScan{{"raw", raw, botNeedle, 1}, {"rollup", rollup, botNeedle, 1}}
+		},
+
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: func(t *testing.T, include bool) []botScan {
 			req := rollupDayReq(botScanTrendsSpec(uu, include))
 			raw, err := BuildTrendsQuery(req, "p1")

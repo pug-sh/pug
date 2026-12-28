@@ -40,9 +40,17 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 	case insightsv1.InsightType_INSIGHT_TYPE_MAP:
 		q, used, err := topKQueryForExecution(topKRequestForMap(req), "proj_123", now, choice)
 		return q.SQL(), used, err
+	case insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
+		hours, err := countedHours(req, now)
+		if err != nil {
+			return "", false, err
+		}
+		sql, _, used, err := (&Executor{rollup: choice}).hourCountsQuery("proj_123", req, hours, now)
+		return sql, used, err
 	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
-		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:
 	}
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
 }
@@ -53,6 +61,9 @@ var ChartBuckets, BucketExpr = chartBuckets, bucketExpr
 // RetentionTotalsQuery is the statement behind a retention chart that adds up, and RetentionSpendQuery the one
 // for what was spent.
 var RetentionTotalsQuery, RetentionSpendQuery = retentionTotalsQuery, retentionSpendQuery
+
+// HowOftenQuery is the statement behind a how often report, and DrawnRanges writes its ranges as text.
+var HowOftenQuery, DrawnRanges = howOftenQuery, drawn
 
 // WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
 func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {

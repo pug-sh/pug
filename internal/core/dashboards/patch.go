@@ -423,10 +423,12 @@ var chartDefaults = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMod
 // fixedViews are the only views the other insight types take, matching the
 // demo dashboards.
 var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
-	insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
-	insightsv1.InsightType_INSIGHT_TYPE_RETENTION: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
-	insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
-	insightsv1.InsightType_INSIGHT_TYPE_MAP:       dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+	insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:       dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
+	insightsv1.InsightType_INSIGHT_TYPE_RETENTION:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
+	insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
+	insightsv1.InsightType_INSIGHT_TYPE_MAP:          dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+	insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
+	insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
 }
 
 // setView applies the call's chart, or gives a new or retyped insight tile its
@@ -470,6 +472,8 @@ func defaultSize(p TilePayload) (w, h int32) {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
 		// These two never reach here: tile.spec_drawable, insight_tile.no_session_stats
 		// and insight_tile.no_usual_range refuse them.
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
@@ -486,7 +490,9 @@ func defaultSize(p TilePayload) (w, h int32) {
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_STACKED,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
-		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP:
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR:
 	}
 	return 6 * UnitsPerColumn, 22
 }
