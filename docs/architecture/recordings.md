@@ -100,10 +100,12 @@ ClickHouse migration 021 holds two tables, both partitioned by session day:
   just inserted against the erasure requests. One naming a chunk's distinct id that is pending or
   processing, or that completed at or after the chunk arrived, covers it, and the job erases the
   chunk's whole session (`recordings.EraseSessions`), since `recording_sessions` folds every
-  chunk's person into one row. The check follows the insert, so an erasure that starts after it
-  finds the row, and one that ran whole before the insert shows in the check. A failed request
-  covers nothing, since reopening it erases its recordings again; nor does a pending one with no
-  frozen ids yet, since its recordings go after the freeze.
+  chunk's person into one row. Both jobs first write the session on the request (`session_ids`),
+  which then covers the chunks of it saved later, whoever they name, by the same rule. The check
+  follows the insert, so an erasure that starts after it finds the row, and one that ran whole
+  before the insert shows in the check. A failed request covers nothing, since reopening it erases
+  its recordings again; nor does a pending one with no frozen ids yet, since its recordings go
+  after the freeze.
 - **Without file storage** nothing is saved, and recordings from when there was some stay, since
   their rows are all that show the files exist. Retention fails once one is past 30 days. A purge
   waits, naming the missing storage, and so does the erasure of a person with recordings, once

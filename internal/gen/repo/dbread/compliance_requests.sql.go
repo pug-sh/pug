@@ -109,7 +109,7 @@ func (q *Queries) GetReopenableComplianceRequest(ctx context.Context, arg GetReo
 }
 
 const listErasuresCoveringChunks = `-- name: ListErasuresCoveringChunks :many
-select project_id, distinct_ids, completed_at, (status <> 'completed')::boolean as open
+select id, project_id, distinct_ids, session_ids, completed_at, (status <> 'completed')::boolean as open
 from compliance_requests
 where project_id = any($1::text[])
   and kind = 'erase'
@@ -124,17 +124,20 @@ type ListErasuresCoveringChunksParams struct {
 }
 
 type ListErasuresCoveringChunksRow struct {
+	ID          string
 	ProjectID   string
 	DistinctIds []string
+	SessionIds  []string
 	CompletedAt pgtype.Timestamptz
 	Open        bool
 }
 
 // The erasures that may cover session replay chunks of these projects, the oldest of
-// which arrived at received_at. One covers a chunk of a person it names while it is
-// open, or when it completed at or after the chunk arrived. A failed request covers
-// nothing: its re-drive finds the chunks' rows. Nor does a pending one whose
-// identifiers aren't frozen yet (distinct_ids null): it looks for rows after the freeze.
+// which arrived at received_at. One covers a chunk of a person it names, or of a session
+// it erased, while it is open, or when it completed at or after the chunk arrived. A
+// failed request covers nothing: its re-drive finds the chunks' rows. Nor does a pending
+// one whose identifiers aren't frozen yet (distinct_ids null): it looks for rows after
+// the freeze.
 func (q *Queries) ListErasuresCoveringChunks(ctx context.Context, arg ListErasuresCoveringChunksParams) ([]ListErasuresCoveringChunksRow, error) {
 	rows, err := q.db.Query(ctx, listErasuresCoveringChunks, arg.ProjectIds, arg.ReceivedAt)
 	if err != nil {
@@ -145,8 +148,10 @@ func (q *Queries) ListErasuresCoveringChunks(ctx context.Context, arg ListErasur
 	for rows.Next() {
 		var i ListErasuresCoveringChunksRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.ProjectID,
 			&i.DistinctIds,
+			&i.SessionIds,
 			&i.CompletedAt,
 			&i.Open,
 		); err != nil {

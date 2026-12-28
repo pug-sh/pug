@@ -56,6 +56,13 @@ set done_tables = @done_tables::text[]
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);
 
+-- name: AddErasedSessions :exec
+-- Adds to the sessions whose recordings go with an erase request. Written before they go: a chunk
+-- of one that is saved later can name someone else, and only this ties it to the request.
+update compliance_requests
+set session_ids = array(select unnest(session_ids) union select unnest(@session_ids::text[]))
+where id = @id and project_id = @project_id and kind = 'erase';
+
 -- name: MarkErasureBatchChecked :exec
 -- Records when a batch's scheduled row check ran.
 update erasure_batches set checked_at = @checked_at where id = @id;
@@ -71,7 +78,9 @@ where id = @id and project_id = @project_id and kind = 'erase' and status = 'pro
 -- name: CompleteEraseRequest :execrows
 -- Completes a processing erase request in a batch.
 -- One another writer moved on, such as the old worker during the cutover, is left as it is.
+-- Not now(), which is when the transaction began, before it waited for note writes: a recording
+-- chunk that arrived during the wait would count as sent after the erasure.
 update compliance_requests
-set status = 'completed', completed_at = now()
+set status = 'completed', completed_at = clock_timestamp()
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);

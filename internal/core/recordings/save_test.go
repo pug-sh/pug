@@ -25,6 +25,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -54,7 +55,7 @@ var wholeBatch = recordings.SaveConfig{BatchMaxBytes: 1 << 30, BatchMaxChunks: 1
 
 func (f *saveFixture) save(t *testing.T, cfg recordings.SaveConfig) {
 	t.Helper()
-	if err := recordings.NewSaver(f.js, f.ch.Conn, f.store, dbread.New(f.pg.PgW), cfg).Run(t.Context()); err != nil {
+	if err := recordings.NewSaver(f.js, f.ch.Conn, f.store, dbread.New(f.pg.PgW), dbwrite.New(f.pg.PgW), cfg).Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 }
@@ -269,15 +270,15 @@ func TestAFailedRunIsRepeated(t *testing.T) {
 	f := newSaveFixture(t, testutil.SetupClickHouse(t))
 	session, tab := uuid.NewString(), uuid.NewString()
 	f.upload(t, f.chunk(session, tab, 0), f.chunk(session, tab, 1))
-	erasures := dbread.New(f.pg.PgW)
+	erasures, ledger := dbread.New(f.pg.PgW), dbwrite.New(f.pg.PgW)
 
 	for _, tc := range []struct {
 		name  string
 		saver *recordings.Saver
 	}{
-		{"storing files", recordings.NewSaver(f.js, f.ch.Conn, brokenStore{f.store}, erasures, wholeBatch)},
-		{"inserting rows", recordings.NewSaver(f.js, brokenInserts{f.ch.Conn}, f.store, erasures, wholeBatch)},
-		{"checking erasures", recordings.NewSaver(f.js, f.ch.Conn, f.store, dbread.New(brokenReads{f.pg.PgW}), wholeBatch)},
+		{"storing files", recordings.NewSaver(f.js, f.ch.Conn, brokenStore{f.store}, erasures, ledger, wholeBatch)},
+		{"inserting rows", recordings.NewSaver(f.js, brokenInserts{f.ch.Conn}, f.store, erasures, ledger, wholeBatch)},
+		{"checking erasures", recordings.NewSaver(f.js, f.ch.Conn, f.store, dbread.New(brokenReads{f.pg.PgW}), ledger, wholeBatch)},
 	} {
 		if err := tc.saver.Run(t.Context()); err == nil {
 			t.Fatalf("%s failed, and the run did not", tc.name)
@@ -480,6 +481,62 @@ func TestSaveErasesACoveredSession(t *testing.T) {
 	}
 }
 
+// An erasure takes a session whole, so the chunks that follow go too, whoever they name.
+func TestAnErasedSessionStaysErasedInTheNextBatch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newSaveFixture(t, testutil.SetupClickHouse(t))
+	session, tab := uuid.NewString(), uuid.NewString()
+	f.erasure(t, []string{"user-1"}, "processing", time.Time{})
+	rest := f.chunk(session, tab, 1)
+	rest.SetDistinctId("user-2")
+	f.upload(t, f.chunk(session, tab, 0), rest)
+
+	f.save(t, recordings.SaveConfig{BatchMaxBytes: 1 << 30, BatchMaxChunks: 1})
+
+	if f.kept(t, session) {
+		t.Error("the next batch brought back a session the erasure took")
+	}
+}
+
+// The erasure pass took this one, and wrote its id as ClickHouse gives it, in lower case.
+func TestAnErasedSessionStaysErasedInALaterRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	arrived := (&saveFixture{}).chunk(uuid.NewString(), uuid.NewString(), 0).GetReceiveTime().AsTime()
+	for _, tc := range []struct {
+		name        string
+		completedAt time.Time
+		erased      bool
+	}{
+		{"completed as the chunk arrived", arrived, true},
+		{"completed just before it arrived", arrived.Add(-time.Millisecond), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSaveFixture(t, testutil.SetupClickHouse(t))
+			session := uuid.NewString()
+			f.erasure(t, []string{"user-1"}, "completed", tc.completedAt)
+			if _, err := f.pg.PgW.Exec(t.Context(), `UPDATE compliance_requests SET session_ids = $1`, []string{session}); err != nil {
+				t.Fatalf("record the erased session: %v", err)
+			}
+			rest := f.chunk(strings.ToUpper(session), uuid.NewString(), 1)
+			rest.SetDistinctId("user-2")
+			older := f.chunk(uuid.NewString(), uuid.NewString(), 0) // the job reads the erasures since this one
+			older.SetDistinctId("user-2")
+			older.SetReceiveTime(timestamppb.New(arrived.Add(-time.Hour)))
+			f.upload(t, older, rest)
+
+			f.save(t, wholeBatch)
+
+			if kept := f.kept(t, session); kept == tc.erased {
+				t.Errorf("the session is kept = %v, want %v", kept, !tc.erased)
+			}
+		})
+	}
+}
+
 // eraseOnSend completes an erasure of the chunk's person the moment its row is written, after any
 // check the job could have made first.
 type eraseOnSend struct {
@@ -513,7 +570,7 @@ func TestSaveCatchesAnErasureThatRanDuringItsInsert(t *testing.T) {
 	session := uuid.NewString()
 	f.upload(t, f.chunk(session, uuid.NewString(), 0))
 	conn := eraseOnSend{Conn: f.ch.Conn, erase: func() { f.erasure(t, []string{"user-1"}, "completed", time.Now()) }}
-	if err := recordings.NewSaver(f.js, conn, f.store, dbread.New(f.pg.PgW), wholeBatch).Run(t.Context()); err != nil {
+	if err := recordings.NewSaver(f.js, conn, f.store, dbread.New(f.pg.PgW), dbwrite.New(f.pg.PgW), wholeBatch).Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if f.kept(t, session) {
@@ -530,7 +587,7 @@ func TestAFailedEraseKeepsTheBatch(t *testing.T) {
 	session := uuid.NewString()
 	f.upload(t, f.chunk(session, uuid.NewString(), 0))
 	f.erasure(t, []string{"user-1"}, "processing", time.Time{})
-	if err := recordings.NewSaver(f.js, f.ch.Conn, noDeletes{f.store}, dbread.New(f.pg.PgW), wholeBatch).Run(t.Context()); err == nil {
+	if err := recordings.NewSaver(f.js, f.ch.Conn, noDeletes{f.store}, dbread.New(f.pg.PgW), dbwrite.New(f.pg.PgW), wholeBatch).Run(t.Context()); err == nil {
 		t.Fatal("the erase failed, and the run did not")
 	}
 	if n := f.waiting(t); n != 1 {

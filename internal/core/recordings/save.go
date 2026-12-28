@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"buf.build/go/protovalidate"
@@ -24,6 +25,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -49,11 +51,12 @@ type Saver struct {
 	ch       driver.Conn
 	store    Store
 	erasures *dbread.Queries
+	ledger   *dbwrite.Queries
 	cfg      SaveConfig
 }
 
-func NewSaver(js jetstream.JetStream, ch driver.Conn, store Store, erasures *dbread.Queries, cfg SaveConfig) *Saver {
-	return &Saver{js: js, ch: ch, store: store, erasures: erasures, cfg: cfg}
+func NewSaver(js jetstream.JetStream, ch driver.Conn, store Store, erasures *dbread.Queries, ledger *dbwrite.Queries, cfg SaveConfig) *Saver {
+	return &Saver{js: js, ch: ch, store: store, erasures: erasures, ledger: ledger, cfg: cfg}
 }
 
 // Run saves the chunks waiting when it starts, a batch at a time. A batch leaves NATS only once its
@@ -228,10 +231,10 @@ func (s *Saver) upload(ctx context.Context, b *batch) error {
 	return g.Wait()
 }
 
-// eraseCovered erases the sessions of rows that an erasure covers: one naming a chunk's distinct id
-// that is still open, or that completed at or after the chunk arrived. Each goes whole, since
-// recording_sessions folds every chunk's person into one row. It runs after the insert: an erasure
-// that starts later finds the rows itself, and one that ran before them shows here.
+// eraseCovered erases the sessions of rows that an erasure covers: one that names a chunk's distinct
+// id or took its session before, and is still open or completed at or after the chunk arrived. Each
+// goes whole, since recording_sessions folds every chunk's person into one row. It runs after the
+// insert: an erasure that starts later finds the rows itself, and one that ran before them shows here.
 func (s *Saver) eraseCovered(ctx context.Context, rows []ChunkRow) error {
 	if len(rows) == 0 {
 		return nil
@@ -251,24 +254,38 @@ func (s *Saver) eraseCovered(ctx context.Context, rows []ChunkRow) error {
 	if err != nil {
 		return err
 	}
-	type person struct{ project, distinctID string }
-	covered := map[person][]dbread.ListErasuresCoveringChunksRow{}
+	type key struct{ project, id string }
+	byPerson, bySession := map[key][]dbread.ListErasuresCoveringChunksRow{}, map[key][]dbread.ListErasuresCoveringChunksRow{}
 	for _, e := range erasures {
 		for _, id := range e.DistinctIds {
-			p := person{e.ProjectID, id}
-			covered[p] = append(covered[p], e)
+			k := key{e.ProjectID, id}
+			byPerson[k] = append(byPerson[k], e)
+		}
+		for _, id := range e.SessionIds {
+			k := key{e.ProjectID, id}
+			bySession[k] = append(bySession[k], e)
 		}
 	}
 	erase := map[Session]bool{}
+	takes := map[key][]string{} // the sessions each erasure takes
 	for _, r := range rows {
-		for _, e := range covered[person{r.ProjectID, r.DistinctID}] {
+		for _, e := range slices.Concat(byPerson[key{r.ProjectID, r.DistinctID}], bySession[key{r.ProjectID, r.SessionID}]) {
 			if e.Open || !e.CompletedAt.Time.Before(r.ReceivedAt) {
 				erase[Session{r.ProjectID, r.SessionID, r.SessionDay}] = true
+				k := key{e.ProjectID, e.ID}
+				takes[k] = append(takes[k], r.SessionID)
 			}
 		}
 	}
 	if len(erase) == 0 {
 		return nil
+	}
+	for e, sessions := range takes {
+		if err := s.ledger.AddErasedSessions(ctx, dbwrite.AddErasedSessionsParams{
+			SessionIds: sessions, ID: e.id, ProjectID: e.project,
+		}); err != nil {
+			return err
+		}
 	}
 	if _, err := EraseSessions(ctx, s.ch, s.store, slices.Collect(maps.Keys(erase))); err != nil {
 		return err
@@ -292,7 +309,7 @@ func chunkRow(c *workerrecordingsv1.UploadedChunk) (ChunkRow, s3store.Prefix, er
 		ProjectID:        c.GetProjectId(),
 		OrgID:            c.GetOrgId(),
 		SessionDay:       day,
-		SessionID:        c.GetSessionId(),
+		SessionID:        strings.ToLower(c.GetSessionId()), // as ClickHouse gives a UUID back
 		StreamID:         c.GetStreamId(),
 		Seq:              uint32(c.GetSequenceNumber()),
 		DistinctID:       c.GetDistinctId(),

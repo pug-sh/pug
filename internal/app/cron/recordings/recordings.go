@@ -17,6 +17,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
 	"go.opentelemetry.io/otel"
@@ -94,7 +95,7 @@ func Run(ctx context.Context) error {
 	}
 	defer nc.Close()
 
-	saver := corerecordings.NewSaver(nc.GetJetStream(), ch, store, dbread.New(pgW), saveCfg)
+	saver := corerecordings.NewSaver(nc.GetJetStream(), ch, store, dbread.New(pgW), dbwrite.New(pgW), saveCfg)
 	if err := cron.WithLock(ctx, pgW, cron.JobRecordings, saver.Run); err != nil {
 		if errors.Is(err, cron.ErrLockHeld) {
 			slog.InfoContext(ctx, "another pass holds the recordings lock; nothing to do")
