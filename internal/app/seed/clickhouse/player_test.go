@@ -15,7 +15,8 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// asyncInserts connects to the ClickHouse at address with async inserts on, as hosted has them, and these are stored a minute later.
+// asyncInserts connects to the ClickHouse at address with async inserts on, as they are by default since ClickHouse 26. Here they are
+// stored a minute later.
 func asyncInserts(t *testing.T, address string) *chdeps.Conn {
 	t.Helper()
 	u, err := url.Parse(address)
