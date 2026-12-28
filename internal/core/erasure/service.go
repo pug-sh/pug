@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -31,6 +32,8 @@ type Service struct {
 	read    *dbread.Queries
 	write   *dbwrite.Queries
 	answers StoredAnswers
+	// recordings is session replay's file storage, nil when none is configured.
+	recordings recordings.Store
 
 	freezeLimit int           // the most requests a pass freezes
 	fullAt      int           // unfinished mutations on a table at which no batch forms

@@ -428,10 +428,12 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatalf("CreateOrg: %v", err)
 	}
 	testutil.SetOrgCreateTime(t, pg.PgW, orgID, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC))
+	// With file storage, as a deployment that records sessions has: without it a
+	// deletion keeps the recording rows seedProject writes.
 	return &fixture{
 		pg:       pg,
 		ch:       ch,
-		svc:      purge.NewService(pg.PgW, ch.Conn),
+		svc:      purge.NewService(pg.PgW, ch.Conn).WithRecordings(testutil.SetupS3(t).Store),
 		projects: projects.NewService(pg.PgRO, pg.PgW, projects.NewRepo(dbread.New(pg.PgRO), rd.Client)),
 		orgID:    orgID,
 	}

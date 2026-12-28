@@ -3,8 +3,9 @@
 Every org has a retention: how long its event history is kept. Once a day,
 `pug cron retention` deletes history older than that, a whole month at a time.
 
-It deletes only with `PUG_RETENTION_ENABLED` on. Off, the default, it only logs
-what it would delete. Every org has a length either way, which
+It deletes event history only with `PUG_RETENTION_ENABLED` on. Off, the default,
+it only logs what it would delete. [Session replay recordings](#recordings) are
+deleted after 30 days either way. Every org has a length either way, which
 `GetBillingStatus` and `pug billing show` report.
 
 With billing on, free orgs keep 1 year and paying orgs 5 years. Events that a
@@ -55,7 +56,8 @@ its `--until` too, or `free` ends the comp.
 
 ## What gets deleted
 
-Only ClickHouse event history.
+ClickHouse event history, and session replay recordings after 30 days
+([Recordings](#recordings)).
 
 | Table | A row goes when |
 |---|---|
@@ -140,6 +142,25 @@ killed: ClickHouse retries it forever, and its table waits behind it.
 A ClickHouse TTL can't do this: it can't follow a per-org length that changes,
 wait, or dry-run.
 
+### Recordings
+
+Each run also expires session replay recordings, whatever
+`PUG_RETENTION_ENABLED` says and whatever an org's length: a recording is kept
+30 days on every deployment, even in an org whose `retention_days_override` is
+shorter, since nothing reads an org's length for recordings. The switch guards event history, which a customer
+may count on keeping. A recording is more sensitive, replay promises 30 days,
+and nothing else bounds what file storage holds. The run drops the partitions
+of `recording_chunks` and `recording_sessions` for session days before the UTC
+date 30 days ago, then deletes those days' files from file storage. Both
+tables are partitioned by the day a session started, so a drop is instant and
+queues no mutation. The rows go first: a failed file delete leaves files
+nothing lists, and the next run finds them again. One day's failure doesn't
+stop the other days. Recordings take at most 10 of the run's 30 minutes, so slow
+file storage leaves event history the rest. Recordings go before event
+history, so slow orgs can't use up their time. Without file storage a run drops
+nothing, and fails once a recording is past 30 days. A deployment that
+never schedules this job keeps every recording.
+
 ### Safety
 
 1. No length deletes nothing.
@@ -147,8 +168,8 @@ wait, or dry-run.
    lowered or cleared override, a typo, a lower `PUG_RETENTION_DAYS`, a shorter
    new plan, and billing being turned on. A drop because an org stopped paying
    waits for an operator's expire first.
-3. `PUG_RETENTION_ENABLED` is off by default. Off, the job only logs what it
-   would delete. Read that log before turning it on.
+3. `PUG_RETENTION_ENABLED` is off by default. Off, the job only logs the event
+   history it would delete. Read that log before turning it on.
 4. Every queued cut and every wait is logged, and so is every org waiting for an
    expire.
 

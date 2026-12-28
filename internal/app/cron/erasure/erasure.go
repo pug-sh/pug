@@ -15,6 +15,7 @@ import (
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/redis"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
@@ -77,6 +78,19 @@ func Run(ctx context.Context) error {
 	defer rd.Close(ctx)
 
 	svc := coreerasure.NewService(pgW, ch, tilecache.NewStore(rd.Unwrap()))
+	// The server's storage settings. Unset, the erasure of someone with session
+	// recordings waits until they are set.
+	var storeCfg s3store.Config
+	if err := envconfig.Process(ctx, &storeCfg); err != nil {
+		return setupFailed(ctx, "recordings storage config", err)
+	}
+	store, err := s3store.New(ctx, storeCfg)
+	if err != nil {
+		return setupFailed(ctx, "recordings storage", err)
+	}
+	if store != nil {
+		svc = svc.WithRecordings(store)
+	}
 	err = cron.WithLock(ctx, pgW, cron.JobErasure, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())
 	})
