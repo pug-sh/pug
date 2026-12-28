@@ -479,7 +479,7 @@ session replay recordings the org may make per usage period, and
 `recordings_retention_days` how long they are kept. No plan has a part in either: an org
 without its own gets `FreeRecordings` (0, so with billing on it can't record) and 30 days.
 With billing off every org may record and a stored number is ignored, while a stored
-length applies by itself.
+length applies until the row's `contract_ends_at`, if it has one.
 
 **A deal's terms are held only through its own subscription.** A `custom` row's
 overrides apply only while a live custom subscription exists: staged and not yet
@@ -867,7 +867,7 @@ table is a plain unit test.
 - **Recordings**: the row's number and length apply with a deal's own live
   subscription or a gift's date, and beside a usage plan; without them every org gets
   the same number, or none, and 30 days; with billing off there is no number and the
-  length applies by itself; a length under 30 days is refused.
+  length applies until the row's date, if it has one; a length under 30 days is refused.
 - **The free corners**, which is where a comp lives: `free` without `--until`
   ends a deal's contract, allowance, name and recordings overrides and product,
   keeping its retention; `free` with a date is a comp and keeps them; and a comp's

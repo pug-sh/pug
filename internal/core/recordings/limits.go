@@ -55,6 +55,8 @@ type CountInput struct {
 	SessionID string
 	StreamID  string
 	Seq       uint32
+	// SessionStart is when the session started. Its rows are under that UTC day.
+	SessionStart time.Time
 	// Span is the session's length so far: this chunk's last event minus the
 	// session's first recorded moment (FirstMoment).
 	Span        time.Duration
@@ -156,7 +158,7 @@ func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) 
 
 	// Redis doesn't know the session as counted. If it lost the mark, ClickHouse has the
 	// counted chunk once it is saved, and a counted session keeps recording uncounted.
-	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID)
+	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID, in.SessionStart)
 	if err != nil {
 		return NotYet, err
 	}

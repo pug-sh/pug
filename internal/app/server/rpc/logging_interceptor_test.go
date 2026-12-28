@@ -118,6 +118,9 @@ func TestIsClientError_apperr(t *testing.T) {
 	if !isClientError(apperr.Unauthenticated(apperr.ReasonUnauthenticated, "x")) {
 		t.Error("apperr.Unauthenticated should classify as a client error (WARN)")
 	}
+	if !isClientError(apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted, "x")) {
+		t.Error("a request over a limit should classify as a client error (WARN)")
+	}
 	if isClientError(apperr.Err(connect.CodeInternal, apperr.ReasonInternal, "x")) {
 		t.Error("apperr with CodeInternal must NOT classify as a client error (ERROR)")
 	}

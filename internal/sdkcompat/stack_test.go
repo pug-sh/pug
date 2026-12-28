@@ -394,11 +394,15 @@ func TestStackTakesARecording(t *testing.T) {
 	}
 	get.Header.Set("Content-Type", "application/proto")
 	get.Header.Set("x-api-key", p.PublicKey)
+	get.Header.Set("Origin", "https://shop.example")
 	res, err := http.DefaultClient.Do(get)
 	if err != nil {
 		t.Fatalf("read the settings: %v", err)
 	}
 	defer func() { _ = res.Body.Close() }()
+	if got := res.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
+	}
 	var settings struct {
 		Enabled bool    `json:"enabled"`
 		Share   float64 `json:"share"`

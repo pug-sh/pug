@@ -137,8 +137,11 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	if !cfg.Enabled {
 		ent.Slug, ent.DisplayName, ent.Status = SlugFree, FreeDisplayName, StatusFree
 		ent.RetentionDays = retentionDays(rec, nil, cfg)
-		// No deal can be live here, so the org's own length applies by itself.
-		ent.RecordingsDays = recordingsDays(rec.RecordingsDaysOverride)
+		// No deal can be live here, so only --until ends the org's own length.
+		ent.RecordingsDays = DefaultRecordingsDays
+		if !contractLapsed(rec, now) {
+			ent.RecordingsDays = recordingsDays(rec.RecordingsDaysOverride)
+		}
 		return ent
 	}
 	if sub != nil {

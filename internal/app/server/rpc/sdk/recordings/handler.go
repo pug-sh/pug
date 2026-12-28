@@ -169,17 +169,18 @@ func (s *Server) UploadRecordingChunk(
 	// Behind no proxy there is no client IP header, and the per-IP brake is skipped.
 	clientIP, _ := geo.ClientIPWithSource(req.Header())
 	count := corerecordings.CountInput{
-		ProjectID:   p.ID,
-		OrgID:       p.OrgID,
-		SessionID:   msg.GetSessionId(),
-		StreamID:    msg.GetStreamId(),
-		Seq:         uint32(msg.GetSequenceNumber()), // validated 0..100000
-		Span:        msg.GetLastEventTime().AsTime().Sub(first),
-		MinDuration: d.Settings.MinDuration,
-		ProjectCap:  d.Settings.ProjectCap,
-		OrgLimit:    d.OrgLimit,
-		Period:      d.Period,
-		ClientIP:    clientIP,
+		ProjectID:    p.ID,
+		OrgID:        p.OrgID,
+		SessionID:    msg.GetSessionId(),
+		StreamID:     msg.GetStreamId(),
+		Seq:          uint32(msg.GetSequenceNumber()), // validated 0..100000
+		SessionStart: msg.GetSessionStartTime().AsTime(),
+		Span:         msg.GetLastEventTime().AsTime().Sub(first),
+		MinDuration:  d.Settings.MinDuration,
+		ProjectCap:   d.Settings.ProjectCap,
+		OrgLimit:     d.OrgLimit,
+		Period:       d.Period,
+		ClientIP:     clientIP,
 	}
 	result, err := s.limits.Count(ctx, count)
 	if err != nil {

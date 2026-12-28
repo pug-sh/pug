@@ -46,16 +46,17 @@ func mustPeriod(start, end time.Time) recordings.Period {
 
 func countInput(session, stream string, seq uint32, span time.Duration) recordings.CountInput {
 	return recordings.CountInput{
-		ProjectID:   "proj1",
-		OrgID:       "org1",
-		SessionID:   uid(session),
-		StreamID:    uid(stream),
-		Seq:         seq,
-		Span:        span,
-		MinDuration: 10 * time.Second,
-		ProjectCap:  new(int64(100)),
-		Period:      period,
-		ClientIP:    "203.0.113.7",
+		ProjectID:    "proj1",
+		OrgID:        "org1",
+		SessionID:    uid(session),
+		StreamID:     uid(stream),
+		Seq:          seq,
+		SessionStart: today,
+		Span:         span,
+		MinDuration:  10 * time.Second,
+		ProjectCap:   new(int64(100)),
+		Period:       period,
+		ClientIP:     "203.0.113.7",
 	}
 }
 

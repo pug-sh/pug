@@ -163,13 +163,21 @@ func ReadSessionSummary(ctx context.Context, ch driver.Conn, projectID, sessionI
 	return s, true, rows.Err()
 }
 
+// countReadTimeout ends a read an upload waits on. The upload outlives its request, and the
+// driver alone waits minutes.
+const countReadTimeout = 10 * time.Second
+
 // sessionCounted is whether any chunk of the session was stored counted: what
-// Count falls back on when Redis has lost the session's counted mark.
-func sessionCounted(ctx context.Context, ch driver.Conn, projectID, sessionID string) (bool, error) {
+// Count falls back on when Redis has lost the session's counted mark. The session's
+// start picks the one day to look in.
+func sessionCounted(ctx context.Context, ch driver.Conn, projectID, sessionID string, start time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, countReadTimeout)
+	defer cancel()
 	q := chq.NewQuery().
 		Select("max(counted)").
 		From("recording_chunks").
-		Where(chq.Eq("project_id", projectID), chq.Eq("session_id", sessionID))
+		Where(chq.Eq("project_id", projectID), chq.Eq("session_id", sessionID),
+			chq.RawCond("session_day = toDate(?)", start.UTC()))
 	var counted uint8
 	if err := queryRow(ctx, ch, q, &counted); err != nil {
 		return false, fmt.Errorf("recordings: read whether session %s counted: %w", sessionID, err)
@@ -190,6 +198,8 @@ func startedIn(from, to time.Time) chq.Condition {
 // session started: the project's, and its whole org's. It rebuilds a period counter
 // Redis lost.
 func ReadCountedSessions(ctx context.Context, ch driver.Conn, projectID, orgID string, from, to time.Time) (project, org int64, err error) {
+	ctx, cancel := context.WithTimeout(ctx, countReadTimeout)
+	defer cancel()
 	q := chq.NewQuery().
 		SelectExpr("uniqExactIf(session_id, project_id = ?)", projectID).
 		Select("uniqExact(project_id, session_id)").

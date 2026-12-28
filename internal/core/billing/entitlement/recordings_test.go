@@ -68,6 +68,7 @@ func TestResolveRecordings(t *testing.T) {
 		{"a gift to an org that pays", gift, liveSub(entitlement.SlugUsage), billingOn, 20_000, 365},
 		{"a gift that ended", overGift, nil, billingOn, free, kept},
 		{"billing off", gift, nil, billingOff, 0, 365},
+		{"billing off, past its end", overGift, nil, billingOff, 0, kept},
 		{"billing off, no row", entitlement.Record{}, nil, billingOff, 0, kept},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

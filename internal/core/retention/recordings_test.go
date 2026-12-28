@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/core/recordings"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -239,6 +240,78 @@ func TestAnOrgThatFailsKeepsItsRecordings(t *testing.T) {
 	}
 }
 
+// A day whose rows stay keeps its rows in both tables and its files, and holds up no other day.
+func TestAFailedRowDeleteHoldsUpOnlyItsDay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	s3 := testutil.SetupS3(t)
+	left, gone := f.seedRecordingDay(t, s3, 32), f.seedRecordingDay(t, s3, 31)
+	conn := &chdb.Conn{Conn: &failFirst{Conn: f.ch.Conn.Conn, prefix: "ALTER TABLE recording_"}}
+	broken := &fixture{pg: f.pg, ch: &testutil.TestClickHouse{Conn: conn}}
+
+	if err := broken.service(t, billing.Config{}, false).WithRecordings(s3.Store).Pass(t.Context(), recordingsNow); err == nil {
+		t.Fatal("the delete failed, and the pass did not")
+	}
+	for _, table := range recordings.SessionTables {
+		if got, want := f.recordingDays(t, table), []string{"2026-11-06"}; !slices.Equal(got, want) {
+			t.Errorf("%s days = %v, want %v", table, got, want)
+		}
+	}
+	if !s3.Has(t, left) {
+		t.Error("the day whose rows stayed lost its file")
+	}
+	if s3.Has(t, gone) {
+		t.Error("the day after the failed one kept its file")
+	}
+	if at := f.cleanedAt(t); !at.IsZero() {
+		t.Errorf("the pass is noted as clean at %s", at)
+	}
+
+	pass(t, f.service(t, billing.Config{}, false).WithRecordings(s3.Store), recordingsNow)
+	if s3.Has(t, left) {
+		t.Error("the next pass left the file")
+	}
+}
+
+// brokenList can't list a day's projects.
+type brokenList struct{ recordings.Store }
+
+func (brokenList) ListProjects(context.Context, time.Time) ([]string, error) {
+	return nil, errors.New("storage is down")
+}
+
+// A pass that can't list the projects deletes no recording that an org keeps longer.
+func TestAPassThatCantListProjectsKeepsRecordings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	s3 := testutil.SetupS3(t)
+	kept := f.seedRecording(t, s3, f.projectKeeping(t, 90), 31)
+	svc := f.service(t, billing.Config{}, false)
+
+	if err := svc.WithRecordings(brokenList{s3.Store}).Pass(t.Context(), recordingsNow); err == nil {
+		t.Error("storage listed no projects, and the pass did not fail")
+	}
+	if !s3.Has(t, kept) {
+		t.Fatal("storage listed no projects, and a recording kept for 90 days went")
+	}
+	f.execPostgres(t, "alter table projects rename to projects_aside")
+	if err := svc.WithRecordings(s3.Store).Pass(t.Context(), recordingsNow); err == nil {
+		t.Error("Postgres listed no projects, and the pass did not fail")
+	}
+	if !s3.Has(t, kept) {
+		t.Error("Postgres listed no projects, and a recording kept for 90 days went")
+	}
+	for _, table := range recordings.SessionTables {
+		if got, want := f.recordingDays(t, table), []string{"2026-11-07"}; !slices.Equal(got, want) {
+			t.Errorf("%s days = %v, want %v", table, got, want)
+		}
+	}
+}
+
 // brokenFolder fails the delete of one folder's files.
 type brokenFolder struct {
 	recordings.Store
@@ -356,6 +429,9 @@ func TestRecordingsWithoutAStoreFailThePassOnceDue(t *testing.T) {
 
 	f.seedRecordingDay(t, s3, 29)
 	pass(t, svc, recordingsNow)
+	if at := f.cleanedAt(t); !at.IsZero() {
+		t.Errorf("a pass that looked at no files is noted as clean at %s", at)
+	}
 
 	f.seedRecordingDay(t, s3, 31)
 	org := f.org(t, 90)

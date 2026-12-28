@@ -94,13 +94,13 @@ func isClientError(err error) bool {
 		connect.CodePermissionDenied,
 		connect.CodeUnauthenticated,
 		connect.CodeFailedPrecondition,
+		connect.CodeResourceExhausted,
 		connect.CodeOutOfRange,
 		connect.CodeCanceled,
 		connect.CodeAborted:
 		return true
 	case connect.CodeUnknown,
 		connect.CodeDeadlineExceeded,
-		connect.CodeResourceExhausted,
 		connect.CodeUnimplemented,
 		connect.CodeInternal,
 		connect.CodeUnavailable,

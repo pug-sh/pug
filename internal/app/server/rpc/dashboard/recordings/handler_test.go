@@ -144,13 +144,26 @@ func ids(rs []*recordingsv1.RecordingSummary) []string {
 	return out
 }
 
+// list pages through every match one at a time: a filter that came after the page's cut
+// would lose the matches behind it.
 func (f *fixture) list(t *testing.T, filter *recordingsv1.RecordingFilter) []*recordingsv1.RecordingSummary {
 	t.Helper()
-	resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{Filter: filter}.Build()))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	var out []*recordingsv1.RecordingSummary
+	token := ""
+	for range 10 {
+		resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{
+			Filter: filter, PageSize: proto.Int32(1), PageToken: proto.String(token),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		out = append(out, resp.Msg.GetRecordings()...)
+		if token = resp.Msg.GetNextPageToken(); token == "" {
+			return out
+		}
 	}
-	return resp.Msg.GetRecordings()
+	t.Fatalf("still more pages after %v", ids(out))
+	return nil
 }
 
 func TestListRecordingsNewestFirstCountedOnlyNoBotsByDefault(t *testing.T) {
@@ -181,6 +194,8 @@ func TestListRecordingsFilters(t *testing.T) {
 	f.seed(t, "rage", at.Add(time.Hour), func(r *corerecordings.ChunkRow) { r.RageClicks = 3 })
 	f.seed(t, "long", at.Add(2*time.Hour), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(10 * time.Minute) })
 	f.seed(t, "checkout", at.Add(3*time.Hour), func(r *corerecordings.ChunkRow) { r.PageURL = "https://shop.example/Checkout?step=2" })
+	f.seed(t, "newer", at.Add(4*time.Hour), nil)
+	f.seed(t, "newest", at.Add(5*time.Hour), nil)
 
 	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicked: proto.Bool(true)}.Build())), []string{uid("rage")}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

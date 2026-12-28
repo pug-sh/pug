@@ -53,7 +53,8 @@ the operator clears it when one ends.
 
 `pug billing set` runs with billing off too, so self-hosted operators use it.
 `--plan` is required: pass the org's current `free` or `custom`. On a comp, pass
-its `--until` too, or `free` ends the comp.
+its `--until` too, or `free` ends the comp. On a `free` row without an `--until`,
+pass its `--recordings` and `--recordings-days` too, or `free` drops them.
 
 ## What gets deleted
 
@@ -173,14 +174,15 @@ day of the table, and the run waits for it. A project that pug doesn't know gets
 30 days.
 
 Rows go before files. A failed file delete then leaves files that nothing lists,
-and the next run finds them again. One failure doesn't stop the other days or
-projects. Recordings take at most 10 of the run's 30 minutes, so slow file storage
-leaves event history the rest. They go before event history, so slow deletes
-there can't use up their time. Without file storage a run deletes nothing, and
-fails once a recording is past its length.
+and the next run finds them again. A day whose rows stay keeps its files too. One
+failure doesn't stop the other days or projects. Recordings take at most 10 of the
+run's 30 minutes, so slow file storage leaves event history the rest. They go
+before event history, so slow deletes there can't use up their time. Without file
+storage a run deletes nothing, and fails once a recording is past its length.
 
 A run that left no recording past its length notes that in `cron_state`, as
-`retention.recordings`. A server with file storage checks every hour, since a
+`retention.recordings`. A run without file storage doesn't, since it looked at no
+files. A server with file storage checks every hour, since a
 deployment that never schedules this job keeps every recording. When the oldest
 files are from over 32 days ago and no run has noted that in the last 2 days, it
 logs `recordings older than 32 days: is pug cron retention scheduled, and does it

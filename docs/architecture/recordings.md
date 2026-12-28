@@ -159,10 +159,10 @@ earlier chunks included; if none does, they go at retention. `Limits`
   office or carrier NAT shares. The address is never stored: the key holds an HMAC of it under
   the cookieless day salt. Behind no proxy there is no client IP header, and the brake is skipped.
 - **The byte budget** is four times a day's share of the recordings a month, at 2 MiB each
-  (`bytesPerRecording`). An org with a limit has one for all its projects (`OrgByteBudget`), and
-  where the org has none each project has its own (`ProjectByteBudget`). It bounds the uncounted
-  chunks a key holder can store, which caps and limits don't. Bytes over budget are taken back out,
-  so a refused upload doesn't count against a smaller one later.
+  (`bytesPerRecording`). An org with a limit has one for all its projects (`OrgByteBudget`, at least
+  200 MiB a day), and where the org has none each project has its own (`ProjectByteBudget`, at least
+  8 MiB). It bounds the uncounted chunks a key holder can store, which caps and limits don't. Bytes
+  over budget are taken back out, so a refused upload doesn't count against a smaller one later.
 
 ## Dashboard
 
@@ -173,7 +173,8 @@ earlier chunks included; if none does, they go at retention. `Limits`
   `UNAVAILABLE_REASON_ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
   the org's limit, and how many of the project's came from datacenter networks. Wherever there is
   file storage it also returns how many days the org's recordings are kept (`retention_days`), since
-  an org that may not record any more can still have some.
+  an org that may not record any more can still have some. A shorter length shows there at once, and
+  deletes nothing for 30 days.
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
   a keyset page token. It picks a page's sessions first and summarizes only those.
 - **`GetRecording`**: a session's streams.

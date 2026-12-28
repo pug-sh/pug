@@ -69,8 +69,9 @@ func (s *Service) passRecordings(ctx context.Context, orgs []string, days map[st
 	if err := s.expireRecordings(ctx, e); err != nil {
 		return err
 	}
-	// The servers' hourly check trusts this mark, so an org that failed leaves it off.
-	if len(days) < len(orgs) {
+	// The servers' hourly check trusts this mark, so an org that failed leaves it off, and
+	// so does a pass with no file storage, which looked at no files.
+	if len(days) < len(orgs) || s.recordings == nil {
 		return nil
 	}
 	if err := s.write.MarkCronRun(ctx, dbwrite.MarkCronRunParams{

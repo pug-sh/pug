@@ -58,6 +58,7 @@ export message GetRecordingStatusResponse {
   int32 project_flagged_recording_count = 6;
   // How many days the org's recordings are kept. Set wherever the server has file
   // storage, since an org that may not record any more can still have recordings.
+  // A shorter length shows here at once, and deletes nothing for 30 days.
   int64 retention_days = 7;
 }
 

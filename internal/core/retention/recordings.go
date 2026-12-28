@@ -96,40 +96,50 @@ func (e expiry) due(projects []string, day time.Time) []string {
 func (s *Service) expireRecordings(ctx context.Context, e expiry) error {
 	ctx, cancel := context.WithTimeout(ctx, recordingsTimeout)
 	defer cancel()
+	// The days whose rows stayed, by partition: their files stay too, since the rows still list them.
+	stayed := map[string]error{}
 	for _, table := range recordings.SessionTables {
-		if err := s.expireRecordingRows(ctx, table, e); err != nil {
+		if err := s.expireRecordingRows(ctx, table, e, stayed); err != nil {
 			return err
 		}
 	}
-	if s.recordings == nil {
-		return nil
+	errs := slices.Collect(maps.Values(stayed))
+	if s.recordings != nil {
+		errs = append(errs, s.expireRecordingFiles(ctx, e, stayed))
 	}
-	return s.expireRecordingFiles(ctx, e)
+	return errors.Join(errs...)
 }
 
-func (s *Service) expireRecordingRows(ctx context.Context, table string, e expiry) error {
+// expireRecordingRows goes on past a day whose rows stay, and adds it to stayed. A day already
+// there keeps its rows in the next table as well.
+func (s *Service) expireRecordingRows(ctx context.Context, table string, e expiry, stayed map[string]error) error {
 	days, err := s.recordedProjects(ctx, table, e.cutoff)
 	if err != nil {
 		return err
 	}
 	for _, id := range slices.Sorted(maps.Keys(days)) {
+		if err := ctx.Err(); err != nil {
+			return failed(ctx, "cut short deleting rows of "+table, err)
+		}
 		day, err := time.Parse(partitionDay, id)
 		if err != nil {
 			return failed(ctx, "read the day of partition "+id+" of "+table, err)
 		}
 		due := e.due(days[id], day)
 		switch {
-		case len(due) == 0:
+		case len(due) == 0 || stayed[id] != nil:
 			continue
 		case s.recordings == nil:
 			return failed(ctx, "expire recordings", errNoRecordingStore)
 		case len(due) == len(days[id]):
 			if err := s.ch.Exec(ctx, "ALTER TABLE "+table+" DROP PARTITION ID ?", id); err != nil {
-				return failed(ctx, "drop partition "+id+" of "+table, err)
+				stayed[id] = failed(ctx, "drop partition "+id+" of "+table, err)
+				continue
 			}
 		default:
 			if err := s.deleteFromPartition(ctx, table, id, due); err != nil {
-				return err
+				stayed[id] = err
+				continue
 			}
 		}
 		slog.InfoContext(ctx, "recordings expired", slog.String("table", table), slog.String("day", id),
@@ -187,14 +197,14 @@ func (s *Service) recordedProjects(ctx context.Context, table string, cutoff tim
 }
 
 // expireRecordingFiles goes on past a day whose files stay, and returns every failure.
-func (s *Service) expireRecordingFiles(ctx context.Context, e expiry) error {
+func (s *Service) expireRecordingFiles(ctx context.Context, e expiry, stayed map[string]error) error {
 	days, err := s.recordings.ListDays(ctx)
 	if err != nil {
 		return failed(ctx, "list the stored recording days", err)
 	}
 	var errs []error
 	for _, day := range days {
-		if !day.Before(e.cutoff) {
+		if !day.Before(e.cutoff) || stayed[day.Format(partitionDay)] != nil {
 			continue
 		}
 		// Else a pass past its time reports every day left as a failed delete.

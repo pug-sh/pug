@@ -134,8 +134,10 @@ pug billing set <org-id> --plan free --actor <who>
   `--events`. With `--until` it keeps them until that day.
 - An org that pays for the usage plan can have a gift too. Its row is `free`, and its subscription
   goes on.
-- `--recordings 0` clears the org's own number. To stop one org while the others have a free tier,
-  give it 1.
+- A deal takes a gift's place at once, but its terms apply only once the customer has bought it. In
+  between the org has only what every org gets, so set the deal when the customer is ready to pay.
+- `--recordings 0` clears the org's own number. To hold one org back while the others have a free
+  tier, give it 1. It can then still record one session a month.
 - `pug billing show` prints the number and the length, and whether each is the org's own.
 
 ## 5. What a customer sees
@@ -151,7 +153,7 @@ pug billing set <org-id> --plan free --actor <who>
 | | Billing on | Billing off |
 |---|---|---|
 | Number | The org's own while its terms apply, or `FreeRecordings` | None. Each project's cap applies, 5,000 unless changed |
-| Length | The org's own while its terms apply, or 30 days | The org's own, or 30 days |
+| Length | The org's own while its terms apply, or 30 days | The org's own until its `--until`, or 30 days |
 
 ## 7. Before every org gets a number
 
