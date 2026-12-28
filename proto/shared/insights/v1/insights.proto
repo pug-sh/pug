@@ -19,60 +19,59 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1";
 
 service InsightsService {
-  // Query runs one product-analytics insight over the project's events. spec.insight_type
-  // chooses it: trends, segmentation, funnel, retention, user flow (Sankey), top-K, map (a
-  // metric per country, returned as top_k rows keyed by ISO alpha-2), session stats and
-  // usual range.
-  // Map, user flow and top-K each carry their own sub-message (spec.map / spec.user_flow
-  // / spec.top_k) and take no events or breakdowns; spec.map may be empty. Session
-  // insights (trends, segmentation or usual range with spec.session.metric, or session
-  // stats) take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY
-  // and SESSION_METRIC_EXIT need exactly one.
+  // Query runs one insight over the project's events. spec.insight_type chooses it: trends,
+  // segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per country,
+  // as top_k rows keyed by ISO alpha-2), session stats, usual range, how often, and weekday
+  // and hour.
+  // Map, user flow and top-K take spec.map (it may be empty), spec.user_flow and
+  // spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
+  // usual range with spec.session.metric, or session stats) take no events either, and only
+  // trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly one.
   // Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
   // answer can come from an earlier run, at computed_at.
-  // A segmentation is one number over all its events, by the first one's aggregation:
-  // ask for each on its own to tell them apart.
-  // Traffic tagged as a bot and crawler_request events, one per request, are excluded
-  // unless spec.include_bots is true.
-  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics from one
-  // call. Set spec.session.metrics to any but ENTRY and EXIT. The answer is session_stats:
-  // one entry per metric with its total over time_range and its points per bucket of
-  // session start, leaving out buckets with no session (for totals alone, take a coarse
-  // granularity). With comparison_time_range, an earlier period, each entry carries
-  // comparison_total too. A session counts in the period it started in.
-  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the time of
-  // day, such as today's visitors so far. Set one event with AGGREGATION_TYPE_UNIQUE_USERS
-  // or AGGREGATION_TYPE_TOTAL, or spec.session.metric to SESSION_METRIC_SESSIONS, with
-  // GRANULARITY_HOUR and a time_range of at most 25 hours. The answer is usual_range:
-  // total is the count over time_range, usual_total the median of the same count on
-  // similar past days, and points each hour's lowest and highest on them. With too little
-  // history or under about 500 visitors a day, usual_total and points are absent: nothing
-  // can then be said about what is usual.
+  // A segmentation is one number over all its events, by the first one's aggregation: ask
+  // for each on its own to tell them apart.
+  // Traffic tagged as a bot and crawler_request events are excluded unless
+  // spec.include_bots is true.
+  // Session stats returns several session metrics at once: set spec.session.metrics to any
+  // but ENTRY and EXIT. Each has its total over time_range and its points per bucket,
+  // leaving out buckets with no session (for totals alone, take a coarse granularity). With
+  // comparison_time_range, an earlier period, it has comparison_total too. A session counts
+  // in the bucket and period it started in.
+  // Usual range tells whether a count is normal for the time of day, such as today's
+  // visitors so far. Set one event with UNIQUE_USERS or TOTAL, or spec.session.metric to
+  // SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours. total is the
+  // count over time_range, usual_total the median of the same count on similar past days,
+  // and points are each hour's lowest and highest on them. With too little history or under
+  // about 500 visitors a day, usual_total and points are absent: nothing can be said then.
+  // How often spreads the people who did one event over how many times each did it, or with
+  // SUM over what its aggregation_property adds up to for each. Weekday and hour averages
+  // one event's TOTAL or UNIQUE_USERS for each hour of the week; weekday 1 is Monday. Both
+  // take no breakdowns and ignore granularity, so send GRANULARITY_DAY.
   // Retention groups people by when they first did the first event in time_range. If they
-  // can have done it before, as with app opens, retention_join
-  // RETENTION_JOIN_FIRST_EVER leaves out those who did. A cohort's points are the
-  // percentage that did the second event in each bucket of time_range; a missing one is 0.
-  // Every other spec.retention_measure answers in values and goes on past time_range:
-  // values[n] is for the end of the n-th bucket after their own, up to 48 hours, 90 days,
-  // 52 weeks or 24 months. By day, values[6] covers 7 days. A bucket that isn't over has
-  // no value, and overall leaves out cohorts without one, so it can fall. filter_groups
-  // and breakdowns then go by the first event.
+  // can have done it before, as with app opens, retention_join RETENTION_JOIN_FIRST_EVER
+  // leaves out those who did. A cohort's points are the percentage that did the second
+  // event in each bucket of time_range; a missing one is 0. Every other
+  // spec.retention_measure answers in values and goes on past time_range: values[n] is for
+  // the end of the n-th bucket after their own, up to 48 hours, 90 days, 52 weeks or 24
+  // months. By day, values[6] covers 7 days. A bucket that isn't over has no value, and
+  // overall leaves out cohorts without one, so it can fall. filter_groups and breakdowns
+  // then go by the first event.
   // PER_PERSON is what they have done by then: what they paid (lifetime value, LTV) if the
   // second event has AGGREGATION_TYPE_SUM and an aggregation_property, how often with
   // TOTAL, or the percentage who did it with UNIQUE_USERS. TOTAL doesn't divide it, and
-  // PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is
-  // the sum as a percentage of what retention_spend, such as an ad_spend event's amount,
-  // adds up for the same bucket and breakdown values: without spend there is no value.
+  // PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is the
+  // sum as a percentage of what retention_spend, such as an ad_spend event's amount, adds
+  // up for the same bucket and breakdown values: without spend there is no value.
   // CAME_BACK_ON_OR_AFTER is the percentage that did it in the n-th bucket or later.
   // retention_rolling_days counts 24-hour days since each person joined. With
   // retention_day_ranges, values[i] is for the i-th range alone, such as days 1 to 3. With
   // either, CAME_BACK has values.
   // values get long: past 30 days or with breakdowns, ask by week or month.
-  // In trends, each series names its event by event_index, its index in
-  // spec.events. With two or more events and a breakdown, every event keeps the
-  // breakdown values the first event counts most and adds the rest under
-  // "$others", so a first event with no data in the window puts all of them
-  // there: put first the event whose top values matter.
+  // In trends, a series' event_index is its event's index in spec.events. With several
+  // events and a breakdown, every event keeps the values the first one counts most and adds
+  // the rest under "$others", so put first the event whose top values matter: one without
+  // data puts all of them there.
   // Call get_insights_filter_schema first for the valid event kinds and property keys.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -228,6 +227,42 @@ message InsightQuerySpec {
     message: "breakdowns are not supported for usual range insight type; filter on one value instead"
     expression:
       "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.how_often_one_event"
+    message: "how often insight type requires one event, with aggregation TOTAL for how many times or SUM for what a property adds up to"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN"
+      "|| (this.events.size() == 1 && this.events[0].aggregation in ["
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "    ])"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.how_often_no_breakdowns"
+    message: "breakdowns are not supported for how often insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.weekday_hour_one_count"
+    message: "weekday and hour insight type requires one event, with aggregation TOTAL or UNIQUE_USERS"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "|| (this.events.size() == 1 && this.events[0].aggregation in ["
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
+      "    ])"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.weekday_hour_no_breakdowns"
+    message: "breakdowns are not supported for weekday and hour insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
       "|| this.breakdowns.size() == 0"
   };
   option (buf.validate.message).cel = {
@@ -394,17 +429,18 @@ message InsightQuerySpec {
   };
 
   // An aggregation of a property is only meaningful for trends and segmentation, and SUM for
-  // what retention adds up. The funnel builders ignore the aggregation field, and so does the
-  // retention of who came back, so reject early. The rule lists what they take, so that it
-  // rejects a new aggregation type too.
+  // how often and for what retention adds up. The funnel builders ignore the aggregation field,
+  // and so does the retention of who came back, so reject early. The rule lists what they take,
+  // so that it rejects a new aggregation type too. how_often_one_event does so for how often.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for the second event of retention"
+    message: "aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for how often and for the second event of retention"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN"
       "] || this.events.all(e, e.aggregation in ["
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
       "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
@@ -500,11 +536,12 @@ message InsightQuerySpec {
   // daily, so one returning human counts as a new user every day. By default
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
-  // appear: trends, segmentation, usual range, top K) and from person-based insights
-  // (funnel, retention, user flow, and USER-dimension top K; these resolve
-  // people rather than events, so they exclude regardless of which metric is
-  // selected). Set true to include them. Event totals, aggregations of a property,
-  // and all session metrics always count all traffic regardless of this flag.
+  // appear: trends, segmentation, usual range, weekday and hour, top K) and from
+  // person-based insights (funnel, retention, user flow, how often, and
+  // USER-dimension top K; these resolve people rather than events, so they
+  // exclude regardless of which metric is selected). Set true to include them.
+  // Event totals, aggregations of a property, and all session metrics always
+  // count all traffic regardless of this flag.
   bool include_cookieless = 12;
 
   // Country-choropleth query. Only valid when insight_type == MAP.
@@ -834,6 +871,14 @@ message QueryRequest {
       "|| (this.granularity == shared.insights.v1.Granularity.GRANULARITY_HOUR"
       "  && this.time_range.to - this.time_range.from <= duration('25h'))"
   };
+  // Whatever the granularity: the cap of a chart by day.
+  option (buf.validate.message).cel = {
+    id: "query_request.weekday_hour_max_range"
+    message: "weekday and hour insight type requires a time range of at most 365 days"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "|| this.time_range.to - this.time_range.from <= duration('8760h')"
+  };
   option (buf.validate.message).cel = {
     id: "query_request.retention_adds_up_not_by_minute"
     message: "a retention_measure other than CAME_BACK requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
@@ -943,6 +988,10 @@ message QueryResponse {
     SessionStatsResult session_stats = 8;
     // USUAL_RANGE.
     UsualRangeResult usual_range = 10;
+    // HOW_OFTEN.
+    HowOftenResult how_often = 11;
+    // WEEKDAY_HOUR.
+    WeekdayHourResult weekday_hour = 12;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
@@ -992,6 +1041,13 @@ enum InsightType {
   // A count over at most 25 hours, and what is usual for the project over the same
   // clock times. The answer is usual_range.
   INSIGHT_TYPE_USUAL_RANGE = 9;
+  // How many people did one event how many times, or with SUM, what its
+  // aggregation_property adds up to for how many people. It goes by time_range
+  // alone, and not by the granularity. The answer is how_often.
+  INSIGHT_TYPE_HOW_OFTEN = 10;
+  // The average of one event's TOTAL or UNIQUE_USERS for each hour of the week. It
+  // goes by time_range alone, and not by the granularity. The answer is weekday_hour.
+  INSIGHT_TYPE_WEEKDAY_HOUR = 11;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -1435,8 +1491,9 @@ message EventQuery {
 
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
-  // Used for trends, segmentation, usual range, and the second event of retention that adds
-  // up (see RetentionMeasure); ignored for funnel and other retention.
+  // Used for trends, segmentation, usual range, how often, weekday and hour, and the second
+  // event of retention that adds up (see RetentionMeasure); ignored for funnel and other
+  // retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. TOTAL, UNIQUE_USERS and PER_USER_AVG ignore it, and every other
   // type requires it.
@@ -1557,6 +1614,63 @@ message UsualRangePoint {
   google.protobuf.Timestamp time = 1;
   double low = 2;
   double high = 3;
+}
+
+// HowOftenResult is how the people who did an event in time_range spread over how many times
+// they did it, or with SUM over what its aggregation_property adds up to for each of them.
+// People are distinct ids, as UNIQUE_USERS counts them.
+message HowOftenResult {
+  // Everybody who did the event, or with SUM everybody with a number in the property.
+  int64 person_count = 1;
+  // The average number of times, or sum, of a person. Absent when person_count is 0.
+  double mean = 2;
+  // The number of times, or the sum, that half of the people are at or under. With an even
+  // number of people it is the point between the middle two. Absent when person_count is 0.
+  double median = 3;
+  // The percentage of the people who did it exactly once. Absent with SUM, and when
+  // person_count is 0.
+  double once_percentage = 4;
+  // From the lowest up, without a gap: a range that nobody is in is there too. Empty when
+  // person_count is 0. For times they are 1, 2, 3, 4 to 5, 6 to 10, 11 to 20, 21 to 50, 51 to
+  // 100, 101 to 200, 201 to 500 and so on to 10,001 or more, up to the last one with people.
+  // Past 100, the first one that at most a twentieth of the people get to, or one person, holds
+  // these few and has no end. For sums they are at most ten, all of one round width that fits
+  // the sums, such as 0 to 20, 20 to 40 and so on. The few sums far under or over the others
+  // are then in a first or last range without an end.
+  repeated HowOftenRange ranges = 5;
+}
+
+// HowOftenRange is the people whose number of times, or sum, is in one range.
+message HowOftenRange {
+  // The lowest value it holds. Absent for a first range of sums without a lower end.
+  double from = 1;
+  // For times, the highest value it holds. For sums, the end that it doesn't hold: 10 to 20
+  // holds 10 and not 20. Absent for a last range without an upper end.
+  double to = 2;
+  int64 person_count = 3;
+}
+
+// WeekdayHourResult is what an event's count was on average in each hour of the week, by the
+// project's clock.
+message WeekdayHourResult {
+  // All 168 of them, from Monday 0:00 to Sunday 23:00.
+  repeated WeekdayHour hours = 1;
+}
+
+// WeekdayHour is one hour of the week, such as Saturday 18:00 to 19:00.
+message WeekdayHour {
+  // From 1, Monday, to 7, Sunday.
+  int32 weekday = 1;
+  // From 0 to 23.
+  int32 hour = 2;
+  // The average count of these hours in time_range, those without events included. Absent when
+  // hour_count is 0.
+  double value = 3;
+  // How many of these hours time_range has, such as 8 in eight weeks. One that isn't over yet,
+  // or that is only partly in time_range, counts neither here nor in value. Where the clocks go
+  // forward, an hour they skip is one fewer, and where they go back, one that comes twice is
+  // two.
+  int32 hour_count = 4;
 }
 
 // FunnelResult contains one FunnelSeries per breakdown combination.

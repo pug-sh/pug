@@ -80,7 +80,9 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: insightsv1.InsightQuerySpec_builder{Session: insightsv1.SessionQuery_builder{
 			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
 		}.Build()}.Build(),
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:  insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
 	}
 	spent := eventQueries("view", "buy")
 	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)

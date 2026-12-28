@@ -28,6 +28,8 @@ const (
 	viewKPI    = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI
 	viewSankey = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY
 	viewMap    = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP
+	viewOften  = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN
+	viewWeek   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR
 	viewNone   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
 )
 
@@ -464,6 +466,26 @@ func TestPatchDashboard_StaleUpdateTimeRefused(t *testing.T) {
 	}
 }
 
+// A type that isn't trends or top K has one view, which a new tile gets and a call can't change.
+func TestSetViewOfATypeWithOne(t *testing.T) {
+	for insightType, view := range map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:       viewBar,
+		insightsv1.InsightType_INSIGHT_TYPE_RETENTION:    viewTable,
+		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:    viewSankey,
+		insightsv1.InsightType_INSIGHT_TYPE_MAP:          viewMap,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    viewOften,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: viewWeek,
+	} {
+		tile := patchTile{payload: TilePayload{Content: InsightTile{Spec: insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build()}}}
+		if err := tile.setView(viewNone, true); err != nil || tile.payload.ViewMode != view {
+			t.Errorf("%s: a new tile shows %s (%v), want %s", insightType, tile.payload.ViewMode, err, view)
+		}
+		if err := tile.setView(viewLine, false); err == nil {
+			t.Errorf("%s: took a line chart", insightType)
+		}
+	}
+}
+
 func TestPlaceNewTiles(t *testing.T) {
 	spec := func(insightType insightsv1.InsightType) *insightsv1.InsightQuerySpec {
 		return insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build()
@@ -488,6 +510,8 @@ func TestPlaceNewTiles(t *testing.T) {
 		insight(splitFunnel, viewBar),
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), viewTable),
 		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW), viewSankey),
+		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN), viewOften),
+		insight(spec(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR), viewWeek),
 	}
 	if err := placeNewTiles(tiles); err != nil {
 		t.Fatalf("placeNewTiles: %v", err)
@@ -506,6 +530,8 @@ func TestPlaceNewTiles(t *testing.T) {
 		gridPos(0, 112, 72, 51),
 		gridPos(0, 163, 72, 40),
 		gridPos(0, 203, 72, 32),
+		gridPos(0, 235, 36, 22),
+		gridPos(36, 235, 36, 22),
 	}
 	for i, tile := range tiles {
 		if !proto.Equal(tile.payload.Position, want[i]) {

@@ -42,33 +42,41 @@ const (
 	// The only view a map insight can take, the way SANKEY is for user flow.
 	// FE-enforced; the server stores and echoes the pairing without validating it.
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP DashboardTileViewMode = 9
+	// The only view a how often insight can take.
+	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN DashboardTileViewMode = 10
+	// The only view a weekday and hour insight can take.
+	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR DashboardTileViewMode = 11
 )
 
 // Enum value maps for DashboardTileViewMode.
 var (
 	DashboardTileViewMode_name = map[int32]string{
-		0: "DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED",
-		1: "DASHBOARD_TILE_VIEW_MODE_LINE",
-		2: "DASHBOARD_TILE_VIEW_MODE_AREA",
-		3: "DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED",
-		4: "DASHBOARD_TILE_VIEW_MODE_BAR_STACKED",
-		5: "DASHBOARD_TILE_VIEW_MODE_TABLE",
-		6: "DASHBOARD_TILE_VIEW_MODE_KPI",
-		7: "DASHBOARD_TILE_VIEW_MODE_SANKEY",
-		8: "DASHBOARD_TILE_VIEW_MODE_PIE",
-		9: "DASHBOARD_TILE_VIEW_MODE_MAP",
+		0:  "DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED",
+		1:  "DASHBOARD_TILE_VIEW_MODE_LINE",
+		2:  "DASHBOARD_TILE_VIEW_MODE_AREA",
+		3:  "DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED",
+		4:  "DASHBOARD_TILE_VIEW_MODE_BAR_STACKED",
+		5:  "DASHBOARD_TILE_VIEW_MODE_TABLE",
+		6:  "DASHBOARD_TILE_VIEW_MODE_KPI",
+		7:  "DASHBOARD_TILE_VIEW_MODE_SANKEY",
+		8:  "DASHBOARD_TILE_VIEW_MODE_PIE",
+		9:  "DASHBOARD_TILE_VIEW_MODE_MAP",
+		10: "DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN",
+		11: "DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR",
 	}
 	DashboardTileViewMode_value = map[string]int32{
-		"DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED": 0,
-		"DASHBOARD_TILE_VIEW_MODE_LINE":        1,
-		"DASHBOARD_TILE_VIEW_MODE_AREA":        2,
-		"DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED": 3,
-		"DASHBOARD_TILE_VIEW_MODE_BAR_STACKED": 4,
-		"DASHBOARD_TILE_VIEW_MODE_TABLE":       5,
-		"DASHBOARD_TILE_VIEW_MODE_KPI":         6,
-		"DASHBOARD_TILE_VIEW_MODE_SANKEY":      7,
-		"DASHBOARD_TILE_VIEW_MODE_PIE":         8,
-		"DASHBOARD_TILE_VIEW_MODE_MAP":         9,
+		"DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED":  0,
+		"DASHBOARD_TILE_VIEW_MODE_LINE":         1,
+		"DASHBOARD_TILE_VIEW_MODE_AREA":         2,
+		"DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED":  3,
+		"DASHBOARD_TILE_VIEW_MODE_BAR_STACKED":  4,
+		"DASHBOARD_TILE_VIEW_MODE_TABLE":        5,
+		"DASHBOARD_TILE_VIEW_MODE_KPI":          6,
+		"DASHBOARD_TILE_VIEW_MODE_SANKEY":       7,
+		"DASHBOARD_TILE_VIEW_MODE_PIE":          8,
+		"DASHBOARD_TILE_VIEW_MODE_MAP":          9,
+		"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN":    10,
+		"DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR": 11,
 	}
 )
 
@@ -5401,7 +5409,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"updateTime\x12;\n" +
 	"\x05tiles\x18\b \x03(\v2%.dashboard.dashboards.v1.RenderedTileR\x05tiles\"s\n" +
 	"'DashboardsServiceQueryDashboardResponse\x12H\n" +
-	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\x8a\x03\n" +
+	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\xdd\x03\n" +
 	"\x15DashboardTileViewMode\x12(\n" +
 	"$DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDASHBOARD_TILE_VIEW_MODE_LINE\x10\x01\x12!\n" +
@@ -5412,7 +5420,10 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1cDASHBOARD_TILE_VIEW_MODE_KPI\x10\x06\x12#\n" +
 	"\x1fDASHBOARD_TILE_VIEW_MODE_SANKEY\x10\a\x12 \n" +
 	"\x1cDASHBOARD_TILE_VIEW_MODE_PIE\x10\b\x12 \n" +
-	"\x1cDASHBOARD_TILE_VIEW_MODE_MAP\x10\t*I\n" +
+	"\x1cDASHBOARD_TILE_VIEW_MODE_MAP\x10\t\x12&\n" +
+	"\"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN\x10\n" +
+	"\x12)\n" +
+	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v*I\n" +
 	"\rComparePeriod\x12\x1e\n" +
 	"\x1aCOMPARE_PERIOD_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x9c\b\n" +
