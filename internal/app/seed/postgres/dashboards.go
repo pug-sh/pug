@@ -543,7 +543,8 @@ func appDashboard() dashDef {
 					"- **Crashes per day**, spiking after a bad release\n"+
 					"- **Push to purchase**, step by step\n"+
 					"- **Where the app is used**, on a map\n\n"+
-					"The web, iOS and Android SDKs feed the same profiles that push campaigns reach.\n",
+					"The web, iOS and Android SDKs feed the same profiles. "+
+					"Pushes can come from any service: the app tells Pug when one arrives or is opened.\n",
 				cell(0, 0, wThird, hLarge),
 			),
 			insightTile("App version adoption", "Unique app users by version, as each release rolls out.",
