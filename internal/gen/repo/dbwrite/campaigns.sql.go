@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimDueCampaign = `-- name: ClaimDueCampaign :one
+select create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time from campaigns
+where id = $1 and project_id = $2
+  and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+for no key update skip locked
+`
+
+type ClaimDueCampaignParams struct {
+	ID        string
+	ProjectID string
+}
+
+// A queued message is only a hint. Lock the current row before delivery, and
+// let duplicates skip rows another worker is delivering. Older attempts that
+// persisted in-progress may also be retried.
+func (q *Queries) ClaimDueCampaign(ctx context.Context, arg ClaimDueCampaignParams) (Campaign, error) {
+	row := q.db.QueryRow(ctx, claimDueCampaign, arg.ID, arg.ProjectID)
+	var i Campaign
+	err := row.Scan(
+		&i.CreateTime,
+		&i.EndTime,
+		&i.ID,
+		&i.Name,
+		&i.NotificationData,
+		&i.ProjectID,
+		&i.ScheduledTime,
+		&i.StartTime,
+		&i.Status,
+		&i.UpdateTime,
+	)
+	return i, err
+}
+
 const createCampaign = `-- name: CreateCampaign :one
 insert into campaigns (id, name, notification_data, project_id, scheduled_time, status)
 values ($1, $2, $3, $4, $5, $6)

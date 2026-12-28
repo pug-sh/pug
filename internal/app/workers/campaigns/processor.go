@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/core/campaigns"
 	"github.com/pug-sh/pug/internal/core/delivery"
@@ -14,11 +15,13 @@ import (
 	"github.com/pug-sh/pug/internal/core/projects"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
 type Worker struct {
-	campaignService *campaigns.Service
+	pgW             *pgxpool.Pool
 	deviceService   *devicessvc.Service
 	deliveryService delivery.Service
 }
@@ -26,7 +29,7 @@ type Worker struct {
 func NewWorker(pgRO *pgxpool.Pool, pgW *pgxpool.Pool) *Worker {
 	projectsSvc := projects.NewService(pgRO, pgW, nil)
 	return &Worker{
-		campaignService: campaigns.NewService(pgRO, pgW, projectsSvc, nil),
+		pgW:             pgW,
 		deviceService:   devicessvc.NewService(pgRO, pgW),
 		deliveryService: delivery.NewRouter(pgRO, pgW, projectsSvc),
 	}
@@ -48,21 +51,39 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 		return natsworker.NewPermanentError(err).With("worker", "campaigns")
 	}
 
-	slog.InfoContext(ctx, "Processing campaign", slog.String("campaign_id", msg.CampaignID))
+	// Hold the row lock until the final status is saved. Another delivery skips
+	// the locked row, while an edit waits and takes effect after this delivery.
+	// Rolling back a failed attempt leaves the campaign eligible for retry.
+	err := pgx.BeginFunc(ctx, w.pgW, func(tx pgx.Tx) error {
+		write := dbwrite.New(tx)
+		campaign, err := write.ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
+			ID: msg.CampaignID, ProjectID: msg.ProjectID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claim due campaign: %w", err)
+		}
 
-	campaign, err := w.campaignService.GetCampaignByID(ctx, msg.CampaignID)
+		slog.InfoContext(ctx, "Processing campaign", slog.String("campaign_id", campaign.ID))
+		status, err := w.deliver(ctx, dbread.Campaign(campaign))
+		if err != nil {
+			return err
+		}
+		if _, err := write.UpdateCampaignStatus(ctx, dbwrite.UpdateCampaignStatusParams{ID: campaign.ID, Status: status}); err != nil {
+			return fmt.Errorf("update campaign status to %s: %w", status, err)
+		}
+		return nil
+	})
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to get campaign", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
+		slog.ErrorContext(ctx, "failed to process campaign", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
 		telemetry.RecordError(ctx, err)
-		return fmt.Errorf("failed to get campaign %s: %w", msg.CampaignID, err)
 	}
+	return err
+}
 
-	if err := w.campaignService.UpdateCampaignStatus(ctx, campaign.ID, campaigns.StatusInProgress); err != nil {
-		slog.ErrorContext(ctx, "failed to set campaign in-progress", slogx.Error(err), slog.String("campaign_id", campaign.ID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-
+func (w *Worker) deliver(ctx context.Context, campaign dbread.Campaign) (string, error) {
 	const pageSize = 100
 	var (
 		afterID    string
@@ -72,9 +93,7 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 	for {
 		devices, err := w.deviceService.GetActiveDevicesByProject(ctx, campaign.ProjectID, afterID, pageSize)
 		if err != nil {
-			slog.ErrorContext(ctx, "failed to get active devices", slogx.Error(err), slog.String("project_id", campaign.ProjectID), slog.String("campaign_id", campaign.ID))
-			telemetry.RecordError(ctx, err)
-			return fmt.Errorf("failed to get active devices for project %s: %w", campaign.ProjectID, err)
+			return "", fmt.Errorf("failed to get active devices for project %s: %w", campaign.ProjectID, err)
 		}
 
 		for _, device := range devices {
@@ -96,12 +115,9 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 		afterID = devices[len(devices)-1].ID
 	}
 
-	// All deliveries failed — return error to retry via Nak (campaign stays InProgress).
+	// All deliveries failed, so the broker can retry this campaign.
 	if failCount > 0 && failCount == totalCount {
-		err := fmt.Errorf("campaign %s: all %d deliveries failed", campaign.ID, totalCount)
-		slog.ErrorContext(ctx, "all campaign deliveries failed", slogx.Error(err), slog.String("campaign_id", campaign.ID), slog.Int("total_count", totalCount))
-		telemetry.RecordError(ctx, err)
-		return err
+		return "", fmt.Errorf("campaign %s: all %d deliveries failed", campaign.ID, totalCount)
 	}
 
 	finalStatus := campaigns.StatusComplete
@@ -113,11 +129,5 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 			slog.Int("total_count", totalCount))
 	}
 
-	if err := w.campaignService.UpdateCampaignStatus(ctx, campaign.ID, finalStatus); err != nil {
-		slog.ErrorContext(ctx, "failed to update campaign status", slogx.Error(err), slog.String("campaign_id", campaign.ID), slog.String("status", finalStatus))
-		telemetry.RecordError(ctx, err)
-		return fmt.Errorf("failed to update campaign %s status to %s: %w", campaign.ID, finalStatus, err)
-	}
-
-	return nil
+	return finalStatus, nil
 }
