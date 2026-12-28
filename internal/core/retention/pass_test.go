@@ -217,7 +217,7 @@ func TestPassQueuesTheOtherCutsPastAFailedDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("entitlement.NewService: %v", err)
 	}
-	conn := &chdb.Conn{Conn: &failFirstDelete{Conn: f.ch.Conn.Conn}}
+	conn := &chdb.Conn{Conn: &failFirst{Conn: f.ch.Conn.Conn, prefix: "ALTER TABLE events DELETE"}}
 	if err := retention.NewService(f.pg.PgW, conn, ents, retention.Config{Enabled: true}).Pass(t.Context(), t0.Add(month)); err == nil {
 		t.Fatal("Pass = nil, want the refused delete")
 	}
@@ -228,14 +228,15 @@ func TestPassQueuesTheOtherCutsPastAFailedDelete(t *testing.T) {
 	}
 }
 
-// failFirstDelete refuses the first delete on events and passes the rest on.
-type failFirstDelete struct {
+// failFirst refuses the first statement that starts with prefix and passes the rest on.
+type failFirst struct {
 	driver.Conn
+	prefix string
 	failed bool
 }
 
-func (c *failFirstDelete) Exec(ctx context.Context, query string, args ...any) error {
-	if !c.failed && strings.HasPrefix(query, "ALTER TABLE events DELETE") {
+func (c *failFirst) Exec(ctx context.Context, query string, args ...any) error {
+	if !c.failed && strings.HasPrefix(query, c.prefix) {
 		c.failed = true
 		return errors.New("refused")
 	}

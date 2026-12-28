@@ -63,8 +63,8 @@ func TestNewProjectHasRecordingDefaults(t *testing.T) {
 	if got, want := rec.GetMinDuration().AsDuration(), 10*time.Second; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := rec.GetMonthlyCap(), int64(5000); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	if rec.HasMonthlyCap() {
+		t.Fatalf("monthly cap = %d, want none until an admin sets one", rec.GetMonthlyCap())
 	}
 	if rec.GetMaskAllText() {
 		t.Fatalf("want false: rec.GetMaskAllText()")
@@ -118,8 +118,8 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 	if got := rec.GetMinDuration().AsDuration(); got != 0 {
 		t.Fatalf("min duration = %v, want 0", got)
 	}
-	if got := rec.GetMonthlyCap(); got != 0 {
-		t.Fatalf("monthly cap = %v, want 0", got)
+	if !rec.HasMonthlyCap() || rec.GetMonthlyCap() != 0 {
+		t.Fatalf("monthly cap = %v (set: %t), want 0", rec.GetMonthlyCap(), rec.HasMonthlyCap())
 	}
 	if rec.GetMaskAllText() {
 		t.Fatalf("want false: rec.GetMaskAllText()")
@@ -130,6 +130,16 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 	}
 	if got := rec.GetTriggers().GetEventNames(); len(got) != 0 {
 		t.Fatalf("event names = %v, want none", got)
+	}
+
+	// and one without a cap takes the project's away
+	off.ClearMonthlyCap()
+	resp, err = srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{Recording: off}.Build()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rec := resp.Msg.GetProject().GetRecording(); rec.HasMonthlyCap() {
+		t.Fatalf("monthly cap = %d, want none", rec.GetMonthlyCap())
 	}
 }
 

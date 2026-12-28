@@ -40,7 +40,7 @@ func TestLimitsRefuseTheZeroPeriod(t *testing.T) {
 		t.Error("Used: no error for the zero period")
 	}
 	in := recordings.CountInput{ProjectID: "proj1", OrgID: "org1", SessionID: "s", StreamID: "t",
-		Span: time.Minute, MinDuration: time.Second, ProjectCap: 10}
+		Span: time.Minute, MinDuration: time.Second, ProjectCap: new(int64(10))}
 	if _, err := l.Reached(ctx, in); err == nil {
 		t.Error("Reached: no error for the zero period")
 	}

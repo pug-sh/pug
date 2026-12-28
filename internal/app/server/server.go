@@ -35,6 +35,7 @@ import (
 	protocolrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/protocol"
 	eventsrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/events"
 	sdkprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/profiles"
+	sdkrecordingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/recordings"
 	activityrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/activity"
 	sharedalertsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/alerts"
 	sharedannotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/annotations"
@@ -92,6 +93,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1/sdkrecordingsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/alerts/v1/sharedalertsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/annotations/v1/sharedannotationsv1connect"
@@ -222,13 +224,13 @@ func start(ctx context.Context, d *deps) error {
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
-	// Session replay. Mounted with or without file storage: without it, the status
-	// says so and only the chunk reads fail.
+	// Session replay for the dashboard. Mounted with or without file storage: without
+	// it, the status says so and only the chunk reads fail.
 	recordingsElig := eligibility.New(entitlementSvc, time.Now)
 	recordingsLimits := corerecordings.NewLimits(d.redis.Unwrap(), d.ch, cookieless.New(d.redis.Unwrap()), time.Now)
 	slog.InfoContext(ctx, "session replay", slog.Bool("storage", d.recordings != nil))
 	if d.recordings != nil {
-		go corerecordings.Watch(ctx, d.recordings, d.nats.GetJetStream(), time.Now)
+		go corerecordings.Watch(ctx, d.recordings, dbread.New(d.pgW), d.nats.GetJetStream(), time.Now)
 	}
 	recordingsPath, recordingsHandler := recordingsv1connect.NewRecordingsServiceHandler(
 		recordingsrpc.NewServer(d.ch, recordingsStore(d.recordings), recordingsElig, recordingsLimits), handlerOpts)
@@ -351,6 +353,12 @@ func start(ctx context.Context, d *deps) error {
 	// in the x-api-key header, so there are no ambient credentials to protect.
 	handle(sdkProfilesPath, pogrpc.WithSDKCORS(sdkMW.Wrap(sdkProfilesHandler)))
 	handle(eventsPath, pogrpc.WithSDKCORS(sdkMW.Wrap(eventsHandler)))
+	// Without file storage it stays unmounted, and CheckCompatibility says disabled.
+	if d.recordings != nil {
+		path, handler := sdkrecordingsv1connect.NewRecordingsServiceHandler(
+			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts)
+		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
+	}
 
 	// CheckCompatibility answers from the version table and from what this server mounts, so it
 	// is mounted last. Same CORS as the SDK paths, and no key, so an SDK learns the

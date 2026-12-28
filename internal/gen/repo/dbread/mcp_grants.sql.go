@@ -66,7 +66,7 @@ func (q *Queries) GetMCPGrantMemberEmail(ctx context.Context, id string) (string
 }
 
 const getMCPGrantProject = `-- name: GetMCPGrantProject :one
-select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers
+select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped
 from mcp_grants g
 join org_members om on om.customer_id = g.customer_id and om.create_time <= g.create_time
 join projects p on p.org_id = om.org_id
@@ -100,6 +100,7 @@ func (q *Queries) GetMCPGrantProject(ctx context.Context, arg GetMCPGrantProject
 		&i.RecordingMonthlyCap,
 		&i.RecordingMaskAllText,
 		&i.RecordingTriggers,
+		&i.RecordingCapped,
 	)
 	return i, err
 }

@@ -817,6 +817,8 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/sdk.profiles.v1.ProfilesSDKService/Identify":                   false,
 		"/sdk.profiles.v1.ProfilesSDKService/BatchIdentify":              false,
 		"/sdk.events.v1.EventsService/BatchCreate":                       false,
+		"/sdk.recordings.v1.RecordingsService/GetRecordingSettings":      false,
+		"/sdk.recordings.v1.RecordingsService/UploadRecordingChunk":      false,
 	}
 
 	for proc, want := range selfWrite {

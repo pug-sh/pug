@@ -308,7 +308,7 @@ var cronIdeasCmd = &cobra.Command{
 
 var cronRetentionCmd = &cobra.Command{
 	Use:   "retention",
-	Short: "Delete recordings past 30 days and events past their org's length; with PUG_RETENTION_ENABLED off it only logs the events",
+	Short: "Delete recordings and events past their org's lengths; with PUG_RETENTION_ENABLED off it only logs the events",
 	Run:   run(retentioncron.Run),
 }
 

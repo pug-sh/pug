@@ -33,6 +33,7 @@ func TestROToRPCMsg(t *testing.T) {
 		RecordingEnabled:       true,
 		RecordingShare:         0.25,
 		RecordingMinDurationMs: 7000,
+		RecordingCapped:        true,
 		RecordingMonthlyCap:    300,
 		RecordingMaskAllText:   true,
 		RecordingTriggers:      []byte(`{"rage_clicks":true,"dead_clicks":false,"event_names":["signup"]}`),
@@ -63,6 +64,15 @@ func TestROToRPCMsg(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
 		t.Errorf("roToRPCMsg mismatch (-want +got):\n%s", diff)
+	}
+
+	in.RecordingCapped = false
+	want.GetRecording().ClearMonthlyCap()
+	if got, err = roToRPCMsg(in); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("roToRPCMsg of an uncapped project mismatch (-want +got):\n%s", diff)
 	}
 }
 

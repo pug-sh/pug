@@ -94,15 +94,16 @@ func (c *CLI) Set(ctx context.Context, out io.Writer, orgID, actor string, chang
 func (c *CLI) Clear(ctx context.Context, out io.Writer, orgID, actor string) error {
 	// Read before the delete, only to say what the clear turned off: the delete is
 	// the authoritative write either way.
-	before, err := c.svc.StoredRecord(ctx, orgID)
+	before, err := c.svc.GetEntitlement(ctx, orgID, time.Now())
 	if err != nil {
 		return err
 	}
 	if err := c.svc.Clear(ctx, orgID, actor); err != nil {
 		return err
 	}
-	if before.RecordingsLimitOverride > 0 && c.svc.BillingEnabled() {
-		if _, err := fmt.Fprintln(out, "replay turned off for this org: it had a recordings limit, and billing is on"); err != nil {
+	// The org now has what every org gets, so nothing when that is none.
+	if before.RecordingsLimit != nil && entitlement.FreeRecordings == 0 {
+		if _, err := fmt.Fprintln(out, "replay turned off for this org: the recordings it could make were on the row"); err != nil {
 			return err
 		}
 	}

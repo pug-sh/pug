@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -55,11 +56,14 @@ type CountInput struct {
 	SessionID string
 	StreamID  string
 	Seq       uint32
+	// SessionStart is when the session started. Its rows are under that UTC day.
+	SessionStart time.Time
 	// Span is the session's length so far: this chunk's last event minus the
 	// session's first recorded moment (FirstMoment).
 	Span        time.Duration
 	MinDuration time.Duration
-	ProjectCap  int64
+	// ProjectCap is the project's own cap; nil for none.
+	ProjectCap *int64
 	// OrgLimit is the org's limit across its projects; nil for none (billing off).
 	OrgLimit *int64
 	Period   Period
@@ -155,7 +159,7 @@ func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) 
 
 	// Redis doesn't know the session as counted. If it lost the mark, ClickHouse has the
 	// counted chunk once it is saved, and a counted session keeps recording uncounted.
-	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID)
+	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID, in.SessionStart)
 	if err != nil {
 		return NotYet, err
 	}
@@ -269,7 +273,7 @@ func (l *Limits) Reached(ctx context.Context, in CountInput) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if project >= in.ProjectCap {
+	if in.ProjectCap != nil && project >= *in.ProjectCap {
 		return true, nil
 	}
 	return in.OrgLimit != nil && org >= *in.OrgLimit, nil
@@ -351,19 +355,19 @@ type ByteReservation struct {
 	n   int64
 }
 
-// AddBytes adds n to the project's bytes for today and reports whether that stays
-// within budget. Bytes over budget are taken back out, so the upload refused for
-// them doesn't count against a smaller one later. Within budget, the reservation
-// gives the bytes back if the upload then fails.
-func (l *Limits) AddBytes(ctx context.Context, projectID string, n, budget int64) (ByteReservation, bool, error) {
-	key := "rec:bytes:" + projectID + ":" + l.now().UTC().Format("20060102")
+// AddBytes adds n to today's bytes under budget and reports whether that stays
+// within it. Bytes over budget are taken back out, so the upload refused for them
+// doesn't count against a smaller one later. Within budget, the reservation gives
+// the bytes back if the upload then fails.
+func (l *Limits) AddBytes(ctx context.Context, budget ByteBudget, n int64) (ByteReservation, bool, error) {
+	key := "rec:bytes:" + budget.owner + ":" + l.now().UTC().Format("20060102")
 	pipe := l.rdb.TxPipeline()
 	total := pipe.IncrBy(ctx, key, n)
 	pipe.Expire(ctx, key, sessionKeyTTL)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return ByteReservation{}, false, fmt.Errorf("recordings: add bytes: %w", err)
 	}
-	if total.Val() <= budget {
+	if total.Val() <= budget.bytes {
 		return ByteReservation{key: key, n: n}, true, nil
 	}
 	if err := l.rdb.DecrBy(ctx, key, n).Err(); err != nil {
@@ -384,14 +388,31 @@ func (l *Limits) ReturnBytes(ctx context.Context, r ByteReservation) error {
 	return nil
 }
 
-// dailyBytesPerRecording is what the byte budget allows per recording: about the
-// heaviest measured web recording, 2 MiB for 5 minutes.
-const dailyBytesPerRecording = 2 << 20
+// bytesPerRecording is what a byte budget allows per recording: about the heaviest
+// measured web recording, 2 MiB for 5 minutes.
+const bytesPerRecording = 2 << 20
 
-// DailyByteBudget is a project's upload budget for one day: four times a day's share
-// of its cap at 2 MiB a recording. It bounds what a public-key holder can store in
-// uncounted chunks, which the cap doesn't cover. Sized for the web; app recordings
-// run heavier and get their own sizing with Flutter replay.
-func DailyByteBudget(projectCap int64) int64 {
-	return max(projectCap/30, 1) * dailyBytesPerRecording * 4
+// ByteBudget is what a project, or a whole org, may upload in one day: four times a
+// day's share of the recordings it may make a month, at 2 MiB each. It bounds what a
+// public-key holder can store in uncounted chunks, which caps and limits don't cover.
+// Sized for the web; app recordings run heavier and get their own sizing with Flutter
+// replay.
+type ByteBudget struct {
+	owner string
+	bytes int64
+}
+
+func ProjectByteBudget(projectID string, monthlyCap int64) ByteBudget {
+	return ByteBudget{owner: projectID, bytes: dailyBytes(monthlyCap, 4)}
+}
+
+// OrgByteBudget is shared by the org's projects, and never under 100 recordings: a
+// small org may make all of its month's on one day.
+func OrgByteBudget(orgID string, monthlyLimit int64) ByteBudget {
+	return ByteBudget{owner: "o:" + orgID, bytes: dailyBytes(monthlyLimit, 100)}
+}
+
+// dailyBytes stops short of an overflow, since a huge number may be typed to mean no limit.
+func dailyBytes(monthly, least int64) int64 {
+	return min(max(monthly/30*4, least), math.MaxInt64/bytesPerRecording) * bytesPerRecording
 }

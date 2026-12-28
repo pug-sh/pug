@@ -42,14 +42,17 @@ func recordingToRPCMsg(p dbread.Project) (*projectsv1.RecordingSettings, error) 
 	if err != nil {
 		return nil, fmt.Errorf("project %s: %w", p.ID, err)
 	}
-	return projectsv1.RecordingSettings_builder{
+	msg := projectsv1.RecordingSettings_builder{
 		Enabled:     proto.Bool(p.RecordingEnabled),
 		Share:       proto.Float64(p.RecordingShare),
 		MinDuration: durationpb.New(time.Duration(p.RecordingMinDurationMs) * time.Millisecond),
-		MonthlyCap:  proto.Int64(p.RecordingMonthlyCap),
 		MaskAllText: proto.Bool(p.RecordingMaskAllText),
 		Triggers:    triggers,
-	}.Build(), nil
+	}.Build()
+	if p.RecordingCapped {
+		msg.SetMonthlyCap(p.RecordingMonthlyCap)
+	}
+	return msg, nil
 }
 
 // wToRPCMsg converts a write model to RPC message. dbread.Project and

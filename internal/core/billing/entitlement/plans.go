@@ -62,6 +62,16 @@ const RetentionYearDays = 365
 // plan on sale keeps.
 const freeRetentionDays = RetentionYearDays
 
+// FreeRecordings is how many session replay recordings a month every org may make,
+// whatever its plan, unless an operator gave it a number of its own. 0 is none. It
+// isn't on Plan, whose numbers can't change once an org holds it.
+const FreeRecordings = 0
+
+// DefaultRecordingsDays is how long recordings are kept unless an operator set longer,
+// and the least one may set: a period's recordings are counted from the ones still
+// there.
+const DefaultRecordingsDays = 30
+
 // catalog is every usage plan pug has ever sold, newest last. Once any org holds a
 // plan its FreeEvents, TierUpTo and RetentionDays are fixed: the tiers must match the
 // meters on its provider product (and on every deal pinned to it), and an edit

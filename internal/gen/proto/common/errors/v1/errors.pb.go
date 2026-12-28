@@ -439,8 +439,9 @@ const (
 	// The upload came from a known crawler's user agent. Connect code is
 	// PERMISSION_DENIED.
 	ErrorReason_ERROR_REASON_RECORDING_REFUSED ErrorReason = 137
-	// The project's recording uploads for the day passed its byte budget. Connect
-	// code is RESOURCE_EXHAUSTED.
+	// The day's recording uploads passed their byte budget: the org's, shared by its
+	// projects, or the project's own if the org has no limit. Connect code is
+	// RESOURCE_EXHAUSTED.
 	ErrorReason_ERROR_REASON_RECORDING_BUDGET_EXHAUSTED ErrorReason = 138
 	// The server has no file storage for recordings, so it has no chunks to read.
 	// Connect code is FAILED_PRECONDITION.

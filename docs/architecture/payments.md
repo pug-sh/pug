@@ -403,7 +403,7 @@ until a later change settles them.
 **A negotiated deal is a Dodo product plus a pug entitlement row.** It cannot
 live only in pug: Dodo charges products, so a deal Dodo has never heard of is a
 deal nobody can pay for. What can live only in pug is the *quantities* (the
-allowance, the retention and the name), and they do.
+allowance, the retention, the recordings and the name), and they do.
 
 The split for `custom`:
 
@@ -418,7 +418,9 @@ The split for `custom`:
   plus whatever the deal negotiated on top: `included_events_override` for its
   free allowance (the base plan's without one; `--events 1` for a deal that
   charges from the first event, since `--events 0` is refused),
-  `retention_days_override`, a display name, `contract_ends_at` and `--note`.
+  `retention_days_override`, the recordings' number and length
+  ([`recordings-billing.md`](recordings-billing.md)), a display name, `contract_ends_at`
+  and `--note`.
   The pin is what keeps a reprice from moving a deal: its product still carries
   its base plan's meters ([`billing.md`](billing.md) section 4.2).
 - **The join:** the subscription row the webhook writes, attributed by the

@@ -9,23 +9,19 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// Pass expires recordings past 30 days, whatever the switch says
-// (docs/architecture/data-retention.md). It goes first, so slow orgs can't use up its
-// time.
-//
-// Then it moves every org's retention state on a run, and deletes the history past
-// each org's cut, or with the switch off logs what it would delete. An org that
-// fails is left uncut and fails the pass; the next day's run retries it.
+// Pass moves every org's retention state on a run. Then it deletes the recordings past
+// each org's length, whatever the switch says, and the history past each org's cut, or
+// with the switch off logs what it would delete (docs/architecture/data-retention.md).
+// An org that fails keeps all it has and fails the pass; the next day's run retries it.
 func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	if s.ch == nil {
 		return ErrNoClickHouse
 	}
-	return errors.Join(DeleteRecordingsBefore(ctx, s.ch, s.recordings, recordingsCutoff(now)), s.passOrgs(ctx, now))
-}
-
-func (s *Service) passOrgs(ctx context.Context, now time.Time) error {
 	slog.InfoContext(ctx, "retention pass", slog.Bool("enabled", s.cfg.Enabled))
 	orgs, err := s.read.ListOrgIDs(ctx)
 	if err != nil {
@@ -35,72 +31,108 @@ func (s *Service) passOrgs(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return failed(ctx, "list retention states", err)
 	}
-	states := make(map[string]state, len(rows))
+	states := make(map[string]orgState, len(rows))
 	for _, row := range rows {
 		states[row.OrgID] = stateFromRow(row)
 	}
 
 	var errs []error
-	cuts := map[string]time.Time{}
+	cuts, recordingDays := map[string]time.Time{}, map[string]int64{}
 	for _, orgID := range orgs {
 		// Else a pass past its deadline reports every org left as a failed read.
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, failed(ctx, "cut short", err))...)
 		}
-		days, err := s.advance(ctx, orgID, states[orgID], now)
+		cur, ok := states[orgID]
+		if !ok {
+			cur = noRow
+		}
+		next, err := s.advance(ctx, orgID, cur, now)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("org %s: %w", orgID, err))
 			continue
 		}
-		if at, ok := cut(now, days); ok {
+		recordingDays[orgID] = next.recordings.days
+		if at, ok := cut(now, next.events.days); ok {
 			cuts[orgID] = at
 		}
 	}
-	if err := s.deleteBefore(ctx, cuts); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	// The recordings go first, so slow deletes of history can't use up their time.
+	return errors.Join(append(errs, s.passRecordings(ctx, orgs, recordingDays, now), s.deleteBefore(ctx, cuts))...)
 }
 
-// advance moves one org's state a run on, and returns the length its deletes use.
-func (s *Service) advance(ctx context.Context, orgID string, cur state, now time.Time) (int64, error) {
+func (s *Service) passRecordings(ctx context.Context, orgs []string, days map[string]int64, now time.Time) error {
+	e, err := s.recordingsExpiry(ctx, orgs, days, now)
+	if err != nil {
+		return err
+	}
+	if err := s.expireRecordings(ctx, e); err != nil {
+		return err
+	}
+	// The servers' hourly check trusts this mark, so an org that failed leaves it off, and
+	// so does a pass with no file storage, which looked at no files.
+	if len(days) < len(orgs) || s.recordings == nil {
+		return nil
+	}
+	if err := s.write.MarkCronRun(ctx, dbwrite.MarkCronRunParams{
+		Task: recordings.RetentionTask, LastRunAt: postgres.NewTimestamptz(now),
+	}); err != nil {
+		return failed(ctx, "note that recordings are cleaned up", err)
+	}
+	return nil
+}
+
+// advance moves one org's state a run on, to the lengths its deletes use.
+func (s *Service) advance(ctx context.Context, orgID string, cur orgState, now time.Time) (orgState, error) {
 	ent, err := s.ents.GetEntitlement(ctx, orgID, now)
 	if err != nil {
-		return 0, err
+		return orgState{}, err
 	}
 	var days int64
 	if ent.RetentionDays != nil {
 		days = *ent.RetentionDays
 	}
 	lapsed := false
-	if cur.drops(days) {
+	if cur.events.drops(days) {
 		if lapsed, err = s.lapsed(ctx, orgID, ent); err != nil {
-			return 0, err
+			return orgState{}, err
 		}
 	}
-	next := cur.next(days, lapsed, now)
-	if next != cur {
-		if err := s.write.UpsertRetentionState(ctx, next.params(orgID)); err != nil {
-			return 0, failed(ctx, "store the retention state of org "+orgID, err)
+	next := orgState{
+		events: cur.events.next(days, lapsed, now),
+		// Never held for an expire: a recording shows a person's screen, so it mustn't
+		// stay because an operator forgot.
+		recordings: cur.recordings.next(ent.RecordingsDays, false, now),
+	}
+	if next.events != cur.events {
+		if err := s.write.UpsertRetentionState(ctx, next.events.params(orgID)); err != nil {
+			return orgState{}, failed(ctx, "store the retention state of org "+orgID, err)
 		}
 	}
+	if next.recordings != cur.recordings {
+		if err := s.write.UpsertRecordingRetentionState(ctx, next.recordings.recordingParams(orgID)); err != nil {
+			return orgState{}, failed(ctx, "store the recordings' retention state of org "+orgID, err)
+		}
+	}
+	logMove(ctx, orgID, "events", cur.events, next.events)
+	logMove(ctx, orgID, "recordings", cur.recordings, next.recordings)
+	return next, nil
+}
 
-	org := slog.String("org_id", orgID)
+func logMove(ctx context.Context, orgID, of string, cur, next state) {
+	attrs := []any{slog.String("org_id", orgID), slog.String("of", of), daysAttr("days", next.days)}
 	if next.days != cur.days {
-		slog.InfoContext(ctx, "retention length applies", org, daysAttr("days", next.days), daysAttr("was", cur.days),
-			slog.String("expired_by", cur.expiredBy))
+		slog.InfoContext(ctx, "retention length applies", append(attrs, daysAttr("was", cur.days),
+			slog.String("expired_by", cur.expiredBy))...)
 	}
 	switch {
 	case next.pendingDays == 0:
 	case next.pendingSince.IsZero():
-		slog.InfoContext(ctx, "retention drop waits for an expire", org,
-			daysAttr("days", next.days), daysAttr("pending_days", next.pendingDays))
+		slog.InfoContext(ctx, "retention drop waits for an expire", append(attrs, daysAttr("pending_days", next.pendingDays))...)
 	default:
-		slog.InfoContext(ctx, "retention drop waits", org,
-			daysAttr("days", next.days), daysAttr("pending_days", next.pendingDays),
-			slog.Time("applies_at", next.pendingSince.Add(wait)))
+		slog.InfoContext(ctx, "retention drop waits", append(attrs, daysAttr("pending_days", next.pendingDays),
+			slog.Time("applies_at", next.pendingSince.Add(wait)))...)
 	}
-	return next.days, nil
 }
 
 // lapsed reports a drop to free's length after every subscription the org had

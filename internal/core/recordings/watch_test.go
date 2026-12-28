@@ -12,7 +12,9 @@ import (
 	"github.com/google/uuid"
 
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
-	"github.com/pug-sh/pug/internal/deps/s3store"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -22,34 +24,34 @@ func TestCheckRetentionFindsTheOldestDay(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	s3 := testutil.SetupS3(t)
+	pg := testutil.SetupPostgres(t)
 	now := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
 	onTime, late := time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC)
+	check := func(step string, wantOldest time.Time, wantOverdue bool) {
+		t.Helper()
+		oldest, overdue, err := checkRetention(t.Context(), s3.Store, dbread.New(pg.PgRO), now)
+		if err != nil || overdue != wantOverdue || !oldest.Equal(wantOldest) {
+			t.Fatalf("%s: oldest %s, overdue %t, err %v; want %s, %t", step, oldest, overdue, err, wantOldest, wantOverdue)
+		}
+	}
+	passed := func(at time.Time) {
+		t.Helper()
+		if err := dbwrite.New(pg.PgW).MarkCronRun(t.Context(), dbwrite.MarkCronRunParams{
+			Task: RetentionTask, LastRunAt: postgres.NewTimestamptz(at),
+		}); err != nil {
+			t.Fatalf("MarkCronRun: %v", err)
+		}
+	}
 
-	if _, overdue, err := checkRetention(t.Context(), s3.Store, now); err != nil || overdue {
-		t.Fatalf("no recordings: overdue %t, err %v; want neither", overdue, err)
-	}
-	// 31 days and 3 hours old: a daily pass keeps the oldest day under 32.
+	check("no recordings", time.Time{}, false)
 	s3.PutRecording(t, "proj-1", uuid.NewString(), onTime)
-	if oldest, overdue, err := checkRetention(t.Context(), s3.Store, now); err != nil || overdue {
-		t.Fatalf("oldest %s: overdue %t, err %v; want on time", oldest, overdue, err)
-	}
-	// 32 days and 3 hours old: a pass was missed, or failed.
+	check("31 days and 3 hours, which a daily pass keeps under 32", onTime, false)
 	s3.PutRecording(t, "proj-1", uuid.NewString(), late)
-	oldest, overdue, err := checkRetention(t.Context(), s3.Store, now)
-	if err != nil || !overdue || !oldest.Equal(late) {
-		t.Fatalf("oldest %s, overdue %t, err %v; want 2026-11-06 overdue", oldest, overdue, err)
-	}
-	// The next pass deletes the files, and the day goes with them.
-	day, err := s3store.DayPrefix(late)
-	if err != nil {
-		t.Fatalf("DayPrefix: %v", err)
-	}
-	if _, err := s3.Store.DeletePrefix(t.Context(), day); err != nil {
-		t.Fatalf("DeletePrefix: %v", err)
-	}
-	if oldest, overdue, err := checkRetention(t.Context(), s3.Store, now); err != nil || overdue || !oldest.Equal(onTime) {
-		t.Fatalf("after the delete: oldest %s, overdue %t, err %v; want 2026-11-07 on time", oldest, overdue, err)
-	}
+	check("32 days and 3 hours, and no pass", late, true)
+	passed(now.Add(-49 * time.Hour))
+	check("the last clean pass was two days ago", late, true)
+	passed(now.Add(-24 * time.Hour))
+	check("yesterday's pass left it, so its org keeps longer", late, false)
 }
 
 type syncBuffer struct {
@@ -77,6 +79,7 @@ func TestWatchReportsAJobThatDoesNotRun(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	s3 := testutil.SetupS3(t)
+	pg := testutil.SetupPostgres(t)
 	js := testutil.SetupNATS(t).JetStream(t)
 	if _, err := js.Publish(t.Context(), natsdeps.RecordingsChunksSubject+".0", []byte("chunk")); err != nil {
 		t.Fatalf("publish: %v", err)
@@ -97,7 +100,7 @@ func TestWatchReportsAJobThatDoesNotRun(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		Watch(ctx, s3.Store, js, func() time.Time { return time.Now().Add(2 * time.Hour) })
+		Watch(ctx, s3.Store, dbread.New(pg.PgRO), js, func() time.Time { return time.Now().Add(2 * time.Hour) })
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for _, want := range []string{

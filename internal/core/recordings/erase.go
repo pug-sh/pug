@@ -14,10 +14,6 @@ import (
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
-// Kept is how long recordings are kept, on every deployment: retention drops a
-// session day once it is this old.
-const Kept = 30 * 24 * time.Hour
-
 // SessionTables are the ClickHouse tables holding a recorded session's rows, each
 // partitioned by the session's start day and keyed by (project_id, session_id).
 // recording_chunks comes last: a delete that failed part way is found again by its

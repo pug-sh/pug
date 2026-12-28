@@ -1,46 +1,43 @@
 # Session replay
 
-> **Status: THE BACKEND IS BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
-> `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested
-> but not mounted, so no SDK can record yet. When it is, `protocol.json` lists it as
-> `configurable`, since a server without file storage leaves it out. Everything else below runs
-> once file storage is configured.
+> **Status: BUILT.** Written 2026-12-08. Everything below runs once file storage is configured.
 
-Session replay lets a project watch a visitor's session back. The SDK records the page,
-compresses it into chunks of about ten seconds, and uploads them. pug counts each session against
-the project's cap and the org's limit, and its chunks wait in NATS. Every 5 minutes a job saves
-them: one file per session in S3-compatible file storage, and a row per chunk in ClickHouse.
-Recordings are deleted after 30 days. The dashboard lists a project's recorded sessions and
-fetches their chunks to play them. A recording shows up about 5 minutes late.
+Session replay lets a project watch a visitor's session back. The SDK records the page, compresses
+it into chunks of about ten seconds, and uploads them. pug counts each session against the project's
+cap and the org's limit, and its chunks wait in NATS. Every 5 minutes a job saves them: one file per
+session in S3-compatible file storage, and a row per chunk in ClickHouse. Recordings are deleted
+after 30 days, or later for an org with a longer length. The dashboard lists a project's recorded
+sessions and fetches their chunks to play them. A recording shows up about 5 minutes late.
 
 [`recordings-storage.md`](recordings-storage.md) has why chunks wait instead of being stored as
-they arrive, what that saves, and how far one job goes.
+they arrive, what that saves, and how far one job goes. [`recordings-billing.md`](recordings-billing.md)
+has how many recordings an org may make, how long they are kept, and deals.
 
 ## Who may record
 
 A session records only when all three switches are on:
 
 - **The operator's, per org.** `pug billing set <org> --plan <free|custom> --recordings <n>
-  --actor <who>` lets an org make `n` recordings per usage period across its projects, and
-  `--recordings 0` clears it. `--plan` is the plan the org has: the flag is required. With billing
-  on, an org without one can't record. With billing off (self-hosted), every org may, and a stored
-  limit is ignored. No deal gates the limit: `set --plan free` without `--until` keeps it, and
-  `pug billing clear` removes it, which turns replay off while billing is on.
+  --actor <who>` lets an org make `n` recordings per usage period across its projects, while its
+  deal or gift lasts. `--plan` is the plan the org has: the flag is required. An org without a
+  number of its own gets `FreeRecordings`, which is 0, so with billing on it can't record. With
+  billing off (self-hosted), every org may, and a stored number is ignored.
 - **The developer's, in the SDK.** Replay is an SDK option, and the server never sees it.
 - **The project admin's.** `RecordingSettings` on `dashboard.projects.v1` (`Get`, and the
   admin-only `UpdateMeta`): on or off, the share of sessions to record (default 0.1), the minimum
-  length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off), as
-  migration 055's column defaults. A present message replaces all six columns, and an absent one
-  leaves them.
+  length (10 s), a cap per usage period (none), the triggers (off) and mask all text (off). The
+  defaults are the columns', from migrations 055 and 058. A present message replaces them all, and
+  an absent one leaves them.
 
 The SDK applies the share, picking sessions at random. Triggers record a session the share
 didn't pick: a rage click, a dead click, or one of up to 20 event kinds the admin names. The
-server doesn't check which applied; the cap and the byte budget bound what a key holder can
+server doesn't check which applied; the limits and the byte budget bound what a key holder can
 store either way.
 
 ## Upload
 
-`sdk.recordings.v1` takes a public or a private key.
+`sdk.recordings.v1` takes a public or a private key. The server mounts it only with file storage:
+without it, an SDK gets a 404, and CheckCompatibility reports the package as disabled.
 
 - **`GetRecordingSettings`** is the one read on the SDK boundary, an approved exception to its write-only
   rule, and a Connect GET so a browser can send JSON. It answers `enabled` with the project's
@@ -141,10 +138,10 @@ earlier chunks included; if none does, they go at retention. `Limits`
 |---|---|---|
 | `rec:first:<project>:<session>` | the session's first recorded moment; the first writer wins, since every tab writes | 48 h (`sessionKeyTTL`, the start window) |
 | `rec:counted:<project>:<session>` | the counting chunk's `<stream_id>:<seq>`, so a retry of that chunk counts again instead of being stored uncounted | 48 h (`sessionKeyTTL`) |
-| `rec:count:p:<project>:<period start>` | the project's counted sessions this usage period, against its cap | a day after the period |
+| `rec:count:p:<project>:<period start>` | the project's counted sessions this usage period, against its cap if it has one | a day after the period |
 | `rec:count:o:<org>:<period start>` | the org's counted sessions this period, against its limit | a day after the period |
 | `rec:ip:<project>:<ip hash>:<hour>` | new sessions from one address this hour, against the per-IP brake (`perIPHourlyNewSessions`, 500) | 1 h |
-| `rec:bytes:<project>:<day>` | bytes uploaded today, against the byte budget | 48 h (`sessionKeyTTL`) |
+| `rec:bytes:o:<org>:<day>`, or `rec:bytes:<project>:<day>` where the org has no limit | bytes uploaded today, against the byte budget | 48 h (`sessionKeyTTL`) |
 
 - **The usage period** is the org's, from its entitlement: the window `GetUsage` counts.
 - **Redis can lose state.** A lost counted mark is restored from ClickHouse, which holds the
@@ -153,15 +150,19 @@ earlier chunks included; if none does, they go at retention. `Limits`
   missed by a rebuilt counter: a few minutes' worth, or hours' worth while file storage is down.
   A rebuilt counter goes by the day a session started, so one running as the period turns can
   move to the period before. The day's bytes start again from zero.
+- **A project's cap is optional** (`recording_capped`). Without one the org's limit decides alone,
+  and where the org has none either, with billing off, the project stops at 5,000
+  (`uncappedProject`).
 - **Caps and limits are soft.** Sessions that reach the minimum at the same moment can overshoot
   by a few.
 - **The per-IP brake** stops a flood from whoever holds a public key, and sits well above what an
   office or carrier NAT shares. The address is never stored: the key holds an HMAC of it under
   the cookieless day salt. Behind no proxy there is no client IP header, and the brake is skipped.
-- **The byte budget** is four times a day's share of the cap at 2 MiB a recording
-  (`dailyBytesPerRecording`, in `DailyByteBudget`). It bounds the uncounted chunks a key holder can store, which the cap
-  doesn't. Bytes over budget are taken back out, so a refused upload doesn't count against a
-  smaller one later.
+- **The byte budget** is four times a day's share of the recordings a month, at 2 MiB each
+  (`bytesPerRecording`). An org with a limit has one for all its projects (`OrgByteBudget`, at least
+  200 MiB a day), and where the org has none each project has its own (`ProjectByteBudget`, at least
+  8 MiB). It bounds the uncounted chunks a key holder can store, which caps and limits don't. Bytes
+  over budget are taken back out, so a refused upload doesn't count against a smaller one later.
 
 ## Dashboard
 
@@ -170,9 +171,12 @@ earlier chunks included; if none does, they go at retention. `Limits`
 
 - **`GetRecordingStatus`**: whether replay is available, and if not why (`UNAVAILABLE_REASON_NO_STORAGE` or
   `UNAVAILABLE_REASON_ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
-  the org's limit, and how many of the project's came from datacenter networks.
+  the org's limit, and how many of the project's came from datacenter networks. Wherever there is
+  file storage it also returns how many days the org's recordings are kept (`retention_days`), since
+  an org that may not record any more can still have some. A shorter length shows there within a
+  minute, and deletes nothing for 30 days.
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
-  a keyset page token.
+  a keyset page token. It picks a page's sessions first and summarizes only those.
 - **`GetRecording`**: a session's streams.
 - **`ListRecordingChunks`**: a stream's chunks as stored, in sequence number order, paged by `page_size` (at
   most and by default 1000, `maxChunkPageSize`) and at most 4 MiB a page (`maxChunksBytes`). It
@@ -200,8 +204,8 @@ events' counts.
 
 ## Retention, purge and erasure
 
-- **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
-  retention` drops the tables' partitions, then deletes the files; see
+- **Retention**: 30 days, or the org's own longer length, on every deployment and whatever
+  `PUG_RETENTION_ENABLED` says. `pug cron retention` deletes the rows, then the files; see
   [`data-retention.md`](data-retention.md#recordings).
 - **Purge**: a deleted project's files go last, on every stored day; see
   [`project-deletion.md`](project-deletion.md).
@@ -220,7 +224,7 @@ events' counts.
   reopening it erases its recordings again; nor does a pending one with no frozen ids yet, since
   its recordings go after the freeze.
 - **Without file storage** nothing is saved, and recordings from when there was some stay, since
-  their rows are all that show the files exist. Retention fails once one is past 30 days. A purge
+  their rows are all that show the files exist. Retention fails once one is past its length. A purge
   waits, naming the missing storage, and so does the erasure of a person with recordings, once
   everything else of theirs is gone.
 
@@ -245,17 +249,20 @@ events' counts.
   and no bucket lifecycle rule.
 - **A server with file storage watches both jobs**, every hour. It logs an error when a chunk has
   waited over an hour to be saved. It logs a warning and counts
-  `recordings.retention_overdue_total` when a recording is older than 32 days (`overdueAfter`).
+  `recordings.retention_overdue_total` when a recording is older than 32 days (`overdueAfter`) and
+  no pass of `pug cron retention` has cleaned up without an error in the last 2 days
+  (`passedWithin`). An old recording alone isn't a problem, since its org may keep it longer.
 - **Locally**, `make infra` runs versitygw as the `s3` service on port 9100 with the bucket
   `pug-recordings`, and `.env.example` holds its values. `pug dev` runs no scheduled jobs, so run
   `pug cron recordings` to see a recording.
 
 ## Known limits
 
-- **App recordings share the web's byte budget.** `DailyByteBudget` is sized for the web; app
+- **App recordings share the web's byte budget.** `bytesPerRecording` is sized for the web; app
   recordings run heavier and get their own sizing with Flutter replay.
-- **`ListRecordings` aggregates all of a project's sessions on every page**, with no day bound.
-  Fine at today's caps, worth a bound if projects grow large.
+- **A longer length makes reads slower.** `ListRecordings` looks at every session of the project,
+  and opening one looks in every stored day. A test with 600,000 recordings over a year took 0.2
+  seconds for the list, 0.8 with a click filter, and 0.5 to 0.7 to open a recording.
 - **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
   project's daily budget limits its bytes, not its number of chunks. Each new session id in such a
   flood also leaves a key in Redis for 48 hours.

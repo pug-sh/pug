@@ -1,6 +1,6 @@
-// Package retention deletes each org's event history past its retention length,
-// a whole month at a time (docs/architecture/data-retention.md). It is the only
-// writer of retention_state.
+// Package retention deletes each org's event history past its retention length, a whole
+// month at a time, and its session replay recordings past theirs
+// (docs/architecture/data-retention.md). It is the only writer of retention_state.
 package retention
 
 import (

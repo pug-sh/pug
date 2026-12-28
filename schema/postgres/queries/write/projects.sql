@@ -66,15 +66,18 @@ returning *;
 -- name: UpdateProjectMeta :one
 -- Partial update: a NULL param leaves the column unchanged, so callers can update
 -- display_name, reporting_timezone, default_theme and the recording settings
--- independently. UpdateMeta sends the six recording_* params all together or not
--- at all, and a present false or 0 is written. A present
--- empty string is written (an empty default_theme clears the default; UpdateMeta
--- sends UTC as Etc/UTC, never an empty reporting_timezone), unlike an omitted NULL.
+-- independently. UpdateMeta sends the recording_* params all together or not at
+-- all, and a present false or 0 is written; it leaves out only the cap of a project
+-- that has none (recording_capped false), and the stored one then means nothing. A
+-- present empty string is written (an empty default_theme clears the default;
+-- UpdateMeta sends UTC as Etc/UTC, never an empty reporting_timezone), unlike an
+-- omitted NULL.
 update projects
 set display_name              = coalesce(sqlc.narg('display_name'), display_name),
     reporting_timezone        = coalesce(sqlc.narg('reporting_timezone'), reporting_timezone),
     default_theme             = coalesce(sqlc.narg('default_theme'), default_theme),
     recording_enabled         = coalesce(sqlc.narg('recording_enabled'), recording_enabled),
+    recording_capped          = coalesce(sqlc.narg('recording_capped'), recording_capped),
     recording_share           = coalesce(sqlc.narg('recording_share'), recording_share),
     recording_min_duration_ms = coalesce(sqlc.narg('recording_min_duration_ms'), recording_min_duration_ms),
     recording_monthly_cap     = coalesce(sqlc.narg('recording_monthly_cap'), recording_monthly_cap),

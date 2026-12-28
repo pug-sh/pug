@@ -144,37 +144,39 @@ type BillingCheckoutSession struct {
 }
 
 type BillingEntitlement struct {
-	AnchorDay              pgtype.Int2
-	ContractEndsAt         pgtype.Timestamptz
-	CreateTime             pgtype.Timestamptz
-	DisplayNameOverride    pgtype.Text
-	IncludedEventsOverride pgtype.Int8
-	Note                   string
-	OrgID                  string
-	PlanSlug               string
-	RetentionDaysOverride  pgtype.Int8
-	UpdateTime             pgtype.Timestamptz
-	ProviderProductID      pgtype.Text
-	BasePlanSlug           pgtype.Text
-	RecordingsMonthlyLimit pgtype.Int8
+	AnchorDay               pgtype.Int2
+	ContractEndsAt          pgtype.Timestamptz
+	CreateTime              pgtype.Timestamptz
+	DisplayNameOverride     pgtype.Text
+	IncludedEventsOverride  pgtype.Int8
+	Note                    string
+	OrgID                   string
+	PlanSlug                string
+	RetentionDaysOverride   pgtype.Int8
+	UpdateTime              pgtype.Timestamptz
+	ProviderProductID       pgtype.Text
+	BasePlanSlug            pgtype.Text
+	RecordingsMonthlyLimit  pgtype.Int8
+	RecordingsRetentionDays pgtype.Int8
 }
 
 type BillingEntitlementHistory struct {
-	Actor                  string
-	AnchorDay              pgtype.Int2
-	ChangedAt              pgtype.Timestamptz
-	ContractEndsAt         pgtype.Timestamptz
-	DisplayNameOverride    pgtype.Text
-	ID                     string
-	IncludedEventsOverride pgtype.Int8
-	Note                   string
-	OrgID                  string
-	PlanSlug               pgtype.Text
-	RetentionDaysOverride  pgtype.Int8
-	TrialEndsAt            pgtype.Timestamptz
-	ProviderProductID      pgtype.Text
-	BasePlanSlug           pgtype.Text
-	RecordingsMonthlyLimit pgtype.Int8
+	Actor                   string
+	AnchorDay               pgtype.Int2
+	ChangedAt               pgtype.Timestamptz
+	ContractEndsAt          pgtype.Timestamptz
+	DisplayNameOverride     pgtype.Text
+	ID                      string
+	IncludedEventsOverride  pgtype.Int8
+	Note                    string
+	OrgID                   string
+	PlanSlug                pgtype.Text
+	RetentionDaysOverride   pgtype.Int8
+	TrialEndsAt             pgtype.Timestamptz
+	ProviderProductID       pgtype.Text
+	BasePlanSlug            pgtype.Text
+	RecordingsMonthlyLimit  pgtype.Int8
+	RecordingsRetentionDays pgtype.Int8
 }
 
 type BillingMeterPeriod struct {
@@ -493,6 +495,7 @@ type Project struct {
 	RecordingMonthlyCap    int64
 	RecordingMaskAllText   bool
 	RecordingTriggers      []byte
+	RecordingCapped        bool
 }
 
 type ProjectDeletion struct {
@@ -551,12 +554,15 @@ type ReleaseSite struct {
 }
 
 type RetentionState struct {
-	Days         pgtype.Int8
-	ExpiredBy    pgtype.Text
-	OrgID        string
-	PendingDays  pgtype.Int8
-	PendingSince pgtype.Timestamptz
-	UpdateTime   pgtype.Timestamptz
+	Days                  pgtype.Int8
+	ExpiredBy             pgtype.Text
+	OrgID                 string
+	PendingDays           pgtype.Int8
+	PendingSince          pgtype.Timestamptz
+	UpdateTime            pgtype.Timestamptz
+	RecordingDays         int64
+	RecordingPendingDays  pgtype.Int8
+	RecordingPendingSince pgtype.Timestamptz
 }
 
 type UsageDaily struct {

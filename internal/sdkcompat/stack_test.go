@@ -3,6 +3,7 @@ package sdkcompat
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
@@ -22,8 +23,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
+	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1/sdkrecordingsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -43,9 +47,9 @@ type project struct{ ID, PublicKey, PrivateKey string }
 // workers are the worker binaries a stack runs: every one an SDK's requests reach.
 var workers = []string{"events", "identify", "alias", "upsert"}
 
-// startStack builds pug and starts the server and its workers. Everything it starts stops when
-// the test ends, before the containers' namespaces are reclaimed.
-func startStack(t *testing.T) *stack {
+// startStack builds pug and starts the server and its workers, with extra settings if given.
+// Everything it starts stops when the test ends, before the containers' namespaces are reclaimed.
+func startStack(t *testing.T, extra ...string) *stack {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -76,6 +80,7 @@ func startStack(t *testing.T) *stack {
 		"PUG_CRAWLER_RANGES_ENABLED=false",
 		"PUG_SERVER_DRAIN_DELAY=0s",
 	}
+	env = append(env, extra...)
 	logs := t.TempDir()
 	var procs []*process
 	// Registered before the first start, so a start that fails still stops what started.
@@ -358,5 +363,80 @@ func TestStackAcceptsAnEvent(t *testing.T) {
 			t.Fatalf("event %s isn't stored after 30s", id)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// The other tests' servers have no file storage, and so no recordings service.
+func TestStackTakesARecording(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	storage := testutil.SetupS3(t).Config
+	st := startStack(t,
+		"PUG_RECORDINGS_S3_ENDPOINT="+storage.Endpoint,
+		"PUG_RECORDINGS_S3_REGION="+storage.Region,
+		"PUG_RECORDINGS_S3_BUCKET="+storage.Bucket,
+		"PUG_RECORDINGS_S3_ACCESS_KEY_ID="+storage.AccessKeyID,
+		"PUG_RECORDINGS_S3_SECRET_ACCESS_KEY="+storage.SecretAccessKey,
+		"PUG_RECORDINGS_S3_PATH_STYLE=true",
+	)
+	p := st.newProject(t)
+	ctx := t.Context()
+	if _, err := st.PG.PgW.Exec(ctx, `update projects set recording_enabled = true where id = $1`, p.ID); err != nil {
+		t.Fatalf("switch recording on: %v", err)
+	}
+
+	// The way the web SDK asks.
+	get, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		st.BaseURL+sdkrecordingsv1connect.RecordingsServiceGetRecordingSettingsProcedure+"?connect=v1&encoding=json&message=%7B%7D", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get.Header.Set("Content-Type", "application/proto")
+	get.Header.Set("x-api-key", p.PublicKey)
+	get.Header.Set("Origin", "https://shop.example")
+	res, err := http.DefaultClient.Do(get)
+	if err != nil {
+		t.Fatalf("read the settings: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if got := res.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
+	}
+	var settings struct {
+		Enabled bool    `json:"enabled"`
+		Share   float64 `json:"share"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&settings); err != nil {
+		t.Fatalf("read the settings: HTTP %d: %v", res.StatusCode, err)
+	}
+	if !settings.Enabled || settings.Share != 0.1 {
+		t.Fatalf("settings = %+v, want recording on with the default share", settings)
+	}
+
+	now := time.Now()
+	upload := func(key string) error {
+		req := connect.NewRequest(sdkrecordingsv1.UploadRecordingChunkRequest_builder{
+			SessionId:        proto.String(uuid.NewString()),
+			StreamId:         proto.String(uuid.NewString()),
+			SequenceNumber:   proto.Int32(0),
+			DistinctId:       proto.String("u1"),
+			SessionStartTime: timestamppb.New(now.Add(-time.Minute)),
+			StreamStartTime:  timestamppb.New(now.Add(-time.Minute)),
+			FirstEventTime:   timestamppb.New(now.Add(-time.Minute)),
+			LastEventTime:    timestamppb.New(now),
+			Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
+			Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_SHARE.Enum(),
+			Data:             []byte("gzip bytes"),
+		}.Build())
+		req.Header().Set("x-api-key", key)
+		_, err := sdkrecordingsv1connect.NewRecordingsServiceClient(http.DefaultClient, st.BaseURL).UploadRecordingChunk(ctx, req)
+		return err
+	}
+	if err := upload(p.PublicKey); err != nil {
+		t.Errorf("upload a chunk: %v", err)
+	}
+	if err := upload("pub_unknown"); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("upload with an unknown key: %v, want unauthenticated", err)
 	}
 }

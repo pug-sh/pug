@@ -91,7 +91,7 @@ func newFixture(t *testing.T, ent entitlement.Entitlement, withStorage bool) *fi
 func project() *dbread.Project {
 	return &dbread.Project{
 		ID: "proj1", OrgID: "org1", RecordingEnabled: true, RecordingShare: 1,
-		RecordingMinDurationMs: 10000, RecordingMonthlyCap: 100, RecordingTriggers: []byte(`{}`),
+		RecordingMinDurationMs: 10000, RecordingCapped: true, RecordingMonthlyCap: 100, RecordingTriggers: []byte(`{}`),
 	}
 }
 
@@ -144,13 +144,26 @@ func ids(rs []*recordingsv1.RecordingSummary) []string {
 	return out
 }
 
+// list pages through every match one at a time: a filter that came after the page's cut
+// would lose the matches behind it.
 func (f *fixture) list(t *testing.T, filter *recordingsv1.RecordingFilter) []*recordingsv1.RecordingSummary {
 	t.Helper()
-	resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{Filter: filter}.Build()))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	var out []*recordingsv1.RecordingSummary
+	token := ""
+	for range 10 {
+		resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{
+			Filter: filter, PageSize: proto.Int32(1), PageToken: proto.String(token),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		out = append(out, resp.Msg.GetRecordings()...)
+		if token = resp.Msg.GetNextPageToken(); token == "" {
+			return out
+		}
 	}
-	return resp.Msg.GetRecordings()
+	t.Fatalf("still more pages after %v", ids(out))
+	return nil
 }
 
 func TestListRecordingsNewestFirstCountedOnlyNoBotsByDefault(t *testing.T) {
@@ -181,6 +194,8 @@ func TestListRecordingsFilters(t *testing.T) {
 	f.seed(t, "rage", at.Add(time.Hour), func(r *corerecordings.ChunkRow) { r.RageClicks = 3 })
 	f.seed(t, "long", at.Add(2*time.Hour), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(10 * time.Minute) })
 	f.seed(t, "checkout", at.Add(3*time.Hour), func(r *corerecordings.ChunkRow) { r.PageURL = "https://shop.example/Checkout?step=2" })
+	f.seed(t, "newer", at.Add(4*time.Hour), nil)
+	f.seed(t, "newest", at.Add(5*time.Hour), nil)
 
 	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicked: proto.Bool(true)}.Build())), []string{uid("rage")}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -423,13 +438,16 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+	if status.Msg.HasRetentionDays() {
+		t.Fatalf("recordings are kept for %d days with nowhere to keep them", status.Msg.GetRetentionDays())
+	}
 }
 
 func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	off := newFixture(t, entitlement.Entitlement{BillingEnabled: true}, true)
+	off := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsDays: 30}, true)
 	status, err := off.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -439,6 +457,10 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	// Those it made while it could are still there.
+	if got := status.Msg.GetRetentionDays(); got != 30 {
+		t.Fatalf("retention_days = %d, want 30", got)
 	}
 
 	// With billing off there is no org limit, which mustn't read as a limit of 0.
@@ -452,7 +474,7 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 
 	limit := int64(20_000)
-	on := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit}, true)
+	on := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit, RecordingsDays: 365}, true)
 	at := on.today.Add(-24 * time.Hour)
 	on.seed(t, "s1", at, nil)
 	on.seed(t, "s2", at.Add(time.Hour), func(r *corerecordings.ChunkRow) { r.Bot = 1 })
@@ -465,6 +487,9 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	if got, want := status.Msg.GetOrgMonthlyLimit(), int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got := status.Msg.GetRetentionDays(); got != 365 {
+		t.Fatalf("retention_days = %d, want 365", got)
 	}
 	if got, want := status.Msg.GetProjectRecordingCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

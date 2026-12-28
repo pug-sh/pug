@@ -15,7 +15,7 @@ const expireRetentionState = `-- name: ExpireRetentionState :one
 update retention_state
 set expired_by = $1, pending_since = $2
 where org_id = $3 and pending_days is not null and pending_since is null
-returning days, expired_by, org_id, pending_days, pending_since, update_time
+returning days, expired_by, org_id, pending_days, pending_since, update_time, recording_days, recording_pending_days, recording_pending_since
 `
 
 type ExpireRetentionStateParams struct {
@@ -35,8 +35,39 @@ func (q *Queries) ExpireRetentionState(ctx context.Context, arg ExpireRetentionS
 		&i.PendingDays,
 		&i.PendingSince,
 		&i.UpdateTime,
+		&i.RecordingDays,
+		&i.RecordingPendingDays,
+		&i.RecordingPendingSince,
 	)
 	return i, err
+}
+
+const upsertRecordingRetentionState = `-- name: UpsertRecordingRetentionState :exec
+insert into retention_state (org_id, recording_days, recording_pending_days, recording_pending_since)
+values ($1, $2, $3, $4)
+on conflict (org_id) do update set
+  recording_days = excluded.recording_days,
+  recording_pending_days = excluded.recording_pending_days,
+  recording_pending_since = excluded.recording_pending_since
+`
+
+type UpsertRecordingRetentionStateParams struct {
+	OrgID                 string
+	RecordingDays         int64
+	RecordingPendingDays  pgtype.Int8
+	RecordingPendingSince pgtype.Timestamptz
+}
+
+// The recordings' half of the row alone: a write of both would put back the events'
+// half as the pass read it, and undo an expire that landed since.
+func (q *Queries) UpsertRecordingRetentionState(ctx context.Context, arg UpsertRecordingRetentionStateParams) error {
+	_, err := q.db.Exec(ctx, upsertRecordingRetentionState,
+		arg.OrgID,
+		arg.RecordingDays,
+		arg.RecordingPendingDays,
+		arg.RecordingPendingSince,
+	)
+	return err
 }
 
 const upsertRetentionState = `-- name: UpsertRetentionState :exec

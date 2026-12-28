@@ -26,11 +26,16 @@ type entitlementGetter interface {
 	GetEntitlement(ctx context.Context, orgID string, now time.Time) (entitlement.Entitlement, error)
 }
 
+// uncappedProject bounds a project where nobody set a number, for it or its org.
+const uncappedProject int64 = 5000
+
 // Settings is a project's session replay settings, from its row.
 type Settings struct {
 	Share       float64
 	MinDuration time.Duration
-	ProjectCap  int64
+	// ProjectCap is how many sessions the project may record per usage period; nil
+	// when only its org's limit holds it back.
+	ProjectCap  *int64
 	MaskAllText bool
 	Triggers    *commonv1.RecordingTriggers
 }
@@ -40,13 +45,17 @@ type Decision struct {
 	// Allowed: the project's switch is on and its org may record.
 	Allowed bool
 	// OrgAllowed: the org may record, whatever the project's switch says: always
-	// with billing off, and with an operator's recordings limit with it on.
+	// with billing off, and with a recordings limit with it on.
 	OrgAllowed bool
 	Settings   Settings
 	// OrgLimit is the org's limit across its projects; nil for none (billing off).
 	OrgLimit *int64
 	// Period is the org's usage period, which caps and limits count over.
 	Period recordings.Period
+	// Bytes is what the project may upload today, for itself or with its org's others.
+	Bytes recordings.ByteBudget
+	// KeptDays is how long the org's recordings are kept.
+	KeptDays int64
 }
 
 type cachedEntitlement struct {
@@ -87,19 +96,43 @@ func (c *Checker) For(ctx context.Context, p dbread.Project) (Decision, error) {
 		return Decision{}, err
 	}
 	orgAllowed := entitlement.RecordingsAllowed(ent)
+	limit := projectCap(p, ent.RecordingsLimit)
 	return Decision{
 		Allowed:    p.RecordingEnabled && orgAllowed,
 		OrgAllowed: orgAllowed,
 		Settings: Settings{
 			Share:       p.RecordingShare,
 			MinDuration: time.Duration(p.RecordingMinDurationMs) * time.Millisecond,
-			ProjectCap:  p.RecordingMonthlyCap,
+			ProjectCap:  limit,
 			MaskAllText: p.RecordingMaskAllText,
 			Triggers:    triggers,
 		},
 		OrgLimit: ent.RecordingsLimit,
 		Period:   period,
+		Bytes:    byteBudget(p, limit, ent.RecordingsLimit),
+		KeptDays: ent.RecordingsDays,
 	}, nil
+}
+
+// projectCap is the cap an admin set. Without one the org's limit decides alone, and
+// where the org has none either (billing off), uncappedProject does.
+func projectCap(p dbread.Project, orgLimit *int64) *int64 {
+	switch {
+	case p.RecordingCapped:
+		return new(p.RecordingMonthlyCap)
+	case orgLimit != nil:
+		return nil
+	}
+	return new(uncappedProject)
+}
+
+// byteBudget is the org's where it has a limit, which its projects then share, or
+// else each project could store as much as the whole org may.
+func byteBudget(p dbread.Project, projectCap, orgLimit *int64) recordings.ByteBudget {
+	if orgLimit != nil {
+		return recordings.OrgByteBudget(p.OrgID, *orgLimit)
+	}
+	return recordings.ProjectByteBudget(p.ID, *projectCap)
 }
 
 func (c *Checker) entitlement(ctx context.Context, orgID string) (entitlement.Entitlement, error) {

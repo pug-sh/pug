@@ -1,6 +1,5 @@
 // Package recordings implements sdk.recordings.v1, session replay for the SDKs.
-// It is built and tested but not served yet: the server mounts it once the SDKs
-// record.
+// The server mounts it only with file storage configured.
 package recordings
 
 import (
@@ -153,13 +152,13 @@ func (s *Server) UploadRecordingChunk(
 	// The byte budget comes before anything kept per session: an upload it refuses is
 	// never saved, so it mustn't spend a cap slot or leave a key behind.
 	data := msg.GetData()
-	reserved, within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
+	reserved, within, err := s.limits.AddBytes(ctx, d.Bytes, int64(len(data)))
 	if err != nil {
 		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID)
 	}
 	if !within {
 		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
-			"the project's recording uploads for today are used up")
+			"recording uploads for today are used up")
 	}
 	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventTime().AsTime())
 	if err != nil {
@@ -170,17 +169,18 @@ func (s *Server) UploadRecordingChunk(
 	// Behind no proxy there is no client IP header, and the per-IP brake is skipped.
 	clientIP, _ := geo.ClientIPWithSource(req.Header())
 	count := corerecordings.CountInput{
-		ProjectID:   p.ID,
-		OrgID:       p.OrgID,
-		SessionID:   msg.GetSessionId(),
-		StreamID:    msg.GetStreamId(),
-		Seq:         uint32(msg.GetSequenceNumber()), // validated 0..100000
-		Span:        msg.GetLastEventTime().AsTime().Sub(first),
-		MinDuration: d.Settings.MinDuration,
-		ProjectCap:  d.Settings.ProjectCap,
-		OrgLimit:    d.OrgLimit,
-		Period:      d.Period,
-		ClientIP:    clientIP,
+		ProjectID:    p.ID,
+		OrgID:        p.OrgID,
+		SessionID:    msg.GetSessionId(),
+		StreamID:     msg.GetStreamId(),
+		Seq:          uint32(msg.GetSequenceNumber()), // validated 0..100000
+		SessionStart: msg.GetSessionStartTime().AsTime(),
+		Span:         msg.GetLastEventTime().AsTime().Sub(first),
+		MinDuration:  d.Settings.MinDuration,
+		ProjectCap:   d.Settings.ProjectCap,
+		OrgLimit:     d.OrgLimit,
+		Period:       d.Period,
+		ClientIP:     clientIP,
 	}
 	result, err := s.limits.Count(ctx, count)
 	if err != nil {

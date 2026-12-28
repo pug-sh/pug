@@ -16,6 +16,7 @@ type Store interface {
 	Put(ctx context.Context, key string, body io.ReadSeeker) error
 	Get(ctx context.Context, key string, offset, length int64) ([]byte, error)
 	ListDays(ctx context.Context) ([]time.Time, error)
+	ListProjects(ctx context.Context, day time.Time) ([]string, error)
 	DeletePrefix(ctx context.Context, prefix s3store.Prefix) (int, error)
 }
 

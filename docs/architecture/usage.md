@@ -74,7 +74,7 @@ day the session started, split into web and app. They merge into the events' cel
   recordings alone are no evidence of a window's usage, and section 4's empty-read
   guard judges the window as before.
 - **A day older than 30 days keeps its stored recording counts** when the pass counts
-  its events again, since its recordings are deleted by then. Only a
+  its events again, since most orgs' recordings are deleted by then. Only a
   `PUG_USAGE_RESCAN_DAYS` above 30 reaches that far back.
 
 Nothing bills on recordings: the billing meter reads `event_count` alone. So when only

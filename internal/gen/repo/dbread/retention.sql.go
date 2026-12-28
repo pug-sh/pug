@@ -10,7 +10,7 @@ import (
 )
 
 const listRetentionStates = `-- name: ListRetentionStates :many
-select days, expired_by, org_id, pending_days, pending_since, update_time from retention_state
+select days, expired_by, org_id, pending_days, pending_since, update_time, recording_days, recording_pending_days, recording_pending_since from retention_state
 `
 
 func (q *Queries) ListRetentionStates(ctx context.Context) ([]RetentionState, error) {
@@ -29,6 +29,9 @@ func (q *Queries) ListRetentionStates(ctx context.Context) ([]RetentionState, er
 			&i.PendingDays,
 			&i.PendingSince,
 			&i.UpdateTime,
+			&i.RecordingDays,
+			&i.RecordingPendingDays,
+			&i.RecordingPendingSince,
 		); err != nil {
 			return nil, err
 		}

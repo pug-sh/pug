@@ -84,6 +84,7 @@ func (c *clock) advance(d time.Duration) {
 type fixture struct {
 	srv   *Server
 	rd    *testutil.TestRedis
+	ch    *testutil.TestClickHouse
 	js    jetstream.JetStream
 	ents  *fakeEntitlements
 	clock *clock
@@ -107,7 +108,7 @@ func newFixture(t *testing.T) *fixture {
 		corerecordings.NewLimits(rd.Client, ch.Conn, cookieless.New(rd.Client), c.Now),
 	)
 	srv.now = c.Now
-	return &fixture{srv: srv, rd: rd, js: js, ents: ents, clock: c, start: start}
+	return &fixture{srv: srv, rd: rd, ch: ch, js: js, ents: ents, clock: c, start: start}
 }
 
 func project() *dbread.Project {
@@ -117,6 +118,7 @@ func project() *dbread.Project {
 		RecordingEnabled:       true,
 		RecordingShare:         1,
 		RecordingMinDurationMs: 10000,
+		RecordingCapped:        true,
 		RecordingMonthlyCap:    100,
 		RecordingTriggers:      []byte(`{}`),
 	}
@@ -518,13 +520,13 @@ func (f *fixture) used(t *testing.T) (project, org int64) {
 	return project, org
 }
 
-func (f *fixture) bytesKey() string {
-	return "rec:bytes:test-project:" + f.clock.Now().UTC().Format("20060102")
+func (f *fixture) bytesKey(owner string) string {
+	return "rec:bytes:" + owner + ":" + f.clock.Now().UTC().Format("20060102")
 }
 
 func (f *fixture) bytesToday(t *testing.T) int64 {
 	t.Helper()
-	n, err := f.rd.Client.Get(context.Background(), f.bytesKey()).Int64()
+	n, err := f.rd.Client.Get(context.Background(), f.bytesKey("test-project")).Int64()
 	if err != nil && !errors.Is(err, redis.Nil) {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -534,28 +536,40 @@ func (f *fixture) bytesToday(t *testing.T) int64 {
 func firstMomentKey(session string) string { return "rec:first:test-project:" + uid(session) }
 
 // An upload the byte budget refuses must not count its session or leave a key for it:
-// it is never stored, so a count would spend a cap slot on nothing.
+// it is never stored, so a count would spend a cap slot on nothing. An org with a limit
+// has one budget, whichever of its projects spent it.
 func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	f := newFixture(t)
-	budget := corerecordings.DailyByteBudget(project().RecordingMonthlyCap)
-	if err := f.rd.Client.Set(context.Background(), f.bytesKey(), budget, 0).Err(); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	for name, tc := range map[string]struct {
+		ent   entitlement.Entitlement
+		owner string
+		spent int64
+	}{
+		"the project's": {entitlement.Entitlement{}, "test-project", 24 << 20},
+		"its org's":     {entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: new(int64(1000))}, "o:org1", 264 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.ents.set(tc.ent)
+			if err := f.rd.Client.Set(context.Background(), f.bytesKey(tc.owner), tc.spent, 0).Err(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 
-	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	if got := codeOf(err); got != connect.CodeResourceExhausted {
-		t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
+			_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+			if got := codeOf(err); got != connect.CodeResourceExhausted {
+				t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
+			}
+			if p, o := f.used(t); p != 0 || o != 0 {
+				t.Fatalf("used = %d, %d, want 0, 0", p, o)
+			}
+			if n := f.rd.Client.Exists(context.Background(), firstMomentKey("s1")).Val(); n != 0 {
+				t.Error("the refused upload left its session's first moment in Redis")
+			}
+			f.publishedNothing(t, "s1")
+		})
 	}
-	if p, o := f.used(t); p != 0 || o != 0 {
-		t.Fatalf("used = %d, %d, want 0, 0", p, o)
-	}
-	if n := f.rd.Client.Exists(context.Background(), firstMomentKey("s1")).Val(); n != 0 {
-		t.Error("the refused upload left its session's first moment in Redis")
-	}
-	f.publishedNothing(t, "s1")
 }
 
 // An upload that can't read its session's first moment gives its bytes back.
@@ -607,6 +621,63 @@ func TestUploadPastTheCapPublishesNothing(t *testing.T) {
 	f.publishedNothing(t, "s2")
 	if n := f.bytesToday(t); n != int64(len("gzip bytes")) {
 		t.Fatalf("bytes today = %d, want only the first session's %d", n, len("gzip bytes"))
+	}
+}
+
+// The org's own limit refuses one too, on a project with no cap, and tells the SDK to stop.
+func TestUploadPastTheOrgsLimitPublishesNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	f.ents.set(entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: new(int64(1))})
+	uncapped := project()
+	uncapped.RecordingCapped = false
+	if _, err := f.srv.UploadRecordingChunk(asProject(uncapped), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("first session: %v", err)
+	}
+	_, err := f.srv.UploadRecordingChunk(asProject(uncapped), f.upload("s2", "t1", 0, 12*time.Second))
+	if got := codeOf(err); got != connect.CodeFailedPrecondition {
+		t.Fatalf("code = %v, want %v", got, connect.CodeFailedPrecondition)
+	}
+	f.publishedNothing(t, "s2")
+
+	settings, err := f.srv.GetRecordingSettings(asProject(uncapped), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
+	if err != nil {
+		t.Fatalf("GetRecordingSettings: %v", err)
+	}
+	if settings.Msg.GetEnabled() {
+		t.Error("recording is on, and the org's limit is reached")
+	}
+}
+
+// When Redis has lost a session's mark, the rows of the session's day still say it counted.
+func TestASessionCountsOnceThoughRedisForgetsIt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("first chunk: %v", err)
+	}
+	// What `pug cron recordings` would have written for that chunk.
+	if err := corerecordings.InsertChunks(t.Context(), f.ch.Conn, []corerecordings.ChunkRow{{
+		ProjectID: "test-project", OrgID: "org1", SessionDay: f.start.UTC().Truncate(24 * time.Hour),
+		SessionID: uid("s1"), StreamID: uid("t1"), DistinctID: "user-1",
+		SessionStartedAt: f.start, StreamStartedAt: f.start, FirstEventAt: f.start, LastEventAt: f.start.Add(12 * time.Second),
+		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: f.start,
+	}}); err != nil {
+		t.Fatalf("insert chunk: %v", err)
+	}
+	if err := f.rd.Client.FlushDB(t.Context()).Err(); err != nil {
+		t.Fatalf("flush Redis: %v", err)
+	}
+
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 1, 25*time.Second)); err != nil {
+		t.Fatalf("second chunk: %v", err)
+	}
+	if pub := f.published(t); len(pub) != 2 || !pub[0].GetCounted() || pub[1].GetCounted() {
+		t.Fatalf("published %v, want only the first of two chunks counted", pub)
 	}
 }
 

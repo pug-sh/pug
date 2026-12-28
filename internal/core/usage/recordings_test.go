@@ -8,6 +8,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/core/recordings"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -186,8 +187,8 @@ func TestRecordDailyUsageUpdatesRecordingsAlone(t *testing.T) {
 	}
 }
 
-// Retention deletes recordings after recordings.Kept, so a rescan reaching further back
-// finds none where some were counted. Those days keep their stored counts. A day still
+// Retention deletes recordings after 30 days, so a rescan reaching further back finds
+// none where some were counted. Those days keep their stored counts. A day still
 // inside it with none left lost them to an erasure, and goes to zero.
 func TestMeterKeepsRecordingCountsPastRetention(t *testing.T) {
 	if testing.Short() {
@@ -199,7 +200,7 @@ func TestMeterKeepsRecordingCountsPastRetention(t *testing.T) {
 	ctx := t.Context()
 
 	now := time.Date(2026, 7, 31, 9, 0, 0, 0, time.UTC)
-	kept := coreusage.FloorDayUTC(now.Add(-recordings.Kept))
+	kept := coreusage.FloorDayUTC(now.AddDate(0, 0, -entitlement.DefaultRecordingsDays))
 	expired := kept.AddDate(0, 0, -1)
 	var stored []coreusage.DailyUsage
 	for _, day := range []time.Time{expired, kept} {

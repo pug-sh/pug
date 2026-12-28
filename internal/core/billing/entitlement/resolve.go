@@ -53,6 +53,7 @@ type Record struct {
 	IncludedEventsOverride  int64
 	RetentionDaysOverride   int64
 	RecordingsLimitOverride int64
+	RecordingsDaysOverride  int64
 }
 
 // Entitlement is the resolved answer: the plan as this org holds it, with any
@@ -72,10 +73,13 @@ type Entitlement struct {
 	// an unknown plan. Never render it as zero.
 	RetentionDays *int64
 	// RecordingsLimit is how many session replay recordings the org may make per
-	// usage period, across its projects: the operator's override. nil is no limit
-	// set, which with billing on means the org can't record at all
-	// (RecordingsAllowed). Always nil with billing off.
+	// usage period, across its projects: its own number while its terms apply, else
+	// FreeRecordings. nil is no number, which with billing on means the org can't
+	// record at all (RecordingsAllowed). Always nil with billing off.
 	RecordingsLimit *int64
+	// RecordingsDays is how long the org's recordings are kept: its own length while
+	// its terms apply, else DefaultRecordingsDays.
+	RecordingsDays int64
 	// TierUpTo is the tier layout this org's usage is split by. nil when nothing
 	// splits it: billing off, free (nothing bills it), or an unknown plan. Empty is a
 	// plan of one unbounded tier.
@@ -133,6 +137,11 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	if !cfg.Enabled {
 		ent.Slug, ent.DisplayName, ent.Status = SlugFree, FreeDisplayName, StatusFree
 		ent.RetentionDays = retentionDays(rec, nil, cfg)
+		// No deal can be live here, so only --until ends the org's own length.
+		ent.RecordingsDays = DefaultRecordingsDays
+		if !contractLapsed(rec, now) {
+			ent.RecordingsDays = recordingsDays(rec.RecordingsDaysOverride)
+		}
 		return ent
 	}
 	if sub != nil {
@@ -151,25 +160,35 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	// Stays once past, where it answers "when did this lapse" rather than "when will
 	// it".
 	ent.ContractEndsAt = rec.ContractEndsAt
+	var own Record
+	if termsApply(rec, sub, now) {
+		own = rec
+	}
 	if resolved {
-		applyOverrides(&ent, rec, sub, now)
+		applyOverrides(&ent, own)
 	}
 	ent.RetentionDays = retentionDays(rec, ent.RetentionDays, cfg)
-	ent.RecordingsLimit = recordingsLimit(rec)
+	// Not under resolved: the plan has no part in either.
+	ent.RecordingsLimit = recordingsLimit(own.RecordingsLimitOverride, FreeRecordings)
+	ent.RecordingsDays = recordingsDays(own.RecordingsDaysOverride)
 	return ent
 }
 
-// recordingsLimit is the org's override, ungated by deal or contract.
-func recordingsLimit(rec Record) *int64 {
-	if rec.RecordingsLimitOverride > 0 {
-		return i64(rec.RecordingsLimitOverride)
+// recordingsLimit is the org's own number, or free, what every org gets.
+func recordingsLimit(own, free int64) *int64 {
+	switch {
+	case own > 0:
+		return i64(own)
+	case free > 0:
+		return i64(free)
 	}
 	return nil
 }
 
+func recordingsDays(own int64) int64 { return max(own, DefaultRecordingsDays) }
+
 // RecordingsAllowed is whether an org may record sessions at all. Where billing is
-// off (self-hosted) every org may; where it's on, only an org an operator gave a
-// recordings limit.
+// off (self-hosted) every org may; where it's on, only an org with a number.
 func RecordingsAllowed(ent Entitlement) bool {
 	return !ent.BillingEnabled || ent.RecordingsLimit != nil
 }
@@ -249,23 +268,28 @@ func ContractEndExclusive(lastDay time.Time) time.Time {
 	return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
 }
 
-// applyOverrides patches the negotiated allowance and name over the resolved plan,
-// last, so the deal's numbers win over the catalog's. Each override is independent.
-func applyOverrides(ent *Entitlement, rec Record, sub *Subscription, now time.Time) {
+// termsApply reports whether the org holds what its row negotiated: the allowance,
+// the name, and the recordings' number and length. The events' retention override is
+// apart, and applies on its own.
+func termsApply(rec Record, sub *Subscription, now time.Time) bool {
 	liveDeal := sub != nil && sub.PlanSlug == SlugCustom
 	switch {
-	case !rec.Present:
-		return
 	// A deal's terms are held only through its own subscription: staged and not yet
 	// bought, or beside a different purchase, the org is not on the deal.
 	case rec.PlanSlug == SlugCustom && !liveDeal:
-		return
+		return false
 	// The contract cannot expire the custom subscription it covers, or a live deal
 	// would lose its allowance the day its agreed term passed. Others are a different
 	// purchase, and a lapsed grant's numbers must not ride along on one.
 	case contractLapsed(rec, now) && !liveDeal:
-		return
+		return false
 	}
+	return true
+}
+
+// applyOverrides patches the negotiated allowance and name over the resolved plan,
+// last, so the deal's numbers win over the catalog's. Each override is independent.
+func applyOverrides(ent *Entitlement, rec Record) {
 	if rec.IncludedEventsOverride > 0 {
 		v := rec.IncludedEventsOverride
 		ent.IncludedEvents = &v
