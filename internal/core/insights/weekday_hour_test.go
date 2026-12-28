@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,12 +163,22 @@ func TestWeekdayHourQueryReads(t *testing.T) {
 				Timezone:    proto.String(tc.tz),
 			}.Build()
 			hours := wholeHours(march(2, 0, 0).In(zone(t, tc.tz)), march(16, 0, 0).In(zone(t, tc.tz)))
-			sql, _, usedRollup, err := (&Executor{rollup: tc.choice}).hourCountsQuery("proj", req, hours, march(20, 0, 0))
+			sql, args, usedRollup, err := (&Executor{rollup: tc.choice}).hourCountsQuery("proj", req, hours, march(20, 0, 0))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if usedRollup != tc.rollup || strings.Contains(sql, "FROM "+rollup30mTable) != tc.rollup || strings.Contains(sql, "FROM events") == tc.rollup {
 				t.Errorf("rollup: %v, want %v:\n%s", usedRollup, tc.rollup, sql)
+			}
+			// More than the hours it needs would leave the answer as it is, and only take longer.
+			var window []int64
+			for _, arg := range args {
+				if milli, ok := arg.(int64); ok {
+					window = append(window, milli)
+				}
+			}
+			if want := []int64{hours[0].UnixMilli(), hours[len(hours)-1].Add(time.Hour).UnixMilli()}; !slices.Equal(window, want) {
+				t.Errorf("it reads %v, want %v:\n%s", window, want, sql)
 			}
 		})
 	}
