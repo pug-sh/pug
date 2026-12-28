@@ -155,6 +155,9 @@ func TestCampaignsService(t *testing.T) {
 		if campaignID == "" {
 			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
 		}
+		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusScheduled); err != nil {
+			t.Fatalf("UpdateCampaignStatus: %v", err)
+		}
 		// The nil producer panics if an update that sends no time publishes the campaign.
 		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
 			ID:               campaignID,
@@ -182,6 +185,23 @@ func TestCampaignsService(t *testing.T) {
 		}
 		if camp.NotificationData["title"] != "Updated" {
 			t.Errorf("NotificationData = %v, want the title %q", camp.NotificationData, "Updated")
+		}
+	})
+
+	t.Run("UpdateCampaign after it was sent", func(t *testing.T) {
+		if campaignID == "" {
+			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
+		}
+		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusComplete); err != nil {
+			t.Fatalf("UpdateCampaignStatus: %v", err)
+		}
+		// The nil producer panics if this publishes the campaign again.
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Hour)),
+		}); err != nil {
+			t.Fatalf("UpdateCampaign: %v", err)
 		}
 	})
 

@@ -394,6 +394,10 @@ func readsAQuotedFrom() string { return "SELECT 'from'" }
 func afterALineComment() string { return "-- what's live\nSELECT count() FROM events" }
 
 func afterABlockComment() string { return "/* row count */ SELECT count() FROM events" }
+
+func dashesInAQuotedName() string { return "SELECT count() AS \"total--events\" FROM events" }
+
+func dashesInABacktickedName() string { return "SELECT count() AS \x60total--events\x60 FROM events" }
 `
 
 func TestChqBuilder(t *testing.T) {
@@ -410,6 +414,8 @@ func TestChqBuilder(t *testing.T) {
 		"43: inACallback" + why,
 		"73: afterALineComment" + why,
 		"75: afterABlockComment" + why,
+		"77: dashesInAQuotedName" + why,
+		"79: dashesInABacktickedName" + why,
 	}
 	assertDiagnostics(t, got, want)
 }

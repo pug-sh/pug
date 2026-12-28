@@ -19,8 +19,9 @@ var ChqBuilder = &analysis.Analyzer{
 // a query the builder writes, or a statement it doesn't.
 var wholeSelect = regexp.MustCompile(`(?is)^\s*(?:select|with\b.*\bselect)\b.*\bfrom\b`)
 
-// A comment can stand before the SELECT, and a quoted 'from' names no table.
-var commentOrQuoted = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:[^'\\]|\\.)*'`)
+// A comment can stand before the SELECT, and a quoted 'from' names no table. A
+// quoted name (\x60 is a backtick) is matched whole, so a -- in it starts no comment.
+var commentOrQuoted = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:[^'\\]|\\.)*'|"[^"]*"|\x60[^\x60]*\x60`)
 
 func runChqBuilder(pass *analysis.Pass) (any, error) {
 	switch pass.Pkg.Path() {
