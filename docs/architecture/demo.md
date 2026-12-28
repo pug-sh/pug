@@ -438,8 +438,9 @@ The owner has three ideas about the shop, and `pug cron ideas` tests them
 
 They are written down once the project is finished, so that no test ever looks at a
 part of the history. A demo that was finished without them gets them when the worker
-starts, and one that somebody removes stays removed. After `pug seed` they are
-untested until somebody runs that job.
+starts, and one that somebody removes stays removed. If they can't be written, the demo
+plays without them and the next start tries again. After `pug seed` they are untested
+until somebody runs that job.
 
 ### How it is written
 

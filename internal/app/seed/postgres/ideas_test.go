@@ -2,13 +2,18 @@ package seed_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/proto"
 
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
+	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/ideas"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -70,5 +75,58 @@ func TestSeedDemoIdeas(t *testing.T) {
 		if left := list(); len(left) != len(all)-1 {
 			t.Fatalf("%d ideas are there, want the %d that nobody removed", len(left), len(all)-1)
 		}
+	}
+}
+
+// Somebody adds one of the demo's ideas and removes it while the worker starts. The worker waits for them, and leaves it removed.
+func TestSeedDemoIdeasAfterSomebody(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	db, ctx := testutil.SetupPostgres(t), t.Context()
+	project := mustSeedAccount(t, ctx, db, "")
+	somebody := mustCustomer(t, ctx, dbread.New(db.PgW), coreauth.DemoUserEmail)
+	tx, err := db.PgW.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	theirs := ideas.NewService(tx, nil, goals.NewService(tx, nil))
+	idea, err := theirs.Create(ctx, project.ID, somebody.ID, commonv1.EventFilter_builder{Kind: proto.String("wishlist_added")}.Build(),
+		ideasv1.Outcome_builder{SecondWeekReturn: &ideasv1.SecondWeekReturn{}}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := theirs.Delete(ctx, project.ID, idea.GetId()); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		err = pgseed.SeedDemoIdeas(ctx, db.PgW, project.ID)
+	}()
+	defer func() { // also if the test stops early
+		_ = tx.Rollback(ctx)
+		<-done
+	}()
+	for start, waits := time.Now(), false; !waits; time.Sleep(10 * time.Millisecond) {
+		if err := db.PgW.QueryRow(ctx, `select exists (select 1 from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock')`).Scan(&waits); err != nil {
+			t.Fatal(err)
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("it doesn't wait for them")
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, err := ideas.NewService(db.PgW, nil, goals.NewService(db.PgW, nil)).List(ctx, project.ID); err != nil || len(left) != 0 {
+		t.Errorf("%d ideas are there (err %v), want none", len(left), err)
 	}
 }

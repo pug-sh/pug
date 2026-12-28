@@ -471,13 +471,21 @@ func TestBuildLosesItsLock(t *testing.T) {
 		t.Errorf("the demo is of kind %d, want a finished one", kind)
 	}
 
-	// All that this demo lacks is its ideas.
+	// All that this demo lacks is its ideas. It goes on without them, until it has something to write.
 	if _, err := s.pg.Exec(ctx, "delete from ideas"); err != nil {
 		t.Fatal(err)
 	}
-	fails(ctx, "before the ideas", func() { s.lose(t, lock) })
+	if d, err = s.build(t, ctx, func(l *Lock) { s.lose(t, l) }); err != nil {
+		t.Fatalf("a finished demo that can't have its ideas doesn't go on: %v", err)
+	}
 	if n := s.ideas(t, p.ID); n != 0 {
-		t.Errorf("it wrote down %d ideas", n)
+		t.Errorf("without the lock it wrote down %d ideas", n)
+	}
+	s.now = s.now.Add(time.Minute)
+	inTime, done := context.WithTimeout(ctx, time.Minute)
+	defer done()
+	if err := d.Play(inTime); err == nil {
+		t.Error("it plays on without the lock")
 	}
 }
 
