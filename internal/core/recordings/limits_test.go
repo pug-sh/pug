@@ -232,6 +232,31 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 	}
 }
 
+// Two projects of an org can record the same session id. Count takes them as two
+// recordings, so a rebuilt org counter must too.
+func TestReadCountedSessionsTellsProjectsApart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs ClickHouse")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+
+	one, two := chunkAt("s1", "t1", 0, today), chunkAt("s1", "t1", 0, today)
+	two.ProjectID = "proj2"
+	one.Counted, two.Counted = 1, 1
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{one, two}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	project, org, err := recordings.ReadCountedSessions(ctx, ch.Conn, "proj1", "org1", period.Start(), period.End())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if project != 1 || org != 2 {
+		t.Fatalf("counted %d for the project and %d for the org, want 1 and 2", project, org)
+	}
+}
+
 func TestFirstMomentKeepsTheFirstSet(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs Redis and ClickHouse")

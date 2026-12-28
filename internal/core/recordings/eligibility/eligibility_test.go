@@ -161,3 +161,27 @@ func TestEligibilityCachesTheEntitlementForAMinute(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// A cached entitlement isn't used once its period is over, so no session counts
+// toward the old one or is refused by its spent cap.
+func TestEligibilityReadsTheEntitlementAgainWhenItsPeriodEnds(t *testing.T) {
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, 0)
+	ents := &fakeEntitlements{ent: entitlement.Entitlement{PeriodStart: start, PeriodEnd: end}}
+	c := &clock{t: end.Add(-20 * time.Second)}
+	e := eligibility.New(ents, c.Now)
+	ctx := context.Background()
+	if _, err := e.For(ctx, recordingProject(true)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	ents.set(entitlement.Entitlement{PeriodStart: end, PeriodEnd: end.AddDate(0, 1, 0)})
+	c.advance(20 * time.Second)
+	got, err := e.For(ctx, recordingProject(true))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Period.Start().Equal(end) {
+		t.Fatalf("the period starts %v, want %v", got.Period.Start(), end)
+	}
+}

@@ -150,12 +150,8 @@ func (s *Server) UploadRecordingChunk(
 
 	// A visitor who closes the tab cancels the request, and this chunk is often their last.
 	ctx = context.WithoutCancel(ctx)
-	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventTime().AsTime())
-	if err != nil {
-		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID)
-	}
-	// The byte budget goes before the count: an upload it refuses is never saved,
-	// so it mustn't spend a cap slot.
+	// The byte budget comes before anything kept per session: an upload it refuses is
+	// never saved, so it mustn't spend a cap slot or leave a key behind.
 	data := msg.GetData()
 	reserved, within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
 	if err != nil {
@@ -164,6 +160,11 @@ func (s *Server) UploadRecordingChunk(
 	if !within {
 		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
 			"the project's recording uploads for today are used up")
+	}
+	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventTime().AsTime())
+	if err != nil {
+		s.returnBytes(ctx, p.ID, reserved)
+		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID)
 	}
 
 	// Behind no proxy there is no client IP header, and the per-IP brake is skipped.

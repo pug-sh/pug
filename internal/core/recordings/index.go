@@ -192,7 +192,7 @@ func startedIn(from, to time.Time) chq.Condition {
 func ReadCountedSessions(ctx context.Context, ch driver.Conn, projectID, orgID string, from, to time.Time) (project, org int64, err error) {
 	q := chq.NewQuery().
 		SelectExpr("uniqExactIf(session_id, project_id = ?)", projectID).
-		Select("uniqExact(session_id)").
+		Select("uniqExact(project_id, session_id)").
 		From("recording_chunks"). // puglint:exempt (the org's count spans its projects)
 		Where(chq.Eq("org_id", orgID), chq.Eq("counted", 1), startedIn(from, to))
 	var p, o uint64

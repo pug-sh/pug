@@ -531,8 +531,10 @@ func (f *fixture) bytesToday(t *testing.T) int64 {
 	return n
 }
 
-// An upload the byte budget refuses must not count its session: it is never
-// stored, so a count would spend a cap slot on nothing.
+func firstMomentKey(session string) string { return "rec:first:test-project:" + uid(session) }
+
+// An upload the byte budget refuses must not count its session or leave a key for it:
+// it is never stored, so a count would spend a cap slot on nothing.
 func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
@@ -549,6 +551,30 @@ func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	}
 	if p, o := f.used(t); p != 0 || o != 0 {
 		t.Fatalf("used = %d, %d, want 0, 0", p, o)
+	}
+	if n := f.rd.Client.Exists(context.Background(), firstMomentKey("s1")).Val(); n != 0 {
+		t.Error("the refused upload left its session's first moment in Redis")
+	}
+	f.publishedNothing(t, "s1")
+}
+
+// An upload that can't read its session's first moment gives its bytes back.
+func TestUploadWithoutAFirstMomentReturnsItsBytes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	// The key holds a list, so reading it as a moment fails.
+	if err := f.rd.Client.RPush(context.Background(), firstMomentKey("s1"), "x").Err(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	if got := codeOf(err); got != connect.CodeUnavailable {
+		t.Fatalf("code = %v, want %v", got, connect.CodeUnavailable)
+	}
+	if n := f.bytesToday(t); n != 0 {
+		t.Fatalf("bytes today = %d, want 0", n)
 	}
 	f.publishedNothing(t, "s1")
 }

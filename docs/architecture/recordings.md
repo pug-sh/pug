@@ -54,8 +54,9 @@ store either way.
   last 48 hours by the server's clock (and less than 24 hours ahead of it), by
   `session_start_time`'s CEL rule. Device times are stored as sent. The handler checks, in order:
   1. **Eligibility**: the project's switch and the org's entitlement, which `eligibility.Checker`
-     caches for a minute per org. The project row comes from the API-key cache, which `UpdateMeta`
-     invalidates, so a switch-off reaches the next upload. A refusal is `FAILED_PRECONDITION`,
+     caches per org for a minute, or until its usage period ends. The project row comes from the
+     API-key cache, which `UpdateMeta` invalidates, so a switch-off reaches the next upload, or
+     takes up to an hour if Redis fails at that moment. A refusal is `FAILED_PRECONDITION`,
      reason `RECORDING_UNAVAILABLE`, with one message whatever the cause.
   2. **Crawlers**, on the web only. A crawler user agent is refused with `PERMISSION_DENIED`,
      reason `RECORDING_REFUSED`. A public-key upload from a datacenter network is kept,
@@ -68,6 +69,8 @@ store either way.
      `RECORDING_UNAVAILABLE`, as eligibility does, and gives the day's bytes back.
   5. **Publish**: the chunk goes to NATS, where it waits to be saved. A chunk that fails here
      gives back its bytes and, if it counted its session, the count, so the retry counts it again.
+     If the server dies between the two and the SDK never sends the chunk again, the session keeps
+     its slot and is never listed.
 
   An outage of Postgres, Redis, ClickHouse or NATS, or a full stream, answers `UNAVAILABLE`, so the
   SDK retries. A visitor who closes the tab after step 2 doesn't stop the upload.
@@ -148,6 +151,8 @@ earlier chunks included; if none does, they go at retention. `Limits`
   counted chunk once it is saved, and a lost period counter is rebuilt from `recording_chunks`
   (`ReadCountedSessions`). A session whose counted chunk isn't saved yet can count twice, or be
   missed by a rebuilt counter: a few minutes' worth, or hours' worth while file storage is down.
+  A rebuilt counter goes by the day a session started, so one running as the period turns can
+  move to the period before. The day's bytes start again from zero.
 - **Caps and limits are soft.** Sessions that reach the minimum at the same moment can overshoot
   by a few.
 - **The per-IP brake** stops a flood from whoever holds a public key, and sits well above what an
@@ -210,4 +215,5 @@ earlier chunks included; if none does, they go at retention. `Limits`
 - **App recordings share the web's byte budget.** `DailyByteBudget` is sized for the web; app
   recordings run heavier and get their own sizing with Flutter replay.
 - **The queue is shared.** A flood of tiny chunks from one project delays everyone's recordings: a
-  project's daily budget limits its bytes, not its number of chunks.
+  project's daily budget limits its bytes, not its number of chunks. Each new session id in such a
+  flood also leaves a key in Redis for 48 hours.

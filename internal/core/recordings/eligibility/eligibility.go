@@ -107,7 +107,7 @@ func (c *Checker) entitlement(ctx context.Context, orgID string) (entitlement.En
 	c.mu.Lock()
 	cached, ok := c.cache[orgID]
 	c.mu.Unlock()
-	if ok && now.Sub(cached.fetched) < entitlementTTL {
+	if ok && now.Sub(cached.fetched) < entitlementTTL && now.Before(cached.ent.PeriodEnd) {
 		return cached.ent, nil
 	}
 	ent, err := c.ents.GetEntitlement(ctx, orgID, now)
