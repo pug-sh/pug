@@ -159,10 +159,11 @@ stop the other days. Recordings take at most 10 of the run's 30 minutes, so slow
 file storage leaves event history the rest. Recordings go before event
 history, so slow orgs can't use up their time. Without file storage a run drops
 nothing, and fails once a recording is past 30 days. A server with file storage
-checks every hour that no recording is older than 32 days. When one is, it logs
-`recordings older than 32 days: is pug cron retention scheduled?` and counts
-`recordings.retention_overdue_total`, since a deployment that never schedules
-this job keeps every recording.
+checks every hour that it holds no recording older than 32 days. When it does,
+the server logs `recordings older than 32 days: is pug cron retention scheduled,
+and does it succeed?` and counts `recordings.retention_overdue_total`, since a
+deployment that never schedules this job keeps every recording. It looks at the
+files, which go last, so it also finds what a failed run left.
 
 ### Safety
 

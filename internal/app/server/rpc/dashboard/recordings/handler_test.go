@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -199,6 +201,53 @@ func TestListRecordingsFilters(t *testing.T) {
 	}
 }
 
+// A session's summary keeps 50 of its URLs, and the filter finds the others too.
+func TestListRecordingsFindsAPagePastTheFirst50(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	start := f.today.Add(-24 * time.Hour)
+	rows := make([]corerecordings.ChunkRow, 51)
+	for i := range rows {
+		rows[i] = corerecordings.ChunkRow{
+			ProjectID: "proj1", OrgID: "org1", SessionDay: start, SessionID: uid("s1"), StreamID: uid("s1/t1"), Seq: uint32(i),
+			DistinctID: "user-1", SessionStartedAt: start, StreamStartedAt: start, FirstEventAt: start, LastEventAt: start.Add(time.Minute),
+			PageURL: fmt.Sprintf("https://shop.example/p%d", i), Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: start,
+		}
+	}
+	rows[50].PageURL = "https://shop.example/checkout"
+	// One insert, so the summary takes the URLs in this order.
+	if err := corerecordings.InsertChunks(t.Context(), f.ch.Conn, rows); err != nil {
+		t.Fatalf("insert chunks: %v", err)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{PageContains: proto.String("checkout")}.Build())), []string{uid("s1")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// Times are stored to the millisecond, so a finer bound rounds up.
+func TestListRecordingsBoundsFinerThanAMillisecond(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	at := f.today.Add(-24 * time.Hour)
+	for i, s := range []string{"1ms", "2ms", "3ms"} {
+		n := time.Duration(i+1) * time.Millisecond
+		f.seed(t, s, at.Add(n), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(n) })
+	}
+	window := commonv1.TimeRange_builder{
+		From: timestamppb.New(at.Add(1500 * time.Microsecond)), To: timestamppb.New(at.Add(2500 * time.Microsecond)),
+	}.Build()
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{TimeRange: window}.Build())), []string{uid("2ms")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("time range: got %v, want %v", got, want)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDuration: durationpb.New(1500 * time.Microsecond)}.Build())), []string{uid("3ms"), uid("2ms")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("minimum duration: got %v, want %v", got, want)
+	}
+}
+
 func TestListRecordingsPagesNewestFirst(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
@@ -314,6 +363,23 @@ func TestListRecordingChunksPagesByPageSize(t *testing.T) {
 	// A page that ends exactly on the last chunk says there is no next one.
 	if got, want := f.chunkPages(t, "s1", "s1/t1", 5), [][]int32{{0, 1, 2, 3, 4}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pages %v, want %v", got, want)
+	}
+}
+
+func TestListRecordingChunksTakesIdsInCapitals(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	f.seed(t, "s1", f.today.Add(-2*time.Hour), f.put(t, "recordings/1.gz", []byte("a"))(0, 0, 1))
+	resp, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+		SessionId: proto.String(strings.ToUpper(uid("s1"))), StreamId: proto.String(strings.ToUpper(uid("s1/t1"))),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("ListRecordingChunks: %v", err)
+	}
+	if got := len(resp.Msg.GetChunks()); got != 1 {
+		t.Fatalf("%d chunks, want 1", got)
 	}
 }
 

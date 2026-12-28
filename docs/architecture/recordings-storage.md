@@ -133,6 +133,9 @@ longer clear the stream in one go.
   file in each.
 - **A chunk sent again after more than 2 minutes is stored twice**, since NATS drops a repeat only
   within 2. Its row points at one copy.
+- **Lowering a batch limit right after a run failed past its insert** makes the repeat's files
+  shorter than the rows say. The chunks past the end can't be played until the next batch saves
+  them.
 
 [`recordings.md`](recordings.md) has the rest.
 

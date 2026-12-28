@@ -207,9 +207,10 @@ recording.
   chunk's person into one row. Both jobs first write the session on the request (`session_ids`),
   which then covers the chunks of it saved later, whoever they name, by the same rule. The check
   follows the insert, so an erasure that starts after it finds the row, and one that ran whole
-  before the insert shows in the check. A failed request covers nothing, since reopening it erases
-  its recordings again; nor does a pending one with no frozen ids yet, since its recordings go
-  after the freeze.
+  before the insert shows in the check. The dashboard can show a covered session for the moment
+  between the two, or until a later run if the erase fails. A failed request covers nothing, since
+  reopening it erases its recordings again; nor does a pending one with no frozen ids yet, since
+  its recordings go after the freeze.
 - **Without file storage** nothing is saved, and recordings from when there was some stay, since
   their rows are all that show the files exist. Retention fails once one is past 30 days. A purge
   waits, naming the missing storage, and so does the erasure of a person with recordings, once

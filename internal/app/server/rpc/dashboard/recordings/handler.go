@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -214,7 +215,8 @@ func (s *Server) ListRecordingChunks(
 	if s.store == nil {
 		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingStorageNotConfigured, "recording storage is not configured")
 	}
-	projectID, sessionID, streamID := principal.Project.ID, req.Msg.GetSessionId(), req.Msg.GetStreamId()
+	// In lower case, as ClickHouse gives a UUID back.
+	projectID, sessionID, streamID := principal.Project.ID, strings.ToLower(req.Msg.GetSessionId()), strings.ToLower(req.Msg.GetStreamId())
 	var from int32
 	if token := req.Msg.GetPageToken(); token != "" {
 		if from, err = corerecordings.DecodeChunkCursor(token, sessionID, streamID); err != nil {

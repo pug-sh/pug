@@ -82,6 +82,14 @@ func ListRecordings(ctx context.Context, ch driver.Conn, projectID string, f Fil
 			Where(chq.Eq("project_id", projectID), chq.Eq("distinct_id", f.DistinctID))).
 			Where(chq.RawCond("session_id IN (SELECT session_id FROM persons_sessions)"))
 	}
+	if f.PageContains != "" {
+		// pages stops at 50 URLs a session, so match the chunks.
+		q.With("page_sessions", chq.NewQuery().
+			Select("session_id").
+			From("recording_chunks").
+			Where(chq.Eq("project_id", projectID), chq.RawCond("positionCaseInsensitiveUTF8(page_url, ?) > 0", f.PageContains))).
+			Where(chq.RawCond("session_id IN (SELECT session_id FROM page_sessions)"))
+	}
 	chq.SessionBotHaving(q, f.IncludeBots)
 	if f.RageClicks {
 		q.Having("arraySum(maxMapMerge(rage).2) > 0")
@@ -90,16 +98,19 @@ func ListRecordings(ctx context.Context, ch driver.Conn, projectID string, f Fil
 		q.Having("arraySum(maxMapMerge(dead).2) > 0")
 	}
 	if f.MinDuration > 0 {
-		q.HavingExpr("dateDiff('millisecond', min(first_at), max(last_at)) >= ?", f.MinDuration.Milliseconds())
-	}
-	if f.PageContains != "" {
-		q.HavingExpr("arrayExists(p -> positionCaseInsensitiveUTF8(p, ?) > 0, groupUniqArrayIfMerge(50)(pages))", f.PageContains)
+		ms := f.MinDuration.Milliseconds()
+		if f.MinDuration%time.Millisecond > 0 {
+			ms++
+		}
+		q.HavingExpr("dateDiff('millisecond', min(first_at), max(last_at)) >= ?", ms)
 	}
 	if !f.From.IsZero() {
-		q.HavingExpr("toUnixTimestamp64Milli(min(first_at)) >= ?", f.From.UnixMilli())
+		from := chq.Gte("min(first_at)", f.From)
+		q.HavingExpr(from.SQL(), from.Args()...)
 	}
 	if !f.To.IsZero() {
-		q.HavingExpr("toUnixTimestamp64Milli(min(first_at)) < ?", f.To.UnixMilli())
+		to := chq.Lt("min(first_at)", f.To)
+		q.HavingExpr(to.SQL(), to.Args()...)
 	}
 	if after != nil {
 		q.HavingExpr("(toUnixTimestamp64Milli(min(first_at)), session_id) < (?, toUUID(?))", after.FirstAt.UnixMilli(), after.SessionID)

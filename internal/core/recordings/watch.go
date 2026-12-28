@@ -6,12 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/nats-io/nats.go/jetstream"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 
-	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -46,11 +44,11 @@ func init() {
 // logs when one doesn't: `pug cron retention` leaves no recording older than 32 days,
 // and `pug cron recordings` no uploaded chunk waiting over an hour. It returns when
 // ctx ends.
-func Watch(ctx context.Context, ch driver.Conn, js jetstream.JetStream, now func() time.Time) {
+func Watch(ctx context.Context, store Store, js jetstream.JetStream, now func() time.Time) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
-		watchRetention(ctx, ch, now())
+		watchRetention(ctx, store, now())
 		watchWaiting(ctx, js, now())
 		select {
 		case <-ctx.Done():
@@ -60,15 +58,15 @@ func Watch(ctx context.Context, ch driver.Conn, js jetstream.JetStream, now func
 	}
 }
 
-func watchRetention(ctx context.Context, ch driver.Conn, now time.Time) {
-	oldest, overdue, err := checkRetention(ctx, ch, now)
+func watchRetention(ctx context.Context, store Store, now time.Time) {
+	oldest, overdue, err := checkRetention(ctx, store, now)
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:
 		slog.ErrorContext(ctx, "failed to check recordings retention", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
 	case overdue:
-		slog.WarnContext(ctx, "recordings older than 32 days: is pug cron retention scheduled?",
+		slog.WarnContext(ctx, "recordings older than 32 days: is pug cron retention scheduled, and does it succeed?",
 			slog.String("oldest_day", oldest.Format(time.DateOnly)))
 		retentionOverdueCounter.Add(ctx, 1)
 	}
@@ -90,23 +88,18 @@ func watchWaiting(ctx context.Context, js jetstream.JetStream, now time.Time) {
 	}
 }
 
-// checkRetention reads the oldest session day with recordings, and whether it is
-// overdue at now. No recordings is never overdue.
-func checkRetention(ctx context.Context, ch driver.Conn, now time.Time) (time.Time, bool, error) {
-	q := chq.NewQuery().
-		Select("min(partition_id)").
-		From("system.parts").
-		Where(chq.RawCond("database = currentDatabase()"), chq.Eq("table", "recording_chunks"), chq.RawCond("active"))
-	var oldest string
-	if err := queryRow(ctx, ch, q, &oldest); err != nil {
+// checkRetention reads the oldest session day with files, and whether it is overdue at
+// now. Retention deletes a day's files last, so a pass that failed on them shows too. No
+// recordings is never overdue.
+func checkRetention(ctx context.Context, store Store, now time.Time) (time.Time, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	days, err := store.ListDays(ctx)
+	if err != nil {
 		return time.Time{}, false, fmt.Errorf("recordings: read the oldest day: %w", err)
 	}
-	if oldest == "" {
+	if len(days) == 0 {
 		return time.Time{}, false, nil
 	}
-	day, err := time.Parse("20060102", oldest)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("recordings: oldest partition %q: %w", oldest, err)
-	}
-	return day, now.Sub(day) > overdueAfter, nil
+	return days[0], now.Sub(days[0]) > overdueAfter, nil
 }

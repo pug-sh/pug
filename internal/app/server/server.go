@@ -228,7 +228,7 @@ func start(ctx context.Context, d *deps) error {
 	recordingsLimits := corerecordings.NewLimits(d.redis.Unwrap(), d.ch, cookieless.New(d.redis.Unwrap()), time.Now)
 	slog.InfoContext(ctx, "session replay", slog.Bool("storage", d.recordings != nil))
 	if d.recordings != nil {
-		go corerecordings.Watch(ctx, d.ch, d.nats.GetJetStream(), time.Now)
+		go corerecordings.Watch(ctx, d.recordings, d.nats.GetJetStream(), time.Now)
 	}
 	recordingsPath, recordingsHandler := recordingsv1connect.NewRecordingsServiceHandler(
 		recordingsrpc.NewServer(d.ch, recordingsStore(d.recordings), recordingsElig, recordingsLimits), handlerOpts)
