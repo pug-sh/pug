@@ -66,7 +66,7 @@ func StartWorker(ctx context.Context, pgRO *pgxpool.Pool, pgW *pgxpool.Pool, nat
 		ConsumerName:      consumerConfig.DurableName,
 		DurableName:       consumerConfig.DurableName,
 		Concurrency:       100,
-		ProcessingTimeout: 25 * time.Second,
+		ProcessingTimeout: 25 * time.Second, // ClaimDueCampaign's 30 seconds have to be longer
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
 		DLQSubject:        natsworker.DLQCampaignsSubject,

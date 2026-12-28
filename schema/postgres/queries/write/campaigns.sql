@@ -18,21 +18,30 @@ set name = coalesce(nullif(@name::text, ''), name),
 where id = @id and project_id = @project_id
 returning *;
 
--- name: StartDueCampaign :exec
--- Runs before ClaimDueCampaign and outside its transaction, so a failed delivery
--- can't undo it. Left scheduled, the campaign would be queued on every poll.
-update campaigns set status = 'in-progress'
-where id = @id and project_id = @project_id
-  and status = 'scheduled' and scheduled_time <= now();
-
 -- name: ClaimDueCampaign :one
--- A queued message is only a hint. Lock the current row before delivery, and
--- let duplicates skip rows another worker is delivering. A retry finds the
--- campaign still in-progress.
-select * from campaigns
+-- A queued message is only a hint, so this checks the campaign itself. start_time
+-- says when a delivery took it. For 30 seconds, longer than a delivery may run, no
+-- other can. In-progress is saved before the first send: left scheduled, a campaign
+-- whose delivery failed would be queued on every poll.
+update campaigns
+set status = 'in-progress', start_time = now()
 where id = @id and project_id = @project_id
-  and status = 'in-progress' and scheduled_time <= now()
-for no key update skip locked;
+  and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+  and (start_time is null or start_time <= now() - interval '30 seconds')
+returning *;
+
+-- name: IsCampaignDue :one
+-- True for a campaign that ClaimDueCampaign refused only because a delivery has it.
+select exists (
+  select 1 from campaigns
+  where id = @id and project_id = @project_id
+    and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+)::boolean as due;
+
+-- name: ReleaseCampaign :exec
+-- Ends the claim of a delivery that failed, so that a retry can take the campaign.
+update campaigns set start_time = null
+where id = @id and start_time = @start_time;
 
 -- name: UpdateCampaignStatus :one
 update campaigns

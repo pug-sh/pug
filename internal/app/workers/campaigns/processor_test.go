@@ -155,12 +155,18 @@ func TestProcessCampaign(t *testing.T) {
 		first.deliveryService = sendNotification(func(ctx context.Context, _ dbread.Campaign, _ dbread.ProfileDevice) error {
 			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
-			return duplicate.ProcessMessage(ctx, queued)
+			if err := duplicate.ProcessMessage(ctx, queued); err == nil {
+				t.Error("the duplicate was dropped while the first delivery could still fail")
+			}
+			return nil
 		})
 		if err := first.ProcessMessage(t.Context(), queued); err != nil {
 			t.Fatal(err)
 		}
 		assertStatus(t, id, campaignsvc.StatusComplete)
+		if err := duplicate.ProcessMessage(t.Context(), queued); err != nil {
+			t.Errorf("the duplicate of a finished campaign came back: %v", err)
+		}
 	})
 
 	t.Run("retry started by the previous worker", func(t *testing.T) {
@@ -224,6 +230,155 @@ func TestProcessCampaign(t *testing.T) {
 		assertStatus(t, id, campaignsvc.StatusScheduled)
 	})
 
+	t.Run("edited while a retry claims it", func(t *testing.T) {
+		id, queued := newDueCampaign(t)
+		worker := NewWorker(pg.PgRO, pg.PgW)
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			return errors.New("provider unavailable")
+		})
+		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
+			t.Fatal("all deliveries failed, expected a retry")
+		}
+		sent := ""
+		worker.deliveryService = sendNotification(func(_ context.Context, campaign dbread.Campaign, _ dbread.ProfileDevice) error {
+			sent += campaign.Name
+			return nil
+		})
+
+		edit, err := pg.PgW.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = edit.Rollback(context.WithoutCancel(t.Context())) }()
+		if _, err := dbwrite.New(edit).UpdateCampaign(t.Context(), dbwrite.UpdateCampaignParams{
+			ID: id, ProjectID: project.ID, Name: "Renamed",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- worker.ProcessMessage(t.Context(), queued) }()
+		for waiting := false; !waiting; {
+			select {
+			case err := <-done:
+				t.Fatalf("the retry didn't wait for the edit (error: %v), and nothing else sends the campaign", err)
+			case <-time.After(10 * time.Millisecond):
+			}
+			if err := pg.PgRO.QueryRow(t.Context(), `select exists (select 1 from pg_stat_activity
+				where datname = current_database() and wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := edit.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if sent != "Renamed" {
+			t.Errorf("sent %q, want one delivery of the edited campaign", sent)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
+	})
+
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"postponed during a delivery that succeeds", nil, campaignsvc.StatusComplete},
+		{"postponed during a delivery that fails", errors.New("provider unavailable"), campaignsvc.StatusScheduled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, queued := newDueCampaign(t)
+			worker := NewWorker(pg.PgRO, pg.PgW)
+			worker.deliveryService = sendNotification(func(ctx context.Context, _ dbread.Campaign, _ dbread.ProfileDevice) error {
+				ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				if _, err := service.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+					ID: id, ProjectID: project.ID, ScheduledTime: postgres.NewTimestamptz(time.Now().Add(time.Hour)),
+				}); err != nil {
+					t.Errorf("an edit had to wait for the delivery: %v", err)
+				}
+				return tc.err
+			})
+			if err := worker.ProcessMessage(t.Context(), queued); (err != nil) != (tc.err != nil) {
+				t.Fatalf("ProcessMessage: %v", err)
+			}
+			assertStatus(t, id, tc.want)
+		})
+	}
+
+	t.Run("delivery holds no writer connection", func(t *testing.T) {
+		id, queued := newDueCampaign(t)
+		cfg := pg.PgW.Config()
+		cfg.MaxConns = 1
+		writer, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writer.Close()
+		worker := NewWorker(pg.PgRO, writer)
+		worker.deliveryService = sendNotification(func(ctx context.Context, _ dbread.Campaign, _ dbread.ProfileDevice) error {
+			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			if err := writer.Ping(ctx); err != nil {
+				t.Errorf("a slow delivery would keep other campaigns from the database: %v", err)
+			}
+			return nil
+		})
+		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
+	})
+
+	t.Run("worker died during a delivery", func(t *testing.T) {
+		id, queued := newDueCampaign(t)
+		worker := NewWorker(pg.PgRO, pg.PgW)
+		sends := 0
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			sends++
+			return nil
+		})
+		claimedFor := func(age string) {
+			t.Helper()
+			if _, err := pg.PgW.Exec(t.Context(), `update campaigns
+				set status = 'in-progress', start_time = now() - $2::interval where id = $1`, id, age); err != nil {
+				t.Fatal(err)
+			}
+		}
+		claimedFor("25 seconds")
+		if err := worker.ProcessMessage(t.Context(), queued); err == nil || sends != 0 {
+			t.Fatalf("error = %v after %d sends, want a retry while the delivery may still run", err, sends)
+		}
+		claimedFor("31 seconds")
+		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+			t.Fatal(err)
+		}
+		if sends != 1 {
+			t.Errorf("delivery attempts = %d, want 1", sends)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
+
+		id, queued = newDueCampaign(t)
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			claimedFor("1 second") // by another delivery, after this one lost its claim
+			return errors.New("provider unavailable")
+		})
+		for range 2 {
+			if err := worker.ProcessMessage(t.Context(), queued); err == nil {
+				t.Fatal("a failed delivery and a claimed campaign should both return an error for retry")
+			}
+		}
+		campaign, err := service.GetCampaignByID(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !campaign.StartTime.Valid {
+			t.Error("a failed delivery ended another delivery's claim")
+		}
+	})
+
 	t.Run("read-only connection leaves the campaign scheduled", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		cfg := pg.PgW.Config()
@@ -236,7 +391,7 @@ func TestProcessCampaign(t *testing.T) {
 
 		worker := NewWorker(pg.PgRO, readOnly)
 		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
-			t.Fatal("a campaign that can't be started should return an error for retry")
+			t.Fatal("a failed claim should return an error for retry")
 		}
 		assertStatus(t, id, campaignsvc.StatusScheduled)
 	})

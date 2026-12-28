@@ -12,10 +12,12 @@ import (
 )
 
 const claimDueCampaign = `-- name: ClaimDueCampaign :one
-select create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time from campaigns
+update campaigns
+set status = 'in-progress', start_time = now()
 where id = $1 and project_id = $2
-  and status = 'in-progress' and scheduled_time <= now()
-for no key update skip locked
+  and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+  and (start_time is null or start_time <= now() - interval '30 seconds')
+returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
 
 type ClaimDueCampaignParams struct {
@@ -23,9 +25,10 @@ type ClaimDueCampaignParams struct {
 	ProjectID string
 }
 
-// A queued message is only a hint. Lock the current row before delivery, and
-// let duplicates skip rows another worker is delivering. A retry finds the
-// campaign still in-progress.
+// A queued message is only a hint, so this checks the campaign itself. start_time
+// says when a delivery took it. For 30 seconds, longer than a delivery may run, no
+// other can. In-progress is saved before the first send: left scheduled, a campaign
+// whose delivery failed would be queued on every poll.
 func (q *Queries) ClaimDueCampaign(ctx context.Context, arg ClaimDueCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, claimDueCampaign, arg.ID, arg.ProjectID)
 	var i Campaign
@@ -99,21 +102,40 @@ func (q *Queries) DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) 
 	return err
 }
 
-const startDueCampaign = `-- name: StartDueCampaign :exec
-update campaigns set status = 'in-progress'
-where id = $1 and project_id = $2
-  and status = 'scheduled' and scheduled_time <= now()
+const isCampaignDue = `-- name: IsCampaignDue :one
+select exists (
+  select 1 from campaigns
+  where id = $1 and project_id = $2
+    and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+)::boolean as due
 `
 
-type StartDueCampaignParams struct {
+type IsCampaignDueParams struct {
 	ID        string
 	ProjectID string
 }
 
-// Runs before ClaimDueCampaign and outside its transaction, so a failed delivery
-// can't undo it. Left scheduled, the campaign would be queued on every poll.
-func (q *Queries) StartDueCampaign(ctx context.Context, arg StartDueCampaignParams) error {
-	_, err := q.db.Exec(ctx, startDueCampaign, arg.ID, arg.ProjectID)
+// True for a campaign that ClaimDueCampaign refused only because a delivery has it.
+func (q *Queries) IsCampaignDue(ctx context.Context, arg IsCampaignDueParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isCampaignDue, arg.ID, arg.ProjectID)
+	var due bool
+	err := row.Scan(&due)
+	return due, err
+}
+
+const releaseCampaign = `-- name: ReleaseCampaign :exec
+update campaigns set start_time = null
+where id = $1 and start_time = $2
+`
+
+type ReleaseCampaignParams struct {
+	ID        string
+	StartTime pgtype.Timestamptz
+}
+
+// Ends the claim of a delivery that failed, so that a retry can take the campaign.
+func (q *Queries) ReleaseCampaign(ctx context.Context, arg ReleaseCampaignParams) error {
+	_, err := q.db.Exec(ctx, releaseCampaign, arg.ID, arg.StartTime)
 	return err
 }
 

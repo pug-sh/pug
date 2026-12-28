@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,45 +52,76 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 		return natsworker.NewPermanentError(err).With("worker", "campaigns")
 	}
 
-	if err := dbwrite.New(w.pgW).StartDueCampaign(ctx, dbwrite.StartDueCampaignParams{
+	// No transaction stays open while the pushes go out: slow ones would use up the
+	// writer's connections, and an edit would wait for them.
+	campaign, err := dbwrite.New(w.pgW).ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
 		ID: msg.CampaignID, ProjectID: msg.ProjectID,
-	}); err != nil {
-		slog.ErrorContext(ctx, "failed to set campaign in-progress", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return w.retryWhileDue(ctx, msg)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to claim campaign", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
 		telemetry.RecordError(ctx, err)
-		return fmt.Errorf("failed to start campaign %s: %w", msg.CampaignID, err)
+		return fmt.Errorf("failed to claim campaign %s: %w", msg.CampaignID, err)
 	}
 
-	// Hold the row lock until the final status is saved. Another delivery skips
-	// the locked row, while an edit waits and takes effect after this delivery.
-	// Rolling back a failed attempt leaves the campaign in progress: messages
-	// already queued may retry it, and the scheduler doesn't queue it again.
-	err := pgx.BeginFunc(ctx, w.pgW, func(tx pgx.Tx) error {
-		write := dbwrite.New(tx)
-		campaign, err := write.ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
-			ID: msg.CampaignID, ProjectID: msg.ProjectID,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("claim due campaign: %w", err)
-		}
+	slog.InfoContext(ctx, "Processing campaign", slog.String("campaign_id", campaign.ID))
+	if err := w.deliverAndSave(ctx, campaign); err != nil {
+		slog.ErrorContext(ctx, "failed to process campaign", slogx.Error(err), slog.String("campaign_id", campaign.ID))
+		telemetry.RecordError(ctx, err)
+		w.release(ctx, campaign)
+		return err
+	}
+	return nil
+}
 
-		slog.InfoContext(ctx, "Processing campaign", slog.String("campaign_id", campaign.ID))
-		status, err := w.deliver(ctx, dbread.Campaign(campaign))
-		if err != nil {
-			return err
-		}
-		if _, err := write.UpdateCampaignStatus(ctx, dbwrite.UpdateCampaignStatusParams{ID: campaign.ID, Status: status}); err != nil {
-			return fmt.Errorf("update campaign status to %s: %w", status, err)
-		}
-		return nil
+// retryWhileDue settles a message that couldn't claim its campaign. One that is
+// finished, postponed or deleted needs nothing more. One that is still due is with
+// another delivery, maybe this message's own from before its worker died, so the
+// message has to come back.
+func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessage) error {
+	due, err := dbwrite.New(w.pgW).IsCampaignDue(ctx, dbwrite.IsCampaignDueParams{
+		ID: msg.CampaignID, ProjectID: msg.ProjectID,
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to process campaign", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
+		slog.ErrorContext(ctx, "failed to check whether campaign is due", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
+		telemetry.RecordError(ctx, err)
+		return fmt.Errorf("failed to check whether campaign %s is due: %w", msg.CampaignID, err)
+	}
+	if !due {
+		slog.InfoContext(ctx, "campaign is no longer due, dropping its message", slog.String("campaign_id", msg.CampaignID))
+		return nil
+	}
+	slog.InfoContext(ctx, "campaign is already being delivered, retrying later", slog.String("campaign_id", msg.CampaignID))
+	return fmt.Errorf("campaign %s is already being delivered", msg.CampaignID)
+}
+
+func (w *Worker) deliverAndSave(ctx context.Context, campaign dbwrite.Campaign) error {
+	status, err := w.deliver(ctx, dbread.Campaign(campaign))
+	if err != nil {
+		return err
+	}
+	if _, err := dbwrite.New(w.pgW).UpdateCampaignStatus(ctx, dbwrite.UpdateCampaignStatusParams{
+		ID: campaign.ID, Status: status,
+	}); err != nil {
+		return fmt.Errorf("update campaign status to %s: %w", status, err)
+	}
+	return nil
+}
+
+// release lets the next retry claim the campaign. If it fails, the claim lapses on
+// its own.
+func (w *Worker) release(ctx context.Context, campaign dbwrite.Campaign) {
+	// The delivery may have failed because its time ran out.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := dbwrite.New(w.pgW).ReleaseCampaign(ctx, dbwrite.ReleaseCampaignParams{
+		ID: campaign.ID, StartTime: campaign.StartTime,
+	}); err != nil {
+		slog.ErrorContext(ctx, "failed to release campaign", slogx.Error(err), slog.String("campaign_id", campaign.ID))
 		telemetry.RecordError(ctx, err)
 	}
-	return err
 }
 
 func (w *Worker) deliver(ctx context.Context, campaign dbread.Campaign) (string, error) {
