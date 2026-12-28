@@ -308,6 +308,22 @@ func TestProcessCampaign(t *testing.T) {
 		assertStatus(t, id, campaignsvc.StatusComplete)
 	})
 
+	t.Run("queued before messages had a time", func(t *testing.T) {
+		id, _ := newDueCampaign(t)
+		queued := fmt.Appendf(nil, `{"campaign_id":%q,"project_id":%q}`, id, project.ID)
+		worker := NewWorker(pg.PgRO, pg.PgW)
+		worker.deliveryService = sendNotification(func(ctx context.Context, _ dbread.Campaign, _ dbread.ProfileDevice) error {
+			if err := worker.ProcessMessage(ctx, queued); err == nil {
+				t.Error("a second copy was dropped while the delivery could still fail")
+			}
+			return nil
+		})
+		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
+	})
+
 	for _, sendErr := range []error{nil, errors.New("provider unavailable")} {
 		t.Run(fmt.Sprintf("postponed once its claim was over, send error %v", sendErr), func(t *testing.T) {
 			id, queued := newDueCampaign(t)

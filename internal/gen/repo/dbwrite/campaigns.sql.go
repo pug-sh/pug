@@ -14,7 +14,7 @@ import (
 const claimDueCampaign = `-- name: ClaimDueCampaign :one
 update campaigns
 set status = 'in-progress', start_time = now()
-where id = $1 and project_id = $2 and scheduled_time = $3
+where id = $1 and project_id = $2 and scheduled_time = coalesce($3, scheduled_time)
   and status in ('scheduled', 'in-progress') and scheduled_time <= now()
   and (start_time is null or start_time <= now() - make_interval(secs => $4::float8))
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time

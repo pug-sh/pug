@@ -133,7 +133,7 @@ func (q *Queries) GetScheduledCampaigns(ctx context.Context) ([]Campaign, error)
 const isCampaignDue = `-- name: IsCampaignDue :one
 select exists (
   select 1 from campaigns
-  where id = $1 and project_id = $2 and scheduled_time = $3
+  where id = $1 and project_id = $2 and scheduled_time = coalesce($3, scheduled_time)
     and status in ('scheduled', 'in-progress') and scheduled_time <= now()
 )::boolean as due
 `

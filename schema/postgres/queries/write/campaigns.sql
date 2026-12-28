@@ -29,7 +29,7 @@ returning *;
 -- delivery failed would be queued on every poll.
 update campaigns
 set status = 'in-progress', start_time = now()
-where id = @id and project_id = @project_id and scheduled_time = @scheduled_time
+where id = @id and project_id = @project_id and scheduled_time = coalesce(@scheduled_time, scheduled_time)
   and status in ('scheduled', 'in-progress') and scheduled_time <= now()
   and (start_time is null or start_time <= now() - make_interval(secs => @claim_seconds::float8))
 returning *;

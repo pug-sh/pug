@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/core/campaigns"
 	"github.com/pug-sh/pug/internal/core/delivery"
@@ -53,14 +54,17 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 		return natsworker.NewPermanentError(err).With("worker", "campaigns")
 	}
 
+	// One that was queued before messages had a time counts for any.
+	scheduledTime := postgres.NewOptionalTimestamptz(msg.ScheduledTime)
+
 	// No transaction stays open while the pushes go out: slow ones would use up the
 	// writer's connections, and an edit would wait for them.
 	campaign, err := dbwrite.New(w.pgW).ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
-		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: postgres.NewTimestamptz(msg.ScheduledTime),
+		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: scheduledTime,
 		ClaimSeconds: campaigns.ClaimLength.Seconds(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return w.retryWhileDue(ctx, msg)
+		return w.retryWhileDue(ctx, msg, scheduledTime)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to claim campaign", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
@@ -93,10 +97,10 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 // finished, deleted or due at another time by now needs nothing more. One that is still due is with
 // another delivery, maybe this message's own from before its worker died, so the
 // message has to come back.
-func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessage) error {
+func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessage, scheduledTime pgtype.Timestamptz) error {
 	// Asked of the writer: a reader that lags behind could lose the message.
 	due, err := dbread.New(w.pgW).IsCampaignDue(ctx, dbread.IsCampaignDueParams{
-		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: postgres.NewTimestamptz(msg.ScheduledTime),
+		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: scheduledTime,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to check whether campaign is due", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
