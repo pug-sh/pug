@@ -341,7 +341,7 @@ type GetRecordingStatusResponse_builder struct {
 	ProjectFlaggedRecordingCount *int32
 	// How many days the org's recordings are kept. Set wherever the server has file
 	// storage, since an org that may not record any more can still have recordings.
-	// A shorter length shows here at once, and deletes nothing for 30 days.
+	// A shorter length shows here within a minute, and deletes nothing for 30 days.
 	RetentionDays *int64
 }
 

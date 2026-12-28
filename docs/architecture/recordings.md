@@ -173,8 +173,8 @@ earlier chunks included; if none does, they go at retention. `Limits`
   `UNAVAILABLE_REASON_ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
   the org's limit, and how many of the project's came from datacenter networks. Wherever there is
   file storage it also returns how many days the org's recordings are kept (`retention_days`), since
-  an org that may not record any more can still have some. A shorter length shows there at once, and
-  deletes nothing for 30 days.
+  an org that may not record any more can still have some. A shorter length shows there within a
+  minute, and deletes nothing for 30 days.
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
   a keyset page token. It picks a page's sessions first and summarizes only those.
 - **`GetRecording`**: a session's streams.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -411,6 +412,7 @@ func OrgByteBudget(orgID string, monthlyLimit int64) ByteBudget {
 	return ByteBudget{owner: "o:" + orgID, bytes: dailyBytes(monthlyLimit, 100)}
 }
 
+// dailyBytes stops short of an overflow, since a huge number may be typed to mean no limit.
 func dailyBytes(monthly, least int64) int64 {
-	return max(monthly/30*4, least) * bytesPerRecording
+	return min(max(monthly/30*4, least), math.MaxInt64/bytesPerRecording) * bytesPerRecording
 }
