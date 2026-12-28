@@ -160,18 +160,17 @@ has no say in it, even when it is shorter.
 
 Rows and files are both stored by the UTC day their session started, and a day
 goes once it is before the UTC date that many days ago. For each day that is past
-30 days, first in each of the two tables and then in file storage, a run asks
-which projects have recordings on it:
+30 days, a run deletes first in each of the two tables and then in file storage:
 
-| Projects past their length | What goes |
+| Does any project keep that day? | What goes |
 |---|---|
-| All of them | The day's partition, then the day's whole folder |
-| Some | Their rows, with `ALTER TABLE <t> DELETE IN PARTITION ID ... WHERE project_id IN (...)`, then their folders |
-| None | Nothing |
+| No | The day's partition, then the day's whole folder |
+| Yes | The rows of the projects past their length, with `ALTER TABLE <t> DELETE IN PARTITION ID ... WHERE project_id IN (...)`, then their folders |
 
-Dropping a partition is instant. The delete in the second row rewrites only that
-day of the table, and the run waits for it. A project that pug doesn't know gets
-30 days.
+A project keeps a day by its length, whether or not it has recordings there yet, so
+a recording that is saved late stays. Dropping a partition is instant. The delete in
+the second row rewrites only that day of the table, and the run waits for it. A
+project that pug doesn't know gets 30 days.
 
 Rows go before files. A failed file delete then leaves files that nothing lists,
 and the next run finds them again. A day whose rows stay keeps its files too. One

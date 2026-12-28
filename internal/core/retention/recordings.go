@@ -90,6 +90,17 @@ func (e expiry) due(projects []string, day time.Time) []string {
 	return due
 }
 
+// keeps is whether any project keeps its recordings of day. It goes by the lengths alone: a
+// recording can be saved weeks late, after a pass listed the projects that have some.
+func (e expiry) keeps(day time.Time) bool {
+	for _, from := range e.longer {
+		if !day.Before(from) {
+			return true
+		}
+	}
+	return false
+}
+
 // expireRecordings deletes rows before files: a failed file delete then leaves files
 // nothing lists, which the next pass finds again. With no file storage it fails if
 // anything is due, since the files would otherwise stay without a word.
@@ -131,7 +142,7 @@ func (s *Service) expireRecordingRows(ctx context.Context, table string, e expir
 			continue
 		case s.recordings == nil:
 			return failed(ctx, "expire recordings", errNoRecordingStore)
-		case len(due) == len(days[id]):
+		case !e.keeps(day):
 			if err := s.ch.Exec(ctx, "ALTER TABLE "+table+" DROP PARTITION ID ?", id); err != nil {
 				stayed[id] = failed(ctx, "drop partition "+id+" of "+table, err)
 				continue
@@ -223,27 +234,23 @@ func (s *Service) expireRecordingFiles(ctx context.Context, e expiry, stayed map
 }
 
 func (s *Service) expireRecordingDay(ctx context.Context, e expiry, day time.Time) (int, error) {
-	var projects, due []string
-	if len(e.longer) > 0 {
-		var err error
-		if projects, err = s.recordings.ListProjects(ctx, day); err != nil {
-			return 0, err
-		}
-		due = e.due(projects, day)
-	}
-	if len(due) == len(projects) {
+	if !e.keeps(day) {
 		folder, err := s3store.DayPrefix(day)
 		if err != nil {
 			return 0, err
 		}
 		return s.recordings.DeletePrefix(ctx, folder)
 	}
+	projects, err := s.recordings.ListProjects(ctx, day)
+	if err != nil {
+		return 0, err
+	}
 
 	var deleted atomic.Int64
 	// No context of its own, which would stop the others at the first failure.
 	var g errgroup.Group
 	g.SetLimit(foldersAtOnce)
-	for _, project := range due {
+	for _, project := range e.due(projects, day) {
 		g.Go(func() error {
 			folder, err := s3store.ProjectDayPrefix(day, project)
 			if err != nil {
@@ -254,7 +261,7 @@ func (s *Service) expireRecordingDay(ctx context.Context, e expiry, day time.Tim
 			return err
 		})
 	}
-	err := g.Wait()
+	err = g.Wait()
 	return int(deleted.Load()), err
 }
 

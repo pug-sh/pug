@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -308,6 +309,57 @@ func TestAPassThatCantListProjectsKeepsRecordings(t *testing.T) {
 	for _, table := range recordings.SessionTables {
 		if got, want := f.recordingDays(t, table), []string{"2026-11-07"}; !slices.Equal(got, want) {
 			t.Errorf("%s days = %v, want %v", table, got, want)
+		}
+	}
+}
+
+// saveFirst runs save before the first statement.
+type saveFirst struct {
+	driver.Conn
+	save func()
+}
+
+func (c *saveFirst) Exec(ctx context.Context, query string, args ...any) error {
+	if c.save != nil {
+		c.save()
+		c.save = nil
+	}
+	return c.Conn.Exec(ctx, query, args...)
+}
+
+// staleList leaves one project out of a day's list.
+type staleList struct {
+	recordings.Store
+	project string
+}
+
+func (s staleList) ListProjects(ctx context.Context, day time.Time) ([]string, error) {
+	projects, err := s.Store.ListProjects(ctx, day)
+	return slices.DeleteFunc(projects, func(p string) bool { return p == s.project }), err
+}
+
+// `pug cron recordings` can save a recording after a pass has listed the day's projects.
+func TestARecordingSavedMidPassKeepsItsLength(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	f := newFixture(t)
+	s3 := testutil.SetupS3(t)
+	longer, gone := f.projectKeeping(t, 90), f.seedRecordingDay(t, s3, 31)
+	var late string
+	conn := &chdb.Conn{Conn: &saveFirst{Conn: f.ch.Conn.Conn, save: func() { late = f.seedRecording(t, s3, longer, 31) }}}
+	racing := &fixture{pg: f.pg, ch: &testutil.TestClickHouse{Conn: conn}}
+
+	pass(t, racing.service(t, billing.Config{}, false).WithRecordings(staleList{s3.Store, longer}), recordingsNow)
+	if s3.Has(t, gone) {
+		t.Error("the recording past its length is still there")
+	}
+	if !s3.Has(t, late) {
+		t.Error("the recording saved meanwhile lost its file")
+	}
+	for _, table := range recordings.SessionTables {
+		if n := f.count(t, "SELECT count() FROM "+table+" WHERE project_id = ?", longer); n != 1 {
+			t.Errorf("the recording saved meanwhile has %d rows in %s, want 1", n, table)
 		}
 	}
 }
