@@ -66,6 +66,18 @@ message ClickProperties {
   // click on anything else, for a link to a script or to a place on the same
   // page, and inside an element marked data-pug-no-capture or contenteditable.
   string href = 7;
+  // What the clicked control is called, up to 50 characters, when the click was
+  // on a link, a button, a tab, a menu item or a details summary, or inside
+  // one: its aria-label, or else its own text, or else the text inside it when
+  // that is in one piece, or else the alt or aria-label of its only image, as
+  // in "Home" for a logo. Unset for a click on anything else, and where a label
+  // could give away more: on a card, which is a control around several pieces
+  // of text with none of its own, on a field such as a checkbox or a dropdown,
+  // on a link whose href reads "redacted", on an element that is
+  // contenteditable or marked data-pug-no-capture, or has a marked part, and
+  // when the label holds an email address, a phone or card number, or a date
+  // with its year.
+  string label = 8;
 }
 
 // Multiple rapid clicks on the same target, typically detected by
