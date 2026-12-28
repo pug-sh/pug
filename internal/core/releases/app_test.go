@@ -312,7 +312,7 @@ func TestAppVersionStart(t *testing.T) {
 }
 
 // A look at a past day stores an app's versions as a pass would have then. It leaves an app alone that a pass has looked at
-// since, as one can while a demo's last day is being written.
+// since.
 func TestLookAtApps(t *testing.T) {
 	f := newFixture(t)
 	p, other := f.keylessProject(t), f.keylessProject(t)
@@ -394,8 +394,7 @@ func TestLookAtApps(t *testing.T) {
 		"android 2.5.0 seen from 40h to 42h, new after 36h", "android 2.6.0 seen from 42h to 42h, new after 40h", "ios 1.0.0 seen from 40h to 41h")
 }
 
-// The job's pass can store an app's versions while a look at a demo's last day is about to. The look waits for it, and then
-// finds them stored.
+// A look waits for a pass that is storing the same app's versions, and then finds them stored.
 func TestLookWaitsForThePass(t *testing.T) {
 	f := newFixture(t)
 	p := f.keylessProject(t)
@@ -451,6 +450,26 @@ func TestLookWaitsForThePass(t *testing.T) {
 	}
 	if n != 1 || !first.Equal(passNow.Add(7*time.Hour)) || !last.Equal(passNow.Add(8*time.Hour)) {
 		t.Errorf("version 2.4.0 is stored %d times, seen from %s to %s, want once, first by the pass and then by the look", n, first, last)
+	}
+}
+
+func TestDemoBeingBuilt(t *testing.T) {
+	f := newFixture(t)
+	p, start := f.keylessProject(t), postgres.NewTimestamptz(passNow.AddDate(0, 0, -30))
+	f.insert(t, people{platform: "android", version: "2.3.0", to: 200, at: -time.Hour}.events(p)...)
+	if err := dbwrite.New(f.pg).MarkCronRun(t.Context(), dbwrite.MarkCronRunParams{Task: "demo.start." + p, LastRunAt: start}); err != nil {
+		t.Fatal(err)
+	}
+	for want, when := range []string{"while it is being built", "once it is finished"} {
+		if _, err := f.svc.apps(t.Context(), passNow); err != nil {
+			t.Fatal(err)
+		}
+		if n := f.count(t, "releases"); n != want {
+			t.Errorf("%s a pass has stored %d versions of a demo's app, want %d", when, n, want)
+		}
+		if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", start, p); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

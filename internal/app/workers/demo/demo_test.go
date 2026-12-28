@@ -15,6 +15,7 @@ import (
 
 	seed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
+	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -121,19 +122,18 @@ func TestStartWorkerReadsUsersBack(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	want := errors.New("boom")
-	if err := StartWorker(ctx, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
+	if err := StartWorker(ctx, nil, unreadable{err: want}, Config{PeakSessionsPerMin: 1}, dbread.Project{ID: "proj"}); !errors.Is(err, want) {
 		t.Errorf("StartWorker() = %v, want %v", err, want)
 	}
 }
 
-// The worker writes the notes itself, into the Postgres its settings name.
+// The worker writes the notes itself.
 func TestStartWorkerWritesNotes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	ch, pg := testutil.SetupClickHouse(t), testutil.SetupPostgres(t)
-	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
-	project, err := pgseed.SeedAccount(t.Context(), pg.PgW)
+	project, _, err := pgseed.SeedAccount(t.Context(), pg.PgW, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestStartWorkerWritesNotes(t *testing.T) {
 	least, got := scripted(), 0
 	var worker sync.WaitGroup
 	worker.Go(func() {
-		if err := StartWorker(ctx, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
+		if err := StartWorker(ctx, pg.PgW, ch.Conn, Config{PeakSessionsPerMin: 1}, project); err != nil {
 			t.Error(err)
 		}
 	})
@@ -159,6 +159,72 @@ func TestStartWorkerWritesNotes(t *testing.T) {
 	worker.Wait()
 	if most := scripted(); least == 0 || got < least || got > most {
 		t.Errorf("the worker wrote %d notes, want the script's %d to %d", got, least, most)
+	}
+}
+
+// An old demo's worker ends soon after it lost the lock, since somebody else can have it by then. The next one goes on.
+func TestOldDemoLosesItsLock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx, ch, pg := t.Context(), testutil.SetupClickHouse(t).Conn, testutil.SetupPostgres(t).PgW
+	project, _, err := pgseed.SeedAccount(ctx, pg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(ctx, "update projects set display_name = 'default' where id = $1", project.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Its visits from AI assistants and its crawler requests go back long enough, so there is nothing to fill in.
+	longAgo := time.Now().AddDate(0, -8, 0)
+	visit := seed.NewLiveGenerator().LiveBotSession(longAgo)[0]
+	visit.AutoProperties["$channel"] = attribution.ChannelAIAssistants
+	for _, e := range []seed.LiveEvent{visit, seed.LiveCrawlerRequest(project.ID, longAgo)} {
+		if err := seed.InsertLiveEvent(ctx, ch, project.ID, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	count := func() (n uint64) {
+		t.Helper()
+		if err := ch.QueryRow(ctx, "SELECT count() FROM events").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// work starts the worker, and returns once it has written something.
+	work := func(ctx context.Context) <-chan error {
+		t.Helper()
+		ended, before := make(chan error, 1), count()
+		go func() { ended <- runOnce(ctx, Config{PeakSessionsPerMin: 1000, SeedCount: 1}, pg, ch) }()
+		for began := time.Now(); count() == before; time.Sleep(20 * time.Millisecond) {
+			if time.Since(began) > 30*time.Second {
+				t.Fatal("the worker writes nothing")
+			}
+		}
+		return ended
+	}
+
+	ended := work(ctx)
+	if _, err := pg.Exec(ctx, `select pg_terminate_backend(l.pid, 10000) from pg_locks l join pg_database d on d.oid = l.database
+		where l.locktype = 'advisory' and l.classid = $1 and d.datname = current_database()`, lockClass); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-ended:
+		if err == nil || errors.Is(err, context.Canceled) {
+			t.Errorf("without its lock the worker ended with %v, want the lock's error", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the worker goes on without its lock")
+	}
+
+	next, stop := context.WithCancel(ctx)
+	defer stop()
+	ended = work(next)
+	stop()
+	if err := <-ended; err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("once it was stopped the next worker ended with %v", err)
 	}
 }
 

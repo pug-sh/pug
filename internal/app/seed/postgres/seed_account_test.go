@@ -39,7 +39,7 @@ func assertDemoOrgAdmin(t *testing.T, ctx context.Context, read *dbread.Queries,
 func mustSeedAccount(t *testing.T, ctx context.Context, db *testutil.TestPostgres, password string) dbread.Project {
 	t.Helper()
 	t.Setenv("PUG_DEMO_ADMIN_PASSWORD", password)
-	project, err := pgseed.SeedAccount(ctx, db.PgW)
+	project, _, err := pgseed.SeedAccount(ctx, db.PgW, false)
 	if err != nil {
 		t.Fatalf("SeedAccount: %v", err)
 	}
@@ -229,50 +229,8 @@ func TestSeedAccountFindsTheSharedDemoOrg(t *testing.T) {
 	if _, err := write.DeleteOrgMember(ctx, dbwrite.DeleteOrgMemberParams{OrgID: project.OrgID, CustomerID: user.ID}); err != nil {
 		t.Fatalf("DeleteOrgMember: %v", err)
 	}
-	if _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "no org has both") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "no org has both") {
 		t.Fatalf("SeedAccount without the demo user in the demo org: err = %v, want a no-shared-org error", err)
-	}
-}
-
-// TestSeedAccountRebuildsADeletedDemoProject covers the demo rebuild: once the
-// operator deletes the demo project, the next seed gives the demo org a new one,
-// which can seed its profiles before the purge runs, and later seeds keep it.
-func TestSeedAccountRebuildsADeletedDemoProject(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test")
-	}
-
-	db := testutil.SetupPostgres(t)
-	ctx := context.Background()
-	users := []int{0, 1, 2}
-
-	old := mustSeedAccount(t, ctx, db, "")
-	if err := pgseed.SeedProfilesForUsers(ctx, db.PgW, old.ID, users); err != nil {
-		t.Fatalf("SeedProfilesForUsers(old): %v", err)
-	}
-	if _, err := projects.NewService(db.PgW, db.PgW, nil).DeleteProjectByOperator(ctx, old.ID, "test"); err != nil {
-		t.Fatalf("DeleteProjectByOperator: %v", err)
-	}
-
-	rebuilt := mustSeedAccount(t, ctx, db, "")
-	if rebuilt.ID == old.ID || rebuilt.OrgID != old.OrgID {
-		t.Fatalf("rebuilt project %+v, want a new project in the demo org %s", rebuilt, old.OrgID)
-	}
-	live, err := dbread.New(db.PgW).GetProjectsByOrgID(ctx, old.OrgID)
-	if err != nil {
-		t.Fatalf("GetProjectsByOrgID: %v", err)
-	}
-	if len(live) != 1 || live[0].ID != rebuilt.ID {
-		t.Fatalf("the demo org's live projects = %+v, want only %s", live, rebuilt.ID)
-	}
-	if err := pgseed.SeedProfilesForUsers(ctx, db.PgW, rebuilt.ID, users); err != nil {
-		t.Fatalf("SeedProfilesForUsers(rebuilt): %v", err)
-	}
-	if n, err := pgseed.CountDemoProfiles(ctx, db.PgW, rebuilt.ID); err != nil || n != int64(len(users)) {
-		t.Fatalf("rebuilt project's demo profiles = %d (err %v), want %d", n, err, len(users))
-	}
-	if again := mustSeedAccount(t, ctx, db, ""); again.ID != rebuilt.ID {
-		t.Fatalf("a later seed resolved %s, want the rebuilt project %s", again.ID, rebuilt.ID)
 	}
 }
 
@@ -298,7 +256,7 @@ func TestSeedAccountWithoutTheDemoViewer(t *testing.T) {
 		}
 	}
 
-	if _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "to find the demo org by") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "to find the demo org by") {
 		t.Fatalf("SeedAccount without a demo viewer: err = %v, want a missing-viewer error", err)
 	}
 }
@@ -324,7 +282,7 @@ func TestSeedAccountRefusesAnUnreadableAdminHash(t *testing.T) {
 	}
 
 	t.Setenv("PUG_DEMO_ADMIN_PASSWORD", "a-long-admin-password")
-	if _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "check the demo admin's password") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "check the demo admin's password") {
 		t.Fatalf("SeedAccount with an unreadable admin hash: err = %v, want a password-check error", err)
 	}
 }
@@ -363,7 +321,7 @@ func TestSeedAccountRejectsBadAdminPassword(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("PUG_DEMO_ADMIN_PASSWORD", password)
-			_, err := pgseed.SeedAccount(context.Background(), nil)
+			_, _, err := pgseed.SeedAccount(context.Background(), nil, false)
 			if err == nil || !strings.Contains(err.Error(), "PUG_DEMO_ADMIN_PASSWORD") {
 				t.Fatalf("err = %v, want a PUG_DEMO_ADMIN_PASSWORD error", err)
 			}

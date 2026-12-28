@@ -540,7 +540,7 @@ func appDashboard() dashDef {
 				"### 📱 Mobile app & push\n\n"+
 					"Ship releases with confidence and see what push notifications earn.\n\n"+
 					"- **Version adoption** as each release rolls out\n"+
-					"- **Crashes per day**, spiking after each release\n"+
+					"- **Crashes per day**, spiking after a bad release\n"+
 					"- **Push to purchase**, step by step\n"+
 					"- **Where the app is used**, on a map\n\n"+
 					"The web, iOS and Android SDKs feed the same profiles that push campaigns reach.\n",

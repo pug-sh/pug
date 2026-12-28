@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 
 	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
@@ -16,10 +15,14 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// SeedDemoNotes writes the notes of the demo's script (chseed.Notes) that began
-// by now and that the project doesn't have yet, as the demo user.
-func SeedDemoNotes(ctx context.Context, pg *pgxpool.Pool, project dbread.Project, now time.Time) error {
-	tx, err := pg.Begin(ctx)
+// SeedDemoNotes writes those of notes that the project doesn't have yet, as the
+// demo user. Only whoever holds the demo's lock may call it, since two at once
+// could each write a note.
+func SeedDemoNotes(ctx context.Context, db DB, projectID string, notes []chseed.Note) error {
+	if len(notes) == 0 {
+		return nil
+	}
+	tx, err := db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin the demo's notes: %w", err)
 	}
@@ -29,14 +32,9 @@ func SeedDemoNotes(ctx context.Context, pg *pgxpool.Pool, project dbread.Project
 	if err != nil {
 		return fmt.Errorf("find the demo user: %w", err)
 	}
-	// Two runs at once, such as the worker's and `pug seed`'s, would both find a
-	// note missing and write it. The second waits here until it can see the first's.
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE", project.ID); err != nil {
-		return fmt.Errorf("lock the demo project: %w", err)
-	}
 	// A note is known by its start, which no two of the script's share. Someone
 	// else's can share it, since a note for a day starts at midnight too.
-	rows, err := tx.Query(ctx, "SELECT start_time FROM annotations WHERE project_id = $1 AND author_id = $2", project.ID, author.ID)
+	rows, err := tx.Query(ctx, "SELECT start_time FROM annotations WHERE project_id = $1 AND author_id = $2", projectID, author.ID)
 	if err != nil {
 		return fmt.Errorf("read the demo's notes: %w", err)
 	}
@@ -44,12 +42,12 @@ func SeedDemoNotes(ctx context.Context, pg *pgxpool.Pool, project dbread.Project
 	if err != nil {
 		return fmt.Errorf("read the demo's notes: %w", err)
 	}
-	for _, n := range chseed.Notes(project.CreateTime.Time, now) {
+	for _, n := range notes {
 		if slices.ContainsFunc(stored, n.Start.Equal) {
 			continue
 		}
 		if err := dbwrite.New(tx).CreateAnnotation(ctx, dbwrite.CreateAnnotationParams{
-			ID: xid.New().String(), ProjectID: project.ID, AuthorID: author.ID,
+			ID: xid.New().String(), ProjectID: projectID, AuthorID: author.ID,
 			StartTime: dbtypes.NewTimestamptz(n.Start), EndTime: dbtypes.NewTimestamptz(n.End),
 			Text: n.Text, Emoji: n.Emoji, Category: n.Category.String(),
 		}); err != nil {

@@ -1,7 +1,6 @@
 package seed_test
 
 import (
-	"sync"
 	"testing"
 	"time"
 
@@ -49,7 +48,7 @@ func TestSeedDemoNotes(t *testing.T) {
 
 	seedNotes := func(now time.Time) []*annotationsv1.Annotation {
 		t.Helper()
-		if err := pgseed.SeedDemoNotes(ctx, db.PgW, project, now); err != nil {
+		if err := pgseed.SeedDemoNotes(ctx, db.PgW, project.ID, chseed.Notes(project.CreateTime.Time, now)); err != nil {
 			t.Fatal(err)
 		}
 		all, _, err := annotations.NewService(db.PgW).List(ctx, project.ID, sale.AddDate(-1, 0, 0), sale.AddDate(1, 0, 0), 500, "")
@@ -83,33 +82,6 @@ func TestSeedDemoNotes(t *testing.T) {
 	}
 	if diff := cmp.Diff(chseed.Notes(project.CreateTime.Time, sale), got); diff != "" {
 		t.Errorf("the owner's notes (-script +stored):\n%s", diff)
-	}
-}
-
-// The worker and `pug seed` can write the notes at the same time. Each note is still written once.
-func TestSeedDemoNotesAtOnce(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test")
-	}
-	db := testutil.SetupPostgres(t)
-	ctx := t.Context()
-	project, now := mustSeedAccount(t, ctx, db, ""), time.Now()
-
-	var runs sync.WaitGroup
-	for range 8 {
-		runs.Go(func() {
-			if err := pgseed.SeedDemoNotes(ctx, db.PgW, project, now); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	runs.Wait()
-	var got int
-	if err := db.PgW.QueryRow(ctx, "select count(*) from annotations").Scan(&got); err != nil {
-		t.Fatal(err)
-	}
-	if want := len(chseed.Notes(project.CreateTime.Time, now)); got != want {
-		t.Errorf("8 runs at once wrote %d notes, want the script's %d", got, want)
 	}
 }
 

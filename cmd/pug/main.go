@@ -213,7 +213,7 @@ var eventsCmd = &cobra.Command{
 
 var demoWorkerCmd = &cobra.Command{
 	Use:   "demo",
-	Short: "Start the rolling demo-traffic generator (seeds the demo project on first run)",
+	Short: "Build the demo project, or bring it up to now, and go on with its live traffic",
 	Run:   run(demoworker.Run),
 }
 
@@ -473,7 +473,7 @@ var devCmd = &cobra.Command{
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
 		demoEnabled := demoworker.Enabled(sigCtx)
 		if demoEnabled {
-			fmt.Println("  "+yellow+"Demo:"+reset, "rolling traffic for the demo project (seeds on first run)")
+			fmt.Println("  "+yellow+"Demo:"+reset, "live traffic for the demo project (built on the first run)")
 		} else {
 			fmt.Println("  "+yellow+"Demo:"+reset, "disabled (set PUG_DEMO_ENABLED=true to enable)")
 		}
@@ -549,23 +549,22 @@ var clickhouseMigrateCmd = &cobra.Command{
 
 var seedCmd = &cobra.Command{
 	Use:   "seed",
-	Short: "Seed the demo project (events first, then profiles for exactly those users)",
-	Long: "Resets Postgres and ClickHouse (unless --no-reset), then runs the same\n" +
-		"event-gated flow as the demo worker: ensure the demo account, backfill\n" +
-		"events, seed Postgres profiles for only the users that produced events,\n" +
-		"and copy them into ClickHouse. Profiles therefore exist only for users\n" +
-		"with events, matching `pug worker demo`.",
+	Short: "Reset the databases and build the demo project",
+	Long: "Resets Postgres and ClickHouse, then builds the demo as `pug worker demo`\n" +
+		"does: its account, boards and goals, the last months of its shop, and the\n" +
+		"notes that pug would have written about them.\n\n" +
+		"With --no-reset nothing is deleted. The demo is brought up to now, or\n" +
+		"built if there is none that follows the script, beside an older one.",
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx, done := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer done()
 
 		dotenv.LoadOrExit(ctx)
 
-		count, _ := cmd.Flags().GetInt64("count")
-		batchSize, _ := cmd.Flags().GetInt("batch")
+		months, _ := cmd.Flags().GetInt("months")
 		noReset, _ := cmd.Flags().GetBool("no-reset")
 
-		if err := seed.Run(ctx, seed.Options{Count: count, BatchSize: batchSize, NoReset: noReset}); err != nil {
+		if err := seed.Run(ctx, seed.Options{Months: months, NoReset: noReset}); err != nil {
 			slog.ErrorContext(ctx, "seed error", slogx.Error(err))
 			os.Exit(1)
 		}
@@ -607,9 +606,8 @@ func init() {
 	rootCmd.AddCommand(devCmd)
 	rootCmd.AddCommand(migrateCmd)
 
-	seedCmd.Flags().Int64P("count", "c", 500_000, "total number of events to generate")
-	seedCmd.Flags().IntP("batch", "b", 10_000, "number of events per ClickHouse batch")
-	seedCmd.Flags().Bool("no-reset", false, "skip migrate down/up; truncate the demo tables and re-seed instead")
+	seedCmd.Flags().Int("months", 2, "how many months of history a new demo gets, 1 to 6")
+	seedCmd.Flags().Bool("no-reset", false, "keep the databases, and only bring the demo up to now")
 	rootCmd.AddCommand(seedCmd)
 
 	emailPreviewCmd.Flags().BoolVar(&emailPreviewText, "text", false, "render the plaintext twin instead of HTML")

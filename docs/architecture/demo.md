@@ -5,9 +5,13 @@ show every capability Pug renders, on data that reads like a real shop.
 
 The shop is "Pug & Pals", a dog supply store whose shoppers are the dogs. It has a
 web store, iOS and Android apps, and a paid Club. `pug worker demo` makes all of
-it: the project, five boards, six months of history, and then live traffic. It
-runs only while `PUG_DEMO_ENABLED` is on. `pug seed` makes the same shop once, for
-local work, and adds no live traffic.
+it: the project, five boards, three goals, six months of history, and then live
+traffic. It runs only while `PUG_DEMO_ENABLED` is on. `pug seed` makes the same
+shop once, for local work, and adds no live traffic.
+
+A database that got its demo from an earlier version keeps it until somebody has
+it rebuilt. This page is about the new one, but for its section
+["The old demo"](#the-old-demo).
 
 ## Principles
 
@@ -16,8 +20,8 @@ local work, and adds no live traffic.
    line.
 2. **One hero per board.** Across the boards, every chart Pug draws well appears
    at least once.
-3. **A story you can read in five seconds.** A sale, a push day, an app release
-   that crashes.
+3. **A story you can read in five seconds.** A sale, an evening without the shop,
+   an app update that crashes.
 4. **Legible at a glance.** At most 5 series per chart (4 plus Others). Money in
    dollars. Only the cohort table scrolls.
 5. **Mixed colours across each board.** A single-series chart takes its event's
@@ -30,9 +34,9 @@ local work, and adds no live traffic.
    seven.
 7. **Web, iOS, Android and push on the same boards.** That is what sets Pug
    apart.
-8. **It ages well.** Windows are relative to now, episodes recur, and one
-   generator makes both the history and the live traffic, so the boards look the
-   same next month.
+8. **It ages well.** Windows are relative to now, the calendar goes round, and one
+   script makes both the history and the live traffic, so the boards look the same
+   next month.
 
 ## Charts
 
@@ -102,7 +106,7 @@ them.
 
 On every start the worker creates the boards that the project lacks, by name, and
 updates the rest. It never deletes a board, so one that the code renames or drops
-stays until the demo is rebuilt.
+stays until somebody deletes it.
 
 Each explainer's closing line teaches a different platform fact:
 
@@ -300,16 +304,16 @@ so most of them collapse into "Others", and labels are cut off. So the rules are
    below land on ten different colours.
 3. **Sessions start in different places.** The landing page depends on the channel,
    so the first column has five or six nodes, not one giant Home.
-4. **Sessions walk a real path.** A web session follows one of 23 journeys, such
-   as browsing, searching or checking out, and every change of page sends a page
-   view.
+4. **Sessions walk a real path.** A web session follows one of about two dozen
+   journeys, such as browsing, searching or checking out, and every change of page
+   sends a page view.
 5. **Four hops, full width, 32 rows tall.** Each column needs about 170px, so a
    five-column Sankey at two-thirds width scrolls sideways. `max_nodes` is 10, the
    size of the vocabulary, so no "Others" node appears.
 
-| Labels (`page_type`) | Landing mix |
+| Labels (`page_type`) | Where sessions start |
 |---|---|
-| Home, Collections, Product, Search, Cart, Checkout, Confirmation, Guide, Club, Account | Home 38%, Product 26% (ads, social), Collections 20% (email), Guide 10% (organic search), Search 5% (direct) |
+| Home, Collections, Product, Search, Cart, Checkout, Confirmation, Guide, Club, Account | Home, Product (ads, social), Collections (email), Guide (organic search), Search (direct) |
 
 One Sankey is enough, so the app board does without.
 
@@ -340,83 +344,126 @@ colour, because comparing channels is its point.
 
 ## Data
 
-One generator, `internal/app/seed/clickhouse`, makes the history and the live
-traffic. Its events go straight to ClickHouse, without NATS.
+One script, `internal/app/seed/clickhouse/script.go`, makes the history and the
+live traffic. Who comes, what they do and what goes well or wrong all follow from
+the project's id, the start of its history and the time. So whoever plays the
+script writes the same events with the same ids. From one run to the next it only
+needs two times: when the history starts, and up to when it is written. The events go
+straight to ClickHouse, without NATS.
 
-### People and sessions
+### People and visits
 
-- **People.** There are 10,000. A fixed seed gives each one a city, one to three
-  devices, a join date, how often they visit, and for 30% a Club membership. So
-  the history, the live traffic and a restarted worker agree on who everyone is.
-  Joins are spread over three years from the start of 2025. 40% stay for good, and
-  the rest leave after 45 days on average.
-- **Profiles.** Only people with events have one. Somebody whose join date is still
-  ahead gets theirs when they first come.
-- **Sessions.** A session is a person, one of their devices, a start time and a
-  journey. The first one within 36 hours of joining is a sign-up on the web or an
-  install in an app, once per person. A checkout carries one cart from the product
-  page to the order, with the same ids and amounts. A later session can pick up a
-  cart that was left, and a refund names a real order.
-- **Start times** follow the person's own day, the week, and the episodes below.
-- **Channels.** A quarter of web sessions come from a campaign, or 45% during a
-  sale. About 3% come from an AI product (see "Visits from AI"). The rest are
-  direct, or come from search and social sites. Every web event keeps the landing
-  referrer, as a single-page store's `document.referrer` does, so `$channel` holds
-  for the whole session.
-- **Club trials.** A web session 3 to 14 days after a trial settles it. 45% of
-  them convert, on the trial's plan, and a subscriber never tries again. The
-  trial's id decides, so a restart changes no outcome. When the worker starts, it
-  reads back from the stored events who has signed up, who has subscribed and who
-  has tried the Club. Fewer trials convert in the history, whose sessions are made
-  in no particular order.
+`people.go` works out everybody's visits, from the day they first come on.
 
-### How much
+- **Who comes.** At the start 225 people a day come for the first time. That grows
+  by 7% a month for a year and by 1% after it, so a demo that runs for years
+  doesn't outgrow its server. Everybody has a city, and one device or two. Four in
+  five stop coming within some weeks, and the others stay for up to 400 days.
+- **Why they come.** Each channel brings its share of the visitors, and each has
+  its own share who sign up or order something: 14 in 100 of the newsletter's
+  first visitors sign up, but 3 or 4 of paid social's. Ads run in four countries,
+  and the app is popular in India, Brazil and Indonesia.
+- **What they do.** A visit follows one journey, such as browsing or a checkout.
+  A checkout carries one cart from the product page to the order, with the same
+  ids and amounts. A later visit can pick up a cart that was left, and a refund
+  names a real order. Every web event keeps the landing referrer, as a single-page
+  store's `document.referrer` does, so `$channel` holds for the whole session.
+- **Who comes back.** Whoever signed up does so more often. So does whoever saves a
+  product on their first visit, however keen they are otherwise. That habit is
+  there to be found.
+- **Profiles.** Whoever signs up gets one, written again when they join the Club.
+  Everybody else stays an anonymous visitor.
+- **The Club.** Somebody tries it once in their life. 45% of the trials are paid
+  for a week later.
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `PUG_DEMO_SEED_COUNT`, or `pug seed --count` | 500,000 | events in the six months of history |
-| `PUG_DEMO_PEAK_SESSIONS_PER_MIN` | 6 | live sessions a minute in the busiest hour, about 30,000 events a day |
+The six months of a new demo's history are about 2.7 million events. Its last 30
+days hold about 19,000 people, 2,900 sign-ups, 2,500 orders and 420,000 events, a
+quarter of them crawler requests.
 
-The default count suits a quick local seed. It fills the history at about a tenth
-of the live rate, so charts step up where live traffic begins, and people from the
-history seem to come back more from then on. About 5 million keeps the two level.
+### The calendar
 
-### The story
+`calendar.go` says what happens in the shop. It goes round every 30 days, as long
+as the boards' window, so a board always shows one sale. The days, their order and
+their sizes differ from one round to the next.
 
-| Beat | When | Where it shows |
-|---|---|---|
-| The shop grows about 5% a month, as the people who stay add up. Live traffic is level. | through the history | every trend, and KPI deltas |
-| A weekly rhythm: Saturday has nearly twice Tuesday's traffic | every week | daily charts |
-| A five-day sale, with 1.45 times the traffic and about 3.5 times the orders | every six weeks | Revenue by category, Visitors by channel, Revenue by campaign |
-| A push day, when 40% of the members' app sessions begin with a push | every six weeks, two weeks after a sale begins | Push opens, Push to purchase |
-| A dog blog's post, which sends about 200 visitors in a day | a week after each push day | The note pug writes about them by itself, where `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` is on. Older posts in the backfilled history have none, since pug judges only today and yesterday |
-| An app release. For three days, the app crashes about five times as often and starts a third slower. | every eight weeks | App version adoption, Crashes per day, App cold start |
-| Apps sell more than the web: about 7% of their sessions end in an order, against 4% | always | Orders by platform |
-| Guides are read deepest, and carts barely scroll | always | How far shoppers scroll |
-| Satisfaction is high, about 8.5 out of 10 | always | Customer satisfaction |
+| What | How often | Where it shows | Who notes it |
+|---|---|---|---|
+| A five-day sale, with 1.2 to 1.7 times the traffic and more than twice the orders | every round | Revenue by category, Visitors by channel, Revenue by campaign | The owner the sale, pug a best day |
+| A website sends hundreds of people within three days: a dog blog, YouTube, a newsletter or Reddit | once or twice a round | Visitors by channel | Pug, with how many of them reached each goal |
+| A new product, for a week on the front page and on the app's first screen. A push tells the app's people about it | every round | Push opens, Push to purchase | Pug, as a new page and as new content in the app |
+| An app update, which people install over some days | every round | App version adoption | Pug |
+| An update that crashes, until the next one two days later | every third round | Crashes per day, Top errors | The owner |
+| Card payments fail on the website for most of a day | every third round | Orders by platform, Top errors | The owner |
+| The shop is down for about six hours | every third round | Visitors per day | The owner |
+| No ads for two days | every second round | Visitors by channel | The owner |
+
+The shop is never down for longer, since whoever opened the demo just then would
+find it dead. Beside the calendar there is a week, whose Saturday has a seventh
+more traffic than its Tuesday, and people's own day: hardly anybody comes at 4 in
+the morning where they live.
 
 ### Notes
 
-The demo's owner, Biscuit, notes the story on the charts, as a team running the
-shop would: one note for each sale, push day and app update that crashes.
-`seed.Notes` reads them off the calendar that the traffic follows (`episodes.go`),
-so the two always agree. An update that comes out as a sale or a push day begins
-shares its note. When the worker starts it writes the notes that the project
-doesn't have yet, and later a new one within the hour once something begins.
-`pug seed` writes them too.
+The demo's owner, Biscuit, notes what a team knows by itself: each sale on its
+first day, and each bad day once it is over (`Script.Notes`). A note is written once,
+when its time has come, so one that somebody removes stays removed.
 
-Sales and push days are in the Campaign category and crashes in Incident, so
-`explain_change` can offer them as a possible cause. It leaves the days of a
-crash with a note of its own out of its comparison ([findings.md](findings.md)).
+Pug writes the others, by the rules it has for every project
+([notes-pass.md](notes-pass.md)). Its jobs only judge today and yesterday, so while
+the worker writes the history it stops after each day, and pug looks at that day as it
+would have that night (`notes.Service.Look`, `releases.Service.LookAtApps`). The
+script itself never writes one of pug's notes. In the history every kind of note is
+on, whatever the settings of `pug cron notes` say. After it that job writes them, if
+it runs and its settings are on.
+
+Sales are in the Campaign category and bad days in Incident, so `explain_change` can
+offer them as a possible cause. It leaves the days of an incident out of its
+comparison ([findings.md](findings.md)).
+
+### Goals
+
+The project gets three: "Sign up", "Try the Pug Club" and "Place an order". They are
+added once, before the first event, so somebody can change or remove them.
+
+### How it is written
+
+- **By one process at a time.** Whoever writes the demo holds a Postgres advisory
+  lock: `pug worker demo`, `pug dev` and `pug seed`. A second worker says so in its
+  log and tries again every 30 seconds, and `pug seed` ends. The lock lasts as long
+  as a connection of its own, which is checked before every insert, or every 5 seconds
+  for an old demo. So there can be no pooler in transaction mode between the worker and
+  Postgres. The goals, the owner's notes, the two times and the finish go through that
+  connection too, so nobody writes them without the lock.
+- **Each event once.** An insert holds six hours of the script at most. Once it is
+  stored, the worker saves how far the demo is written (`demo.written.<project id>` in
+  `cron_state`). ClickHouse can have a part of the next insert, if that one failed, so
+  whoever goes on reads which events are there from that time on and leaves them out.
+- **Nothing late.** A worker can lose its lock while an insert is on its way. Each
+  insert has 30 seconds, and whoever takes the lock of a demo that somebody has begun
+  waits 40 before it reads anything.
+- **Without gaps.** After an outage the worker first writes what happened meanwhile.
+  It starts over by itself 30 seconds after any error.
+- **Without the releases job.** Pug skips a look at an app that is older than its last
+  one, and the build looks at past days. So `pug cron releases` leaves a demo out until
+  it is finished.
+
+Four things need a hand:
+
+1. **An outage of two days or more.** Pug may have noted that hardly anybody came.
+   The events are there afterwards, but the note stays until somebody deletes it.
+2. **A release that changes the script, or brings new rules for a time zone,** after an
+   insert that failed halfway. What that one stored, six hours of events at most, can be
+   there twice then.
+3. **An insert that stored its events and not their rows in the rollups.** The next
+   one finds the events and leaves them out, so charts stay up to six hours short.
+4. **A ClickHouse that lost events, beside a Postgres that didn't.** The worker goes on
+   from the time it saved. Delete the project, and it builds the demo again.
 
 ### Where it is simpler than a real shop
 
 | What | Where you notice |
 |---|---|
-| Every channel converts alike | Which channels convert |
-| Two in three pushes get opened | Push opens, Push to purchase |
-| One mix of countries for everybody, so paid visitors and app users live where everyone else does | the three maps, which look alike |
-| Members order no more often than everyone else | Orders: members vs everyone else |
+| Most pushes get opened | Push opens, Push to purchase |
 | A dog's age doesn't change what it buys | What senior dogs buy |
 | Satisfaction doesn't move over time | Customer satisfaction |
 | Nobody visits without cookies | the include-cookieless toggle changes nothing |
@@ -451,9 +498,9 @@ show.
 
 ### What the demo writes
 
-The worker writes `crawler_request` events itself, straight to ClickHouse like
-the rest of its traffic. It builds each one the way the events handler's
-`asCrawlerEvent` does, as `botTag` and `applyAttribution` follow ingest elsewhere:
+Its `crawler_request` events go straight to ClickHouse like the rest of its
+traffic. Each is built the way the events handler's `asCrawlerEvent` does it, as
+`botTag` and `applyAttribution` follow ingest elsewhere:
 
 | Field | Value |
 |---|---|
@@ -467,15 +514,13 @@ the rest of its traffic. It builds each one the way the events handler's
 | `$status_code` | 200, or 304 for about one in six search-engine requests, as they re-check pages they hold. About 1.5% fail, for four reasons (see "Failures"). |
 
 Like the handler, it adds no geo, user agent fields, channel, UTM or custom
-properties. Crawler ids never get a profile: the live loop plays them as it
-plays bot sessions, without `ensureProfile`. Crawler requests count toward the
+properties. Crawler ids never get a profile. Crawler requests count toward the
 demo org's usage like any event, and the demo org isn't billed.
 
 ### The crawlers
 
-25 crawlers, about 3,200 requests on a day without a burst, a tenth of the
-demo's events. The crawler table lists the top 20, so it ends in an "Other
-crawlers" row.
+25 crawlers, about 3,200 requests on a day without a burst. The crawler table
+lists the top 20, so it ends in an "Other crawlers" row.
 
 | Company | Crawler | Purpose | A day | IP check |
 |---|---|---|---|---|
@@ -515,9 +560,9 @@ How each purpose moves:
 
 | Purpose | Shape |
 |---|---|
-| answers | Follows `TrafficFactor`, the curve live human traffic uses, since a person asked for each one. Grows about 8% a month (see "Growth"). |
+| answers | Follows the shoppers' day and week, since a person asked for each one. Grows about 8% a month (see "Growth"). |
 | search, seo, other | Flat around the clock, with some noise from hour to hour. |
-| training | A low steady rate, plus bursts. Each training crawler returns on its own cycle, anchored to `userJoinEpoch` like the sales, and makes about 1,200 extra requests over six hours: meta-externalagent every 9 days, Bytespider every 11, GPTBot every 16, ClaudeBot every 23, CCBot every 30. That is a burst about every three days. |
+| training | A low steady rate, plus bursts. Each training crawler returns on its own cycle, anchored to `userJoinEpoch`, and makes about 1,200 extra requests over six hours: meta-externalagent every 9 days, Bytespider every 11, GPTBot every 16, ClaudeBot every 23, CCBot every 30. That is a burst about every three days. |
 
 What they fetch:
 
@@ -533,8 +578,10 @@ collector skips only scripts, styles, images and fonts.
 
 ### Visits from AI
 
-About 3% of web sessions arrive from an AI product. They go through the real
-`attribution.Derive`, which books them to the AI Assistants channel:
+About 3% of people's first visits to the website come from an AI product, and 1% of
+their later ones. They begin 40 days into the history, so the first of them is news
+there, which pug notes. They go through the real `attribution.Derive`, which books
+them to the AI Assistants channel:
 
 | Source | Share | Arrives with |
 |---|---|---|
@@ -548,14 +595,6 @@ About 3% of web sessions arrive from an AI product. They go through the real
 fetch most, the two guides and three products above, and the rest on another
 product or the home page. So "Answered from" and the AI visits' landing pages
 tell one story: the pages AI reads are the pages it sends shoppers to.
-
-AI visits are human sessions, so the human backfill writes them with the rest. A
-project whose history has none gets them on the worker's next start, the way it
-gets crawler requests: newest day first, one day per insert, carrying on before
-the earliest AI visit stored. Each day gets about 3% of the web sessions already
-stored for it, and the visits go only to users who already have a profile, so
-this creates none. A project whose human backfill made AI visits has them from the
-window's first day, so there it does nothing.
 
 ### Failures
 
@@ -576,9 +615,8 @@ No 400s.
 Some bots do run JavaScript, so the demo also has bot sessions that send page
 views (`botProfiles`): Googlebot, bingbot, AhrefsBot, SemrushBot and two scrapers,
 one on a cloud network and one with headless Chrome's default screen. GPTBot,
-ClaudeBot and PerplexityBot are not among them. Bots are 2.5% of the history's
-sessions. Live, they come at a steady rate around the clock, 4% of the busiest
-hour's.
+ClaudeBot and PerplexityBot are not among them. One comes along with 3 in 100
+visits.
 
 Their page views carry `$bot` and `$bot_reason`, and `$crawler_category` and
 `$crawler_company` when `crawler.Match` knows the user agent, as ingest's bot
@@ -587,41 +625,17 @@ tagging sets them. Board 2's "Crawler visits, by bot" splits them by
 
 ### Growth
 
-Answers and the AI visit share grow about 8% a month until the demo project's
-create time, then hold. Every rebuild therefore shows the rise, and live traffic
-levels off.
+Answers and the AI visit share grow about 8% a month for the first 180 days of the
+history, then hold. So a new demo shows the rise, and live traffic levels off.
 
-### History
-
-Crawler requests have no users and no profiles, so they don't need the human
-backfill. On every start, once the human backfill step is done, the worker:
-
-1. Finds the earliest `crawler_request` in the project, or takes now when there
-   is none.
-2. Walks back from that day to the start of the six-month window, one UTC day per
-   insert. Each day's requests come from a random source seeded by the project
-   and the day, with event ids derived the same way, so a day made twice is the
-   same rows.
-3. Starts live traffic, which adds crawler requests from then on.
-
-Each day is one insert, so a run that dies part-way leaves whole days, and the
-next start carries on from the earliest of them. A restart never repeats a day
-or skips one.
-
-The human backfill's check counts every event but crawler requests, so their
-backfill can't make a human one look done or half-done. `pug seed` runs the same
-step last, after the profiles, so a failure there can't leave events without
-profiles.
-
-A project whose history was written without crawler requests therefore gets six
-months of them on the worker's next start, with no rebuild. The AI visit backfill
-runs after both, since it needs the human backfill's profiles.
+Each UTC day's crawler requests come from a random source seeded by the project and
+the day, with event ids derived the same way.
 
 ### What it shows
 
 | Beat | Where it shows |
 |---|---|
-| AI answers grow about 8% a month, faster than the shop | The Answers tile and chart |
+| AI answers grow about 8% a month | The Answers tile and chart |
 | Answers follow the shoppers' day | The Answers chart, hour by hour |
 | Search engines and SEO tools crawl around the clock | The Search and SEO tiles |
 | Training crawlers come in bursts, each on its own cycle | The Training tile and chart |
@@ -639,66 +653,100 @@ runs after both, since it needs the human backfill's profiles.
    `applyAttribution`'s test mirrors the handler's, and ingest's session id.
 3. A crawler request fails only for the reasons in "Failures", and two weeks
    hold all four, about 1.5% of requests.
-4. A backfill stopped part-way and run again ends with exactly the rows of one
-   that wasn't stopped, in memory and on ClickHouse. The AI visit backfill
-   writes each day once, gives a day of 2,000 web sessions about 60 visits, and
-   uses no user without a profile.
-5. Each AI source books to AI Assistants through `attribution.Derive`.
-6. No `botProfiles` user agent belongs to OpenAI, Anthropic or Perplexity.
-7. On a seeded project, the last 24 hours hold answers, search, training and seo
-   requests, a `failed` verdict, and AI Assistants sessions.
+4. Each AI source books to AI Assistants through `attribution.Derive`.
+5. No `botProfiles` user agent belongs to OpenAI, Anthropic or Perplexity.
+6. The last 24 hours hold answers, search, training and seo requests, a `failed`
+   verdict, and AI Assistants sessions.
 
 ## Rebuilding the demo
 
-The worker writes the history once, when the demo project has no events. Events
-carry random ids, so writing it again would add to what is there, and the purge
-refuses a live project. So the way to replace the data is to delete the project.
+The demo is one project in the demo's org: a finished one, else the one that is
+being built, else an old one. Visitors get the org's oldest live project
+(`DemoSignIn`).
 
-The demo project is the demo org's oldest live one, for both the seeder and
-`DemoSignIn`. When the org has none, the worker creates one and backfills it.
+### In place of an old demo
 
-By hand, at a quiet hour:
+A release changes nothing by itself: the worker goes on with the old demo until
+`PUG_DEMO_REBUILD_ENABLED` is on. Then it builds the new one beside it.
 
-1. Check that the demo org has no other live project, or the oldest one left
-   becomes the demo.
-2. Delete the demo project, whose id `DemoSignIn` returns:
-   `pug projects delete <demo project id> --actor <you>`.
-3. Right away, restart the worker, or roll out its new version. The old one writes
-   to the deleted project until it stops.
-4. The demo is down until the new project exists. Its boards then fill in while the
-   backfill runs.
-5. If the backfill is interrupted, delete the new project the same way and restart
-   the worker.
+1. It creates the project "Pug & Pals (being built)" and adds the goals. From then on
+   the old demo gets no new traffic. Visitors still get it, but they have the new one in
+   the project menu under that name.
+2. It writes the history day by day, with pug's look at each. After each day it rests
+   for as long as the day took, so that other projects' queries get their turn. Its
+   log has a line for every ten days. A restart goes on where it stopped.
+3. At the very end the project gets its name, and the start of its history as its
+   creation time. Pug's jobs judge nothing before a project's creation, so they never
+   see a history that is written in part. The new project is now the oldest one, so
+   new visitors get it. Someone who was in the old demo before stays there until it is
+   deleted, and has both in the project menu.
 
-An hour after the delete, `pug cron purge` starts to erase the old project.
+Don't rename the project while it is being built. The worker knows it by its name.
 
-A release that renames or drops a board needs a rebuild. Roll it out to the worker
-in step 3 and not before: on the old project it would add the new board beside the
-old one.
+Then look at it, and by hand:
 
-Side effects:
+- **To keep it,** delete the old one at a quiet hour:
+  `pug projects delete <project id> --actor <who>`. The worker logged this line with the
+  id when it created the new project. An hour later `pug cron purge` starts to erase the
+  old one's events. An old demo from before the new one's history is still the oldest
+  project, so visitors only get the new one after this.
+- **To go back,** turn the setting off first, and then delete the new project. The worker
+  goes on with the old one within a minute. The other way round it would begin to build
+  another.
+
+While a new demo exists, don't run an earlier version of the worker, which takes the
+org's oldest project for its own old demo. If a release has to go back, stop the worker
+until the next one.
+
+### In place of a new demo
+
+There is no way to build a second new demo beside the first. Delete the project. The
+worker notices within seconds and starts to build another half a minute later, which
+visitors see while it is being written. With an old demo still there it is as above.
+
+### What comes with it
 
 1. The project id changes, so links to pages inside the demo stop resolving.
-2. Open demo tabs fail until they reload.
+2. Tabs that are open in a deleted demo fail until they reload.
 3. The demo org's usage counts both projects for the current period, because
    deletion keeps usage. The demo org is not billed.
 4. Purging the old project rewrites every ClickHouse part that holds its rows, so
    expect some minutes of merge load.
 5. Boards and notes that somebody added to the old project by hand go with it.
 
-Locally, `pug seed` drops both databases' tables and starts again. With
-`--no-reset` it keeps them, and clears the demo project's profiles and its rows in
-`events`. The rollups and the activity states still count the old rows.
+### Locally
+
+`pug seed` drops both databases' tables and builds the demo again. It writes two months
+of history, enough for any 30 days and the 30 before them. `--months` makes that 1 to 6.
+With `--no-reset` it deletes nothing. It brings the demo up to now, or builds the new
+one beside an old one.
+
+## The old demo
+
+A demo from an earlier version is one whose events have random ids, so nobody can tell
+which of them are stored. The worker goes on with it as before, with the generator that
+made it (`live.go`, `episodes.go`, `ai_visits.go`, `demo_users.go`). It plays random
+sessions of 10,000 people, with a sale and a push day every six weeks and an app release
+every eight. It has no goals, and all its notes are the owner's.
+
+These settings are for the old demo only: `PUG_DEMO_PEAK_SESSIONS_PER_MIN`,
+`PUG_DEMO_SEED_COUNT` and `PUG_DEMO_SEED_BATCH`. They and the generator go once
+demo.pug.sh has the new demo.
 
 ## Tests
 
 1. **Boards.** Every tile's query is valid for its board's window and can be
    stored. The tiles fit the app's 72-column grid and don't overlap. Each tile
-   reads only events, properties and values that the generator writes. No test
+   reads only events, properties and values that the demo writes. No test
    runs the queries, so a tile can pass them all and still look wrong.
-2. **Generator.** People and episodes are the same in every run. A session stays
-   within its person's time in the shop and never reaches into the future. Carts,
-   orders and trials keep their ids and amounts. People sign up once, and trials
-   convert once, a restart included. Notes follow the episodes.
-3. **Rebuild.** A deleted demo project gets a new one in the demo org, which can
-   seed its profiles before the purge runs, and later seeds keep it.
+2. **The script.** It gives the same events whether it is played at once, in pieces or
+   from the middle. Each kind of day shows in the numbers, and no text of a note comes
+   back within 150 days. Carts, orders and trials keep their ids and amounts. No 30
+   days bring much less revenue than the 30 before.
+3. **Writing it.** After an insert that was stored in part, a stop in the middle of the
+   history or a lost lock, whoever goes on stores every event once, also when an insert
+   of the one before arrives late. Events that somebody else sends to the project change
+   nothing. The old demo's worker ends without its lock, and the next one goes on.
+4. **The build.** Visitors get the old demo until the new one is finished. What
+   somebody removes while it is being built stays removed. Pug's notes are what its
+   rules say, and its jobs add none afterwards.

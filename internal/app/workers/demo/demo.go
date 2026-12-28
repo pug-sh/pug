@@ -18,6 +18,10 @@
 // doesn't restart-loop). Peak volume is controlled by
 // PUG_DEMO_PEAK_SESSIONS_PER_MIN (default 6: 30-50k events/day with the
 // default journey mix).
+//
+// All of that is the old demo's. The one that follows the script
+// (internal/app/seed/clickhouse/script.go) is in build.go: on a database without a
+// demo, or, with PUG_DEMO_REBUILD_ENABLED, beside an old one.
 package demo
 
 import (
@@ -45,6 +49,9 @@ import (
 )
 
 type Config struct {
+	// Rebuild has a database with an old demo build the new one beside it.
+	Rebuild bool `env:"PUG_DEMO_REBUILD_ENABLED,default=false"`
+	// The rest is about an old demo.
 	PeakSessionsPerMin float64 `env:"PUG_DEMO_PEAK_SESSIONS_PER_MIN,default=6"`
 	// One-time backfill volume used when the demo project has no events yet.
 	SeedCount int64 `env:"PUG_DEMO_SEED_COUNT,default=500000"`
@@ -123,6 +130,20 @@ func Run(ctx context.Context) error {
 	if cfg.PeakSessionsPerMin <= 0 {
 		return fmt.Errorf("PUG_DEMO_PEAK_SESSIONS_PER_MIN must be > 0, got %v", cfg.PeakSessionsPerMin)
 	}
+	// Here, since no retry mends a bad one.
+	if _, err := pgseed.AdminPasswordFromEnv(); err != nil {
+		return err
+	}
+
+	var pgCfg postgres.Config
+	if err := envconfig.Process(ctx, &pgCfg); err != nil {
+		return err
+	}
+	pg, err := postgres.NewWriterPool(ctx, &pgCfg)
+	if err != nil {
+		return err
+	}
+	defer pg.Close()
 
 	// The worker owns the ClickHouse connection for both the one-time backfill
 	// and the eternal live stream, so it writes traffic directly (no NATS).
@@ -140,22 +161,69 @@ func Run(ctx context.Context) error {
 		}
 	}()
 
-	project, err := ensureSeed(ctx, cfg, chDB.Conn)
-	if err == nil {
-		err = seed.BackfillCrawlerRequests(ctx, chDB.Conn, project.ID, project.CreateTime.Time)
+	keepRunning(ctx, func(ctx context.Context) error { return runOnce(ctx, cfg, pg, chDB.Conn) })
+	return nil
+}
+
+// retryAfter is how long the worker waits before it starts over.
+const retryAfter = 30 * time.Second
+
+// keepRunning starts run over whenever it ends, until ctx is done.
+func keepRunning(ctx context.Context, run func(context.Context) error) {
+	for {
+		err := run(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, ErrBusy) || errors.Is(err, errDeleted) {
+			slog.WarnContext(ctx, "the demo worker starts over soon", slogx.Error(err), slog.Duration("after", retryAfter))
+		} else {
+			slog.ErrorContext(ctx, "the demo worker failed and starts over soon", slogx.Error(err), slog.Duration("after", retryAfter))
+			telemetry.RecordError(ctx, err)
+		}
+		if pause(ctx, retryAfter) != nil {
+			return
+		}
 	}
-	if err == nil {
-		err = seed.BackfillAIVisits(ctx, chDB.Conn, project.ID, project.CreateTime.Time)
-	}
-	if err == nil {
-		err = StartWorker(ctx, chDB.Conn, cfg, project)
-	}
+}
+
+// runOnce finds the demo, or creates it, brings it up to now and plays it until ctx is done or something fails.
+func runOnce(ctx context.Context, cfg Config, pg *pgxpool.Pool, ch *clickhousedeps.Conn) error {
+	lock, err := TakeLock(ctx, pg)
 	if err != nil {
-		// main logs it too, but only after telemetry has shut down.
-		slog.ErrorContext(ctx, "demo worker failed", slogx.Error(err))
-		telemetry.RecordError(ctx, err)
+		return err
 	}
-	return err
+	defer lock.Close(ctx)
+
+	project, kind, err := pgseed.SeedAccount(ctx, pg, cfg.Rebuild)
+	if err != nil {
+		return fmt.Errorf("seed postgres account: %w", err)
+	}
+	// Ensure the showcase dashboards on every start (idempotent): they are static
+	// config, independent of what the demo holds.
+	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
+		return fmt.Errorf("seed demo dashboards: %w", err)
+	}
+
+	if kind != pgseed.Old {
+		d, err := Build(ctx, lock, pg, ch, project, kind, BuildOptions{Months: 6, Rest: true})
+		if err != nil {
+			return err
+		}
+		return d.Play(ctx)
+	}
+	return lock.hold(ctx, project.ID, func(ctx context.Context) error {
+		if err := ensureSeed(ctx, cfg, pg, ch, project); err != nil {
+			return err
+		}
+		if err := seed.BackfillCrawlerRequests(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
+			return err
+		}
+		if err := seed.BackfillAIVisits(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
+			return err
+		}
+		return StartWorker(ctx, pg, ch, cfg, project)
+	})
 }
 
 type seedAction int
@@ -187,13 +255,10 @@ func decideSeedAction(n uint64, seedCount int64) seedAction {
 	}
 }
 
-// ensureSeed derives the demo project from the demo user and backfills it the
-// first time the worker starts against an empty ClickHouse. It ensures the
-// Postgres customer/org/project exists (creating it on a fresh database,
-// resolving it otherwise), backfills a few months of historical events, and
-// then seeds profiles for exactly the users those events belong to, so a
-// profile never exists for a user with no events. Users whose join date is
-// still in the future stay profile-less until they sign up live.
+// ensureSeed backfills an old demo that has no events yet: a few months of
+// historical events, and then profiles for exactly the users those events belong
+// to, so a profile never exists for a user with no events. Users whose join date
+// is still in the future stay profile-less until they sign up live.
 //
 // The backfill runs only when the project has fewer than SeedCount events. A
 // finished backfill inserts exactly SeedCount rows and live traffic only grows
@@ -203,36 +268,11 @@ func decideSeedAction(n uint64, seedCount int64) seedAction {
 // synthetic events carry random ids the events ReplacingMergeTree can't dedup
 // across runs, re-running would duplicate rather than repair, so ensureSeed
 // logs a warning and leaves the partial history in place (recovery is to
-// delete the project and restart, which backfills a new one). Returns the demo
-// project to play live traffic into.
-func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project, error) {
-	// Postgres is only needed while seeding (account + active-set profiles), so it
-	// is opened and closed here; the caller owns the long-lived ClickHouse conn.
-	var pgCfg postgres.Config
-	if err := envconfig.Process(ctx, &pgCfg); err != nil {
-		return dbread.Project{}, err
-	}
-	pg, err := postgres.NewWriterPool(ctx, &pgCfg)
-	if err != nil {
-		return dbread.Project{}, err
-	}
-	defer pg.Close()
-
-	project, err := pgseed.SeedAccount(ctx, pg)
-	if err != nil {
-		return dbread.Project{}, fmt.Errorf("seed postgres account: %w", err)
-	}
-
-	// Ensure the showcase dashboards on every start (idempotent): they are static
-	// config, independent of the event-backfill state below, so a warm restart
-	// that skips the backfill still converges the demo project's dashboards.
-	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
-		return dbread.Project{}, fmt.Errorf("seed demo dashboards: %w", err)
-	}
-
+// delete the project and restart, which builds a new demo).
+func ensureSeed(ctx context.Context, cfg Config, pg *pgxpool.Pool, ch driver.Conn, project dbread.Project) error {
 	n, err := seed.EventCount(ctx, ch, project.ID)
 	if err != nil {
-		return dbread.Project{}, fmt.Errorf("check demo data: %w", err)
+		return fmt.Errorf("check demo data: %w", err)
 	}
 	switch action := decideSeedAction(n, cfg.SeedCount); action {
 	case seedSkip:
@@ -242,10 +282,7 @@ func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project
 		// the ClickHouse profiles behind Postgres. Reconcile by re-driving the
 		// idempotent copy rather than serving a thin dashboard or demanding a
 		// manual reset.
-		if err := healDemoProfiles(ctx, pg, ch, project.ID, n); err != nil {
-			return dbread.Project{}, err
-		}
-		return project, nil
+		return healDemoProfiles(ctx, pg, ch, project.ID, n)
 	case seedWarnPartial:
 		// A previous backfill was interrupted before it finished. Re-running
 		// would duplicate rather than repair (each event has a random id the
@@ -255,13 +292,13 @@ func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project
 			slog.String("project_id", project.ID),
 			slog.Uint64("events", n),
 			slog.Int64("expected", cfg.SeedCount),
-			slog.String("recovery", "delete this project with `pug projects delete` and restart the demo worker; it backfills a new one"),
+			slog.String("recovery", "delete this project with `pug projects delete` and restart the demo worker; it builds a new demo"),
 		)
-		return project, nil
+		return nil
 	case seedBackfill:
 		// Empty project: fall through to the one-time backfill below.
 	default:
-		return dbread.Project{}, fmt.Errorf("unhandled seed action %d", action)
+		return fmt.Errorf("unhandled seed action %d", action)
 	}
 
 	slog.InfoContext(ctx, "no demo data found, backfilling before live traffic",
@@ -277,21 +314,21 @@ func ensureSeed(ctx context.Context, cfg Config, ch driver.Conn) (dbread.Project
 	// crosses their join) plus past users who churned before the backfill window.
 	indices, err := seed.BackfillEvents(ctx, ch, project.ID, project.CreateTime.Time, cfg.SeedCount, cfg.SeedBatch)
 	if err != nil {
-		return dbread.Project{}, fmt.Errorf("backfill events: %w", err)
+		return fmt.Errorf("backfill events: %w", err)
 	}
 
 	if err := pgseed.SeedProfilesForUsers(ctx, pg, project.ID, indices); err != nil {
-		return dbread.Project{}, fmt.Errorf("seed profiles for active users: %w", err)
+		return fmt.Errorf("seed profiles for active users: %w", err)
 	}
 	if err := seed.CopyProfilesToClickHouse(ctx, pg, ch, project.ID); err != nil {
-		return dbread.Project{}, fmt.Errorf("copy profiles to clickhouse: %w", err)
+		return fmt.Errorf("copy profiles to clickhouse: %w", err)
 	}
 
 	slog.InfoContext(ctx, "demo backfill complete",
 		slog.String("project_id", project.ID),
 		slog.Int("profiles", len(indices)),
 	)
-	return project, nil
+	return nil
 }
 
 // profileHealAction is the reconciliation decision for the demo profile set on a
@@ -345,7 +382,7 @@ func healDemoProfiles(ctx context.Context, pg *pgxpool.Pool, ch driver.Conn, pro
 		slog.WarnContext(ctx, "demo events present but no postgres profiles; a prior seed likely crashed before seeding profiles",
 			slog.String("project_id", projectID),
 			slog.Uint64("events", events),
-			slog.String("recovery", "delete this project with `pug projects delete` and restart the demo worker; it backfills a new one"),
+			slog.String("recovery", "delete this project with `pug projects delete` and restart the demo worker; it builds a new demo"),
 		)
 	case profileHealRecopy:
 		slog.WarnContext(ctx, "demo clickhouse profiles behind postgres; re-copying to self-heal",
@@ -391,7 +428,7 @@ type worker struct {
 // naturally rises at night when human traffic dips.
 const liveBotShare = 0.04
 
-func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread.Project) error {
+func StartWorker(ctx context.Context, pg *pgxpool.Pool, ch driver.Conn, cfg Config, project dbread.Project) error {
 	gen := seed.NewLiveGenerator()
 	if err := gen.Recall(ctx, ch, project.ID); err != nil {
 		return fmt.Errorf("read demo users back: %w", err)
@@ -402,7 +439,9 @@ func StartWorker(ctx context.Context, ch driver.Conn, cfg Config, project dbread
 		projectID:     project.ID,
 		ensured:       make(map[string]struct{}),
 		insertProfile: seed.InsertLiveProfile,
-		writeNotes:    writeNotes,
+		writeNotes: func(ctx context.Context, project dbread.Project, now time.Time) error {
+			return pgseed.SeedDemoNotes(ctx, pg, project.ID, seed.Notes(project.CreateTime.Time, now))
+		},
 	}
 
 	slog.InfoContext(ctx, "Starting demo traffic generator",
@@ -468,21 +507,6 @@ func (w *worker) noteLoop(ctx context.Context, project dbread.Project) {
 		case <-hourly.C:
 		}
 	}
-}
-
-// writeNotes opens Postgres for one write of the notes. The worker needs it only
-// some 20 times a year, so it holds no connection in between.
-func writeNotes(ctx context.Context, project dbread.Project, now time.Time) error {
-	var pgCfg postgres.Config
-	if err := envconfig.Process(ctx, &pgCfg); err != nil {
-		return err
-	}
-	pg, err := postgres.NewWriterPool(ctx, &pgCfg)
-	if err != nil {
-		return err
-	}
-	defer pg.Close()
-	return pgseed.SeedDemoNotes(ctx, pg, project, now)
 }
 
 // spawnLoop spawns sessions as a Poisson process whose rate (sessions/min)

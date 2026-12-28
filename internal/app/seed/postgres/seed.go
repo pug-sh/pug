@@ -60,29 +60,29 @@ func NewSeeder(deps *deps) *Seeder {
 // project is resolved and reused, so this is safe to call on every worker start.
 // Profile seeding is a separate, event-gated step (SeedProfilesForUsers) so a
 // profile is only ever created for a user that has events.
-func (s *Seeder) seedAccount(ctx context.Context) (dbread.Project, error) {
-	project, err := s.demoProject(ctx)
+func (s *Seeder) seedAccount(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
+	project, kind, err := s.demoProject(ctx, rebuild)
 	if err != nil {
-		return dbread.Project{}, err
+		return dbread.Project{}, kind, err
 	}
 	// Runs whether the demo user is new or found, so setting the password later
 	// still gives an existing demo org its admin.
 	if err := s.ensureAdmin(ctx, project.OrgID); err != nil {
-		return dbread.Project{}, err
+		return dbread.Project{}, kind, err
 	}
-	return project, nil
+	return project, kind, nil
 }
 
 // demoProject resolves the demo user's project, or creates the demo user, org
 // and project on a fresh database.
-func (s *Seeder) demoProject(ctx context.Context) (dbread.Project, error) {
+func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
 	read := dbread.New(s.deps.pg)
 
 	slog.InfoContext(ctx, "checking for existing demo user")
 
 	customer, err := read.GetCustomerByEmail(ctx, userEmail)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return dbread.Project{}, fmt.Errorf("failed to check existing user: %w", err)
+		return dbread.Project{}, Old, fmt.Errorf("failed to check existing user: %w", err)
 	}
 	if err == nil {
 		// A seed from before the demo user lost its password left the published
@@ -91,23 +91,23 @@ func (s *Seeder) demoProject(ctx context.Context) (dbread.Project, error) {
 			if _, err := dbwrite.New(s.deps.pg).UpdateCustomerPasswordHash(ctx, dbwrite.UpdateCustomerPasswordHashParams{
 				ID: customer.ID, PasswordHash: "",
 			}); err != nil {
-				return dbread.Project{}, fmt.Errorf("failed to clear the demo user's old password: %w", err)
+				return dbread.Project{}, Old, fmt.Errorf("failed to clear the demo user's old password: %w", err)
 			}
 			slog.InfoContext(ctx, "cleared the demo user's old password")
 		}
 		if customer.DisplayName != userName {
 			if _, err := s.deps.pg.Exec(ctx, "UPDATE customers SET display_name = $1 WHERE id = $2", userName, customer.ID); err != nil {
-				return dbread.Project{}, fmt.Errorf("failed to rename the demo user: %w", err)
+				return dbread.Project{}, Old, fmt.Errorf("failed to rename the demo user: %w", err)
 			}
 		}
 		slog.InfoContext(ctx, "demo user already exists, resolving project")
-		return s.resolveProject(ctx, read, customer.ID)
+		return s.resolveProject(ctx, read, customer.ID, rebuild)
 	}
 
 	slog.InfoContext(ctx, "creating demo user", slog.String("email", userEmail))
 	project, privateKey, err := s.seedCustomerOrgProject(ctx)
 	if err != nil {
-		return dbread.Project{}, err
+		return dbread.Project{}, Building, err
 	}
 	// Only the private key's digest is stored, so this log is the one and only
 	// place it appears. If it is missed, mint another from the project settings
@@ -117,7 +117,7 @@ func (s *Seeder) demoProject(ctx context.Context) (dbread.Project, error) {
 		slog.String("project_id", project.ID),
 		slog.String("private_api_key", privateKey),
 	)
-	return project, nil
+	return project, Building, nil
 }
 
 // ensureAdmin gives the demo org an admin when PUG_DEMO_ADMIN_PASSWORD is set,
@@ -243,18 +243,15 @@ func (s *Seeder) seedProfilesForUsers(ctx context.Context, projectID string, ind
 	//
 	// The skip is a coarse "any profiles?" gate, not proof a prior run finished
 	// all three steps (profiles + devices + merges). That is safe because the
-	// callers that could reach a populated project never want a re-seed here:
-	//   - The worker only calls this on an empty project (gated on zero events,
-	//     and a profile never exists without events). A crash after events commit
-	//     but before/during the ClickHouse copy is reconciled one level up by
-	//     ensureSeed (healDemoProfiles re-drives the idempotent copy from the
-	//     Postgres set) rather than looping back through here, so the worker
-	//     never re-seeds Postgres against a stale partial set.
-	//   - The CLI `seed --no-reset` path clears the demo profiles first
-	//     (ResetDemoProfiles), so it falls through to a real re-seed.
+	// worker only calls this on an empty project (gated on zero events, and a
+	// profile never exists without events). A crash after events commit but
+	// before/during the ClickHouse copy is reconciled one level up by ensureSeed
+	// (healDemoProfiles re-drives the idempotent copy from the Postgres set)
+	// rather than looping back through here, so the worker never re-seeds Postgres
+	// against a stale partial set.
 	// A finer completion marker wouldn't help: synthetic events/merges carry
 	// random ids the ReplacingMergeTree can't dedup across runs, so re-running
-	// repairs nothing; a manual reset (`pug seed`) is the documented recovery.
+	// repairs nothing. Rebuilding the demo does (docs/architecture/demo.md).
 	var existing int64
 	if err := s.deps.pg.QueryRow(ctx,
 		"SELECT count(*) FROM profiles WHERE project_id = $1 AND id LIKE 'user-%'", projectID,
@@ -286,54 +283,24 @@ func (s *Seeder) seedProfilesForUsers(ctx context.Context, projectID string, ind
 // the demo viewer, as the seeder created them together. The demo user's first
 // org alone could be one created while its password was public, and taking it
 // would send the demo's traffic there.
-func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string) (dbread.Project, error) {
+func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string, rebuild bool) (dbread.Project, Kind, error) {
 	orgs, err := read.GetOrgsByCustomerID(ctx, customerID)
 	if err != nil {
-		return dbread.Project{}, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
+		return dbread.Project{}, Old, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
 	}
 	orgID, err := demoOrgID(ctx, read, orgs)
 	if err != nil {
-		return dbread.Project{}, err
+		return dbread.Project{}, Old, err
 	}
-	projects, err := read.GetProjectsByOrgID(ctx, orgID)
+	live, err := read.GetProjectsByOrgID(ctx, orgID)
 	if err != nil {
-		return dbread.Project{}, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
+		return dbread.Project{}, Old, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
 	}
-	if len(projects) == 0 {
-		// Deleting the demo project and restarting the worker rebuilds the demo.
-		return s.createDemoProject(ctx, orgID)
+	if p, kind, found := pickDemo(live, rebuild); found {
+		return p, kind, nil
 	}
-	return projects[0], nil
-}
-
-func (s *Seeder) createDemoProject(ctx context.Context, orgID string) (dbread.Project, error) {
-	tx, err := s.deps.pg.Begin(ctx)
-	if err != nil {
-		return dbread.Project{}, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	// Demo profile ids are fixed and profiles.id is global, so the deleted
-	// project's profiles would block the new one's until the purge erases them.
-	for _, stmt := range []string{
-		"DELETE FROM profile_devices WHERE project_id IN (SELECT id FROM projects WHERE org_id = $1 AND deletion_time IS NOT NULL)",
-		"DELETE FROM profiles WHERE project_id IN (SELECT id FROM projects WHERE org_id = $1 AND deletion_time IS NOT NULL)",
-	} {
-		if _, err := tx.Exec(ctx, stmt, orgID); err != nil {
-			return dbread.Project{}, fmt.Errorf("failed to clear deleted projects' profiles: %w", err)
-		}
-	}
-
-	p, err := projects.CreateProjectInTx(ctx, dbwrite.New(tx), orgID, "default", "")
-	if err != nil {
-		return dbread.Project{}, fmt.Errorf("failed to create a project for org %s: %w", orgID, err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return dbread.Project{}, fmt.Errorf("failed to commit the new demo project: %w", err)
-	}
-	slog.InfoContext(ctx, "the demo org had no project, so the seeder created one",
-		slog.String("org_id", orgID), slog.String("project_id", p.ID))
-	return dbread.Project(p), nil
+	p, err := s.createDemoProject(ctx, orgID, live)
+	return p, Building, err
 }
 
 // demoOrgID picks the first of the demo user's orgs, oldest first, that also has
@@ -424,7 +391,7 @@ func (s *Seeder) seedCustomerOrgProject(ctx context.Context) (dbread.Project, st
 		return dbread.Project{}, "", fmt.Errorf("failed to add viewer to org: %w", err)
 	}
 
-	p, err := projects.CreateProjectInTx(ctx, w, org.ID, "default", "")
+	p, err := projects.CreateProjectInTx(ctx, w, org.ID, buildingName, "")
 	if err != nil {
 		return dbread.Project{}, "", fmt.Errorf("failed to create project: %w", err)
 	}
@@ -675,18 +642,19 @@ func (s *Seeder) seedDevices(ctx context.Context, projectID string, indices []in
 	return nil
 }
 
-// SeedAccount ensures the demo customer/org/project exists and returns it, using
-// a caller-owned pool, WITHOUT seeding any profiles. Both the demo worker and
-// the `pug seed` CLI derive the demo project from this and then seed profiles
-// only for the users that produced events (SeedProfilesForUsers). With
-// PUG_DEMO_ADMIN_PASSWORD set, it also creates the demo org's admin, or restores
-// that account's role while its password matches.
-func SeedAccount(ctx context.Context, pg *pgxpool.Pool) (dbread.Project, error) {
+// SeedAccount ensures the demo customer/org/project exists and returns it and
+// what it holds, using a caller-owned pool. A project of the script's is always
+// the demo once there is one. An old one is until then, unless rebuild is set:
+// that gives the demo a new project beside it. With PUG_DEMO_ADMIN_PASSWORD set,
+// it also creates the demo org's admin, or restores that account's role while its
+// password matches. Only whoever holds the demo's lock may call it, since two at
+// once could each create a project.
+func SeedAccount(ctx context.Context, pg *pgxpool.Pool, rebuild bool) (dbread.Project, Kind, error) {
 	password, err := AdminPasswordFromEnv()
 	if err != nil {
-		return dbread.Project{}, err
+		return dbread.Project{}, Old, err
 	}
-	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx)
+	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx, rebuild)
 }
 
 // AdminPasswordFromEnv reads PUG_DEMO_ADMIN_PASSWORD and checks it: at least 16
@@ -713,26 +681,6 @@ func AdminPasswordFromEnv() (string, error) {
 // A profile is created only for a user that has events.
 func SeedProfilesForUsers(ctx context.Context, pg *pgxpool.Pool, projectID string, indices []int) error {
 	return NewSeeder(&deps{pg: pg}).seedProfilesForUsers(ctx, projectID, indices)
-}
-
-// ResetDemoProfiles deletes all seeded profile rows (profiles, their devices, and
-// the anonymous merge artifacts) for the demo project. It is the Postgres
-// counterpart of the CLI's ClickHouse TRUNCATEs on the `seed --no-reset` path:
-// without it the leftover Postgres profiles would trip seedProfilesForUsers'
-// idempotency skip, so the freshly re-backfilled events would be paired with the
-// stale profile set. profile_devices.profile_id is ON DELETE SET NULL (not
-// cascade), so the devices are deleted explicitly; both deletes are scoped to the
-// dedicated demo project_id, which covers user-%05d and xid-keyed merge rows.
-func ResetDemoProfiles(ctx context.Context, pg *pgxpool.Pool, projectID string) error {
-	for _, stmt := range []string{
-		"DELETE FROM profile_devices WHERE project_id = $1",
-		"DELETE FROM profiles WHERE project_id = $1",
-	} {
-		if _, err := pg.Exec(ctx, stmt, projectID); err != nil {
-			return fmt.Errorf("reset demo profiles: %w", err)
-		}
-	}
-	return nil
 }
 
 // CountDemoProfiles returns how many live (non-deleted) profiles exist for the
