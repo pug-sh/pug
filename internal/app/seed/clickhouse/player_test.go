@@ -37,17 +37,17 @@ func asyncInserts(t *testing.T, address string) *chdeps.Conn {
 	return ch
 }
 
-// TestPlayer has three players write one story. The second goes on after an insert of which ClickHouse stored a part, and the third two
-// days after the second. Every event is stored once.
+// TestPlayer has two players write one story. The second goes on after an insert of which ClickHouse stored a part. Every event is
+// stored once.
 func TestPlayer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	ctx, tc, s := t.Context(), testutil.SetupClickHouse(t), testScript(0.02)
 	ch, now := asyncInserts(t, tc.URL), s.Start.Add(3*oneDay)
-	newPlayer := func() *Player {
+	newPlayer := func(at time.Time) *Player {
 		t.Helper()
-		p, err := NewPlayer(ctx, ch, s, now)
+		p, err := NewPlayer(ctx, ch, s, at)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,49 +66,26 @@ func TestPlayer(t *testing.T) {
 		}
 	}
 
-	// The project's public key lets anyone send events, dated today or from before the shop was there.
-	const stranger = "visitor-1"
-	strangers := []event{
-		storedEvent(stranger, "web", "page_view", s.Start.Add(-time.Hour), nil), storedEvent(stranger, "web", "page_view", now, nil),
-	}
-	if err := (chStore{ch: tc.Conn}).insertEvents(ctx, s.ProjectID, strangers); err != nil {
-		t.Fatal(err)
-	}
-	if first, err := FirstEvent(ctx, ch, s.ProjectID); err != nil || !first.IsZero() {
-		t.Errorf("before the script began its first event is of %s (err %v)", first, err)
-	}
-	first := newPlayer()
-	if !first.At().Equal(s.Start) {
-		t.Errorf("a new demo begins at %s, want %s", first.At(), s.Start)
-	}
+	first := newPlayer(s.Start)
 	play(first, s.Start.Add(40*time.Hour))
-
-	// A third of the next insert is stored when the second player looks where to go on, a third lands after that, and the rest never.
-	var thirds [3][]LiveEvent
-	next := testStream(t, s, first.At()).Until(first.At().Add(6 * time.Hour)).Events
-	for i, e := range next {
-		n := (len(next) - 1 - i) % 3
-		thirds[n] = append(thirds[n], e)
-	}
-	// Also one of the script's events is there that lies ahead, from a clock that was wrong.
-	ahead := testStream(t, s, now.Add(time.Hour)).Until(now.Add(2 * time.Hour)).Events[:1]
-	for _, events := range [][]LiveEvent{thirds[0], ahead} {
-		if err := first.insertEvents(ctx, events); err != nil {
-			t.Fatal(err)
+	// Every other event of the next insert is stored, and one that lies ahead, from a clock that was wrong.
+	var part []LiveEvent
+	for i, e := range testStream(t, s, first.At()).Until(first.At().Add(6 * time.Hour)).Events {
+		if i%2 == 1 {
+			part = append(part, e)
 		}
 	}
-	second := newPlayer()
-	if err := first.insertEvents(ctx, thirds[1]); err != nil {
+	part = append(part, testStream(t, s, now.Add(time.Hour)).Until(now.Add(2 * time.Hour)).Events[0])
+	if err := first.insertEvents(ctx, part); err != nil {
 		t.Fatal(err)
 	}
+	second := newPlayer(first.At())
 	play(second, now)
 	if err := second.Step(ctx, now); err != nil || !second.At().Equal(now) {
 		t.Errorf("with nothing to play a step ends at %s (err %v), want %s", second.At(), err, now)
 	}
 	now = now.Add(3 * time.Hour)
 	play(second, now)
-	now = now.Add(2 * oneDay)
-	play(newPlayer(), now)
 
 	type row struct {
 		ID, Person, Session, Kind string
@@ -121,7 +98,7 @@ func TestPlayer(t *testing.T) {
 	}
 	if err := ch.Select(ctx, &gotEvents, `
 		SELECT toString(event_id) AS ID, distinct_id AS Person, toString(session_id) AS Session, kind AS Kind, occur_time AS At
-		FROM events WHERE project_id = ? AND distinct_id != ? ORDER BY occur_time, ID`, s.ProjectID, stranger); err != nil {
+		FROM events WHERE project_id = ? ORDER BY occur_time, ID`, s.ProjectID); err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(wantEvents, gotEvents); diff != "" {
@@ -130,11 +107,8 @@ func TestPlayer(t *testing.T) {
 	// A merge can have removed a copy from the events by now. The rollup keeps it.
 	var counted uint64
 	if err := ch.QueryRow(ctx, "SELECT sum(cnt) FROM dashboard_event_rollup_daily WHERE project_id = ? AND dim_name = '$__total__'", s.ProjectID).
-		Scan(&counted); err != nil || counted != uint64(len(want.Events)+len(strangers)) {
-		t.Errorf("the rollup counts %d events (err %v), want %d and %d of strangers", counted, err, len(want.Events), len(strangers))
-	}
-	if got, err := FirstEvent(ctx, ch, s.ProjectID); err != nil || !got.Equal(want.Events[0].OccurTime) {
-		t.Errorf("the script's first event is of %s (err %v), want %s", got, err, want.Events[0].OccurTime)
+		Scan(&counted); err != nil || counted != uint64(len(want.Events)) {
+		t.Errorf("the rollup counts %d events (err %v), want %d", counted, err, len(want.Events))
 	}
 
 	type profile struct {

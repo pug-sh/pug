@@ -347,8 +347,9 @@ colour, because comparing channels is its point.
 One script, `internal/app/seed/clickhouse/script.go`, makes the history and the
 live traffic. Who comes, what they do and what goes well or wrong all follow from
 the project's id, the start of its history and the time. So whoever plays the
-script writes the same events with the same ids, and nothing has to be remembered
-from one run to the next. The events go straight to ClickHouse, without NATS.
+script writes the same events with the same ids. From one run to the next it only
+needs two times: when the history starts, and up to when it is written. The events go
+straight to ClickHouse, without NATS.
 
 ### People and visits
 
@@ -429,22 +430,34 @@ added once, before the first event, so somebody can change or remove them.
 - **By one process at a time.** Whoever writes the demo holds a Postgres advisory
   lock: `pug worker demo`, `pug dev` and `pug seed`. A second worker says so in its
   log and tries again every 30 seconds, and `pug seed` ends. The lock lasts as long
-  as a connection of its own, which is checked before every insert, so there can be no
-  pooler in transaction mode between the worker and Postgres.
-- **Each event once.** An insert holds six hours of the script at most. After a
-  failure ClickHouse can have stored a part of it, so whoever goes on reads the ids of
-  the newest six hours and leaves out what is there.
+  as a connection of its own, which is checked before every insert, or every 5 seconds
+  for an old demo. So there can be no pooler in transaction mode between the worker and
+  Postgres. The goals, the owner's notes, the two times and the finish go through that
+  connection too, so nobody writes them without the lock.
+- **Each event once.** An insert holds six hours of the script at most. Once it is
+  stored, the worker saves how far the demo is written (`demo.written.<project id>` in
+  `cron_state`). ClickHouse can have a part of the next insert, if that one failed, so
+  whoever goes on reads which events are there from that time on and leaves them out.
+- **Nothing late.** A worker can lose its lock while an insert is on its way. Each
+  insert has 30 seconds, and whoever takes the lock of a demo that somebody has begun
+  waits 40 before it reads anything.
 - **Without gaps.** After an outage the worker first writes what happened meanwhile.
   It starts over by itself 30 seconds after any error.
+- **Without the releases job.** `pug cron releases` looks at the last 24 hours. Once it
+  has seen the app there, pug skips the build's looks at earlier hours. So that job can't
+  run while the build writes the last whole day and looks at it.
 
-Three things need a hand:
+Four things need a hand:
 
 1. **An outage of two days or more.** Pug may have noted that hardly anybody came.
    The events are there afterwards, but the note stays until somebody deletes it.
-2. **A release that changes the script, or brings new rules for a time zone.** Up to
-   six hours of events can be there twice then.
+2. **A release that changes the script, or brings new rules for a time zone,** after an
+   insert that failed halfway. What that one stored, six hours of events at most, can be
+   there twice then.
 3. **An insert that stored its events and not their rows in the rollups.** The next
    one finds the events and leaves them out, so charts stay up to six hours short.
+4. **A ClickHouse that lost events, beside a Postgres that didn't.** The worker goes on
+   from the time it saved. Delete the project, and it builds the demo again.
 
 ### Where it is simpler than a real shop
 
@@ -657,7 +670,8 @@ A release changes nothing by itself: the worker goes on with the old demo until
 `PUG_DEMO_REBUILD_ENABLED` is on. Then it builds the new one beside it.
 
 1. It creates the project "Pug & Pals (being built)" and adds the goals. From then on
-   the old demo gets no new traffic. Visitors still get it.
+   the old demo gets no new traffic. Visitors still get it, but they have the new one in
+   the project menu under that name.
 2. It writes the history day by day, with pug's look at each. After each day it rests
    for as long as the day took, so that other projects' queries get their turn. Its
    log has a line for every ten days. A restart goes on where it stopped.
@@ -730,7 +744,9 @@ demo.pug.sh has the new demo.
    back within 150 days. Carts, orders and trials keep their ids and amounts. No 30
    days bring much less revenue than the 30 before.
 3. **Writing it.** After an insert that was stored in part, a stop in the middle of the
-   history or a lost lock, whoever goes on stores every event once.
+   history or a lost lock, whoever goes on stores every event once, also when an insert
+   of the one before arrives late. Events that somebody else sends to the project change
+   nothing. The old demo's worker ends without its lock, and the next one goes on.
 4. **The build.** Visitors get the old demo until the new one is finished. What
    somebody removes while it is being built stays removed. Pug's notes are what its
    rules say, and its jobs add none afterwards.

@@ -8,18 +8,23 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/testing/protocmp"
 
+	"github.com/pug-sh/pug/internal/app/cron"
 	seed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/core/notes"
@@ -32,20 +37,59 @@ import (
 
 // smallShop is a demo of a tenth of the usual size, in a test's databases.
 type smallShop struct {
-	ch     *chdb.Conn
-	pg     *pgxpool.Pool
-	now    time.Time
-	start  time.Time // of the history, in the month that now is in
-	months int       // what the next build asks for
+	ch           *chdb.Conn
+	pg           *pgxpool.Pool
+	now          time.Time
+	start        time.Time     // of the history, in the month that now is in
+	months       int           // what the next build asks for
+	step, settle time.Duration // the next lock's
 
-	story *seed.Stream // the script's, played by checkEvents alone
-	ids   []string     // of the events that it has played so far
+	query func()                                                // called ahead of each query of pug's rules
+	send  func(inTime context.Context, send func() error) error // sends each insert of events
+
+	story     *seed.Stream // the script's, played by checkEvents alone
+	ids       []string     // of the events that it has played so far
+	strangers int          // how many events others have sent
 }
 
 func newSmallShop(t *testing.T, now time.Time) *smallShop {
 	t.Helper()
-	return &smallShop{ch: testutil.SetupClickHouse(t).Conn, pg: testutil.SetupPostgres(t).PgW, now: now, start: seed.HistoryStart(now, 0)}
+	s := &smallShop{pg: testutil.SetupPostgres(t).PgW, now: now, start: seed.HistoryStart(now, 0), step: stepTime}
+	s.ch = &chdb.Conn{Conn: shopConn{Conn: testutil.SetupClickHouse(t).Conn.Conn, s: s}}
+	return s
 }
+
+// shopConn is a shop's connection to ClickHouse, with the test in between.
+type shopConn struct {
+	driver.Conn
+	s *smallShop
+}
+
+func (c shopConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	if c.s.query != nil {
+		c.s.query()
+	}
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c shopConn) PrepareBatch(ctx context.Context, query string, opts ...driver.PrepareBatchOption) (driver.Batch, error) {
+	send := c.s.send
+	if send == nil || query != chq.EventsInsertStmt {
+		return c.Conn.PrepareBatch(ctx, query, opts...)
+	}
+	b, err := c.Conn.PrepareBatch(context.WithoutCancel(ctx), query, opts...) // so that the test can send it after ctx is done
+	if err != nil {
+		return nil, err
+	}
+	return shopBatch{Batch: b, send: func() error { return send(ctx, b.Send) }}, nil
+}
+
+type shopBatch struct {
+	driver.Batch
+	send func() error
+}
+
+func (b shopBatch) Send() error { return b.send() }
 
 const smallSize = 0.1
 
@@ -58,17 +102,33 @@ func (s *smallShop) project(t *testing.T) (dbread.Project, pgseed.Kind) {
 	return p, kind
 }
 
-// build runs Build as a process of its own would. before is called ahead of each day of the history.
-func (s *smallShop) build(t *testing.T, ctx context.Context, before func(*Lock)) (*Demo, error) {
+// take takes the lock, for which the last one's connection has to end first.
+func (s *smallShop) take(t *testing.T) *Lock {
 	t.Helper()
-	var lock *Lock
-	for start := time.Now(); lock == nil; time.Sleep(20 * time.Millisecond) { // the last one's connection ends a moment after it did
+	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
 		l, err := TakeLock(t.Context(), s.pg)
-		if err != nil && (!errors.Is(err, ErrBusy) || time.Since(start) > 10*time.Second) {
+		if err == nil {
+			l.step, l.settle = s.step, s.settle
+			return l
+		}
+		if !errors.Is(err, ErrBusy) || time.Since(start) > 10*time.Second {
 			t.Fatal(err)
 		}
-		lock = l
 	}
+}
+
+// lose has Postgres end the lock's connection.
+func (s *smallShop) lose(t *testing.T, l *Lock) {
+	t.Helper()
+	if _, err := s.pg.Exec(t.Context(), "select pg_terminate_backend($1, 10000)", l.conn.PgConn().PID()); err != nil {
+		t.Error(err)
+	}
+}
+
+// build runs Build as a process of its own would. before is called ahead of the first day, of each day of the history, and of the end.
+func (s *smallShop) build(t *testing.T, ctx context.Context, before func(*Lock)) (*Demo, error) {
+	t.Helper()
+	lock := s.take(t)
 	p, kind := s.project(t)
 	d, err := Build(ctx, lock, s.pg, s.ch, p, kind, BuildOptions{Months: s.months, size: smallSize, now: func() time.Time {
 		before(lock)
@@ -92,6 +152,28 @@ func (s *smallShop) newest(t *testing.T) time.Time {
 	return at
 }
 
+// written is up to when the last run says that it wrote the script. It is zero before the first.
+func (s *smallShop) written(t *testing.T, projectID string) time.Time {
+	t.Helper()
+	_, at, err := pgseed.DemoProgress(t.Context(), s.pg, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// strangerSends stores an event of somebody who has the project's public key. Its id is a UUID of version 5, as the script's are.
+func (s *smallShop) strangerSends(t *testing.T, projectID string, at time.Time) {
+	t.Helper()
+	s.strangers++
+	id := uuid.NewSHA1(uuid.Nil, []byte(at.String())).String()
+	if err := seed.InsertLiveEvent(t.Context(), s.ch, projectID, seed.LiveEvent{
+		EventID: id, DistinctID: "stranger", SessionID: id, Kind: "page_view", OccurTime: at,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // checkEvents compares what is stored with the script's story up to now.
 func (s *smallShop) checkEvents(t *testing.T, projectID string) {
 	t.Helper()
@@ -107,7 +189,8 @@ func (s *smallShop) checkEvents(t *testing.T, projectID string) {
 		s.ids = append(s.ids, e.EventID)
 	}
 	var stored []string
-	if err := s.ch.QueryRow(t.Context(), "SELECT groupArray(toString(event_id)) FROM events WHERE project_id = ?", projectID).
+	if err := s.ch.QueryRow(t.Context(), `
+		SELECT groupArray(toString(event_id)) FROM events WHERE project_id = ? AND distinct_id != 'stranger'`, projectID).
 		Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +203,8 @@ func (s *smallShop) checkEvents(t *testing.T, projectID string) {
 	var counted uint64
 	if err := s.ch.QueryRow(t.Context(), `
 		SELECT sum(cnt) FROM dashboard_event_rollup_daily WHERE project_id = ? AND dim_name = '$__total__'`, projectID).
-		Scan(&counted); err != nil || counted != uint64(len(s.ids)) {
-		t.Errorf("the rollup counts %d events (err %v), want %d", counted, err, len(s.ids))
+		Scan(&counted); err != nil || counted != uint64(len(s.ids)+s.strangers) {
+		t.Errorf("the rollup counts %d events (err %v), want %d and %d of strangers", counted, err, len(s.ids), s.strangers)
 	}
 }
 
@@ -141,8 +224,8 @@ func hasNote(notes []*annotationsv1.Annotation, parts ...string) bool {
 	})
 }
 
-// TestBuild builds the demo in three runs. The first is stopped, and the second loses its lock. What somebody removes in between stays
-// removed. A fourth run goes on later.
+// TestBuild builds the demo in four runs. The first two are stopped, and the third loses its lock. What somebody removes in between stays
+// removed, and a stranger's events change nothing. A fifth run goes on later.
 func TestBuild(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -150,23 +233,23 @@ func TestBuild(t *testing.T) {
 	ctx, s := t.Context(), newSmallShop(t, time.Date(2026, 9, 4, 9, 0, 0, 0, time.UTC))
 	day := func(n int) time.Time { return s.start.AddDate(0, 0, n) }
 	pastDay := func(n int) bool { return s.newest(t).After(day(n).Add(time.Hour)) }
+	p, _ := s.project(t)
+	s.strangerSends(t, p.ID, day(-40))
 
+	// The first run ends when day 7 is written and pug hasn't looked at it yet.
 	first, stop := context.WithCancel(ctx)
 	defer stop()
-	if _, err := s.build(t, first, func(*Lock) {
+	s.query = func() {
 		if pastDay(7) {
 			stop()
 		}
-	}); !errors.Is(err, context.Canceled) {
+	}
+	if _, err := s.build(t, first, func(*Lock) {}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a build that was stopped ended with %v", err)
 	}
-	p, kind := s.project(t)
-	if at := s.newest(t); kind != pgseed.Building || !at.Before(day(8)) || at.Before(day(8).Add(-time.Hour)) {
-		t.Errorf("stopped after day 7, the demo is of kind %d with events up to %s", kind, at)
-	}
-	// A website sent people on day 7. Pug has looked at that day, but they have time to sign up until day 8.
-	if notes := s.notes(t, p.ID); !hasNote(notes, "from reddit.com", " so far") {
-		t.Errorf("no note says how the website's visitors do on their first day: %v", notes)
+	s.query = nil
+	if _, kind := s.project(t); kind != pgseed.Building || !s.written(t, p.ID).Equal(day(8)) {
+		t.Errorf("stopped after day 7, the demo is of kind %d and written up to %s", kind, s.written(t, p.ID))
 	}
 	goalsOf := goals.NewService(s.pg, nil)
 	saved, err := goalsOf.List(ctx, p.ID)
@@ -177,17 +260,30 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The second run makes up for that. A website sent people on day 7, who have time to sign up until day 8.
 	s.months = 1 // too late: the history has its start
+	second, stop := context.WithCancel(ctx)
+	defer stop()
+	if _, err := s.build(t, second, func(*Lock) {
+		if hasNote(s.notes(t, p.ID), "from reddit.com") {
+			stop()
+		}
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a build that was stopped ended with %v", err)
+	}
+	if notes, at := s.notes(t, p.ID), s.written(t, p.ID); !hasNote(notes, "from reddit.com", " so far") || !at.Equal(day(8)) {
+		t.Errorf("written up to %s, want a note before day 8 on how the website's visitors do so far: %v", at, notes)
+	}
+
 	_, err = s.build(t, ctx, func(l *Lock) {
-		if pastDay(10) {
-			if _, err := s.pg.Exec(ctx, "select pg_terminate_backend($1, 10000)", l.conn.PgConn().PID()); err != nil {
-				t.Error(err)
-			}
+		if pastDay(9) {
+			s.lose(t, l)
 		}
 	})
-	if at := s.newest(t); err == nil || !at.Before(day(11)) {
-		t.Fatalf("without its lock the build ended with %v, and events up to %s, want none after day 11", err, at)
+	if at := s.newest(t); err == nil || !at.Before(day(10)) {
+		t.Fatalf("without its lock the build ended with %v, and events up to %s, want none from day 10 on", err, at)
 	}
+	// The sale of day 10 has just begun when its note is removed.
 	byPug, byOwner := func(n *annotationsv1.Annotation) bool { return n.GetAuthorDisplayName() == "" }, 0
 	for _, n := range s.notes(t, p.ID) {
 		if byPug(n) {
@@ -202,13 +298,30 @@ func TestBuild(t *testing.T) {
 		t.Errorf("the owner has made %d notes, want the sale's", byOwner)
 	}
 
+	// The releases job looks at the last 24 hours, so it has to wait while the last day that is over is written and looked at. That is
+	// day 10, and it waits no longer.
+	checkPass := func() {
+		var canRun bool
+		if err := s.pg.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", int64(cron.LockReleases)).Scan(&canRun); err != nil {
+			t.Error(err)
+		}
+		if at := s.newest(t); canRun == (!at.Before(day(10)) && at.Before(day(11))) {
+			t.Errorf("with events up to %s, that the releases job can run is %t", at, canRun)
+		}
+	}
+	s.query = checkPass
+	s.send = func(_ context.Context, send func() error) error {
+		defer checkPass()
+		return send()
+	}
 	d, err := s.build(t, ctx, func(*Lock) {})
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.query, s.send = nil, nil
 	d.lock.Close(ctx)
 	s.checkEvents(t, p.ID)
-	p, kind = s.project(t)
+	p, kind := s.project(t)
 	if kind != pgseed.Finished || p.DisplayName != "Pug & Pals" || !p.CreateTime.Time.Equal(s.start) {
 		t.Errorf("the demo is %q of kind %d, created %s", p.DisplayName, kind, p.CreateTime.Time)
 	}
@@ -236,6 +349,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.now = s.now.Add(30 * time.Hour)
+	s.strangerSends(t, p.ID, s.now.Add(-time.Hour))
 	if d, err = s.build(t, ctx, func(*Lock) {}); err != nil {
 		t.Fatal(err)
 	}
@@ -245,13 +359,17 @@ func TestBuild(t *testing.T) {
 	defer stopPlaying()
 	played := make(chan error, 1)
 	go func() { played <- d.Play(playing) }()
-	for began := time.Now(); s.newest(t).Before(s.now.Add(-time.Hour)) && time.Since(began) < 30*time.Second; {
+	for began := time.Now(); s.written(t, p.ID).Before(s.now) && time.Since(began) < 30*time.Second; {
 		time.Sleep(20 * time.Millisecond)
 	}
 	stopPlaying()
 	if err := <-played; err != nil && !errors.Is(err, context.Canceled) {
 		t.Errorf("Play ended with %v once it was stopped", err)
 	}
+	if at := s.written(t, p.ID); !at.Equal(s.now) {
+		t.Errorf("Play wrote up to %s, want %s", at, s.now)
+	}
+	s.checkEvents(t, p.ID)
 	if p, kind := s.project(t); kind != pgseed.Finished || p.DisplayName != "Our shop" || !p.CreateTime.Time.Equal(s.start) {
 		t.Errorf("later the demo is %q of kind %d, created %s", p.DisplayName, kind, p.CreateTime.Time)
 	}
@@ -260,10 +378,95 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.now = s.now.Add(time.Hour)
+	d.lock.Close(ctx) // stopped in the middle of a query, its connection ends
+	d.lock = s.take(t)
+	defer d.lock.Close(ctx)
 	soon, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := d.Play(soon); !errors.Is(err, errDeleted) {
 		t.Errorf("Play in a deleted project ended with %v, want errDeleted", err)
+	}
+}
+
+// Whoever loses the lock writes nothing more, whenever that happens, and the next run makes up for it.
+func TestBuildLosesItsLock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx, s := t.Context(), newSmallShop(t, time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC)) // the first day is over
+	p, _ := s.project(t)
+	var lock *Lock
+	fails := func(ctx context.Context, when string, before func()) {
+		t.Helper()
+		if _, err := s.build(t, ctx, func(l *Lock) { lock = l; before() }); err == nil {
+			t.Errorf("a build that lost its lock %s didn't fail", when)
+		}
+	}
+
+	fails(ctx, "before it began", func() { s.lose(t, lock) })
+	if saved, err := goals.NewService(s.pg, nil).List(ctx, p.ID); err != nil || len(saved) != 0 || !s.written(t, p.ID).IsZero() {
+		t.Errorf("it left %d goals (err %v), and says that it wrote up to %s", len(saved), err, s.written(t, p.ID))
+	}
+
+	s.send = func(_ context.Context, send func() error) error {
+		defer s.lose(t, lock)
+		return send()
+	}
+	fails(ctx, "after an insert", func() {})
+	if at := s.written(t, p.ID); !at.Equal(s.start) {
+		t.Errorf("it says that it wrote up to %s, want %s", at, s.start)
+	}
+
+	// This one's insert arrives when its time is up. By then the next run has the lock, and loses it when it has only to finish the demo.
+	first, stop := context.WithCancel(ctx)
+	defer stop()
+	s.step = 3 * time.Second
+	s.send = func(inTime context.Context, send func() error) error {
+		arrived := make(chan error, 1)
+		go func() {
+			<-inTime.Done()
+			arrived <- send()
+		}()
+		s.lose(t, lock)
+		s.send, s.step, s.settle = nil, stepTime, 4*time.Second
+		fails(ctx, "before the end", func() {
+			if s.newest(t).After(s.now.Add(-time.Hour)) {
+				s.lose(t, lock)
+			}
+		})
+		stop()
+		return errors.Join(<-arrived, inTime.Err())
+	}
+	fails(first, "during an insert", func() {})
+	if _, kind := s.project(t); kind != pgseed.Building || s.send != nil {
+		t.Errorf("the demo is of kind %d, want one that is being built, after an insert that arrived late", kind)
+	}
+
+	// The last run waits for the releases job, which is at work for a moment.
+	s.settle = 0
+	pass, err := s.pg.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pass.Exec(ctx, "select pg_advisory_xact_lock($1)", int64(cron.LockReleases)); err != nil {
+		t.Fatal(err)
+	}
+	var over atomic.Bool
+	time.AfterFunc(time.Second, func() {
+		over.Store(true)
+		_ = pass.Rollback(ctx)
+	})
+	s.query = func() {
+		if !over.Load() {
+			t.Error("pug looks at the last day while the releases job does")
+		}
+	}
+	if _, err := s.build(t, ctx, func(*Lock) {}); err != nil {
+		t.Fatal(err)
+	}
+	s.checkEvents(t, p.ID)
+	if _, kind := s.project(t); kind != pgseed.Finished {
+		t.Errorf("the demo is of kind %d, want a finished one", kind)
 	}
 }
 

@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -62,9 +61,15 @@ type reader interface {
 	EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error
 }
 
+// database is a pool, or a transaction that a goal is saved in.
+type database interface {
+	dbwrite.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Service stores the goals of projects, and counts them.
 type Service struct {
-	pg    *pgxpool.Pool
+	pg    database
 	read  *dbread.Queries
 	write *dbwrite.Queries
 	ch    reader
@@ -72,7 +77,7 @@ type Service struct {
 
 // NewService reads from the primary too, so a goal lists as soon as it is saved. A caller that counts nothing passes a
 // nil ch.
-func NewService(pg *pgxpool.Pool, ch reader) *Service {
+func NewService(pg database, ch reader) *Service {
 	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), ch: ch}
 }
 

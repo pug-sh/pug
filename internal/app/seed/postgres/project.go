@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	"github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -20,14 +18,14 @@ type Kind int
 
 const (
 	Old      Kind = iota // what the generator before the script wrote
-	Building             // the first part of the script's history. Visitors don't get it yet.
+	Building             // the first part of the script's history. Beside an old demo visitors don't get it yet.
 	Finished             // the script's whole history, and what came after
 )
 
 const (
 	demoName     = "Pug & Pals"
 	buildingName = demoName + " (being built)"
-	besideName   = demoName + " (new)" // for a demo that is finished while another project has its name
+	besideName   = demoName + " (new)" // for a demo that is finished while another project has the first name
 )
 
 // kindOf tells what p holds by its creation time, which only FinishDemo moves to the start of a cycle, and by its name until then.
@@ -79,14 +77,18 @@ func (s *Seeder) createDemoProject(ctx context.Context, orgID string, live []dbr
 	return dbread.Project(p), nil
 }
 
-// FinishDemo makes a demo that is built the one that visitors get. It gives the project its name, and start, when the script's history
-// began, as its creation time. The jobs that write notes look at nothing before that, so they find no half-built history.
-func FinishDemo(ctx context.Context, pg *pgxpool.Pool, projectID string, start time.Time) error {
-	tag, err := pg.Exec(ctx, `
-		UPDATE projects p SET create_time = $2, display_name = CASE WHEN EXISTS (
-			SELECT 1 FROM projects o WHERE o.org_id = p.org_id AND o.display_name = $3 AND o.deletion_time IS NULL
-		) THEN $4 ELSE $3 END
-		WHERE id = $1 AND deletion_time IS NULL`, projectID, start, demoName, besideName)
+// FinishDemo makes a demo that is built the one that visitors get. It gives the project a name that no other one of its org has, and
+// start, when the script's history began, as its creation time. The jobs that write notes look at nothing before that, so they find no
+// half-built history.
+func FinishDemo(ctx context.Context, db dbwrite.DBTX, projectID string, start time.Time) error {
+	names := []string{demoName, besideName, fmt.Sprintf("%s (%s)", demoName, projectID)}
+	tag, err := db.Exec(ctx, `
+		UPDATE projects p SET create_time = $2, display_name = (
+			SELECT n.name FROM unnest($3::text[]) WITH ORDINALITY AS n (name, place)
+			WHERE NOT EXISTS (SELECT 1 FROM projects o WHERE o.org_id = p.org_id AND o.display_name = n.name AND o.deletion_time IS NULL)
+			ORDER BY n.place LIMIT 1
+		)
+		WHERE id = $1 AND deletion_time IS NULL`, projectID, start, names)
 	if err != nil {
 		return fmt.Errorf("finish the demo: %w", err)
 	}
