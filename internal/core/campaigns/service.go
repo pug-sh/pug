@@ -58,9 +58,7 @@ func (s *Service) CreateCampaign(ctx context.Context, arg dbwrite.CreateCampaign
 		return campaign, err
 	}
 
-	scheduledTime := arg.ScheduledTime.Time
-
-	if err := s.sendCampaignToNATS(ctx, campaign, scheduledTime); err != nil {
+	if err := s.sendCampaignToNATS(ctx, campaign); err != nil {
 		slog.ErrorContext(ctx, "failed to send campaign to NATS", slogx.Error(err), slog.String("campaign_id", campaign.ID))
 		telemetry.RecordError(ctx, err)
 	}
@@ -98,8 +96,12 @@ func (s *Service) UpdateCampaign(ctx context.Context, arg dbwrite.UpdateCampaign
 	arg.ClaimSeconds = ClaimLength.Seconds()
 	campaign, err := s.write.UpdateCampaign(ctx, arg)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if _, missing := s.GetCampaignByIDAndProjectID(ctx, arg.ID, arg.ProjectID); missing == nil {
+		_, err = s.GetCampaignByIDAndProjectID(ctx, arg.ID, arg.ProjectID)
+		if err == nil {
 			return campaign, ErrBeingSent
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return campaign, err
 		}
 	}
 	if err != nil {
@@ -114,7 +116,7 @@ func (s *Service) UpdateCampaign(ctx context.Context, arg dbwrite.UpdateCampaign
 		return campaign, nil
 	}
 
-	if err := s.sendCampaignToNATS(ctx, campaign, campaign.ScheduledTime.Time); err != nil {
+	if err := s.sendCampaignToNATS(ctx, campaign); err != nil {
 		slog.ErrorContext(ctx, "failed to send updated campaign to NATS", slogx.Error(err), slog.String("campaign_id", campaign.ID))
 		telemetry.RecordError(ctx, err)
 	}
@@ -122,26 +124,33 @@ func (s *Service) UpdateCampaign(ctx context.Context, arg dbwrite.UpdateCampaign
 	return campaign, nil
 }
 
-// CampaignMessage is the payload published to NATS for campaign processing.
+// CampaignMessage is the payload published to NATS for campaign processing. It counts
+// for one time only: a campaign that gets another also gets another message, with
+// retries of its own.
 type CampaignMessage struct {
-	CampaignID string `json:"campaign_id"`
-	ProjectID  string `json:"project_id"`
+	CampaignID    string    `json:"campaign_id"`
+	ProjectID     string    `json:"project_id"`
+	ScheduledTime time.Time `json:"scheduled_time"`
 }
 
-func (s *Service) sendCampaignToNATS(ctx context.Context, campaign dbwrite.Campaign, scheduledTime time.Time) error {
-	if scheduledTime.After(time.Now()) {
+// NewCampaignMessage takes the campaign as it was read, since the database rounds times.
+func NewCampaignMessage(campaign dbread.Campaign) CampaignMessage {
+	return CampaignMessage{
+		CampaignID:    campaign.ID,
+		ProjectID:     campaign.ProjectID,
+		ScheduledTime: campaign.ScheduledTime.Time,
+	}
+}
+
+func (s *Service) sendCampaignToNATS(ctx context.Context, campaign dbwrite.Campaign) error {
+	if campaign.ScheduledTime.Time.After(time.Now()) {
 		slog.InfoContext(ctx, "campaign scheduled for the future, skipping immediate publish",
 			slog.String("campaign_id", campaign.ID),
-			slog.Time("scheduled_time", scheduledTime))
+			slog.Time("scheduled_time", campaign.ScheduledTime.Time))
 		return nil
 	}
 
-	msg := CampaignMessage{
-		CampaignID: campaign.ID,
-		ProjectID:  campaign.ProjectID,
-	}
-
-	data, err := json.Marshal(msg)
+	data, err := json.Marshal(NewCampaignMessage(dbread.Campaign(campaign)))
 	if err != nil {
 		return fmt.Errorf("failed to marshal campaign message: %w", err)
 	}

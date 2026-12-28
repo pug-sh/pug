@@ -105,11 +105,20 @@ func TestUpdate_NoNotificationData(t *testing.T) {
 	}
 }
 
-func TestUpdate_BeingSent(t *testing.T) {
-	s := &server{service: fakeCampaignService{updateErr: campaigns.ErrBeingSent}}
-	_, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{}))
-	var ae *apperr.Error
-	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition || ae.Reason() != apperr.ReasonCampaignBeingSent {
-		t.Errorf("Update: %v, want code %s and reason %q", err, connect.CodeFailedPrecondition, apperr.ReasonCampaignBeingSent)
+func TestUpdate_Refused(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		code   connect.Code
+		reason apperr.Reason
+	}{
+		{campaigns.ErrBeingSent, connect.CodeFailedPrecondition, apperr.ReasonCampaignBeingSent},
+		{pgx.ErrNoRows, connect.CodeNotFound, apperr.ReasonCampaignNotFound},
+	} {
+		s := &server{service: fakeCampaignService{updateErr: tc.err}}
+		_, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{}))
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.Code() != tc.code || ae.Reason() != tc.reason {
+			t.Errorf("Update after %v: %v, want code %s and reason %q", tc.err, err, tc.code, tc.reason)
+		}
 	}
 }

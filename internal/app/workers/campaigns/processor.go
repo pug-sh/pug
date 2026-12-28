@@ -15,6 +15,7 @@ import (
 	devicessvc "github.com/pug-sh/pug/internal/core/devices"
 	"github.com/pug-sh/pug/internal/core/projects"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -55,7 +56,8 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 	// No transaction stays open while the pushes go out: slow ones would use up the
 	// writer's connections, and an edit would wait for them.
 	campaign, err := dbwrite.New(w.pgW).ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{
-		ID: msg.CampaignID, ProjectID: msg.ProjectID, ClaimSeconds: campaigns.ClaimLength.Seconds(),
+		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: postgres.NewTimestamptz(msg.ScheduledTime),
+		ClaimSeconds: campaigns.ClaimLength.Seconds(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w.retryWhileDue(ctx, msg)
@@ -79,17 +81,22 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 	// The delivery may have failed because its time ran out.
 	endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	return errors.Join(err, w.end(endCtx, campaign, campaigns.StatusInProgress))
+	endErr := w.end(endCtx, campaign, campaigns.StatusInProgress)
+	if endErr != nil {
+		slog.ErrorContext(endCtx, "failed to give up the claim of a campaign", slogx.Error(endErr), slog.String("campaign_id", campaign.ID))
+		telemetry.RecordError(endCtx, endErr)
+	}
+	return errors.Join(err, endErr)
 }
 
 // retryWhileDue settles a message that couldn't claim its campaign. One that is
-// finished, postponed or deleted needs nothing more. One that is still due is with
+// finished, deleted or due at another time by now needs nothing more. One that is still due is with
 // another delivery, maybe this message's own from before its worker died, so the
 // message has to come back.
 func (w *Worker) retryWhileDue(ctx context.Context, msg campaigns.CampaignMessage) error {
 	// Asked of the writer: a reader that lags behind could lose the message.
 	due, err := dbread.New(w.pgW).IsCampaignDue(ctx, dbread.IsCampaignDueParams{
-		ID: msg.CampaignID, ProjectID: msg.ProjectID,
+		ID: msg.CampaignID, ProjectID: msg.ProjectID, ScheduledTime: postgres.NewTimestamptz(msg.ScheduledTime),
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to check whether campaign is due", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))

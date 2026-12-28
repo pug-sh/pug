@@ -213,13 +213,27 @@ func TestCampaignsService(t *testing.T) {
 		if _, err := db.PgW.Exec(ctx, "update campaigns set start_time = null where id = $1", campaignID); err != nil {
 			t.Fatalf("end of the claim: %v", err)
 		}
-		// The nil producer panics if this starts a second delivery.
-		camp, err := svc.UpdateCampaign(ctx, edit)
+		before, err := svc.GetCampaignByID(ctx, campaignID)
 		if err != nil {
-			t.Fatalf("UpdateCampaign: %v", err)
+			t.Fatalf("GetCampaignByID: %v", err)
 		}
-		if camp.Status != campaigns.StatusInProgress {
-			t.Errorf("Status = %q, want %q", camp.Status, campaigns.StatusInProgress)
+		for _, tc := range []struct {
+			name   string
+			at     time.Time
+			status string
+		}{
+			{"the same time", before.ScheduledTime.Time, campaigns.StatusInProgress},
+			{"another time", before.ScheduledTime.Time.Add(time.Hour), campaigns.StatusScheduled},
+		} {
+			edit.ScheduledTime = postgres.NewTimestamptz(tc.at)
+			// The nil producer panics if this starts a second delivery.
+			camp, err := svc.UpdateCampaign(ctx, edit)
+			if err != nil {
+				t.Fatalf("UpdateCampaign to %s: %v", tc.name, err)
+			}
+			if camp.Status != tc.status {
+				t.Errorf("Status after an edit to %s = %q, want %q", tc.name, camp.Status, tc.status)
+			}
 		}
 	})
 

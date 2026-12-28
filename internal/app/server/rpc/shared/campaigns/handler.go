@@ -206,6 +206,10 @@ func (s *server) Update(
 		return nil, apperr.FailedPrecondition(apperr.ReasonCampaignBeingSent,
 			"the campaign is being sent, so it can't be edited right now")
 	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound(apperr.ReasonCampaignNotFound, "campaign not found",
+			apperr.Resource("campaign", req.Msg.GetId()))
+	}
 	if err != nil {
 		// Service logs+records at source per the log-at-source convention.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))

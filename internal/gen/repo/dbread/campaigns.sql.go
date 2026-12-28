@@ -7,6 +7,8 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getCampaignByID = `-- name: GetCampaignByID :one
@@ -131,19 +133,20 @@ func (q *Queries) GetScheduledCampaigns(ctx context.Context) ([]Campaign, error)
 const isCampaignDue = `-- name: IsCampaignDue :one
 select exists (
   select 1 from campaigns
-  where id = $1 and project_id = $2
+  where id = $1 and project_id = $2 and scheduled_time = $3
     and status in ('scheduled', 'in-progress') and scheduled_time <= now()
 )::boolean as due
 `
 
 type IsCampaignDueParams struct {
-	ID        string
-	ProjectID string
+	ID            string
+	ProjectID     string
+	ScheduledTime pgtype.Timestamptz
 }
 
 // True for a campaign that ClaimDueCampaign refused only because a delivery has it.
 func (q *Queries) IsCampaignDue(ctx context.Context, arg IsCampaignDueParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isCampaignDue, arg.ID, arg.ProjectID)
+	row := q.db.QueryRow(ctx, isCampaignDue, arg.ID, arg.ProjectID, arg.ScheduledTime)
 	var due bool
 	err := row.Scan(&due)
 	return due, err

@@ -93,11 +93,11 @@ func workerConfig(consumer *natsworker.ConsumerConfig) natsworker.WorkerConfig {
 func handler(worker *Worker) natsworker.MessageProcessor {
 	return func(ctx context.Context, msg jetstream.Msg) error {
 		// The broker has counted since it sent the message, which may have stood in this
-		// worker's queue for longer than a claim lasts. This starts its wait again.
+		// worker's queue for longer than a claim lasts. This starts its wait again. If that
+		// fails, the message may come back during the delivery, whose claim turns it away.
 		if err := msg.InProgress(); err != nil {
 			slog.ErrorContext(ctx, "failed to start the broker's wait again", slogx.Error(err))
 			telemetry.RecordError(ctx, err)
-			return fmt.Errorf("start the broker's wait again: %w", err)
 		}
 		return worker.ProcessMessage(ctx, msg.Data())
 	}

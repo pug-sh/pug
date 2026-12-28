@@ -2,9 +2,11 @@ package campaigns
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/rs/xid"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	campaignsvc "github.com/pug-sh/pug/internal/core/campaigns"
 	"github.com/pug-sh/pug/internal/core/projects"
@@ -248,6 +252,82 @@ func TestProcessCampaign(t *testing.T) {
 		assertStatus(t, id, campaignsvc.StatusScheduled)
 	})
 
+	t.Run("another time after a failed delivery has its own retries", func(t *testing.T) {
+		id, old := newDueCampaign(t)
+		worker := NewWorker(pg.PgRO, pg.PgW)
+		sends := 0
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			sends++
+			if sends == 1 {
+				return errors.New("provider unavailable")
+			}
+			return nil
+		})
+		if err := worker.ProcessMessage(t.Context(), old); err == nil {
+			t.Fatal("all deliveries failed, expected a retry")
+		}
+		before := len(publisher.messages)
+		if _, err := service.UpdateCampaign(t.Context(), dbwrite.UpdateCampaignParams{
+			ID: id, ProjectID: project.ID, ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Second)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(publisher.messages) != before+1 {
+			t.Fatal("a campaign that is due at another time should be queued for it")
+		}
+
+		// This may be the old message's last try. If it failed, nothing would send the campaign.
+		if err := worker.ProcessMessage(t.Context(), old); err != nil {
+			t.Fatal(err)
+		}
+		if sends != 1 {
+			t.Error("the message for the earlier time sent the campaign")
+		}
+		assertStatus(t, id, campaignsvc.StatusScheduled)
+
+		due, err := service.GetScheduledCampaigns(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(due, func(c dbread.Campaign) bool { return c.ID == id })
+		if i < 0 {
+			t.Fatal("the scheduler wouldn't queue the campaign for its new time")
+		}
+		polled, err := json.Marshal(campaignsvc.NewCampaignMessage(due[i]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, queued := range [][]byte{polled, publisher.messages[before]} {
+			if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if sends != 2 {
+			t.Errorf("delivery attempts = %d, want one more for the new time", sends)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
+	})
+
+	for _, sendErr := range []error{nil, errors.New("provider unavailable")} {
+		t.Run(fmt.Sprintf("postponed once its claim was over, send error %v", sendErr), func(t *testing.T) {
+			id, queued := newDueCampaign(t)
+			worker := NewWorker(pg.PgRO, pg.PgW)
+			worker.deliveryService = sendNotification(func(ctx context.Context, _ dbread.Campaign, _ dbread.ProfileDevice) error {
+				// ClaimSeconds is 0, as if this delivery had taken longer than its claim.
+				if _, err := write.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+					ID: id, ProjectID: project.ID, ScheduledTime: postgres.NewTimestamptz(time.Now().Add(time.Hour)),
+				}); err != nil {
+					t.Error(err)
+				}
+				return sendErr
+			})
+			if err := worker.ProcessMessage(t.Context(), queued); (err == nil) != (sendErr == nil) {
+				t.Errorf("error = %v after the send error %v", err, sendErr)
+			}
+			assertStatus(t, id, campaignsvc.StatusScheduled)
+		})
+	}
+
 	t.Run("edited while a retry claims it", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		worker := NewWorker(pg.PgRO, pg.PgW)
@@ -419,26 +499,52 @@ func TestProcessCampaign(t *testing.T) {
 		})
 	}
 
-	t.Run("stood in the worker's queue", func(t *testing.T) {
-		id, queued := newDueCampaign(t)
-		worker := NewWorker(pg.PgRO, pg.PgW)
-		msg := &queuedMessage{data: queued, inProgress: errors.New("no connection to the broker")}
-		if err := handler(worker)(t.Context(), msg); !errors.Is(err, msg.inProgress) {
-			t.Errorf("error = %v, want %v", err, msg.inProgress)
-		}
-		assertStatus(t, id, campaignsvc.StatusScheduled)
-
-		msg.inProgress = nil
-		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
-			if msg.restarts != 2 {
-				t.Error("sent before the broker started its wait again")
+	for _, noAnswer := range []error{nil, errors.New("no connection to the broker")} {
+		t.Run(fmt.Sprintf("stood in the worker's queue, error from the broker %v", noAnswer), func(t *testing.T) {
+			id, queued := newDueCampaign(t)
+			worker := NewWorker(pg.PgRO, pg.PgW)
+			msg := &queuedMessage{data: queued, inProgress: noAnswer}
+			worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+				if msg.restarts != 1 {
+					t.Error("sent before the broker was asked to start its wait again")
+				}
+				return nil
+			})
+			if err := handler(worker)(t.Context(), msg); err != nil {
+				t.Fatal(err)
 			}
-			return nil
+			assertStatus(t, id, campaignsvc.StatusComplete)
 		})
-		if err := handler(worker)(t.Context(), msg); err != nil {
+	}
+
+	t.Run("can't give up its claim", func(t *testing.T) {
+		_, queued := newDueCampaign(t)
+		cfg := pg.PgW.Config()
+		queries, lost := 0, errors.New("connection lost")
+		cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+			if queries++; queries > 1 { // The first is the claim.
+				return true, lost
+			}
+			return true, nil
+		}
+		writer, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
 			t.Fatal(err)
 		}
-		assertStatus(t, id, campaignsvc.StatusComplete)
+		defer writer.Close()
+		worker := NewWorker(pg.PgRO, writer)
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			return errors.New("provider unavailable")
+		})
+		spans := tracetest.NewInMemoryExporter()
+		ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)).Tracer("test").Start(t.Context(), "message")
+		if err := worker.ProcessMessage(ctx, queued); !errors.Is(err, lost) {
+			t.Errorf("error = %v, want it to hold %v", err, lost)
+		}
+		span.End()
+		if recorded := fmt.Sprint(spans.GetSpans()[0].Events); !strings.Contains(recorded, lost.Error()) {
+			t.Errorf("recorded %s, want %v too", recorded, lost)
+		}
 	})
 
 	t.Run("read-only connection leaves the campaign scheduled", func(t *testing.T) {
