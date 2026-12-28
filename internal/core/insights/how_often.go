@@ -118,26 +118,36 @@ type peopleAt struct {
 }
 
 // timesFrom is where each range of times begins. It ends before the next one, and the last has no end.
-var timesFrom = []float64{1, 2, 3, 4, 6, 11, 21, 51, 101}
+var timesFrom = []float64{1, 2, 3, 4, 6, 11, 21, 51, 101, 201, 501, 1001, 2001, 5001, 10001}
 
-// timesRanges puts people in the ranges of times, up to the last one that has any.
+// timesRanges puts people in the ranges of times, up to the last one that has any. Past 100 times, the first range that
+// at most a twentieth of them get to, or one person, holds these few and has no end. So somebody with thousands doesn't
+// add a row of empty ranges.
 func timesRanges(people []peopleAt) []*insightsv1.HowOftenRange {
 	counts := make([]int64, len(timesFrom))
-	last := 0
+	var left int64 // the people in the next range and past it
 	for _, p := range people {
 		i, found := slices.BinarySearch(timesFrom, p.amount)
 		if !found {
 			i-- // the one that p is past the start of
 		}
 		counts[i] += p.people
-		last = max(last, i)
+		left += p.people
 	}
-	ranges := make([]*insightsv1.HowOftenRange, last+1)
-	for i := range ranges {
-		ranges[i] = insightsv1.HowOftenRange_builder{From: proto.Float64(timesFrom[i]), PersonCount: proto.Int64(counts[i])}.Build()
-		if i+1 < len(timesFrom) {
-			ranges[i].SetTo(timesFrom[i+1] - 1)
+	few := max(left/20, 1)
+	var ranges []*insightsv1.HowOftenRange
+	for i, from := range timesFrom {
+		if left == 0 {
+			break
 		}
+		r := insightsv1.HowOftenRange_builder{From: proto.Float64(from), PersonCount: proto.Int64(left)}.Build()
+		ranges = append(ranges, r)
+		if i == len(timesFrom)-1 || from > 100 && left <= few {
+			break
+		}
+		r.SetTo(timesFrom[i+1] - 1)
+		r.SetPersonCount(counts[i])
+		left -= counts[i]
 	}
 	return ranges
 }

@@ -1632,9 +1632,11 @@ message HowOftenResult {
   double once_percentage = 4;
   // From the lowest up, without a gap: a range that nobody is in is there too. Empty when
   // person_count is 0. For times they are 1, 2, 3, 4 to 5, 6 to 10, 11 to 20, 21 to 50, 51 to
-  // 100, and 101 or more, up to the last one with people. For sums they are at most ten, all of
-  // one round width that fits the sums, such as 0 to 20, 20 to 40 and so on. The few sums far
-  // under or over the others are then in a first or last range without an end.
+  // 100, 101 to 200, 201 to 500 and so on to 10,001 or more, up to the last one with people.
+  // Past 100, the first one that at most a twentieth of the people get to, or one person, holds
+  // these few and has no end. For sums they are at most ten, all of one round width that fits
+  // the sums, such as 0 to 20, 20 to 40 and so on. The few sums far under or over the others
+  // are then in a first or last range without an end.
   repeated HowOftenRange ranges = 5;
 }
 

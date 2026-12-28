@@ -37,6 +37,7 @@ func drawn(ranges []*insightsv1.HowOftenRange) string {
 }
 
 func TestTimesRanges(t *testing.T) {
+	const upTo100 = "1 to 1: 0, 2 to 2: 0, 3 to 3: 0, 4 to 5: 0, 6 to 10: 0, 11 to 20: 0, 21 to 50: 0, 51 to 100: "
 	for _, tc := range []struct {
 		name string
 		rows []peopleAt
@@ -45,10 +46,22 @@ func TestTimesRanges(t *testing.T) {
 		{"once and twice", []peopleAt{{1, 40}, {2, 7}}, "1 to 1: 40, 2 to 2: 7"},
 		{"nobody at some", each(2, 7), "1 to 1: 0, 2 to 2: 1, 3 to 3: 0, 4 to 5: 0, 6 to 10: 1"},
 		{
-			"both ends of every range",
-			each(1, 2, 3, 4, 5, 6, 10, 11, 20, 21, 50, 51, 100, 101, 70000),
-			"1 to 1: 1, 2 to 2: 1, 3 to 3: 1, 4 to 5: 2, 6 to 10: 2, 11 to 20: 2, 21 to 50: 2, 51 to 100: 2, 101 to ...: 2",
+			"both ends of every range up to 100",
+			each(1, 2, 3, 4, 5, 6, 10, 11, 20, 21, 50, 51, 100),
+			"1 to 1: 1, 2 to 2: 1, 3 to 3: 1, 4 to 5: 2, 6 to 10: 2, 11 to 20: 2, 21 to 50: 2, 51 to 100: 2",
 		},
+		{
+			"both ends of every range past 100",
+			each(101, 200, 201, 500, 501, 1000, 1001, 2000, 2001, 5000, 5001, 10000, 10001, 70000),
+			upTo100 + "0, 101 to 200: 2, 201 to 500: 2, 501 to 1000: 2, 1001 to 2000: 2, 2001 to 5000: 2, 5001 to 10000: 2, 10001 to ...: 2",
+		},
+		{"one person at 60", []peopleAt{{1, 40}, {60, 1}}, "1 to 1: 40, 2 to 2: 0, 3 to 3: 0, 4 to 5: 0, 6 to 10: 0, 11 to 20: 0, 21 to 50: 0, 51 to 100: 1"},
+		{"nobody past a range", []peopleAt{{100, 30}, {101, 10}}, upTo100 + "30, 101 to 200: 10"},
+		{"a twentieth past 100", []peopleAt{{100, 95}, {101, 2}, {300, 2}, {3000, 1}}, upTo100 + "95, 101 to ...: 5"},
+		{"more than a twentieth past 100", []peopleAt{{100, 113}, {101, 1}, {300, 4}, {3000, 1}}, upTo100 + "113, 101 to 200: 1, 201 to ...: 5"},
+		{"a twentieth past 200", []peopleAt{{100, 50}, {200, 45}, {600, 3}, {3000, 2}}, upTo100 + "50, 101 to 200: 45, 201 to ...: 5"},
+		{"one person of five past 100", []peopleAt{{100, 4}, {70000, 1}}, upTo100 + "4, 101 to ...: 1"},
+		{"everybody past 10,000", []peopleAt{{10001, 3}, {70000, 40}}, upTo100 + "0, 101 to 200: 0, 201 to 500: 0, 501 to 1000: 0, 1001 to 2000: 0, 2001 to 5000: 0, 5001 to 10000: 0, 10001 to ...: 43"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := drawn(timesRanges(tc.rows)); got != tc.want {
