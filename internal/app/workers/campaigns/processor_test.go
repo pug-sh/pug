@@ -340,18 +340,18 @@ func TestProcessCampaign(t *testing.T) {
 			sends++
 			return nil
 		})
-		claimedFor := func(age string) {
+		claimedFor := func(age time.Duration) {
 			t.Helper()
 			if _, err := pg.PgW.Exec(t.Context(), `update campaigns
 				set status = 'in-progress', start_time = now() - $2::interval where id = $1`, id, age); err != nil {
 				t.Fatal(err)
 			}
 		}
-		claimedFor("25 seconds")
+		claimedFor(processingTimeout)
 		if err := worker.ProcessMessage(t.Context(), queued); err == nil || sends != 0 {
 			t.Fatalf("error = %v after %d sends, want a retry while the delivery may still run", err, sends)
 		}
-		claimedFor("31 seconds")
+		claimedFor(ackWait - 5*time.Second) // The claim began a little after the message arrived.
 		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +362,7 @@ func TestProcessCampaign(t *testing.T) {
 
 		id, queued = newDueCampaign(t)
 		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
-			claimedFor("1 second") // by another delivery, after this one lost its claim
+			claimedFor(time.Second) // by another delivery, after this one lost its claim
 			return errors.New("provider unavailable")
 		})
 		for range 2 {

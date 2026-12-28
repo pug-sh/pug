@@ -14,6 +14,14 @@ import (
 	"github.com/sethvargo/go-envconfig"
 )
 
+const (
+	// How long a delivery may run. ClaimDueCampaign's 30 seconds have to be longer.
+	processingTimeout = 25 * time.Second
+	// When the broker brings back the message of a worker that died. The 30 seconds have
+	// to be over by then, or the last retry meets a claim that nobody holds.
+	ackWait = 45 * time.Second
+)
+
 func Run(ctx context.Context) error {
 	closeOtel, err := telemetry.SetupSDK(ctx)
 	if err != nil {
@@ -66,9 +74,9 @@ func StartWorker(ctx context.Context, pgRO *pgxpool.Pool, pgW *pgxpool.Pool, nat
 		ConsumerName:      consumerConfig.DurableName,
 		DurableName:       consumerConfig.DurableName,
 		Concurrency:       100,
-		ProcessingTimeout: 25 * time.Second, // ClaimDueCampaign's 30 seconds have to be longer
+		ProcessingTimeout: processingTimeout,
 		MaxDeliver:        consumerConfig.MaxDeliver,
-		AckWait:           30 * time.Second,
+		AckWait:           ackWait,
 		DLQSubject:        natsworker.DLQCampaignsSubject,
 	}
 
