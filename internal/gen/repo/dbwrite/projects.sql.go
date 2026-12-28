@@ -34,7 +34,7 @@ func (q *Queries) CreateOrphanProjectDeletion(ctx context.Context, arg CreateOrp
 const createProject = `-- name: CreateProject :one
 insert into projects (display_name, id, org_id, reporting_timezone)
 values ($1, $2, $3, $4)
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers
 `
 
 type CreateProjectParams struct {
@@ -66,6 +66,12 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
@@ -78,7 +84,7 @@ with check_admin as (
 insert into projects (display_name, id, org_id, reporting_timezone)
 select $1, $2, $3, $4
 where exists (select 1 from check_admin)
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers
 `
 
 type CreateProjectAsAdminParams struct {
@@ -111,6 +117,12 @@ func (q *Queries) CreateProjectAsAdmin(ctx context.Context, arg CreateProjectAsA
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
@@ -180,7 +192,7 @@ func (q *Queries) DeleteDashboardSharesByProjectID(ctx context.Context, projectI
 }
 
 const getAnyProjectByIDForUpdate = `-- name: GetAnyProjectByIDForUpdate :one
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme from projects
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers from projects
 where id = $1
 for update
 `
@@ -199,12 +211,18 @@ func (q *Queries) GetAnyProjectByIDForUpdate(ctx context.Context, id string) (Pr
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
 
 const getProjectByIDForUpdate = `-- name: GetProjectByIDForUpdate :one
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme from projects
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers from projects
 where org_id = $1 and id = $2 and deletion_time is null
 for update
 `
@@ -229,6 +247,12 @@ func (q *Queries) GetProjectByIDForUpdate(ctx context.Context, arg GetProjectByI
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
@@ -248,7 +272,7 @@ const updateFCMServiceJSON = `-- name: UpdateFCMServiceJSON :one
 update projects
 set fcm_service_json = $1
 where org_id = $2 and id = $3 and deletion_time is null
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers
 `
 
 type UpdateFCMServiceJSONParams struct {
@@ -270,29 +294,49 @@ func (q *Queries) UpdateFCMServiceJSON(ctx context.Context, arg UpdateFCMService
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
 
 const updateProjectMeta = `-- name: UpdateProjectMeta :one
 update projects
-set display_name       = coalesce($1, display_name),
-    reporting_timezone = coalesce($2, reporting_timezone),
-    default_theme      = coalesce($3, default_theme)
-where org_id = $4 and id = $5 and deletion_time is null
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme
+set display_name              = coalesce($1, display_name),
+    reporting_timezone        = coalesce($2, reporting_timezone),
+    default_theme             = coalesce($3, default_theme),
+    recording_enabled         = coalesce($4, recording_enabled),
+    recording_share           = coalesce($5, recording_share),
+    recording_min_duration_ms = coalesce($6, recording_min_duration_ms),
+    recording_monthly_cap     = coalesce($7, recording_monthly_cap),
+    recording_mask_all_text   = coalesce($8, recording_mask_all_text),
+    recording_triggers        = coalesce($9, recording_triggers)
+where org_id = $10 and id = $11 and deletion_time is null
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers
 `
 
 type UpdateProjectMetaParams struct {
-	DisplayName       pgtype.Text
-	ReportingTimezone pgtype.Text
-	DefaultTheme      pgtype.Text
-	OrgID             string
-	ID                string
+	DisplayName            pgtype.Text
+	ReportingTimezone      pgtype.Text
+	DefaultTheme           pgtype.Text
+	RecordingEnabled       pgtype.Bool
+	RecordingShare         pgtype.Float8
+	RecordingMinDurationMs pgtype.Int4
+	RecordingMonthlyCap    pgtype.Int8
+	RecordingMaskAllText   pgtype.Bool
+	RecordingTriggers      []byte
+	OrgID                  string
+	ID                     string
 }
 
 // Partial update: a NULL param leaves the column unchanged, so callers can update
-// display_name, reporting_timezone and default_theme independently. A present
+// display_name, reporting_timezone, default_theme and the recording settings
+// independently. UpdateMeta sends the six recording_* params all together or not
+// at all, and a present false or 0 is written. A present
 // empty string is written (an empty default_theme clears the default; UpdateMeta
 // sends UTC as Etc/UTC, never an empty reporting_timezone), unlike an omitted NULL.
 func (q *Queries) UpdateProjectMeta(ctx context.Context, arg UpdateProjectMetaParams) (Project, error) {
@@ -300,6 +344,12 @@ func (q *Queries) UpdateProjectMeta(ctx context.Context, arg UpdateProjectMetaPa
 		arg.DisplayName,
 		arg.ReportingTimezone,
 		arg.DefaultTheme,
+		arg.RecordingEnabled,
+		arg.RecordingShare,
+		arg.RecordingMinDurationMs,
+		arg.RecordingMonthlyCap,
+		arg.RecordingMaskAllText,
+		arg.RecordingTriggers,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -314,6 +364,12 @@ func (q *Queries) UpdateProjectMeta(ctx context.Context, arg UpdateProjectMetaPa
 		&i.UpdateTime,
 		&i.DeletionTime,
 		&i.DefaultTheme,
+		&i.RecordingEnabled,
+		&i.RecordingShare,
+		&i.RecordingMinDurationMs,
+		&i.RecordingMonthlyCap,
+		&i.RecordingMaskAllText,
+		&i.RecordingTriggers,
 	)
 	return i, err
 }
