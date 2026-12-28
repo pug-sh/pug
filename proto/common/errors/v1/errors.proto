@@ -308,6 +308,9 @@ export enum ErrorReason {
   ERROR_REASON_INVALID_NOTIFICATION_DATA = 95;
   // The requested campaign could not be found. Connect code is NOT_FOUND.
   ERROR_REASON_CAMPAIGN_NOT_FOUND = 96;
+  // The campaign is being sent, so it can't be edited right now. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_CAMPAIGN_BEING_SENT = 141;
 
   // SDK events.
   // The server cannot use cookieless identity for the supplied event. Connect

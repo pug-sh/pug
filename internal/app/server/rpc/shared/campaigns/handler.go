@@ -203,7 +203,7 @@ func (s *server) Update(
 		ScheduledTime:    postgres.TimestampToTimestamptz(req.Msg.GetScheduledTime()),
 	})
 	if errors.Is(err, campaigns.ErrBeingSent) {
-		return nil, apperr.FailedPrecondition(apperr.ReasonFailedPrecondition,
+		return nil, apperr.FailedPrecondition(apperr.ReasonCampaignBeingSent,
 			"the campaign is being sent, so it can't be edited right now")
 	}
 	if err != nil {

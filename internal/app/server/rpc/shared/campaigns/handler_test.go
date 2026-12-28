@@ -109,7 +109,7 @@ func TestUpdate_BeingSent(t *testing.T) {
 	s := &server{service: fakeCampaignService{updateErr: campaigns.ErrBeingSent}}
 	_, err := s.Update(ctxWithProject(context.Background()), connect.NewRequest(&campaignsv1.UpdateRequest{}))
 	var ae *apperr.Error
-	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
-		t.Errorf("Update: %v, want code %s", err, connect.CodeFailedPrecondition)
+	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition || ae.Reason() != apperr.ReasonCampaignBeingSent {
+		t.Errorf("Update: %v, want code %s and reason %q", err, connect.CodeFailedPrecondition, apperr.ReasonCampaignBeingSent)
 	}
 }
