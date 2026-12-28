@@ -116,7 +116,7 @@ Each explainer's closing line teaches a different platform fact:
 | 2 | Attribution and bot tagging happen at ingest, with no extra code. |
 | 3 | Page views, clicks and rage clicks are captured automatically. |
 | 4 | Anonymous visits join the profile at signup. |
-| 5 | The web, iOS and Android SDKs feed the same profiles. Pushes can come from any service: the app tells Pug when one arrives or is opened. |
+| 5 | Pug doesn't send the pushes. The shop does, with its own service, and its app reports them. |
 
 ### 1. Store at a glance
 
