@@ -33,6 +33,7 @@ const (
 
 // ClickHouse's codes for a query that hit a limit.
 const (
+	tooLargeArray         = 128 // a list of over 16,777,215 values, which it can't write to a temporary file
 	tooManyRows           = 158 // max_rows_to_read
 	memoryLimitExceeded   = 241 // max_memory_usage, or the server's own limit
 	tooManyTemporaryFiles = 396 // max_temporary_data_on_disk_size_for_query
@@ -249,7 +250,7 @@ func limitHit(ctx context.Context, err error) error {
 			return ErrTooManyRows
 		// The server's own limit has the same code, and reads "(total) memory limit exceeded".
 		case ex.Code == memoryLimitExceeded && strings.Contains(ex.Message, "Query memory limit exceeded"),
-			ex.Code == tooManyTemporaryFiles:
+			ex.Code == tooManyTemporaryFiles, ex.Code == tooLargeArray:
 			return errTooMuchMemory
 		}
 	}
