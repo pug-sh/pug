@@ -461,12 +461,23 @@ func TestBuildLosesItsLock(t *testing.T) {
 	}
 
 	s.settle = 0
-	if _, err := s.build(t, ctx, func(*Lock) {}); err != nil {
+	d, err := s.build(t, ctx, func(*Lock) {})
+	if err != nil {
 		t.Fatal(err)
 	}
+	d.lock.Close(ctx)
 	s.checkEvents(t, p.ID)
 	if _, kind := s.project(t); kind != pgseed.Finished {
 		t.Errorf("the demo is of kind %d, want a finished one", kind)
+	}
+
+	// All that this demo lacks is its ideas.
+	if _, err := s.pg.Exec(ctx, "delete from ideas"); err != nil {
+		t.Fatal(err)
+	}
+	fails(ctx, "before the ideas", func() { s.lose(t, lock) })
+	if n := s.ideas(t, p.ID); n != 0 {
+		t.Errorf("it wrote down %d ideas", n)
 	}
 }
 

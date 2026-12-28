@@ -448,8 +448,8 @@ untested until somebody runs that job.
   log and tries again every 30 seconds, and `pug seed` ends. The lock lasts as long
   as a connection of its own, which is checked before every insert, or every 5 seconds
   for an old demo. So there can be no pooler in transaction mode between the worker and
-  Postgres. The goals, the owner's notes, the two times and the finish go through that
-  connection too, so nobody writes them without the lock.
+  Postgres. The goals, the owner's notes and ideas, the two times and the finish go
+  through that connection too, so nobody writes them without the lock.
 - **Each event once.** An insert holds six hours of the script at most. Once it is
   stored, the worker saves how far the demo is written (`demo.written.<project id>` in
   `cron_state`). ClickHouse can have a part of the next insert, if that one failed, so

@@ -38,9 +38,9 @@ var (
 
 // Lock lets one process at a time write the demo. Two would store the same events twice, since each asks only once what is there. A build
 // can take hours, so the lock lasts as long as a connection of its own does, not one transaction as the jobs' locks do. That rules out a
-// pooler in transaction mode between here and Postgres. A build writes its progress, the goals and the owner's notes through that
-// connection too, so that fails once the lock is lost. ClickHouse knows nothing of the lock, so there step and settle keep two holders
-// apart.
+// pooler in transaction mode between here and Postgres. A build writes its progress, the goals, and the owner's notes and ideas
+// through that connection too, so that fails once the lock is lost. ClickHouse knows nothing of the lock, so there step and settle keep
+// two holders apart.
 type Lock struct {
 	conn         *pgx.Conn
 	taken        time.Time

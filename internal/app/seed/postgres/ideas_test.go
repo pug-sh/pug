@@ -6,62 +6,69 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
-	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/goals"
 	"github.com/pug-sh/pug/internal/core/ideas"
-	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
-	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// A worker writes the ideas each time it starts. One that was stopped between two of them has the rest written later, and an idea that
-// somebody removes stays removed.
+// A worker writes the ideas down each time it starts, all of them or none. One that somebody removes stays removed.
 func TestSeedDemoIdeas(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	db, ctx := testutil.SetupPostgres(t), t.Context()
 	project := mustSeedAccount(t, ctx, db, "")
-	owner := mustCustomer(t, ctx, dbread.New(db.PgW), coreauth.DemoUserEmail)
-	svc := ideas.NewService(db.PgW, nil, goals.NewService(db.PgW, nil))
-	event := func(kind string) *commonv1.EventFilter { return commonv1.EventFilter_builder{Kind: &kind}.Build() }
-	seedAndList := func() []*ideasv1.Idea {
+	exec := func(sql string) {
 		t.Helper()
-		if err := pgseed.SeedDemoIdeas(ctx, db.PgW, project.ID); err != nil {
+		if _, err := db.PgW.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
+	}
+	svc := ideas.NewService(db.PgW, nil, goals.NewService(db.PgW, nil))
+	list := func() []*ideasv1.Idea {
+		t.Helper()
 		all, err := svc.List(ctx, project.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return all
 	}
+	seed := func() error { return pgseed.SeedDemoIdeas(ctx, db.PgW, project.ID) }
 
-	back := ideasv1.Outcome_builder{SecondWeekReturn: &ideasv1.SecondWeekReturn{}}.Build()
-	if _, err := svc.Create(ctx, project.ID, owner.ID, event("wishlist_added"), back); err != nil {
-		t.Fatal(err)
+	exec("alter table ideas add constraint no_videos check (event->>'kind' <> 'video_started')")
+	if err := seed(); err == nil || len(list()) != 0 {
+		t.Errorf("when one idea can't be stored, it ends with %v and leaves %d others", err, len(list()))
 	}
-	seedAndList()
-	all := seedAndList()
-	got := map[string]string{} // the outcome of each event
-	for _, idea := range all {
-		got[idea.GetEvent().GetKind()] = "comes back"
-		if o := idea.GetOutcome(); o.HasSameDayEvent() {
-			got[idea.GetEvent().GetKind()] = o.GetSameDayEvent().GetEvent().GetKind()
-		}
-	}
-	want := map[string]string{"wishlist_added": "comes back", "help_article_viewed": "comes back", "video_started": "purchase"}
-	if diff := cmp.Diff(want, got); diff != "" || len(all) != len(want) {
-		t.Fatalf("%d ideas (-want +got):\n%s", len(all), diff)
-	}
+	exec("alter table ideas drop constraint no_videos")
 
-	for i, idea := range all {
-		if err := svc.Delete(ctx, project.ID, idea.GetId()); err != nil {
+	for range 2 {
+		if err := seed(); err != nil {
 			t.Fatal(err)
 		}
-		if left := seedAndList(); len(left) != len(all)-i-1 {
-			t.Errorf("with %d ideas removed, %d are left of %d", i+1, len(left), len(all))
+		var got [][2]string // the event and the outcome of each, as the page lists them
+		for _, idea := range list() {
+			outcome := idea.GetOutcome().GetSameDayEvent().GetEvent().GetKind()
+			if idea.GetOutcome().HasSecondWeekReturn() {
+				outcome = "comes back"
+			}
+			got = append(got, [2]string{idea.GetEvent().GetKind(), outcome})
+		}
+		want := [][2]string{{"video_started", "purchase"}, {"help_article_viewed", "comes back"}, {"wishlist_added", "comes back"}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Fatalf("the ideas (-want +got):\n%s", diff)
+		}
+	}
+
+	for all := list(); len(all) > 0; all = all[1:] {
+		if err := svc.Delete(ctx, project.ID, all[0].GetId()); err != nil {
+			t.Fatal(err)
+		}
+		if err := seed(); err != nil {
+			t.Fatal(err)
+		}
+		if left := list(); len(left) != len(all)-1 {
+			t.Fatalf("%d ideas are there, want the %d that nobody removed", len(left), len(all)-1)
 		}
 	}
 }
