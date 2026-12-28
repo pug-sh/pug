@@ -77,9 +77,10 @@ type TrendsQuery struct {
 	sql            string
 	args           []any
 	properties     []string // breakdown property names for GroupSeries
-	breakdownLimit int
+	breakdownLimit int      // 0 when the statement folds "$others" itself
 	events         int
 	rankZeros      bool
+	totals         bool // its rows say in is_total whether they are a point or a series' total
 }
 
 func (q TrendsQuery) SQL() string          { return q.sql }
@@ -178,11 +179,17 @@ func BuildUserFlowQuery(req *insightsv1.QueryRequest, projectID string) (UserFlo
 
 func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
+	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool { return isStatistic(ev.GetAggregation()) })
+	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
 	var q *chq.Query
 	var err error
-	if len(events) > 1 && trendsNeedsUnionFallback(events) {
+	switch {
+	case totals:
+		limit = 0
+		q, err = buildTrendsWithTotals(req, projectID, events)
+	case len(events) > 1 && trendsNeedsUnionFallback(events):
 		q, err = buildTrendsUnion(req, projectID, events)
-	} else {
+	default:
 		q, err = buildTrends(req, projectID)
 	}
 	if err != nil {
@@ -196,16 +203,21 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 		sql:            sql,
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
-		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		breakdownLimit: limit,
 		events:         len(events),
-		// A sum, average, min or max can be 0 where the event has rows.
-		rankZeros: slices.Contains([]insightsv1.AggregationType{
-			insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
-			insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
-			insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
-			insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
-		}, events[0].GetAggregation()),
+		totals:         totals,
+		rankZeros:      canBeZero(events[0].GetAggregation()),
 	}, nil
+}
+
+// canBeZero reports whether agg can be 0 where the event has rows, as a sum, average, min or max can.
+func canBeZero(agg insightsv1.AggregationType) bool {
+	return slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+	}, agg)
 }
 
 func BuildSegmentationQuery(req *insightsv1.QueryRequest, projectID string) (ScalarQuery, error) {
@@ -221,7 +233,16 @@ func BuildSegmentationQuery(req *insightsv1.QueryRequest, projectID string) (Sca
 }
 
 func BuildSessionTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
-	q, err := buildSessionTrends(req, projectID)
+	parts, totals := sessionAverageParts(req.GetSpec().GetSession().GetMetric())
+	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
+	var q *chq.Query
+	var err error
+	if totals {
+		limit = 0
+		q, err = buildSessionTrendsWithTotals(req, projectID, parts)
+	} else {
+		q, err = buildSessionTrends(req, projectID)
+	}
 	if err != nil {
 		return TrendsQuery{}, err
 	}
@@ -233,8 +254,9 @@ func BuildSessionTrendsQuery(req *insightsv1.QueryRequest, projectID string) (Tr
 		sql:            sql,
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
-		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		breakdownLimit: limit,
 		events:         1,
+		totals:         totals,
 	}, nil
 }
 
@@ -606,25 +628,35 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 	if firstEvent != nil {
 		aggProp = firstEvent.GetAggregationProperty()
 	}
-	aggExpr, err := aggregationExpr(aggregationType(req), aggProp)
-	if err != nil {
-		return nil, fmt.Errorf("segmentation: %w", err)
-	}
-
 	conds, err := eventConditions(req, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
-
-	return chq.NewQuery().
-		Select(aggExpr+" AS value").
+	read := chq.NewQuery().
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
 			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
 		).
-		Where(conds...), nil
+		Where(conds...)
+
+	if isStatistic(aggregationType(req)) {
+		// The same parts as a chart's total, so the two are the same number.
+		parts, err := statisticParts(firstEvent, metricSource{text: chq.PropertyExpr(aggProp)})
+		if err != nil {
+			return nil, fmt.Errorf("segmentation: %w", err)
+		}
+		for _, p := range parts.partials {
+			read.Select(p.expr + " AS " + p.col)
+		}
+		return chq.NewQuery().With("cells", read).Select(parts.mergeExpr + " AS value").From("cells"), nil
+	}
+	aggExpr, err := aggregationExpr(aggregationType(req), aggProp)
+	if err != nil {
+		return nil, fmt.Errorf("segmentation: %w", err)
+	}
+	return read.Select(aggExpr + " AS value"), nil
 }
 
 // eventConditions are what a raw read keeps of a project's events in a window: the request's
@@ -650,7 +682,8 @@ func eventConditions(req *insightsv1.QueryRequest, projectID string) ([]chq.Cond
 // buildSessionTrends builds the raw-events session trends query: the per-session
 // CTE (buildSessionRowsCTE) bucketed by start_time at the requested granularity,
 // emitting one series per breakdown value. The metric aggregate (sessionMetricAggExpr)
-// is applied across the sessions in each bucket.
+// is applied across the sessions in each bucket. It is for a metric that counts sessions:
+// the points of an average or a rate don't add up (buildSessionTrendsWithTotals).
 func buildSessionTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
 	session := req.GetSpec().GetSession()
 	if session == nil {
@@ -1619,6 +1652,8 @@ func aggregationType(req *insightsv1.QueryRequest) insightsv1.AggregationType {
 // indistinguishable in the result; consumers should check event counts separately if the
 // distinction matters.
 func aggregationExpr(agg insightsv1.AggregationType, property string) (string, error) {
+	// A statistic is made of parts instead (statisticParts), and any other type is rejected.
+	//exhaustive:ignore
 	switch agg {
 	case insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
 		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
@@ -1664,6 +1699,8 @@ func aggregationExprIf(cond chq.Condition, agg insightsv1.AggregationType, prope
 	}
 	c := cond.SQL()
 	a := cond.Args()
+	// A statistic is made of parts instead (statisticParts), and any other type is rejected.
+	//exhaustive:ignore
 	switch agg {
 	case insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
 		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,

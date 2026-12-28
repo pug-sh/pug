@@ -78,6 +78,11 @@ func TestExcludeCookielessForAgg_IsExhaustive(t *testing.T) {
 		insightsv1.AggregationType_AGGREGATION_TYPE_AVG:          false,
 		insightsv1.AggregationType_AGGREGATION_TYPE_MIN:          false,
 		insightsv1.AggregationType_AGGREGATION_TYPE_MAX:          false,
+		insightsv1.AggregationType_AGGREGATION_TYPE_PERCENTILE:   false,
+		insightsv1.AggregationType_AGGREGATION_TYPE_TRIMMED_AVG:  false,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MODE:         false,
+		insightsv1.AggregationType_AGGREGATION_TYPE_DISTINCT:     false,
+		insightsv1.AggregationType_AGGREGATION_TYPE_STDDEV:       false,
 	}
 
 	spec := &insightsv1.InsightQuerySpec{}
