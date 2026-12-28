@@ -128,9 +128,9 @@ version was last out says less: where few people use an app, none may be for day
 
 `LookAtApps` looks at one project's apps at a time its caller gives, which can lie in the past, as in
 the demo's history ([demo.md](demo.md)). `after_time` is then its caller's look before that one, and the
-job's own time stays as it is. It leaves an app alone that has been looked at after that time, as the job
-can while the demo's last day is being written. The two can also be at an app at the same moment, so
-whoever stores an app's versions holds a lock for it, and the other then finds them stored.
+job's own time stays as it is. It leaves an app alone that has been looked at after that time, so the job
+leaves out a demo until it is finished (`ListReleaseProjects`). Whoever stores an app's versions holds a
+lock for it, so of two looks at the same moment the second finds them stored.
 
 A version that is out for the first time is new, with two exceptions:
 

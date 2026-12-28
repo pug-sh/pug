@@ -131,15 +131,11 @@ func (r *Result) add(o Result) {
 	r.AppVersions += o.AppVersions
 }
 
-// liveProjects returns the ids of the projects that aren't deleted.
+// liveProjects returns the ids of the projects that aren't deleted, without a demo that is still being built.
 func (s *Service) liveProjects(ctx context.Context) ([]string, error) {
-	rows, err := s.read.ListLiveProjects(ctx)
+	ids, err := s.read.ListReleaseProjects(ctx)
 	if err != nil {
 		return nil, failed(ctx, "list projects", err)
-	}
-	ids := make([]string, len(rows))
-	for i, r := range rows {
-		ids[i] = r.ID
 	}
 	return ids, nil
 }

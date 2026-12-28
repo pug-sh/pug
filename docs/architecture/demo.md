@@ -443,9 +443,9 @@ added once, before the first event, so somebody can change or remove them.
   waits 40 before it reads anything.
 - **Without gaps.** After an outage the worker first writes what happened meanwhile.
   It starts over by itself 30 seconds after any error.
-- **Without the releases job.** `pug cron releases` looks at the last 24 hours. Once it
-  has seen the app there, pug skips the build's looks at earlier hours. So that job can't
-  run while the build writes the last whole day and looks at it.
+- **Without the releases job.** Pug skips a look at an app that is older than its last
+  one, and the build looks at past days. So `pug cron releases` leaves a demo out until
+  it is finished.
 
 Four things need a hand:
 

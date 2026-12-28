@@ -21,7 +21,7 @@ type DB interface {
 }
 
 // A demo has these two rows in cron_state, with its project's id after the name. ClickHouse can't tell instead: the project's public key
-// lets anyone send events, with any id and time.
+// lets anyone send events, with any id and time. ListReleaseProjects reads the start as well.
 const (
 	startTask   = "demo.start."
 	writtenTask = "demo.written."

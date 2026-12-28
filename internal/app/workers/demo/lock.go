@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -105,20 +104,6 @@ func (l *Lock) hold(ctx context.Context, projectID string, run func(context.Cont
 		return nil
 	})
 	return g.Wait()
-}
-
-// withoutReleases runs fn while the releases job doesn't, for whose pass it waits. After an error the lock is of no more use.
-func (l *Lock) withoutReleases(ctx context.Context, fn func() error) error {
-	if _, err := l.conn.Exec(ctx, "SELECT pg_advisory_lock($1)", int64(cron.LockReleases)); err != nil {
-		return fmt.Errorf("wait for the releases job: %w", err)
-	}
-	if err := fn(); err != nil {
-		return err
-	}
-	if _, err := l.conn.Exec(ctx, "SELECT pg_advisory_unlock($1)", int64(cron.LockReleases)); err != nil {
-		return fmt.Errorf("let the releases job run again: %w", err)
-	}
-	return nil
 }
 
 // Close gives the lock back, also when ctx is done.

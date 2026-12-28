@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/testing/protocmp"
 
-	"github.com/pug-sh/pug/internal/app/cron"
 	seed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	pgseed "github.com/pug-sh/pug/internal/app/seed/postgres"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -235,6 +233,14 @@ func TestBuild(t *testing.T) {
 	pastDay := func(n int) bool { return s.newest(t).After(day(n).Add(time.Hour)) }
 	p, _ := s.project(t)
 	s.strangerSends(t, p.ID, day(-40))
+	forReleases := func() bool { // whether the releases job looks at the demo
+		t.Helper()
+		ids, err := dbread.New(s.pg).ListReleaseProjects(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(ids, p.ID)
+	}
 
 	// The first run ends when day 7 is written and pug hasn't looked at it yet.
 	first, stop := context.WithCancel(ctx)
@@ -250,6 +256,9 @@ func TestBuild(t *testing.T) {
 	s.query = nil
 	if _, kind := s.project(t); kind != pgseed.Building || !s.written(t, p.ID).Equal(day(8)) {
 		t.Errorf("stopped after day 7, the demo is of kind %d and written up to %s", kind, s.written(t, p.ID))
+	}
+	if forReleases() {
+		t.Error("the releases job looks at a demo that is being built")
 	}
 	goalsOf := goals.NewService(s.pg, nil)
 	saved, err := goalsOf.List(ctx, p.ID)
@@ -298,32 +307,18 @@ func TestBuild(t *testing.T) {
 		t.Errorf("the owner has made %d notes, want the sale's", byOwner)
 	}
 
-	// The releases job looks at the last 24 hours, so it has to wait while the last day that is over is written and looked at. That is
-	// day 10, and it waits no longer.
-	checkPass := func() {
-		var canRun bool
-		if err := s.pg.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", int64(cron.LockReleases)).Scan(&canRun); err != nil {
-			t.Error(err)
-		}
-		if at := s.newest(t); canRun == (!at.Before(day(10)) && at.Before(day(11))) {
-			t.Errorf("with events up to %s, that the releases job can run is %t", at, canRun)
-		}
-	}
-	s.query = checkPass
-	s.send = func(_ context.Context, send func() error) error {
-		defer checkPass()
-		return send()
-	}
 	d, err := s.build(t, ctx, func(*Lock) {})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.query, s.send = nil, nil
 	d.lock.Close(ctx)
 	s.checkEvents(t, p.ID)
 	p, kind := s.project(t)
 	if kind != pgseed.Finished || p.DisplayName != "Pug & Pals" || !p.CreateTime.Time.Equal(s.start) {
 		t.Errorf("the demo is %q of kind %d, created %s", p.DisplayName, kind, p.CreateTime.Time)
+	}
+	if !forReleases() {
+		t.Error("the releases job leaves out a finished demo")
 	}
 	if left, err := goalsOf.List(ctx, p.ID); err != nil || !cmp.Equal(saved[1:], left, protocmp.Transform()) {
 		t.Errorf("the goals are %v (err %v), want the two that were left", left, err)
@@ -442,25 +437,7 @@ func TestBuildLosesItsLock(t *testing.T) {
 		t.Errorf("the demo is of kind %d, want one that is being built, after an insert that arrived late", kind)
 	}
 
-	// The last run waits for the releases job, which is at work for a moment.
 	s.settle = 0
-	pass, err := s.pg.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pass.Exec(ctx, "select pg_advisory_xact_lock($1)", int64(cron.LockReleases)); err != nil {
-		t.Fatal(err)
-	}
-	var over atomic.Bool
-	time.AfterFunc(time.Second, func() {
-		over.Store(true)
-		_ = pass.Rollback(ctx)
-	})
-	s.query = func() {
-		if !over.Load() {
-			t.Error("pug looks at the last day while the releases job does")
-		}
-	}
 	if _, err := s.build(t, ctx, func(*Lock) {}); err != nil {
 		t.Fatal(err)
 	}

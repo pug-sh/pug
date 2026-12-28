@@ -201,7 +201,7 @@ func (s *Service) saveAppVersions(ctx context.Context, a app, versions []appVers
 	var fresh []appVersion
 	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
 		write := s.write.WithTx(tx)
-		// The job's pass and a look can be at the same app. The second waits here, and then knows what the first stored.
+		// Of two looks at the same app the second waits here, and then knows what the first stored.
 		if err := write.LockAppReleases(ctx, dbwrite.LockAppReleasesParams{ProjectID: a.project, Platform: a.platform}); err != nil {
 			return fmt.Errorf("lock the app: %w", err)
 		}

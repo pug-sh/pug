@@ -270,3 +270,38 @@ func (q *Queries) ListLiveProjects(ctx context.Context) ([]ListLiveProjectsRow, 
 	}
 	return items, nil
 }
+
+const listReleaseProjects = `-- name: ListReleaseProjects :many
+select p.id
+from projects p
+where p.deletion_time is null
+  and not exists (
+    select 1 from cron_state c
+    where c.task = 'demo.start.' || p.id and c.last_run_at < p.create_time
+  )
+order by p.id
+`
+
+// Every project the releases job looks at. It leaves out a demo that is still
+// being built, since a look at its app now would make the build's looks at past
+// days come too late. Only until such a demo is finished does its history start
+// before its project was created.
+func (q *Queries) ListReleaseProjects(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listReleaseProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -121,8 +121,13 @@ func (d *Demo) Play(ctx context.Context) error {
 func (d *Demo) writeDays(ctx context.Context, ch *chdb.Conn, rest bool) error {
 	look := notes.NewService(ch, d.pg, coreannotations.NewService(d.pg), allNotes)
 	apps := releases.NewService(ch, d.pg)
-	writeDay := func(day time.Time) error {
-		end := day.Add(oneDay)
+	// If the last run got to midnight, pug may not have looked at the day before. A second look changes nothing.
+	day := d.player.At().Add(-1).Truncate(oneDay)
+	if day.Before(d.script.Start) {
+		day = d.script.Start
+	}
+	for ; !day.Add(oneDay).After(d.now()); day = day.Add(oneDay) {
+		began, end := time.Now(), day.Add(oneDay)
 		if err := d.writeUntil(ctx, end); err != nil {
 			return err
 		}
@@ -134,31 +139,7 @@ func (d *Demo) writeDays(ctx context.Context, ch *chdb.Conn, rest bool) error {
 		if err := look.Look(ctx, notes.Project{ID: d.projectID, Loc: time.UTC, Created: d.script.Start}, end.Add(-time.Millisecond)); err != nil {
 			return fmt.Errorf("look at %s in the shop: %w", day.Format(time.DateOnly), err)
 		}
-		return nil
-	}
-
-	// If the last run got to midnight, pug may not have looked at the day before. A second look changes nothing.
-	day := d.player.At().Add(-1).Truncate(oneDay)
-	if day.Before(d.script.Start) {
-		day = d.script.Start
-	}
-	for ; ; day = day.Add(oneDay) {
-		now := d.now()
-		if day.Add(oneDay).After(now) {
-			return nil
-		}
-		began := time.Now()
-		var err error
-		if day.Add(2 * oneDay).After(now) {
-			// The releases job looks at the last 24 hours. If it saw a part of this day first, the looks at the day itself would come too late.
-			err = d.lock.withoutReleases(ctx, func() error { return writeDay(day) })
-		} else {
-			err = writeDay(day)
-		}
-		if err != nil {
-			return err
-		}
-		if n := int(day.Sub(d.script.Start)/oneDay) + 1; n%logEvery == 0 {
+		if n := int(end.Sub(d.script.Start) / oneDay); n%logEvery == 0 {
 			slog.InfoContext(ctx, "part of the demo's history is written", slog.String("project_id", d.projectID), slog.Int("days", n))
 		}
 		if rest {
@@ -167,6 +148,7 @@ func (d *Demo) writeDays(ctx context.Context, ch *chdb.Conn, rest bool) error {
 			}
 		}
 	}
+	return nil
 }
 
 // writeUntil writes what happens before until.

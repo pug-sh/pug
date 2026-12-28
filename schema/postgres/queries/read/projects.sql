@@ -34,6 +34,20 @@ where k.token = @token and k.kind = 'public' and p.deletion_time is null;
 -- Every project retention cuts, with the org whose length it follows.
 select id, org_id from projects where deletion_time is null order by id;
 
+-- name: ListReleaseProjects :many
+-- Every project the releases job looks at. It leaves out a demo that is still
+-- being built, since a look at its app now would make the build's looks at past
+-- days come too late. Only until such a demo is finished does its history start
+-- before its project was created.
+select p.id
+from projects p
+where p.deletion_time is null
+  and not exists (
+    select 1 from cron_state c
+    where c.task = 'demo.start.' || p.id and c.last_run_at < p.create_time
+  )
+order by p.id;
+
 -- name: ListLiveProjectTimezones :many
 -- Every project the notes pass judges, with the zone its days are in and when
 -- it was created.
