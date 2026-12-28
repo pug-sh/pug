@@ -2,6 +2,7 @@ package lint
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"reflect"
@@ -64,17 +65,23 @@ func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, liter
 			fixed++
 		}
 	}
+	if len(call.Args) < fixed {
+		return // One call returns all the arguments, as in pool.Exec(statement(ctx)).
+	}
 	args := call.Args[fixed:]
 	if call.Ellipsis.IsValid() {
 		lit := resolveArgumentLiteral(info, args[0], literals)
 		if lit == nil {
 			return
 		}
-		args = argumentElements(lit)
+		args = sliceArguments(info, lit)
 	}
 
 	if fn.Name() == "Scan" {
 		for _, arg := range args {
+			if arg == nil {
+				continue
+			}
 			// Scan takes the address of the destination, so only its element type
 			// represents the actual value read from Postgres.
 			if ptr, ok := info.TypeOf(arg).Underlying().(*types.Pointer); ok {
@@ -87,6 +94,10 @@ func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, liter
 	rewriter := pgxRewriter(fn.Pkg())
 	options := true
 	for _, arg := range args {
+		if arg == nil {
+			options = false
+			continue
+		}
 		t := info.TypeOf(arg)
 		if options && rewriter != nil && types.Implements(t, rewriter) {
 			if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
@@ -94,8 +105,10 @@ func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, liter
 			}
 			if name := pgxTypeName(t); name == "NamedArgs" || name == "StrictNamedArgs" {
 				if lit := resolveArgumentLiteral(info, arg, literals); lit != nil {
-					for _, value := range argumentElements(lit) {
-						reportPgNull(pass, value, info.TypeOf(value))
+					for _, expr := range lit.Elts {
+						if entry, ok := expr.(*ast.KeyValueExpr); ok {
+							reportPgNull(pass, entry.Value, info.TypeOf(entry.Value))
+						}
 					}
 				}
 			}
@@ -146,15 +159,21 @@ func pgxTypeName(t types.Type) string {
 	return ""
 }
 
-func argumentElements(lit *ast.CompositeLit) []ast.Expr {
-	values := make([]ast.Expr, 0, len(lit.Elts))
+// sliceArguments puts a slice literal's values in the order that the call gets them,
+// since []any{1: a, 0: b} is allowed. An index that is left out stays nil.
+func sliceArguments(info *types.Info, lit *ast.CompositeLit) []ast.Expr {
+	var args []ast.Expr
+	next := 0
 	for _, expr := range lit.Elts {
 		if entry, ok := expr.(*ast.KeyValueExpr); ok {
-			expr = entry.Value
+			index, _ := constant.Int64Val(constant.ToInt(info.Types[entry.Key].Value))
+			next, expr = int(index), entry.Value
 		}
-		values = append(values, expr)
+		args = append(args, make([]ast.Expr, max(0, next+1-len(args)))...)
+		args[next] = expr
+		next++
 	}
-	return values
+	return args
 }
 
 // argumentLiterals tracks local literal initializers when the variable's only

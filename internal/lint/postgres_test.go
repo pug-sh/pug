@@ -37,6 +37,19 @@ func bind(ctx context.Context, pool *pgxpool.Pool, batch *pgx.Batch, end *time.T
 	var queryArgs = []any{end}
 	_ = pool.QueryRow(ctx, "select $1", queryArgs...)
 	_, _ = pool.Exec(ctx, "select $1", &[]pgx.QueryExecMode{pgx.QueryExecModeExec}[0])
+	_, _ = pool.Exec(statement(ctx))
+	changed := []any{end}
+	changed[0] = valid
+	_, _ = pool.Exec(ctx, "select $1", changed...)
+	_, _ = (*pgxpool.Pool).Exec(pool, ctx, "select @end", &pgx.NamedArgs{"end": valid})
+	_, _ = pool.Exec(ctx, "select $1, $2", pgx.QueryResultFormats{1}, &rewriter{}) // Exec binds both.
+	_, _ = pool.Exec(ctx, "select $1", []any{1: valid, 0: &rewriter{}}...)
+	_, _ = pool.Exec(ctx, "select $1, $2", []any{1: &rewriter{}}...) // The nil before it is bound, so it is too.
+	_ = rows.Scan([]any{1: &end}...)
+}
+
+func statement(ctx context.Context) (context.Context, string, int) {
+	return ctx, "select $1", 1
 }
 
 type rewriter struct{}
@@ -56,6 +69,9 @@ func (*rewriter) RewriteQuery(_ context.Context, _ *pgx.Conn, query string, args
 		"23: *time.Time" + why,
 		"28: *time.Time" + why,
 		"30: *pgx.QueryExecMode" + why,
+		"36: *fixture.rewriter" + why,
+		"38: *fixture.rewriter" + why,
+		"39: *time.Time" + why,
 	})
 }
 
