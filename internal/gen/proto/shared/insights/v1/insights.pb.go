@@ -172,7 +172,8 @@ const (
 	// The value that EventQuery.percentile percent of the values are at or under: with 50, the
 	// median. Between two values it takes the point in between, so the median of 1 and 2 is 1.5.
 	AggregationType_AGGREGATION_TYPE_PERCENTILE AggregationType = 8
-	// The average without the lowest 5% and the highest 5% of the values.
+	// The average without the lowest 5% and the highest 5% of the values. With fewer than 20 values
+	// none is left out.
 	AggregationType_AGGREGATION_TYPE_TRIMMED_AVG AggregationType = 9
 	// The most common value, and the smallest of several equally common ones.
 	AggregationType_AGGREGATION_TYPE_MODE AggregationType = 10
@@ -1058,9 +1059,11 @@ type InsightQuerySpec_builder struct {
 	// before field rules.
 	Events     []*EventQuery
 	Breakdowns []*Breakdown
-	// How many breakdown values to keep, 10 when 0; the rest add up under
+	// How many breakdown values to keep, 10 when 0; the rest are together under
 	// "$others". Trends keeps them per event and kind; with two or more events,
-	// every event keeps only the values the first event counts most.
+	// every event keeps only the values the first event counts most. For PERCENTILE
+	// and the types after it, that is where the most events have a value, and for an
+	// average or a rate of sessions, where the most sessions are.
 	BreakdownLimit *int32
 	// Optional grouped filters for top-level conditions.
 	// Each group combines its filters via group.operator.
@@ -4708,8 +4711,9 @@ type TrendSeries_builder struct {
 	// series per kind. A session metric's series has index 0.
 	EventIndex *int32
 	// The number over all of time_range, such as the median of all its values, which can't be made
-	// from points. Only with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT and STDDEV, and then always.
-	// Like a point, it is 0 when no event has a value.
+	// from points. Always there for an event with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT or
+	// STDDEV and for the session metrics AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, and
+	// never for another. Like a point, it is 0 when no event has a value.
 	Total *float64
 }
 

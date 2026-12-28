@@ -147,8 +147,9 @@ type InsightsServiceClient interface {
 	// AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
 	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
 	// numbers. DISTINCT is how many different values there are, texts included. With these five,
-	// each series of a trend has total, the number over all of time_range. Take it from there: it
-	// can't be made from the points, since a median of medians is no median.
+	// and with an average or a rate of sessions, each series of a trend has total, the number over
+	// all of time_range. Take it from there: it can't be made from the points, since a median of
+	// medians is no median.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
@@ -328,8 +329,9 @@ type InsightsServiceHandler interface {
 	// AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
 	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
 	// numbers. DISTINCT is how many different values there are, texts included. With these five,
-	// each series of a trend has total, the number over all of time_range. Take it from there: it
-	// can't be made from the points, since a median of medians is no median.
+	// and with an average or a rate of sessions, each series of a trend has total, the number over
+	// all of time_range. Take it from there: it can't be made from the points, since a median of
+	// medians is no median.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
