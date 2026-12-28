@@ -5,9 +5,9 @@ show every capability Pug renders, on data that reads like a real shop.
 
 The shop is "Pug & Pals", a dog supply store whose shoppers are the dogs. It has a
 web store, iOS and Android apps, and a paid Club. `pug worker demo` makes all of
-it: the project, five boards, three goals, six months of history, and then live
-traffic. It runs only while `PUG_DEMO_ENABLED` is on. `pug seed` makes the same
-shop once, for local work, and adds no live traffic.
+it: the project, five boards, three goals, six months of history, three ideas, and
+then live traffic. It runs only while `PUG_DEMO_ENABLED` is on. `pug seed` makes the
+same shop once, for local work, and adds no live traffic.
 
 A database that got its demo from an earlier version keeps it until somebody has
 it rebuilt. This page is about the new one, but for its section
@@ -116,7 +116,7 @@ Each explainer's closing line teaches a different platform fact:
 | 2 | Attribution and bot tagging happen at ingest, with no extra code. |
 | 3 | Page views, clicks and rage clicks are captured automatically. |
 | 4 | Anonymous visits join the profile at signup. |
-| 5 | The web, iOS and Android SDKs feed the same profiles that push reaches. |
+| 5 | Pug doesn't send the pushes. The shop does, with its own service, and its app reports them. |
 
 ### 1. Store at a glance
 
@@ -425,6 +425,23 @@ comparison ([findings.md](findings.md)).
 The project gets three: "Sign up", "Try the Pug Club" and "Place an order". They are
 added once, before the first event, so somebody can change or remove them.
 
+### Ideas
+
+The owner has three ideas about the shop, and `pug cron ideas` tests them
+([ideas.md](ideas.md)):
+
+| The idea | What the test says |
+|---|---|
+| Whoever saves a product on the first day comes back in the second week | It holds up. The script has it so |
+| Whoever reads a help article on the first day comes back in the second week | It makes no difference |
+| Whoever starts a product's video places an order on the same day | It goes the other way |
+
+They are written down once the project is finished, so that no test ever looks at a
+part of the history. A demo that was finished without them gets them when the worker
+starts, and one that somebody removes stays removed. If they can't be written, the demo
+plays without them and the next start tries again. After `pug seed` they are untested
+until somebody runs that job.
+
 ### How it is written
 
 - **By one process at a time.** Whoever writes the demo holds a Postgres advisory
@@ -432,8 +449,8 @@ added once, before the first event, so somebody can change or remove them.
   log and tries again every 30 seconds, and `pug seed` ends. The lock lasts as long
   as a connection of its own, which is checked before every insert, or every 5 seconds
   for an old demo. So there can be no pooler in transaction mode between the worker and
-  Postgres. The goals, the owner's notes, the two times and the finish go through that
-  connection too, so nobody writes them without the lock.
+  Postgres. The goals, the owner's notes and ideas, the two times and the finish go
+  through that connection too, so nobody writes them without the lock.
 - **Each event once.** An insert holds six hours of the script at most. Once it is
   stored, the worker saves how far the demo is written (`demo.written.<project id>` in
   `cron_state`). ClickHouse can have a part of the next insert, if that one failed, so

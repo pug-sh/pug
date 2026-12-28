@@ -532,7 +532,7 @@ func loyaltyDashboard() dashDef {
 func appDashboard() dashDef {
 	return dashDef{
 		displayName: "Mobile app & push",
-		description: "How the iOS and Android apps are doing, and what push notifications earn.",
+		description: "How the iOS and Android apps are doing, and what pushes from the shop's own service earn.",
 		timeRange:   rangeLast30,
 		granularity: granDay,
 		tiles: []coredashboards.UpsertTileInput{
@@ -543,7 +543,8 @@ func appDashboard() dashDef {
 					"- **Crashes per day**, spiking after a bad release\n"+
 					"- **Push to purchase**, step by step\n"+
 					"- **Where the app is used**, on a map\n\n"+
-					"The web, iOS and Android SDKs feed the same profiles that push campaigns reach.\n",
+					"**Pug doesn't send the pushes.** The shop sends them with its own push service, "+
+					"and its app tells Pug when one arrives or is opened.\n",
 				cell(0, 0, wThird, hLarge),
 			),
 			insightTile("App version adoption", "Unique app users by version, as each release rolls out.",

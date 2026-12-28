@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"golang.org/x/sync/semaphore"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -59,9 +58,15 @@ type reader interface {
 	EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error
 }
 
+// database is a pool, or a transaction that an idea is saved in.
+type database interface {
+	dbwrite.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Service keeps the ideas of projects, and tests them.
 type Service struct {
-	pg      *pgxpool.Pool
+	pg      database
 	reads   *dbread.Queries
 	writes  *dbwrite.Queries
 	ch      reader
@@ -71,7 +76,7 @@ type Service struct {
 }
 
 // NewService reads from the primary too, so an idea lists as soon as it is written down.
-func NewService(pg *pgxpool.Pool, ch reader, goals *goals.Service) *Service {
+func NewService(pg database, ch reader, goals *goals.Service) *Service {
 	return &Service{pg: pg, reads: dbread.New(pg), writes: dbwrite.New(pg), ch: ch, goals: goals, room: semaphore.NewWeighted(mostRead)}
 }
 

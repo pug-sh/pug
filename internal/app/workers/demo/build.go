@@ -14,7 +14,9 @@ import (
 	"github.com/pug-sh/pug/internal/core/notes"
 	"github.com/pug-sh/pug/internal/core/releases"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 const (
@@ -101,6 +103,15 @@ func Build(
 			return nil, err
 		}
 		slog.InfoContext(ctx, "the demo is finished", slog.String("project_id", project.ID))
+	}
+	// Not before, or the nightly job could test them on a part of the history. A demo that was finished without them gets them too.
+	if err := pgseed.SeedDemoIdeas(ctx, lock.conn, project.ID); err != nil {
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		slog.ErrorContext(ctx, "the demo goes on without its owner's ideas until the next start", slogx.Error(err),
+			slog.String("project_id", project.ID))
+		telemetry.RecordError(ctx, err)
 	}
 	return d, nil
 }
