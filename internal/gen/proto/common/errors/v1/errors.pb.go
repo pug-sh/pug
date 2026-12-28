@@ -430,6 +430,18 @@ const (
 	// The windows to compare hold too many events to count. The message says what
 	// to change. Connect code is RESOURCE_EXHAUSTED.
 	ErrorReason_ERROR_REASON_FINDING_TOO_LARGE ErrorReason = 117
+	// Recordings.
+	// Recording isn't available for the session, because the project's switch is
+	// off, the org may not record, a cap or limit is reached, or the client's IP
+	// started too many sessions this hour, and the reason doesn't say which.
+	// Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_RECORDING_UNAVAILABLE ErrorReason = 136
+	// The upload came from a known crawler's user agent. Connect code is
+	// PERMISSION_DENIED.
+	ErrorReason_ERROR_REASON_RECORDING_REFUSED ErrorReason = 137
+	// The project's recording uploads for the day passed its byte budget. Connect
+	// code is RESOURCE_EXHAUSTED.
+	ErrorReason_ERROR_REASON_RECORDING_BUDGET_EXHAUSTED ErrorReason = 138
 )
 
 // Enum value maps for ErrorReason.
@@ -572,6 +584,9 @@ var (
 		131: "ERROR_REASON_ALERT_KIND_NOT_SENT",
 		132: "ERROR_REASON_EMAIL_NOT_VERIFIED",
 		117: "ERROR_REASON_FINDING_TOO_LARGE",
+		136: "ERROR_REASON_RECORDING_UNAVAILABLE",
+		137: "ERROR_REASON_RECORDING_REFUSED",
+		138: "ERROR_REASON_RECORDING_BUDGET_EXHAUSTED",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                           0,
@@ -711,6 +726,9 @@ var (
 		"ERROR_REASON_ALERT_KIND_NOT_SENT":                   131,
 		"ERROR_REASON_EMAIL_NOT_VERIFIED":                    132,
 		"ERROR_REASON_FINDING_TOO_LARGE":                     117,
+		"ERROR_REASON_RECORDING_UNAVAILABLE":                 136,
+		"ERROR_REASON_RECORDING_REFUSED":                     137,
+		"ERROR_REASON_RECORDING_BUDGET_EXHAUSTED":            138,
 	}
 )
 
@@ -740,7 +758,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xaa*\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xa6+\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -879,7 +897,10 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1fERROR_REASON_IDEA_EVENT_INVALID\x10\x87\x01\x12%\n" +
 	" ERROR_REASON_ALERT_KIND_NOT_SENT\x10\x83\x01\x12$\n" +
 	"\x1fERROR_REASON_EMAIL_NOT_VERIFIED\x10\x84\x01\x12\"\n" +
-	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u\x12'\n" +
+	"\"ERROR_REASON_RECORDING_UNAVAILABLE\x10\x88\x01\x12#\n" +
+	"\x1eERROR_REASON_RECORDING_REFUSED\x10\x89\x01\x12,\n" +
+	"'ERROR_REASON_RECORDING_BUDGET_EXHAUSTED\x10\x8a\x010\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_errors_v1_errors_proto_goTypes = []any{
