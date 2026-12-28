@@ -51,9 +51,18 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 		return natsworker.NewPermanentError(err).With("worker", "campaigns")
 	}
 
+	if err := dbwrite.New(w.pgW).StartDueCampaign(ctx, dbwrite.StartDueCampaignParams{
+		ID: msg.CampaignID, ProjectID: msg.ProjectID,
+	}); err != nil {
+		slog.ErrorContext(ctx, "failed to set campaign in-progress", slogx.Error(err), slog.String("campaign_id", msg.CampaignID))
+		telemetry.RecordError(ctx, err)
+		return fmt.Errorf("failed to start campaign %s: %w", msg.CampaignID, err)
+	}
+
 	// Hold the row lock until the final status is saved. Another delivery skips
 	// the locked row, while an edit waits and takes effect after this delivery.
-	// Rolling back a failed attempt leaves the campaign eligible for retry.
+	// Rolling back a failed attempt leaves the campaign in progress: messages
+	// already queued may retry it, and the scheduler doesn't queue it again.
 	err := pgx.BeginFunc(ctx, w.pgW, func(tx pgx.Tx) error {
 		write := dbwrite.New(tx)
 		campaign, err := write.ClaimDueCampaign(ctx, dbwrite.ClaimDueCampaignParams{

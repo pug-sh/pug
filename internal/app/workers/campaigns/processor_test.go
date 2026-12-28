@@ -3,6 +3,7 @@ package campaigns
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -93,6 +94,19 @@ func TestProcessCampaign(t *testing.T) {
 		}
 	}
 
+	// After a failed attempt, only the message's own retries may send the campaign.
+	assertLeftToRetries := func(t *testing.T, id string) {
+		t.Helper()
+		assertStatus(t, id, campaignsvc.StatusInProgress)
+		due, err := service.GetScheduledCampaigns(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(due, func(c dbread.Campaign) bool { return c.ID == id }) {
+			t.Error("the scheduler would queue the campaign again on every poll")
+		}
+	}
+
 	t.Run("postponed", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		if _, err := service.UpdateCampaign(t.Context(), dbwrite.UpdateCampaignParams{
@@ -178,7 +192,7 @@ func TestProcessCampaign(t *testing.T) {
 		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
 			t.Fatal("all deliveries failed, expected a retry")
 		}
-		assertStatus(t, id, campaignsvc.StatusScheduled)
+		assertLeftToRetries(t, id)
 		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error { return nil })
 		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
 			t.Fatal(err)
@@ -186,7 +200,31 @@ func TestProcessCampaign(t *testing.T) {
 		assertStatus(t, id, campaignsvc.StatusComplete)
 	})
 
-	t.Run("claim cannot take a lock on a read-only connection", func(t *testing.T) {
+	t.Run("postponed after a failed delivery", func(t *testing.T) {
+		id, queued := newDueCampaign(t)
+		worker := NewWorker(pg.PgRO, pg.PgW)
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			return errors.New("provider unavailable")
+		})
+		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
+			t.Fatal("all deliveries failed, expected a retry")
+		}
+		if _, err := service.UpdateCampaign(t.Context(), dbwrite.UpdateCampaignParams{
+			ID: id, ProjectID: project.ID, ScheduledTime: postgres.NewTimestamptz(time.Now().Add(time.Hour)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		worker.deliveryService = sendNotification(func(context.Context, dbread.Campaign, dbread.ProfileDevice) error {
+			t.Error("a postponed campaign was sent by a retry")
+			return nil
+		})
+		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, id, campaignsvc.StatusScheduled)
+	})
+
+	t.Run("read-only connection leaves the campaign scheduled", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		cfg := pg.PgW.Config()
 		cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
@@ -198,12 +236,12 @@ func TestProcessCampaign(t *testing.T) {
 
 		worker := NewWorker(pg.PgRO, readOnly)
 		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
-			t.Fatal("failed claim should return an error for retry")
+			t.Fatal("a campaign that can't be started should return an error for retry")
 		}
 		assertStatus(t, id, campaignsvc.StatusScheduled)
 	})
 
-	t.Run("device lookup failure leaves the campaign scheduled", func(t *testing.T) {
+	t.Run("device lookup failure can retry", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		reader, err := pgxpool.NewWithConfig(t.Context(), pg.PgRO.Config())
 		if err != nil {
@@ -215,10 +253,10 @@ func TestProcessCampaign(t *testing.T) {
 		if err := worker.ProcessMessage(t.Context(), queued); err == nil {
 			t.Fatal("failed device lookup should return an error for retry")
 		}
-		assertStatus(t, id, campaignsvc.StatusScheduled)
+		assertLeftToRetries(t, id)
 	})
 
-	t.Run("interrupted status write leaves the campaign scheduled", func(t *testing.T) {
+	t.Run("delivery cut off by the processing timeout can retry", func(t *testing.T) {
 		id, queued := newDueCampaign(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -230,6 +268,10 @@ func TestProcessCampaign(t *testing.T) {
 		if err := worker.ProcessMessage(ctx, queued); err == nil {
 			t.Fatal("failed status write should return an error for retry")
 		}
-		assertStatus(t, id, campaignsvc.StatusScheduled)
+		assertLeftToRetries(t, id)
+		if err := worker.ProcessMessage(t.Context(), queued); err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, id, campaignsvc.StatusComplete)
 	})
 }

@@ -24,7 +24,7 @@ func TestCampaignsService(t *testing.T) {
 	db := testutil.SetupPostgres(t)
 	ctx := context.Background()
 
-	// Create an org and project — campaigns have a foreign key to projects.
+	// Create an org and project, as campaigns have a foreign key to projects.
 	write := dbwrite.New(db.PgW)
 	if _, err := write.CreateOrg(ctx, dbwrite.CreateOrgParams{
 		ID:          "org-camp-test",
@@ -39,7 +39,7 @@ func TestCampaignsService(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	// Use nil for NATS producer — all campaigns use a future scheduled time,
+	// Use nil for NATS producer: all campaigns use a future scheduled time,
 	// so sendCampaignToNATS returns early without touching the producer.
 	svc := campaigns.NewService(db.PgRO, db.PgW, projectsSvc, nil)
 
@@ -185,6 +185,27 @@ func TestCampaignsService(t *testing.T) {
 		}
 		if camp.NotificationData["title"] != "Updated" {
 			t.Errorf("NotificationData = %v, want the title %q", camp.NotificationData, "Updated")
+		}
+	})
+
+	t.Run("UpdateCampaign while it is being sent", func(t *testing.T) {
+		if campaignID == "" {
+			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
+		}
+		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusInProgress); err != nil {
+			t.Fatalf("UpdateCampaignStatus: %v", err)
+		}
+		// The nil producer panics if this starts a second delivery.
+		camp, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Hour)),
+		})
+		if err != nil {
+			t.Fatalf("UpdateCampaign: %v", err)
+		}
+		if camp.Status != campaigns.StatusInProgress {
+			t.Errorf("Status = %q, want %q", camp.Status, campaigns.StatusInProgress)
 		}
 	})
 

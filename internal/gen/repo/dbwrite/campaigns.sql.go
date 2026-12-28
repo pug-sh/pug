@@ -14,7 +14,7 @@ import (
 const claimDueCampaign = `-- name: ClaimDueCampaign :one
 select create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time from campaigns
 where id = $1 and project_id = $2
-  and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+  and status = 'in-progress' and scheduled_time <= now()
 for no key update skip locked
 `
 
@@ -24,8 +24,8 @@ type ClaimDueCampaignParams struct {
 }
 
 // A queued message is only a hint. Lock the current row before delivery, and
-// let duplicates skip rows another worker is delivering. Older attempts that
-// persisted in-progress may also be retried.
+// let duplicates skip rows another worker is delivering. A retry finds the
+// campaign still in-progress.
 func (q *Queries) ClaimDueCampaign(ctx context.Context, arg ClaimDueCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, claimDueCampaign, arg.ID, arg.ProjectID)
 	var i Campaign
@@ -99,11 +99,30 @@ func (q *Queries) DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) 
 	return err
 }
 
+const startDueCampaign = `-- name: StartDueCampaign :exec
+update campaigns set status = 'in-progress'
+where id = $1 and project_id = $2
+  and status = 'scheduled' and scheduled_time <= now()
+`
+
+type StartDueCampaignParams struct {
+	ID        string
+	ProjectID string
+}
+
+// Runs before ClaimDueCampaign and outside its transaction, so a failed delivery
+// can't undo it. Left scheduled, the campaign would be queued on every poll.
+func (q *Queries) StartDueCampaign(ctx context.Context, arg StartDueCampaignParams) error {
+	_, err := q.db.Exec(ctx, startDueCampaign, arg.ID, arg.ProjectID)
+	return err
+}
+
 const updateCampaign = `-- name: UpdateCampaign :one
 update campaigns
 set name = coalesce(nullif($1::text, ''), name),
     notification_data = coalesce(nullif($2::text, '')::jsonb, notification_data),
-    scheduled_time = coalesce($3, scheduled_time)
+    scheduled_time = coalesce($3, scheduled_time),
+    status = case when status = 'in-progress' and $3 > now() then 'scheduled' else status end
 where id = $4 and project_id = $5
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
@@ -116,6 +135,8 @@ type UpdateCampaignParams struct {
 	ProjectID        string
 }
 
+// The scheduler only picks up scheduled campaigns, so postponing one whose
+// delivery failed has to schedule it again.
 func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, updateCampaign,
 		arg.Name,
