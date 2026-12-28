@@ -183,7 +183,7 @@ func TestNotesOfHalfAYear(t *testing.T) {
 	}
 }
 
-// TestNotesForTenYears reads Biscuit's notes as the worker does, an hour at a time: none comes before what it tells is over or, for
+// TestNotesForTenYears reads Biscuit's notes as the worker does, a few hours at a time: none comes before what it tells is over or, for
 // a sale, before it begins, and no sentence comes back while the first still stands on the app's Notes page, which opens on three months.
 func TestNotesForTenYears(t *testing.T) {
 	s := &Script{Start: cycleStart(18)}
@@ -197,11 +197,12 @@ func TestNotesForTenYears(t *testing.T) {
 		}
 	}
 	version := regexp.MustCompile(`\d+\.\d+\.\d+`)
-	last, emojis, hourly := map[string]time.Time{}, map[string]int{}, 0
-	for at := s.Start; at.Before(until); at = at.Add(time.Hour) {
-		now := at.Add(time.Hour)
+	last, emojis, all := map[string]time.Time{}, map[string]int{}, 0
+	const step = 7 * time.Hour // so that, over the days, one ends at every hour of the clock
+	for at := s.Start; at.Before(until); at = at.Add(step) {
+		now := at.Add(step)
 		for _, n := range s.Notes(at, now) {
-			hourly++
+			all++
 			emojis[n.Emoji]++
 			due := n.End
 			if n.Category == commonannotationsv1.Category_CATEGORY_CAMPAIGN {
@@ -224,8 +225,8 @@ func TestNotesForTenYears(t *testing.T) {
 			}
 		}
 	}
-	if once := s.Notes(s.Start, until); len(once) != hourly {
-		t.Errorf("%d notes at once, and %d an hour at a time", len(once), hourly)
+	if once := s.Notes(s.Start, until); len(once) != all {
+		t.Errorf("%d notes at once, and %d a few hours at a time", len(once), all)
 	}
 	for emoji, atLeast := range map[string]int{"🛍️": 120, "💳": 40, "🔌": 40, "🔥": 40, "💸": 60} {
 		if emojis[emoji] < atLeast {

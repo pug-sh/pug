@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"strings"
 
@@ -18,10 +17,8 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
-	"github.com/pug-sh/pug/internal/deps/telemetry"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
-	"github.com/pug-sh/pug/internal/slogx"
 )
 
 type Server struct {
@@ -79,14 +76,7 @@ func (s *Server) Get(
 	}
 	tiles := make([]*shareddashboardsv1.Tile, len(dashboard.Tiles))
 	for i, row := range dashboard.Tiles {
-		msg, err := coredashboards.TileToRPC(ctx, row)
-		if err != nil {
-			slog.ErrorContext(ctx, "failed to decode dashboard tile", slogx.Error(err),
-				slog.String("dashboard_id", row.DashboardID), slog.String("tile_id", row.ID))
-			telemetry.RecordError(ctx, err)
-			return nil, internalError()
-		}
-		tiles[i] = tileToRPC(msg)
+		tiles[i] = tileToRPC(coredashboards.TileToRPC(ctx, row))
 	}
 	d := dashboard.Dashboard
 	return connect.NewResponse(shareddashboardsv1.GetResponse_builder{Dashboard: shareddashboardsv1.Dashboard_builder{

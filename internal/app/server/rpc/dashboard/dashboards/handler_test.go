@@ -489,6 +489,14 @@ func TestHandler_Upsert_RefusesATileOverTheSizeLimit(t *testing.T) {
 // callers that need to seed dashboards/tiles).
 func newIntegrationServer(t *testing.T) (*Server, string, *coredashboards.Service) {
 	t.Helper()
+	s, projectID, _ := newIntegrationServerAndDB(t)
+	return s, projectID, s.service
+}
+
+// newIntegrationServerAndDB is newIntegrationServer for a test that changes rows
+// behind the service's back.
+func newIntegrationServerAndDB(t *testing.T) (*Server, string, *testutil.TestPostgres) {
+	t.Helper()
 	db := testutil.SetupPostgres(t)
 	svc := coredashboards.NewService(db.PgRO, db.PgW)
 
@@ -508,7 +516,7 @@ func newIntegrationServer(t *testing.T) (*Server, string, *coredashboards.Servic
 		t.Fatalf("insert project: %v", err)
 	}
 
-	return &Server{service: svc}, projectID, svc
+	return &Server{service: svc}, projectID, db
 }
 
 func seedDashboardQueryEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {

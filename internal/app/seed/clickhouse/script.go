@@ -20,7 +20,8 @@ type Script struct {
 	Size      float64   // how big the shop is; 1 is the one the demo shows
 }
 
-// Part is what happens in a stretch of time.
+// Part is what happens in a stretch of time. Whoever stores a script stores its parts in order, and each one's profiles before its
+// events: the newest event tells where to go on after a failure, and of somebody's profile the state that was stored last counts.
 type Part struct {
 	Profiles []LiveProfile // of whom the shop got to know, or something new about; one each, as it stands at the end
 	Events   []LiveEvent   // by time

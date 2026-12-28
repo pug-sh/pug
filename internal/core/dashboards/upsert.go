@@ -33,8 +33,9 @@ type UpsertDashboardInput struct {
 
 // UpsertTileInput is one tile within an Upsert call. An empty ID means
 // "insert a new tile (server assigns id)"; a populated ID means "update an
-// existing tile with this content". An ID that doesn't match an existing tile
-// is rejected with ErrDashboardTileNotFound.
+// existing tile with this content", or, for an UnreadableTile, "keep the content
+// that is stored". An ID that doesn't match an existing tile is rejected with
+// ErrDashboardTileNotFound.
 type UpsertTileInput struct {
 	ID      string
 	Payload TilePayload
@@ -68,7 +69,7 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 			continue
 		}
 		if _, dup := seenIDs[t.ID]; dup {
-			// Client-input validation error — log at WARN and return the sentinel
+			// Client-input validation error: log at WARN and return the sentinel
 			// without recordServiceError, so a buggy client doesn't manufacture
 			// error-rate noise. Mirrors the "tile id not on dashboard" branch.
 			slog.WarnContext(ctx, "upsert rejected: duplicate tile id in request",
@@ -83,9 +84,15 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	}
 
 	// Pre-encode all tiles outside the transaction so we fail fast before
-	// opening a transaction we'd then have to roll back.
+	// opening a transaction we'd then have to roll back. Only a stored tile that
+	// was sent as unreadable has to wait for its row.
 	encoded := make([]EncodedTilePayload, len(in.Tiles))
+	var unreadable []int
 	for i, t := range in.Tiles {
+		if _, ok := t.Payload.Content.(UnreadableTile); ok && t.ID != "" {
+			unreadable = append(unreadable, i)
+			continue
+		}
 		enc, err := t.Payload.Encode()
 		if err != nil {
 			slog.ErrorContext(ctx, "failed to encode tile payload for upsert",
@@ -108,7 +115,7 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	defer func() {
 		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
 			// Capture the function-level error so the rollback warning is
-			// triageable on its own — without this, an operator seeing the
+			// triageable on its own: without this, an operator seeing the
 			// rollback log has to correlate by trace id to find the original
 			// failure.
 			attrs := []any{slogx.Error(rbErr),
@@ -154,6 +161,11 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 		return DashboardWithTiles{}, ErrDashboardChanged
 	}
 
+	if len(unreadable) > 0 {
+		if err := encodeUnreadableInTx(ctx, readTx, projectID, dashboardID, in.Tiles, unreadable, encoded); err != nil {
+			return DashboardWithTiles{}, err
+		}
+	}
 	finalIDs, err := reconcileTilesInTx(ctx, readTx, writeTx, projectID, dashboardID, in, encoded)
 	if err != nil {
 		return DashboardWithTiles{}, err
@@ -199,15 +211,46 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	}, nil
 }
 
+// encodeUnreadableInTx fills in encoded, at the indexes in unreadable, from the
+// stored rows of the tiles that were sent as unreadable. It does so even if the
+// server can read one: the editor may have got it from an older server, and never
+// saw what it holds. An id that isn't on the dashboard is left for
+// reconcileTilesInTx to refuse.
+func encodeUnreadableInTx(ctx context.Context, r *dbread.Queries, projectID, dashboardID string, tiles []UpsertTileInput, unreadable []int, encoded []EncodedTilePayload) error {
+	rows, err := r.ListDashboardTilesByDashboardIDAndProjectID(ctx, dbread.ListDashboardTilesByDashboardIDAndProjectIDParams{
+		DashboardID: dashboardID,
+		ProjectID:   projectID,
+	})
+	if err != nil {
+		return recordServiceError(ctx, "failed to list stored tiles for upsert", err,
+			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
+	}
+	stored := make(map[string]dbread.DashboardTile, len(rows))
+	for _, row := range rows {
+		stored[row.ID] = row
+	}
+	for _, i := range unreadable {
+		row, ok := stored[tiles[i].ID]
+		if !ok {
+			continue
+		}
+		if encoded[i], err = keepStored(row, tiles[i].Payload); err != nil {
+			return recordServiceError(ctx, "failed to encode unreadable tile for upsert", err,
+				slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID), slog.String("tile_id", row.ID))
+		}
+	}
+	return nil
+}
+
 // reconcileTilesInTx saves in as the dashboard's metadata and full tile set,
 // inside a transaction that holds the dashboard's row lock. encoded[i] is
 // in.Tiles[i] encoded. Reconciliation has four branches:
-//   - Empty id → insert (server assigns id).
-//   - Populated id matching an existing tile → update (UPDATEs short-circuit
+//   - Empty id: insert (server assigns id).
+//   - Populated id matching an existing tile: update (UPDATEs short-circuit
 //     in SQL via payload_hash so byte-identical content doesn't bump
 //     update_time).
-//   - Existing tile id not in the request → delete.
-//   - Populated id NOT matching any existing tile → rejected with
+//   - Existing tile id not in the request: delete.
+//   - Populated id NOT matching any existing tile: rejected with
 //     ErrDashboardTileNotFound (no insert-as-new fallback).
 //
 // DELETE runs before INSERT/UPDATE so a swap-replace (drop tile A and insert a
