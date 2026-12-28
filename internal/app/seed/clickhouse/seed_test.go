@@ -354,7 +354,7 @@ func TestAppVersionAdoption(t *testing.T) {
 
 	counts := map[string]int{}
 	for range 5000 {
-		v := appVersionAt(at)
+		v := appVersionAt(newSource(), at)
 		counts[v]++
 		found := slices.Contains(released, v)
 		if !found {
@@ -443,14 +443,10 @@ func TestCrossSessionContinuity(t *testing.T) {
 // Purchase funnels must be internally coherent: the purchase amount equals
 // the cart total minus any coupon discount, and ids stay consistent.
 func TestSessionFunnelCoherence(t *testing.T) {
-	end := time.Now()
-	start := end.AddDate(0, -1, 0)
-	factory := newSessionFactory()
+	_, sessions := backfillOnce()
 
 	checked := 0
-	for range 20_000 {
-		sess := factory.session(t.Context(), start, end)
-
+	for _, sess := range sessions {
 		var cartTotal, discount float64
 		var purchase map[string]any
 		for _, e := range sess {
@@ -483,7 +479,7 @@ func TestSessionFunnelCoherence(t *testing.T) {
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no purchase funnels generated in 20k sessions")
+		t.Fatalf("no purchase funnels generated in %d sessions", len(sessions))
 	}
 }
 

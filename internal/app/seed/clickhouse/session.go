@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -28,6 +29,12 @@ type sessionState struct {
 	start time.Time
 	mem   *userMemory // cross-session memory; may be nil (bots, tests)
 
+	r          *rand.Rand // what the session's details are drawn from
+	shop       *shelf
+	appVersion string // the one app_install tells
+	slowStart  bool   // the app was updated a short while ago
+	thrifty    bool   // buys two at most of anything over $30, so that no single order makes a day
+
 	page      string
 	pageTitle string
 
@@ -48,21 +55,51 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 		return nil
 	}
 
+	r := newSource()
 	st := &sessionState{
-		user: u, prof: prof, start: sessionStart, mem: mem,
-		page: "/", pageTitle: "Pug & Pals — By dogs, for dogs",
+		user: u, prof: prof, start: sessionStart, mem: mem, r: r, shop: catalogShelf,
+		appVersion: latestAppVersionAt(sessionStart), slowStart: recentAppRelease(sessionStart),
 	}
-	stableProps := buildSessionProps(u, prof, sessionStart, aiShare, jd.referrer)
-	sessionID := uuid.New().String()
+	props := buildSessionProps(r, u, prof, sessionStart, aiShare, jd.referrer)
+	steps := jd.steps
+	if prof.platform == "web" && steps[0] == (step{"page_view", "home"}) {
+		medium, _ := props["$utmMedium"].(string)
+		referrer, _ := props["$referrerCandidate"].(string)
+		steps = append([]step{landingStep(r, medium, referrer)}, steps[1:]...)
+	}
+	sess := stamped(st.play(steps, props), end)
 
-	occur := sessionStart
-	sess := make([]event, 0, len(jd.steps)+2)
-	// emit appends one event at the current occur time, stamping the live web
-	// page. Every event keeps the landing referrer, as a single-page store's
-	// document.referrer does, so $channel holds for the whole session.
+	// Record that the user has signed up so journeyFor won't force the signup
+	// journey again. Keyed on the journey name (set even if the session was
+	// truncated mid-build) so the cap holds regardless of step count.
+	if mem != nil && (jd.name == webSignupJourney.name || jd.name == appInstallJourney.name) {
+		mem.signedUp = true
+	}
+	return sess
+}
+
+// stamped gives a session's events random ids, and moves those after end to end.
+func stamped(sess []event, end time.Time) []event {
+	sessionID := uuid.New().String()
+	for i := range sess {
+		e := &sess[i]
+		e.eventID, e.sessionID, e.occurTime = uuid.New().String(), sessionID, clampOccurTime(e.occurTime, end)
+	}
+	return sess
+}
+
+// play goes through steps from the session's start on, and returns its events
+// without ids. props go on each of them, with the live web page added. Every
+// event keeps the landing referrer, which props have as $referrerCandidate, as
+// a single-page store's document.referrer does, so $channel holds for the
+// whole session.
+func (st *sessionState) play(steps []step, props map[string]any) []event {
+	st.page, st.pageTitle = webPages["home"][0], webPages["home"][1]
+	occur := st.start
+	sess := make([]event, 0, len(steps)+2)
 	emit := func(kind string, customProps map[string]any) {
-		autoProps := copyProps(stableProps)
-		if prof.platform == "web" {
+		autoProps := copyProps(props)
+		if st.prof.platform == "web" {
 			autoProps["$url"] = storeURL + st.page
 			autoProps["$pageTitle"] = st.pageTitle
 			if r, ok := autoProps["$referrerCandidate"]; ok && r != "" {
@@ -74,24 +111,17 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 		applyAttribution(autoProps)
 
 		sess = append(sess, event{
-			eventID:          uuid.New().String(),
-			distinctID:       u.id,
-			sessionID:        sessionID,
+			distinctID:       st.user.id,
 			kind:             kind,
-			occurTime:        clampOccurTime(occur, end),
+			occurTime:        occur,
 			autoProperties:   autoProps,
 			customProperties: customProps,
 		})
 	}
 
-	steps := jd.steps
-	if prof.platform == "web" && steps[0] == (step{"page_view", "home"}) {
-		steps = append([]step{landingStep(stableProps)}, steps[1:]...)
-	}
-
 	for i, stp := range steps {
 		if i > 0 {
-			occur = occur.Add(time.Duration(8+rand.Int64N(95)) * time.Second)
+			occur = occur.Add(time.Duration(8+st.r.Int64N(95)) * time.Second)
 		}
 		prevPage := st.page
 		customProps := st.apply(stp)
@@ -101,9 +131,9 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 		// page. Emit that page_view for web navigations that landed on a new
 		// page so page_view stays the dominant event kind instead of scroll.
 		// The explicit {page_view} steps already are page_views, so skip those.
-		if prof.platform == "web" && stp.kind != "page_view" && st.page != prevPage {
+		if st.prof.platform == "web" && stp.kind != "page_view" && st.page != prevPage {
 			emit("page_view", map[string]any{})
-			occur = occur.Add(time.Duration(1+rand.Int64N(4)) * time.Second)
+			occur = occur.Add(time.Duration(1+st.r.Int64N(4)) * time.Second)
 		}
 		emit(stp.kind, customProps)
 	}
@@ -111,45 +141,16 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 	// A cart left un-purchased is remembered so a later session (push
 	// recovery or an organic return to the cart) can pick it up.
 	if st.mem != nil && len(st.cart) > 0 && !st.purchased {
-		st.mem.rememberAbandonedCart(st.cart, sessionStart)
-	}
-	// Record that the user has signed up so journeyFor won't force the signup
-	// journey again. Keyed on the journey name (set even if the session was
-	// truncated mid-build) so the cap holds regardless of step count.
-	if st.mem != nil && (jd.name == webSignupJourney.name || jd.name == appInstallJourney.name) {
-		st.mem.signedUp = true
+		st.mem.rememberAbandonedCart(st.cart, st.start)
 	}
 	return sess
 }
 
 // buildSessionProps returns auto-props that stay constant within a session.
-func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Time, aiShare float64, referrer string) map[string]any {
-	props := map[string]any{
-		"$platform":   prof.platform,
-		"$os":         prof.os,
-		"$locale":     u.geo.locale,
-		"$lib":        sdkLibs[prof.platform],
-		"$sdkVersion": sdkVersions[prof.platform],
-		"$bot_score":  70 + rand.IntN(30), // humans score high
-	}
-	if v := prof.osVersions[rand.IntN(len(prof.osVersions))]; v != "" {
-		props["$osVersion"] = v
-	}
-	if prof.browser != "" {
-		props["$browser"] = prof.browser
-		props["$browserVersion"] = prof.browserVersions[rand.IntN(len(prof.browserVersions))]
-	}
-	if prof.device != "" {
-		props["$device"] = prof.device
-	}
-	props["$mobile"] = prof.mobile
-
-	screen := prof.screens[rand.IntN(len(prof.screens))]
-	props["$screenWidth"] = screen[0]
-	props["$screenHeight"] = screen[1]
-
+func buildSessionProps(r *rand.Rand, u *userProfile, prof deviceProfile, sessionStart time.Time, aiShare float64, referrer string) map[string]any {
+	props := deviceProps(r, prof, u.geo.locale)
 	if prof.platform != "web" {
-		props["$appVersion"] = appVersionAt(sessionStart)
+		props["$appVersion"] = appVersionAt(r, sessionStart)
 	}
 
 	if prof.platform == "web" {
@@ -162,14 +163,14 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 		}
 		if referrer != "" {
 			props["$referrerCandidate"] = referrer
-		} else if rand.Float64() < acquisition {
-			utm := utmEntries[rand.IntN(len(utmEntries))]
+		} else if r.Float64() < acquisition {
+			utm := utmEntries[r.IntN(len(utmEntries))]
 			props["$utmSource"] = utm.source
 			props["$utmMedium"] = utm.medium
-			if promo && rand.Float64() < promoCampaignShare {
+			if promo && r.Float64() < promoCampaignShare {
 				props["$utmCampaign"] = promoName
 			} else {
-				props["$utmCampaign"] = utmCampaigns[rand.IntN(len(utmCampaigns))]
+				props["$utmCampaign"] = utmCampaigns[r.IntN(len(utmCampaigns))]
 			}
 			if utm.term != "" {
 				props["$utmTerm"] = utm.term
@@ -178,33 +179,63 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 				props["$utmContent"] = utm.content
 			}
 			props["$referrerCandidate"] = utm.referrer
-		} else if rand.Float64() < aiShare {
-			ref := aiReferrals[weightedIndex(aiReferralWeights)]
+		} else if r.Float64() < aiShare {
+			ref := aiReferrals[weightedIndexR(r, aiReferralWeights)]
 			props["$referrerCandidate"] = ref.referrer
 			if ref.utmSource != "" {
 				props["$utmSource"] = ref.utmSource
 			}
 		} else {
-			props["$referrerCandidate"] = organicReferrers[rand.IntN(len(organicReferrers))]
+			props["$referrerCandidate"] = organicReferrers[r.IntN(len(organicReferrers))]
 		}
 	}
 
-	props["$continent"] = u.geo.continent
-	props["$country"] = u.geo.country
-	props["$region"] = u.geo.region
-	props["$city"] = u.geo.city
-	props["$postalCode"] = u.geo.postalCode
-	props["$timezone"] = u.geo.timezone
-	// Jitter coordinates by up to about 2 km either way, so live-map dots
-	// scatter around the city instead of stacking on one point.
-	props["$latitude"] = round5(u.geo.latitude + (rand.Float64()-0.5)*0.04)
-	props["$longitude"] = round5(u.geo.longitude + (rand.Float64()-0.5)*0.04)
-
+	maps.Copy(props, placeProps(r, u.geo))
 	return props
 }
 
+func deviceProps(r *rand.Rand, prof deviceProfile, locale string) map[string]any {
+	props := map[string]any{
+		"$platform":   prof.platform,
+		"$os":         prof.os,
+		"$locale":     locale,
+		"$lib":        sdkLibs[prof.platform],
+		"$sdkVersion": sdkVersions[prof.platform],
+		"$bot_score":  70 + r.IntN(30), // humans score high
+		"$mobile":     prof.mobile,
+	}
+	if v := prof.osVersions[r.IntN(len(prof.osVersions))]; v != "" {
+		props["$osVersion"] = v
+	}
+	if prof.browser != "" {
+		props["$browser"] = prof.browser
+		props["$browserVersion"] = prof.browserVersions[r.IntN(len(prof.browserVersions))]
+	}
+	if prof.device != "" {
+		props["$device"] = prof.device
+	}
+	screen := prof.screens[r.IntN(len(prof.screens))]
+	props["$screenWidth"], props["$screenHeight"] = screen[0], screen[1]
+	return props
+}
+
+func placeProps(r *rand.Rand, geo geoEntry) map[string]any {
+	return map[string]any{
+		"$continent":  geo.continent,
+		"$country":    geo.country,
+		"$region":     geo.region,
+		"$city":       geo.city,
+		"$postalCode": geo.postalCode,
+		"$timezone":   geo.timezone,
+		// Up to about 2 km either way, so live-map dots scatter around the
+		// city instead of stacking on one point.
+		"$latitude":  round5(geo.latitude + (r.Float64()-0.5)*0.04),
+		"$longitude": round5(geo.longitude + (r.Float64()-0.5)*0.04),
+	}
+}
+
 var webPages = map[string][2]string{
-	"home":   {"/", "Pug & Pals — By dogs, for dogs"},
+	"home":   {"/", "Pug & Pals | By dogs, for dogs"},
 	"cart":   {"/cart", "Your Cart"},
 	"search": {"/search", "Search"},
 	"signup": {"/signup", "Create Account"},
@@ -236,14 +267,14 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"screenName": name, "screenClass": class}
 
 	case "product_list_viewed":
-		cat := categories[rand.IntN(len(categories))]
+		cat := categories[st.r.IntN(len(categories))]
 		st.page = "/collections/" + cat
 		st.pageTitle = strings.ToUpper(cat[:1]) + cat[1:]
 		return map[string]any{
 			"listId":    "collection-" + cat,
 			"listName":  st.pageTitle,
 			"category":  cat,
-			"itemCount": len(byCategory[cat]),
+			"itemCount": st.shop.inCategory[cat],
 		}
 
 	case "product_viewed":
@@ -257,15 +288,18 @@ func (st *sessionState) apply(stp step) map[string]any {
 		p := st.currentProduct()
 		// Long-tail basket sizes: mostly singles, occasionally a stock-up.
 		var qty int
-		switch r := rand.Float32(); {
-		case r < 0.70:
+		switch x := st.r.Float32(); {
+		case x < 0.70:
 			qty = 1
-		case r < 0.90:
+		case x < 0.90:
 			qty = 2
-		case r < 0.97:
+		case x < 0.97:
 			qty = 3
 		default:
-			qty = 4 + rand.IntN(3)
+			qty = 4 + st.r.IntN(3)
+		}
+		if st.thrifty && p.price > 30 {
+			qty = min(qty, 2)
 		}
 		st.cart = append(st.cart, cartLine{p: *p, qty: qty})
 		return map[string]any{
@@ -304,7 +338,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		}
 
 	case "coupon_applied":
-		c := coupons[rand.IntN(len(coupons))]
+		c := coupons[st.r.IntN(len(coupons))]
 		st.discount = c.discount
 		return map[string]any{
 			"couponId": c.id, "couponCode": c.code, "cartId": st.ensureCartID(),
@@ -313,7 +347,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "checkout_started":
 		st.ensureCart()
-		st.checkoutID = "chk-" + shortID()
+		st.checkoutID = "chk-" + shortID(st.r)
 		if st.prof.platform == "web" {
 			st.page, st.pageTitle = "/checkout", "Checkout"
 		}
@@ -326,7 +360,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 	case "checkout_step_completed":
 		idx := map[string]int{"shipping": 0, "payment": 1, "review": 2}[stp.arg]
 		if st.checkoutID == "" {
-			st.checkoutID = "chk-" + shortID()
+			st.checkoutID = "chk-" + shortID(st.r)
 		}
 		return map[string]any{"checkoutId": st.checkoutID, "step": stp.arg, "stepIndex": idx}
 
@@ -335,7 +369,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		st.purchased = true
 		first := st.cart[0].p
 		amount := math.Max(round2(st.cartTotal()-st.discount), 0.99)
-		orderID := "ord-" + shortID()
+		orderID := "ord-" + shortID(st.r)
 		if st.mem != nil {
 			st.mem.rememberOrder(pastOrder{id: orderID, amount: amount, t: st.start})
 		}
@@ -350,7 +384,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 			"productId": first.id, "productName": first.name, "amount": amount, "currency": "USD",
 			"orderId": orderID, "quantity": st.cartCount(),
 			"category": first.category, "brand": first.brand, "sku": first.sku,
-			"paymentMethod": paymentMethod(st.prof.platform), "membership": membership,
+			"paymentMethod": paymentMethod(st.r, st.prof.platform), "membership": membership,
 		}
 
 	case "order_refunded":
@@ -362,18 +396,18 @@ func (st *sessionState) apply(stp step) map[string]any {
 			if o, ok := st.mem.takeOrderBefore(st.start); ok {
 				return map[string]any{
 					"orderId": o.id, "amount": o.amount, "currency": "USD",
-					"reason": reasons[rand.IntN(len(reasons))],
+					"reason": reasons[st.r.IntN(len(reasons))],
 				}
 			}
 		}
-		p := catalog[weightedIndex(catalogWeights)]
+		p := st.shop.pick(st.r)
 		return map[string]any{
-			"orderId": "ord-" + shortID(), "amount": p.price, "currency": "USD",
-			"reason": reasons[rand.IntN(len(reasons))],
+			"orderId": "ord-" + shortID(st.r), "amount": p.price, "currency": "USD",
+			"reason": reasons[st.r.IntN(len(reasons))],
 		}
 
 	case "search":
-		st.query = searchQueries[rand.IntN(len(searchQueries))]
+		st.query = searchQueries[st.r.IntN(len(searchQueries))]
 		if st.prof.platform == "web" {
 			st.page, st.pageTitle = "/search?q="+strings.ReplaceAll(st.query, " ", "+"), "Search"
 		}
@@ -381,33 +415,33 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "search_result_clicked":
 		if st.query == "" {
-			st.query = searchQueries[rand.IntN(len(searchQueries))]
+			st.query = searchQueries[st.r.IntN(len(searchQueries))]
 		}
 		p := st.pickProduct()
-		return map[string]any{"query": st.query, "resultId": p.id, "index": rand.IntN(8)}
+		return map[string]any{"query": st.query, "resultId": p.id, "index": st.r.IntN(8)}
 
 	case "recommendation_viewed":
-		p := catalog[weightedIndex(catalogWeights)]
+		p := st.shop.pick(st.r)
 		return map[string]any{
 			"recommendationId": "rec-homepage", "itemId": p.id,
-			"source": "homepage", "index": rand.IntN(6),
+			"source": "homepage", "index": st.r.IntN(6),
 		}
 
 	case "recommendation_clicked":
 		p := st.pickProduct()
 		return map[string]any{
 			"recommendationId": "rec-homepage", "itemId": p.id,
-			"source": "homepage", "index": rand.IntN(6),
+			"source": "homepage", "index": st.r.IntN(6),
 		}
 
 	case "filter_applied":
 		filters := [][2]string{{"size", "S"}, {"size", "L"}, {"flavor", "chicken"}, {"flavor", "salmon"}, {"breed-size", "small-breed"}, {"price", "under-25"}, {"rating", "4-plus"}}
-		fl := filters[rand.IntN(len(filters))]
+		fl := filters[st.r.IntN(len(filters))]
 		return map[string]any{"key": fl[0], "value": fl[1]}
 
 	case "sort_changed":
 		dirs := []string{"asc", "desc"}
-		return map[string]any{"key": "price", "direction": dirs[rand.IntN(len(dirs))]}
+		return map[string]any{"key": "price", "direction": dirs[st.r.IntN(len(dirs))]}
 
 	case "form_start":
 		return map[string]any{"formId": stp.arg + "-form", "formName": stp.arg}
@@ -419,19 +453,19 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"videoId": st.videoID()}
 
 	case "video_play", "video_pause":
-		return map[string]any{"videoId": st.videoID(), "position": float64(rand.IntN(90))}
+		return map[string]any{"videoId": st.videoID(), "position": float64(st.r.IntN(90))}
 
 	case "notification_received", "notification_clicked", "notification_dismissed":
 		campaign := stp.arg
 		if campaign == "" {
-			campaign = pushCampaigns[rand.IntN(len(pushCampaigns))]
+			campaign = pushCampaigns[st.r.IntN(len(pushCampaigns))]
 		}
 		return map[string]any{"campaignId": "camp-" + campaign, "notificationType": "push"}
 
 	case "nps_submitted":
 		// Skew toward promoters with a detractor tail.
 		scores := []int{10, 10, 10, 10, 9, 9, 9, 9, 8, 8, 6, 4}
-		return map[string]any{"score": scores[rand.IntN(len(scores))]}
+		return map[string]any{"score": scores[st.r.IntN(len(scores))]}
 
 	case "feedback_submitted":
 		reviews := []string{
@@ -447,13 +481,13 @@ func (st *sessionState) apply(stp step) map[string]any {
 			"GPS tag works great, my human found me at the cat's house in minutes.",
 		}
 		return map[string]any{
-			"feedbackId": "fb-" + shortID(),
+			"feedbackId": "fb-" + shortID(st.r),
 			"category":   "product",
-			"comment":    reviews[rand.IntN(len(reviews))],
+			"comment":    reviews[st.r.IntN(len(reviews))],
 		}
 
 	case "help_article_viewed":
-		a := helpArticles[rand.IntN(len(helpArticles))]
+		a := helpArticles[st.r.IntN(len(helpArticles))]
 		for _, h := range helpArticles {
 			if h.id == stp.arg {
 				a = h
@@ -466,14 +500,14 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "trial_started":
 		p := st.plan()
-		trialID := "trial-" + shortID()
+		trialID := "trial-" + shortID(st.r)
 		if st.mem != nil {
 			st.mem.rememberTrial(trialID, st.start, st.planIdx)
 		}
 		return map[string]any{"trialId": trialID, "planId": p.id, "planName": p.name}
 
 	case "trial_converted":
-		trialID := "trial-" + shortID()
+		trialID := "trial-" + shortID(st.r)
 		if st.mem != nil {
 			if id, planIdx, ok := st.mem.takeTrialBefore(st.start); ok {
 				trialID, st.planIdx = id, planIdx // convert the trial that was actually started
@@ -488,18 +522,18 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "invoice_paid":
 		p := st.plan()
-		return map[string]any{"invoiceId": "inv-" + shortID(), "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
+		return map[string]any{"invoiceId": "inv-" + shortID(st.r), "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "click":
 		props := map[string]any{
-			"class": []string{"btn-primary", "btn-secondary", "btn-link", "card"}[rand.IntN(4)],
-			"id":    fmt.Sprintf("el-%04d", rand.IntN(200)),
-			"tag":   cssTags[rand.IntN(len(cssTags))],
-			"text":  clickTexts[rand.IntN(len(clickTexts))],
-			"x":     rand.IntN(1920), "y": rand.IntN(1080),
+			"class": []string{"btn-primary", "btn-secondary", "btn-link", "card"}[st.r.IntN(4)],
+			"id":    fmt.Sprintf("el-%04d", st.r.IntN(200)),
+			"tag":   cssTags[st.r.IntN(len(cssTags))],
+			"text":  clickTexts[st.r.IntN(len(clickTexts))],
+			"x":     st.r.IntN(1920), "y": st.r.IntN(1080),
 		}
 		if props["tag"] == "A" {
-			link := clickLinks[rand.IntN(len(clickLinks))]
+			link := clickLinks[st.r.IntN(len(clickLinks))]
 			props["text"], props["href"] = link.text, storeURL+link.path
 		}
 		return props
@@ -508,21 +542,21 @@ func (st *sessionState) apply(stp step) map[string]any {
 		// Paws are not a precision instrument.
 		elements := []string{"#checkout-submit", "#treat-dispenser-demo", "#add-to-cart"}
 		return map[string]any{
-			"clickCount": 3 + rand.IntN(5),
-			"element":    elements[rand.IntN(len(elements))],
-			"x":          rand.IntN(1920), "y": rand.IntN(1080),
+			"clickCount": 3 + st.r.IntN(5),
+			"element":    elements[st.r.IntN(len(elements))],
+			"x":          st.r.IntN(1920), "y": st.r.IntN(1080),
 		}
 
 	case "dead_click":
 		elements := []string{"#apply-coupon", "#picture-of-ball-not-a-button"}
 		return map[string]any{
-			"element": elements[rand.IntN(len(elements))],
-			"text":    []string{"Apply", "Continue", "Submit", ""}[rand.IntN(4)],
-			"x":       rand.IntN(1920), "y": rand.IntN(1080),
+			"element": elements[st.r.IntN(len(elements))],
+			"text":    []string{"Apply", "Continue", "Submit", ""}[st.r.IntN(4)],
+			"x":       st.r.IntN(1920), "y": st.r.IntN(1080),
 		}
 
 	case "scroll":
-		percent := scrollDepth(st.prof.platform, st.page)
+		percent := scrollDepth(st.r, st.prof.platform, st.page)
 		return map[string]any{"percent": percent, "scrollY": percent * 50}
 
 	case "error_occurred":
@@ -534,15 +568,20 @@ func (st *sessionState) apply(stp step) map[string]any {
 			{"network", "warning"},
 			{"zoomies_interrupt", "warning"},
 		}
-		c := codes[rand.IntN(len(codes))]
+		c := codes[st.r.IntN(len(codes))]
+		for _, named := range codes {
+			if named.code == stp.arg {
+				c = named
+			}
+		}
 		return map[string]any{"errorCode": c.code, "severity": c.severity, "unhandled": c.severity == "error"}
 
 	case "app_install":
 		src := map[string]string{"ios": "app_store", "android": "play_store"}[st.prof.platform]
-		return map[string]any{"appVersion": latestAppVersionAt(st.start), "installSource": src}
+		return map[string]any{"appVersion": st.appVersion, "installSource": src}
 
 	case "app_open":
-		return map[string]any{"cold_start_ms": coldStartMs(st.prof.platform, st.start)}
+		return map[string]any{"cold_start_ms": coldStartMs(st.r, st.prof.platform, st.slowStart)}
 
 	case "app_crashed":
 		msgs := []string{
@@ -550,7 +589,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 			"SIGSEGV in ImageDecoder",
 			"OutOfTreatsError: allocation failed",
 		}
-		return map[string]any{"errorMessage": msgs[rand.IntN(len(msgs))]}
+		return map[string]any{"errorMessage": msgs[st.r.IntN(len(msgs))]}
 
 	default:
 		// app_close, app_backgrounded, app_foregrounded, signup, signin,
@@ -590,11 +629,9 @@ func pageType(path string) string {
 // products and collections, email on collections, organic search on guides,
 // AI products mostly on the pages their answers feature, and some direct visits
 // on search. The rest keep the home page.
-func landingStep(props map[string]any) step {
-	medium, _ := props["$utmMedium"].(string)
-	referrer, _ := props["$referrerCandidate"].(string)
+func landingStep(r *rand.Rand, medium, referrer string) step {
 	if slices.ContainsFunc(aiReferrals, func(a aiReferral) bool { return a.referrer == referrer }) {
-		return aiLandingStep()
+		return aiLandingStep(r)
 	}
 
 	var product, collection, guide, search float64
@@ -614,14 +651,14 @@ func landingStep(props map[string]any) step {
 	default:
 		product, collection, search = 0.10, 0.25, 0.18
 	}
-	switch r := rand.Float64(); {
-	case r < product:
+	switch x := r.Float64(); {
+	case x < product:
 		return step{kind: "product_viewed"}
-	case r < product+collection:
+	case x < product+collection:
 		return step{kind: "product_list_viewed"}
-	case r < product+collection+guide:
+	case x < product+collection+guide:
 		return step{kind: "help_article_viewed"}
-	case r < product+collection+guide+search:
+	case x < product+collection+guide+search:
 		return step{kind: "search"}
 	default:
 		return step{"page_view", "home"}
@@ -670,11 +707,11 @@ func stepPath(s step) string {
 	return "/products/" + s.arg
 }
 
-func aiLandingStep() step {
-	switch r := rand.Float64(); {
-	case r < 0.75:
-		return aiFeaturedPages[rand.IntN(len(aiFeaturedPages))]
-	case r < 0.90:
+func aiLandingStep(r *rand.Rand) step {
+	switch x := r.Float64(); {
+	case x < 0.75:
+		return aiFeaturedPages[r.IntN(len(aiFeaturedPages))]
+	case x < 0.90:
 		return step{kind: "product_viewed"}
 	default:
 		return step{"page_view", "home"}
@@ -683,7 +720,7 @@ func aiLandingStep() step {
 
 // scrollDepth draws how far down a page a visitor scrolls: long guides get read,
 // carts barely scroll.
-func scrollDepth(platform, path string) int {
+func scrollDepth(r *rand.Rand, platform, path string) int {
 	mean := 55.0
 	if platform == "web" {
 		mean = map[string]float64{
@@ -691,10 +728,10 @@ func scrollDepth(platform, path string) int {
 			"Home": 41, "Account": 38, "Checkout": 34, "Cart": 29, "Confirmation": 25,
 		}[pageType(path)]
 	}
-	return int(math.Max(0, math.Min(100, mean+rand.NormFloat64()*15)))
+	return int(math.Max(0, math.Min(100, mean+r.NormFloat64()*15)))
 }
 
-func paymentMethod(platform string) string {
+func paymentMethod(r *rand.Rand, platform string) string {
 	type option struct {
 		name   string
 		weight int
@@ -711,30 +748,30 @@ func paymentMethod(platform string) string {
 	for i, o := range options {
 		weights[i] = o.weight
 	}
-	return options[weightedIndex(weights)].name
+	return options[weightedIndexR(r, weights)].name
 }
 
-// coldStartMs is the time from tap to first screen. App sessions in the 3 days
-// after a release start about a third slower.
-func coldStartMs(platform string, t time.Time) int {
+// coldStartMs is the time from tap to first screen. An app that was updated in
+// the last 3 days starts about a third slower.
+func coldStartMs(r *rand.Rand, platform string, updated bool) int {
 	base := 700.0
 	if platform == "android" {
 		base = 1100
 	}
-	ms := base * (0.75 + 0.6*rand.Float64())
-	if recentAppRelease(t) {
+	ms := base * (0.75 + 0.6*r.Float64())
+	if updated {
 		ms *= 1.35
 	}
 	return int(ms)
 }
 
 func (st *sessionState) pickProduct() *product {
-	return st.showProduct(catalog[weightedIndex(catalogWeights)])
+	return st.showProduct(st.shop.pick(st.r))
 }
 
 // viewProduct shows the product with slug, or a weighted pick when slug names none.
 func (st *sessionState) viewProduct(slug string) *product {
-	if p, ok := productBySlug[slug]; ok {
+	if p, ok := st.shop.bySlug[slug]; ok {
 		return st.showProduct(p)
 	}
 	return st.pickProduct()
@@ -744,7 +781,7 @@ func (st *sessionState) showProduct(p product) *product {
 	st.product = &p
 	if st.prof.platform == "web" {
 		st.page = "/products/" + p.slug
-		st.pageTitle = p.name + " — Pug & Pals"
+		st.pageTitle = p.pageTitle()
 	}
 	return &p
 }
@@ -775,7 +812,7 @@ func (st *sessionState) ensureCart() {
 
 func (st *sessionState) ensureCartID() string {
 	if st.cartID == "" {
-		st.cartID = "cart-" + shortID()
+		st.cartID = "cart-" + shortID(st.r)
 	}
 	return st.cartID
 }
@@ -808,7 +845,7 @@ func (st *sessionState) plan() clubPlan {
 		for i, p := range clubPlans {
 			weights[i] = p.weight
 		}
-		st.planIdx = weightedIndex(weights) + 1
+		st.planIdx = weightedIndexR(st.r, weights) + 1
 	}
 	return clubPlans[st.planIdx-1]
 }

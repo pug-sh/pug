@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"iter"
 	"strconv"
 	"testing"
 	"time"
@@ -168,8 +169,61 @@ func TestDemoDashboardTileLayout(t *testing.T) {
 }
 
 // TestDemoTilesReadGeneratedData fails a tile whose event, property or filter
-// value the generator never emits, which would render empty on the demo.
+// value the demo never has, which would render empty there.
 func TestDemoTilesReadGeneratedData(t *testing.T) {
+	t.Run("from the live generator", func(t *testing.T) {
+		checkTiles(t, func(add func(chseed.LiveEvent)) {
+			g := chseed.NewLiveGenerator()
+			start := time.Now().AddDate(0, 0, -60)
+			for i := range 80_000 {
+				now := start.Add(time.Duration(i) * time.Minute)
+				sess := g.LiveSession(now)
+				if i%20 == 0 {
+					sess = append(sess, g.LiveBotSession(now)...)
+				}
+				for _, e := range sess {
+					add(e)
+				}
+			}
+		}, func(yield func(map[string]any) bool) {
+			for i := range chseed.DistinctIDPool {
+				if props, _ := DemoProfileProperties(i); !yield(props) {
+					return
+				}
+			}
+		})
+	})
+
+	t.Run("from the script", func(t *testing.T) {
+		start := chseed.HistoryStart(time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), 1)
+		s := &chseed.Script{ProjectID: "proj", Start: start.AddDate(0, 0, -90), Size: 0.05}
+		var profiles []chseed.LiveProfile
+		stream, err := s.From(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkTiles(t, func(add func(chseed.LiveEvent)) {
+			for day := 1; day <= 30; day++ {
+				part := stream.Until(start.AddDate(0, 0, day))
+				profiles = append(profiles, part.Profiles...)
+				for _, e := range part.Events {
+					add(e)
+				}
+			}
+		}, func(yield func(map[string]any) bool) {
+			for _, p := range profiles {
+				if !yield(p.Properties) {
+					return
+				}
+			}
+		})
+	})
+}
+
+// checkTiles holds the demo's tiles to the events that play adds and to the
+// properties of the demo's profiles, which it reads once play is over.
+func checkTiles(t *testing.T, play func(add func(chseed.LiveEvent)), profiles iter.Seq[map[string]any]) {
+	t.Helper()
 	type seen map[string]map[string]map[string]bool // kind, property, values
 	auto, custom := seen{}, seen{}
 	add := func(s seen, kind string, props map[string]any) {
@@ -183,19 +237,10 @@ func TestDemoTilesReadGeneratedData(t *testing.T) {
 			s[kind][p][fmt.Sprint(v)] = true
 		}
 	}
-	g := chseed.NewLiveGenerator()
-	start := time.Now().AddDate(0, 0, -60)
-	for i := range 80_000 {
-		now := start.Add(time.Duration(i) * time.Minute)
-		sess := g.LiveSession(now)
-		if i%20 == 0 {
-			sess = append(sess, g.LiveBotSession(now)...)
-		}
-		for _, e := range sess {
-			add(auto, e.Kind, e.AutoProperties)
-			add(custom, e.Kind, e.CustomProperties)
-		}
-	}
+	play(func(e chseed.LiveEvent) {
+		add(auto, e.Kind, e.AutoProperties)
+		add(custom, e.Kind, e.CustomProperties)
+	})
 
 	has := func(kinds []string, src commonv1.PropertySource, prop, value string) bool {
 		sources := []seen{auto, custom}
@@ -217,8 +262,7 @@ func TestDemoTilesReadGeneratedData(t *testing.T) {
 		return false
 	}
 	profileHas := func(f *commonv1.PropertyFilter) bool {
-		for i := range chseed.DistinctIDPool {
-			props, _ := DemoProfileProperties(i)
+		for props := range profiles {
 			v, ok := props[f.GetProperty()]
 			if !ok {
 				continue

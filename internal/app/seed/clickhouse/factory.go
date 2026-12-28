@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -281,9 +280,9 @@ func newSessionFactory() *sessionFactory {
 func demoUserProfile(i int) userProfile {
 	r := rand.New(rand.NewPCG(userSeed, uint64(i)))
 
-	devices := []deviceProfile{deviceProfiles[weightedIndexR(r, deviceWeightsAll())]}
+	devices := []deviceProfile{deviceProfiles[weightedIndexR(r, deviceWeights)]}
 	for r.Float32() < 0.35 && len(devices) < 3 {
-		d := deviceProfiles[weightedIndexR(r, deviceWeightsAll())]
+		d := deviceProfiles[weightedIndexR(r, deviceWeights)]
 		if d.platform != devices[0].platform {
 			devices = append(devices, d)
 		}
@@ -300,7 +299,7 @@ func demoUserProfile(i int) userProfile {
 	return userProfile{
 		id:       fmt.Sprintf("user-%05d", i),
 		member:   i%10 < int(memberShare*10),
-		geo:      geoPool[weightedIndexR(r, geoWeightsAll())],
+		geo:      geoPool[weightedIndexR(r, geoWeights)],
 		devices:  devices,
 		join:     join,
 		churn:    join.Add(lifetime),
@@ -309,27 +308,19 @@ func demoUserProfile(i int) userProfile {
 }
 
 var (
-	cachedGeoWeights    []int
-	cachedDeviceWeights []int
-)
-
-func geoWeightsAll() []int {
-	if cachedGeoWeights == nil {
+	geoWeights = func() (out []int) {
 		for _, g := range geoPool {
-			cachedGeoWeights = append(cachedGeoWeights, g.weight)
+			out = append(out, g.weight)
 		}
-	}
-	return cachedGeoWeights
-}
-
-func deviceWeightsAll() []int {
-	if cachedDeviceWeights == nil {
+		return out
+	}()
+	deviceWeights = func() (out []int) {
 		for _, d := range deviceProfiles {
-			cachedDeviceWeights = append(cachedDeviceWeights, d.weight)
+			out = append(out, d.weight)
 		}
-	}
-	return cachedDeviceWeights
-}
+		return out
+	}()
+)
 
 // memory returns (lazily creating) the cross-session memory for a user.
 func (f *sessionFactory) memory(u *userProfile) *userMemory {
@@ -600,19 +591,22 @@ func pickJourney(platform string, member bool) journeyDef {
 // Bot sessions
 // ---------------------------------------------------------------------------
 
-// botSession emits a short crawl (web only) starting at anchor: a few page
-// views with a low $bot_score, $verified_bot for known crawlers, and no
-// commerce activity.
 func (f *sessionFactory) botSession(anchor, end time.Time) []event {
-	bp := botProfiles[rand.IntN(len(botProfiles))]
-	geo := geoPool[weightedIndex(geoWeightsAll())]
-	distinctID := fmt.Sprintf("bot-%04d", rand.IntN(botIDPool))
-	sessionID := uuid.New().String()
+	return stamped(crawl(newSource(), catalogShelf, anchor), end)
+}
+
+// crawl is a robot's short visit to the website, from start on: a few page
+// views with a low $bot_score, $verified_bot for known crawlers, and no
+// commerce activity. Its events have no ids yet.
+func crawl(r *rand.Rand, shop *shelf, start time.Time) []event {
+	bp := botProfiles[r.IntN(len(botProfiles))]
+	geo := geoPool[weightedIndexR(r, geoWeights)]
+	distinctID := fmt.Sprintf("bot-%04d", r.IntN(botIDPool))
 
 	props := map[string]any{
 		"$platform":  "web",
 		"$os":        "Linux",
-		"$bot_score": 1 + rand.IntN(28),
+		"$bot_score": 1 + r.IntN(28),
 		"$mobile":    false,
 		"$continent": geo.continent,
 		"$country":   geo.country,
@@ -641,26 +635,24 @@ func (f *sessionFactory) botSession(anchor, end time.Time) []event {
 		}
 	}
 
-	occur := anchor
+	occur := start
 
-	n := 2 + rand.IntN(4)
+	n := 2 + r.IntN(4)
 	sess := make([]event, 0, n)
 	for i := range n {
 		if i > 0 {
-			occur = occur.Add(time.Duration(1+rand.Int64N(8)) * time.Second)
+			occur = occur.Add(time.Duration(1+r.Int64N(8)) * time.Second)
 		}
-		p := catalog[rand.IntN(len(catalog))]
+		p := shop.products[r.IntN(len(shop.products))]
 		path := "/products/" + p.slug
 		auto := copyProps(props)
 		auto["$url"] = storeURL + path
-		auto["$pageTitle"] = p.name + " — Pug & Pals"
+		auto["$pageTitle"] = p.pageTitle()
 		applyAttribution(auto)
 		sess = append(sess, event{
-			eventID:          uuid.New().String(),
 			distinctID:       distinctID,
-			sessionID:        sessionID,
 			kind:             "page_view",
-			occurTime:        clampOccurTime(occur, end),
+			occurTime:        occur,
 			autoProperties:   auto,
 			customProperties: map[string]any{"page_type": pageType(path)},
 		})
