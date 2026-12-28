@@ -69,14 +69,20 @@ func DecodeCursor(token string) (*Cursor, error) {
 // ListRecordings reads the project's counted sessions newest first, by their first
 // recorded moment, pageSize at a time. The cursor it returns is nil on the last page.
 func ListRecordings(ctx context.Context, ch driver.Conn, projectID string, f Filter, pageSize int, after *Cursor) ([]SessionSummary, *Cursor, error) {
-	q := sessionSummaries(projectID).
+	// Summarizing every session takes gigabytes in a big project, so the page's sessions
+	// are picked first, by the columns that take little.
+	page := chq.NewQuery().
+		Select("session_day", "session_id").
+		From("recording_sessions").
+		Where(chq.Eq("project_id", projectID)).
+		GroupBy("session_day", "session_id").
 		Having("max(counted) = 1").
 		OrderBy("min(first_at) DESC", "session_id DESC").
 		Limit(int64(pageSize) + 1)
 	if f.DistinctID != "" {
 		// distinct_id is any() of the session's chunks: one identify mid-session gives
 		// it two, so match the chunks.
-		q.With("persons_sessions", chq.NewQuery().
+		page.With("persons_sessions", chq.NewQuery().
 			Select("session_id").
 			From("recording_chunks").
 			Where(chq.Eq("project_id", projectID), chq.Eq("distinct_id", f.DistinctID))).
@@ -84,38 +90,42 @@ func ListRecordings(ctx context.Context, ch driver.Conn, projectID string, f Fil
 	}
 	if f.PageContains != "" {
 		// pages stops at 50 URLs a session, so match the chunks.
-		q.With("page_sessions", chq.NewQuery().
+		page.With("page_sessions", chq.NewQuery().
 			Select("session_id").
 			From("recording_chunks").
 			Where(chq.Eq("project_id", projectID), chq.RawCond("positionCaseInsensitiveUTF8(page_url, ?) > 0", f.PageContains))).
 			Where(chq.RawCond("session_id IN (SELECT session_id FROM page_sessions)"))
 	}
-	chq.SessionBotHaving(q, f.IncludeBots)
+	chq.SessionBotHaving(page, f.IncludeBots)
 	if f.RageClicks {
-		q.Having("arraySum(maxMapMerge(rage).2) > 0")
+		page.Having("arraySum(maxMapMerge(rage).2) > 0")
 	}
 	if f.DeadClicks {
-		q.Having("arraySum(maxMapMerge(dead).2) > 0")
+		page.Having("arraySum(maxMapMerge(dead).2) > 0")
 	}
 	if f.MinDuration > 0 {
 		ms := f.MinDuration.Milliseconds()
 		if f.MinDuration%time.Millisecond > 0 {
 			ms++
 		}
-		q.HavingExpr("dateDiff('millisecond', min(first_at), max(last_at)) >= ?", ms)
+		page.HavingExpr("dateDiff('millisecond', min(first_at), max(last_at)) >= ?", ms)
 	}
 	if !f.From.IsZero() {
 		from := chq.Gte("min(first_at)", f.From)
-		q.HavingExpr(from.SQL(), from.Args()...)
+		page.HavingExpr(from.SQL(), from.Args()...)
 	}
 	if !f.To.IsZero() {
 		to := chq.Lt("min(first_at)", f.To)
-		q.HavingExpr(to.SQL(), to.Args()...)
+		page.HavingExpr(to.SQL(), to.Args()...)
 	}
 	if after != nil {
-		q.HavingExpr("(toUnixTimestamp64Milli(min(first_at)), session_id) < (?, toUUID(?))", after.FirstAt.UnixMilli(), after.SessionID)
+		page.HavingExpr("(toUnixTimestamp64Milli(min(first_at)), session_id) < (?, toUUID(?))", after.FirstAt.UnixMilli(), after.SessionID)
 	}
 
+	q := sessionSummaries(projectID).
+		With("page", page).
+		Where(chq.RawCond("(session_day, session_id) IN (SELECT session_day, session_id FROM page)")).
+		OrderBy("min(first_at) DESC", "session_id DESC")
 	rows, err := query(ctx, ch, q)
 	if err != nil {
 		return nil, nil, fmt.Errorf("recordings: list sessions of project %s: %w", projectID, err)

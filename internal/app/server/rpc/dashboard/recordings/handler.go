@@ -74,8 +74,9 @@ func (s *Server) GetRecordingStatus(
 	}
 	if !d.OrgAllowed {
 		return connect.NewResponse(recordingsv1.GetRecordingStatusResponse_builder{
-			Available: new(false),
-			Reason:    recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED.Enum(),
+			Available:     new(false),
+			Reason:        recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED.Enum(),
+			RetentionDays: new(d.KeptDays),
 		}.Build()), nil
 	}
 	projectUsed, orgUsed, err := s.limits.Used(ctx, p.ID, p.OrgID, d.Period)
@@ -92,6 +93,7 @@ func (s *Server) GetRecordingStatus(
 		OrgRecordingCount:            new(corerecordings.WireCount(orgUsed)),
 		ProjectRecordingCount:        new(corerecordings.WireCount(projectUsed)),
 		ProjectFlaggedRecordingCount: new(corerecordings.WireCount(flagged)),
+		RetentionDays:                new(d.KeptDays),
 	}.Build()), nil
 }
 

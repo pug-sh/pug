@@ -209,6 +209,10 @@ var permissionRegistry = map[string]authzspec.Spec{
 
 	// --- sdk.events.v1.EventsService ---
 	"/sdk.events.v1.EventsService/BatchCreate": authzspec.SDKKey(),
+
+	// --- sdk.recordings.v1.RecordingsService: mounted only with file storage ---
+	"/sdk.recordings.v1.RecordingsService/GetRecordingSettings": authzspec.SDKKey(),
+	"/sdk.recordings.v1.RecordingsService/UploadRecordingChunk": authzspec.SDKKey(),
 }
 
 // ServedServiceNames returns the distinct service names in the registry, sorted.

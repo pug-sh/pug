@@ -39,7 +39,7 @@ export enum UnavailableReason {
   UNAVAILABLE_REASON_UNSPECIFIED = 0;
   // The server has no file storage configured.
   UNAVAILABLE_REASON_NO_STORAGE = 1;
-  // Billing is on and no operator has enabled replay for the org.
+  // Billing is on and the org may make no recordings.
   UNAVAILABLE_REASON_ORG_NOT_ENABLED = 2;
 }
 
@@ -56,6 +56,9 @@ export message GetRecordingStatusResponse {
   int32 project_recording_count = 5;
   // How many of project_recording_count came from datacenter networks.
   int32 project_flagged_recording_count = 6;
+  // How many days the org's recordings are kept. Set wherever the server has file
+  // storage, since an org that may not record any more can still have recordings.
+  int64 retention_days = 7;
 }
 
 export message RecordingFilter {

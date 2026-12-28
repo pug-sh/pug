@@ -123,28 +123,52 @@ func (s *Store) Get(ctx context.Context, key string, offset, length int64) ([]by
 // ListDays returns the days that have a folder under recordings/, oldest first, as
 // UTC midnights. A folder whose name isn't a date is skipped.
 func (s *Store) ListDays(ctx context.Context) ([]time.Time, error) {
+	names, err := s.folders(ctx, rootPrefix)
+	if err != nil {
+		return nil, err
+	}
 	var days []time.Time
-	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
-		Bucket:    aws.String(s.bucket),
-		Prefix:    aws.String(rootPrefix),
-		Delimiter: aws.String("/"),
-	})
-	for pages.HasMorePages() {
-		page, err := pages.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("s3store: list days: %w", err)
-		}
-		for _, p := range page.CommonPrefixes {
-			name := strings.TrimSuffix(strings.TrimPrefix(aws.ToString(p.Prefix), rootPrefix), "/")
-			day, err := time.Parse(time.DateOnly, name)
-			if err != nil {
-				continue
-			}
+	for _, name := range names {
+		if day, err := time.Parse(time.DateOnly, name); err == nil {
 			days = append(days, day)
 		}
 	}
 	slices.SortFunc(days, time.Time.Compare)
 	return days, nil
+}
+
+// ListProjects returns the projects that have a folder under day's. A folder whose
+// name isn't a project id is skipped.
+func (s *Store) ListProjects(ctx context.Context, day time.Time) ([]string, error) {
+	folder, err := DayPrefix(day)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.folders(ctx, folder.path)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(names, func(name string) bool { return !projectID.MatchString(name) }), nil
+}
+
+// folders returns the names of the folders directly under prefix, which ends in a slash.
+func (s *Store) folders(ctx context.Context, prefix string) ([]string, error) {
+	var names []string
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket:    aws.String(s.bucket),
+		Prefix:    aws.String(prefix),
+		Delimiter: aws.String("/"),
+	})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("s3store: list the folders of %s: %w", prefix, err)
+		}
+		for _, p := range page.CommonPrefixes {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(aws.ToString(p.Prefix), prefix), "/"))
+		}
+	}
+	return names, nil
 }
 
 // DeletePrefix deletes every object under p and returns how many it deleted. The

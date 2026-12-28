@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
@@ -91,11 +92,44 @@ func TestEligibilityAllowsOnlyAnEnabledProjectInAnOrgThatMayRecord(t *testing.T)
 	}
 }
 
-func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
+// An admin's cap holds a project back, and its org's limit does. Where neither is set,
+// one of pug's own does.
+func TestEligibilityCapsAProjectAndItsBytes(t *testing.T) {
+	uncapped, capped := recordingProject(true), recordingProject(true)
+	capped.RecordingCapped, capped.RecordingMonthlyCap = true, 300
+	billed := entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: new(int64(20_000))}
+	for name, tc := range map[string]struct {
+		project    dbread.Project
+		ent        entitlement.Entitlement
+		projectCap *int64
+		bytes      recordings.ByteBudget
+	}{
+		"an org with a limit":                 {uncapped, billed, nil, recordings.OrgByteBudget("org1", 20_000)},
+		"an org with a limit, project capped": {capped, billed, new(int64(300)), recordings.OrgByteBudget("org1", 20_000)},
+		"billing off":                         {uncapped, entitlement.Entitlement{}, new(int64(5000)), recordings.ProjectByteBudget("proj1", 5000)},
+		"billing off, project capped":         {capped, entitlement.Entitlement{}, new(int64(300)), recordings.ProjectByteBudget("proj1", 300)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := eligibility.New(&fakeEntitlements{ent: tc.ent}, time.Now).For(context.Background(), tc.project)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(got.Settings.ProjectCap, tc.projectCap) {
+				t.Errorf("project cap = %v, want %v", got.Settings.ProjectCap, tc.projectCap)
+			}
+			if got.Bytes != tc.bytes {
+				t.Errorf("byte budget = %+v, want %+v", got.Bytes, tc.bytes)
+			}
+		})
+	}
+}
+
+func TestEligibilityCarriesTheSettingsAndTheOrgsTerms(t *testing.T) {
 	limit := int64(20_000)
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	ents := &fakeEntitlements{ent: entitlement.Entitlement{
-		BillingEnabled: true, RecordingsLimit: &limit, PeriodStart: start, PeriodEnd: start.AddDate(0, 1, 0),
+		BillingEnabled: true, RecordingsLimit: &limit, RecordingsDays: 365,
+		PeriodStart: start, PeriodEnd: start.AddDate(0, 1, 0),
 	}}
 	c := &clock{t: start.Add(48 * time.Hour)}
 
@@ -109,14 +143,14 @@ func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
 	if got, want := got.Settings.MinDuration, 10*time.Second; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := got.Settings.ProjectCap, int64(5000); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
 	if !got.Settings.Triggers.GetRageClicked() {
 		t.Fatalf("want true: got.Settings.Triggers.GetRageClicked()")
 	}
 	if got, want := *got.OrgLimit, int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got.KeptDays != 365 {
+		t.Fatalf("kept for %d days, want 365", got.KeptDays)
 	}
 	if got, want := got.Period.Start(), start; !got.Equal(want) {
 		t.Fatalf("got %v, want %v", got, want)

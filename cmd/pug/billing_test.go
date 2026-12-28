@@ -39,6 +39,9 @@ func TestBillingChangeOmittedFlagsKeepStoredValues(t *testing.T) {
 	if change.RetentionDays != nil {
 		t.Fatalf("retention days = %v, want nil (keep stored)", *change.RetentionDays)
 	}
+	if change.RecordingsLimit != nil || change.RecordingsDays != nil {
+		t.Fatalf("recordings = %v kept %v days, want nil for both (keep stored)", change.RecordingsLimit, change.RecordingsDays)
+	}
 	if change.DisplayName != nil {
 		t.Fatalf("name = %q, want nil (keep stored)", *change.DisplayName)
 	}
@@ -55,7 +58,7 @@ func TestBillingChangeOmittedFlagsKeepStoredValues(t *testing.T) {
 
 func TestBillingChangeEmptyValuesClear(t *testing.T) {
 	cmd := billingSetCmd(t, "--plan", "free", "--events", "0", "--retention-days", "0",
-		"--name", "", "--anchor-day", "0", "--until", "", "--note", "", "--provider-product", "")
+		"--recordings", "0", "--recordings-days", "0", "--name", "", "--anchor-day", "0", "--until", "", "--note", "", "--provider-product", "")
 	change, err := billingChange(cmd)
 	if err != nil {
 		t.Fatalf("billingChange: %v", err)
@@ -65,6 +68,12 @@ func TestBillingChangeEmptyValuesClear(t *testing.T) {
 	}
 	if change.RetentionDays == nil || *change.RetentionDays != 0 {
 		t.Fatalf("retention days = %v, want a pointer to 0 (clear)", change.RetentionDays)
+	}
+	if change.RecordingsLimit == nil || *change.RecordingsLimit != 0 {
+		t.Fatalf("recordings = %v, want a pointer to 0 (clear)", change.RecordingsLimit)
+	}
+	if change.RecordingsDays == nil || *change.RecordingsDays != 0 {
+		t.Fatalf("recordings days = %v, want a pointer to 0 (clear)", change.RecordingsDays)
 	}
 	if change.DisplayName == nil || *change.DisplayName != "" {
 		t.Fatalf("name = %v, want a pointer to \"\" (clear)", change.DisplayName)
@@ -104,6 +113,8 @@ func TestBillingChangeRejectsBadValues(t *testing.T) {
 	}{
 		{"negative events", []string{"--plan", "custom", "--events", "-1"}, "--events"},
 		{"negative retention", []string{"--plan", "custom", "--retention-days", "-1"}, "--retention-days"},
+		{"negative recordings", []string{"--plan", "custom", "--recordings", "-1"}, "--recordings"},
+		{"recordings kept under 30 days", []string{"--plan", "custom", "--recordings-days", "29"}, "--recordings-days"},
 		{"anchor day too high", []string{"--plan", "free", "--anchor-day", "32"}, "--anchor-day"},
 		{"anchor day negative", []string{"--plan", "free", "--anchor-day", "-1"}, "--anchor-day"},
 		{"until is not a date", []string{"--plan", "custom", "--until", "31/12/2026"}, "--until"},

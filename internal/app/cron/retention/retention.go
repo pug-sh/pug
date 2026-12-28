@@ -1,6 +1,6 @@
 // Package retention runs one retention pass: it moves every org's retention state
-// on, deletes the event history past each org's cut, then returns. Scheduling is
-// the deployment's job (a daily k8s CronJob).
+// on, deletes the recordings and the event history past each org's lengths, then
+// returns. Scheduling is the deployment's job (a daily k8s CronJob).
 package retention
 
 import (
@@ -24,7 +24,7 @@ import (
 )
 
 // passTimeout bounds one pass. The lock is held throughout, so a hang would turn
-// every later run into a green no-op. The deletes are queued, not waited on.
+// every later run into a green no-op. The deletes of events are queued, not waited on.
 const passTimeout = 30 * time.Minute
 
 // Run passes once and returns. The error is the CronJob's exit code; lock

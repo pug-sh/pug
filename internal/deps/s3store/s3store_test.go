@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,37 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 	// the other day is untouched
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestListProjects(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs a container")
+	}
+	s := testutil.SetupS3(t).Store
+	ctx := t.Context()
+	for _, key := range []string{
+		"recordings/2026-12-01/p1/s1/1.gz",
+		"recordings/2026-12-01/p1/s2/1.gz",
+		"recordings/2026-12-01/p10/s1/1.gz",
+		"recordings/2026-12-01/not a project/1.gz",
+		"recordings/2026-12-02/p2/s1/1.gz",
+	} {
+		if err := s.Put(ctx, key, strings.NewReader("a")); err != nil {
+			t.Fatalf("Put %s: %v", key, err)
+		}
+	}
+	for d, want := range map[int][]string{1: {"p1", "p10"}, 2: {"p2"}, 3: nil} {
+		got, err := s.ListProjects(ctx, time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC))
+		if err != nil {
+			t.Fatalf("day %d: %v", d, err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("day %d: projects = %v, want %v", d, got, want)
+		}
+	}
+	if got, err := s.ListProjects(ctx, time.Time{}); err == nil {
+		t.Errorf("no day: projects = %v, want an error", got)
 	}
 }
 

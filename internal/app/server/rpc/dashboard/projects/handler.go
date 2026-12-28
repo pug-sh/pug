@@ -277,14 +277,16 @@ func (s *server) UpdateMeta(
 		ReportingTimezone: postgres.NewNullableText(tz),
 		DefaultTheme:      postgres.NewNullableText(proto.ValueOrNil(req.Msg.HasDefaultTheme(), req.Msg.GetDefaultTheme)),
 	}
-	// The recording settings replace each other whole: a present message writes all
-	// six columns, its falses and zeros included, and an absent one writes none.
+	// The recording settings replace each other whole: a present message writes every
+	// column, its falses and zeros included, and an absent one writes none. A message
+	// with no cap leaves the project uncapped.
 	if rec := req.Msg.GetRecording(); rec != nil {
 		wParams.RecordingEnabled = pgtype.Bool{Bool: rec.GetEnabled(), Valid: true}
 		wParams.RecordingShare = pgtype.Float8{Float64: rec.GetShare(), Valid: true}
 		// Validated 0 to 600 s; the column holds whole milliseconds.
 		wParams.RecordingMinDurationMs = pgtype.Int4{Int32: int32(rec.GetMinDuration().AsDuration().Milliseconds()), Valid: true}
-		wParams.RecordingMonthlyCap = pgtype.Int8{Int64: rec.GetMonthlyCap(), Valid: true}
+		wParams.RecordingCapped = pgtype.Bool{Bool: rec.HasMonthlyCap(), Valid: true}
+		wParams.RecordingMonthlyCap = pgtype.Int8{Int64: rec.GetMonthlyCap(), Valid: rec.HasMonthlyCap()}
 		wParams.RecordingMaskAllText = pgtype.Bool{Bool: rec.GetMaskAllText(), Valid: true}
 		wParams.RecordingTriggers = recordings.EncodeTriggers(rec.GetTriggers())
 	}

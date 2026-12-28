@@ -91,7 +91,7 @@ func newFixture(t *testing.T, ent entitlement.Entitlement, withStorage bool) *fi
 func project() *dbread.Project {
 	return &dbread.Project{
 		ID: "proj1", OrgID: "org1", RecordingEnabled: true, RecordingShare: 1,
-		RecordingMinDurationMs: 10000, RecordingMonthlyCap: 100, RecordingTriggers: []byte(`{}`),
+		RecordingMinDurationMs: 10000, RecordingCapped: true, RecordingMonthlyCap: 100, RecordingTriggers: []byte(`{}`),
 	}
 }
 
@@ -423,13 +423,16 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+	if status.Msg.HasRetentionDays() {
+		t.Fatalf("recordings are kept for %d days with nowhere to keep them", status.Msg.GetRetentionDays())
+	}
 }
 
 func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	off := newFixture(t, entitlement.Entitlement{BillingEnabled: true}, true)
+	off := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsDays: 30}, true)
 	status, err := off.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -439,6 +442,10 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	// Those it made while it could are still there.
+	if got := status.Msg.GetRetentionDays(); got != 30 {
+		t.Fatalf("retention_days = %d, want 30", got)
 	}
 
 	// With billing off there is no org limit, which mustn't read as a limit of 0.
@@ -452,7 +459,7 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 
 	limit := int64(20_000)
-	on := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit}, true)
+	on := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit, RecordingsDays: 365}, true)
 	at := on.today.Add(-24 * time.Hour)
 	on.seed(t, "s1", at, nil)
 	on.seed(t, "s2", at.Add(time.Hour), func(r *corerecordings.ChunkRow) { r.Bot = 1 })
@@ -465,6 +472,9 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	if got, want := status.Msg.GetOrgMonthlyLimit(), int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got := status.Msg.GetRetentionDays(); got != 365 {
+		t.Fatalf("retention_days = %d, want 365", got)
 	}
 	if got, want := status.Msg.GetProjectRecordingCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

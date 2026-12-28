@@ -117,6 +117,7 @@ func project() *dbread.Project {
 		RecordingEnabled:       true,
 		RecordingShare:         1,
 		RecordingMinDurationMs: 10000,
+		RecordingCapped:        true,
 		RecordingMonthlyCap:    100,
 		RecordingTriggers:      []byte(`{}`),
 	}
@@ -518,13 +519,13 @@ func (f *fixture) used(t *testing.T) (project, org int64) {
 	return project, org
 }
 
-func (f *fixture) bytesKey() string {
-	return "rec:bytes:test-project:" + f.clock.Now().UTC().Format("20060102")
+func (f *fixture) bytesKey(owner string) string {
+	return "rec:bytes:" + owner + ":" + f.clock.Now().UTC().Format("20060102")
 }
 
 func (f *fixture) bytesToday(t *testing.T) int64 {
 	t.Helper()
-	n, err := f.rd.Client.Get(context.Background(), f.bytesKey()).Int64()
+	n, err := f.rd.Client.Get(context.Background(), f.bytesKey("test-project")).Int64()
 	if err != nil && !errors.Is(err, redis.Nil) {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -534,28 +535,40 @@ func (f *fixture) bytesToday(t *testing.T) int64 {
 func firstMomentKey(session string) string { return "rec:first:test-project:" + uid(session) }
 
 // An upload the byte budget refuses must not count its session or leave a key for it:
-// it is never stored, so a count would spend a cap slot on nothing.
+// it is never stored, so a count would spend a cap slot on nothing. An org with a limit
+// has one budget, whichever of its projects spent it.
 func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	f := newFixture(t)
-	budget := corerecordings.DailyByteBudget(project().RecordingMonthlyCap)
-	if err := f.rd.Client.Set(context.Background(), f.bytesKey(), budget, 0).Err(); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	for name, tc := range map[string]struct {
+		ent   entitlement.Entitlement
+		owner string
+		spent int64
+	}{
+		"the project's": {entitlement.Entitlement{}, "test-project", 24 << 20},
+		"its org's":     {entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: new(int64(1000))}, "o:org1", 264 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.ents.set(tc.ent)
+			if err := f.rd.Client.Set(context.Background(), f.bytesKey(tc.owner), tc.spent, 0).Err(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 
-	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	if got := codeOf(err); got != connect.CodeResourceExhausted {
-		t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
+			_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+			if got := codeOf(err); got != connect.CodeResourceExhausted {
+				t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
+			}
+			if p, o := f.used(t); p != 0 || o != 0 {
+				t.Fatalf("used = %d, %d, want 0, 0", p, o)
+			}
+			if n := f.rd.Client.Exists(context.Background(), firstMomentKey("s1")).Val(); n != 0 {
+				t.Error("the refused upload left its session's first moment in Redis")
+			}
+			f.publishedNothing(t, "s1")
+		})
 	}
-	if p, o := f.used(t); p != 0 || o != 0 {
-		t.Fatalf("used = %d, %d, want 0, 0", p, o)
-	}
-	if n := f.rd.Client.Exists(context.Background(), firstMomentKey("s1")).Val(); n != 0 {
-		t.Error("the refused upload left its session's first moment in Redis")
-	}
-	f.publishedNothing(t, "s1")
 }
 
 // An upload that can't read its session's first moment gives its bytes back.

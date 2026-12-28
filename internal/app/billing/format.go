@@ -37,7 +37,8 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 	row(w, "  included events", quota(ent.IncludedEvents))
 	row(w, "  tiers", tiers(ent.IncludedEvents, ent.TierUpTo))
 	row(w, "  retention", retention(ent.RetentionDays))
-	row(w, "  recordings", recordings(ent))
+	row(w, "  recordings", recordings(ent, rec))
+	row(w, "  recordings kept", recordingsKept(ent))
 	row(w, "  usage period", fmt.Sprintf("%s → %s", instant(ent.PeriodStart), instant(ent.PeriodEnd)))
 	row(w, "  contract ends", contractEnd(ent.ContractEndsAt))
 	row(w, "  subscription", subscription(ent))
@@ -50,6 +51,7 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 		row(w, "  included events", override(rec.IncludedEventsOverride))
 		row(w, "  retention days", override(rec.RetentionDaysOverride))
 		row(w, "  recordings limit", override(rec.RecordingsLimitOverride))
+		row(w, "  recordings days", override(rec.RecordingsDaysOverride))
 		row(w, "  display name", text(rec.DisplayNameOverride))
 		row(w, "  anchor day", override(int64(rec.AnchorDay)))
 		row(w, "  contract ends", contractEnd(rec.ContractEndsAt))
@@ -114,6 +116,9 @@ func historyLine(h entitlement.HistoryEntry) string {
 	}
 	if rec.RecordingsLimitOverride > 0 {
 		parts = append(parts, "recordings="+comma(rec.RecordingsLimitOverride))
+	}
+	if rec.RecordingsDaysOverride > 0 {
+		parts = append(parts, "recordings-kept="+comma(rec.RecordingsDaysOverride)+"d")
 	}
 	if rec.DisplayNameOverride != "" {
 		parts = append(parts, fmt.Sprintf("name=%q", rec.DisplayNameOverride))
@@ -271,12 +276,24 @@ func comma(v int64) string {
 
 // recordings is how many session replay recordings the org may make. With billing
 // off every org may record, bounded only by its projects' caps.
-func recordings(ent entitlement.Entitlement) string {
+func recordings(ent entitlement.Entitlement, rec entitlement.Record) string {
 	switch {
 	case !ent.BillingEnabled:
 		return "no org limit (billing off)"
 	case ent.RecordingsLimit == nil:
 		return "not enabled"
 	}
-	return comma(*ent.RecordingsLimit) + " per usage period"
+	return comma(*ent.RecordingsLimit) + " per usage period  " + whose(*ent.RecordingsLimit == rec.RecordingsLimitOverride)
+}
+
+func recordingsKept(ent entitlement.Entitlement) string {
+	return retention(&ent.RecordingsDays) + "  " + whose(ent.RecordingsDays > entitlement.DefaultRecordingsDays)
+}
+
+// whose tells an org's own term from the one it falls back to when that lapses.
+func whose(own bool) string {
+	if own {
+		return "(its own)"
+	}
+	return "(what every org gets)"
 }

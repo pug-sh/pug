@@ -186,7 +186,7 @@ func (s *Service) meterRecordings(ctx context.Context, projectID string, from, t
 	return out, nil
 }
 
-// recordingsKept is recordings.Kept, without the storage clients its package imports.
+// recordingsKept is entitlement.DefaultRecordingsDays, whose package imports this one.
 const recordingsKept = 30 * 24 * time.Hour
 
 // mergeRecordings adds recording counts to the events' cells, with a cell of its

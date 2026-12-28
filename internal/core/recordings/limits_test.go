@@ -53,7 +53,7 @@ func countInput(session, stream string, seq uint32, span time.Duration) recordin
 		Seq:         seq,
 		Span:        span,
 		MinDuration: 10 * time.Second,
-		ProjectCap:  100,
+		ProjectCap:  new(int64(100)),
 		Period:      period,
 		ClientIP:    "203.0.113.7",
 	}
@@ -102,7 +102,7 @@ func TestRetryOfCountingChunkCountsAgain(t *testing.T) {
 	}
 
 	reached, err := f.limits.Reached(context.Background(), recordings.CountInput{
-		ProjectID: "proj1", OrgID: "org1", ProjectCap: 1, Period: period,
+		ProjectID: "proj1", OrgID: "org1", ProjectCap: new(int64(1)), Period: period,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -139,7 +139,7 @@ func TestConcurrentCrossingIncrementsOnce(t *testing.T) {
 	}
 
 	reached, err := f.limits.Reached(context.Background(), recordings.CountInput{
-		ProjectID: "proj1", OrgID: "org1", ProjectCap: 2, Period: period,
+		ProjectID: "proj1", OrgID: "org1", ProjectCap: new(int64(2)), Period: period,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -157,7 +157,7 @@ func TestCapAndOrgLimitRefuseNewSessionsOnly(t *testing.T) {
 	f := newLimits(t)
 
 	capped := countInput("s1", "t1", 0, 12*time.Second)
-	capped.ProjectCap = 1
+	capped.ProjectCap = new(int64(1))
 	if got, want := mustCount(t, f.limits, capped), recordings.Counted; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -179,7 +179,12 @@ func TestCapAndOrgLimitRefuseNewSessionsOnly(t *testing.T) {
 	other := countInput("s3", "t1", 0, 12*time.Second)
 	other.ProjectID = "proj2" // another project of the same org
 	other.OrgLimit = &orgLimit
+	other.ProjectCap = nil // the org's limit alone holds it back
 	if got, want := mustCount(t, f.limits, other), recordings.Refused; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	orgLimit = 2
+	if got, want := mustCount(t, f.limits, other), recordings.Counted; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
@@ -192,7 +197,7 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 	ctx := context.Background()
 
 	in := countInput("s1", "t1", 0, 12*time.Second)
-	in.ProjectCap = 1
+	in.ProjectCap = new(int64(1))
 	if got, want := mustCount(t, f.limits, in), recordings.Counted; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -214,7 +219,7 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 	}
 
 	fresh := countInput("s2", "t1", 0, 12*time.Second)
-	fresh.ProjectCap = 1
+	fresh.ProjectCap = new(int64(1))
 	// the counter came back as 1
 	if got, want := mustCount(t, f.limits, fresh), recordings.Refused; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -289,14 +294,15 @@ func TestByteBudgetRefusesPastTheDailyBudget(t *testing.T) {
 	f := newLimits(t)
 	ctx := context.Background()
 
-	_, ok, err := f.limits.AddBytes(ctx, "proj1", 600, 1000)
+	budget := recordings.ProjectByteBudget("proj1", 100) // 24 MiB
+	_, ok, err := f.limits.AddBytes(ctx, budget, 15<<20)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !ok {
 		t.Fatalf("want true: ok")
 	}
-	_, ok, err = f.limits.AddBytes(ctx, "proj1", 600, 1000)
+	_, ok, err = f.limits.AddBytes(ctx, budget, 15<<20)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -393,14 +399,15 @@ func TestReturnedBytesFreeTheBudget(t *testing.T) {
 	f := newLimits(t)
 	ctx := context.Background()
 
-	r, within, err := f.limits.AddBytes(ctx, "proj1", 8, 10)
+	budget := recordings.ProjectByteBudget("proj1", 100) // 24 MiB
+	r, within, err := f.limits.AddBytes(ctx, budget, 15<<20)
 	if err != nil || !within {
 		t.Fatalf("first add: within %v, err %v", within, err)
 	}
 	if err := f.limits.ReturnBytes(ctx, r); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, within, err := f.limits.AddBytes(ctx, "proj1", 8, 10); err != nil || !within {
+	if _, within, err := f.limits.AddBytes(ctx, budget, 15<<20); err != nil || !within {
 		t.Fatalf("after the return: within %v, err %v", within, err)
 	}
 }

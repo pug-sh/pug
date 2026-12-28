@@ -145,6 +145,7 @@ select
   e.plan_slug,
   e.provider_product_id,
   e.recordings_monthly_limit,
+  e.recordings_retention_days,
   e.retention_days_override
 from orgs o
 left join billing_entitlements e on e.org_id = o.id
@@ -152,17 +153,18 @@ where o.id = $1
 `
 
 type GetOrgEntitlementRow struct {
-	OrgCreateTime          pgtype.Timestamptz
-	AnchorDay              pgtype.Int2
-	BasePlanSlug           pgtype.Text
-	ContractEndsAt         pgtype.Timestamptz
-	DisplayNameOverride    pgtype.Text
-	IncludedEventsOverride pgtype.Int8
-	Note                   pgtype.Text
-	PlanSlug               pgtype.Text
-	ProviderProductID      pgtype.Text
-	RecordingsMonthlyLimit pgtype.Int8
-	RetentionDaysOverride  pgtype.Int8
+	OrgCreateTime           pgtype.Timestamptz
+	AnchorDay               pgtype.Int2
+	BasePlanSlug            pgtype.Text
+	ContractEndsAt          pgtype.Timestamptz
+	DisplayNameOverride     pgtype.Text
+	IncludedEventsOverride  pgtype.Int8
+	Note                    pgtype.Text
+	PlanSlug                pgtype.Text
+	ProviderProductID       pgtype.Text
+	RecordingsMonthlyLimit  pgtype.Int8
+	RecordingsRetentionDays pgtype.Int8
+	RetentionDaysOverride   pgtype.Int8
 }
 
 // Left join rather than two reads: most orgs have no entitlement row, and that
@@ -181,13 +183,14 @@ func (q *Queries) GetOrgEntitlement(ctx context.Context, orgID string) (GetOrgEn
 		&i.PlanSlug,
 		&i.ProviderProductID,
 		&i.RecordingsMonthlyLimit,
+		&i.RecordingsRetentionDays,
 		&i.RetentionDaysOverride,
 	)
 	return i, err
 }
 
 const listBillingEntitlementHistory = `-- name: ListBillingEntitlementHistory :many
-select actor, anchor_day, changed_at, contract_ends_at, display_name_override, id, included_events_override, note, org_id, plan_slug, retention_days_override, trial_ends_at, provider_product_id, base_plan_slug, recordings_monthly_limit from billing_entitlement_history
+select actor, anchor_day, changed_at, contract_ends_at, display_name_override, id, included_events_override, note, org_id, plan_slug, retention_days_override, trial_ends_at, provider_product_id, base_plan_slug, recordings_monthly_limit, recordings_retention_days from billing_entitlement_history
 where org_id = $1
 order by changed_at desc, id desc
 limit $2
@@ -223,6 +226,7 @@ func (q *Queries) ListBillingEntitlementHistory(ctx context.Context, arg ListBil
 			&i.ProviderProductID,
 			&i.BasePlanSlug,
 			&i.RecordingsMonthlyLimit,
+			&i.RecordingsRetentionDays,
 		); err != nil {
 			return nil, err
 		}

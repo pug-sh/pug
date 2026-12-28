@@ -31,7 +31,7 @@ const (
 	UnavailableReason_UNAVAILABLE_REASON_UNSPECIFIED UnavailableReason = 0
 	// The server has no file storage configured.
 	UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE UnavailableReason = 1
-	// Billing is on and no operator has enabled replay for the org.
+	// Billing is on and the org may make no recordings.
 	UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED UnavailableReason = 2
 )
 
@@ -122,6 +122,7 @@ type GetRecordingStatusResponse struct {
 	xxx_hidden_OrgRecordingCount            int32                  `protobuf:"varint,4,opt,name=org_recording_count,json=orgRecordingCount"`
 	xxx_hidden_ProjectRecordingCount        int32                  `protobuf:"varint,5,opt,name=project_recording_count,json=projectRecordingCount"`
 	xxx_hidden_ProjectFlaggedRecordingCount int32                  `protobuf:"varint,6,opt,name=project_flagged_recording_count,json=projectFlaggedRecordingCount"`
+	xxx_hidden_RetentionDays                int64                  `protobuf:"varint,7,opt,name=retention_days,json=retentionDays"`
 	XXX_raceDetectHookData                  protoimpl.RaceDetectHookData
 	XXX_presence                            [1]uint32
 	unknownFields                           protoimpl.UnknownFields
@@ -197,34 +198,46 @@ func (x *GetRecordingStatusResponse) GetProjectFlaggedRecordingCount() int32 {
 	return 0
 }
 
+func (x *GetRecordingStatusResponse) GetRetentionDays() int64 {
+	if x != nil {
+		return x.xxx_hidden_RetentionDays
+	}
+	return 0
+}
+
 func (x *GetRecordingStatusResponse) SetAvailable(v bool) {
 	x.xxx_hidden_Available = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *GetRecordingStatusResponse) SetReason(v UnavailableReason) {
 	x.xxx_hidden_Reason = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *GetRecordingStatusResponse) SetOrgMonthlyLimit(v int64) {
 	x.xxx_hidden_OrgMonthlyLimit = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *GetRecordingStatusResponse) SetOrgRecordingCount(v int32) {
 	x.xxx_hidden_OrgRecordingCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *GetRecordingStatusResponse) SetProjectRecordingCount(v int32) {
 	x.xxx_hidden_ProjectRecordingCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
 }
 
 func (x *GetRecordingStatusResponse) SetProjectFlaggedRecordingCount(v int32) {
 	x.xxx_hidden_ProjectFlaggedRecordingCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *GetRecordingStatusResponse) SetRetentionDays(v int64) {
+	x.xxx_hidden_RetentionDays = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
 }
 
 func (x *GetRecordingStatusResponse) HasAvailable() bool {
@@ -269,6 +282,13 @@ func (x *GetRecordingStatusResponse) HasProjectFlaggedRecordingCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
+func (x *GetRecordingStatusResponse) HasRetentionDays() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
 func (x *GetRecordingStatusResponse) ClearAvailable() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Available = false
@@ -299,6 +319,11 @@ func (x *GetRecordingStatusResponse) ClearProjectFlaggedRecordingCount() {
 	x.xxx_hidden_ProjectFlaggedRecordingCount = 0
 }
 
+func (x *GetRecordingStatusResponse) ClearRetentionDays() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_RetentionDays = 0
+}
+
 type GetRecordingStatusResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -314,6 +339,9 @@ type GetRecordingStatusResponse_builder struct {
 	ProjectRecordingCount *int32
 	// How many of project_recording_count came from datacenter networks.
 	ProjectFlaggedRecordingCount *int32
+	// How many days the org's recordings are kept. Set wherever the server has file
+	// storage, since an org that may not record any more can still have recordings.
+	RetentionDays *int64
 }
 
 func (b0 GetRecordingStatusResponse_builder) Build() *GetRecordingStatusResponse {
@@ -321,28 +349,32 @@ func (b0 GetRecordingStatusResponse_builder) Build() *GetRecordingStatusResponse
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Available != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_Available = *b.Available
 	}
 	if b.Reason != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_Reason = *b.Reason
 	}
 	if b.OrgMonthlyLimit != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_OrgMonthlyLimit = *b.OrgMonthlyLimit
 	}
 	if b.OrgRecordingCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_OrgRecordingCount = *b.OrgRecordingCount
 	}
 	if b.ProjectRecordingCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
 		x.xxx_hidden_ProjectRecordingCount = *b.ProjectRecordingCount
 	}
 	if b.ProjectFlaggedRecordingCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
 		x.xxx_hidden_ProjectFlaggedRecordingCount = *b.ProjectFlaggedRecordingCount
+	}
+	if b.RetentionDays != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_RetentionDays = *b.RetentionDays
 	}
 	return m0
 }
@@ -2215,14 +2247,15 @@ var File_dashboard_recordings_v1_recordings_proto protoreflect.FileDescriptor
 const file_dashboard_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
 	"(dashboard/recordings/v1/recordings.proto\x12\x17dashboard.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1d\n" +
-	"\x19GetRecordingStatusRequestX\x02\"\xdb\x02\n" +
+	"\x19GetRecordingStatusRequestX\x02\"\x82\x03\n" +
 	"\x1aGetRecordingStatusResponse\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12B\n" +
 	"\x06reason\x18\x02 \x01(\x0e2*.dashboard.recordings.v1.UnavailableReasonR\x06reason\x12*\n" +
 	"\x11org_monthly_limit\x18\x03 \x01(\x03R\x0forgMonthlyLimit\x12.\n" +
 	"\x13org_recording_count\x18\x04 \x01(\x05R\x11orgRecordingCount\x126\n" +
 	"\x17project_recording_count\x18\x05 \x01(\x05R\x15projectRecordingCount\x12E\n" +
-	"\x1fproject_flagged_recording_count\x18\x06 \x01(\x05R\x1cprojectFlaggedRecordingCountX\x02\"\xef\x02\n" +
+	"\x1fproject_flagged_recording_count\x18\x06 \x01(\x05R\x1cprojectFlaggedRecordingCount\x12%\n" +
+	"\x0eretention_days\x18\a \x01(\x03R\rretentionDaysX\x02\"\xef\x02\n" +
 	"\x0fRecordingFilter\x12!\n" +
 	"\frage_clicked\x18\x01 \x01(\bR\vrageClicked\x12!\n" +
 	"\fdead_clicked\x18\x02 \x01(\bR\vdeadClicked\x12F\n" +

@@ -5,6 +5,7 @@ import (
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	protocolrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/protocol"
+	"github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1/sdkrecordingsv1connect"
 )
 
 // start mounts every service of the authz registry, then answers CheckCompatibility from
@@ -18,5 +19,22 @@ func TestVersionTableMatchesServedServices(t *testing.T) {
 	}
 	if _, err := protocolrpc.Answer(protocolrpc.Table(), mounted, ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Without file storage, start leaves session replay's uploads unmounted.
+func TestServerStartsWithoutRecordingStorage(t *testing.T) {
+	mounted := map[string]bool{}
+	for _, name := range pogrpc.ServedServiceNames() {
+		mounted[name] = true
+	}
+	delete(mounted, sdkrecordingsv1connect.RecordingsServiceName)
+
+	table := protocolrpc.Table()
+	if err := assertServedServicesMatch(mounted, protocolrpc.ConfigurablePackages(table)); err != nil {
+		t.Error(err)
+	}
+	if _, err := protocolrpc.Answer(table, mounted, ""); err != nil {
+		t.Error(err)
 	}
 }

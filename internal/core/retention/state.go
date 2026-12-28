@@ -3,6 +3,7 @@ package retention
 import (
 	"time"
 
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -11,8 +12,8 @@ import (
 // wait is how long a shorter length waits before it replaces the enforced one.
 const wait = 30 * 24 * time.Hour
 
-// state is an org's retention_state row. Zero days keeps everything, and so does
-// an org with no row.
+// state is half of an org's retention_state row. Zero days keeps everything, and so
+// does an org with no row.
 type state struct {
 	days        int64
 	pendingDays int64
@@ -21,12 +22,27 @@ type state struct {
 	expiredBy    string
 }
 
-func stateFromRow(row dbread.RetentionState) state {
-	return state{
-		days:         row.Days.Int64,
-		pendingDays:  row.PendingDays.Int64,
-		pendingSince: row.PendingSince.Time.UTC(),
-		expiredBy:    row.ExpiredBy.String,
+// orgState is an org's whole row. Its recordings' days are never zero.
+type orgState struct {
+	events, recordings state
+}
+
+// noRow is the state of an org that has none.
+var noRow = orgState{recordings: state{days: entitlement.DefaultRecordingsDays}}
+
+func stateFromRow(row dbread.RetentionState) orgState {
+	return orgState{
+		events: state{
+			days:         row.Days.Int64,
+			pendingDays:  row.PendingDays.Int64,
+			pendingSince: row.PendingSince.Time.UTC(),
+			expiredBy:    row.ExpiredBy.String,
+		},
+		recordings: state{
+			days:         row.RecordingDays,
+			pendingDays:  row.RecordingPendingDays.Int64,
+			pendingSince: row.RecordingPendingSince.Time.UTC(),
+		},
 	}
 }
 
@@ -37,6 +53,15 @@ func (s state) params(orgID string) dbwrite.UpsertRetentionStateParams {
 		OrgID:        orgID,
 		PendingDays:  postgres.NewOptionalInt8(s.pendingDays),
 		PendingSince: postgres.NewOptionalTimestamptz(s.pendingSince),
+	}
+}
+
+func (s state) recordingParams(orgID string) dbwrite.UpsertRecordingRetentionStateParams {
+	return dbwrite.UpsertRecordingRetentionStateParams{
+		OrgID:                 orgID,
+		RecordingDays:         s.days,
+		RecordingPendingDays:  postgres.NewOptionalInt8(s.pendingDays),
+		RecordingPendingSince: postgres.NewOptionalTimestamptz(s.pendingSince),
 	}
 }
 
