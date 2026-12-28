@@ -536,6 +536,9 @@ func (st *sessionState) apply(stp step) map[string]any {
 			link := clickLinks[st.r.IntN(len(clickLinks))]
 			props["text"], props["href"] = link.text, storeURL+link.path
 		}
+		if (props["tag"] == "A" || props["tag"] == "BUTTON") && props["text"] != "" {
+			props["label"] = props["text"]
+		}
 		return props
 
 	case "rage_click":
