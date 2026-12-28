@@ -498,7 +498,7 @@ func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 }
 
 // countSamples makes the chart of a statistic or a percentage count what that is of: the sessions, or
-// the events whose property holds a number. It returns false for the times a person did an event,
+// the events whose property holds a finite number. It returns false for the times a person did an event,
 // which are 0 only when nobody did.
 func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
@@ -511,8 +511,8 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 	}
 	aNumber := commonv1.PropertyFilter_builder{
 		Property: proto.String(event.GetAggregationProperty()),
-		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
-		Value:    proto.String(strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64)),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
+		Values:   []string{strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64), strconv.FormatFloat(math.MaxFloat64, 'g', -1, 64)},
 	}.Build()
 	event.GetEvent().SetFilters(append(event.GetEvent().GetFilters(), aNumber))
 	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
