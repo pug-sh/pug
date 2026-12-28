@@ -274,6 +274,20 @@ func ExecuteQuery(
 		}
 		resp.SetUsualRange(result)
 
+	case insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:
+		result, err := executor.howOften(ctx, projectID, req)
+		if err != nil {
+			return nil, err
+		}
+		resp.SetHowOften(result)
+
+	case insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
+		result, err := executor.weekdayHour(ctx, projectID, req, now)
+		if err != nil {
+			return nil, err
+		}
+		resp.SetWeekdayHour(result)
+
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())
 		slog.ErrorContext(ctx, "unsupported insight type reached ExecuteQuery default",

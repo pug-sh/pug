@@ -607,7 +607,7 @@ func TestRowCheckReadsTheRowsStillThere(t *testing.T) {
 					"want 0 of 1, or nothing here hides rows from the row check", seen, there)
 			}
 			if !tt.pass {
-				q, args := checkQuery(eventsTable, []pair{{f.projectID, "user-1"}})
+				q, args := built(t, checkQuery(eventsTable, []pair{{f.projectID, "user-1"}}))
 				rows, err := onFly.Query(t.Context(), q, args...)
 				if err != nil {
 					t.Fatalf("check with apply_mutations_on_fly on: %v", err)

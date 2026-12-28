@@ -24,7 +24,7 @@ func TestCampaignsService(t *testing.T) {
 	db := testutil.SetupPostgres(t)
 	ctx := context.Background()
 
-	// Create an org and project — campaigns have a foreign key to projects.
+	// Create an org and project, as campaigns have a foreign key to projects.
 	write := dbwrite.New(db.PgW)
 	if _, err := write.CreateOrg(ctx, dbwrite.CreateOrgParams{
 		ID:          "org-camp-test",
@@ -39,7 +39,7 @@ func TestCampaignsService(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	// Use nil for NATS producer — all campaigns use a future scheduled time,
+	// Use nil for NATS producer: all campaigns use a future scheduled time,
 	// so sendCampaignToNATS returns early without touching the producer.
 	svc := campaigns.NewService(db.PgRO, db.PgW, projectsSvc, nil)
 
@@ -155,25 +155,102 @@ func TestCampaignsService(t *testing.T) {
 		if campaignID == "" {
 			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
 		}
-		newFuture := time.Now().Add(48 * time.Hour)
-
-		// Use raw SQL to update — the sqlc-generated UpdateCampaign uses
-		// coalesce(nullif($2, ''), notification_data) which forces $2 to text type,
-		// conflicting with the jsonb column when called through pgx's extended protocol.
-		// The RPC handler works because Connect RPC uses the simple protocol.
-		if _, err := db.PgW.Exec(ctx,
-			`UPDATE campaigns SET name = $1, scheduled_time = $2 WHERE id = $3 AND project_id = $4`,
-			"Updated Campaign", newFuture, campaignID, project.ID); err != nil {
-			t.Fatalf("update campaign: %v", err)
+		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusScheduled); err != nil {
+			t.Fatalf("UpdateCampaignStatus: %v", err)
+		}
+		// The nil producer panics if an update that sends no time publishes the campaign.
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:               campaignID,
+			ProjectID:        project.ID,
+			NotificationData: `{"title": "Updated"}`,
+		}); err != nil {
+			t.Fatalf("UpdateCampaign (notification): %v", err)
+		}
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			Name:          "Updated Campaign",
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(48 * time.Hour)),
+		}); err != nil {
+			t.Fatalf("UpdateCampaign (name): %v", err)
 		}
 
-		// Verify the service reads back the updated values correctly.
+		// An update keeps what it leaves empty.
 		camp, err := svc.GetCampaignByID(ctx, campaignID)
 		if err != nil {
 			t.Fatalf("GetCampaignByID after update: %v", err)
 		}
 		if camp.Name != "Updated Campaign" {
 			t.Errorf("Name = %q, want %q", camp.Name, "Updated Campaign")
+		}
+		if camp.NotificationData["title"] != "Updated" {
+			t.Errorf("NotificationData = %v, want the title %q", camp.NotificationData, "Updated")
+		}
+	})
+
+	t.Run("UpdateCampaign while it is being sent", func(t *testing.T) {
+		if campaignID == "" {
+			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
+		}
+		if _, err := db.PgW.Exec(ctx, "update campaigns set status = 'in-progress', start_time = now() where id = $1", campaignID); err != nil {
+			t.Fatalf("claim: %v", err)
+		}
+		edit := dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Hour)),
+		}
+		if _, err := svc.UpdateCampaign(ctx, edit); !errors.Is(err, campaigns.ErrBeingSent) {
+			t.Errorf("UpdateCampaign: %v, want %v", err, campaigns.ErrBeingSent)
+		}
+		unknown := edit
+		unknown.ID = xid.New().String()
+		if _, err := svc.UpdateCampaign(ctx, unknown); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("UpdateCampaign of an unknown campaign: %v, want %v", err, pgx.ErrNoRows)
+		}
+
+		// Its delivery failed, and a retry follows.
+		if _, err := db.PgW.Exec(ctx, "update campaigns set start_time = null where id = $1", campaignID); err != nil {
+			t.Fatalf("end of the claim: %v", err)
+		}
+		before, err := svc.GetCampaignByID(ctx, campaignID)
+		if err != nil {
+			t.Fatalf("GetCampaignByID: %v", err)
+		}
+		for _, tc := range []struct {
+			name   string
+			at     time.Time
+			status string
+		}{
+			{"the same time", before.ScheduledTime.Time, campaigns.StatusInProgress},
+			{"another time", before.ScheduledTime.Time.Add(time.Hour), campaigns.StatusScheduled},
+		} {
+			edit.ScheduledTime = postgres.NewTimestamptz(tc.at)
+			// The nil producer panics if this starts a second delivery.
+			camp, err := svc.UpdateCampaign(ctx, edit)
+			if err != nil {
+				t.Fatalf("UpdateCampaign to %s: %v", tc.name, err)
+			}
+			if camp.Status != tc.status {
+				t.Errorf("Status after an edit to %s = %q, want %q", tc.name, camp.Status, tc.status)
+			}
+		}
+	})
+
+	t.Run("UpdateCampaign after it was sent", func(t *testing.T) {
+		if campaignID == "" {
+			t.Skip("skipping: CreateCampaign did not produce a campaign ID")
+		}
+		if err := svc.UpdateCampaignStatus(ctx, campaignID, campaigns.StatusComplete); err != nil {
+			t.Fatalf("UpdateCampaignStatus: %v", err)
+		}
+		// The nil producer panics if this publishes the campaign again.
+		if _, err := svc.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
+			ID:            campaignID,
+			ProjectID:     project.ID,
+			ScheduledTime: postgres.NewTimestamptz(time.Now().Add(-time.Hour)),
+		}); err != nil {
+			t.Fatalf("UpdateCampaign: %v", err)
 		}
 	})
 

@@ -72,13 +72,13 @@ type DashboardsServiceClient interface {
 	// default_granularity (the last 30 days by day when unset), so work out each
 	// one with query_insights over that window first. When you change these
 	// defaults, every tile's spec must fit the new ones; a tile with unreadable
-	// set can't be checked, so it may not fit. Dashboards can't show
-	// segmentation insights or session metrics. chart applies to trends and top K
-	// only. A trends spec can hold up to 10 formulas: arithmetic between its
-	// events, lettered A, B, C in order, with + - * / %, ** for a power (not ^) and
-	// parentheses, like B / A * 100. An event with hidden set is left off the
-	// chart, and formulas still read it. query_insights ignores formulas and
-	// hidden: it returns every event, not a formula's result.
+	// set can't be checked, so it may not fit. Dashboards can't show segmentation,
+	// session stats, a usual range, or the session metrics ENTRY and EXIT. chart
+	// applies to trends and top K only. A trends spec can hold up to 10 formulas:
+	// arithmetic between its events, lettered A, B, C in order, with + - * / %, **
+	// for a power (not ^) and parentheses, like B / A * 100. An event with hidden
+	// set is left off the chart, and formulas still read it. query_insights ignores
+	// formulas and hidden: it returns every event, not a formula's result.
 	// Positions use a 12-column grid: x is 0 to 10, w is 2 to 12, and x + w
 	// is at most 12. y and h count rows of about 18px; h is at least 15 for an
 	// insight tile and 9 for a KPI or markdown tile. A tile you place can't
@@ -172,13 +172,13 @@ type DashboardsServiceHandler interface {
 	// default_granularity (the last 30 days by day when unset), so work out each
 	// one with query_insights over that window first. When you change these
 	// defaults, every tile's spec must fit the new ones; a tile with unreadable
-	// set can't be checked, so it may not fit. Dashboards can't show
-	// segmentation insights or session metrics. chart applies to trends and top K
-	// only. A trends spec can hold up to 10 formulas: arithmetic between its
-	// events, lettered A, B, C in order, with + - * / %, ** for a power (not ^) and
-	// parentheses, like B / A * 100. An event with hidden set is left off the
-	// chart, and formulas still read it. query_insights ignores formulas and
-	// hidden: it returns every event, not a formula's result.
+	// set can't be checked, so it may not fit. Dashboards can't show segmentation,
+	// session stats, a usual range, or the session metrics ENTRY and EXIT. chart
+	// applies to trends and top K only. A trends spec can hold up to 10 formulas:
+	// arithmetic between its events, lettered A, B, C in order, with + - * / %, **
+	// for a power (not ^) and parentheses, like B / A * 100. An event with hidden
+	// set is left off the chart, and formulas still read it. query_insights ignores
+	// formulas and hidden: it returns every event, not a formula's result.
 	// Positions use a 12-column grid: x is 0 to 10, w is 2 to 12, and x + w
 	// is at most 12. y and h count rows of about 18px; h is at least 15 for an
 	// insight tile and 9 for a KPI or markdown tile. A tile you place can't

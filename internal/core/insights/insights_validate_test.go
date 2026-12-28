@@ -3,6 +3,7 @@ package insights_test
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -115,6 +116,8 @@ func TestInsightTypeValidation(t *testing.T) {
 		{name: "valid_user_flow", insightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW, wantErr: false},
 		{name: "valid_top_k", insightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K, wantErr: false},
 		{name: "valid_map", insightType: insightsv1.InsightType_INSIGHT_TYPE_MAP, wantErr: false},
+		{name: "valid_how_often", insightType: insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, wantErr: false},
+		{name: "valid_weekday_hour", insightType: insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, wantErr: false},
 		{name: "unspecified_rejected", insightType: insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, wantErr: true},
 		{name: "undefined_value_rejected", insightType: 999, wantErr: true},
 	}
@@ -630,8 +633,8 @@ func TestTopKQueryValidation(t *testing.T) {
 }
 
 // TestEventQuery_PropertyRequiredForNumericAgg exercises the
-// event_query.property_required_for_numeric_agg CEL rule: SUM/AVG/MIN/MAX
-// require a non-empty aggregation_property; TOTAL/UNIQUE_USERS/PER_USER_AVG do not.
+// event_query.property_required_for_numeric_agg CEL rule: every type but
+// TOTAL/UNIQUE_USERS/PER_USER_AVG requires a non-empty aggregation_property.
 func TestEventQuery_PropertyRequiredForNumericAgg(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -643,6 +646,8 @@ func TestEventQuery_PropertyRequiredForNumericAgg(t *testing.T) {
 		{name: "AVG_empty_property_rejected", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_AVG, property: "", wantErr: true},
 		{name: "MIN_empty_property_rejected", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_MIN, property: "", wantErr: true},
 		{name: "MAX_empty_property_rejected", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_MAX, property: "", wantErr: true},
+		{name: "MODE_empty_property_rejected", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_MODE, property: "", wantErr: true},
+		{name: "DISTINCT_empty_property_rejected", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_DISTINCT, property: "", wantErr: true},
 		{name: "SUM_with_property_accepted", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_SUM, property: "amount", wantErr: false},
 		{name: "AVG_with_property_accepted", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_AVG, property: "amount", wantErr: false},
 		{name: "TOTAL_empty_property_accepted", aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, property: "", wantErr: false},
@@ -1409,6 +1414,102 @@ func TestNumericAggOnlyTrendsSegmentation(t *testing.T) {
 	}
 }
 
+// Every insight takes an aggregation type or refuses it with a rule of its own. A type added to the enum counts as
+// refused until it is listed here, so none gets into an insight that doesn't know it and would count its events instead.
+func TestAggregationTypesOfEachInsight(t *testing.T) {
+	counts := []insightsv1.AggregationType{insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED, aggTotal, aggUnique, aggPerUser}
+	mergeable := append(slices.Clone(counts), aggSum, aggAvg, aggMin, aggMax)
+	all := append(slices.Clone(mergeable), aggPercentile, aggTrimmed, aggMode, aggDistinct, aggStddev)
+
+	events := func(typ insightsv1.InsightType) func(insightsv1.AggregationType) *insightsv1.QueryRequest {
+		return func(agg insightsv1.AggregationType) *insightsv1.QueryRequest {
+			req := validQueryRequest()
+			ev := amounts("purchase", agg)
+			if agg == aggPercentile {
+				ev.SetPercentile(50)
+			}
+			req.GetSpec().SetInsightType(typ)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{ev})
+			if typ == insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE {
+				req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
+			}
+			return req
+		}
+	}
+	for _, c := range []struct {
+		name    string
+		request func(insightsv1.AggregationType) *insightsv1.QueryRequest
+		takes   []insightsv1.AggregationType
+		rule    string
+	}{
+		{"trends", events(insightsv1.InsightType_INSIGHT_TYPE_TRENDS), all, ""},
+		{"segmentation", events(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION), all, ""},
+		{"funnel", events(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL), counts, "numeric_agg_only_trends_segmentation"},
+		{"retention", events(insightsv1.InsightType_INSIGHT_TYPE_RETENTION), counts, "numeric_agg_only_trends_segmentation"},
+		{"usual range", events(insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE), counts[:3], "usual_range_one_count"},
+		{"how often", events(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN), append(slices.Clone(counts[:2]), aggSum), "how_often_one_event"},
+		{"weekday and hour", events(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR), counts[:3], "weekday_hour_one_count"},
+		{"top k", func(agg insightsv1.AggregationType) *insightsv1.QueryRequest {
+			req := validTopKQueryRequest()
+			req.GetSpec().GetTopK().SetMetric(agg)
+			req.GetSpec().GetTopK().SetMetricProperty("amount")
+			return req
+		}, mergeable, "top_k_query.metric_supported"},
+		{"map", func(agg insightsv1.AggregationType) *insightsv1.QueryRequest {
+			req := validMapQueryRequest()
+			req.GetSpec().GetMap().SetMetric(agg)
+			if !slices.Contains(counts, agg) {
+				req.GetSpec().GetMap().SetMetricProperty("amount")
+			}
+			return req
+		}, mergeable, "map_query.metric_supported"},
+	} {
+		for value, name := range insightsv1.AggregationType_name {
+			agg := insightsv1.AggregationType(value)
+			switch err := protovalidate.Validate(c.request(agg)); {
+			case slices.Contains(c.takes, agg):
+				if err != nil {
+					t.Errorf("%s refuses %s: %v", c.name, name, err)
+				}
+			case !hasRule(err, c.rule):
+				t.Errorf("%s with %s: %v, want the rule %s", c.name, name, err, c.rule)
+			}
+		}
+	}
+}
+
+func TestPercentileValidation(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		agg        insightsv1.AggregationType
+		percentile *float64
+		wantRule   string
+	}{
+		{"the median", aggPercentile, proto.Float64(50), ""},
+		{"the lowest", aggPercentile, proto.Float64(1), ""},
+		{"the highest", aggPercentile, proto.Float64(99.9), ""},
+		{"no percentile", aggPercentile, nil, "event_query.percentile_with_percentile"},
+		{"an average with one", aggAvg, proto.Float64(50), "event_query.percentile_with_percentile"},
+		{"a count with one", aggTotal, proto.Float64(50), "event_query.percentile_with_percentile"},
+		{"below the lowest", aggPercentile, proto.Float64(0.9), "double.gte_lte"},
+		{"above the highest", aggPercentile, proto.Float64(99.95), "double.gte_lte"},
+		{"no number", aggPercentile, proto.Float64(math.NaN()), "double.gte_lte"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			ev := amounts("purchase", c.agg)
+			if c.percentile != nil {
+				ev.SetPercentile(*c.percentile)
+			}
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{ev})
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" && err != nil || c.wantRule != "" && !hasRule(err, c.wantRule) {
+				t.Errorf("%v, want the rule %q", err, c.wantRule)
+			}
+		})
+	}
+}
+
 func TestFormulaValidation(t *testing.T) {
 	formula := func(expression string) *insightsv1.Formula {
 		return insightsv1.Formula_builder{Expression: proto.String(expression)}.Build()
@@ -1760,6 +1861,121 @@ func TestUsualRangeValidation(t *testing.T) {
 				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
 			}
 		})
+	}
+}
+
+func TestHowOftenValidation(t *testing.T) {
+	a := validQueryAnchor
+	aggregate := func(agg insightsv1.AggregationType, property string) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetEvents()[0].SetAggregation(agg)
+			req.GetSpec().GetEvents()[0].SetAggregationProperty(property)
+		}
+	}
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"an event with no aggregation", func(*insightsv1.QueryRequest) {}, ""},
+		{"how many times", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, ""), ""},
+		{"what a property adds up to", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "price"), ""},
+		{"filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"a year", func(req *insightsv1.QueryRequest) { req.SetTimeRange(statsRange(a, a.AddDate(1, 0, 0))) }, ""},
+
+		{"a sum of nothing", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, ""), "property_required_for_numeric_agg"},
+		{"visitors", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), "how_often_one_event"},
+		{"per user average", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), "how_often_one_event"},
+		{"an average", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "price"), "how_often_one_event"},
+		{"the highest", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "price"), "how_often_one_event"},
+		{"no event", func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(nil) }, "how_often_one_event"},
+		{"two events", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), req.GetSpec().GetEvents()[0]))
+		}, "how_often_one_event"},
+		{"a breakdown", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+		}, "how_often_no_breakdowns"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(a.Add(-24*time.Hour), a))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN)
+			c.mutate(req)
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+}
+
+func TestWeekdayHourValidation(t *testing.T) {
+	a := validQueryAnchor
+	aggregate := func(agg insightsv1.AggregationType, property string) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetEvents()[0].SetAggregation(agg)
+			req.GetSpec().GetEvents()[0].SetAggregationProperty(property)
+		}
+	}
+	long := func(d time.Duration, granularity insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.SetTimeRange(statsRange(a, a.Add(d)))
+			req.SetGranularity(granularity)
+		}
+	}
+	const year = 365 * 24 * time.Hour
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"an event with no aggregation", func(*insightsv1.QueryRequest) {}, ""},
+		{"an event's total", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, ""), ""},
+		{"an event's visitors", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), ""},
+		{"filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"a year", long(year, insightsv1.Granularity_GRANULARITY_DAY), ""},
+
+		// A chart by month may show more, but each of these reads as many hours.
+		{"more than a year by month", long(year+time.Second, insightsv1.Granularity_GRANULARITY_MONTH), "weekday_hour_max_range"},
+		{"per user average", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), "weekday_hour_one_count"},
+		{"a sum", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "price"), "weekday_hour_one_count"},
+		{"no event", func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(nil) }, "weekday_hour_one_count"},
+		{"two events", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), req.GetSpec().GetEvents()[0]))
+		}, "weekday_hour_one_count"},
+		{"a breakdown", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+		}, "weekday_hour_no_breakdowns"},
+		{"a formula", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, "formulas_only_trends"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(a.Add(-24*time.Hour), a))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR)
+			c.mutate(req)
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+}
+
+// checkRule fails t unless err is a violation of rule, or no error where rule is empty.
+func checkRule(t *testing.T, err error, rule string) {
+	t.Helper()
+	switch {
+	case rule == "" && err != nil:
+		t.Fatalf("expected valid, got %v", err)
+	case rule != "" && !hasRule(err, rule):
+		t.Fatalf("expected rule %q, got %v", rule, err)
 	}
 }
 
@@ -2143,6 +2359,8 @@ func TestSessionValidation_StillRefused(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
 		insightsv1.InsightType_INSIGHT_TYPE_MAP,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
 	} {
 		cases = append(cases, struct {
 			name     string

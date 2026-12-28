@@ -187,14 +187,29 @@ func (s *server) Update(
 		return nil, err
 	}
 
+	if data := req.Msg.GetNotificationData(); len(data) > 0 {
+		var object map[string]any
+		if err := json.Unmarshal(data, &object); err != nil || object == nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidNotificationData, "notification_data is not a JSON object")
+		}
+	}
+
 	// SQL uses COALESCE to preserve existing values for empty/null fields
 	campaign, err := s.service.UpdateCampaign(ctx, dbwrite.UpdateCampaignParams{
 		ID:               req.Msg.GetId(),
 		ProjectID:        principal.Project.ID,
 		Name:             req.Msg.GetName(),
-		NotificationData: req.Msg.GetNotificationData(),
+		NotificationData: string(req.Msg.GetNotificationData()),
 		ScheduledTime:    postgres.TimestampToTimestamptz(req.Msg.GetScheduledTime()),
 	})
+	if errors.Is(err, campaigns.ErrBeingSent) {
+		return nil, apperr.FailedPrecondition(apperr.ReasonCampaignBeingSent,
+			"the campaign is being sent, so it can't be edited right now")
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound(apperr.ReasonCampaignNotFound, "campaign not found",
+			apperr.Resource("campaign", req.Msg.GetId()))
+	}
 	if err != nil {
 		// Service logs+records at source per the log-at-source convention.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))

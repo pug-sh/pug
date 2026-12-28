@@ -212,16 +212,18 @@ func runOnce(ctx context.Context, cfg Config, pg *pgxpool.Pool, ch *clickhousede
 		}
 		return d.Play(ctx)
 	}
-	if err := ensureSeed(ctx, cfg, pg, ch, project); err != nil {
-		return err
-	}
-	if err := seed.BackfillCrawlerRequests(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
-		return err
-	}
-	if err := seed.BackfillAIVisits(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
-		return err
-	}
-	return StartWorker(ctx, pg, ch, cfg, project)
+	return lock.hold(ctx, project.ID, func(ctx context.Context) error {
+		if err := ensureSeed(ctx, cfg, pg, ch, project); err != nil {
+			return err
+		}
+		if err := seed.BackfillCrawlerRequests(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
+			return err
+		}
+		if err := seed.BackfillAIVisits(ctx, ch, project.ID, project.CreateTime.Time); err != nil {
+			return err
+		}
+		return StartWorker(ctx, pg, ch, cfg, project)
+	})
 }
 
 type seedAction int

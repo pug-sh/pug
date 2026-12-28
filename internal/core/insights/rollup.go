@@ -63,8 +63,8 @@ func isMaterializedDim(prop string) bool {
 
 // rollupAggExpr returns the rollup value expression for an aggregation, mirroring
 // aggregationExpr's raw forms (count(*) / uniq(distinct_id) / per-user avg). ok is
-// false for numeric property aggregations (SUM/AVG/MIN/MAX), which need raw
-// per-event values the rollup does not store.
+// false for the aggregations of a property, which need raw per-event values the
+// rollup does not store.
 func rollupAggExpr(agg insightsv1.AggregationType) (string, bool) {
 	// A metric the rollup cannot serve falls back to the raw builder.
 	//exhaustive:ignore
@@ -76,7 +76,7 @@ func rollupAggExpr(agg insightsv1.AggregationType) (string, bool) {
 		return "toFloat64(uniqMerge(uniq_state))", true
 	case insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG:
 		return "if(uniqMerge(uniq_state) = 0, 0, toFloat64(sum(cnt)) / toFloat64(uniqMerge(uniq_state)))", true
-	default: // SUM, AVG, MIN, MAX
+	default: // an aggregation of a property
 		return "", false
 	}
 }
@@ -108,16 +108,18 @@ func canUseEventRollup(spec *insightsv1.InsightQuerySpec, gran insightsv1.Granul
 	return eventRollupSpec(spec)
 }
 
-// eventRollupSpec reports whether a trends, segmentation or usual range spec reads
-// only what an event rollup keeps: no filters, at most one materialized breakdown, and
-// a count or visitor metric per event kind. The granularity is each rollup's own check.
+// eventRollupSpec reports whether a trends, segmentation, usual range or weekday and
+// hour spec reads only what an event rollup keeps: no filters, at most one materialized
+// breakdown, and a count or visitor metric per event kind. The granularity is each
+// rollup's own check.
 func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 	// An insight type the rollup cannot serve falls back to the raw builder.
 	//exhaustive:ignore
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
 	default:
 		return false
 	}

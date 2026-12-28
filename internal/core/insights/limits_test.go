@@ -324,6 +324,10 @@ func TestWhichFailuresAreTheQuerysLimit(t *testing.T) {
 			clickhouse.Exception{Code: 396, Message: "Limit for temporary files size exceeded (would consume 5368709121 / 5368709120 bytes)."},
 			errTooMuchMemory,
 		},
+		"a list too long for a temporary file": {
+			clickhouse.Exception{Code: 128, Message: "Too large array size 40000000 (maximum: 16777215): While executing AggregatingTransform."},
+			errTooMuchMemory,
+		},
 		"the server's memory": {
 			clickhouse.Exception{Code: 241, Message: "(total) memory limit exceeded: would use 57.61 GiB (attempt to allocate chunk of 8.00 MiB), maximum: 57.60 GiB."},
 			nil,

@@ -11,6 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimDueCampaign = `-- name: ClaimDueCampaign :one
+update campaigns
+set status = 'in-progress', start_time = now()
+where id = $1 and project_id = $2 and scheduled_time = coalesce($3, scheduled_time)
+  and status in ('scheduled', 'in-progress') and scheduled_time <= now()
+  and (start_time is null or start_time <= now() - make_interval(secs => $4::float8))
+returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
+`
+
+type ClaimDueCampaignParams struct {
+	ID            string
+	ProjectID     string
+	ScheduledTime pgtype.Timestamptz
+	ClaimSeconds  float64
+}
+
+// A queued message is only a hint, so this checks the campaign itself, and that it
+// still has the time it was queued for. start_time says when a delivery took it, and
+// for claim_seconds from then no other can.
+// In-progress is saved before the first send: left scheduled, a campaign whose
+// delivery failed would be queued on every poll.
+func (q *Queries) ClaimDueCampaign(ctx context.Context, arg ClaimDueCampaignParams) (Campaign, error) {
+	row := q.db.QueryRow(ctx, claimDueCampaign,
+		arg.ID,
+		arg.ProjectID,
+		arg.ScheduledTime,
+		arg.ClaimSeconds,
+	)
+	var i Campaign
+	err := row.Scan(
+		&i.CreateTime,
+		&i.EndTime,
+		&i.ID,
+		&i.Name,
+		&i.NotificationData,
+		&i.ProjectID,
+		&i.ScheduledTime,
+		&i.StartTime,
+		&i.Status,
+		&i.UpdateTime,
+	)
+	return i, err
+}
+
 const createCampaign = `-- name: CreateCampaign :one
 insert into campaigns (id, name, notification_data, project_id, scheduled_time, status)
 values ($1, $2, $3, $4, $5, $6)
@@ -66,23 +110,51 @@ func (q *Queries) DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) 
 	return err
 }
 
+const endDelivery = `-- name: EndDelivery :exec
+update campaigns
+set status = $1::text,
+    start_time = case when $1::text = 'in-progress' then null else start_time end
+where id = $2 and start_time = $3 and status = 'in-progress'
+`
+
+type EndDeliveryParams struct {
+	Status    string
+	ID        string
+	StartTime pgtype.Timestamptz
+}
+
+// Saves what came of a delivery, unless another has the campaign by now or an edit
+// has scheduled it again. One that failed stays in-progress and gives up its claim,
+// for a retry or an edit.
+func (q *Queries) EndDelivery(ctx context.Context, arg EndDeliveryParams) error {
+	_, err := q.db.Exec(ctx, endDelivery, arg.Status, arg.ID, arg.StartTime)
+	return err
+}
+
 const updateCampaign = `-- name: UpdateCampaign :one
 update campaigns
-set name = coalesce(nullif($1, ''), name),
-    notification_data = coalesce(nullif($2, ''), notification_data),
-    scheduled_time = coalesce($3, scheduled_time)
+set name = coalesce(nullif($1::text, ''), name),
+    notification_data = coalesce(nullif($2::text, '')::jsonb, notification_data),
+    scheduled_time = coalesce($3, scheduled_time),
+    status = case when status = 'in-progress' and $3 <> scheduled_time then 'scheduled' else status end
 where id = $4 and project_id = $5
+  and (status <> 'in-progress' or start_time is null
+    or start_time <= now() - make_interval(secs => $6::float8))
 returning create_time, end_time, id, name, notification_data, project_id, scheduled_time, start_time, status, update_time
 `
 
 type UpdateCampaignParams struct {
-	Name             interface{}
-	NotificationData interface{}
+	Name             string
+	NotificationData string
 	ScheduledTime    pgtype.Timestamptz
 	ID               string
 	ProjectID        string
+	ClaimSeconds     float64
 }
 
+// Takes no edit of a campaign that a delivery has: what goes out was read before it.
+// The scheduler only picks up scheduled campaigns, so one whose delivery failed has to
+// be scheduled again when it gets another time.
 func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, updateCampaign,
 		arg.Name,
@@ -90,6 +162,7 @@ func (q *Queries) UpdateCampaign(ctx context.Context, arg UpdateCampaignParams) 
 		arg.ScheduledTime,
 		arg.ID,
 		arg.ProjectID,
+		arg.ClaimSeconds,
 	)
 	var i Campaign
 	err := row.Scan(

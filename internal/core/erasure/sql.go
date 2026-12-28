@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
 
 // marker is the predicate that names statement n of a batch. It is always true, so it changes
@@ -60,33 +62,41 @@ func deleteStatement(t table, batchID string, n int, pairs []pair) (string, []an
 // checkQuery reads what is left of pairs' rows on t. Where the rows carry insert_time it reads
 // each pair's earliest, which the row check compares with the cut of the statement that deleted
 // it. On a table without, it reads which pairs have a row at all.
-func checkQuery(t table, pairs []pair) (string, []any) {
+func checkQuery(t table, pairs []pair) *chq.Query {
 	w, args := where(t, pairs)
+	q := chq.NewQuery().
+		From(t.name). // puglint:exempt (where names the project of each pair)
+		Where(chq.RawCond(w, args...))
 	if !t.insertTime {
-		return "SELECT DISTINCT project_id, " + t.key + " FROM " + t.name + " WHERE " + w, args
+		return q.Select("DISTINCT project_id", t.key)
 	}
-	return "SELECT project_id, " + t.key + ", min(insert_time) FROM " + t.name + " WHERE " + w +
-		" GROUP BY project_id, " + t.key, args
+	return q.Select("project_id", t.key, "min(insert_time)").GroupBy("project_id", t.key)
 }
 
 // aliasQuery reads the aliases of pairs' profiles, as they stand once merged.
-func aliasQuery(pairs []pair) (string, []any) {
+func aliasQuery(pairs []pair) *chq.Query {
 	w, args := where(aliasesTable, pairs)
-	return "SELECT DISTINCT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " + w, args
+	return chq.NewQuery().
+		Select("DISTINCT project_id", "profile_id", "alias_id").
+		From("profile_aliases FINAL"). // puglint:exempt (where names the project of each pair)
+		Where(chq.RawCond(w, args...))
 }
 
 // countQuery counts each of pairs' events. Without FINAL, it counts a row not yet merged with its
 // duplicate twice, as the request's events_affected always has.
-func countQuery(pairs []pair) (string, []any) {
+func countQuery(pairs []pair) *chq.Query {
 	w, args := where(eventsTable, pairs)
-	return "SELECT project_id, distinct_id, count() FROM events WHERE " + w +
-		" GROUP BY project_id, distinct_id", args
+	return chq.NewQuery().
+		Select("project_id", "distinct_id", "count()").
+		From("events"). // puglint:exempt (where names the project of each pair)
+		Where(chq.RawCond(w, args...)).
+		GroupBy("project_id", "distinct_id")
 }
 
-// emptyQueryLen is the length of the query build makes for no pairs.
-func emptyQueryLen(build func([]pair) (string, []any)) int {
-	q, args := build(nil)
-	return renderedLen(q, args)
+// emptyQueryLen is the length of the query read makes for no pairs.
+func emptyQueryLen(read func([]pair) *chq.Query) (int, error) {
+	q, args, err := read(nil).Build()
+	return renderedLen(q, args), err
 }
 
 // chunks divides pairs, in order, into the runs a read queries them in, each within lim.tuples

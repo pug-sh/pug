@@ -322,6 +322,9 @@ const (
 	ErrorReason_ERROR_REASON_INVALID_NOTIFICATION_DATA ErrorReason = 95
 	// The requested campaign could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_CAMPAIGN_NOT_FOUND ErrorReason = 96
+	// The campaign is being sent, so it can't be edited right now. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_CAMPAIGN_BEING_SENT ErrorReason = 141
 	// SDK events.
 	// The server cannot use cookieless identity for the supplied event. Connect
 	// code is INVALID_ARGUMENT.
@@ -535,6 +538,7 @@ var (
 		94:  "ERROR_REASON_INVALID_ACTIVITY_FILTER",
 		95:  "ERROR_REASON_INVALID_NOTIFICATION_DATA",
 		96:  "ERROR_REASON_CAMPAIGN_NOT_FOUND",
+		141: "ERROR_REASON_CAMPAIGN_BEING_SENT",
 		97:  "ERROR_REASON_COOKIELESS_IDENTITY_UNAVAILABLE",
 		98:  "ERROR_REASON_MCP_OAUTH_DISABLED",
 		99:  "ERROR_REASON_MCP_CLIENT_INVALID",
@@ -673,6 +677,7 @@ var (
 		"ERROR_REASON_INVALID_ACTIVITY_FILTER":               94,
 		"ERROR_REASON_INVALID_NOTIFICATION_DATA":             95,
 		"ERROR_REASON_CAMPAIGN_NOT_FOUND":                    96,
+		"ERROR_REASON_CAMPAIGN_BEING_SENT":                   141,
 		"ERROR_REASON_COOKIELESS_IDENTITY_UNAVAILABLE":       97,
 		"ERROR_REASON_MCP_OAUTH_DISABLED":                    98,
 		"ERROR_REASON_MCP_CLIENT_INVALID":                    99,
@@ -735,7 +740,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x83*\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xaa*\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -840,7 +845,8 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1fERROR_REASON_IDENTIFY_TOO_LARGE\x10]\x12(\n" +
 	"$ERROR_REASON_INVALID_ACTIVITY_FILTER\x10^\x12*\n" +
 	"&ERROR_REASON_INVALID_NOTIFICATION_DATA\x10_\x12#\n" +
-	"\x1fERROR_REASON_CAMPAIGN_NOT_FOUND\x10`\x120\n" +
+	"\x1fERROR_REASON_CAMPAIGN_NOT_FOUND\x10`\x12%\n" +
+	" ERROR_REASON_CAMPAIGN_BEING_SENT\x10\x8d\x01\x120\n" +
 	",ERROR_REASON_COOKIELESS_IDENTITY_UNAVAILABLE\x10a\x12#\n" +
 	"\x1fERROR_REASON_MCP_OAUTH_DISABLED\x10b\x12#\n" +
 	"\x1fERROR_REASON_MCP_CLIENT_INVALID\x10c\x12'\n" +

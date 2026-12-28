@@ -185,26 +185,28 @@ func TestFinishDemo(t *testing.T) {
 	}
 }
 
-// Somebody can have given the demo's name to another project, which no two of an org's live ones share.
+// Somebody can have given the demo's names to other projects, and no two of an org's live ones share one.
 func TestFinishDemoWhenItsNameIsTaken(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	db, ctx := testutil.SetupPostgres(t), t.Context()
 	project, start := mustSeedAccount(t, ctx, db, ""), chseed.HistoryStart(time.Now(), 6)
-	name := func() string {
-		t.Helper()
+	const besideName = "Pug & Pals (new)"
+	var others []string
+	for _, name := range []string{demoName, besideName} {
+		others = append(others, addProject(t, ctx, db, project.OrgID, name, time.Time{}))
+	}
+	for _, want := range []string{"Pug & Pals (" + project.ID + ")", besideName, demoName} {
 		if err := pgseed.FinishDemo(ctx, db.PgW, project.ID, start); err != nil {
 			t.Fatal(err)
 		}
-		return liveProjects(t, ctx, db, project.OrgID)[0].DisplayName
-	}
-	taken := addProject(t, ctx, db, project.OrgID, demoName, time.Time{})
-	if got, want := name(), "Pug & Pals (new)"; got != want {
-		t.Errorf("beside another of its name the demo is called %q, want %q", got, want)
-	}
-	removeProject(t, ctx, db, taken)
-	if got := name(); got != demoName {
-		t.Errorf("beside a deleted one of its name the demo is called %q, want %q", got, demoName)
+		if got := liveProjects(t, ctx, db, project.OrgID)[0].DisplayName; got != want {
+			t.Errorf("while %d of its names are taken the demo is called %q, want %q", len(others), got, want)
+		}
+		if n := len(others); n > 0 {
+			removeProject(t, ctx, db, others[n-1])
+			others = others[:n-1]
+		}
 	}
 }

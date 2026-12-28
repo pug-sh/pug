@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -108,12 +109,14 @@ type PatchDashboardResult struct {
 type patchTile struct {
 	id      string // empty for a new tile
 	payload TilePayload
-	// row is the stored tile, if the call doesn't name it or the server can't read
-	// it. It is saved as it is, so that nothing a later release put there is lost.
-	row     *dbread.DashboardTile
+	row     *dbread.DashboardTile // the stored tile; nil for a new one
+	// kept is true if the call doesn't name the tile or the server can't read it.
+	// It is saved as it is, so that nothing a later release put there is lost.
+	kept    bool
 	label   string // names the tile in errors
 	placed  bool   // the call set its position
 	queried bool   // the call set its spec
+	viewed  bool   // the call set its view, or an insight type that has another
 	w, h    int32  // the size the call gave a new tile it didn't place; zero for its default
 }
 
@@ -290,11 +293,10 @@ func mergeTiles(ctx context.Context, stored []dbread.DashboardTile, in PatchDash
 		if removed[row.ID] {
 			continue
 		}
-		t := patchTile{id: row.ID, payload: payloadFromTile(TileToRPC(ctx, row)), label: "tile " + row.ID}
+		t := patchTile{id: row.ID, payload: payloadFromTile(TileToRPC(ctx, row)), row: &row, label: "tile " + row.ID}
+		_, unreadable := t.payload.Content.(UnreadableTile)
 		i, named := changes[row.ID]
-		if _, unreadable := t.payload.Content.(UnreadableTile); unreadable || !named {
-			t.row = &row
-		}
+		t.kept = unreadable || !named
 		if named {
 			if err := t.change(in.Tiles[i]); err != nil {
 				return nil, nil, err
@@ -317,12 +319,28 @@ func mergeTiles(ctx context.Context, stored []dbread.DashboardTile, in PatchDash
 	return tiles, callIdx, nil
 }
 
-// encode is what to save for the tile.
+// encode is what to save for the tile. Of a stored one, whatever the call doesn't
+// set stays as it is stored, with what a later release put there.
 func (t *patchTile) encode() (EncodedTilePayload, error) {
-	if t.row != nil {
+	if t.kept {
 		return keepStored(*t.row, t.payload)
 	}
-	return t.payload.Encode()
+	enc, err := t.payload.Encode()
+	if err != nil || t.row == nil {
+		return enc, err
+	}
+	enc.Compare, enc.Thresholds, enc.Header, enc.Visualization = t.row.Compare, t.row.Thresholds, t.row.Header, t.row.Visualization
+	if !t.viewed {
+		enc.ViewMode = t.row.ViewMode
+	}
+	if !t.placed {
+		enc.Position = t.row.Position
+	}
+	// Not the hash of what this server can read: a later save that only drops the
+	// rest has that hash, and would write nothing.
+	hash := sha256.Sum256(enc.PayloadHash)
+	enc.PayloadHash = hash[:]
+	return enc, nil
 }
 
 // payloadFromTile is a stored tile's payload as Get returns it, so re-saving a tile
@@ -423,10 +441,12 @@ var chartDefaults = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMod
 // fixedViews are the only views the other insight types take, matching the
 // demo dashboards.
 var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
-	insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
-	insightsv1.InsightType_INSIGHT_TYPE_RETENTION: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
-	insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
-	insightsv1.InsightType_INSIGHT_TYPE_MAP:       dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+	insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:       dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
+	insightsv1.InsightType_INSIGHT_TYPE_RETENTION:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE,
+	insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
+	insightsv1.InsightType_INSIGHT_TYPE_MAP:          dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+	insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
+	insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
 }
 
 // setView applies the call's chart, or gives a new or retyped insight tile its
@@ -445,7 +465,10 @@ func (t *patchTile) setView(chart dashboardsv1.DashboardTileViewMode, retyped bo
 		t.payload.ViewMode = def
 	case isInsight && retyped:
 		t.payload.ViewMode = fixedViews[insightType]
+	default:
+		return nil
 	}
+	t.viewed = true
 	return nil
 }
 
@@ -470,6 +493,8 @@ func defaultSize(p TilePayload) (w, h int32) {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
 		// These two never reach here: tile.spec_drawable, insight_tile.no_session_stats
 		// and insight_tile.no_usual_range refuse them.
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
@@ -486,7 +511,9 @@ func defaultSize(p TilePayload) (w, h int32) {
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_STACKED,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
-		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP:
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR:
 	}
 	return 6 * UnitsPerColumn, 22
 }

@@ -925,7 +925,7 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 // A figure's window starts and ends where it is told to, off the rollups' grid too, and an event at
 // its very end is outside it. Over a window with nothing in it, a count and a sum are 0, and an
 // average and a rate are none. So is an average of people when none it counts were there, and one of
-// a property that no event has a number in.
+// a property that no event has a number in. A median is none where an average is.
 func TestIntegration_Total(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -951,6 +951,8 @@ func TestIntegration_Total(t *testing.T) {
 		event("dan", "purchase", utc(11, 20, 9, 0), "0"),
 		event(cookieless.IDPrefix+"eve", "purchase", utc(11, 21, 9, 0), ""),
 		event("dan", "purchase", utc(11, 22, 9, 0), "free"),
+		event("dan", "purchase", utc(11, 23, 9, 0), "inf"),
+		event("dan", "purchase", utc(11, 23, 9, 1), "-inf"),
 	}
 	events[3].Auto["$country"] = "US"
 	events[6].SessionID = events[3].SessionID // so one of four sessions didn't bounce
@@ -960,6 +962,9 @@ func TestIntegration_Total(t *testing.T) {
 		event := insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: filters}.Build(), Aggregation: agg.Enum()}
 		if property != "" {
 			event.AggregationProperty = &property
+		}
+		if agg == aggPercentile {
+			event.Percentile = proto.Float64(50)
 		}
 		return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: []*insightsv1.EventQuery{event.Build()}}.Build()
 	}
@@ -1006,6 +1011,16 @@ func TestIntegration_Total(t *testing.T) {
 		"the least of no numbers":                   {chart: purchases(least, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
 		"the most, 0":                               {chart: purchases(most, "amount"), window: hour(utc(11, 20, 9, 0))},
 		"the most of no numbers":                    {chart: purchases(most, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"a median":                                  {chart: purchases(aggPercentile, "amount"), window: window, want: 25},
+		"a median of 0":                             {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"a median of nothing":                       {chart: purchases(aggPercentile, "amount"), window: quiet, none: true},
+		"a median of no numbers":                    {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"a median of no finite number":              {chart: purchases(aggPercentile, "amount"), window: hour(utc(11, 23, 9, 0)), none: true},
+		"a deviation of one number":                 {chart: purchases(aggStddev, "amount"), window: hour(utc(11, 20, 9, 0))},
+		"a deviation of no numbers":                 {chart: purchases(aggStddev, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"different values":                          {chart: purchases(aggDistinct, "amount"), window: window, want: 4},
+		"different values, a text":                  {chart: purchases(aggDistinct, "amount"), window: hour(utc(11, 22, 9, 0)), want: 1},
+		"different values of nothing":               {chart: purchases(aggDistinct, "amount"), window: quiet},
 		"an average the filter leaves nothing to": {
 			chart: purchases(mean, "amount", equals("$country", "FR")), window: window, none: true,
 		},

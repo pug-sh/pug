@@ -457,9 +457,9 @@ func countsPeople(req *insightsv1.QueryRequest) bool {
 }
 
 // Total returns the figure of req's chart over window as one number, the one its segmentation shows:
-// a count, a sum, an average or a percentage. ok is false for an average or a percentage of nothing,
-// which the segmentation answers with 0 as well. req's own time range is ignored. Its chart has one
-// event or session metric, and no breakdowns.
+// a count, a sum, an average, another statistic or a percentage. ok is false for one of nothing that
+// is no count or sum, which the segmentation answers with 0 as well. req's own time range is ignored.
+// Its chart has one event or session metric, and no breakdowns.
 func (e *Executor) Total(ctx context.Context, projectID string, req *insightsv1.QueryRequest, window TimeWindow, now time.Time) (value float64, ok bool, err error) {
 	req = proto.CloneOf(req)
 	req.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(window.From), To: timestamppb.New(window.To)}.Build())
@@ -483,7 +483,7 @@ func (e *Executor) Total(ctx context.Context, projectID string, req *insightsv1.
 }
 
 // AddsUp reports whether a chart's figure is a count or a sum, whose 0 over nothing is a real one. An
-// average or a percentage of nothing is no figure.
+// average, another statistic or a percentage of nothing is no figure.
 func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
 		return spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
@@ -493,11 +493,12 @@ func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
 		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+		insightsv1.AggregationType_AGGREGATION_TYPE_DISTINCT,
 	}, spec.GetEvents()[0].GetAggregation())
 }
 
-// countSamples makes the chart of an average or a percentage count what that is of: the sessions, or
-// the events whose property holds a number. It returns false for the times a person did an event,
+// countSamples makes the chart of a statistic or a percentage count what that is of: the sessions, or
+// the events whose property holds a finite number. It returns false for the times a person did an event,
 // which are 0 only when nobody did.
 func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
@@ -510,8 +511,8 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 	}
 	aNumber := commonv1.PropertyFilter_builder{
 		Property: proto.String(event.GetAggregationProperty()),
-		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
-		Value:    proto.String(strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64)),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
+		Values:   []string{strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64), strconv.FormatFloat(math.MaxFloat64, 'g', -1, 64)},
 	}.Build()
 	event.GetEvent().SetFilters(append(event.GetEvent().GetFilters(), aNumber))
 	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)

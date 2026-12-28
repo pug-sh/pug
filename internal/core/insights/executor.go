@@ -26,13 +26,15 @@ import (
 
 // TrendRow is a single time-bucketed aggregate value of one of the request's events, with its
 // kind and optional breakdowns. All trends queries (single-event, multi-event, with/without
-// breakdowns) produce this row type.
+// breakdowns) produce this row type. A Total row is the value over a series' whole range, and its
+// Time means nothing.
 type TrendRow struct {
 	Time       time.Time
 	EventIndex int32
 	EventKind  string
 	Breakdowns []string
 	Value      float64
+	Total      bool
 }
 
 // FunnelRow is a single funnel step aggregate for one breakdown combination.
@@ -216,20 +218,25 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 }
 
 // QueryTrends executes a trends query and returns rows of (time, event_index, event_kind,
-// [breakdown_0..N], value).
+// [breakdown_0..N], value[, is_total]).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
 	var result []TrendRow
 	if err := e.ch.eachRow(ctx, "query trends", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
+		var total uint8
 		row := TrendRow{Breakdowns: make([]string, q.NumBreakdowns())}
-		dest := make([]any, 0, 4+q.NumBreakdowns())
+		dest := make([]any, 0, 5+q.NumBreakdowns())
 		dest = append(dest, &row.Time, &row.EventIndex, &row.EventKind)
 		for i := range row.Breakdowns {
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		dest = append(dest, &row.Value)
+		if q.totals {
+			dest = append(dest, &total)
+		}
 		if err := rows.Scan(dest...); err != nil {
 			return err
 		}
+		row.Total = total == 1
 		result = append(result, row)
 		return nil
 	}); err != nil {
@@ -486,6 +493,9 @@ func breakdownKey(vals []string) string {
 // its top N per kind. Two or more all keep the first event's top N, ranking a value it
 // totals 0 only with rankZeros (see firstEventTopN).
 //
+// A Total row is no point but its series' total. A query that has them folds "$others" itself, and
+// has a limit of 0 here: finished values don't merge.
+//
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
 func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, breakdownLimit, events int, rankZeros bool) ([]*insightsv1.TrendSeries, error) {
 	var orderedKeys []trendSeriesKey
@@ -506,6 +516,10 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 				bd[prop] = r.Breakdowns[i]
 			}
 			entriesByKey[key] = &trendSeriesEntry{breakdown: bd}
+		}
+		if r.Total {
+			entriesByKey[key].whole = proto.Float64(r.Value)
+			continue
 		}
 		entriesByKey[key].total += r.Value
 		entriesByKey[key].points = append(entriesByKey[key].points, insightsv1.DataPoint_builder{
@@ -532,6 +546,9 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 		if len(e.breakdown) > 0 {
 			s.SetBreakdown(e.breakdown)
 		}
+		if e.whole != nil {
+			s.SetTotal(*e.whole)
+		}
 		series = append(series, s)
 	}
 	return series, nil
@@ -552,7 +569,8 @@ type trendSeriesGroup struct {
 type trendSeriesEntry struct {
 	breakdown map[string]string
 	points    []*insightsv1.DataPoint
-	total     float64
+	total     float64  // of its points, to rank it by
+	whole     *float64 // the metric over the whole range, where a query works it out
 }
 
 // applyTrendsTopN keeps each (event, kind) group's top N breakdown combinations by total,

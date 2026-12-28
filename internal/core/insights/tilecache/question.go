@@ -17,7 +17,7 @@ import (
 
 // builderVersion is part of every answer's key. Raise it in a change that makes a query
 // return something else, or the answers stored before it stay up for a day.
-const builderVersion = 6
+const builderVersion = 7
 
 // OldAfter is how long an answer on a chart by g stays recent. It is 0 for a chart whose
 // answers are never stored.
@@ -106,7 +106,8 @@ func personal(spec *insightsv1.InsightQuerySpec) bool {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
 		insightsv1.InsightType_INSIGHT_TYPE_MAP, insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE, insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
 		return len(spec.GetBreakdowns()) > 0
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
 	}

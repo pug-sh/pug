@@ -464,10 +464,11 @@ FROM anon_persons
 // mirroring LatestProfileAliasesCTE's argMax-by-insert_time semantics for a
 // single alias_id. ok is false when the id is not an alias.
 func (s *Service) resolveAliasTarget(ctx context.Context, projectID, aliasID string) (string, bool, error) {
-	rows, err := s.ch.Query(ctx,
-		"SELECT argMax(profile_id, insert_time) AS profile_id FROM profile_aliases WHERE project_id = ? AND alias_id = ? GROUP BY alias_id",
-		projectID, aliasID,
-	)
+	query, args, err := linkTargetQuery(projectID, aliasID).Build()
+	if err != nil {
+		return "", false, err
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
 		return "", false, err
 	}

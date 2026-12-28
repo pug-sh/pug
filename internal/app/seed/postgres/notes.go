@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 
 	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
@@ -19,11 +18,11 @@ import (
 // SeedDemoNotes writes those of notes that the project doesn't have yet, as the
 // demo user. Only whoever holds the demo's lock may call it, since two at once
 // could each write a note.
-func SeedDemoNotes(ctx context.Context, pg *pgxpool.Pool, projectID string, notes []chseed.Note) error {
+func SeedDemoNotes(ctx context.Context, db DB, projectID string, notes []chseed.Note) error {
 	if len(notes) == 0 {
 		return nil
 	}
-	tx, err := pg.Begin(ctx)
+	tx, err := db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin the demo's notes: %w", err)
 	}

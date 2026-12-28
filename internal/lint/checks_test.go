@@ -22,16 +22,12 @@ import (
 var knownFindings = map[string][]string{
 	"deadcode": {
 		"internal/app/server/rpc/sdk/devices/handler.go: unreachable: NewServer, Server.Subscribe, Server.UpdateStatus, Server.UpdateToken",
-		"internal/app/server/rpc/shared/campaigns/handler.go: unreachable: server.BatchGet, server.Delete, server.Update, NewServer",
+		"internal/app/server/rpc/shared/campaigns/handler.go: unreachable: server.BatchGet, server.Delete, NewServer",
 		"internal/app/server/rpc/shared/delivery/handler.go: unreachable: Server.RecordEvent, NewServer",
-		"internal/app/workers/campaigns/processor.go: unreachable: NewWorker, Worker.ProcessMessage",
 		"internal/app/workers/campaigns/worker.go: unreachable: Run, StartWorker",
 		"internal/app/workers/devices/worker.go: unreachable: Run, StartWorker",
 		"internal/app/workers/scheduler/scheduler.go: unreachable: Run, StartWorker, Scheduler.pollAndPublish, init#1",
-		"internal/core/campaigns/service.go: unreachable: Service.UpdateCampaign, Service.ProjectExistsForOrgMember",
-		"internal/core/delivery/fcm.go: unreachable: NewFCMService",
-		"internal/core/delivery/router.go: unreachable: NewRouter",
-		"internal/deps/postgres/types.go: unreachable: TimestampToTimestamptz",
+		"internal/core/campaigns/service.go: unreachable: Service.ProjectExistsForOrgMember",
 	},
 	"nats-consumer-declared": {
 		`internal/app/workers/campaigns/worker.go: consumer "campaign-processor-durable" is not declared in schema/nats/consumers.yaml`,

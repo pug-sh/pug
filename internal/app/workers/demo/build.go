@@ -62,30 +62,32 @@ func Build(
 	if opts.now == nil {
 		opts.now = time.Now
 	}
-	finished, start := kind == pgseed.Finished, project.CreateTime.Time.UTC()
-	if !finished {
-		first, err := seed.FirstEvent(ctx, ch, project.ID)
-		if err != nil {
+	start, written, err := pgseed.DemoProgress(ctx, lock.conn, project.ID)
+	if err != nil {
+		return nil, err
+	}
+	if start.IsZero() {
+		start = seed.HistoryStart(opts.now(), opts.Months)
+		written = start
+		if err := pgseed.BeginDemo(ctx, lock.conn, project.ID, start); err != nil {
 			return nil, err
 		}
-		if first.IsZero() {
-			start = seed.HistoryStart(opts.now(), opts.Months)
-			// Only now, so one that somebody removes stays removed.
-			if err := pgseed.SeedDemoGoals(ctx, pg, project.ID); err != nil {
-				return nil, err
-			}
-		} else {
-			start = seed.HistoryStart(first, 0)
+	} else {
+		wait := max(0, time.Until(lock.taken.Add(lock.settle)))
+		slog.InfoContext(ctx, "waiting out the inserts of whoever wrote the demo before", slog.Duration("for", wait))
+		if err := pause(ctx, wait); err != nil {
+			return nil, err
 		}
 	}
+	slog.InfoContext(ctx, "bringing the demo up to now", slog.String("project_id", project.ID),
+		slog.Time("start", start), slog.Time("from", written))
 	script := &seed.Script{ProjectID: project.ID, Start: start, Size: opts.size}
-	player, err := seed.NewPlayer(ctx, ch, script, opts.now())
+	player, err := seed.NewPlayer(ctx, ch, script, written)
 	if err != nil {
 		return nil, err
 	}
 	d := &Demo{lock: lock, pg: pg, projectID: project.ID, script: script, player: player, now: opts.now}
-	slog.InfoContext(ctx, "bringing the demo up to now", slog.String("project_id", project.ID),
-		slog.Time("start", start), slog.Time("from", player.At()))
+	finished := kind == pgseed.Finished
 	if !finished {
 		if err := d.writeDays(ctx, ch, opts.Rest); err != nil {
 			return nil, err
@@ -95,7 +97,7 @@ func Build(
 		return nil, err
 	}
 	if !finished {
-		if err := pgseed.FinishDemo(ctx, pg, project.ID, start); err != nil {
+		if err := pgseed.FinishDemo(ctx, lock.conn, project.ID, start); err != nil {
 			return nil, err
 		}
 		slog.InfoContext(ctx, "the demo is finished", slog.String("project_id", project.ID))
@@ -123,13 +125,13 @@ func (d *Demo) Play(ctx context.Context) error {
 func (d *Demo) writeDays(ctx context.Context, ch *chdb.Conn, rest bool) error {
 	look := notes.NewService(ch, d.pg, coreannotations.NewService(d.pg), allNotes)
 	apps := releases.NewService(ch, d.pg)
-	for {
-		day := d.player.At().Truncate(oneDay)
-		end := day.Add(oneDay)
-		if end.After(d.now()) {
-			return nil
-		}
-		began := time.Now()
+	// If the last run got to midnight, pug may not have looked at the day before. A second look changes nothing.
+	day := d.player.At().Add(-1).Truncate(oneDay)
+	if day.Before(d.script.Start) {
+		day = d.script.Start
+	}
+	for ; !day.Add(oneDay).After(d.now()); day = day.Add(oneDay) {
+		began, end := time.Now(), day.Add(oneDay)
 		if err := d.writeUntil(ctx, end); err != nil {
 			return err
 		}
@@ -150,22 +152,32 @@ func (d *Demo) writeDays(ctx context.Context, ch *chdb.Conn, rest bool) error {
 			}
 		}
 	}
+	return nil
 }
 
-// writeUntil writes what happens before until, and the notes that the shop's owner has made by then.
+// writeUntil writes what happens before until.
 func (d *Demo) writeUntil(ctx context.Context, until time.Time) error {
-	for after := d.player.At(); after.Before(until); after = d.player.At() {
-		if err := d.lock.check(ctx, d.projectID); err != nil {
-			return err
-		}
-		if err := d.player.Step(ctx, until); err != nil {
-			return err
-		}
-		if err := pgseed.SeedDemoNotes(ctx, d.pg, d.projectID, d.script.Notes(after, d.player.At())); err != nil {
+	for d.player.At().Before(until) {
+		if err := d.step(ctx, until); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// step writes the next part of what happens before until, and then how far the demo is written, with the notes that the shop's owner has
+// made by then. Its time begins before the check of the lock, so whoever takes the lock after that knows when nothing more can arrive.
+func (d *Demo) step(ctx context.Context, until time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, d.lock.step)
+	defer cancel()
+	if err := d.lock.check(ctx, d.projectID); err != nil {
+		return err
+	}
+	after := d.player.At()
+	if err := d.player.Step(ctx, until); err != nil {
+		return err
+	}
+	return pgseed.SaveProgress(ctx, d.lock.conn, d.projectID, d.player.At(), d.script.Notes(after, d.player.At()))
 }
 
 // pause waits for d, or until ctx is done, which is its error.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -333,32 +334,28 @@ var rowsThere = clickhouse.WithSettings(clickhouse.Settings{
 // row at the zero time too, so that it holds its request; none is while no read is longer than a
 // delete, which TestReadsAreNoLongerThanDeletes pins.
 func (s *Service) earliestRows(ctx context.Context, t table, pairs []pair) (map[pair]time.Time, error) {
-	read := func(ps []pair) (string, []any) { return checkQuery(t, ps) }
-	runs, tooLong := chunks(pairs, emptyQueryLen(read), s.lim)
+	read := func(ps []pair) *chq.Query { return checkQuery(t, ps) }
 	out := make(map[pair]time.Time, len(pairs))
+	tooLong, err := s.scanPairs(clickhouse.Context(ctx, rowsThere), pairs, read, func(rows interface{ Scan(...any) error }) error {
+		var p pair
+		var at time.Time
+		dest := []any{&p.project, &p.id}
+		if t.insertTime {
+			dest = append(dest, &at)
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return err
+		}
+		out[p] = at
+		return nil
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to read the rows erase requests left", slog.String("table", t.name), slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, err
+	}
 	for _, p := range tooLong {
 		out[p] = time.Time{}
-	}
-	readCtx := clickhouse.Context(ctx, rowsThere)
-	for _, run := range runs {
-		q, args := read(run)
-		if err := s.scan(readCtx, q, args, func(rows interface{ Scan(...any) error }) error {
-			var p pair
-			var at time.Time
-			dest := []any{&p.project, &p.id}
-			if t.insertTime {
-				dest = append(dest, &at)
-			}
-			if err := rows.Scan(dest...); err != nil {
-				return err
-			}
-			out[p] = at
-			return nil
-		}); err != nil {
-			slog.ErrorContext(ctx, "failed to read the rows erase requests left", slog.String("table", t.name), slogx.Error(err))
-			telemetry.RecordError(ctx, err)
-			return nil, err
-		}
 	}
 	return out, nil
 }

@@ -4,7 +4,29 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
+
+func built(t *testing.T, q *chq.Query) (string, []any) {
+	t.Helper()
+	sql, args, err := q.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sql, args
+}
+
+func oneLine(sql string) string { return strings.Join(strings.Fields(sql), " ") }
+
+func emptyLenOf(t *testing.T, read func([]pair) *chq.Query) int {
+	t.Helper()
+	n, err := emptyQueryLen(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
 
 // named is the table erasure deletes from by that name.
 func named(t *testing.T, name string) table {
@@ -88,8 +110,8 @@ func TestCheckQuery(t *testing.T) {
 			" AND id IN (?) AND (project_id, id) IN ((?, ?)) GROUP BY project_id, id"},
 	}
 	for _, tt := range tests {
-		got, args := checkQuery(named(t, tt.table), []pair{{"p1", "a"}})
-		if got != tt.want {
+		sql, args := built(t, checkQuery(named(t, tt.table), []pair{{"p1", "a"}}))
+		if got := oneLine(sql); got != tt.want {
 			t.Errorf("checkQuery(%s) =\n %q\nwant\n %q", tt.table, got, tt.want)
 		}
 		if want := []any{"p1", "a", "p1", "a"}; !slices.Equal(args, want) {
@@ -121,7 +143,7 @@ func TestReadQueries(t *testing.T) {
 	pairs := []pair{{"p1", "a"}}
 	tests := []struct {
 		name string
-		sql  func([]pair) (string, []any)
+		read func([]pair) *chq.Query
 		want string
 	}{
 		{"aliasQuery", aliasQuery,
@@ -133,8 +155,8 @@ func TestReadQueries(t *testing.T) {
 				"GROUP BY project_id, distinct_id"},
 	}
 	for _, tt := range tests {
-		got, args := tt.sql(pairs)
-		if got != tt.want {
+		sql, args := built(t, tt.read(pairs))
+		if got := oneLine(sql); got != tt.want {
 			t.Errorf("%s =\n %q\nwant\n %q", tt.name, got, tt.want)
 		}
 		if want := []any{"p1", "a", "p1", "a"}; !slices.Equal(args, want) {
@@ -149,7 +171,7 @@ func TestChunks(t *testing.T) {
 	long := strings.Repeat("x", 600)
 	pairs := []pair{{"p1", "a"}, {"p1", "b"}, {"p2", "c"}, {"p1", long}, {"p2", "d"}, {"p2", "e"}}
 	lim := limits{tuples: 2, bytes: 1000}
-	empty := emptyQueryLen(countQuery)
+	empty := emptyLenOf(t, countQuery)
 
 	runs, tooLong := chunks(pairs, empty, lim)
 
@@ -161,11 +183,11 @@ func TestChunks(t *testing.T) {
 		t.Errorf("too long %d pairs, want the one %d-byte identifier", len(tooLong), len(long))
 	}
 	for _, run := range runs {
-		if q, args := countQuery(run); renderedLen(q, args) > lim.bytes {
+		if q, args := built(t, countQuery(run)); renderedLen(q, args) > lim.bytes {
 			t.Errorf("the query for %q binds to %d bytes, past %d", run, renderedLen(q, args), lim.bytes)
 		}
 	}
-	if q, args := countQuery([]pair{{"p1", long}}); renderedLen(q, args) <= lim.bytes {
+	if q, args := built(t, countQuery([]pair{{"p1", long}})); renderedLen(q, args) <= lim.bytes {
 		t.Errorf("the long identifier's own query binds to %d bytes, within %d", renderedLen(q, args), lim.bytes)
 	}
 }
@@ -175,7 +197,7 @@ func TestChunks(t *testing.T) {
 func TestReadsAreNoLongerThanDeletes(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
-		read  func([]pair) (string, []any)
+		read  func([]pair) *chq.Query
 		table string
 	}{
 		{"countQuery", countQuery, "events"},
@@ -185,7 +207,7 @@ func TestReadsAreNoLongerThanDeletes(t *testing.T) {
 		{"checkQuery on profile_aliases", checkOn(named(t, "profile_aliases")), "profile_aliases"},
 		{"checkQuery on profiles", checkOn(named(t, "profiles")), "profiles"},
 	} {
-		if r, d := emptyQueryLen(tt.read), emptyLen(named(t, tt.table), 0); r > d {
+		if r, d := emptyLenOf(t, tt.read), emptyLen(named(t, tt.table), 0); r > d {
 			t.Errorf("the empty %s is %d bytes, longer than the empty delete on %s, %d", tt.name, r, tt.table, d)
 		}
 	}
@@ -194,12 +216,12 @@ func TestReadsAreNoLongerThanDeletes(t *testing.T) {
 // A profile id too long for the alias read is one of its request's identifiers, and the count
 // fails the request for it, as long as the count is no shorter a query.
 func TestAliasQueryIsNoLongerThanCountQuery(t *testing.T) {
-	if a, c := emptyQueryLen(aliasQuery), emptyQueryLen(countQuery); a > c {
+	if a, c := emptyLenOf(t, aliasQuery), emptyLenOf(t, countQuery); a > c {
 		t.Errorf("the empty alias read is %d bytes, longer than the empty count's %d", a, c)
 	}
 }
 
 // checkOn is checkQuery on t.
-func checkOn(t table) func([]pair) (string, []any) {
-	return func(pairs []pair) (string, []any) { return checkQuery(t, pairs) }
+func checkOn(t table) func([]pair) *chq.Query {
+	return func(pairs []pair) *chq.Query { return checkQuery(t, pairs) }
 }

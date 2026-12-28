@@ -100,6 +100,10 @@ enum DashboardTileViewMode {
   // The only view a map insight can take, the way SANKEY is for user flow.
   // FE-enforced; the server stores and echoes the pairing without validating it.
   DASHBOARD_TILE_VIEW_MODE_MAP = 9;
+  // The only view a how often insight can take.
+  DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN = 10;
+  // The only view a weekday and hour insight can take.
+  DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR = 11;
 }
 
 // ComparePeriod selects an automatic comparison window for KPI / trend tiles.
@@ -260,6 +264,9 @@ message VisualizationOptions {
   bool percent_stack = 14;
   // Trends line, area and bar charts only.
   repeated GoalLine goal_lines = 15 [(buf.validate.field).repeated.max_items = 5];
+  // Trends line, area and bar charts only: draw the line of best fit through each series, and
+  // print how fast it grows.
+  bool trend_line = 16;
 }
 
 // GoalLine is a value drawn straight across a chart.
