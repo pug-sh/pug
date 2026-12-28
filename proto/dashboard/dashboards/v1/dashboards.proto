@@ -260,6 +260,9 @@ message VisualizationOptions {
   bool percent_stack = 14;
   // Trends line, area and bar charts only.
   repeated GoalLine goal_lines = 15 [(buf.validate.field).repeated.max_items = 5];
+  // Trends line, area and bar charts only: draw the line of best fit through each series, and
+  // print how fast it grows.
+  bool trend_line = 16;
 }
 
 // GoalLine is a value drawn straight across a chart.

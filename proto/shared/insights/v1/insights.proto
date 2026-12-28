@@ -113,6 +113,14 @@ service InsightsService {
   // What an app earned by showing somebody ads is the amount of ad_impression, pug's own
   // event for it. Lifetime value is then that and what they paid, added up.
   //
+  // For what is typical of a property's values, trends and segmentation take
+  // AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
+  // without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
+  // numbers. DISTINCT is how many different values there are, texts included. With these five,
+  // and with an average or a rate of sessions, each series of a trend has total, the number over
+  // all of time_range. Take it from there: it can't be made from the points, since a median of
+  // medians is no median.
+  //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -385,33 +393,33 @@ message InsightQuerySpec {
       "|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()"
   };
 
-  // SUM/AVG/MIN/MAX are only meaningful for trends and segmentation, and SUM for what
-  // retention adds up. The funnel builders ignore the aggregation field, and so does the
-  // retention of who came back, so reject early.
+  // An aggregation of a property is only meaningful for trends and segmentation, and SUM for
+  // what retention adds up. The funnel builders ignore the aggregation field, and so does the
+  // retention of who came back, so reject early. The rule lists what they take, so that it
+  // rejects a new aggregation type too.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
-    message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of retention"
+    message: "aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for the second event of retention"
     expression:
       "this.events.size() > 50"
       "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
-      "] || this.events.all(e,"
-      "  !(e.aggregation in ["
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
-      "  ]))"
+      "] || this.events.all(e, e.aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG"
+      "  ])"
       "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION"
       "  && this.events.size() == 2"
       "  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
-      "  && !(this.events[0].aggregation in ["
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
-      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
-      "  ]))"
+      "  && this.events[0].aggregation in ["
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG"
+      "  ])"
   };
 
   option (buf.validate.message).cel = {
@@ -436,9 +444,11 @@ message InsightQuerySpec {
   // before field rules.
   repeated EventQuery events = 2 [(buf.validate.field).repeated.max_items = 50];
   repeated Breakdown breakdowns = 3 [(buf.validate.field).repeated.max_items = 5];
-  // How many breakdown values to keep, 10 when 0; the rest add up under
+  // How many breakdown values to keep, 10 when 0; the rest are together under
   // "$others". Trends keeps them per event and kind; with two or more events,
-  // every event keeps only the values the first event counts most.
+  // every event keeps only the values the first event counts most. For PERCENTILE
+  // and the types after it, that is where the most events have a value, and for an
+  // average or a rate of sessions, where the most sessions are.
   int32 breakdown_limit = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100
@@ -493,7 +503,7 @@ message InsightQuerySpec {
   // appear: trends, segmentation, usual range, top K) and from person-based insights
   // (funnel, retention, user flow, and USER-dimension top K; these resolve
   // people rather than events, so they exclude regardless of which metric is
-  // selected). Set true to include them. Event totals, numeric aggregations,
+  // selected). Set true to include them. Event totals, aggregations of a property,
   // and all session metrics always count all traffic regardless of this flag.
   bool include_cookieless = 12;
 
@@ -997,6 +1007,9 @@ enum Granularity {
   GRANULARITY_MONTH = 5;
 }
 
+// AggregationType is the number an insight gives for some events. From SUM on, it goes by the
+// values of a property, and all but DISTINCT leave out an event whose value is no number. From
+// PERCENTILE on, it is for trends and segmentation only.
 enum AggregationType {
   AGGREGATION_TYPE_UNSPECIFIED = 0;
   AGGREGATION_TYPE_TOTAL = 1;
@@ -1006,6 +1019,19 @@ enum AggregationType {
   AGGREGATION_TYPE_AVG = 5;
   AGGREGATION_TYPE_MIN = 6;
   AGGREGATION_TYPE_MAX = 7;
+  // The value that EventQuery.percentile percent of the values are at or under: with 50, the
+  // median. Between two values it takes the point in between, so the median of 1 and 2 is 1.5.
+  AGGREGATION_TYPE_PERCENTILE = 8;
+  // The average without the lowest 5% and the highest 5% of the values. With fewer than 20 values
+  // none is left out.
+  AGGREGATION_TYPE_TRIMMED_AVG = 9;
+  // The most common value, and the smallest of several equally common ones.
+  AGGREGATION_TYPE_MODE = 10;
+  // How many different values there are, texts included.
+  AGGREGATION_TYPE_DISTINCT = 11;
+  // The sample standard deviation: how far the values usually are from their average. 0 for a
+  // single value.
+  AGGREGATION_TYPE_STDDEV = 12;
 }
 
 // RetentionMeasure is what retention says about a cohort. CAME_BACK looks at each bucket on
@@ -1208,6 +1234,21 @@ message UserFlowQuery {
 // coarsest granularity whose cap admits your intended window; the value is
 // otherwise inert for top K.
 message TopKQuery {
+  option (buf.validate.message).cel = {
+    id: "top_k_query.metric_supported"
+    message: "top k can rank by TOTAL, UNIQUE_USERS, PER_USER_AVG, SUM, AVG, MIN or MAX"
+    expression:
+      "this.metric in ["
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
+      "]"
+  };
   // What is being ranked.
   enum Dimension {
     DIMENSION_UNSPECIFIED = 0;
@@ -1293,6 +1334,21 @@ message TopKRow {
 // dropped (unresolved traffic, and any value a client wrote to $country
 // directly), so the rows do not sum to the project's total.
 message MapQuery {
+  option (buf.validate.message).cel = {
+    id: "map_query.metric_supported"
+    message: "map can measure TOTAL, UNIQUE_USERS, PER_USER_AVG, SUM, AVG, MIN or MAX per country"
+    expression:
+      "this.metric in ["
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
+      "]"
+  };
   // Optional event scope (kind and/or per-event filters), same reuse as
   // TopKQuery.scope. Empty scope means all events participate.
   common.v1.EventFilter scope = 1;
@@ -1360,14 +1416,21 @@ message FilterGroup {
 message EventQuery {
   option (buf.validate.message).cel = {
     id: "event_query.property_required_for_numeric_agg"
-    message: "aggregation_property is required for SUM, AVG, MIN, and MAX aggregation types"
+    message: "aggregation_property is required for every aggregation type but TOTAL, UNIQUE_USERS and PER_USER_AVG"
     expression:
-      "!(this.aggregation in ["
-      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,"
-      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,"
-      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,"
-      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX"
-      "]) || this.aggregation_property != ''"
+      "this.aggregation in ["
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,"
+      "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG"
+      "] || this.aggregation_property != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "event_query.percentile_with_percentile"
+    message: "percentile is required for the aggregation type PERCENTILE, and no other takes it"
+    expression:
+      "has(this.percentile)"
+      "== (this.aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_PERCENTILE)"
   };
 
   common.v1.EventFilter event = 1;
@@ -1375,7 +1438,8 @@ message EventQuery {
   // Used for trends, segmentation, usual range, and the second event of retention that adds
   // up (see RetentionMeasure); ignored for funnel and other retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
-  // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
+  // Property name to aggregate on. TOTAL, UNIQUE_USERS and PER_USER_AVG ignore it, and every other
+  // type requires it.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
   string aggregation_property = 3 [(buf.validate.field).string = {
     pattern: "^\\$?[a-zA-Z0-9_.-]*$"
@@ -1384,6 +1448,11 @@ message EventQuery {
   // Leaves the event off the chart, which still reads it in its formulas. Only
   // with a formula.
   bool hidden = 4;
+  // Which percentile, only with PERCENTILE, which requires it. 50 is the median.
+  double percentile = 5 [(buf.validate.field).double = {
+    gte: 1
+    lte: 99.9
+  }];
 }
 
 // Formula is arithmetic between a trend's events, named by letter in order and
@@ -1425,6 +1494,11 @@ message TrendSeries {
   // one kind can be told apart. An event with no kind counts every kind, in one
   // series per kind. A session metric's series has index 0.
   int32 event_index = 4;
+  // The number over all of time_range, such as the median of all its values, which can't be made
+  // from points. Always there for an event with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT or
+  // STDDEV and for the session metrics AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, and
+  // never for another. Like a point, it is 0 when no event has a value.
+  double total = 5;
 }
 
 // SegmentationResult is a single aggregate value.

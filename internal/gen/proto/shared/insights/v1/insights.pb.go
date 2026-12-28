@@ -155,6 +155,9 @@ func (x Granularity) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// AggregationType is the number an insight gives for some events. From SUM on, it goes by the
+// values of a property, and all but DISTINCT leave out an event whose value is no number. From
+// PERCENTILE on, it is for trends and segmentation only.
 type AggregationType int32
 
 const (
@@ -166,19 +169,37 @@ const (
 	AggregationType_AGGREGATION_TYPE_AVG          AggregationType = 5
 	AggregationType_AGGREGATION_TYPE_MIN          AggregationType = 6
 	AggregationType_AGGREGATION_TYPE_MAX          AggregationType = 7
+	// The value that EventQuery.percentile percent of the values are at or under: with 50, the
+	// median. Between two values it takes the point in between, so the median of 1 and 2 is 1.5.
+	AggregationType_AGGREGATION_TYPE_PERCENTILE AggregationType = 8
+	// The average without the lowest 5% and the highest 5% of the values. With fewer than 20 values
+	// none is left out.
+	AggregationType_AGGREGATION_TYPE_TRIMMED_AVG AggregationType = 9
+	// The most common value, and the smallest of several equally common ones.
+	AggregationType_AGGREGATION_TYPE_MODE AggregationType = 10
+	// How many different values there are, texts included.
+	AggregationType_AGGREGATION_TYPE_DISTINCT AggregationType = 11
+	// The sample standard deviation: how far the values usually are from their average. 0 for a
+	// single value.
+	AggregationType_AGGREGATION_TYPE_STDDEV AggregationType = 12
 )
 
 // Enum value maps for AggregationType.
 var (
 	AggregationType_name = map[int32]string{
-		0: "AGGREGATION_TYPE_UNSPECIFIED",
-		1: "AGGREGATION_TYPE_TOTAL",
-		2: "AGGREGATION_TYPE_UNIQUE_USERS",
-		3: "AGGREGATION_TYPE_PER_USER_AVG",
-		4: "AGGREGATION_TYPE_SUM",
-		5: "AGGREGATION_TYPE_AVG",
-		6: "AGGREGATION_TYPE_MIN",
-		7: "AGGREGATION_TYPE_MAX",
+		0:  "AGGREGATION_TYPE_UNSPECIFIED",
+		1:  "AGGREGATION_TYPE_TOTAL",
+		2:  "AGGREGATION_TYPE_UNIQUE_USERS",
+		3:  "AGGREGATION_TYPE_PER_USER_AVG",
+		4:  "AGGREGATION_TYPE_SUM",
+		5:  "AGGREGATION_TYPE_AVG",
+		6:  "AGGREGATION_TYPE_MIN",
+		7:  "AGGREGATION_TYPE_MAX",
+		8:  "AGGREGATION_TYPE_PERCENTILE",
+		9:  "AGGREGATION_TYPE_TRIMMED_AVG",
+		10: "AGGREGATION_TYPE_MODE",
+		11: "AGGREGATION_TYPE_DISTINCT",
+		12: "AGGREGATION_TYPE_STDDEV",
 	}
 	AggregationType_value = map[string]int32{
 		"AGGREGATION_TYPE_UNSPECIFIED":  0,
@@ -189,6 +210,11 @@ var (
 		"AGGREGATION_TYPE_AVG":          5,
 		"AGGREGATION_TYPE_MIN":          6,
 		"AGGREGATION_TYPE_MAX":          7,
+		"AGGREGATION_TYPE_PERCENTILE":   8,
+		"AGGREGATION_TYPE_TRIMMED_AVG":  9,
+		"AGGREGATION_TYPE_MODE":         10,
+		"AGGREGATION_TYPE_DISTINCT":     11,
+		"AGGREGATION_TYPE_STDDEV":       12,
 	}
 )
 
@@ -1033,9 +1059,11 @@ type InsightQuerySpec_builder struct {
 	// before field rules.
 	Events     []*EventQuery
 	Breakdowns []*Breakdown
-	// How many breakdown values to keep, 10 when 0; the rest add up under
+	// How many breakdown values to keep, 10 when 0; the rest are together under
 	// "$others". Trends keeps them per event and kind; with two or more events,
-	// every event keeps only the values the first event counts most.
+	// every event keeps only the values the first event counts most. For PERCENTILE
+	// and the types after it, that is where the most events have a value, and for an
+	// average or a rate of sessions, where the most sessions are.
 	BreakdownLimit *int32
 	// Optional grouped filters for top-level conditions.
 	// Each group combines its filters via group.operator.
@@ -1073,7 +1101,7 @@ type InsightQuerySpec_builder struct {
 	// appear: trends, segmentation, usual range, top K) and from person-based insights
 	// (funnel, retention, user flow, and USER-dimension top K; these resolve
 	// people rather than events, so they exclude regardless of which metric is
-	// selected). Set true to include them. Event totals, numeric aggregations,
+	// selected). Set true to include them. Event totals, aggregations of a property,
 	// and all session metrics always count all traffic regardless of this flag.
 	IncludeCookieless *bool
 	// Country-choropleth query. Only valid when insight_type == MAP.
@@ -4083,6 +4111,7 @@ type EventQuery struct {
 	xxx_hidden_Aggregation         AggregationType        `protobuf:"varint,2,opt,name=aggregation,enum=shared.insights.v1.AggregationType"`
 	xxx_hidden_AggregationProperty *string                `protobuf:"bytes,3,opt,name=aggregation_property,json=aggregationProperty"`
 	xxx_hidden_Hidden              bool                   `protobuf:"varint,4,opt,name=hidden"`
+	xxx_hidden_Percentile          float64                `protobuf:"fixed64,5,opt,name=percentile"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -4147,23 +4176,35 @@ func (x *EventQuery) GetHidden() bool {
 	return false
 }
 
+func (x *EventQuery) GetPercentile() float64 {
+	if x != nil {
+		return x.xxx_hidden_Percentile
+	}
+	return 0
+}
+
 func (x *EventQuery) SetEvent(v *v1.EventFilter) {
 	x.xxx_hidden_Event = v
 }
 
 func (x *EventQuery) SetAggregation(v AggregationType) {
 	x.xxx_hidden_Aggregation = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *EventQuery) SetAggregationProperty(v string) {
 	x.xxx_hidden_AggregationProperty = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *EventQuery) SetHidden(v bool) {
 	x.xxx_hidden_Hidden = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *EventQuery) SetPercentile(v float64) {
+	x.xxx_hidden_Percentile = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *EventQuery) HasEvent() bool {
@@ -4194,6 +4235,13 @@ func (x *EventQuery) HasHidden() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *EventQuery) HasPercentile() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *EventQuery) ClearEvent() {
 	x.xxx_hidden_Event = nil
 }
@@ -4213,6 +4261,11 @@ func (x *EventQuery) ClearHidden() {
 	x.xxx_hidden_Hidden = false
 }
 
+func (x *EventQuery) ClearPercentile() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Percentile = 0
+}
+
 type EventQuery_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -4221,12 +4274,15 @@ type EventQuery_builder struct {
 	// Used for trends, segmentation, usual range, and the second event of retention that adds
 	// up (see RetentionMeasure); ignored for funnel and other retention.
 	Aggregation *AggregationType
-	// Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
+	// Property name to aggregate on. TOTAL, UNIQUE_USERS and PER_USER_AVG ignore it, and every other
+	// type requires it.
 	// Pattern uses * (not +) because this field may be empty for count-based aggregation types.
 	AggregationProperty *string
 	// Leaves the event off the chart, which still reads it in its formulas. Only
 	// with a formula.
 	Hidden *bool
+	// Which percentile, only with PERCENTILE, which requires it. 50 is the median.
+	Percentile *float64
 }
 
 func (b0 EventQuery_builder) Build() *EventQuery {
@@ -4235,16 +4291,20 @@ func (b0 EventQuery_builder) Build() *EventQuery {
 	_, _ = b, x
 	x.xxx_hidden_Event = b.Event
 	if b.Aggregation != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Aggregation = *b.Aggregation
 	}
 	if b.AggregationProperty != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_AggregationProperty = b.AggregationProperty
 	}
 	if b.Hidden != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_Hidden = *b.Hidden
+	}
+	if b.Percentile != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Percentile = *b.Percentile
 	}
 	return m0
 }
@@ -4509,6 +4569,7 @@ type TrendSeries struct {
 	xxx_hidden_Breakdown   map[string]string      `protobuf:"bytes,2,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	xxx_hidden_Points      *[]*DataPoint          `protobuf:"bytes,3,rep,name=points"`
 	xxx_hidden_EventIndex  int32                  `protobuf:"varint,4,opt,name=event_index,json=eventIndex"`
+	xxx_hidden_Total       float64                `protobuf:"fixed64,5,opt,name=total"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -4573,9 +4634,16 @@ func (x *TrendSeries) GetEventIndex() int32 {
 	return 0
 }
 
+func (x *TrendSeries) GetTotal() float64 {
+	if x != nil {
+		return x.xxx_hidden_Total
+	}
+	return 0
+}
+
 func (x *TrendSeries) SetEventKind(v string) {
 	x.xxx_hidden_EventKind = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *TrendSeries) SetBreakdown(v map[string]string) {
@@ -4588,7 +4656,12 @@ func (x *TrendSeries) SetPoints(v []*DataPoint) {
 
 func (x *TrendSeries) SetEventIndex(v int32) {
 	x.xxx_hidden_EventIndex = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *TrendSeries) SetTotal(v float64) {
+	x.xxx_hidden_Total = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *TrendSeries) HasEventKind() bool {
@@ -4605,6 +4678,13 @@ func (x *TrendSeries) HasEventIndex() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *TrendSeries) HasTotal() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *TrendSeries) ClearEventKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_EventKind = nil
@@ -4613,6 +4693,11 @@ func (x *TrendSeries) ClearEventKind() {
 func (x *TrendSeries) ClearEventIndex() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
 	x.xxx_hidden_EventIndex = 0
+}
+
+func (x *TrendSeries) ClearTotal() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Total = 0
 }
 
 type TrendSeries_builder struct {
@@ -4625,6 +4710,11 @@ type TrendSeries_builder struct {
 	// one kind can be told apart. An event with no kind counts every kind, in one
 	// series per kind. A session metric's series has index 0.
 	EventIndex *int32
+	// The number over all of time_range, such as the median of all its values, which can't be made
+	// from points. Always there for an event with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT or
+	// STDDEV and for the session metrics AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, and
+	// never for another. Like a point, it is 0 when no event has a value.
+	Total *float64
 }
 
 func (b0 TrendSeries_builder) Build() *TrendSeries {
@@ -4632,14 +4722,18 @@ func (b0 TrendSeries_builder) Build() *TrendSeries {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.EventKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_EventKind = b.EventKind
 	}
 	x.xxx_hidden_Breakdown = b.Breakdown
 	x.xxx_hidden_Points = &b.Points
 	if b.EventIndex != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_EventIndex = *b.EventIndex
+	}
+	if b.Total != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Total = *b.Total
 	}
 	return m0
 }
@@ -6729,7 +6823,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8e\x9a\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"ߚ\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -6757,7 +6851,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x0eretention_join\x18\x12 \x01(\x0e2!.shared.insights.v1.RetentionJoinB\b\xbaH\x05\x82\x01\x02\x10\x01R\rretentionJoin\x124\n" +
 	"\x16retention_rolling_days\x18\x13 \x01(\bR\x14retentionRollingDays\x12\xea\x02\n" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
-	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges:\xf3\x8b\x01\xbaH\xee\x8b\x01\x1a\xa5\x02\n" +
+	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges:Č\x01\xbaH\xbf\x8c\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xa7\x03\n" +
@@ -6786,8 +6880,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"<insight_query_spec.retention_per_converted_person_not_unique\x12rretention_measure PER_CONVERTED_PERSON takes no UNIQUE_USERS on the second event: everybody it is over has done it\x1a\xde\x01this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_PER_CONVERTED_PERSON|| this.events.size() < 2|| this.events[1].aggregation != shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS\x1a\xdf\x02\n" +
 	"0insight_query_spec.retention_return_on_spend_sum\x12Sretention_measure RETURN_ON_SPEND requires AGGREGATION_TYPE_SUM on the second event\x1a\xd5\x01this.retention_measure != shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND|| (this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM)\x1a\x8f\x02\n" +
 	"7insight_query_spec.retention_spend_with_return_on_spend\x12Uretention_measure RETURN_ON_SPEND requires retention_spend, and nothing else takes it\x1a}has(this.retention_spend)== (this.retention_measure == shared.insights.v1.RetentionMeasure.RETENTION_MEASURE_RETURN_ON_SPEND)\x1a\xf6\x01\n" +
-	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xd7\b\n" +
-	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12{SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation, and SUM for the second event of retention\x1a\x9e\athis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && !(this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
+	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xa8\t\n" +
+	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12\x9a\x01aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for the second event of retention\x1a\xcf\athis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] || this.events.all(e, e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
 	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
@@ -6900,7 +6994,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x12NODE_KIND_PROPERTY\x10\x02\"9\n" +
 	"\aGroupBy\x12\x18\n" +
 	"\x14GROUP_BY_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10GROUP_BY_SESSION\x10\x01\"\x8b\x04\n" +
+	"\x10GROUP_BY_SESSION\x10\x01\"\xfd\b\n" +
 	"\tTopKQuery\x12T\n" +
 	"\tdimension\x18\x01 \x01(\x0e2'.shared.insights.v1.TopKQuery.DimensionB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\tdimension\x12:\n" +
@@ -6915,7 +7009,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x15DIMENSION_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12DIMENSION_PROPERTY\x10\x01\x12\x18\n" +
 	"\x14DIMENSION_EVENT_KIND\x10\x02\x12\x12\n" +
-	"\x0eDIMENSION_USER\x10\x03\"=\n" +
+	"\x0eDIMENSION_USER\x10\x03:\xef\x04\xbaH\xeb\x04\x1a\xe8\x04\n" +
+	"\x1ctop_k_query.metric_supported\x12Itop k can rank by TOTAL, UNIQUE_USERS, PER_USER_AVG, SUM, AVG, MIN or MAX\x1a\xfc\x03this.metric in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX]\"=\n" +
 	"\n" +
 	"TopKResult\x12/\n" +
 	"\x04rows\x18\x01 \x03(\v2\x1b.shared.insights.v1.TopKRowR\x04rows\"\xa0\x01\n" +
@@ -6923,11 +7018,12 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x0fdimension_value\x18\x01 \x01(\tR\x0edimensionValue\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1b\n" +
 	"\tis_others\x18\x03 \x01(\bR\bisOthers\x129\n" +
-	"\aprofile\x18\x04 \x01(\v2\x1f.shared.insights.v1.TopKProfileR\aprofile\"\xc8\x01\n" +
+	"\aprofile\x18\x04 \x01(\v2\x1f.shared.insights.v1.TopKProfileR\aprofile\"\xc2\x06\n" +
 	"\bMapQuery\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12E\n" +
 	"\x06metric\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06metric\x12G\n" +
-	"\x0fmetric_property\x18\x03 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty\"w\n" +
+	"\x0fmetric_property\x18\x03 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty:\xf7\x04\xbaH\xf3\x04\x1a\xf0\x04\n" +
+	"\x1amap_query.metric_supported\x12Smap can measure TOTAL, UNIQUE_USERS, PER_USER_AVG, SUM, AVG, MIN or MAX per country\x1a\xfc\x03this.metric in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX]\"w\n" +
 	"\vTopKProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vexternal_id\x18\x02 \x01(\tR\n" +
@@ -6950,14 +7046,18 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\vFilterGroup\x12?\n" +
 	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x102R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xa4\x05\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xf8\a\n" +
 	"\n" +
 	"EventQuery\x12,\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05event\x12O\n" +
 	"\vaggregation\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\vaggregation\x12Q\n" +
 	"\x14aggregation_property\x18\x03 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x13aggregationProperty\x12\x16\n" +
-	"\x06hidden\x18\x04 \x01(\bR\x06hidden:\xab\x03\xbaH\xa7\x03\x1a\xa4\x03\n" +
-	"-event_query.property_required_for_numeric_agg\x12Maggregation_property is required for SUM, AVG, MIN, and MAX aggregation types\x1a\xa3\x02!(this.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX]) || this.aggregation_property != ''\"m\n" +
+	"\x06hidden\x18\x04 \x01(\bR\x06hidden\x127\n" +
+	"\n" +
+	"percentile\x18\x05 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x9a\x99\x99\x99\x99\xf9X@)\x00\x00\x00\x00\x00\x00\xf0?R\n" +
+	"percentile:\xc6\x05\xbaH\xc2\x05\x1a\xd4\x03\n" +
+	"-event_query.property_required_for_numeric_agg\x12daggregation_property is required for every aggregation type but TOTAL, UNIQUE_USERS and PER_USER_AVG\x1a\xbc\x02this.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG] || this.aggregation_property != ''\x1a\xe8\x01\n" +
+	"&event_query.percentile_with_percentile\x12Qpercentile is required for the aggregation type PERCENTILE, and no other takes it\x1akhas(this.percentile)== (this.aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_PERCENTILE)\"m\n" +
 	"\aFormula\x12E\n" +
 	"\n" +
 	"expression\x18\x01 \x01(\tB%\xbaH\"\xc8\x01\x01r\x1d\x18\xc8\x012\x18^[A-Za-z0-9 .+\\-*/%()]+$R\n" +
@@ -6966,14 +7066,15 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\tBreakdown\x12=\n" +
 	"\bproperty\x18\x01 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\"G\n" +
 	"\fTrendsResult\x127\n" +
-	"\x06series\x18\x01 \x03(\v2\x1f.shared.insights.v1.TrendSeriesR\x06series\"\x90\x02\n" +
+	"\x06series\x18\x01 \x03(\v2\x1f.shared.insights.v1.TrendSeriesR\x06series\"\xa6\x02\n" +
 	"\vTrendSeries\x12\x1d\n" +
 	"\n" +
 	"event_kind\x18\x01 \x01(\tR\teventKind\x12L\n" +
 	"\tbreakdown\x18\x02 \x03(\v2..shared.insights.v1.TrendSeries.BreakdownEntryR\tbreakdown\x125\n" +
 	"\x06points\x18\x03 \x03(\v2\x1d.shared.insights.v1.DataPointR\x06points\x12\x1f\n" +
 	"\vevent_index\x18\x04 \x01(\x05R\n" +
-	"eventIndex\x1a<\n" +
+	"eventIndex\x12\x14\n" +
+	"\x05total\x18\x05 \x01(\x01R\x05total\x1a<\n" +
 	"\x0eBreakdownEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"*\n" +
@@ -7079,7 +7180,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x10GRANULARITY_HOUR\x10\x02\x12\x13\n" +
 	"\x0fGRANULARITY_DAY\x10\x03\x12\x14\n" +
 	"\x10GRANULARITY_WEEK\x10\x04\x12\x15\n" +
-	"\x11GRANULARITY_MONTH\x10\x05*\xfd\x01\n" +
+	"\x11GRANULARITY_MONTH\x10\x05*\x97\x03\n" +
 	"\x0fAggregationType\x12 \n" +
 	"\x1cAGGREGATION_TYPE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AGGREGATION_TYPE_TOTAL\x10\x01\x12!\n" +
@@ -7088,7 +7189,13 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x14AGGREGATION_TYPE_SUM\x10\x04\x12\x18\n" +
 	"\x14AGGREGATION_TYPE_AVG\x10\x05\x12\x18\n" +
 	"\x14AGGREGATION_TYPE_MIN\x10\x06\x12\x18\n" +
-	"\x14AGGREGATION_TYPE_MAX\x10\a*\x95\x02\n" +
+	"\x14AGGREGATION_TYPE_MAX\x10\a\x12\x1f\n" +
+	"\x1bAGGREGATION_TYPE_PERCENTILE\x10\b\x12 \n" +
+	"\x1cAGGREGATION_TYPE_TRIMMED_AVG\x10\t\x12\x19\n" +
+	"\x15AGGREGATION_TYPE_MODE\x10\n" +
+	"\x12\x1d\n" +
+	"\x19AGGREGATION_TYPE_DISTINCT\x10\v\x12\x1b\n" +
+	"\x17AGGREGATION_TYPE_STDDEV\x10\f*\x95\x02\n" +
 	"\x10RetentionMeasure\x12!\n" +
 	"\x1dRETENTION_MEASURE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bRETENTION_MEASURE_CAME_BACK\x10\x01\x12 \n" +
