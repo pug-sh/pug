@@ -92,12 +92,7 @@ func (s *Scheduler) pollAndPublish(ctx context.Context) {
 
 	var failCount int
 	for _, c := range dueCampaigns {
-		msg := campaigns.CampaignMessage{
-			CampaignID: c.ID,
-			ProjectID:  c.ProjectID,
-		}
-
-		data, err := json.Marshal(msg)
+		data, err := json.Marshal(campaigns.NewCampaignMessage(c))
 		if err != nil {
 			failCount++
 			slog.ErrorContext(ctx, "failed to marshal campaign message",

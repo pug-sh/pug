@@ -3,12 +3,16 @@ package campaigns
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
+
+var scheduled = time.Date(2026, 5, 4, 9, 30, 0, 123456000, time.UTC)
 
 func TestCampaignMessageMarshal(t *testing.T) {
 	msg := CampaignMessage{
-		CampaignID: "camp_123",
-		ProjectID:  "proj_456",
+		CampaignID:    "camp_123",
+		ProjectID:     "proj_456",
+		ScheduledTime: scheduled,
 	}
 
 	data, err := json.Marshal(msg)
@@ -16,7 +20,7 @@ func TestCampaignMessageMarshal(t *testing.T) {
 		t.Fatalf("Marshal() unexpected error: %v", err)
 	}
 
-	want := `{"campaign_id":"camp_123","project_id":"proj_456"}`
+	want := `{"campaign_id":"camp_123","project_id":"proj_456","scheduled_time":"2026-05-04T09:30:00.123456Z"}`
 	if string(data) != want {
 		t.Errorf("Marshal() = %s, want %s", data, want)
 	}
@@ -45,7 +49,7 @@ func TestCampaignMessageRoundTrip(t *testing.T) {
 	}{
 		{
 			name: "typical values",
-			msg:  CampaignMessage{CampaignID: "camp_rt1", ProjectID: "proj_rt1"},
+			msg:  CampaignMessage{CampaignID: "camp_rt1", ProjectID: "proj_rt1", ScheduledTime: scheduled},
 		},
 		{
 			name: "empty strings",
@@ -74,6 +78,9 @@ func TestCampaignMessageRoundTrip(t *testing.T) {
 			}
 			if got.ProjectID != tt.msg.ProjectID {
 				t.Errorf("ProjectID = %q, want %q", got.ProjectID, tt.msg.ProjectID)
+			}
+			if !got.ScheduledTime.Equal(tt.msg.ScheduledTime) {
+				t.Errorf("ScheduledTime = %s, want %s", got.ScheduledTime, tt.msg.ScheduledTime)
 			}
 		})
 	}
