@@ -2,6 +2,7 @@ package insights_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -9,6 +10,41 @@ import (
 )
 
 var ctx = context.Background()
+
+func TestFunnelTimingSample(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	users := make([]insights.FunnelUserEvents, 257)
+	for i := range users {
+		delta := time.Duration(256-i) * 250 * time.Millisecond
+		users[i] = insights.FunnelUserEvents{
+			Times:       []time.Time{start, start.Add(delta)},
+			StepMatches: []int64{0, 1},
+		}
+	}
+	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"cart", "purchase"}, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	timing := series[0].GetSteps()[1].GetTiming()
+	sample := timing.GetSampleSeconds()
+	if len(sample) != 128 || !slices.IsSorted(sample) {
+		t.Fatalf("want 128 sorted sample values, got %v", sample)
+	}
+	if sample[0] != 0 || sample[1] != 0.5 || sample[127] != 64 {
+		t.Errorf("sample lost its endpoints or subsecond precision: %v", sample)
+	}
+	var total int64
+	for _, bucket := range timing.GetDistribution() {
+		total += bucket.GetCount()
+	}
+	if total != int64(len(users)) || timing.GetMedian().AsDuration() != 32*time.Second {
+		t.Errorf("summary must cover all converters, got count %d and median %v", total, timing.GetMedian())
+	}
+}
 
 func TestComputeFunnelTiming(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
@@ -704,6 +740,12 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 
 	usStep1 := rows[1]
 	deStep1 := rows[3]
+	if got := usStep1.Timing.SampleSeconds; !slices.Equal(got, []float64{10, 20}) {
+		t.Errorf("US sample: got %v, want [10 20]", got)
+	}
+	if got := deStep1.Timing.SampleSeconds; !slices.Equal(got, []float64{600, 1200, 7200}) {
+		t.Errorf("DE sample: got %v, want [600 1200 7200]", got)
+	}
 
 	if usStep1.Breakdowns[0] != "US" || deStep1.Breakdowns[0] != "DE" {
 		t.Fatalf("breakdown ordering: got rows[1]=%v rows[3]=%v", usStep1.Breakdowns, deStep1.Breakdowns)

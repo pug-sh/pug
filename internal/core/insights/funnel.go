@@ -184,6 +184,7 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 					timing.Median, _ = medianSorted(accs[i].times)
 					timing.P95, _ = percentileSorted(accs[i].times, 0.95)
 					timing.Distribution = distributionCountsSorted(accs[i].times)
+					timing.SampleSeconds = funnelSampleSeconds(accs[i].times)
 				}
 				row.Timing = timing
 			}

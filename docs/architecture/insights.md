@@ -51,6 +51,7 @@ When `include_step_timing` is true, each `FunnelStep` includes a `StepTiming` su
 - `StepTiming.median`: average-of-two-middles median
 - `StepTiming.p95`: nearest-rank ceiling p95
 - `StepTiming.distribution`: `repeated DistributionBucket` histogram across 8 fixed buckets: `0-30s`, `30s-2m`, `2-5m`, `5-15m`, `15-60m`, `1-6h`, `6-24h`, `24h+`
+- `StepTiming.sample_seconds`: up to 128 observed durations in seconds. Larger groups are sampled at evenly spaced ranks, including the minimum and maximum. Summary statistics and bucket counts use every timed conversion.
 
 `FunnelStep.timing` is **absent** (nil) for step 0 (the entry step has no conversion time) and when `include_step_timing` is false. Steps with zero converters still emit `Timing` with a zero-filled distribution slice (not absent); this distinguishes "timing not applicable" (step 0, `nil`) from "nobody converted yet" (allocated zeros). `DistributionBucket.upper_bound` (`google.protobuf.Duration`) is absent on the open-ended last bucket; clients should use `label` for display in that case.
 
