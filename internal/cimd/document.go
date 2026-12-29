@@ -12,6 +12,13 @@ import (
 
 const maxClientNameRunes = 200
 
+// otherHosts maps a client_id's host to the company's other hosts its document lists. A
+// whole domain isn't allowed: on some companies' subdomains, strangers can publish.
+var otherHosts = map[string][]string{
+	"cursor.com": {"www.cursor.com", "grok.com"},
+	"grok.com":   {"console.x.ai"},
+}
+
 // Document is the part of a client's metadata document pug reads.
 type Document struct {
 	ClientID                          string   `json:"client_id"`
@@ -44,8 +51,7 @@ func parse(body []byte, clientID, host string) (Document, error) {
 	if err := json.Unmarshal(body, &d); err != nil {
 		return Document{}, err
 	}
-	// Grok lists a console.x.ai redirect beside its grok.com one, so a redirect pug
-	// won't send codes to is dropped rather than refusing the client.
+	// Drops a redirect pug won't send codes to, and keeps the client for its other ones.
 	d.RedirectURIs = slices.DeleteFunc(d.RedirectURIs, func(r string) bool { return !redirectAllowed(r, host) })
 	if err := d.check(clientID); err != nil {
 		return Document{}, err
@@ -84,8 +90,8 @@ func absentOrHas(list []string, v string) bool {
 	return list == nil || slices.Contains(list, v)
 }
 
-// redirectAllowed is https on the client's own host, so a document can't send
-// codes to another host, or http or https on a loopback host.
+// redirectAllowed is http or https on a loopback host, or https on the client's own host
+// or one of its otherHosts, so a document can't send codes to someone else's site.
 func redirectAllowed(redirect, host string) bool {
 	u, ok := parseRedirect(redirect)
 	switch {
@@ -94,7 +100,8 @@ func redirectAllowed(redirect, host string) bool {
 	case isLoopback(u):
 		return u.Scheme == "http" || u.Scheme == "https"
 	default:
-		return u.Scheme == "https" && strings.EqualFold(u.Hostname(), host)
+		to, own := strings.ToLower(u.Hostname()), strings.ToLower(host)
+		return u.Scheme == "https" && (to == own || slices.Contains(otherHosts[own], to))
 	}
 }
 
