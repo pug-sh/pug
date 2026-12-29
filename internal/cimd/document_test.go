@@ -13,11 +13,13 @@ const (
 	claudeCodeID   = "https://claude.ai/oauth/claude-code-client-metadata"
 	chatGPTID      = "https://chatgpt.com/oauth/client.json"
 	grokID         = "https://grok.com/oauth/mcp-client.json"
+	cursorID       = "https://cursor.com/oauth/mcp-client.json"
 )
 
-// The documents as served on 2026-11-08, and Grok's on 2026-11-13.
+// The documents as served on 2026-11-08, and Grok's and Cursor's on 2026-12-29.
 var realDocuments = map[string]string{
-	grokID:       `{"client_id":"https://grok.com/oauth/mcp-client.json","client_name":"Grok","client_uri":"https://grok.com","logo_uri":"https://grok.com/icon-512x512.png","redirect_uris":["https://grok.com/connectors-oauth-exchange-code/","https://console.x.ai/connectors-oauth-exchange-code/"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}`,
+	grokID:       `{"client_id":"https://grok.com/oauth/mcp-client.json","client_name":"Grok","client_uri":"https://grok.com","logo_uri":"https://grok.com/icon-512x512.png","redirect_uris":["https://grok.com/connectors-oauth-exchange-code/","https://console.x.ai/connectors-oauth-exchange-code/","http://localhost:8787/callback","http://127.0.0.1:8787/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}`,
+	cursorID:     `{"client_id":"https://cursor.com/oauth/mcp-client.json","client_name":"Cursor","client_uri":"https://cursor.com","logo_uri":"https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/uploads/cursorlogomcpv3.svg","redirect_uris":["https://www.cursor.com/agents/mcp/oauth/callback","https://www.cursor.com/bot/mcp/oauth/callback","https://grok.com/connectors-oauth-exchange-code/","http://localhost:8787/callback","http://127.0.0.1:8787/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","client_ip_ranges_uri":"https://cursor.com/oauth/mcp-client-ip-ranges.json"}`,
 	claudeID:     `{"client_id":"https://claude.ai/oauth/mcp-oauth-client-metadata","client_name":"Claude","client_uri":"https://claude.ai","redirect_uris":["https://claude.ai/api/mcp/auth_callback"],"grant_types":["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:jwt-bearer"],"response_types":["code"],"token_endpoint_auth_method":"none"}`,
 	claudeCodeID: `{"client_id":"https://claude.ai/oauth/claude-code-client-metadata","client_name":"Claude Code","client_uri":"https://claude.ai","redirect_uris":["http://localhost/callback","http://127.0.0.1/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}`,
 	chatGPTID:    `{"client_id":"https://chatgpt.com/oauth/client.json","client_uri":"https://chatgpt.com/","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"],"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"client_name":"ChatGPT","logo_uri":"https://persistent.oaistatic.com/sonic/misc/openai-logo.png","token_endpoint_auth_signing_alg":"RS256","jwks_uri":"https://chatgpt.com/oauth/jwks.json"}`,
@@ -45,6 +47,12 @@ func TestRealDocumentsPass(t *testing.T) {
 		{claudeCodeID, "http://127.0.0.1:53682/callback", "Claude Code"},
 		{chatGPTID, "https://chatgpt.com/connector_platform_oauth_redirect", "ChatGPT"},
 		{grokID, "https://grok.com/connectors-oauth-exchange-code/", "Grok"},
+		{grokID, "https://console.x.ai/connectors-oauth-exchange-code/", "Grok"},
+		{grokID, "http://127.0.0.1:8787/callback", "Grok"},
+		{cursorID, "https://www.cursor.com/agents/mcp/oauth/callback", "Cursor"},
+		{cursorID, "https://www.cursor.com/bot/mcp/oauth/callback", "Cursor"},
+		{cursorID, "https://grok.com/connectors-oauth-exchange-code/", "Cursor"},
+		{cursorID, "http://localhost:8787/callback", "Cursor"},
 	} {
 		doc, err := c.Fetch(t.Context(), tc.clientID)
 		if err != nil || doc.ClientName != tc.name || !doc.Lists(tc.redirect) {
@@ -136,14 +144,29 @@ func TestDocumentRefusals(t *testing.T) {
 }
 
 func TestRedirectOnAnotherHostIsDropped(t *testing.T) {
-	const id = "https://example.com/client.json"
-	c := documents(map[string]string{id: exampleDocument(id, "https://example.com/callback", "https://evil.example/callback")})
-	doc, err := c.Fetch(t.Context(), id)
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	if !doc.Lists("https://example.com/callback") || doc.Lists("https://evil.example/callback") {
-		t.Errorf("redirect_uris = %v, want only the one on example.com", doc.RedirectURIs)
+	for _, tc := range []struct {
+		host, redirect string
+		listed         bool
+	}{
+		{"EXAMPLE.com", "https://example.COM/callback", true},
+		{"example.com", "https://evil.example/callback", false},
+		{"example.com", "https://www.example.com/callback", false},
+		{"example.com", "https://example.com.evil.example/callback", false},
+		// otherHosts goes by the client_id's exact host, and only one way.
+		{"example.com", "https://console.x.ai/callback", false},
+		{"docs.grok.com", "https://console.x.ai/callback", false},
+		{"grok.com", "https://www.console.x.ai/callback", false},
+		{"grok.com", "javascript://console.x.ai/callback", false},
+		{"grok.com", "https://cursor.com/callback", false},
+	} {
+		id, own := "https://"+tc.host+"/client.json", "https://"+tc.host+"/callback"
+		doc, err := documents(map[string]string{id: exampleDocument(id, own, tc.redirect)}).Fetch(t.Context(), id)
+		if err != nil {
+			t.Fatalf("Fetch(%s): %v", id, err)
+		}
+		if !doc.Lists(own) || doc.Lists(tc.redirect) != tc.listed {
+			t.Errorf("%s: redirect_uris = %v, want %s listed = %v", id, doc.RedirectURIs, tc.redirect, tc.listed)
+		}
 	}
 }
 
