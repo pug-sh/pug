@@ -87,6 +87,29 @@ func TestClickedLinksCarryHref(t *testing.T) {
 	}
 }
 
+// The web SDK sends what a clicked link or button is called, and nothing for
+// a click elsewhere.
+func TestClickedControlsCarryLabel(t *testing.T) {
+	labeled := map[any]int{}
+	for range 1000 {
+		props := (&sessionState{r: newSource()}).apply(step{kind: "click"})
+		label, ok := props["label"]
+		if !ok {
+			if (props["tag"] == "A" || props["tag"] == "BUTTON") && props["text"] != "" {
+				t.Fatalf("click on %v %q has no label", props["tag"], props["text"])
+			}
+			continue
+		}
+		if props["tag"] != "A" && props["tag"] != "BUTTON" || label == "" || label != props["text"] {
+			t.Fatalf("click on %v %q has label %q", props["tag"], props["text"], label)
+		}
+		labeled[props["tag"]]++
+	}
+	if labeled["A"] == 0 || labeled["BUTTON"] == 0 {
+		t.Errorf("labeled clicks by tag: %v, want both A and BUTTON", labeled)
+	}
+}
+
 func TestPurchaseCarriesBoardProperties(t *testing.T) {
 	methods := map[string]map[string]bool{
 		"web":     {"card": true, "paypal": true, "apple_pay": true, "google_pay": true},

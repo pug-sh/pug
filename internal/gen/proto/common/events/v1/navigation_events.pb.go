@@ -199,6 +199,7 @@ type ClickProperties struct {
 	xxx_hidden_X           int32                  `protobuf:"varint,5,opt,name=x"`
 	xxx_hidden_Y           int32                  `protobuf:"varint,6,opt,name=y"`
 	xxx_hidden_Href        *string                `protobuf:"bytes,7,opt,name=href"`
+	xxx_hidden_Label       *string                `protobuf:"bytes,8,opt,name=label"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -294,39 +295,54 @@ func (x *ClickProperties) GetHref() string {
 	return ""
 }
 
+func (x *ClickProperties) GetLabel() string {
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *ClickProperties) SetClass(v string) {
 	x.xxx_hidden_Class = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *ClickProperties) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
 func (x *ClickProperties) SetTag(v string) {
 	x.xxx_hidden_Tag = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *ClickProperties) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
 }
 
 func (x *ClickProperties) SetX(v int32) {
 	x.xxx_hidden_X = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *ClickProperties) SetY(v int32) {
 	x.xxx_hidden_Y = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
 }
 
 func (x *ClickProperties) SetHref(v string) {
 	x.xxx_hidden_Href = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *ClickProperties) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *ClickProperties) HasClass() bool {
@@ -378,6 +394,13 @@ func (x *ClickProperties) HasHref() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *ClickProperties) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *ClickProperties) ClearClass() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Class = nil
@@ -413,6 +436,11 @@ func (x *ClickProperties) ClearHref() {
 	x.xxx_hidden_Href = nil
 }
 
+func (x *ClickProperties) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Label = nil
+}
+
 type ClickProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -432,6 +460,18 @@ type ClickProperties_builder struct {
 	// click on anything else, for a link to a script or to a place on the same
 	// page, and inside an element marked data-pug-no-capture or contenteditable.
 	Href *string
+	// What the clicked control is called, up to 50 characters, when the click was
+	// on a link, a button, a tab, a menu item or a details summary, or inside
+	// one: its aria-label, or else its own text, or else the text inside it when
+	// that is in one piece, or else the alt or aria-label of its only image, as
+	// in "Home" for a logo. Unset for a click on anything else, and where a label
+	// could give away more: on a card, which is a control around several pieces
+	// of text with none of its own, on a field such as a checkbox or a dropdown,
+	// on a link whose href reads "redacted", on an element that is
+	// contenteditable or marked data-pug-no-capture, or has a marked part, and
+	// when the label holds an email address, a phone or card number, or a date
+	// with its year.
+	Label *string
 }
 
 func (b0 ClickProperties_builder) Build() *ClickProperties {
@@ -439,32 +479,36 @@ func (b0 ClickProperties_builder) Build() *ClickProperties {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Class != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_Class = b.Class
 	}
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.Tag != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_Tag = b.Tag
 	}
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_Text = b.Text
 	}
 	if b.X != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_X = *b.X
 	}
 	if b.Y != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_Y = *b.Y
 	}
 	if b.Href != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
 		x.xxx_hidden_Href = b.Href
+	}
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_Label = b.Label
 	}
 	return m0
 }
@@ -927,7 +971,7 @@ const file_common_events_v1_navigation_events_proto_rawDesc = "" +
 	"\x14ScreenViewProperties\x12'\n" +
 	"\vscreen_name\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"screenName\x12!\n" +
-	"\fscreen_class\x18\x02 \x01(\tR\vscreenClass:\x15\x82\xb5\x18\vscreen_view\x92\xb5\x18\x02\x02\x03\"\x9d\x01\n" +
+	"\fscreen_class\x18\x02 \x01(\tR\vscreenClass:\x15\x82\xb5\x18\vscreen_view\x92\xb5\x18\x02\x02\x03\"\xb3\x01\n" +
 	"\x0fClickProperties\x12\x14\n" +
 	"\x05class\x18\x01 \x01(\tR\x05class\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x10\n" +
@@ -935,7 +979,8 @@ const file_common_events_v1_navigation_events_proto_rawDesc = "" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\f\n" +
 	"\x01x\x18\x05 \x01(\x05R\x01x\x12\f\n" +
 	"\x01y\x18\x06 \x01(\x05R\x01y\x12\x12\n" +
-	"\x04href\x18\a \x01(\tR\x04href:\x0e\x82\xb5\x18\x05click\x92\xb5\x18\x01\x01\"\x8a\x01\n" +
+	"\x04href\x18\a \x01(\tR\x04href\x12\x14\n" +
+	"\x05label\x18\b \x01(\tR\x05label:\x0e\x82\xb5\x18\x05click\x92\xb5\x18\x01\x01\"\x8a\x01\n" +
 	"\x13RageClickProperties\x12(\n" +
 	"\vclick_count\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x02R\n" +
 	"clickCount\x12\x18\n" +
