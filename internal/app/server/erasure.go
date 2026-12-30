@@ -22,7 +22,7 @@ func warnStalledErasures(ctx context.Context, hasStalled func(context.Context) (
 	if !found {
 		return
 	}
-	err = errors.New("erasure requests have been pending for over an hour; check that pug cron erasure is scheduled and succeeding")
+	err = errors.New("erasure requests have been pending for over an hour; check that pug scheduler is running, or pug cron erasure scheduled, and that it succeeds")
 	slog.ErrorContext(ctx, "erasure requests are not being carried out", slogx.Error(err))
 	telemetry.RecordError(ctx, err)
 }

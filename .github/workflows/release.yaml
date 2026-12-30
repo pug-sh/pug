@@ -1,8 +1,9 @@
 name: Release
 
 # Releases are deliberate, not every push. Pushing a SemVer tag (vX.Y.Z) builds the
-# per-role images listed below and pushes them to GHCR (GitHub Container Registry). Plain
-# branch pushes never trigger this; they only run CI (ci.yaml).
+# images listed below, one with the whole CLI and one per role, and pushes them to GHCR
+# (GitHub Container Registry). Plain branch pushes never trigger this; they only run CI
+# (ci.yaml).
 on:
   push:
     tags:
@@ -18,8 +19,8 @@ permissions:
   packages: write # push images to GHCR via the built-in GITHUB_TOKEN
 
 env:
-  # Package-per-role on GHCR under the org: ghcr.io/pug-sh/pug-<name>.
-  IMAGE_PREFIX: ghcr.io/pug-sh/pug
+  # The whole CLI's package on GHCR. A role's is this with -<name>.
+  IMAGE: ghcr.io/pug-sh/pug
 
 jobs:
   image:
@@ -28,7 +29,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The whole CLI, for `pug start`, `pug scheduler` and `pug migrate`, which reads schema/.
+          - { name: "",                      cmd: pug,                      target: migrate }
           - { name: server,                  cmd: server,                   target: app }
+          - { name: scheduler,               cmd: scheduler,                target: app }
           - { name: worker-events,           cmd: workers/events,           target: worker }
           - { name: worker-email,            cmd: workers/email,            target: worker }
           - { name: worker-profile-identify, cmd: workers/profile/identify, target: worker }
@@ -71,7 +75,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}
+          images: ${{ env.IMAGE }}${{ matrix.name && '-' }}${{ matrix.name }}
           # vX.Y.Z is tagged :X.Y.Z and :X.Y; :latest is added automatically for
           # non-prerelease semver tags (flavor latest=auto).
           tags: |

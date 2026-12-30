@@ -401,7 +401,7 @@ then refetch the project list instead of refreshing the session.
 | | Cloud | Self-hosted |
 |---|---|---|
 | Delete button and RPC | same | same |
-| The job | a CronJob runs `pug cron purge` every 5 minutes | the operator schedules `pug cron purge`, like `pug cron usage` |
+| The job | a CronJob runs `pug cron purge` every 5 minutes | `pug scheduler` runs it every 5 minutes, or the operator schedules `pug cron purge` |
 | If the job never runs | | The project is hidden and its keys are dead, but its data stays. `project_deletions` shows it `pending`, and the server logs an error at every start. |
 | Usage rows | kept and billed | kept. Billing is off, so they only feed the usage page. |
 | Operator command | support deletes on request | the operator deletes without an org admin |
@@ -516,7 +516,7 @@ Tests:
 |---|---|
 | `internal/app/cron/purge`, `cmd/cron/purge` (new) | the pass: lock, root span, timeout, exit code. `cron.JobPurge` joins the lock keys. |
 | `internal/app/server` | a startup check that logs an error for any deletion stuck over a day |
-| `cmd/pug` | `pug cron purge`. `pug dev` lists it as not scheduled, like `pug cron usage`. |
+| `cmd/pug` | `pug cron purge` |
 | `.github/workflows/release.yaml`, `Makefile` | a `cron-purge` image beside `cron-usage` |
 | `CLAUDE.md` | `pug cron purge` beside `pug cron usage` |
 

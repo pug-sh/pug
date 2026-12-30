@@ -410,8 +410,8 @@ machine and are only indicative; the rows and bytes don't depend on load.
 The pass never fails a request because its deletes are slow, failing or killed,
 so the ledger can't say `FAILED` for a person whose deletes land later. An
 operator who needs erasure's deletes off a table for a while, to kill one or for
-maintenance, suspends the CronJob first. Otherwise a killed delete comes back at
-the next pass.
+maintenance, suspends the CronJob, or stops `pug scheduler`, first. Otherwise a
+killed delete comes back at the next pass.
 
 ### Late writes
 
@@ -655,11 +655,11 @@ check below reports one longer than an hour.
 
 | | Cloud | Self-hosted |
 |---|---|---|
-| `pug cron erasure` | a CronJob every 5 minutes | the operator schedules it every 5 minutes |
+| `pug cron erasure` | a CronJob every 5 minutes | `pug scheduler` runs it every 5 minutes, or the operator schedules it |
 | The compliance worker | removed | removed |
 
-A self-hosted install that upgrades without scheduling the pass records requests
-that never finish. The server reports that at startup.
+A self-hosted install that runs neither records requests that never finish. The
+server reports that at startup.
 
 ## Failures and alerts
 
@@ -677,14 +677,12 @@ last successful run.
 
 ## Local development
 
-`pug dev` no longer starts the compliance worker. It lists `pug cron erasure`
-as not scheduled, like purge and retention, so a local erasure needs `pug cron
-erasure` run by hand, and more than once. The first run freezes the request and
-queues its deletes. A pass checks what is done before it queues anything, so
-only a later run, once ClickHouse has applied the deletes, completes the
-request. Run it until `GetDeletionRequest` reports the
-request `COMPLETED`. Running scheduled jobs inside `pug dev` would be a change
-for all of them, not this one.
+`pug dev` runs no scheduled jobs, so a local erasure needs `pug scheduler`
+beside it, or `pug cron erasure` run by hand, and more than once. The first run
+freezes the request and queues its deletes. A pass checks what is done before it
+queues anything, so only a later run, once ClickHouse has applied the deletes,
+completes the request. Run it until `GetDeletionRequest` reports the request
+`COMPLETED`.
 
 ## Left to the builder
 

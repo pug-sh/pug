@@ -112,6 +112,10 @@ This runs the API server on `http://localhost:3000` and every worker in one
 process. The banner shows whether each backing service is reachable. Press
 Ctrl+C to stop.
 
+It runs no scheduled jobs, such as the one that erases a deleted project. When you
+need them, run `./bin/pug scheduler` in a second terminal, or `./bin/pug cron <job>`
+for one pass of one job.
+
 ## 6. Sign in as the admin
 
 Run the dashboard from its own repo, cloned next to this one:

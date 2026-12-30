@@ -291,8 +291,6 @@ func start(ctx context.Context, d *deps) error {
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 
 	// SDK
-	sdkProfilesPath, sdkProfilesHandler := sdkprofilesv1connect.NewProfilesSDKServiceHandler(
-		sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts)
 	geoProvider := geo.CloudflareProvider{}
 	uaParser, err := useragent.NewParser()
 	if err != nil {
@@ -356,9 +354,14 @@ func start(ctx context.Context, d *deps) error {
 	// SDK only (API key auth). CORS is wildcard with credentials disabled because
 	// customer sites embedding the SDK have arbitrary origins; auth lives entirely
 	// in the x-api-key header, so there are no ambient credentials to protect.
-	handle(sdkProfilesPath, pogrpc.WithSDKCORS(sdkMW.Wrap(sdkProfilesHandler)))
 	handle(eventsPath, pogrpc.WithSDKCORS(sdkMW.Wrap(eventsHandler)))
-	// Without file storage it stays unmounted, and CheckCompatibility says disabled.
+	slog.InfoContext(ctx, "profiles", slog.Bool("enabled", bool(d.profiles.Enabled)))
+	// What a server isn't set up for stays unmounted, and CheckCompatibility says disabled.
+	if d.profiles.Enabled {
+		path, handler := sdkprofilesv1connect.NewProfilesSDKServiceHandler(
+			sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts)
+		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
+	}
 	if d.recordings != nil {
 		path, handler := sdkrecordingsv1connect.NewRecordingsServiceHandler(
 			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts)

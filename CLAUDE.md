@@ -34,9 +34,9 @@ make clickstack
 # the build finished. A database with no events and no insert running gets the MV
 # with no cutover and no wait, if its user can read system.processes. Refuses a
 # built or half-built rollup unless given --truncate, which needs
-# PUG_ROLLUP_30M_ENABLED off on every server, `pug cron tiles` and `pug cron weekly`
-# until it has finished, and no other build running. A server started with the setting
-# on and no finished MV warns and serves without it.
+# PUG_ROLLUP_30M_ENABLED off on every server and on `pug scheduler`, or `pug cron tiles`
+# and `pug cron weekly`, until it has finished, and no other build running. A server
+# started with the setting on and no finished MV warns and serves without it.
 ./bin/pug clickhouse rebuild-rollup [--truncate] [--max-memory-usage <bytes>]
 
 # Build the demo project for local dev (docs/architecture/demo.md). Resets Postgres +
@@ -45,7 +45,11 @@ make clickstack
 # the demo up to now, or builds the new one beside an old one.
 ./bin/pug seed
 
-# Start development server + workers together
+# Start development server + workers together. A small self-hosted install runs this too,
+# as `pug start` from the image with the whole CLI (ghcr.io/pug-sh/pug), beside
+# `pug scheduler`. It exits 1 when a part of it fails. PUG_PROFILES_ENABLED=false (true
+# unless set) leaves out the three profile workers, and has the server refuse `identify`
+# (sdk.profiles.v1 unmounted), which only they carry out.
 ./bin/pug dev
 
 # Start server only
@@ -57,11 +61,23 @@ make clickstack
 ./bin/pug worker profile alias
 ./bin/pug worker profile upsert
 
+# Every scheduled job in one process, for whoever would rather not schedule each
+# `pug cron <job>` below. Pug Cloud runs a CronJob per job, and self-hosters this (image
+# `scheduler`, cmd/scheduler), so read "Nothing else schedules it" below as "nothing but
+# this". A job runs on its own timer, and only when its feature is on, the two billing
+# jobs included. At start it prints which jobs are on, and why the others are off.
+# PUG_USAGE_METERING_ENABLED, PUG_TILE_REFRESH_ENABLED and PUG_IDEA_TESTS_ENABLED (true
+# unless set; only the scheduler reads them) turn off the three jobs with no other switch.
+# purge, erasure and expired-tokens always run. /readyz on PUG_WORKER_HEALTH_ADDR answers
+# 503, naming the jobs, while a job's last pass failed. A new job needs a row in
+# internal/app/scheduler/jobs.go, or a test fails.
+./bin/pug scheduler
+
 # One event usage metering pass, then exits: uniqExact(event_id) per (project,
 # day) in ClickHouse, stored in Postgres so the dashboard's headline total is a
 # single-row lookup. Deployed as a k8s CronJob (image `cron-usage`, cmd/cron/usage); there
-# is no long-running meter, so the cadence is the CronJob's schedule, not a
-# constant here. Runs under a pg_try_advisory_xact_lock so an overrunning pass
+# is no long-running meter, so the cadence is the CronJob's schedule, or hourly in
+# `pug scheduler`. Runs under a pg_try_advisory_xact_lock so an overrunning pass
 # can't double-meter (the lock tx disables idle_in_transaction_session_timeout, or
 # it would be dropped mid-pass), and exits non-zero when the pass failed (a CronJob's only
 # success signal), with two deliberate exceptions that exit 0: lock contention,
@@ -237,8 +253,9 @@ make clickstack
 # cmd/cron/ideas), under its own advisory lock and a 45m timeout, with the servers'
 # PUG_INSIGHTS_MAX_MEMORY_USAGE so that both allow a query the same memory. A project
 # has its turn once a day, in the first run after its own midnight. It runs one query at
-# a time, on a quarter of ClickHouse's cores. It has no switch. Nothing else schedules
-# it: without it an idea is tested only when someone asks, and the page says so.
+# a time, on a quarter of ClickHouse's cores. Only `pug scheduler` has a switch for it.
+# Nothing else schedules it: without it an idea is tested only when someone asks, and the
+# page says so.
 ./bin/pug cron ideas
 
 # The demo, a made-up pet shop (docs/architecture/demo.md). Gated by PUG_DEMO_ENABLED

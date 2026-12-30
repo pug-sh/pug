@@ -184,9 +184,10 @@ A run that left no recording past its length notes that in `cron_state`, as
 files. A server with file storage checks every hour, since a
 deployment that never schedules this job keeps every recording. When the oldest
 files are from over 32 days ago and no run has noted that in the last 2 days, it
-logs `recordings older than 32 days: is pug cron retention scheduled, and does it
-succeed?` and counts `recordings.retention_overdue_total`. It looks at the files,
-which go last, so it also finds what a failed run left.
+logs `recordings older than 32 days: is pug scheduler running, or pug cron
+retention scheduled, and does it succeed?` and counts
+`recordings.retention_overdue_total`. It looks at the files, which go last, so it
+also finds what a failed run left.
 
 ### Safety
 
@@ -218,8 +219,9 @@ shorter length starts a wait, and replaces `days` after 30 days unchanged. A
 drop to the free length, for an org that had a subscription that didn't fail
 and has none live, starts no wait: the job records it with a null
 `pending_since`, and the expire sets that to now. An org with no row counts as
-none, so its first length waits too, and as 30 days for recordings. The table
-updates even with the switch off, so turning the switch on starts no new waits.
+none, so its first length waits too, and as 30 days for recordings. Each run
+updates the table, even with the switch off, so turning the switch on starts no
+new waits.
 
 ## Cloud and self-hosted
 
@@ -228,7 +230,12 @@ updates even with the switch off, so turning the switch on starts no new waits.
 | Default | 1 year free, 5 years paying | `PUG_RETENTION_DAYS`. Unset keeps everything. |
 | An org's own length | `pug billing set --retention-days` | the same |
 | Recordings | 30 days, or `pug billing set --recordings-days` | the same |
-| `pug cron retention` | a daily CronJob | the operator schedules it daily |
+| `pug cron retention` | a daily CronJob | `pug scheduler` runs it daily, or the operator schedules it |
+
+`pug scheduler` leaves the job out while `PUG_RETENTION_ENABLED` is off and there
+is no replay storage. So there the 30-day waits start once the switch is on, and
+only `pug cron retention` run by hand logs anything before that. Keep the storage
+settings until the last recording is deleted, since this job deletes them too.
 
 Replicated tables refuse the two key cuts, whose deletes hold a subquery,
 unless `allow_nondeterministic_mutations` is on for pug's ClickHouse user.

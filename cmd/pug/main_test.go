@@ -5,12 +5,31 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/fallback"
 )
+
+// Whatever runs `pug start` starts it again only after an exit that isn't 0.
+func TestStartExitsOneWhenAPartFails(t *testing.T) {
+	if os.Getenv("START_PUG") != "" {
+		os.Args = []string{"pug", "start"}
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStartExitsOneWhenAPartFails$")
+	// Without a .env or any database, and with NATS where nothing listens, every part fails at once.
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"START_PUG=1", "NATS_URL=nats://127.0.0.1:1"}
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "component stopped") {
+		t.Errorf("pug start ended with %v, want exit status 1 and the failure logged:\n%s", err, out)
+	}
+}
 
 func TestFormatInfraHealth(t *testing.T) {
 	if got := formatInfraHealth(nil); got != green+"connected"+reset {

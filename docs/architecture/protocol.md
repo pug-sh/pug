@@ -251,7 +251,8 @@ otelconnect's `rpc.service` attribute.
 
 **Configuring.** A package the server serves only when configured carries
 `"configurable"` in `protocol.json`: a few words saying what it needs, such as
-`"S3-compatible storage"`. `start()` mounts its service only when the server is
+`"S3-compatible storage"`. Two do: `sdk.recordings.v1`, and `sdk.profiles.v1`, which
+`PUG_PROFILES_ENABLED=false` turns off. `start()` mounts its service only when the server is
 configured for it. Left unmounted, CheckCompatibility reports it as disabled, and both
 startup checks accept it (section 6). CheckCompatibility says only what the server can serve;
 per-project switches stay in the package's own API.
