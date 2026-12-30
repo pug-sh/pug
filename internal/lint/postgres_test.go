@@ -46,6 +46,7 @@ func bind(ctx context.Context, pool *pgxpool.Pool, batch *pgx.Batch, end *time.T
 	_, _ = pool.Exec(ctx, "select $1", []any{1: valid, 0: &rewriter{}}...)
 	_, _ = pool.Exec(ctx, "select $1, $2", []any{1: &rewriter{}}...) // The nil before it is bound, so it is too.
 	_ = rows.Scan([]any{1: &end}...)
+	_, _ = pool.SendBatch(ctx, batch).Exec() // Takes nothing to check.
 }
 
 func statement(ctx context.Context) (context.Context, string, int) {
@@ -111,5 +112,39 @@ func collect(rows pgx.Rows) {
 		"24: fixture.row.End crosses to or from Postgres as *time.Time; a value that can be null is a pgtype value",
 		"25: fixture.row.Count crosses to or from Postgres as sql.NullInt64; a value that can be null is a pgtype value",
 		"25: fixture.row.End crosses to or from Postgres as *time.Time; a value that can be null is a pgtype value",
+	})
+}
+
+func TestPgTypeInForEachRow(t *testing.T) {
+	const fixture = `package fixture
+import (
+	"database/sql"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+func each(rows pgx.Rows, use func() error) {
+	var name string
+	var start pgtype.Timestamptz
+	var end *time.Time
+	var count sql.NullInt64
+	_, _ = pgx.ForEachRow(rows, []any{&name, &start, &end}, use)
+	scans := []any{nil, &count}
+	_, _ = pgx.ForEachRow(rows, scans, use)
+	_, _ = pgx.ForEachRow(rows, []any{&end}, use) // puglint:exempt
+	_, _ = pgx.ForEachRow(arguments(rows, use))
+}
+
+func arguments(rows pgx.Rows, use func() error) (pgx.Rows, []any, func() error) {
+	return rows, nil, use
+}
+`
+	const why = " crosses to or from Postgres; a value that can be null is a pgtype value"
+	got := analyzeFixture(t, lint.PgType, "internal/lint/fixtures", fixture)
+	assertDiagnostics(t, got, []string{
+		"15: *time.Time" + why,
+		"16: sql.NullInt64" + why,
 	})
 }
