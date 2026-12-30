@@ -2,6 +2,7 @@ package insights_test
 
 import (
 	"context"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -180,6 +181,93 @@ func TestComputeFunnelTiming_WindowExactBoundary(t *testing.T) {
 
 	if rows[1].Value != 1 {
 		t.Errorf("step 1 at exact boundary: got %v, want 1 (should be included)", rows[1].Value)
+	}
+}
+
+// Somebody who starts several times is timed by the first try that gets as far as any of theirs, since the counts take
+// the furthest one.
+func TestComputeFunnelTiming_LaterTry(t *testing.T) {
+	const minute = time.Minute
+	for _, tc := range []struct {
+		name  string
+		steps []int64
+		after []time.Duration
+		want  []time.Duration // from each step to the next one
+	}{
+		{"the first try is late", []int64{0, 0, 1, 2}, []time.Duration{0, 50 * minute, 70 * minute, 80 * minute}, []time.Duration{20 * minute, 10 * minute}},
+		{"the first try is enough", []int64{0, 0, 1, 2}, []time.Duration{0, 10 * minute, 20 * minute, 50 * minute}, []time.Duration{20 * minute, 30 * minute}},
+		{"two tries get as far", []int64{0, 1, 0, 1}, []time.Duration{0, 10 * minute, 120 * minute, 125 * minute}, []time.Duration{10 * minute}},
+		{"the second gets further", []int64{0, 1, 0, 1, 2}, []time.Duration{0, 10 * minute, 120 * minute, 125 * minute, 130 * minute}, []time.Duration{5 * minute, 5 * minute}},
+		{"of the tries that get there, the first", []int64{0, 0, 0, 1}, []time.Duration{0, 65 * minute, 90 * minute, 120 * minute}, []time.Duration{55 * minute}},
+		{"exactly in time", []int64{0, 0, 1}, []time.Duration{0, 10 * minute, 60 * minute}, []time.Duration{60 * minute}},
+		{"no try gets anywhere", []int64{0, 1, 0, 1}, []time.Duration{0, 61 * minute, 100 * minute, 161 * minute}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
+			person := insights.FunnelUserEvents{StepMatches: tc.steps}
+			for _, after := range tc.after {
+				person.Times = append(person.Times, start.Add(after))
+			}
+			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, []string{"a", "b", "c"}, 3600, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Duration
+			for _, row := range rows[1:] {
+				if row.Value == 1 {
+					got = append(got, row.Timing.Avg)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Without a limit the first try always gets the furthest, so its times are the ones to show.
+func TestComputeFunnelTiming_WithoutALimitItIsTheFirstTry(t *testing.T) {
+	random := rand.New(rand.NewPCG(5, 6))
+	start := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	kinds := []string{"a", "b", "c", "d"}
+	for range 2000 {
+		person := insights.FunnelUserEvents{}
+		moments := make([]int, random.IntN(12))
+		for i := range moments {
+			moments[i] = random.IntN(15) // several at the same time now and then
+		}
+		slices.Sort(moments)
+		for _, n := range moments {
+			person.Times = append(person.Times, start.Add(time.Duration(n)*time.Hour))
+			person.StepMatches = append(person.StepMatches, random.Int64N(int64(len(kinds))))
+		}
+		var want []time.Duration
+		var last time.Time
+		next := int64(0)
+		for i, step := range person.StepMatches {
+			if step == next {
+				if step > 0 {
+					want = append(want, person.Times[i].Sub(last))
+				}
+				last = person.Times[i]
+				next++
+			}
+		}
+		for _, windowSec := range []int64{0, 24 * 60 * 60} { // none, and the length of the range
+			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, kinds, windowSec, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Duration
+			for _, row := range rows[1:] {
+				if row.Value == 1 {
+					got = append(got, row.Timing.Avg)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("steps %v at %v within %d s: got %v, want %v", person.StepMatches, moments, windowSec, got, want)
+			}
+		}
 	}
 }
 

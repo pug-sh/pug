@@ -35,6 +35,9 @@ type FunnelUserEvents struct {
 // funnel is truncated there. A windowSec of 0 means no window constraint; negative
 // values are rejected as invalid.
 //
+// Someone who starts several times is timed by the first try that gets as far as any of
+// theirs, since the counts have them at the furthest step (firstBestTry).
+//
 // projectID is included in log records and attached to the span via telemetry.RecordError
 // for operability. Pass an empty string only from non-RPC paths (unit tests, scripts), since an
 // empty value will appear as project_id="" on production spans.
@@ -105,15 +108,19 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 
 		stepTimes := make([]time.Time, numSteps)
 		matched := 0
+		var notBefore time.Time
+		if windowDur > 0 {
+			notBefore = firstBestTry(u, numSteps, windowDur)
+		}
 
 		for j := range u.Times {
 			if matched >= numSteps {
 				break
 			}
-			if u.StepMatches[j] != int64(matched) {
+			t := u.Times[j]
+			if u.StepMatches[j] != int64(matched) || t.Before(notBefore) {
 				continue
 			}
-			t := u.Times[j]
 
 			// Enforce conversion window from step 0.
 			if matched > 0 && windowDur > 0 {
@@ -193,6 +200,32 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 		}
 	}
 	return rows, nil
+}
+
+// firstBestTry returns the earliest time at which a try can start and still get as far within the window as any of the
+// person's tries does. That is a window before one of them first took the furthest step: an earlier start was over by
+// then, and the first one since has seen every event that the later ones have.
+func firstBestTry(u FunnelUserEvents, numSteps int, window time.Duration) time.Time {
+	starts := make([]time.Time, numSteps) // by step, when the latest try that took it had started
+	furthest := int64(-1)
+	var reached time.Time
+	for i, t := range u.Times {
+		step := u.StepMatches[i]
+		switch {
+		case step < 0 || step >= int64(numSteps):
+			continue
+		case step == 0:
+			starts[0] = t
+		case starts[step-1].IsZero() || t.Sub(starts[step-1]) > window:
+			continue
+		default:
+			starts[step] = starts[step-1]
+		}
+		if step > furthest {
+			furthest, reached = step, t
+		}
+	}
+	return reached.Add(-window)
 }
 
 // MergeFunnelCountsAndTiming combines step counts from a windowFunnel query with

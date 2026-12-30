@@ -152,7 +152,14 @@ func TestIntegration_FunnelTakesAnEventForOneStep(t *testing.T) {
 			"20, 20 " + twenty("60") + ", 20 " + twenty("0")},
 		{"with a time limit", hour, []*insightsv1.EventQuery{buy, buy}, slices.Concat(
 			done("purchase", "just in time", 0, hour), done("purchase", "too late", 0, hour+time.Millisecond),
-		), "2, 1 [3600]"},
+			done("purchase", "from a later start", 0, 2*hour, 2*hour+30*minute),
+		), "3, 2 [1800 3600]"},
+		{"three steps with a time limit", hour, []*insightsv1.EventQuery{buy, buy, buy},
+			done("purchase", "ann", 0, 50*minute, 70*minute, 100*minute), "1, 1 [1200], 1 [1800]"},
+		{"two kinds with a time limit", hour, []*insightsv1.EventQuery{view, click}, slices.Concat(
+			done("page_view", "from a later start", 0, 2*hour, 2*hour+10*minute), done("click", "from a later start", 2*hour+30*minute),
+			done("page_view", "at the first try", 0, 30*minute), done("click", "at the first try", 40*minute, 50*minute),
+		), "2, 2 [1800 2400]"},
 		// 35 years, which are more places than 64 bits hold. What is left of them there is a fifth of a second.
 		{"with a limit longer than the range", 1_099_511_628 * time.Second, []*insightsv1.EventQuery{buy, buy}, slices.Concat(
 			done("purchase", "once", 0), done("purchase", "twice", 0, 24*hour),
@@ -297,7 +304,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		want := make([]string, len(picked))
 		for i := range picked {
 			want[i] = strconv.Itoa(reached[i])
-			if i > 0 && window == 0 {
+			if i > 0 {
 				want[i] += fmt.Sprintf(" of %.3f", average(took[i]))
 			}
 		}
@@ -309,7 +316,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		got := make([]string, len(picked))
 		for i, s := range resp.GetFunnel().GetSeries()[0].GetSteps() {
 			got[i] = fmt.Sprint(s.GetTotal())
-			if i > 0 && window == 0 {
+			if i > 0 {
 				got[i] += fmt.Sprintf(" of %.3f", s.GetTiming().GetAvg().AsDuration().Seconds())
 			}
 		}
