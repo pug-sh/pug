@@ -21,7 +21,8 @@ const (
 	month = insightsv1.Granularity_GRANULARITY_MONTH
 )
 
-// The dates and first bars in testdata/cases.json are the app's own answers: its code wrote them.
+// The dates and first bars in testdata/cases.json are the app's own answers: its code wrote them. Where a zone changes its
+// clocks, they are of days gone by. The rules for days to come can still change, and two machines then disagree.
 func TestCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/cases.json")
 	if err != nil {
