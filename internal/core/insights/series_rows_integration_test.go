@@ -54,6 +54,17 @@ func together(ev *insightsv1.EventQuery) *insightsv1.EventQuery {
 	return ev
 }
 
+// withoutEmptyFilters is req with its events of any kind written the other way: with no filter, in place of an empty one.
+func withoutEmptyFilters(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
+	out := proto.CloneOf(req)
+	for _, ev := range out.GetSpec().GetEvents() {
+		if ev.GetEvent().GetKind() == "" && len(ev.GetEvent().GetFilters()) == 0 {
+			ev.ClearEvent()
+		}
+	}
+	return out
+}
+
 func rowsReq(p trendsPath, breakdown string, limit int32, rows ...*insightsv1.EventQuery) *insightsv1.QueryRequest {
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
@@ -226,6 +237,8 @@ func TestIntegrationTrendsOfEveryKindTogether(t *testing.T) {
 		{1, "alice", "page_view", "IN"}, {1, "alice", "page_view", "IN"}, {1, "alice", "page_view", "IN"},
 		{1, "alice", "signup", "US"}, {1, "alice", "click", "US"},
 		{1, "bob", "signup", "US"}, {1, "bob", "click", "US"}, {1, "bob", "click", "US"},
+		{1, "carol", "signup", "DE"}, {1, "carol", "click", "DE"},
+		{1, "carol", "signup", "FR"}, {1, "carol", "click", "FR"},
 		{1, "cookieless-1", "page_view", "DE"},
 		{1, "bot", "page_view", "FR"},
 		{2, "alice", "click", "IN"},
@@ -250,39 +263,44 @@ func TestIntegrationTrendsOfEveryKindTogether(t *testing.T) {
 		events []*insightsv1.EventQuery
 		want   []string // d1 and d2 are the two days
 	}{
-		{"events", "", []*insightsv1.EventQuery{together(eventRow("", total))}, []string{"0:||d1=9,d2=1"}},
-		{"people", "", []*insightsv1.EventQuery{together(eventRow("", unique))}, []string{"0:||d1=2,d2=1"}},
+		{"events", "", []*insightsv1.EventQuery{together(eventRow("", total))}, []string{"0:||d1=13,d2=1"}},
+		{"people", "", []*insightsv1.EventQuery{together(eventRow("", unique))}, []string{"0:||d1=3,d2=1"}},
 		{"events per person", "", []*insightsv1.EventQuery{together(eventRow("", perUser))}, []string{"0:||d1=4,d2=1"}},
 		{
 			"events by country", "$country", []*insightsv1.EventQuery{together(eventRow("", total))},
-			[]string{"0:|$others|d1=4,d2=1", "0:|US|d1=5"},
+			[]string{"0:|$others|d1=8,d2=1", "0:|US|d1=5"},
 		},
 		{
 			// Two people came from the US on one day and one from India on each day. By kind, the US would have four.
+			// Behind India are three people, one of whom, carol, came from two countries.
 			"people by country", "$country", []*insightsv1.EventQuery{together(eventRow("", unique))},
-			[]string{"0:|$others|d1=2", "0:|IN|d1=1,d2=1"},
+			[]string{"0:|$others|d1=3", "0:|IN|d1=1,d2=1"},
+		},
+		{
+			"events per person by country", "$country", []*insightsv1.EventQuery{together(eventRow("", perUser))},
+			[]string{"0:|$others|d1=3", "0:|IN|d1=3,d2=1"},
 		},
 		{
 			"before an event", "", []*insightsv1.EventQuery{together(eventRow("", total)), eventRow("signup", total)},
-			[]string{"0:||d1=9,d2=1", "1:signup||d1=2,d2=0"},
+			[]string{"0:||d1=13,d2=1", "1:signup||d1=4,d2=0"},
 		},
 		{
 			"after an event", "", []*insightsv1.EventQuery{eventRow("signup", unique), together(eventRow("", unique))},
-			[]string{"0:signup||d1=2,d2=0", "1:||d1=2,d2=1"},
+			[]string{"0:signup||d1=3,d2=0", "1:||d1=3,d2=1"},
 		},
 		{
 			"before an event, by country", "$country", []*insightsv1.EventQuery{together(eventRow("", total)), eventRow("signup", total)},
-			[]string{"0:|$others|d1=4,d2=1", "0:|US|d1=5", "1:signup|$others|d1=0,d2=0", "1:signup|US|d1=2"},
+			[]string{"0:|$others|d1=8,d2=1", "0:|US|d1=5", "1:signup|$others|d1=2,d2=0", "1:signup|US|d1=2"},
 		},
 		{
 			"after an event, by country", "$country", []*insightsv1.EventQuery{eventRow("page_view", total), together(eventRow("", unique))},
-			[]string{"0:page_view|$others|d1=1", "0:page_view|IN|d1=3,d2=0", "1:|$others|d1=2", "1:|IN|d1=1,d2=1"},
+			[]string{"0:page_view|$others|d1=1", "0:page_view|IN|d1=3,d2=0", "1:|$others|d1=3", "1:|IN|d1=1,d2=1"},
 		},
 		{
 			"twice", "", []*insightsv1.EventQuery{together(eventRow("", total)), together(eventRow("", unique))},
-			[]string{"0:||d1=9,d2=1", "1:||d1=2,d2=1"},
+			[]string{"0:||d1=13,d2=1", "1:||d1=3,d2=1"},
 		},
-		{"an event with a kind", "", []*insightsv1.EventQuery{together(eventRow("signup", total))}, []string{"0:signup||d1=2"}},
+		{"an event with a kind", "", []*insightsv1.EventQuery{together(eventRow("signup", total))}, []string{"0:signup||d1=4"}},
 	} {
 		for _, p := range trendsPaths(ch) {
 			t.Run(c.name+"/"+p.name, func(t *testing.T) {
@@ -294,8 +312,12 @@ func TestIntegrationTrendsOfEveryKindTogether(t *testing.T) {
 				for i, s := range c.want {
 					want[i] = days.Replace(s)
 				}
-				if got := seriesPoints(queryTrends(ctx, t, p, projectID, rowsReq(p, c.by, 1, c.events...))); !reflect.DeepEqual(got, want) {
+				req := rowsReq(p, c.by, 1, c.events...)
+				if got := seriesPoints(queryTrends(ctx, t, p, projectID, req)); !reflect.DeepEqual(got, want) {
 					t.Errorf("series:\n got %v\nwant %v", got, want)
+				}
+				if got := seriesPoints(queryTrends(ctx, t, p, projectID, withoutEmptyFilters(req))); !reflect.DeepEqual(got, want) {
+					t.Errorf("series without the empty filters:\n got %v\nwant %v", got, want)
 				}
 			})
 		}

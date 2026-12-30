@@ -524,6 +524,10 @@ func TestIntegrationStatisticsMatchAPlainCalculation(t *testing.T) {
 		"people before a count of any kind": {events: of(eventRow("visit", aggUnique), eventRow("", aggTotal)), by: country, limit: 3},
 		"times a person by country":         {events: of(eventRow("purchase", aggPerUser)), by: country, limit: 3},
 		"times a person of any event":       {events: of(eventRow("", aggPerUser)), by: country, limit: 2},
+		"people of every kind":              {events: of(together(eventRow("", aggUnique))), by: country, limit: 2},
+		"times a person of every kind":      {events: of(together(eventRow("", aggPerUser))), by: both, limit: 3},
+		"people of every kind and of each":  {events: of(together(eventRow("", aggUnique)), eventRow("", aggUnique), eventRow("purchase", aggPerUser)), by: country, limit: 2},
+		"every kind's people after a count": {events: of(eventRow("purchase", aggTotal), together(eventRow("", aggUnique))), by: country, limit: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := insightsv1.InsightQuerySpec_builder{
