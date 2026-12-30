@@ -1097,9 +1097,9 @@ type InsightQuerySpec_builder struct {
 	Breakdowns []*Breakdown
 	// How many breakdown values to keep, 10 when 0; the rest are together under
 	// "$others". Trends keeps them per event and kind; with two or more events,
-	// every event keeps only the values the first event counts most. For PERCENTILE
-	// and the types after it, that is where the most events have a value, and for an
-	// average or a rate of sessions, where the most sessions are.
+	// every event keeps only the values the first event counts most. For AVG, MIN,
+	// MAX, PERCENTILE and the types after it, that is where the most events have a
+	// value, and for an average or a rate of sessions, where the most sessions are.
 	// With nest_breakdowns, each value keeps that many values of the next breakdown,
 	// but never more than 21 with three breakdowns, 10 with four and 6 with five.
 	BreakdownLimit *int32

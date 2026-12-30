@@ -20,7 +20,8 @@ type metricPartial struct {
 //
 //   - partials: the aggregates of one group, each selected as "expr AS col"
 //   - rankExpr: what a group weighs in a ranking, over its partials: its own metric, with 0 for one
-//     of no numbers, or for a statistic and a session average the number of values it is of
+//     of no numbers, or for a statistic, a session average and a trend's average, min or max the
+//     number of values it is of
 //   - mergeExpr: the metric over a set of groups, over their partials. Counts and sums add, an
 //     average divides the sums of its numerators and denominators, MIN and MAX re-minimize (skipping
 //     NULL, as over rows), uniqMerge unions people, so one in two groups counts once, and
@@ -128,6 +129,25 @@ func metricPartsFor(agg insightsv1.AggregationType, s metricSource) (metricParts
 	default:
 		return metricParts{}, fmt.Errorf("unsupported metric %s", agg)
 	}
+}
+
+// addsUp reports whether several groups' numbers of agg add up to the one of all their events, as
+// counts and sums do. Numbers of people don't, since someone can be in two groups.
+func addsUp(agg insightsv1.AggregationType) bool {
+	return slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED, // counts, as TOTAL does
+		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+	}, agg)
+}
+
+// isAvgMinMax reports whether agg is the average, the min or the max of a property.
+func isAvgMinMax(agg insightsv1.AggregationType) bool {
+	return slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+	}, agg)
 }
 
 // isStatistic reports whether agg is a statistic of a property that needs its values all together:

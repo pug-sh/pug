@@ -2,12 +2,14 @@ package insights_test
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -37,7 +39,9 @@ func TestTotalsReadEventsOnce(t *testing.T) {
 		"with events of any kind":           byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, eventRow("", aggTotal)}, nil)),
 		"of every kind together":            byPlan(trendsChart([]*insightsv1.EventQuery{together(percentile("", 50))}, nil)),
 		"of every kind together and apart":  byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, together(eventRow("", aggTotal))}, nil)),
+		"an average, and a max, by plan":    byPlan(trendsChart([]*insightsv1.EventQuery{amounts("purchase", aggAvg), amounts("refund", aggMax)}, nil)),
 		"a bounce rate by plan":             byPlan(bounces),
+		"people, and a count, by plan":      byPlan(trendsChart([]*insightsv1.EventQuery{eventRow("purchase", aggUnique), eventRow("refund", aggTotal)}, nil)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			build := insights.BuildTrendsQuery
@@ -90,6 +94,30 @@ func TestStatisticsShareTheirNumbers(t *testing.T) {
 		if n := strings.Count(q.SQL(), "groupArrayState"); n != c.want {
 			t.Errorf("%s: %d states, want %d:\n%s", c.name, n, c.want, q.SQL())
 		}
+	}
+}
+
+// An event without a filter is one of any kind, as it is with an empty one.
+func TestTotalsOfAnEventWithoutAFilter(t *testing.T) {
+	byPlan := func(t *testing.T, ev *insightsv1.EventQuery) insights.TrendsQuery {
+		req := trendsChart([]*insightsv1.EventQuery{ev}, nil)
+		req.GetSpec().SetBreakdowns(breakdownsBy("plan"))
+		return mustBuildTrends(t, req)
+	}
+	for name, ev := range map[string]*insightsv1.EventQuery{
+		"people":         eventRow("", aggUnique),
+		"times a person": eventRow("", aggPerUser),
+		"an average":     amounts("", aggAvg),
+		"a median":       percentile("", 50),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ev.SetEvent(&commonv1.EventFilter{})
+			want := byPlan(t, ev)
+			ev.ClearEvent()
+			if got := byPlan(t, ev); got.SQL() != want.SQL() || !reflect.DeepEqual(got.Args(), want.Args()) {
+				t.Errorf("without a filter:\n%s\n%v\nwith an empty one:\n%s\n%v", got.SQL(), got.Args(), want.SQL(), want.Args())
+			}
+		})
 	}
 }
 

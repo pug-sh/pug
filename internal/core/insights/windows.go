@@ -514,6 +514,9 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
 		Values:   []string{strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64), strconv.FormatFloat(math.MaxFloat64, 'g', -1, 64)},
 	}.Build()
+	if !event.HasEvent() {
+		event.SetEvent(&commonv1.EventFilter{})
+	}
 	event.GetEvent().SetFilters(append(event.GetEvent().GetFilters(), aNumber))
 	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
 	event.ClearAggregationProperty()

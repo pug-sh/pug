@@ -306,8 +306,8 @@ func (c saleChart) plainSeries(sales []sale, from, to time.Time) []string {
 		return slices.ContainsFunc(c.events, func(ev *insightsv1.EventQuery) bool { return s.counts(ev) })
 	}
 
-	// kept ranks the values of ranked, sales of ev, by how much they hold: how many of the amounts a statistic goes by,
-	// or what a count, a sum or an average comes to over the days.
+	// kept ranks the values of ranked, sales of ev, by how much they hold: how many amounts an average or a statistic is
+	// of, or what a count or a sum comes to over the days.
 	kept := func(ev *insightsv1.EventQuery, ranked []sale) []string {
 		holds := map[string]float64{}
 		for _, v := range ranked {
@@ -326,13 +326,13 @@ func (c saleChart) plainSeries(sales []sale, from, to time.Time) []string {
 			switch agg := ev.GetAggregation(); {
 			case agg == aggDistinct:
 				holds[c.value] += float64(len(pick(in, func(s sale) bool { return s.amount != "" })))
-			case agg >= aggPercentile:
-				holds[c.value] += float64(len(numbersIn(in)))
-			default:
+			case slices.Contains([]insightsv1.AggregationType{aggTotal, aggUnique, aggPerUser, aggSum}, agg):
 				holds[c.value] += plainly(ev, in)
+			default:
+				holds[c.value] += float64(len(numbersIn(in)))
 			}
 		}
-		if len(c.events) > 1 && !slices.Contains([]insightsv1.AggregationType{aggSum, aggAvg, aggMin, aggMax}, ev.GetAggregation()) {
+		if len(c.events) > 1 && ev.GetAggregation() != aggSum {
 			maps.DeleteFunc(holds, func(_ string, n float64) bool { return n == 0 })
 		}
 		order := slices.SortedFunc(maps.Keys(holds), func(a, b string) int {
@@ -405,8 +405,8 @@ func (c saleChart) plainSeries(sales []sale, from, to time.Time) []string {
 	return out
 }
 
-// A chart with a statistic in it matches the same chart worked out sale by sale: which values it names and in which
-// order, every point, "$others" from the sales behind it, and the totals.
+// A chart of numbers that don't add up matches the same chart worked out sale by sale: which values it names and in
+// which order, every point, "$others" from the sales behind it, and the totals.
 func TestIntegrationStatisticsMatchAPlainCalculation(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -499,6 +499,35 @@ func TestIntegrationStatisticsMatchAPlainCalculation(t *testing.T) {
 		"every kind together and apart":     {events: of(together(eventRow("", aggUnique)), percentile("", 50), amounts("purchase", aggStddev), together(percentile("", 50))), by: country, limit: 3},
 		"every kind apart and together":     {events: of(percentile("", 50), together(eventRow("", aggTotal))), by: both, limit: 3},
 		"together with a kind":              {events: of(eventRow("", aggTotal), together(percentile("purchase", 50))), by: country, limit: 2},
+
+		"an average":                                {events: of(amounts("purchase", aggAvg))},
+		"an average by country":                     {events: of(amounts("purchase", aggAvg)), by: country, limit: 3},
+		"an average by country and plan":            {events: of(amounts("purchase", aggAvg)), by: both, limit: 4},
+		"an average, every value named":             {events: of(amounts("purchase", aggAvg)), by: country, limit: 20},
+		"an average in India":                       {events: of(amounts("purchase", aggAvg)), by: country, limit: 2, zone: "Asia/Kolkata"},
+		"a lowest by country":                       {events: of(amounts("purchase", aggMin)), by: country, limit: 3},
+		"a lowest below zero":                       {events: of(amounts("refund", aggMin)), by: country, limit: 2},
+		"a highest by country":                      {events: of(amounts("purchase", aggMax)), by: country, limit: 3},
+		"an average of events of any kind":          {events: of(amounts("", aggAvg)), by: country, limit: 2},
+		"an average beside a count":                 {events: of(eventRow("purchase", aggTotal), amounts("purchase", aggAvg)), by: country, limit: 2},
+		"an average before a count":                 {events: of(amounts("purchase", aggAvg), eventRow("visit", aggTotal)), by: country, limit: 4},
+		"a highest before a count of any kind":      {events: of(amounts("purchase", aggMax), eventRow("", aggTotal)), by: country, limit: 3},
+		"an average of an event that never happens": {events: of(amounts("signup", aggAvg), amounts("purchase", aggAvg)), by: country, limit: 3},
+		"an average of every kind together":         {events: of(together(amounts("", aggAvg))), by: country, limit: 2},
+		"a highest beside every kind together":      {events: of(amounts("purchase", aggMax), together(eventRow("", aggUnique)), together(amounts("", aggMin))), by: country, limit: 2},
+
+		"people":                            {events: of(eventRow("purchase", aggUnique))},
+		"people by country":                 {events: of(eventRow("purchase", aggUnique)), by: country, limit: 3},
+		"people by country and plan":        {events: of(eventRow("purchase", aggUnique)), by: both, limit: 4},
+		"people of events of any kind":      {events: of(eventRow("", aggUnique)), by: country, limit: 2},
+		"people beside a count":             {events: of(eventRow("purchase", aggTotal), eventRow("purchase", aggUnique)), by: country, limit: 2},
+		"people before a count of any kind": {events: of(eventRow("visit", aggUnique), eventRow("", aggTotal)), by: country, limit: 3},
+		"times a person by country":         {events: of(eventRow("purchase", aggPerUser)), by: country, limit: 3},
+		"times a person of any event":       {events: of(eventRow("", aggPerUser)), by: country, limit: 2},
+		"people of every kind":              {events: of(together(eventRow("", aggUnique))), by: country, limit: 2},
+		"times a person of every kind":      {events: of(together(eventRow("", aggPerUser))), by: both, limit: 3},
+		"people of every kind and of each":  {events: of(together(eventRow("", aggUnique)), eventRow("", aggUnique), eventRow("purchase", aggPerUser)), by: country, limit: 2},
+		"every kind's people after a count": {events: of(eventRow("purchase", aggTotal), together(eventRow("", aggUnique))), by: country, limit: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := insightsv1.InsightQuerySpec_builder{

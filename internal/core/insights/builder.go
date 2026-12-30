@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -179,7 +180,10 @@ func BuildUserFlowQuery(req *insightsv1.QueryRequest, projectID string) (UserFlo
 
 func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
-	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool { return isStatistic(ev.GetAggregation()) })
+	split := len(req.GetSpec().GetBreakdowns()) > 0
+	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool {
+		return isStatistic(ev.GetAggregation()) || split && !addsUp(ev.GetAggregation())
+	})
 	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
 	var q *chq.Query
 	var err error
@@ -210,14 +214,10 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 	}, nil
 }
 
-// canBeZero reports whether agg can be 0 where the event has rows, as a sum, average, min or max can.
+// canBeZero reports whether what a breakdown ranks agg by can be 0 where the event has rows, as a sum
+// can. An average, a min and a max go by how many numbers they are of.
 func canBeZero(agg insightsv1.AggregationType) bool {
-	return slices.Contains([]insightsv1.AggregationType{
-		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
-		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
-		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
-		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
-	}, agg)
+	return agg == insightsv1.AggregationType_AGGREGATION_TYPE_SUM
 }
 
 func BuildSegmentationQuery(req *insightsv1.QueryRequest, projectID string) (ScalarQuery, error) {
@@ -1332,11 +1332,12 @@ func buildEventCondition(events []*insightsv1.EventQuery, projectID string) (chq
 	return buildEventConditionAliased(events, projectID, "")
 }
 
-// buildEventConditionAliased builds event conditions with column references prefixed by alias.
+// buildEventConditionAliased builds event conditions with column references prefixed by alias. An event
+// without a filter is one of any kind, as it is with an empty one.
 func buildEventConditionAliased(events []*insightsv1.EventQuery, projectID, alias string) (chq.Condition, error) {
 	filters := make([]*commonv1.EventFilter, len(events))
 	for i, ev := range events {
-		filters[i] = ev.GetEvent()
+		filters[i] = cmp.Or(ev.GetEvent(), &commonv1.EventFilter{})
 	}
 	return chq.EventConditionAliased(filters, projectID, alias)
 }

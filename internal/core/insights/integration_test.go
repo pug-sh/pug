@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -1891,6 +1892,36 @@ func TestIntegration(t *testing.T) {
 		}
 		if rollup["0:page_view|$others|2024-01-01"] != 3 {
 			t.Errorf("GB must collapse into $others=3 on day 1, got %v (all: %v)", rollup["0:page_view|$others|2024-01-01"], rollup)
+		}
+	})
+
+	t.Run("rollup_parity_trends_others_count_a_person_once", func(t *testing.T) {
+		// GB and FR are behind the cut, and a and b come from both: "$others" is 6 views by 3 people.
+		const projectID = "proj_rollup_others_once"
+		for i, at := range []string{
+			"u1 US", "u1 US", "u2 US", "u2 US", "u3 US", "u3 US", "u4 US", "u4 US",
+			"a GB", "a GB", "b GB", "a FR", "b FR", "c FR",
+		} {
+			user, country, _ := strings.Cut(at, " ")
+			if err := insertAutoEvent(ctx, ch.Conn, projectID, uuid.New().String(), "page_view", user,
+				time.Date(2024, 1, 1, 12, i, 0, 0, time.UTC), variantStringMap(map[string]string{"$country": country})); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+		}
+		for agg, want := range map[insightsv1.AggregationType]float64{aggUnique: 3, aggPerUser: 2} {
+			req := trendsChart([]*insightsv1.EventQuery{eventRow("page_view", agg)}, nil)
+			req.SetTimeRange(statsTimeRange(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC)))
+			req.GetSpec().SetBreakdowns(breakdownsBy("$country"))
+			req.GetSpec().SetBreakdownLimit(1)
+			assertTrendsParity(t, ctx, executor, projectID, req)
+
+			resp, err := insights.ExecuteQuery(ctx, executor, projectID, req, time.Now())
+			if err != nil {
+				t.Fatalf("ExecuteQuery: %v", err)
+			}
+			if got := flattenTrendsResp(resp)["0:page_view|$others|2024-01-01"]; got != want {
+				t.Errorf("%v: $others = %v, want %v", agg, got, want)
+			}
 		}
 	})
 

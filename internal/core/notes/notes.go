@@ -77,6 +77,8 @@ type Service struct {
 	releases releaseReader
 	cfg      Config
 	sources  []source
+	// places is how many traffic source notes a project gets for a day: sourceMaxPerProject, or fewer in a test.
+	places int
 	// build is the 30-minute rollup's build the running pass reads, by its id, and
 	// past whether that pass is a look at a past day. Pass and Look set both, so a
 	// Service runs one of them at a time.
@@ -85,7 +87,15 @@ type Service struct {
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
-	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, goals: goals.NewService(pg, nil), releases: releases.NewService(ch, pg), cfg: cfg}
+	s := &Service{
+		ch:       ch,
+		read:     dbread.New(pg),
+		notes:    notes,
+		goals:    goals.NewService(pg, nil),
+		releases: releases.NewService(ch, pg),
+		cfg:      cfg,
+		places:   sourceMaxPerProject,
+	}
 	s.sources = []source{
 		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},

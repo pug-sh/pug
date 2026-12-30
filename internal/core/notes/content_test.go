@@ -40,11 +40,7 @@ func (f *fixture) contentOn() *Service {
 // contentPass runs svc's pass at now, and returns what the content launch source did.
 func contentPass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["content_launch"]
+	return passOf(t, svc, "content_launch", now)
 }
 
 // storedContent is a content launch note as stored.
