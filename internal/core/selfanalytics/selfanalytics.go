@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,16 +52,26 @@ func NewService(cfg Config, pg *pgxpool.Pool, ch reader, js jetstream.JetStream)
 	}
 }
 
+// findTime is what the steps that look for news have together. The rest of the job's 3 minutes is for sending, however slow one of them is.
+const findTime = 2 * time.Minute
+
 // Pass tells the project what it wasn't told yet. A step that fails doesn't stop the others, and the next pass tries it again.
 func (s *Service) Pass(ctx context.Context) error {
 	if _, err := s.reads.GetProjectByID(ctx, s.projectID); err != nil {
 		return failed(ctx, "find the project that gets the events", err)
 	}
-	found := errors.Join(s.signups(ctx), s.firstEvents(ctx), s.firstInsights(ctx), s.subscriptions(ctx))
+	found := s.find(ctx)
 	sent, err := s.send(ctx)
 	err = errors.Join(found, err)
 	slog.InfoContext(ctx, "self analytics pass", slog.Int("sent", sent), slog.Bool("failed", err != nil))
 	return err
+}
+
+// find puts what the project wasn't told yet into the outbox. First events come last, since only they need ClickHouse.
+func (s *Service) find(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, findTime)
+	defer cancel()
+	return errors.Join(s.signups(ctx), s.firstInsights(ctx), s.subscriptions(ctx), s.firstEvents(ctx))
 }
 
 // failed wraps a step's error, then logs and records it.

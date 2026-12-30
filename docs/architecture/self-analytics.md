@@ -67,7 +67,8 @@ when a project's first event arrived. So no sign-up and no payment waits for an 
 with it, and the code that handles them knows nothing of this.
 
 1. Each source lists what the project wasn't told of yet, and stores an event for it in
-   `self_analytics_events`. A source that fails doesn't stop the others.
+   `self_analytics_events`. A source that fails doesn't stop the others. Together they have 2 of the 3
+   minutes, so there is always time for step 2, and what they don't get to is left for the next pass.
 2. The pass hands the queue what waits there, oldest first, 500 at a time. The events worker takes it from
    there as it does an SDK's events.
 3. Once the queue has an event, its row loses the content. What is left is the mark that this was told.
@@ -87,8 +88,8 @@ one transaction.
 
 A start and a renewal have dates of their own, the row's and the period's. Anything else gets the time the
 payments provider last told of the subscription, which is right for something new only. When a pass sees a
-subscription for the first time, it therefore tells its start and its latest renewal, and nothing about an
-older pause or end.
+subscription for the first time, it therefore tells its start and, if it still runs, its latest renewal. It
+tells nothing of earlier renewals, or of an older pause or end.
 
 `past_due` counts as running: a failed card has its time to be replaced. A subscription whose first payment
 never came tells nothing, not even when it ends. Neither does a status that pug has no word for: the next look

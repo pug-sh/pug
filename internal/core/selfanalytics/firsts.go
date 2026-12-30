@@ -18,8 +18,14 @@ import (
 	"github.com/pug-sh/pug/internal/sdkname"
 )
 
-// pageSize is how many rows a list returns at a time.
-const pageSize = 1000
+const (
+	// pageSize is how many rows a list returns at a time.
+	pageSize = 1000
+	// projectsAtOnce is how many projects' whole histories one query reads. If it is too slow once, it is on every pass.
+	projectsAtOnce = 100
+	// lookupTime is plenty for reading one event. So a project whose lookup always fails costs a pass only seconds.
+	lookupTime = 5 * time.Second
+)
 
 // eachPage calls use with all the rows of a list, page by page. list returns the next rows after an id, in the ids' order. A page
 // that fails doesn't stop the next ones, since it is there again on every pass.
@@ -79,7 +85,7 @@ func signup(c dbread.ListUnreportedSignupsRow) report {
 // firstEvents reports each project whose first event has arrived.
 func (s *Service) firstEvents(ctx context.Context) error {
 	return eachPage(ctx, "projects without a first event", func(afterID string) ([]dbread.ListUnreportedProjectsRow, error) {
-		return s.reads.ListUnreportedProjects(ctx, dbread.ListUnreportedProjectsParams{ProjectID: s.projectID, AfterID: afterID, PageSize: pageSize})
+		return s.reads.ListUnreportedProjects(ctx, dbread.ListUnreportedProjectsParams{ProjectID: s.projectID, AfterID: afterID, PageSize: projectsAtOnce})
 	}, func(p dbread.ListUnreportedProjectsRow) string { return p.ID }, func(projects []dbread.ListUnreportedProjectsRow) error {
 		orgs, err := s.projectsToAsk(ctx, projects)
 		if err != nil || len(orgs) == 0 {
@@ -89,23 +95,28 @@ func (s *Service) firstEvents(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		var reports []report
 		var errs []error
 		for _, first := range firsts {
-			lib, err := s.libOf(ctx, first)
-			if err != nil {
-				errs = append(errs, err)
-				continue
+			if ctx.Err() != nil {
+				break // the next pass goes on from here
 			}
-			orgID := orgs[first.projectID]
-			extra := projectProps(first.projectID, orgID)
-			if name := sdkname.Lib(lib); sdkname.Known(name) { // a public key can send anything else
-				extra["sdk"] = text(name)
-			}
-			reports = append(reports, report{about: subject{orgID: orgID}, kind: "first_event_received", key: first.projectID, at: first.arrived, extra: extra})
+			errs = append(errs, s.firstEvent(ctx, first, orgs[first.projectID]))
 		}
-		return errors.Join(append(errs, s.store(ctx, reports))...)
+		return errors.Join(errs...)
 	})
+}
+
+// firstEvent reports one project's first event. It is stored right away, so a pass that runs out of time keeps what it has.
+func (s *Service) firstEvent(ctx context.Context, first arrival, orgID string) error {
+	lib, err := s.libOf(ctx, first)
+	if err != nil {
+		return err
+	}
+	extra := projectProps(first.projectID, orgID)
+	if name := sdkname.Lib(lib); sdkname.Known(name) { // a public key can send anything else
+		extra["sdk"] = text(name)
+	}
+	return s.store(ctx, []report{{about: subject{orgID: orgID}, kind: "first_event_received", key: first.projectID, at: first.arrived, extra: extra}})
 }
 
 // projectsToAsk returns the organizations of the projects by the projects' ids, without those that nobody can be told of. These
@@ -159,6 +170,8 @@ func (s *Service) firstArrivals(ctx context.Context, orgs map[string]string) ([]
 
 // libOf reads the $lib of an event, by times that lead ClickHouse right to it.
 func (s *Service) libOf(ctx context.Context, a arrival) (lib string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, lookupTime)
+	defer cancel()
 	sql, args, err := chq.NewQuery().
 		Select(chq.AutoPropertyProjectionFor(autoprop.PropLib, "").StringSQL).
 		From("events").
