@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/pug-sh/pug/internal/core/insights"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -199,8 +197,15 @@ func TestIntegration_FunnelTimesAPartOfTheTries(t *testing.T) {
 	all := askFunnel(t, e, "acme", req)
 	insights.SetMaxTimedTries(t, 20)
 	part := askFunnel(t, e, "acme", req)
-	if again := askFunnel(t, e, "acme", req); !proto.Equal(part, again) {
-		t.Errorf("the same question has two answers:\n%v\n%v", part, again)
+
+	// Always those with the smallest hashes. Asking twice wouldn't show it, since ClickHouse keeps the first answer.
+	var seconds []int64
+	if err := ch.Conn.QueryRow(t.Context(), `SELECT arraySort(groupArray(toInt64(i + 1))) FROM
+		(SELECT number AS i FROM numbers(50) ORDER BY cityHash64('ann', toString(i)) LIMIT 20)`).Scan(&seconds); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(part.GetSeries()[0].GetSteps()[1].GetTiming().GetSampleSeconds()), fmt.Sprint(seconds); got != want {
+		t.Errorf("the timed tries took %s seconds, want %s", got, want)
 	}
 	for i, want := range []struct{ total, timed int }{{60, 0}, {50, 20}, {25, 0}} {
 		step, whole := part.GetSeries()[0].GetSteps()[i], all.GetSeries()[0].GetSteps()[i]
