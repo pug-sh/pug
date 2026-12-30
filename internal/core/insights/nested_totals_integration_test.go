@@ -45,6 +45,13 @@ func counted(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
 	return req
 }
 
+// visits has req count sessions instead.
+func visits(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
+	req.GetSpec().SetEvents(nil)
+	req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+	return req
+}
+
 // nestedTotals asks req and writes each row of the answer as text: "a > b: 5" for the value b of the second breakdown
 // within a of the first, and "a > (others): 5" for the rest of a.
 func nestedTotals(t *testing.T, e *insights.Executor, req *insightsv1.QueryRequest) []string {
@@ -321,22 +328,111 @@ func TestIntegration_NestedTotalsCountWhatTheLinesDo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			want := []string{nestedRow(nil, tc.want), nestedRow([]string{"pro"}, tc.want), nestedRow([]string{"pro", "s"}, tc.want)}
 			checkRows(t, nestedTotals(t, e, tc.req), want)
+			checkLines(t, e, tc.req, tc.want)
+		})
+	}
+}
 
-			lines := proto.CloneOf(tc.req)
-			lines.GetSpec().SetNestBreakdowns(false)
-			resp, err := insights.ExecuteQuery(t.Context(), e, "acme", lines, utc(3, 20, 0, 0))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var points float64
-			for _, s := range resp.GetTrends().GetSeries() {
-				for _, p := range s.GetPoints() {
-					points += p.GetValue()
-				}
-			}
-			if points != tc.want {
-				t.Errorf("the points of the lines add up to %v, want %v", points, tc.want)
-			}
+// checkLines checks what the points of the lines that req gives without nest_breakdowns add up to.
+func checkLines(t *testing.T, e *insights.Executor, req *insightsv1.QueryRequest, want float64) {
+	t.Helper()
+	lines := proto.CloneOf(req)
+	lines.GetSpec().SetNestBreakdowns(false)
+	resp, err := insights.ExecuteQuery(t.Context(), e, "acme", lines, utc(3, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var points float64
+	for _, s := range resp.GetTrends().GetSeries() {
+		for _, p := range s.GetPoints() {
+			points += p.GetValue()
+		}
+	}
+	if points != want {
+		t.Errorf("the points of the lines add up to %v, want %v", points, want)
+	}
+}
+
+// A session counts once, with the values of its first event, as it does for a chart's lines.
+func TestIntegration_NestedTotalsOfSessions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	noon, from, to := utc(3, 4, 12, 0), utc(3, 2, 0, 0), utc(3, 16, 0, 0)
+	spring, brand := []string{"$channel", "Paid Search", "$utmCampaign", "spring"}, []string{"$channel", "Paid Search", "$utmCampaign", "brand"}
+	digest, partner := []string{"$channel", "Email", "$utmCampaign", "digest"}, []string{"$channel", "Referral", "$utmCampaign", "partner"}
+	direct := []string{"$channel", "Direct"}
+	page := func(session string, at time.Time, props ...string) action {
+		return action{session: session, kind: "page_view", user: "ann", at: at, props: props}
+	}
+	insertActions(t, ch.Conn, "acme",
+		page("looked", noon, spring...),
+		page("looked", noon.Add(time.Minute), spring...),
+		page("bought", noon, spring...),
+		page("bought", noon.Add(time.Minute), direct...),
+		action{session: "bought", kind: "purchase", user: "ann", at: noon.Add(2 * time.Minute), props: direct},
+		page("two ads", noon, brand...),
+		page("two ads", noon.Add(time.Minute), digest...),
+		page("an ad later", noon, direct...),
+		page("an ad later", noon.Add(time.Minute), spring...),
+		action{session: "no consent", kind: "page_view", user: "cookieless-1", at: noon, props: digest},
+		// Each counts in the range that holds its start.
+		page("before", from.Add(-time.Minute), digest...),
+		page("before", from.Add(time.Minute), digest...),
+		page("at the end", to.Add(-time.Minute), partner...),
+		page("at the end", to.Add(time.Minute), digest...),
+		// One tagged event makes all of it a bot's.
+		page("bot", noon, digest...),
+		page("bot", noon.Add(time.Minute), "$channel", "Email", "$bot", "true"),
+	)
+	insertActions(t, ch.Conn, "other", page("bought", noon.Add(-time.Minute), digest...))
+
+	of := func(limit int32, change func(*insightsv1.InsightQuerySpec)) *insightsv1.QueryRequest {
+		req := visits(nestedReq("", limit, "$channel", "$utmCampaign"))
+		change(req.GetSpec())
+		return req
+	}
+	scope := func(kind string) func(*insightsv1.InsightQuerySpec) {
+		return func(s *insightsv1.InsightQuerySpec) {
+			s.GetSession().SetScope(commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build())
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		req   *insightsv1.QueryRequest
+		want  []string
+		total float64
+	}{
+		{"by where each came from", of(25, func(*insightsv1.InsightQuerySpec) {}), []string{
+			"all: 6",
+			"Paid Search: 3", "Paid Search > spring: 2", "Paid Search > brand: 1",
+			"Direct: 1", "Direct > : 1",
+			"Email: 1", "Email > digest: 1",
+			"Referral: 1", "Referral > partner: 1",
+		}, 6},
+		{"the rest of each", of(1, func(*insightsv1.InsightQuerySpec) {}), []string{
+			"all: 6",
+			"Paid Search: 3", "Paid Search > spring: 2", "Paid Search > (others): 1",
+			"(others): 3",
+		}, 6},
+		{"with bots", of(1, func(s *insightsv1.InsightQuerySpec) { s.SetIncludeBots(true) }), []string{
+			"all: 7",
+			"Paid Search: 3", "Paid Search > spring: 2", "Paid Search > (others): 1",
+			"(others): 4",
+		}, 7},
+		// Only the scope's events count, and the first of them has the values.
+		{"with a purchase", of(25, scope("purchase")), []string{"all: 1", "Direct: 1", "Direct > : 1"}, 1},
+		{"with nothing of the kind", of(25, scope("read")), nil, 0},
+		{"the chart's filter", of(25, func(s *insightsv1.InsightQuerySpec) {
+			s.SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{equals("$utmCampaign", "spring")}}.Build()})
+		}), []string{"all: 3", "Paid Search: 3", "Paid Search > spring: 3"}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkRows(t, nestedTotals(t, e, tc.req), tc.want)
+			checkLines(t, e, tc.req, tc.total)
 		})
 	}
 }
@@ -345,6 +441,25 @@ func TestIntegration_NestedTotalsCountWhatTheLinesDo(t *testing.T) {
 type split struct {
 	total float64
 	parts map[string]*split
+}
+
+// add adds amount to s, and to its part by the event's value of each property.
+func (s *split) add(event action, amount float64, properties []string) {
+	values := map[string]string{}
+	for pair := range slices.Chunk(event.props, 2) {
+		values[pair[0]] = pair[1]
+	}
+	s.total += amount
+	for _, p := range properties {
+		if s.parts == nil {
+			s.parts = map[string]*split{}
+		}
+		if s.parts[values[p]] == nil {
+			s.parts[values[p]] = &split{}
+		}
+		s = s.parts[values[p]]
+		s.total += amount
+	}
 }
 
 // rows are the rows of s, whose value is the last of values: its largest parts, up to limit, and the rest of them.
@@ -379,43 +494,38 @@ func TestIntegration_NestedTotalsMatchACount(t *testing.T) {
 	properties := []string{"$channel", "plan", "$country", "size", "color"}
 	different := []int{9, 7, 4, 30, 3} // how many values each has
 	var events []action
-	for range 4000 {
+	first := map[string]action{} // of each session
+	for _, second := range random.Perm(4000) {
 		// Whole numbers add up to the same in any order, and small ones often to the same total.
-		event := action{kind: "buy", user: "ann", at: utc(3, 4, 10, 0), amount: float64(random.IntN(12) - 2)}
+		event := action{kind: "buy", user: "ann", at: utc(3, 4, 10, 0).Add(time.Duration(second) * time.Second), amount: float64(random.IntN(12) - 2)}
+		event.session = fmt.Sprint(random.IntN(900))
 		for i, p := range properties {
 			if v := random.IntN(random.IntN(different[i]) + 1); v > 0 {
 				event.props = append(event.props, p, fmt.Sprintf("%s-%d", strings.TrimPrefix(p, "$"), v))
 			}
 		}
 		events = append(events, event)
+		if f, ok := first[event.session]; !ok || event.at.Before(f.at) {
+			first[event.session] = event
+		}
 	}
 	insertActions(t, ch.Conn, "acme", events...)
 
 	for _, tc := range []struct{ breakdowns, limit int }{{2, 1}, {2, 3}, {2, 100}, {3, 2}, {3, 21}, {4, 3}, {4, 10}, {5, 2}, {5, 6}} {
 		t.Run(fmt.Sprintf("%d breakdowns, %d of each", tc.breakdowns, tc.limit), func(t *testing.T) {
-			sums, counts := &split{}, &split{}
+			by := properties[:tc.breakdowns]
+			sums, counts, sessions := &split{}, &split{}, &split{}
 			for _, event := range events {
-				values := map[string]string{}
-				for pair := range slices.Chunk(event.props, 2) {
-					values[pair[0]] = pair[1]
-				}
-				for of, amount := range map[*split]float64{sums: event.amount.(float64), counts: 1} {
-					of.total += amount
-					for _, p := range properties[:tc.breakdowns] {
-						if of.parts == nil {
-							of.parts = map[string]*split{}
-						}
-						if of.parts[values[p]] == nil {
-							of.parts[values[p]] = &split{}
-						}
-						of = of.parts[values[p]]
-						of.total += amount
-					}
-				}
+				sums.add(event, event.amount.(float64), by)
+				counts.add(event, 1, by)
 			}
-			req := nestedReq("buy", int32(tc.limit), properties[:tc.breakdowns]...)
+			for _, event := range first {
+				sessions.add(event, 1, by)
+			}
+			req := nestedReq("buy", int32(tc.limit), by...)
 			checkRows(t, nestedTotals(t, e, req), sums.rows(nil, tc.limit))
 			checkRows(t, nestedTotals(t, e, counted(req)), counts.rows(nil, tc.limit))
+			checkRows(t, nestedTotals(t, e, visits(req)), sessions.rows(nil, tc.limit))
 		})
 	}
 }

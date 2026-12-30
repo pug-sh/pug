@@ -70,36 +70,24 @@ func nestedLimit(spec *insightsv1.InsightQuerySpec) int {
 //	         the first that is behind the limit. So [2, 1] is the place of the largest part of the second largest value.
 //	outer:   the total of each place. In their order each row comes before its parts.
 func nestedTotalsQuery(req *insightsv1.QueryRequest, projectID string) (string, []any, error) {
-	conds, err := eventConditions(req, projectID)
+	cellsOf := eventCells
+	if req.GetSpec().HasSession() {
+		cellsOf = sessionCells
+	}
+	cells, err := cellsOf(req, projectID)
 	if err != nil {
 		return "", nil, err
 	}
-	total := "toFloat64(count())"
-	if aggregationType(req) == insightsv1.AggregationType_AGGREGATION_TYPE_SUM {
-		number := "ifNull(toFloat64OrNull(" + chq.PropertyExpr(req.GetSpec().GetEvents()[0].GetAggregationProperty()) + "), nan)"
-		conds = append(conds, chq.RawCond("isFinite("+number+")"))
-		total = "sum(" + number + ")"
-	}
 
-	cells := chq.NewQuery().
-		Select(total+" AS cell").
-		From("events").
-		Where(
-			chq.Eq("project_id", projectID),
-			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
-			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
-		).
-		Where(conds...)
 	weighed := chq.NewQuery().Select("*").From("cells")
 	rest := nestedLimit(req.GetSpec()) + 1 // the place of all the values behind the limit
 	var values, places []string
-	for i, bd := range req.GetSpec().GetBreakdowns() {
+	for i := range req.GetSpec().GetBreakdowns() {
 		value, weight, parent := fmt.Sprintf("breakdown_%d", i), fmt.Sprintf("weight_%d", i), ""
 		if i > 0 {
 			parent = "PARTITION BY " + strings.Join(values, ", ") + " "
 		}
 		values = append(values, value)
-		cells.Select(chq.PropertyExpr(bd.GetProperty()) + " AS " + value).GroupBy(value)
 		weighed.Select(fmt.Sprintf("sum(cell) OVER (PARTITION BY %s) AS %s", strings.Join(values, ", "), weight))
 		// The frame changes no place but lets ClickHouse free each block once numbered, as in withTotals.
 		places = append(places, fmt.Sprintf("least(dense_rank() OVER (%sORDER BY %s DESC, %s RANGE BETWEEN CURRENT ROW AND CURRENT ROW), %d)",
@@ -123,4 +111,48 @@ func nestedTotalsQuery(req *insightsv1.QueryRequest, projectID string) (string, 
 		WithQueryCache(analyticsCacheTTL).
 		WithSpillThreshold(insightsSpillThresholdBytes).
 		Build()
+}
+
+// eventCells counts the events of each combination of values (breakdown_0, breakdown_1 and so on), or adds up their
+// aggregation_property.
+func eventCells(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
+	conds, err := eventConditions(req, projectID)
+	if err != nil {
+		return nil, err
+	}
+	total := "toFloat64(count())"
+	if aggregationType(req) == insightsv1.AggregationType_AGGREGATION_TYPE_SUM {
+		number := "ifNull(toFloat64OrNull(" + chq.PropertyExpr(req.GetSpec().GetEvents()[0].GetAggregationProperty()) + "), nan)"
+		conds = append(conds, chq.RawCond("isFinite("+number+")"))
+		total = "sum(" + number + ")"
+	}
+	cells := chq.NewQuery().
+		Select(total+" AS cell").
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
+			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
+		).
+		Where(conds...)
+	for i, bd := range req.GetSpec().GetBreakdowns() {
+		value := fmt.Sprintf("breakdown_%d", i)
+		cells.Select(chq.PropertyExpr(bd.GetProperty()) + " AS " + value).GroupBy(value)
+	}
+	return cells, nil
+}
+
+// sessionCells counts the sessions of each combination of values instead. They are the sessions that the trend's lines
+// count, each with the values of its first event.
+func sessionCells(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
+	sessions, err := buildSessionRowsCTE(req, projectID)
+	if err != nil {
+		return nil, err
+	}
+	cells := chq.NewQuery().With("sessions", sessions).Select("toFloat64(count()) AS cell").From("sessions")
+	for i := range req.GetSpec().GetBreakdowns() {
+		value := fmt.Sprintf("breakdown_%d", i)
+		cells.Select(value).GroupBy(value)
+	}
+	return cells, nil
 }
