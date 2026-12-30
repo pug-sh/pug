@@ -115,6 +115,7 @@ func TestNormalizedTileViewModeProto(t *testing.T) {
 		{"insight_how_often", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN},
 		{"insight_weekday_hour", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR},
 		{"insight_pie", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE},
+		{"insight_sunburst", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST},
 		{"insight_unspecified_defaults_line", TileKindInsight, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE},
 		{"insight_unknown_defaults_line", TileKindInsight, dashboardsv1.DashboardTileViewMode(99), dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE},
 		{"markdown_coerces_unspecified", TileKindMarkdown, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED, dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED},

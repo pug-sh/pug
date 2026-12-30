@@ -24,10 +24,8 @@ const maxTileNameLen = 150
 // already uses takes a number. It works on a shared dashboard, as the app's Upsert does.
 func (s *Service) AddTiles(ctx context.Context, projectID, dashboardID string, payloads []TilePayload) (added []dbread.DashboardTile, retErr error) {
 	for i, p := range payloads {
-		if insight, ok := p.Content.(InsightTile); ok {
-			if err := checkFormulas(insight.Spec, fmt.Sprintf("tiles[%d]", i)); err != nil {
-				return nil, err
-			}
+		if err := p.checkQuery(fmt.Sprintf("tiles[%d]", i)); err != nil {
+			return nil, err
 		}
 	}
 

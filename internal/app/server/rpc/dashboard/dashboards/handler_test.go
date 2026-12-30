@@ -514,8 +514,23 @@ func assertReason(t *testing.T, err error, want apperr.Reason) {
 	}
 }
 
+// sizedTile is an insight tile of spec, drawn as view.
+func sizedTile(spec *insightsv1.InsightQuerySpec, view dashboardsv1.DashboardTileViewMode) *dashboardsv1.DashboardTileInput {
+	return dashboardsv1.DashboardTileInput_builder{
+		Insight:  dashboardsv1.InsightTileContent_builder{Spec: spec}.Build(),
+		ViewMode: view.Enum(),
+	}.Build()
+}
+
+const (
+	viewLine     = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE
+	viewSunburst = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+	// What nest_breakdowns, which every sunburst is saved with, adds to a spec.
+	nestBreakdownsBytes = 3
+)
+
 // An insight tile over the size limit is refused, naming the tile, and the board
-// keeps the tiles it had.
+// keeps the tiles it had. What counts is the spec as it is saved.
 func TestHandler_Upsert_RefusesATileOverTheSizeLimit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -528,31 +543,44 @@ func TestHandler_Upsert_RefusesATileOverTheSizeLimit(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
-		Id:          proto.String(dash.ID),
-		DisplayName: proto.String("Board"),
-		Tiles: []*dashboardsv1.DashboardTileInput{
-			dashboardsv1.DashboardTileInput_builder{
-				Markdown: dashboardsv1.MarkdownTileContent_builder{Body: proto.String("Plans")}.Build(),
-			}.Build(),
-			dashboardsv1.DashboardTileInput_builder{
-				DisplayName: proto.String("Views by plan"),
-				Insight:     dashboardsv1.InsightTileContent_builder{Spec: insightstest.OverMaxSize()}.Build(),
-			}.Build(),
-		},
-	}.Build()))
-	assertCode(t, err, connect.CodeInvalidArgument)
-	assertReason(t, err, apperr.ReasonInvalidInsightQuery)
-	if err == nil || !strings.Contains(err.Error(), "tiles[1]") {
-		t.Errorf("err = %v, want it to name tiles[1]", err)
+	save := func(tile *dashboardsv1.DashboardTileInput) error {
+		_, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
+			Id:          proto.String(dash.ID),
+			DisplayName: proto.String("Board"),
+			Tiles:       []*dashboardsv1.DashboardTileInput{markdownTile("Plans"), tile},
+		}.Build()))
+		return err
+	}
+	for name, tile := range map[string]*dashboardsv1.DashboardTileInput{
+		"any chart":  sizedTile(insightstest.OverMaxSize(), viewLine),
+		"a sunburst": sizedTile(insightstest.OfSize(coreinsights.MaxSpecBytes), viewSunburst),
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := save(tile)
+			assertCode(t, err, connect.CodeInvalidArgument)
+			assertReason(t, err, apperr.ReasonInvalidInsightQuery)
+			if err == nil || !strings.Contains(err.Error(), "tiles[1]: the query is larger than 256 KiB") {
+				t.Errorf("err = %v, want it to name tiles[1] and the limit", err)
+			}
+			got, err := svc.GetDashboard(ctx, projectID, dash.ID)
+			if err != nil {
+				t.Fatalf("GetDashboard: %v", err)
+			}
+			if len(got.Tiles) != 0 {
+				t.Errorf("a refused Upsert saved %d tiles", len(got.Tiles))
+			}
+		})
 	}
 
-	got, err := svc.GetDashboard(ctx, projectID, dash.ID)
-	if err != nil {
-		t.Fatalf("GetDashboard: %v", err)
-	}
-	if len(got.Tiles) != 0 {
-		t.Errorf("a refused Upsert saved %d tiles", len(got.Tiles))
+	for name, tile := range map[string]*dashboardsv1.DashboardTileInput{
+		"any chart of 256 KiB":  sizedTile(insightstest.OfSize(coreinsights.MaxSpecBytes), viewLine),
+		"a sunburst of 256 KiB": sizedTile(insightstest.OfSize(coreinsights.MaxSpecBytes-nestBreakdownsBytes), viewSunburst),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := save(tile); err != nil {
+				t.Errorf("Upsert: %v", err)
+			}
+		})
 	}
 }
 

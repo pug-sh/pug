@@ -74,7 +74,9 @@ type DashboardsServiceClient interface {
 	// defaults, every tile's spec must fit the new ones; a tile with unreadable
 	// set can't be checked, so it may not fit. Dashboards can't show segmentation,
 	// session stats, a usual range, or the session metrics ENTRY and EXIT. chart
-	// applies to trends and top K only. A trends spec can hold up to 10 formulas:
+	// applies to trends and top K only. CHART_SUNBURST draws a trend of one event's
+	// TOTAL or SUM by two or more breakdowns as rings, the first one innermost, and
+	// turns on its spec's nest_breakdowns. A trends spec can hold up to 10 formulas:
 	// arithmetic between its events, lettered A, B, C in order, with + - * / %, **
 	// for a power (not ^) and parentheses, like B / A * 100. An event with hidden
 	// set is left off the chart, and formulas still read it. query_insights ignores
@@ -174,7 +176,9 @@ type DashboardsServiceHandler interface {
 	// defaults, every tile's spec must fit the new ones; a tile with unreadable
 	// set can't be checked, so it may not fit. Dashboards can't show segmentation,
 	// session stats, a usual range, or the session metrics ENTRY and EXIT. chart
-	// applies to trends and top K only. A trends spec can hold up to 10 formulas:
+	// applies to trends and top K only. CHART_SUNBURST draws a trend of one event's
+	// TOTAL or SUM by two or more breakdowns as rings, the first one innermost, and
+	// turns on its spec's nest_breakdowns. A trends spec can hold up to 10 formulas:
 	// arithmetic between its events, lettered A, B, C in order, with + - * / %, **
 	// for a power (not ^) and parentheses, like B / A * 100. An event with hidden
 	// set is left off the chart, and formulas still read it. query_insights ignores

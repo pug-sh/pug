@@ -46,6 +46,10 @@ const (
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN DashboardTileViewMode = 10
 	// The only view a weekday and hour insight can take.
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR DashboardTileViewMode = 11
+	// Rings of a trend's nested_totals, the first breakdown innermost. Saving a tile with this
+	// view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
+	// other view turns it off.
+	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST DashboardTileViewMode = 12
 )
 
 // Enum value maps for DashboardTileViewMode.
@@ -63,6 +67,7 @@ var (
 		9:  "DASHBOARD_TILE_VIEW_MODE_MAP",
 		10: "DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN",
 		11: "DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR",
+		12: "DASHBOARD_TILE_VIEW_MODE_SUNBURST",
 	}
 	DashboardTileViewMode_value = map[string]int32{
 		"DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED":  0,
@@ -77,6 +82,7 @@ var (
 		"DASHBOARD_TILE_VIEW_MODE_MAP":          9,
 		"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN":    10,
 		"DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR": 11,
+		"DASHBOARD_TILE_VIEW_MODE_SUNBURST":     12,
 	}
 )
 
@@ -5481,7 +5487,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"updateTime\x12;\n" +
 	"\x05tiles\x18\b \x03(\v2%.dashboard.dashboards.v1.RenderedTileR\x05tiles\"s\n" +
 	"'DashboardsServiceQueryDashboardResponse\x12H\n" +
-	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\xdd\x03\n" +
+	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\x84\x04\n" +
 	"\x15DashboardTileViewMode\x12(\n" +
 	"$DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDASHBOARD_TILE_VIEW_MODE_LINE\x10\x01\x12!\n" +
@@ -5495,7 +5501,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1cDASHBOARD_TILE_VIEW_MODE_MAP\x10\t\x12&\n" +
 	"\"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN\x10\n" +
 	"\x12)\n" +
-	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v*I\n" +
+	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v\x12%\n" +
+	"!DASHBOARD_TILE_VIEW_MODE_SUNBURST\x10\f*I\n" +
 	"\rComparePeriod\x12\x1e\n" +
 	"\x1aCOMPARE_PERIOD_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x9c\b\n" +
