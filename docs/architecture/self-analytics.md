@@ -16,6 +16,7 @@ While the setting is empty, the default, nothing is read, stored or sent.
 | `signup` | an account was made | `method`: `email`, `sso` for an organization's own connection, or the id of the provider in the config file. `joinedBy`: `invite` or `domain`, for whoever joined an organization instead of getting their own |
 | `workspace_created` | somebody made an organization after their sign-up | |
 | `workspace_joined` | somebody joined an organization | `role`: `admin`, `member` or `viewer`. `joinedBy`: `invite` or `domain` |
+| `workspace_role_changed` | a member of an organization got another role | `memberId`, `previousRole`, `newRole` |
 | `workspace_settings_updated` | an organization added a domain or an SSO connection | `setting`: `domain` or `sso` |
 | `invite_sent` | somebody invited a person to an organization | `inviteId`, `inviterId`, `role` |
 | `invite_accepted` | that person joined it | `inviteId`, `inviteeId`, `role` |
@@ -39,8 +40,9 @@ Every event also has `workspaceId`, the organization's id, if there is one, and 
 
 An event is about a person: its `distinct_id` is the customer's id, which the dashboard identifies them by
 too. What somebody did is told of them: who made or joined an organization, sent or accepted an
-invitation, or connected an assistant. The rest belongs to an organization, and is told of its first admin,
-the one who has been in it the longest.
+invitation, or connected an assistant. A new role is told of the member who has it, since nothing says who
+gave it to them. The rest belongs to an organization, and is told of its first admin, the one who has been in
+it the longest.
 
 No event holds a personal detail, only ids, categories and counts. A deal's name can be the customer's
 own, so its plan is just called Custom. And no event names anybody but the person it is told of, so
@@ -94,7 +96,8 @@ An event's id is made from its name and from what it is about, such as the proje
 between steps 2 and 3, the next one sends the same events again, and ClickHouse keeps one of each.
 
 There is no special first run. A pass tells whatever has no mark, so the first one tells the past, with its
-real dates. Naming another project does the same for that one, since marks are kept for each project.
+real dates. Naming another project does the same for that one, since marks are kept for each project. Only
+roles that changed before the first pass are never told, since they left no trace.
 
 A pass can only tell what is still stored. Messages about payments are deleted after 90 days, and a
 disconnected assistant within a day, by `pug cron expired-tokens`. An access that runs out because nobody
@@ -111,6 +114,10 @@ An organization whose maker has left it says nothing of having been made.
 
 An invitation doesn't keep when it was accepted. It is the time at which whoever has its email joined. If
 they were in the organization before it was sent, or have left since, only the sending is told.
+
+A member's row has only their present role. So the pass keeps the role it last saw of each member in
+`self_analytics_members`, and tells when it is another one, with the time of that pass. A change that is
+undone between two passes isn't told.
 
 ### Subscriptions
 
