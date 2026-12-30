@@ -1073,7 +1073,8 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 	tagExpr := "multiIf(" + strings.Join(multiIfParts, ", ") + ", -1) AS step_match"
 	hasTag := chq.RawCond("step_match >= 0")
 	timesExpr := "arraySort(groupArray(occur_time))"
-	stepMatchesExpr := "arrayMap(x -> x.2, arraySort(x -> x.1, arrayZip(groupArray(occur_time), groupArray(toInt64(step_match)))))"
+	// Events of the same millisecond go by their steps, as they do in windowFunnel.
+	stepMatchesExpr := "arrayMap(x -> x.2, arraySort(arrayZip(groupArray(occur_time), groupArray(toInt64(step_match)))))"
 	if stepsCanShareEvent(steps) {
 		tagExpr = placesExpr(stepSQLs, from) + " AS places"
 		hasTag = chq.Condition{} // the CTE has only events that fit a step

@@ -145,6 +145,8 @@ func TestIntegration_FunnelTakesAnEventForOneStep(t *testing.T) {
 		{"the wrong way round within one second", 0, []*insightsv1.EventQuery{view, pricing}, slices.Concat(
 			saw("pricing", "ann", 100*time.Millisecond), saw("home", "ann", 850*time.Millisecond),
 		), "1, 0 []"},
+		{"two kinds at the same moment", 0, []*insightsv1.EventQuery{view, click}, slices.Concat(done("click", "ann", 0), done("page_view", "ann", 0)), "1, 1 [0]"},
+		{"two kinds at the same moment, the other way round", 0, []*insightsv1.EventQuery{click, view}, slices.Concat(done("click", "ann", 0), done("page_view", "ann", 0)), "1, 1 [0]"},
 		{"two at the same moment", 0, []*insightsv1.EventQuery{buy, buy}, twoAtOnce, "20, 20 " + twenty("0")},
 		{"any page and one of them at the same moment", 0, []*insightsv1.EventQuery{view, pricing}, homeAndPricing, "20, 20 " + twenty("0")},
 		{"one page and any of them at the same moment", 0, []*insightsv1.EventQuery{pricing, view}, homeAndPricing, "20, 20 " + twenty("0")},
