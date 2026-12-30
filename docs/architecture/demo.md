@@ -55,7 +55,8 @@ it rebuilt. This page is about the new one, but for its section
 | Funnel | 4 | conversion, with step timing | see "Funnels" |
 | Sankey | 1 | paths through the store | see "Sankey" |
 | Cohort table | 1 | retention | anything but full width |
-| **Total** | **42** | plus 5 explainers | |
+| Value table | 1 | lifetime value: what people have spent within so many days of joining | under 42 columns wide, where a small laptop cuts off the last rows; ranges close together or past 30 days, where a total can fall from one column to the next |
+| **Total** | **43** | plus 5 explainers | |
 
 No tile sets the proto's `log_scale`: the app does not read it.
 
@@ -70,7 +71,7 @@ a different hue:
 | Board | Chart types | Single-colour tiles |
 |---|---|---|
 | 1. Store at a glance | stacked bars, 4 KPIs, map, pie, area, lines, ranked list | Visitors per day (blue) |
-| 2. Marketing & channels | lines, funnel, map, area, KPI, sunburst, stacked bars | Newsletter signups (teal) |
+| 2. Marketing & channels | lines, funnel, value table, map, KPI, sunburst, area, stacked bars | Newsletter signups (teal) |
 | 3. Shopper journeys | Sankey, area, funnel, column bars, 2 ranked lists, pie, KPI | Rage clicks (red), Searches per day (violet) |
 | 4. Customers & loyalty | stacked bars, cohort table, grouped bars, funnel, column bars, lines, 2 ranked lists, KPI | New Club members (gold) |
 | 5. Mobile app & push | stacked bars, column bars, KPI, pie, area, funnel, map, ranked list | Crashes per day (dark red), Push opens (pink) |
@@ -89,6 +90,7 @@ a different hue:
 | Top K by property, by user with profile; the Others row; a numeric average | 1, 3, 4, 5 |
 | Funnel, unsplit and split, with conversion window and step timing | 2, 3, 4, 5 |
 | Retention cohorts | 4 |
+| Lifetime value | 2 |
 | User flow (Sankey) | 3 |
 | Count, unique users, sum, average | 1, 4 |
 | Sessions | 2 |
@@ -167,26 +169,33 @@ Each explainer's closing line teaches a different platform fact:
 ┌ Which channels convert ───────────────────────────────────┐
 │ funnel split by channel: four of them, and a list of all  │
 └───────────────────────────────────────────────────────────┘
-┌ Where paid visitors come from┐┌ Newsletter signups ───────┐
-│ map                          ││ area, teal                │
+┌ What a new visitor is worth ─┐┌ Where paid visitors are ──┐
+│ value table, by channel      ││ map                       │
 └──────────────────────────────┘└───────────────────────────┘
 ┌ Paid visits ─┐┌ Visits by channel and campaign ────────────┐
 │ KPI, delta   ││ sunburst                                   │
 └──────────────┘└────────────────────────────────────────────┘
-┌ Crawler visits, by bot ───────────────────────────────────┐
-│ stacked bars, include bots on                             │
-└───────────────────────────────────────────────────────────┘
+┌ Newsletter ──┐┌ Crawler visits, by bot ────────────────────┐
+│ area, teal   ││ stacked bars, include bots on              │
+└──────────────┘└────────────────────────────────────────────┘
 ```
 
 | Tile | Query | View |
 |---|---|---|
 | Visits by channel | Trends: sessions with a `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
 | Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, limit 6 and Others | Funnel, split seven ways |
+| What a new visitor is worth | Retention: people by their first `page_view` ever, and the sum of `amount` on `purchase` per person on day 0, within 7 days and within 30, by `$channel` | Value table |
 | Where paid visitors come from | Map: unique users of `page_view` where `$channel` IN the paid channels | Map |
-| Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
 | Visits from paid channels | Trends: sessions with a `page_view` where `$channel` IN the paid channels | KPI, compare |
 | Visits by channel and campaign | Trends: sessions with a `page_view` by `$channel`, and within each by `$utmCampaign` | Sunburst |
-| Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars, full width |
+| Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
+| Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars |
+
+"What a new visitor is worth" shows every channel. With a limit, Email would often be in Others: few new
+visitors come by it, but they usually spend the most. A column counts only people whose days are over, so
+each one is about other people. To know somebody's first page view, the tile's query reads all of the demo's
+history, and takes longer as the demo gets older
+([retention-options.md](retention-options.md#what-first-time-ever-costs)).
 
 Top referrers, pages, devices and countries are already on the Overview page, so
 this board leaves them out.

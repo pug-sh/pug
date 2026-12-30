@@ -172,9 +172,9 @@ func TestDemoDashboardTileLayout(t *testing.T) {
 // TestDemoTilesTakeChannelsFromTheLandingPage fails a tile that shows something else on many
 // websites than on the demo. There only the page that somebody landed on has the channel, the
 // referrer and the campaign that brought them, while every web event of the demo keeps them. So a
-// tile splits sessions by them, which have those of their first event, or a funnel from any page
-// view, which counts a person under their first event of any step. It filters nothing but page
-// views by them.
+// tile splits sessions by them, which have those of their first event, or a funnel or a retention
+// that starts with any page view, since both go by somebody's first event. It filters nothing but
+// page views by them.
 func TestDemoTilesTakeChannelsFromTheLandingPage(t *testing.T) {
 	ofLanding := func(property string) bool {
 		return property == "$channel" || strings.HasPrefix(property, "$referrer") || strings.HasPrefix(property, "$utm")
@@ -189,13 +189,13 @@ func TestDemoTilesTakeChannelsFromTheLandingPage(t *testing.T) {
 			name := d.displayName + " / " + tile.Payload.DisplayName
 
 			fromAnyPage := false
-			if spec.GetInsightType() == itFunnel {
+			if is := spec.GetInsightType(); is == itFunnel || is == itRetention {
 				first := spec.GetEvents()[0].GetEvent()
 				fromAnyPage = first.GetKind() == "page_view" && len(first.GetFilters()) == 0
 			}
 			for _, b := range spec.GetBreakdowns() {
 				if p := b.GetProperty(); ofLanding(p) && !spec.HasSession() && !fromAnyPage {
-					t.Errorf("%s: splits by %s neither sessions nor a funnel from any page view", name, p)
+					t.Errorf("%s: splits by %s neither sessions nor a funnel or retention from any page view", name, p)
 				}
 			}
 			if p := spec.GetTopK().GetProperty(); ofLanding(p) {

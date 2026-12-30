@@ -170,6 +170,11 @@ func funnel(window time.Duration, stepTiming bool, steps ...*insightsv1.EventQue
 	return spec
 }
 
+// firstDays is a retention's column for all days from the one somebody joins on to the n-th after it.
+func firstDays(n int32) *insightsv1.RetentionDayRange {
+	return insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(0), LastDay: proto.Int32(n)}.Build()
+}
+
 // ranked is a top K over a property. metricProp is "" for count metrics.
 func ranked(property string, metric insightsv1.AggregationType, metricProp string, scope *commonv1.EventFilter, limit int32, others bool) *insightsv1.InsightQuerySpec {
 	q := insightsv1.TopKQuery_builder{
@@ -212,6 +217,7 @@ const (
 	hStd     = 22
 	hList    = 24 // a ranked list of about 10 rows
 	hLarge   = 26 // hero row, explainer, map
+	hValues  = 27 // a retention table of ten rows: everybody, and nine channels
 	hSankey  = 32
 	hUsers   = 36 // ten users, each with a two-line profile
 	hCohort  = 40
@@ -375,7 +381,7 @@ func marketingDashboard() dashDef {
 				"### 📣 Marketing & channels\n\n"+
 					"See where visitors come from and which channels turn them into customers.\n\n"+
 					"- **Channels** classified automatically from UTM tags and referrers\n"+
-					"- **Conversion by channel**, as funnels side by side\n"+
+					"- **Conversion and lifetime value** by channel\n"+
 					"- **Visits by campaign** and a map of paid reach\n"+
 					"- **Crawlers and AI bots**, tagged and kept out of your numbers\n\n"+
 					"Pug works out attribution and tags bots at ingest, with no extra code.\n",
@@ -389,23 +395,33 @@ func marketingDashboard() dashDef {
 				viewBarGroup, cell(0, 26, wFull, hSplitFn),
 				split(funnel(24*time.Hour, false, evq("page_view"), evq("add_to_cart"), evq("purchase")), "$channel", 6)),
 
+			insightTile("What a new visitor is worth", "Lifetime value of new visitors, by the channel of their first visit.",
+				viewTable, cell(0, 86, wWide, hValues),
+				// No limit: Email is usually worth the most, but often only the seventh largest.
+				split(insightsv1.InsightQuerySpec_builder{
+					InsightType:        itRetention.Enum(),
+					Events:             []*insightsv1.EventQuery{evq("page_view"), evqAgg("purchase", aggSum, "amount")},
+					RetentionJoin:      insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER.Enum(),
+					RetentionMeasure:   insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
+					RetentionDayRanges: []*insightsv1.RetentionDayRange{firstDays(0), firstDays(7), firstDays(30)},
+				}.Build(), "$channel", 0)),
 			insightTile("Where paid visitors come from", "Unique visitors from paid channels, by country.",
-				viewMap, cell(0, 86, wWide, hLarge),
+				viewMap, cell(wWide, 86, wNarrow, hValues),
 				countryMap(efilter("page_view", pfv("$channel", opIn, srcAuto, paidChannels...)), aggUniqueUser, "")),
-			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
-				viewArea, cell(wWide, 86, wNarrow, hLarge),
-				trend(evq("form_submit", pf("formName", srcCustom, "pupdates")))),
 
 			insightTile("Visits from paid channels", "Visits that paid search or paid social led to.",
-				viewKPI, cell(0, 112, wThird, hLarge),
+				viewKPI, cell(0, 113, wThird, hLarge),
 				visits(pfv("$channel", opIn, srcAuto, paidChannels...)),
 				withCompare()),
 			insightTile("Visits by channel and campaign", "Each channel's visits, split by campaign.",
-				viewSunburst, cell(wThird, 112, wTwoThird, hLarge),
+				viewSunburst, cell(wThird, 113, wTwoThird, hLarge),
 				nest(visits(), "$channel", "$utmCampaign")),
 
+			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
+				viewArea, cell(0, 139, wThird, hLarge),
+				trend(evq("form_submit", pf("formName", srcCustom, "pupdates")))),
 			insightTile("Crawler visits, by bot", "Page views Pug tagged as bots, shown with include bots on.",
-				viewBarStack, cell(0, 138, wFull, hLarge),
+				viewBarStack, cell(wThird, 139, wTwoThird, hLarge),
 				withBots(where(split(trend(evq("page_view")), "$bot_reason", 4), pf("$bot", srcAuto, "true")))),
 		},
 	}
