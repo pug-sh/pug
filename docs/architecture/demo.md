@@ -693,9 +693,9 @@ A release changes nothing by itself: the worker goes on with the old demo until
    log has a line for every ten days. A restart goes on where it stopped.
 3. At the very end the project gets its name, and the start of its history as its
    creation time. Pug's jobs judge nothing before a project's creation, so they never
-   see a history that is written in part. The new project is now the oldest one, so
-   visitors get it, also those who were in the old demo before. A tab that is open in
-   the old one stays there until it reloads.
+   see a history that is written in part. If the old demo was created after that start,
+   the new project is now the oldest one, so visitors get it, also those who were in the
+   old demo before. A tab that is open in the old one stays there until it reloads.
 
 Don't rename the project while it is being built. The worker knows it by its name.
 
@@ -706,7 +706,9 @@ Then look at it, and by hand:
   id when it created the new project. An hour later `pug cron purge` starts to erase the
   old one's events. An old demo from before the new one's history is still the oldest
   project, so visitors only get the new one after this. To look at it before, sign in
-  as the org's admin (`PUG_DEMO_ADMIN_PASSWORD`).
+  as `admin@pug.example`, the org's admin. That account exists only once the worker, or
+  `pug seed --no-reset`, has started with `PUG_DEMO_ADMIN_PASSWORD` set
+  ([Development setup](../development.md#4-seed-demo-data-and-the-admin)).
 - **To go back,** turn the setting off first, and then delete the new project. The worker
   goes on with the old one within a minute. The other way round it would begin to build
   another.
