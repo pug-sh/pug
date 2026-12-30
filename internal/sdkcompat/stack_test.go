@@ -26,6 +26,8 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
+	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
 	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1/sdkrecordingsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -326,10 +328,17 @@ func (s *stack) newProject(t *testing.T) project {
 	return project{ID: proj.ID, PublicKey: pub.RawKey, PrivateKey: prv.RawKey}
 }
 
+// Its server has profiles off, which refuses identify and nothing else.
 func TestStackAcceptsAnEvent(t *testing.T) {
-	st := startStack(t)
+	st := startStack(t, "PUG_PROFILES_ENABLED=false")
 	p := st.newProject(t)
 	ctx := t.Context()
+
+	identify := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("u1")}.Build())
+	identify.Header().Set("x-api-key", p.PublicKey)
+	if _, err := sdkprofilesv1connect.NewProfilesSDKServiceClient(http.DefaultClient, st.BaseURL).Identify(ctx, identify); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Errorf("identify with profiles off: %v, want unimplemented", err)
+	}
 
 	id := uuid.NewString()
 	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{

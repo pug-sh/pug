@@ -1,29 +1,22 @@
 package seed
 
 import (
-	"context"
-	"fmt"
 	"hash/crc64"
-	"log/slog"
 	"math"
 	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
-	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
-	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
-	chdeps "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // Crawler requests are what a site's server reports through @pug-sh/crawlers.
-// They have no users or profiles, so they get their own backfill and live
-// loop. docs/architecture/demo.md ("Crawlers") has the plan.
+// They have no users or profiles, so a script draws them on their own.
+// docs/architecture/demo.md ("Crawlers") has the plan.
 
 type demoCrawler struct {
 	ua     string
@@ -104,22 +97,6 @@ func resolveCrawlers(crawlers []demoCrawler) []demoCrawler {
 	return crawlers
 }
 
-// meanTrafficFactor is TrafficFactor's average over a week without episodes, so
-// a rate scaled by TrafficFactor/meanTrafficFactor keeps its daily total.
-var meanTrafficFactor = func() float64 {
-	var sum float64
-	for h := range 7 * 24 {
-		t := userJoinEpoch.Add(time.Duration(h) * time.Hour)
-		sum += TrafficFactor(t) / episodeTrafficMult(t)
-	}
-	return sum / (7 * 24)
-}()
-
-// perHour is c's request rate in the hour starting at t.
-func (c *demoCrawler) perHour(t, growthUntil time.Time) float64 {
-	return c.requests(t, TrafficFactor(t)/meanTrafficFactor*aiGrowth(t, growthUntil))
-}
-
 // requests is c's request rate in the hour starting at t, when shoppers ask AI
 // products `asked` times as much as on average. Answers follow their day, since
 // a person asked for each one.
@@ -138,7 +115,7 @@ func (c *demoCrawler) bursting(t time.Time) bool {
 	if c.every == 0 {
 		return false
 	}
-	offset := t.Sub(userJoinEpoch) % c.every
+	offset := t.Sub(cycleEpoch) % c.every
 	if offset < 0 {
 		offset += c.every
 	}
@@ -146,7 +123,7 @@ func (c *demoCrawler) bursting(t time.Time) bool {
 }
 
 // aiGrowth scales AI answers and AI visits: about 8% a month until `until`, then
-// flat, so live traffic levels off. A zero until never grows.
+// flat, so live traffic levels off.
 func aiGrowth(t, until time.Time) float64 {
 	if !t.Before(until) {
 		return 1
@@ -154,10 +131,11 @@ func aiGrowth(t, until time.Time) float64 {
 	return math.Pow(aiMonthlyGrowth, -until.Sub(t).Hours()/(24*30.44))
 }
 
-// request is one request by c at occur, drawing its page, verdict and status from r.
-func (c *demoCrawler) request(r *rand.Rand, projectID, eventID string, occur time.Time) event {
+// request is one request by c at occur, drawing its page, verdict and status
+// from r. It has no event id yet.
+func (c *demoCrawler) request(r *rand.Rand, projectID string, occur time.Time) event {
 	pages := crawlerPages()[c.agent.Category]
-	path := pages.paths[weightedIndexR(r, pages.weights)]
+	path := pages.paths[weightedIndex(r, pages.weights)]
 	if aiLabs[c.agent.Company] && r.Float64() < llmsTxtShare {
 		path = llmsTxtPath
 	}
@@ -180,7 +158,6 @@ func (c *demoCrawler) request(r *rand.Rand, projectID, eventID string, occur tim
 		status = 304
 	}
 	return event{
-		eventID:        eventID,
 		distinctID:     c.agent.DistinctID(),
 		sessionID:      crawler.SessionID(projectID, c.agent.Name, occur),
 		kind:           crawler.EventKind,
@@ -288,168 +265,28 @@ var crawlerPages = sync.OnceValue(func() map[crawler.Category]*weightedPaths {
 	}
 })
 
-// crawlerEventNamespace scopes the backfill's event ids.
-var crawlerEventNamespace = uuid.MustParse("6fe0caba-087e-4c12-8a05-f0880a7f740a")
-
-// crawlerDay returns the crawler requests of the UTC day starting at dayStart
-// that fall before until. It draws from a source seeded by the project and the
-// day and derives event ids the same way, so a day made twice is the same rows.
-func crawlerDay(projectID string, dayStart, until, growthUntil time.Time) []event {
-	return crawlerRequests(projectID, dayStart, until, func(c *demoCrawler, hour time.Time) float64 {
-		return c.perHour(hour, growthUntil)
-	})
-}
-
-// crawlerRequests is crawlerDay with a rate of the caller's: how many requests
-// a crawler makes in the hour from a time.
-func crawlerRequests(projectID string, dayStart, until time.Time, perHour func(*demoCrawler, time.Time) float64) []event {
+// crawlerRequests returns the crawler requests of the UTC day starting at
+// dayStart. perHour is how many a crawler makes in the hour from a time. The
+// source is seeded by the project and the day, so a day made twice is the same.
+func crawlerRequests(projectID string, dayStart time.Time, perHour func(*demoCrawler, time.Time) float64) []event {
 	seed := crc64.Checksum([]byte(projectID), crc64.MakeTable(crc64.ECMA))
 	r := rand.New(rand.NewPCG(seed, uint64(dayStart.Unix())))
-	date := dayStart.Format(time.DateOnly)
 
 	var out []event
-	n := 0
 	for h := range 24 {
 		hour := dayStart.Add(time.Duration(h) * time.Hour)
 		for i := range demoCrawlers {
 			c := &demoCrawlers[i]
 			rate := perHour(c, hour)
 			for at := r.ExpFloat64() / rate; at < 1; at += r.ExpFloat64() / rate {
-				occur := hour.Add(time.Duration(at * float64(time.Hour)))
-				id := uuid.NewSHA1(crawlerEventNamespace, fmt.Appendf(nil, "%s|%s|%d", projectID, date, n)).String()
-				n++
-				e := c.request(r, projectID, id, occur)
-				if occur.Before(until) {
-					out = append(out, e)
-				}
+				out = append(out, c.request(r, projectID, hour.Add(time.Duration(at*float64(time.Hour)))))
 			}
 		}
 	}
 	return out
 }
 
-// crawlerStore is where the crawler backfill finds its progress and writes its days.
-type crawlerStore interface {
-	earliestCrawlerRequest(ctx context.Context, projectID string) (time.Time, bool, error)
-	insertEvents(ctx context.Context, projectID string, events []event) error
-}
-
-// backfillCrawlerRequests fills the UTC days from `from` to now, newest first,
-// one day per insert. It carries on before the earliest request stored, so a
-// run that stopped part-way resumes without repeating or skipping a day.
-func backfillCrawlerRequests(ctx context.Context, store crawlerStore, projectID string, growthUntil, from, now time.Time) (int, error) {
-	start := utcDay(from)
-	dayStart, until := utcDay(now), now
-	earliest, ok, err := store.earliestCrawlerRequest(ctx, projectID)
-	if err != nil {
-		return 0, fmt.Errorf("find earliest crawler request: %w", err)
-	}
-	if ok {
-		until = utcDay(earliest)
-		dayStart = until.Add(-oneDay)
-	}
-	inserted := 0
-	for ; !dayStart.Before(start); dayStart = dayStart.Add(-oneDay) {
-		if err := ctx.Err(); err != nil {
-			return inserted, err
-		}
-		events := crawlerDay(projectID, dayStart, until, growthUntil)
-		if len(events) > 0 {
-			if err := store.insertEvents(ctx, projectID, events); err != nil {
-				return inserted, fmt.Errorf("insert crawler requests of %s: %w", dayStart.Format(time.DateOnly), err)
-			}
-		}
-		inserted += len(events)
-		until = dayStart
-	}
-	return inserted, nil
-}
-
 func utcDay(t time.Time) time.Time {
 	y, m, d := t.UTC().Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-}
-
-// BackfillCrawlerRequests gives projectID crawler requests over the human
-// backfill's window. Run it after the human backfill, whose check counts every
-// event. growthUntil is the project's create time.
-func BackfillCrawlerRequests(ctx context.Context, ch driver.Conn, projectID string, growthUntil time.Time) error {
-	started := time.Now()
-	n, err := backfillCrawlerRequests(ctx, chStore{ch: ch}, projectID, growthUntil, backfillFrom(started), started)
-	if err != nil {
-		return fmt.Errorf("backfill crawler requests: %w", err)
-	}
-	slog.InfoContext(ctx, "crawler request backfill done",
-		slog.String("project_id", projectID),
-		slog.Int("inserted", n),
-		slog.String("elapsed", time.Since(started).Round(time.Second).String()),
-	)
-	return nil
-}
-
-type chStore struct {
-	ch driver.Conn
-}
-
-func (s chStore) earliestCrawlerRequest(ctx context.Context, projectID string) (time.Time, bool, error) {
-	query, args, err := chq.NewQuery().
-		Select("min(occur_time)", "count()").
-		From("events").
-		Where(chq.Eq("project_id", projectID), chq.Eq("kind", crawler.EventKind)).
-		Build()
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	var (
-		earliest time.Time
-		n        uint64
-	)
-	if err := s.ch.QueryRow(ctx, query, args...).Scan(&earliest, &n); err != nil {
-		return time.Time{}, false, err
-	}
-	return earliest, n > 0, nil
-}
-
-func (s chStore) insertEvents(ctx context.Context, projectID string, events []event) error {
-	batch, err := s.ch.PrepareBatch(ctx, chq.EventsInsertStmt)
-	if err != nil {
-		return fmt.Errorf("prepare events batch: %w", err)
-	}
-	defer chdeps.AbortUnsent(ctx, batch)
-	for _, e := range events {
-		if err := batch.Append(eventArgs(ctx, projectID, e, e.occurTime)...); err != nil {
-			return fmt.Errorf("append event: %w", err)
-		}
-	}
-	return batch.Send()
-}
-
-// CrawlerRequestsPerMinute is the crawlers' combined request rate at now.
-func CrawlerRequestsPerMinute(now time.Time) float64 {
-	var perHour float64
-	for i := range demoCrawlers {
-		perHour += demoCrawlers[i].perHour(now, time.Time{})
-	}
-	return perHour / 60
-}
-
-// LiveCrawlerRequest is one crawler request at now, from a crawler drawn by its
-// rate at now.
-func LiveCrawlerRequest(projectID string, now time.Time) LiveEvent {
-	r := newSource()
-	rates := make([]float64, len(demoCrawlers))
-	var total float64
-	for i := range demoCrawlers {
-		rates[i] = demoCrawlers[i].perHour(now, time.Time{})
-		total += rates[i]
-	}
-	pick, x := len(rates)-1, r.Float64()*total
-	for i, rate := range rates {
-		if x < rate {
-			pick = i
-			break
-		}
-		x -= rate
-	}
-	return toLiveEvents([]event{demoCrawlers[pick].request(r, projectID, uuid.NewString(), now)})[0]
 }

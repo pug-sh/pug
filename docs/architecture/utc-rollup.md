@@ -454,8 +454,9 @@ Before step 1:
 A rebuild on demand, `pug clickhouse rebuild-rollup --truncate`, starts by
 dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
-1. turn `PUG_ROLLUP_30M_ENABLED` off on every server and on `pug cron tiles` and
-   `pug cron weekly`, or they read partial numbers until the rebuild ends;
+1. turn `PUG_ROLLUP_30M_ENABLED` off on every server and on `pug scheduler`, or on
+   `pug cron tiles` and `pug cron weekly` as crons. Left on, they read partial
+   numbers until the rebuild ends;
 2. run the rebuild while nothing else builds the rollup: no second rebuild, and
    no `pug migrate` that has yet to apply 019;
 3. turn the setting back on.

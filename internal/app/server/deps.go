@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/nats"
@@ -47,6 +48,7 @@ type deps struct {
 	releaseNotes    bool
 	crawlerRanges   bool
 	insights        coreinsights.Config
+	profiles        coreprofiles.Config
 }
 
 // close shuts down all deps. OTel must shut down last: it owns the slog backend,
@@ -223,6 +225,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		releaseNotes:    serverCfg.ReleaseNotesEnabled,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
 		insights:        serverCfg.Insights,
+		profiles:        serverCfg.Profiles,
 	}, nil
 }
 

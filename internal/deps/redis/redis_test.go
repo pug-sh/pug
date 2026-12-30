@@ -9,6 +9,8 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -98,6 +100,50 @@ func TestTracingOmitsCommandArguments(t *testing.T) {
 	for _, want := range []string{"set", "evalsha", "eval", "redis.pipeline set"} {
 		if !traced[want] {
 			t.Errorf("no %q span with db.system=redis recorded", want)
+		}
+	}
+}
+
+// A process that opens and closes clients, as the scheduler does with every pass, must not go on reporting the closed ones.
+func TestCloseStopsThePoolMetrics(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	old := otel.GetMeterProvider()
+	otel.SetMeterProvider(mp)
+	t.Cleanup(func() {
+		otel.SetMeterProvider(old)
+		_ = mp.Shutdown(context.Background())
+	})
+	reported := func() bool {
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(t.Context(), &rm); err != nil {
+			t.Fatalf("collect: %v", err)
+		}
+		for _, scope := range rm.ScopeMetrics {
+			for _, m := range scope.Metrics {
+				if m.Name == "db.client.connections.idle.max" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	client, err := NewFromConfig(t.Context(), &Config{URL: testutil.SetupRedis(t).URL})
+	if err != nil {
+		t.Fatalf("NewFromConfig: %v", err)
+	}
+	if !reported() {
+		t.Fatal("an open client's pool isn't reported")
+	}
+	client.Close(t.Context())
+	for deadline := time.Now().Add(5 * time.Second); reported(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a closed client's pool is still reported")
 		}
 	}
 }

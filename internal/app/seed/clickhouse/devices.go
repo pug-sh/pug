@@ -1,6 +1,10 @@
 package seed
 
 import (
+	"fmt"
+	"math/rand/v2"
+	"time"
+
 	"github.com/pug-sh/pug/internal/botdetect"
 	"github.com/pug-sh/pug/internal/crawler"
 )
@@ -55,12 +59,17 @@ var sdkVersions = map[string]string{"web": "0.3.2", "ios": "0.2.1", "android": "
 
 var sdkLibs = map[string]string{"web": "sdk-browser", "ios": "sdk-ios", "android": "sdk-android"}
 
-// App versions live in episodes.go (appReleases): they follow a release
-// schedule with adoption curves rather than a static list.
+// isApp reports whether a platform is one of the native mobile apps (as opposed
+// to web), which run a different journey mix.
+func isApp(platform string) bool {
+	return platform == "ios" || platform == "android"
+}
 
 // ---------------------------------------------------------------------------
 // Bots
 // ---------------------------------------------------------------------------
+
+const botIDPool = 300
 
 // botProfile is what ingest would see from one crawler. botTag runs it through
 // the same botdetect checks, in the same order, as the SDK events handler.
@@ -101,4 +110,69 @@ func botCrawler(bp botProfile) (crawler.Agent, bool) {
 		return crawler.Agent{}, false
 	}
 	return crawler.Match(bp.ua)
+}
+
+// crawl is a robot's short visit to the website, from start on: a few page
+// views with a low $bot_score, $verified_bot for known crawlers, and no
+// commerce activity. Its events have no ids yet.
+func crawl(r *rand.Rand, shop *shelf, start time.Time) []event {
+	bp := botProfiles[r.IntN(len(botProfiles))]
+	geo := geoPool[weightedIndex(r, geoWeights)]
+	distinctID := fmt.Sprintf("bot-%04d", r.IntN(botIDPool))
+
+	props := map[string]any{
+		"$platform":  "web",
+		"$os":        "Linux",
+		"$bot_score": 1 + r.IntN(28),
+		"$mobile":    false,
+		"$continent": geo.continent,
+		"$country":   geo.country,
+		"$region":    geo.region,
+		"$city":      geo.city,
+		"$timezone":  geo.timezone,
+		"$latitude":  round5(geo.latitude),
+		"$longitude": round5(geo.longitude),
+	}
+	props["$lib"], props["$sdkVersion"] = sdkLibs["web"], sdkVersions["web"]
+	if bp.browser != "" {
+		props["$browser"] = bp.browser
+	}
+	if bp.verified {
+		props["$verified_bot"] = true
+	}
+	props["$screenWidth"], props["$screenHeight"] = bp.screen[0], bp.screen[1]
+	if reason, ok := botTag(bp); ok {
+		props["$bot"] = true
+		props["$bot_reason"] = reason
+	}
+	if agent, ok := botCrawler(bp); ok {
+		props["$crawler_category"] = string(agent.Category)
+		if agent.Company != "" {
+			props["$crawler_company"] = agent.Company
+		}
+	}
+
+	occur := start
+
+	n := 2 + r.IntN(4)
+	sess := make([]event, 0, n)
+	for i := range n {
+		if i > 0 {
+			occur = occur.Add(time.Duration(1+r.Int64N(8)) * time.Second)
+		}
+		p := shop.products[r.IntN(len(shop.products))]
+		path := "/products/" + p.slug
+		auto := copyProps(props)
+		auto["$url"] = storeURL + path
+		auto["$pageTitle"] = p.pageTitle()
+		applyAttribution(auto)
+		sess = append(sess, event{
+			distinctID:       distinctID,
+			kind:             "page_view",
+			occurTime:        occur,
+			autoProperties:   auto,
+			customProperties: map[string]any{"page_type": pageType(path)},
+		})
+	}
+	return sess
 }

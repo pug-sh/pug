@@ -29,9 +29,9 @@ var File_public_protocol_v1_table_proto protoreflect.FileDescriptor
 
 const file_public_protocol_v1_table_proto_rawDesc = "" +
 	"\n" +
-	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\xeb\x03\x8a\xb2\x19\x13\n" +
-	"\rsdk.events.v1\x10\x02\x18\x01\x8a\xb2\x19\x15\n" +
-	"\x0fsdk.profiles.v1\x10\x02\x18\x01\x8a\xb2\x19.\n" +
+	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\x80\x04\x8a\xb2\x19\x13\n" +
+	"\rsdk.events.v1\x10\x02\x18\x01\x8a\xb2\x19*\n" +
+	"\x0fsdk.profiles.v1\x10\x02\x18\x01*\x13the profile workers\x8a\xb2\x19.\n" +
 	"\x11sdk.recordings.v1\x10\x01\x18\x01*\x15S3-compatible storage\x8a\xb2\x19\x18\n" +
 	"\x12shared.activity.v1\x10\x03\x18\x01\x8a\xb2\x19\x16\n" +
 	"\x10shared.alerts.v1\x10\x01\x18\x01\x8a\xb2\x19\x1b\n" +

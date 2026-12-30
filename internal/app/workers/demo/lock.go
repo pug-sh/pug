@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -21,8 +20,6 @@ const lockClass = 1886742324 // "pug4"
 const (
 	// checkTimeout is how long a check of the lock waits for Postgres.
 	checkTimeout = 10 * time.Second
-	// checkEvery is how often hold checks the lock.
-	checkEvery = 5 * time.Second
 	// stepTime is how long one step of writing the demo may take. ClickHouse gives up on its insert 5 seconds after that at the latest,
 	// since that is what the driver allows it beyond a deadline.
 	stepTime = 30 * time.Second
@@ -88,22 +85,6 @@ func (l *Lock) check(ctx context.Context, projectID string) error {
 		return errDeleted
 	}
 	return nil
-}
-
-// hold runs run, which goes on until its context is done, and ends it once the lock is lost or the demo's project is gone. That is its
-// error then.
-func (l *Lock) hold(ctx context.Context, projectID string, run func(context.Context) error) error {
-	g, ctx := errgroup.WithContext(ctx)
-	g.Go(func() error { return run(ctx) })
-	g.Go(func() error {
-		for pause(ctx, checkEvery) == nil {
-			if err := l.check(ctx, projectID); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return g.Wait()
 }
 
 // Close gives the lock back, also when ctx is done.

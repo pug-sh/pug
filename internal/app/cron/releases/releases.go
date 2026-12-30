@@ -24,8 +24,8 @@ import (
 // every later run into a green no-op. It ends before the next 15-minute run.
 const passTimeout = 10 * time.Minute
 
-// config is the job's switch. Off, no site is asked for anything.
-type config struct {
+// Config is the job's switch. Off, no site is asked for anything.
+type Config struct {
 	Enabled bool `env:"PUG_RELEASE_READER_ENABLED,default=false"`
 }
 
@@ -46,7 +46,7 @@ func Run(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
 
-	var cfg config
+	var cfg Config
 	if err := envconfig.Process(ctx, &cfg); err != nil {
 		return setupFailed(ctx, "releases config", err)
 	}

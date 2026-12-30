@@ -53,7 +53,7 @@ func (r *healthRegistry) register(ctx context.Context, w Worker) {
 	r.mu.Lock()
 	r.workers = append(r.workers, w)
 	r.mu.Unlock()
-	r.serverOnce.Do(func() { r.startServer(ctx) })
+	r.serverOnce.Do(func() { ServeHealth(ctx, r.handler()) })
 }
 
 // resolveHealthAddr decides, from HealthAddrEnv, whether the endpoints bind and
@@ -70,14 +70,16 @@ func resolveHealthAddr() (addr string, enabled bool) {
 	return addr, true
 }
 
-func (r *healthRegistry) startServer(ctx context.Context) {
+// ServeHealth serves handler, which HealthMux makes, at the address HealthAddrEnv gives, until ctx
+// is done.
+func ServeHealth(ctx context.Context, handler http.Handler) {
 	addr, enabled := resolveHealthAddr()
 	if !enabled {
 		slog.InfoContext(ctx, "worker health endpoint disabled", slog.String("env", HealthAddrEnv))
 		return
 	}
 
-	srv := &http.Server{Addr: addr, Handler: r.handler(), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {
 		<-ctx.Done()
@@ -104,13 +106,17 @@ func (r *healthRegistry) startServer(ctx context.Context) {
 	}()
 }
 
-// handler builds the mux serving /healthz (liveness) and /readyz (readiness).
-// Extracted from startServer so the path→snapshot routing is testable without
-// binding a socket.
+// handler is a method of its own so that the path→snapshot routing is testable without binding a
+// socket.
 func (r *healthRegistry) handler() http.Handler {
+	return HealthMux(r.livenessSnapshot, r.readinessSnapshot)
+}
+
+// HealthMux answers /healthz (liveness) with live and /readyz (readiness) with ready.
+func HealthMux(live, ready func() error) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/healthz", healthHandler(r.livenessSnapshot))
-	mux.Handle("/readyz", healthHandler(r.readinessSnapshot))
+	mux.Handle("/healthz", healthHandler(live))
+	mux.Handle("/readyz", healthHandler(ready))
 	return mux
 }
 

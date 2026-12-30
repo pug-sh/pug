@@ -24,40 +24,39 @@ const shutdownTimeout = 5 * time.Second
 const exitShutdownTimeout = 10 * time.Second
 
 var (
-	setupOnce   sync.Once
-	setupResult func(context.Context) error
-	setupErr    error
+	setupOnce sync.Once
+	setupErr  error
 )
 
 // SetupSDK bootstraps the OpenTelemetry pipeline (propagator, tracer, meter, and
 // logger providers). It is safe to call from multiple goroutines; only the first
-// call initializes the SDK. Subsequent calls return the same shutdown function.
+// call initializes the SDK.
 //
-// The returned shutdown is idempotent: only the first call performs the actual
-// shutdown; later calls do not re-run it and return the result (including any
-// error) cached from the first call — so they return nil only if that first
-// shutdown succeeded. The first caller's context governs the shutdown, so pass a
-// context with a live deadline; the cached result is reused for the rest of the
-// process lifetime.
+// Only that first caller's shutdown does anything. Every later caller gets one that
+// does nothing, so that a part of a process that ends, such as one of the scheduler's
+// passes, doesn't stop telemetry for the rest of it.
+//
+// Call the shutdown once, with a context whose deadline is still ahead.
 //
 // On failure (only the OTLP path can fail, during exporter/provider init; the
-// stdout path is infallible), returns a non-nil error and a nil shutdown
-// function — do not invoke shutdown when err != nil.
+// stdout path is infallible), every caller gets the error, and the shutdown may be
+// nil: do not invoke it when err != nil.
 //
 // The export mode is detected from the standard OTLP endpoint environment
 // variables on the first call only (sync.Once): a configured OTLP endpoint
 // selects OTLP export, otherwise telemetry logs to stdout. Set those vars in
 // the process environment before starting the server or any worker.
 func SetupSDK(ctx context.Context) (func(context.Context) error, error) {
+	shutdown := func(context.Context) error { return nil }
 	setupOnce.Do(func() {
 		switch resolveOtelMode() {
 		case "otlp":
-			setupResult, setupErr = doSetupSDK(ctx)
+			shutdown, setupErr = doSetupSDK(ctx)
 		default: // "stdout"
-			setupResult = doSetupWithoutExport(ctx)
+			doSetupWithoutExport(ctx)
 		}
 	})
-	return setupResult, setupErr
+	return shutdown, setupErr
 }
 
 func doSetupSDK(ctx context.Context) (func(context.Context) error, error) {
@@ -109,7 +108,7 @@ func doSetupSDK(ctx context.Context) (func(context.Context) error, error) {
 	slog.InfoContext(ctx, "OTLP endpoint configured; exporting telemetry via OTLP")
 
 	success = true
-	return onceShutdown(func(ctx context.Context) error {
+	return func(ctx context.Context) error {
 		shutdownCtx, cancel := shutdownContext(ctx)
 		defer cancel()
 		var errs []error
@@ -129,7 +128,7 @@ func doSetupSDK(ctx context.Context) (func(context.Context) error, error) {
 			errs = append(errs, err)
 		}
 		return errors.Join(errs...)
-	}), nil
+	}, nil
 }
 
 // ShutdownOnExit flushes telemetry as a process exits, with cancellation
@@ -153,19 +152,6 @@ func shutdownContext(ctx context.Context) (context.Context, context.CancelFunc) 
 		return ctx, func() {}
 	}
 	return context.WithTimeout(ctx, shutdownTimeout)
-}
-
-// onceShutdown wraps a shutdown function so that only the first call executes it;
-// subsequent calls return the same result without re-running the function. The
-// context passed to the first call is the one used for the shutdown; contexts
-// from later calls are ignored.
-func onceShutdown(fn func(context.Context) error) func(context.Context) error {
-	var once sync.Once
-	var err error
-	return func(ctx context.Context) error {
-		once.Do(func() { err = fn(ctx) })
-		return err
-	}
 }
 
 // NewOtelInterceptor initializes the OpenTelemetry SDK and returns a Connect RPC

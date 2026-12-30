@@ -53,10 +53,10 @@ type Demo struct {
 	now       func() time.Time
 }
 
-// Build brings a demo of the script's up to now, from wherever the last one to write it stopped. While it isn't finished, pug's own rules
-// look at each day once it is written, as they would have that night, and at the end the demo becomes the one that visitors get.
+// Build brings the demo up to now, from wherever the last one to write it stopped. While it isn't finished, pug's own rules look at each
+// day once it is written, as they would have that night, and at the end the demo becomes the one that visitors get.
 func Build(
-	ctx context.Context, lock *Lock, pg *pgxpool.Pool, ch *chdb.Conn, project dbread.Project, kind pgseed.Kind, opts BuildOptions,
+	ctx context.Context, lock *Lock, pg *pgxpool.Pool, ch *chdb.Conn, project dbread.Project, finished bool, opts BuildOptions,
 ) (*Demo, error) {
 	if opts.size == 0 {
 		opts.size = 1
@@ -89,7 +89,6 @@ func Build(
 		return nil, err
 	}
 	d := &Demo{lock: lock, pg: pg, projectID: project.ID, script: script, player: player, now: opts.now}
-	finished := kind == pgseed.Finished
 	if !finished {
 		if err := d.writeDays(ctx, ch, opts.Rest); err != nil {
 			return nil, err

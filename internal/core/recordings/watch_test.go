@@ -104,8 +104,8 @@ func TestWatchReportsAJobThatDoesNotRun(t *testing.T) {
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for _, want := range []string{
-		"recordings older than 32 days: is pug cron retention scheduled, and does it succeed?",
-		"recordings have waited over an hour to be saved: is pug cron recordings scheduled",
+		"recordings older than 32 days: is pug scheduler running, or pug cron retention scheduled, and does it succeed?",
+		"recordings have waited over an hour to be saved: is pug scheduler running, or pug cron recordings scheduled",
 	} {
 		for !strings.Contains(logs.String(), want) {
 			if time.Now().After(deadline) {

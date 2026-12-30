@@ -143,6 +143,14 @@ func (w *world) growth(t time.Time) float64 {
 	return math.Pow(1.0023, min(since, 365)) * math.Pow(1.01, max(since-365, 0)/30)
 }
 
+// hourWeights is how busy the hours of a day are by the visitor's own clock: quiet at night, and at its best in the evening.
+var hourWeights = [24]float64{
+	0.45, 0.35, 0.25, 0.22, 0.22, 0.28, // 00-05
+	0.40, 0.55, 0.70, 0.85, 0.95, 1.00, // 06-11
+	1.05, 1.00, 0.95, 0.95, 1.00, 1.10, // 12-17
+	1.25, 1.40, 1.50, 1.45, 1.20, 0.80, // 18-23
+}
+
 var (
 	weekShape = [7]float64{1.06, 0.98, 0.95, 0.96, 0.98, 1.00, 1.08} // from Sunday on
 	hourShape = func() (out [24]float64) {
@@ -642,7 +650,7 @@ func (l *life) landing(v *visit) step {
 	return landingStep(l.p.r, v.from.medium, v.from.referrer)
 }
 
-// Journeys that only the script has.
+// What people run into when something is broken, and a sign-up that goes on to a trial.
 var (
 	webDownSteps  = []step{{"page_view", "home"}, {"error_occurred", "500"}}
 	appDownSteps  = []step{{"app_open", ""}, {"error_occurred", "network"}}
@@ -728,9 +736,9 @@ func (l *life) steps(v *visit, why reason, way *channel, isNew bool) []step {
 			return []step{{"page_view", "home"}, {"product_viewed", w.newest(v.at)}, {"scroll", ""}}
 		}
 	}
-	mix := webMix
+	mix := webJourneys
 	if app {
-		mix = appMix
+		mix = appJourneys
 	}
 	return pick(r, mix, func(j *journeyDef) float64 {
 		if j.memberOnly && !l.signedUp {
@@ -738,16 +746,6 @@ func (l *life) steps(v *visit, why reason, way *channel, isNew bool) []step {
 		}
 		return float64(j.weight)
 	}).steps
-}
-
-// What people do now and then: every journey but those that they come to by the rules above.
-var (
-	webMix = without(webJourneys, "purchase", "purchase-multi-coupon", "club-trial", "club-convert", "refund")
-	appMix = without(appJourneys, "app-purchase", "push-recovery")
-)
-
-func without(journeys []journeyDef, names ...string) []journeyDef {
-	return slices.DeleteFunc(slices.Clone(journeys), func(j journeyDef) bool { return slices.Contains(names, j.name) })
 }
 
 // newest is the slug of the product that came out last.

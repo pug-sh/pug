@@ -14,14 +14,13 @@ type step struct {
 
 type journeyDef struct {
 	name       string
-	weight     int
-	memberOnly bool // requires a signed-in member (push, billing, NPS)
+	weight     int  // how often it comes up by chance, or none if people only come to it by a rule in life.steps
+	memberOnly bool // only comes up for people who have signed up
 	steps      []step
-	referrer   string // the site the visitor comes from; empty draws one
 }
 
-// journeyByName looks up a journey for episode-forced selections; panics on
-// a typo, which the package tests catch immediately.
+// journeyByName looks up a journey that isn't left to chance; panics on a
+// typo, which the package tests catch immediately.
 func journeyByName(defs []journeyDef, name string) journeyDef {
 	for _, d := range defs {
 		if d.name == name {
@@ -31,9 +30,8 @@ func journeyByName(defs []journeyDef, name string) journeyDef {
 	panic("seed: unknown journey " + name)
 }
 
-// First-session journeys: not part of the random rotation, but forced when a
-// session lands within firstSessionWindow of the user's join, so signup and
-// install events coincide with cohort entry.
+// The two journeys on which somebody signs up, which aren't part of the random
+// rotation. The app can also be installed in front of another journey.
 var webSignupJourney = journeyDef{name: "signup", steps: []step{
 	{"page_view", "home"}, {"product_viewed", ""}, {"page_view", "signup"},
 	{"form_start", "signup"}, {"form_submit", "signup"}, {"signup", ""},
@@ -65,13 +63,13 @@ var webJourneys = []journeyDef{
 		{"page_view", "home"}, {"recommendation_viewed", ""},
 		{"recommendation_clicked", ""}, {"scroll", ""},
 	}},
-	{name: "purchase", weight: 2, steps: []step{
+	{name: "purchase", steps: []step{
 		{"page_view", "home"}, {"product_list_viewed", ""}, {"product_viewed", ""},
 		{"add_to_cart", ""}, {"cart_viewed", ""}, {"checkout_started", ""},
 		{"checkout_step_completed", "shipping"}, {"checkout_step_completed", "payment"},
 		{"purchase", ""},
 	}},
-	{name: "purchase-multi-coupon", weight: 1, steps: []step{
+	{name: "purchase-multi-coupon", steps: []step{
 		{"page_view", "home"}, {"search", ""}, {"search_result_clicked", ""},
 		{"add_to_cart", ""}, {"product_viewed", ""}, {"add_to_cart", ""},
 		{"cart_viewed", ""}, {"coupon_applied", ""}, {"checkout_started", ""},
@@ -125,16 +123,15 @@ var webJourneys = []journeyDef{
 	{name: "club-browse", weight: 1, steps: []step{
 		{"page_view", "home"}, {"page_view", "club"}, {"scroll", ""},
 	}},
-	{name: "club-trial", weight: 1, memberOnly: true, steps: []step{
+	{name: "club-trial", steps: []step{
 		{"page_view", "home"}, {"page_view", "club"}, {"scroll", ""},
 		{"trial_started", ""},
 	}},
-	// Weight 0: only journeyFor picks it, a few days after a trial.
-	{name: "club-convert", weight: 0, memberOnly: true, steps: []step{
+	{name: "club-convert", steps: []step{
 		{"page_view", "club"}, {"trial_converted", ""}, {"subscription_started", ""},
 		{"invoice_paid", ""},
 	}},
-	{name: "refund", weight: 1, memberOnly: true, steps: []step{
+	{name: "refund", steps: []step{
 		{"page_view", "orders"}, {"order_refunded", ""},
 	}},
 }
@@ -150,7 +147,7 @@ var appJourneys = []journeyDef{
 		{"search", ""}, {"search_result_clicked", ""}, {"screen_view", "Product Detail"},
 		{"app_close", ""},
 	}},
-	{name: "app-purchase", weight: 3, steps: []step{
+	{name: "app-purchase", steps: []step{
 		{"app_open", ""}, {"screen_view", "Home"}, {"screen_view", "Product Detail"},
 		{"product_viewed", ""}, {"add_to_cart", ""}, {"screen_view", "Cart"},
 		{"cart_viewed", ""}, {"checkout_started", ""},
@@ -162,7 +159,7 @@ var appJourneys = []journeyDef{
 		{"add_to_cart", ""}, {"screen_view", "Cart"}, {"cart_viewed", ""},
 		{"app_close", ""},
 	}},
-	{name: "push-recovery", weight: 2, memberOnly: true, steps: []step{
+	{name: "push-recovery", steps: []step{
 		{"notification_received", "abandoned-cart"}, {"notification_clicked", "abandoned-cart"},
 		{"app_open", ""}, {"screen_view", "Cart"}, {"cart_viewed", ""},
 		{"checkout_started", ""}, {"checkout_step_completed", "shipping"},

@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	// passEvery is how often the CronJob runs a pass, and so how often a site is read.
+	// passEvery is how often a pass runs, and so how often a site is read. The CronJob's schedule and the scheduler's
+	// table (internal/app/scheduler/jobs.go) must match it.
 	passEvery = 15 * time.Minute
 	// lookEvery is how often pug looks on a site for one of a project's keys. One with a key is read for readFor after the
 	// look that found it, so that the version that takes the key away is still noticed.

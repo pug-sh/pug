@@ -13,7 +13,7 @@ import (
 
 // Script is the shop's whole story, from the start of its history on: who comes, what they do, and what goes well or wrong. It follows
 // from these three, the time and the rules of the visitors' time zones, so whoever plays it writes the same events, with the same ids.
-// It needs a project of its own, which no other generator writes into.
+// It needs a project of its own.
 type Script struct {
 	ProjectID string
 	Start     time.Time // see HistoryStart
@@ -25,6 +25,17 @@ type Script struct {
 type Part struct {
 	Profiles []LiveProfile // of whom the shop got to know, or something new about; one each, as it stands at the end
 	Events   []LiveEvent   // by time
+}
+
+// LiveEvent is an event as it is stored.
+type LiveEvent struct {
+	EventID          string
+	DistinctID       string
+	SessionID        string
+	Kind             string
+	OccurTime        time.Time
+	AutoProperties   map[string]any
+	CustomProperties map[string]any
 }
 
 // Stream plays a script from a time on. It isn't safe for concurrent use.
@@ -95,6 +106,22 @@ func (st *Stream) Until(t time.Time) Part {
 	}
 }
 
+func toLiveEvents(sess []event) []LiveEvent {
+	out := make([]LiveEvent, len(sess))
+	for i, e := range sess {
+		out[i] = LiveEvent{
+			EventID:          e.eventID,
+			DistinctID:       e.distinctID,
+			SessionID:        e.sessionID,
+			Kind:             e.kind,
+			OccurTime:        e.occurTime,
+			AutoProperties:   e.autoProperties,
+			CustomProperties: e.customProperties,
+		}
+	}
+	return out
+}
+
 // take returns those of waiting that are from from on and before until, and leaves the later ones there.
 func take[T any](waiting *[]T, from, until time.Time, at func(T) time.Time) (now []T) {
 	var later []T
@@ -163,8 +190,8 @@ func (w *world) session(v *visit, mem *userMemory) []event {
 		steps = append([]step{v.landing}, steps[1:]...)
 	}
 	st := &sessionState{
-		user: &userProfile{id: p.id(), geo: *p.geo, member: v.member}, prof: *v.device, start: v.at, mem: mem,
-		r: source(forVisit, v.day, v.place, v.n), shop: w.shelf(v.at), appVersion: v.version, slowStart: v.justUpdated, thrifty: true,
+		userID: p.id(), member: v.member, prof: *v.device, start: v.at, mem: mem,
+		r: source(forVisit, v.day, v.place, v.n), shop: w.shelf(v.at), appVersion: v.version, slowStart: v.justUpdated,
 	}
 	return st.play(steps, props)
 }
@@ -186,7 +213,7 @@ func (w *world) profiles(v *visit, events []event) (out []LiveProfile) {
 	}
 	p := w.person(v.day, v.place)
 	add := func(at time.Time, member bool) {
-		props, _ := DogProfile(source(forProfile, v.day, v.place, 0), v.place, p.geo.city, p.geo.country, member)
+		props := dogProfile(source(forProfile, v.day, v.place, 0), v.place, p.geo.city, p.geo.country, member)
 		out = append(out, LiveProfile{
 			ID: p.id(), ExternalID: strings.Replace(p.id(), "user-", "cust_", 1), Properties: props, CreateTime: since, UpdateTime: at,
 		})
@@ -213,12 +240,12 @@ func timeOf(events []event, kind string) time.Time {
 // crawlers is the crawler requests of st's next day.
 func (st *Stream) crawlers() []event {
 	s := st.w.script
-	events := crawlerRequests(s.ProjectID, st.day, st.day.Add(oneDay), func(c *demoCrawler, hour time.Time) float64 {
+	events := crawlerRequests(s.ProjectID, st.day, func(c *demoCrawler, hour time.Time) float64 {
 		shoppers := hourShape[hour.Hour()] * weekShape[hour.Weekday()]
 		return s.Size * c.requests(hour, shoppers*aiGrowth(hour, s.Start.Add(aiGrowsFor)))
 	})
 	for i := range events {
-		events[i].eventID = st.id(fmt.Sprintf("crawlers/%d/%d", dayOf(st.day), i)) // not the old generator's
+		events[i].eventID = st.id(fmt.Sprintf("crawlers/%d/%d", dayOf(st.day), i))
 		events[i].occurTime = events[i].occurTime.Truncate(time.Millisecond)
 	}
 	return events

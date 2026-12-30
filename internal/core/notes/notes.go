@@ -65,7 +65,8 @@ type source struct {
 	run     func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
 
-// passEvery is how often the CronJob runs a pass.
+// passEvery is how often a pass runs. The CronJob's schedule and the scheduler's table
+// (internal/app/scheduler/jobs.go) must match it.
 const passEvery = 5 * time.Minute
 
 // Service runs notes passes.

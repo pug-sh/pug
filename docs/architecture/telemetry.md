@@ -36,6 +36,8 @@ There is no `PUG_OTEL` switch. `SetupSDK` calls `resolveOtelMode()`, which retur
 
 The mode is resolved once per process on the first `SetupSDK` call, so set the endpoint var(s) before starting the server or workers. A present-but-blank endpoint (e.g. `OTEL_EXPORTER_OTLP_ENDPOINT=`) counts as unset, so a conditionally-templated empty value can't silently flip pug into exporting at a collector that isn't there. For local dev with only `make infra`, leave the endpoint unset (stdout); run `make clickstack` and set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` when exporting to HyperDX.
 
+Only the first caller's shutdown ends telemetry; every later caller gets one that does nothing. So a process whose parts each call `SetupSDK`, such as `pug scheduler` with its passes or `pug dev` with its workers, must call it before it starts any of them, and shut down after the last one ends.
+
 **Tenant on logs and spans:** once an RPC knows its tenant, its log lines carry `org_id` and `project_id` and its server span carries `org.id` and `project.id`. `telemetry.SetTenant` sets both. `CorrelationInterceptor` gives each request an empty tenant, and these fill it:
 
 | Set by | Tenant | Requests |

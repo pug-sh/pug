@@ -20,7 +20,7 @@ Three properties everything below preserves.
    ingestion has committed. No event is rejected, throttled, delayed or dropped
    because of a count, and no ingestion path imports `internal/core/usage`.
 2. **The meter is optional only with billing off.** A deployment that never
-   schedules `pug cron usage` has no numbers: `GetUsage` reports an absent
+   runs `pug cron usage` has no numbers: `GetUsage` reports an absent
    `usage_computed_at`, which the client renders as "unknown", never as zero.
    With billing on, the billing meter (`cmd/cron/billing-meter`,
    [`payments.md`](payments.md) section 4.2) sums the day cells this pass writes and
@@ -167,11 +167,11 @@ untouched here.
 
 ## 4. Cadence
 
-`pug cron usage` (image `cron-usage`) meters once and exits. There is no
-long-running meter process: scheduling belongs to the deployment, so the cadence
-is a k8s CronJob's `schedule`, not a constant in this repo. Hourly is the intended
-setting, but nothing enforces it, which is why no surface may state a staleness
-bound and every one must date-stamp the number it shows from `usage_computed_at`.
+`pug cron usage` (image `cron-usage`) meters once and exits. `pug scheduler` runs it
+hourly. Without that, the cadence is a k8s CronJob's `schedule`: hourly is the
+intended setting, but nothing enforces it, which is why no surface may state a
+staleness bound and every one must date-stamp the number it shows from
+`usage_computed_at`.
 The one bound anything holds this pass to is the billing meter's three hours,
 which is a refusal to bill from older counts rather than a promise to a viewer.
 
@@ -404,13 +404,14 @@ deleted org, since no RPC deletes one.
 |---|---|---|
 | `PUG_USAGE_RESCAN_DAYS` | `2` | Trailing window the meter recomputes each pass. Unset, `0` and negative all fall back to 2: the trailing rescan cannot be turned off. Above the 390-day retention window it clamps to it, since a wider scan re-inserts cells the same pass's prune deletes. |
 
-That is the whole surface. There is no enable flag: scheduling `pug cron usage` is
-the switch, and the RPC serves whatever it stored.
+That is the whole surface of the pass. `PUG_USAGE_METERING_ENABLED=false` has
+`pug scheduler` leave it out; running `pug cron usage` still meters, and the RPC
+serves whatever is stored.
 
-Nothing runs the meter implicitly: not `pug server`, not `pug dev`. A deployment
-(or a developer) that wants numbers schedules the job; until then `GetUsage`
+Neither `pug server` nor `pug dev` runs the meter. A deployment (or a developer)
+that wants numbers runs `pug scheduler` or schedules the job; until then `GetUsage`
 answers with an absent `usage_computed_at`, never a fabricated zero. A deployment
-with billing on must schedule it (invariant 2).
+with billing on must do one or the other (invariant 2).
 
 ## 7. Knowing whether the meter ran
 

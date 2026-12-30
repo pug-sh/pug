@@ -39,13 +39,9 @@ func assertDemoOrgAdmin(t *testing.T, ctx context.Context, read *dbread.Queries,
 func mustSeedAccount(t *testing.T, ctx context.Context, db *testutil.TestPostgres, password string) dbread.Project {
 	t.Helper()
 	t.Setenv("PUG_DEMO_ADMIN_PASSWORD", password)
-	project, _, err := pgseed.SeedAccount(ctx, db.PgW, false)
+	project, _, err := pgseed.SeedAccount(ctx, db.PgW)
 	if err != nil {
 		t.Fatalf("SeedAccount: %v", err)
-	}
-	// The demo backfills grow AI traffic up to the project's create time.
-	if !project.CreateTime.Valid {
-		t.Fatalf("SeedAccount returned project %s without its create time", project.ID)
 	}
 	return project
 }
@@ -229,7 +225,7 @@ func TestSeedAccountFindsTheSharedDemoOrg(t *testing.T) {
 	if _, err := write.DeleteOrgMember(ctx, dbwrite.DeleteOrgMemberParams{OrgID: project.OrgID, CustomerID: user.ID}); err != nil {
 		t.Fatalf("DeleteOrgMember: %v", err)
 	}
-	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "no org has both") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "no org has both") {
 		t.Fatalf("SeedAccount without the demo user in the demo org: err = %v, want a no-shared-org error", err)
 	}
 }
@@ -256,7 +252,7 @@ func TestSeedAccountWithoutTheDemoViewer(t *testing.T) {
 		}
 	}
 
-	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "to find the demo org by") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "to find the demo org by") {
 		t.Fatalf("SeedAccount without a demo viewer: err = %v, want a missing-viewer error", err)
 	}
 }
@@ -282,7 +278,7 @@ func TestSeedAccountRefusesAnUnreadableAdminHash(t *testing.T) {
 	}
 
 	t.Setenv("PUG_DEMO_ADMIN_PASSWORD", "a-long-admin-password")
-	if _, _, err := pgseed.SeedAccount(ctx, db.PgW, false); err == nil || !strings.Contains(err.Error(), "check the demo admin's password") {
+	if _, _, err := pgseed.SeedAccount(ctx, db.PgW); err == nil || !strings.Contains(err.Error(), "check the demo admin's password") {
 		t.Fatalf("SeedAccount with an unreadable admin hash: err = %v, want a password-check error", err)
 	}
 }
@@ -321,7 +317,7 @@ func TestSeedAccountRejectsBadAdminPassword(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("PUG_DEMO_ADMIN_PASSWORD", password)
-			_, _, err := pgseed.SeedAccount(context.Background(), nil, false)
+			_, _, err := pgseed.SeedAccount(context.Background(), nil)
 			if err == nil || !strings.Contains(err.Error(), "PUG_DEMO_ADMIN_PASSWORD") {
 				t.Fatalf("err = %v, want a PUG_DEMO_ADMIN_PASSWORD error", err)
 			}

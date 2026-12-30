@@ -23,7 +23,7 @@ func TestWarnStalledErasures(t *testing.T) {
 		want  string // what its error says
 	}{
 		{found: false},
-		{found: true, msg: "erasure requests are not being carried out", want: "pug cron erasure is scheduled and succeeding"},
+		{found: true, msg: "erasure requests are not being carried out", want: "pug scheduler is running, or pug cron erasure scheduled"},
 		// A read that failed says the check didn't run, so nobody chases a stall that isn't there.
 		{err: errors.New("db down"), msg: "failed to check for stalled erasure requests", want: "db down"},
 	} {

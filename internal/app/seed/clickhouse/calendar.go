@@ -223,6 +223,14 @@ var (
 	}
 )
 
+// Note is what a team running the shop would note on its charts.
+type Note struct {
+	Start, End time.Time // End is exclusive
+	Text       string
+	Emoji      string
+	Category   commonannotationsv1.Category
+}
+
 // Notes returns what Biscuit, the shop's owner, writes in (after, until], oldest first: a sale on its first day, and a bad day once it
 // is over. The rest of the calendar is for pug to find.
 func (s *Script) Notes(after, until time.Time) []Note {

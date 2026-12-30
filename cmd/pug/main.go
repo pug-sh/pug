@@ -28,6 +28,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
 	"github.com/pug-sh/pug/internal/app/migrate/postgres"
+	"github.com/pug-sh/pug/internal/app/scheduler"
 	"github.com/pug-sh/pug/internal/app/seed"
 	"github.com/pug-sh/pug/internal/app/server"
 	demoworker "github.com/pug-sh/pug/internal/app/workers/demo"
@@ -39,10 +40,13 @@ import (
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/fallback"
 	"github.com/pug-sh/pug/internal/core/email/templates"
+	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/dotenv"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -222,6 +226,13 @@ var emailCmd = &cobra.Command{
 	Use:   "email",
 	Short: "Start the transactional email worker",
 	Run:   run(emailworker.Run),
+}
+
+var schedulerCmd = &cobra.Command{
+	Use:   "scheduler",
+	Short: "Run every scheduled job that is on, each when it is due",
+	Args:  cobra.NoArgs,
+	Run:   run(scheduler.Run),
 }
 
 // Scheduled jobs. Unlike `pug worker`, these run once and exit, non-zero when
@@ -436,12 +447,7 @@ var devCmd = &cobra.Command{
 	Use:     "dev",
 	Aliases: []string{"start"},
 	Short:   "Start the Pug server and workers",
-	Run: func(cmd *cobra.Command, args []string) {
-		sigCtx, done := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer done()
-
-		dotenv.LoadOrExit(sigCtx)
-
+	Run: run(func(sigCtx context.Context) error {
 		// `pug dev` runs every worker in one local process; the health/readiness
 		// endpoints are for orchestrated deployments, so force them off here to
 		// avoid binding an unneeded listener in local dev.
@@ -452,6 +458,11 @@ var devCmd = &cobra.Command{
 		// No load balancer routes to a local server, so Ctrl+C needn't wait out a drain.
 		if err := os.Setenv("PUG_SERVER_DRAIN_DELAY", "0s"); err != nil {
 			slog.WarnContext(sigCtx, "failed to disable the server drain delay for dev", slogx.Error(err))
+		}
+
+		var profilesCfg coreprofiles.Config
+		if err := envconfig.Process(sigCtx, &profilesCfg); err != nil {
+			return fmt.Errorf("profiles settings: %w", err)
 		}
 
 		port := os.Getenv("PUG_SERVER_PORT")
@@ -475,7 +486,11 @@ var devCmd = &cobra.Command{
 		printInfrastructure(sigCtx)
 
 		fmt.Println(bold + "Workers:" + reset)
-		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
+		if profilesCfg.Enabled {
+			fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
+		} else {
+			fmt.Println("  "+yellow+"Profiles:"+reset, "disabled (PUG_PROFILES_ENABLED is false)")
+		}
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
 		emailEnabled, emailStatus := emailDevStatus(sigCtx)
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
@@ -487,26 +502,24 @@ var devCmd = &cobra.Command{
 		}
 		fmt.Println()
 
-		// Listed but not started: all are CronJobs in deploys, so dev has to say so,
-		// or usage reads back as "never metered", deleted projects keep their data,
-		// erasure requests stay pending and recordings never show up.
-		fmt.Println(bold + "Jobs:" + reset)
-		fmt.Println("  "+yellow+"Usage metering:"+reset, "not scheduled; run", cyan+"pug cron usage"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Recordings:"+reset, "not scheduled; run", cyan+"pug cron recordings"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Project purge:"+reset, "not scheduled; run", cyan+"pug cron purge"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Expired tokens:"+reset, "not scheduled; run", cyan+"pug cron expired-tokens"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Dashboard tiles:"+reset, "not scheduled; run", cyan+"pug cron tiles"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Burst notes:"+reset, "not scheduled; run", cyan+"pug cron bursts"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Traffic notes:"+reset, "not scheduled; run", cyan+"pug cron notes"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Alert emails:"+reset, "not scheduled; run", cyan+"pug cron alerts"+reset, "for one pass")
-		fmt.Println("  "+yellow+"New versions:"+reset, "not scheduled; run", cyan+"pug cron releases"+reset, "for one pass")
-		fmt.Println("  "+yellow+"Ideas:"+reset, "not scheduled; run", cyan+"pug cron ideas"+reset, "for one pass")
+		// Without them usage reads back as "never metered", deleted projects keep their
+		// data, erasure requests stay pending and recordings never show up.
+		fmt.Println(bold+"Jobs:"+reset, "not started here; run", cyan+"pug scheduler"+reset, "beside this, or", cyan+"pug cron <job>"+reset, "for one pass")
 		fmt.Println()
 
 		fmt.Println(green + "  Press Ctrl+C to stop" + reset)
 		fmt.Println()
+
+		// Ahead of every part, so that telemetry ends with the process and not with the first part that sets it up.
+		closeOtel, err := telemetry.SetupSDK(sigCtx)
+		if err != nil {
+			return err
+		}
+		defer telemetry.ShutdownOnExit(sigCtx, closeOtel)
+
+		if !emailEnabled && os.Getenv("PUG_EMAIL_FROM") != "" {
+			slog.WarnContext(sigCtx, "the email worker isn't started, so nobody gets sign-in links or invites", slog.String("reason", emailStatus))
+		}
 
 		g, ctx := errgroup.WithContext(sigCtx)
 		g.Go(func() error { return eventsworker.Run(ctx) })
@@ -516,17 +529,23 @@ var devCmd = &cobra.Command{
 		if demoEnabled {
 			g.Go(func() error { return demoworker.Run(ctx) })
 		}
-		g.Go(func() error { return identify.Run(ctx) })
-		g.Go(func() error { return alias.Run(ctx) })
-		g.Go(func() error { return upsert.Run(ctx) })
+		if profilesCfg.Enabled {
+			g.Go(func() error { return identify.Run(ctx) })
+			g.Go(func() error { return alias.Run(ctx) })
+			g.Go(func() error { return upsert.Run(ctx) })
+		}
 		g.Go(func() error { return server.Run(ctx) })
 
 		if err := g.Wait(); err != nil {
 			slog.ErrorContext(sigCtx, "component stopped", slogx.Error(err))
+			if sigCtx.Err() == nil {
+				return err
+			}
 		}
 
 		slog.InfoContext(sigCtx, "Shutting down...")
-	},
+		return nil
+	}),
 }
 
 var migrateCmd = &cobra.Command{
@@ -604,6 +623,7 @@ func init() {
 	cronCmd.AddCommand(cronIdeasCmd)
 	cronCmd.AddCommand(cronRecordingsCmd)
 	rootCmd.AddCommand(cronCmd)
+	rootCmd.AddCommand(schedulerCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)
 	rootCmd.AddCommand(billingCmd)

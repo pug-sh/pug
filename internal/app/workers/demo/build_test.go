@@ -92,13 +92,18 @@ func (b shopBatch) Send() error { return b.send() }
 
 const smallSize = 0.1
 
-func (s *smallShop) project(t *testing.T) (dbread.Project, pgseed.Kind) {
+// project finds the demo as each start does, and tells whether it is finished. No start may create a second one beside it.
+func (s *smallShop) project(t *testing.T) (_ dbread.Project, finished bool) {
 	t.Helper()
-	p, kind, err := pgseed.SeedAccount(t.Context(), s.pg, false)
+	p, finished, err := pgseed.SeedAccount(t.Context(), s.pg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p, kind
+	var live int
+	if err := s.pg.QueryRow(t.Context(), "select count(*) from projects where deletion_time is null").Scan(&live); err != nil || live != 1 {
+		t.Fatalf("there are %d projects (err %v), want one", live, err)
+	}
+	return p, finished
 }
 
 // take takes the lock, for which the last one's connection has to end first.
@@ -128,8 +133,8 @@ func (s *smallShop) lose(t *testing.T, l *Lock) {
 func (s *smallShop) build(t *testing.T, ctx context.Context, before func(*Lock)) (*Demo, error) {
 	t.Helper()
 	lock := s.take(t)
-	p, kind := s.project(t)
-	d, err := Build(ctx, lock, s.pg, s.ch, p, kind, BuildOptions{Months: s.months, size: smallSize, now: func() time.Time {
+	p, finished := s.project(t)
+	d, err := Build(ctx, lock, s.pg, s.ch, p, finished, BuildOptions{Months: s.months, size: smallSize, now: func() time.Time {
 		before(lock)
 		return s.now
 	}})
@@ -166,9 +171,9 @@ func (s *smallShop) strangerSends(t *testing.T, projectID string, at time.Time) 
 	t.Helper()
 	s.strangers++
 	id := uuid.NewSHA1(uuid.Nil, []byte(at.String())).String()
-	if err := seed.InsertLiveEvent(t.Context(), s.ch, projectID, seed.LiveEvent{
-		EventID: id, DistinctID: "stranger", SessionID: id, Kind: "page_view", OccurTime: at,
-	}); err != nil {
+	if err := s.ch.Exec(t.Context(), `
+		INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)
+		VALUES (?, ?, 'stranger', 'page_view', ?, fromUnixTimestamp64Milli(?))`, id, projectID, id, at.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -265,8 +270,8 @@ func TestBuild(t *testing.T) {
 		t.Fatalf("a build that was stopped ended with %v", err)
 	}
 	s.query = nil
-	if _, kind := s.project(t); kind != pgseed.Building || !s.written(t, p.ID).Equal(day(8)) {
-		t.Errorf("stopped after day 7, the demo is of kind %d and written up to %s", kind, s.written(t, p.ID))
+	if _, finished := s.project(t); finished || !s.written(t, p.ID).Equal(day(8)) {
+		t.Errorf("stopped after day 7, the demo is finished: %t, and written up to %s", finished, s.written(t, p.ID))
 	}
 	if forReleases() {
 		t.Error("the releases job looks at a demo that is being built")
@@ -327,9 +332,9 @@ func TestBuild(t *testing.T) {
 	}
 	d.lock.Close(ctx)
 	s.checkEvents(t, p.ID)
-	p, kind := s.project(t)
-	if kind != pgseed.Finished || p.DisplayName != "Pug & Pals" || !p.CreateTime.Time.Equal(s.start) {
-		t.Errorf("the demo is %q of kind %d, created %s", p.DisplayName, kind, p.CreateTime.Time)
+	p, finished := s.project(t)
+	if !finished || p.DisplayName != "Pug & Pals" || !p.CreateTime.Time.Equal(s.start) {
+		t.Errorf("the demo is %q, finished: %t, created %s", p.DisplayName, finished, p.CreateTime.Time)
 	}
 	if !forReleases() {
 		t.Error("the releases job leaves out a finished demo")
@@ -388,8 +393,8 @@ func TestBuild(t *testing.T) {
 		t.Errorf("Play wrote up to %s, want %s", at, s.now)
 	}
 	s.checkEvents(t, p.ID)
-	if p, kind := s.project(t); kind != pgseed.Finished || p.DisplayName != "Our shop" || !p.CreateTime.Time.Equal(s.start) {
-		t.Errorf("later the demo is %q of kind %d, created %s", p.DisplayName, kind, p.CreateTime.Time)
+	if p, finished := s.project(t); !finished || p.DisplayName != "Our shop" || !p.CreateTime.Time.Equal(s.start) {
+		t.Errorf("later the demo is %q, finished: %t, created %s", p.DisplayName, finished, p.CreateTime.Time)
 	}
 
 	if _, err := projects.NewService(s.pg, s.pg, nil).DeleteProjectByOperator(ctx, p.ID, "test"); err != nil {
@@ -456,8 +461,8 @@ func TestBuildLosesItsLock(t *testing.T) {
 		return errors.Join(<-arrived, inTime.Err())
 	}
 	fails(first, "during an insert", func() {})
-	if _, kind := s.project(t); kind != pgseed.Building || s.send != nil {
-		t.Errorf("the demo is of kind %d, want one that is being built, after an insert that arrived late", kind)
+	if _, finished := s.project(t); finished || s.send != nil {
+		t.Errorf("the demo is finished: %t, want one that is being built, after an insert that arrived late", finished)
 	}
 
 	s.settle = 0
@@ -467,8 +472,8 @@ func TestBuildLosesItsLock(t *testing.T) {
 	}
 	d.lock.Close(ctx)
 	s.checkEvents(t, p.ID)
-	if _, kind := s.project(t); kind != pgseed.Finished {
-		t.Errorf("the demo is of kind %d, want a finished one", kind)
+	if _, finished := s.project(t); !finished {
+		t.Error("the demo isn't finished")
 	}
 
 	// All that this demo lacks is its ideas. It goes on without them, until it has something to write.
@@ -501,8 +506,8 @@ func TestBuildNeedsTheRollup(t *testing.T) {
 	if _, err := s.build(t, t.Context(), func(*Lock) {}); err == nil {
 		t.Error("the build didn't fail without the rollup")
 	}
-	if p, kind := s.project(t); kind != pgseed.Building {
-		t.Errorf("the demo is %q of kind %d, want one that is being built", p.DisplayName, kind)
+	if p, finished := s.project(t); finished {
+		t.Errorf("the demo is %q and finished, want one that is being built", p.DisplayName)
 	}
 }
 

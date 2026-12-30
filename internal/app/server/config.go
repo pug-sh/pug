@@ -5,6 +5,7 @@ import (
 
 	corealerts "github.com/pug-sh/pug/internal/core/alerts"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 )
 
 type config struct {
@@ -29,4 +30,5 @@ type config struct {
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`
 	Insights             coreinsights.Config
+	Profiles             coreprofiles.Config
 }

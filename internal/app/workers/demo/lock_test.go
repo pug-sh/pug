@@ -16,7 +16,7 @@ func TestLock(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	pg, ctx := testutil.SetupPostgres(t).PgW, t.Context()
-	project, _, err := pgseed.SeedAccount(ctx, pg, false)
+	project, _, err := pgseed.SeedAccount(ctx, pg)
 	if err != nil {
 		t.Fatal(err)
 	}

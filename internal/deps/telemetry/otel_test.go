@@ -3,9 +3,11 @@ package telemetry
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/log"
 )
 
@@ -71,30 +73,6 @@ func TestShutdownContextAddsDefaultTimeoutWithoutDeadline(t *testing.T) {
 	}
 }
 
-func TestOnceShutdownUsesFirstContext(t *testing.T) {
-	first, cancelFirst := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelFirst()
-
-	second, cancelSecond := context.WithTimeout(context.Background(), time.Second)
-	defer cancelSecond()
-
-	var seen context.Context
-	shutdown := onceShutdown(func(ctx context.Context) error {
-		seen = ctx
-		return nil
-	})
-
-	if err := shutdown(first); err != nil {
-		t.Fatalf("first shutdown call: %v", err)
-	}
-	if err := shutdown(second); err != nil {
-		t.Fatalf("second shutdown call: %v", err)
-	}
-	if seen != first {
-		t.Fatal("expected onceShutdown to execute with the first caller context")
-	}
-}
-
 func TestShutdownOnExitDropsCallerCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -120,5 +98,48 @@ func TestShutdownOnExitDropsCallerCancellation(t *testing.T) {
 
 	if !called {
 		t.Fatal("shutdown func was not called")
+	}
+}
+
+// One process may set telemetry up many times, as the scheduler does with every pass. Only the first one ends it.
+func TestSetupSDKGivesOnlyItsFirstCallerTheShutdown(t *testing.T) {
+	prevTracer, prevMeter, prevLogger, prevSlog := otel.GetTracerProvider(), otel.GetMeterProvider(), otel.GetLoggerProvider(), slog.Default()
+	setupOnce = sync.Once{}
+	t.Cleanup(func() {
+		otel.SetTracerProvider(prevTracer)
+		otel.SetMeterProvider(prevMeter)
+		otel.SetLoggerProvider(prevLogger)
+		slog.SetDefault(prevSlog)
+		setupOnce = sync.Once{}
+	})
+	clearOTLPEndpointEnv(t)
+	t.Setenv(envOTLPEndpoint, "http://127.0.0.1:1")
+
+	first, err := SetupSDK(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := SetupSDK(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recording := func() bool {
+		_, span := otel.Tracer("test").Start(t.Context(), "span")
+		defer span.End()
+		return span.IsRecording()
+	}
+	if err := second(t.Context()); err != nil {
+		t.Errorf("the second caller's shutdown: %v", err)
+	}
+	if !recording() {
+		t.Error("the second caller's shutdown ended telemetry for everyone")
+	}
+	// Nothing listens on that port, so the last flush fails.
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_ = first(ctx)
+	if recording() {
+		t.Error("the first caller's shutdown didn't end telemetry")
 	}
 }

@@ -17,9 +17,3 @@ where project_id = @project_id
   )
 order by create_time desc, id desc
 limit @page_size;
-
--- name: GetAllProfilesByProjectID :many
--- This query is only for seeding ClickHouse. Do not use in application code.
-select id, external_id, properties, create_time, update_time
-from profiles
-where project_id = @project_id and deletion_time is null;

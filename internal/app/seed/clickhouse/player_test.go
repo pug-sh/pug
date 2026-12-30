@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/pug-sh/pug/internal/crawler"
 	chdeps "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -109,6 +110,15 @@ func TestPlayer(t *testing.T) {
 	if err := ch.QueryRow(ctx, "SELECT sum(cnt) FROM dashboard_event_rollup_daily WHERE project_id = ? AND dim_name = '$__total__'", s.ProjectID).
 		Scan(&counted); err != nil || counted != uint64(len(want.Events)) {
 		t.Errorf("the rollup counts %d events (err %v), want %d", counted, err, len(want.Events))
+	}
+	// A crawler's request has what pug's pages about crawlers read in columns and in a number's slot.
+	var requests, readable uint64
+	if err := ch.QueryRow(ctx, `
+		SELECT count(), countIf(bot AND bot_reason != '' AND pathname != '' AND hostname = 'pugandpals.example.com'
+			AND variantElement(auto_properties['$status_code'], 'Int64') >= 200)
+		FROM events WHERE project_id = ? AND kind = ?`, s.ProjectID, crawler.EventKind).
+		Scan(&requests, &readable); err != nil || requests == 0 || readable != requests {
+		t.Errorf("%d of %d crawler requests can be read (err %v)", readable, requests, err)
 	}
 
 	type profile struct {

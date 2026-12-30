@@ -1,10 +1,9 @@
 package seed
 
 import (
-	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
-	"time"
 )
 
 var pageTypes = map[string]bool{
@@ -13,34 +12,22 @@ var pageTypes = map[string]bool{
 }
 
 func TestWebEventsCarryPageType(t *testing.T) {
-	f := newSessionFactory()
-	end := time.Now()
-	start := end.AddDate(0, -1, 0)
-
-	landings := map[string]int{}
-	viewed := map[string]bool{}
-	webSessions := 0
-	for range 4000 {
-		sess := f.session(t.Context(), start, end)
-		if len(sess) == 0 || sess[0].autoProperties["$platform"] != "web" {
+	landings, viewed, webSessions := map[string]int{}, map[string]bool{}, map[string]bool{}
+	for _, e := range shopEvents(t).Events {
+		if e.AutoProperties["$platform"] != "web" {
 			continue
 		}
-		for _, e := range sess {
-			pt, _ := e.customProperties["page_type"].(string)
-			if !pageTypes[pt] {
-				t.Fatalf("web %s event has page_type %q", e.kind, pt)
-			}
-			if e.kind == "page_view" {
-				viewed[pt] = true
-			}
+		pt, _ := e.CustomProperties["page_type"].(string)
+		if !pageTypes[pt] {
+			t.Fatalf("web %s event has page_type %q", e.Kind, pt)
 		}
-		if _, human := HumanUserIndex(sess[0].distinctID); human {
-			webSessions++
-			landings[sess[0].customProperties["page_type"].(string)]++
+		if e.Kind == "page_view" {
+			viewed[pt] = true
 		}
-	}
-	if webSessions == 0 {
-		t.Fatal("no human web sessions generated")
+		if strings.HasPrefix(e.DistinctID, "user-") && !webSessions[e.SessionID] {
+			webSessions[e.SessionID] = true
+			landings[pt]++
+		}
 	}
 	for pt := range pageTypes {
 		if !viewed[pt] {
@@ -48,8 +35,8 @@ func TestWebEventsCarryPageType(t *testing.T) {
 		}
 	}
 	for _, pt := range []string{"Product", "Collections", "Guide", "Search"} {
-		if landings[pt]*100 < webSessions*3 {
-			t.Errorf("%d of %d web sessions land on %s, want at least 3%%: %v", landings[pt], webSessions, pt, landings)
+		if landings[pt]*100 < len(webSessions)*3 {
+			t.Errorf("%d of %d web sessions land on %s, want at least 3%%: %v", landings[pt], len(webSessions), pt, landings)
 		}
 	}
 }
@@ -68,8 +55,9 @@ func TestClickedLinksCarryHref(t *testing.T) {
 	}
 
 	links := 0
+	st := &sessionState{r: rand.New(rand.NewPCG(1, 2))}
 	for range 1000 {
-		props := (&sessionState{r: newSource()}).apply(step{kind: "click"})
+		props := st.apply(step{kind: "click"})
 		href, ok := props["href"].(string)
 		if ok != (props["tag"] == "A") {
 			t.Fatalf("click on %v has href %q", props["tag"], href)
@@ -91,8 +79,9 @@ func TestClickedLinksCarryHref(t *testing.T) {
 // a click elsewhere.
 func TestClickedControlsCarryLabel(t *testing.T) {
 	labeled := map[any]int{}
+	st := &sessionState{r: rand.New(rand.NewPCG(1, 2))}
 	for range 1000 {
-		props := (&sessionState{r: newSource()}).apply(step{kind: "click"})
+		props := st.apply(step{kind: "click"})
 		label, ok := props["label"]
 		if !ok {
 			if (props["tag"] == "A" || props["tag"] == "BUTTON") && props["text"] != "" {
@@ -116,41 +105,27 @@ func TestPurchaseCarriesBoardProperties(t *testing.T) {
 		"ios":     {"apple_pay": true, "card": true, "paypal": true},
 		"android": {"google_pay": true, "card": true, "paypal": true},
 	}
-	f, sessions := backfillOnce()
-
-	checked := 0
-	for _, sess := range sessions {
-		for _, e := range sess {
-			if e.kind != "purchase" {
-				continue
-			}
-			checked++
-			c := e.customProperties
-			platform := e.autoProperties["$platform"].(string)
-			if name, _ := c["productName"].(string); name == "" {
-				t.Fatalf("purchase without productName: %v", c)
-			}
-			if m, _ := c["paymentMethod"].(string); !methods[platform][m] {
-				t.Fatalf("%s purchase has paymentMethod %q", platform, m)
-			}
-			idx, ok := HumanUserIndex(e.distinctID)
-			if !ok {
-				t.Fatalf("purchase from non-human %q", e.distinctID)
-			}
-			want := "Non-member"
-			if f.users[idx].member {
-				want = "Member"
-			}
-			if c["membership"] != want {
-				t.Fatalf("membership %v, want %q to match the user", c["membership"], want)
-			}
-			if platform == "web" && c["page_type"] != "Confirmation" {
-				t.Fatalf("web purchase on page_type %v, want Confirmation", c["page_type"])
-			}
+	checked := map[string]int{}
+	for _, e := range shopEvents(t).Events {
+		if e.Kind != "purchase" {
+			continue
+		}
+		c, platform := e.CustomProperties, e.AutoProperties["$platform"].(string)
+		checked[platform]++
+		if name, _ := c["productName"].(string); name == "" {
+			t.Fatalf("purchase without productName: %v", c)
+		}
+		if m, _ := c["paymentMethod"].(string); !methods[platform][m] {
+			t.Fatalf("%s purchase has paymentMethod %q", platform, m)
+		}
+		if platform == "web" && c["page_type"] != "Confirmation" {
+			t.Fatalf("web purchase on page_type %v, want Confirmation", c["page_type"])
 		}
 	}
-	if checked == 0 {
-		t.Fatalf("no purchases generated in %d sessions", len(sessions))
+	for platform := range methods {
+		if checked[platform] == 0 {
+			t.Errorf("nobody ordered on %s", platform)
+		}
 	}
 }
 
@@ -164,10 +139,9 @@ func TestBotProfilesTagLikeIngest(t *testing.T) {
 			t.Errorf("bot profile %d (%q) tags as %q, want %q", i, bp.browser, reason, want[i])
 		}
 	}
-	f := newSessionFactory()
-	now := time.Now()
+	r := rand.New(rand.NewPCG(1, 2))
 	for range 300 {
-		for _, e := range f.botSession(now, now.Add(time.Hour)) {
+		for _, e := range crawl(r, newShelf(catalog), testNow) {
 			if e.autoProperties["$bot"] != true {
 				t.Fatalf("bot event without $bot: %v", e.autoProperties)
 			}
@@ -201,44 +175,12 @@ func TestAppAndClubEventProperties(t *testing.T) {
 	}
 }
 
-func TestTrialsConvertOnce(t *testing.T) {
-	t0 := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-
-	m := &userMemory{}
-	m.rememberTrial("trial-1", t0, 1)
-	if m.decideTrial(t0.Add(24*time.Hour)) || m.decideTrial(t0.Add(20*24*time.Hour)) || m.trialID == "" {
-		t.Fatal("trial decided outside 3 to 14 days")
-	}
-
-	converted := 0
-	const trials = 4000
-	for i := range trials {
-		m := &userMemory{}
-		m.rememberTrial(fmt.Sprintf("trial-%d", i), t0, 1)
-		if m.decideTrial(t0.Add(5 * 24 * time.Hour)) {
-			converted++
-			if !m.subscribed {
-				t.Fatal("a converted trial left the member unsubscribed")
-			}
-			continue
-		}
-		if m.trialID != "" {
-			t.Fatal("open trial neither converted nor lapsed at day 5")
-		}
-		if m.decideTrial(t0.Add(6 * 24 * time.Hour)) {
-			t.Fatal("a lapsed trial converted later")
-		}
-	}
-	if rate := float64(converted) / trials; rate < 0.40 || rate > 0.50 {
-		t.Errorf("trial conversion %.2f, want about 0.45", rate)
-	}
-}
-
 func TestScrollDepthFollowsPageType(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
 	avg := func(path string) float64 {
 		var sum int
 		for range 4000 {
-			sum += scrollDepth(newSource(), "web", path)
+			sum += scrollDepth(r, "web", path)
 		}
 		return float64(sum) / 4000
 	}

@@ -33,11 +33,9 @@ const (
 	LockIdeas
 	LockRecordings
 
-	// Keep last: the count the test checks allLockKeys against.
+	// Keep last: the count the test checks AllJobs against.
 	lockKeyCount = iota
 )
-
-var allLockKeys = []LockKey{LockUsage, LockBillingReconcile, LockPurge, LockBillingMeter, LockRetention, LockExpiredTokens, LockAffiliates, LockErasure, LockTiles, LockBursts, LockNotes, LockAlerts, LockWeekly, LockReleases, LockIdeas, LockRecordings}
 
 // Task is one unit of work inside a job, held to its own cadence through
 // cron_state. A named type rather than a bare string because a mistyped task is
@@ -74,6 +72,12 @@ var (
 	JobIdeas            = Job{Key: LockIdeas, Name: "ideas"}
 	JobRecordings       = Job{Key: LockRecordings, Name: "recordings"}
 )
+
+// AllJobs is every job. A test holds the scheduler's table to it.
+var AllJobs = []Job{
+	JobUsage, JobBillingReconcile, JobPurge, JobBillingMeter, JobRetention, JobExpiredTokens, JobAffiliates, JobErasure,
+	JobTiles, JobBursts, JobNotes, JobAlerts, JobWeekly, JobReleases, JobIdeas, JobRecordings,
+}
 
 // TaskTestIdeas is all that JobIdeas does. The server reads when it was last done.
 const TaskTestIdeas Task = "test"

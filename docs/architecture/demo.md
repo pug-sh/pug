@@ -9,9 +9,8 @@ it: the project, five boards, three goals, six months of history, three ideas, a
 then live traffic. It runs only while `PUG_DEMO_ENABLED` is on. `pug seed` makes the
 same shop once, for local work, and adds no live traffic.
 
-A database that got its demo from an earlier version keeps it until somebody has
-it rebuilt. This page is about the new one, but for its section
-["The old demo"](#the-old-demo).
+A database whose demo is from before v0.0.108 gets this one beside it
+(["In place of an old demo"](#in-place-of-an-old-demo)).
 
 ## Principles
 
@@ -461,10 +460,10 @@ until somebody runs that job.
 - **By one process at a time.** Whoever writes the demo holds a Postgres advisory
   lock: `pug worker demo`, `pug dev` and `pug seed`. A second worker says so in its
   log and tries again every 30 seconds, and `pug seed` ends. The lock lasts as long
-  as a connection of its own, which is checked before every insert, or every 5 seconds
-  for an old demo. So there can be no pooler in transaction mode between the worker and
-  Postgres. The goals, the owner's notes and ideas, the two times and the finish go
-  through that connection too, so nobody writes them without the lock.
+  as a connection of its own, which is checked before every insert. So there can be no
+  pooler in transaction mode between the worker and Postgres. The goals, the owner's
+  notes and ideas, the two times and the finish go through that connection too, so
+  nobody writes them without the lock.
 - **Each event once.** An insert holds six hours of the script at most. Once it is
   stored, the worker saves how far the demo is written (`demo.written.<project id>` in
   `cron_state`). ClickHouse can have a part of the next insert, if that one failed, so
@@ -593,7 +592,7 @@ How each purpose moves:
 |---|---|
 | answers | Follows the shoppers' day and week, since a person asked for each one. Grows about 8% a month (see "Growth"). |
 | search, seo, other | Flat around the clock, with some noise from hour to hour. |
-| training | A low steady rate, plus bursts. Each training crawler returns on its own cycle, anchored to `userJoinEpoch`, and makes about 1,200 extra requests over six hours: meta-externalagent every 9 days, Bytespider every 11, GPTBot every 16, ClaudeBot every 23, CCBot every 30. That is a burst about every three days. |
+| training | A low steady rate, plus bursts. Each training crawler returns on its own cycle, anchored to `cycleEpoch`, and makes about 1,200 extra requests over six hours: meta-externalagent every 9 days, Bytespider every 11, GPTBot every 16, ClaudeBot every 23, CCBot every 30. That is a burst about every three days. |
 
 What they fetch:
 
@@ -686,22 +685,24 @@ the day, with event ids derived the same way.
    hold all four, about 1.5% of requests.
 4. Each AI source books to AI Assistants through `attribution.Derive`.
 5. No `botProfiles` user agent belongs to OpenAI, Anthropic or Perplexity.
-6. The last 24 hours hold answers, search, training and seo requests, a `failed`
-   verdict, and AI Assistants sessions.
+6. Every day holds answers, search, training and seo requests and a `failed`
+   verdict.
+7. At least three in five AI visits land on the pages answers fetch most.
 
 ## Rebuilding the demo
 
 The demo is one project in the demo's org: a finished one, else the one that is
-being built, else an old one. Visitors get the org's oldest live project
-(`DemoSignIn`), and the app shows them no other.
+being built. Visitors get the org's oldest live project (`DemoSignIn`), and the app
+shows them no other.
 
 ### In place of an old demo
 
-A release changes nothing by itself: the worker goes on with the old demo until
-`PUG_DEMO_REBUILD_ENABLED` is on. Then it builds the new one beside it.
+An old demo is one from before v0.0.108. Its events have random ids, so nobody can tell
+which of them are stored, and the worker can't go on with it. When it starts, it builds the
+new one beside the old one, which gets no new traffic and stays until somebody deletes it.
 
-1. It creates the project "Pug & Pals (being built)" and adds the goals. From then on
-   the old demo gets no new traffic. Visitors still get it, and don't see the new one.
+1. The worker creates the project "Pug & Pals (being built)" and adds the goals.
+   Visitors still get the old demo, and don't see the new one.
 2. It writes the history day by day, with pug's look at each. After each day it rests
    for as long as the day took, so that other projects' queries get their turn. Its
    log has a line for every ten days. A restart goes on where it stopped.
@@ -713,23 +714,20 @@ A release changes nothing by itself: the worker goes on with the old demo until
 
 Don't rename the project while it is being built. The worker knows it by its name.
 
-Then look at it, and by hand:
+Then look at it, and delete the old one by hand, at a quiet hour:
+`pug projects delete <project id> --actor <who>`. The worker logged this line with the
+id when it created the new project. An hour later `pug cron purge` starts to erase the
+old one's events.
 
-- **To keep it,** delete the old one at a quiet hour:
-  `pug projects delete <project id> --actor <who>`. The worker logged this line with the
-  id when it created the new project. An hour later `pug cron purge` starts to erase the
-  old one's events. An old demo from before the new one's history is still the oldest
-  project, so visitors only get the new one after this. To look at it before, sign in
-  as `admin@pug.example`, the org's admin. That account exists only once the worker, or
-  `pug seed --no-reset`, has started with `PUG_DEMO_ADMIN_PASSWORD` set
-  ([Development setup](../development.md#4-seed-demo-data-and-the-admin)).
-- **To go back,** turn the setting off first, and then delete the new project. The worker
-  goes on with the old one within a minute. The other way round it would begin to build
-  another.
+An old demo from before the new one's history is still the oldest project, so visitors
+only get the new one once the old one is deleted. To look at it before, sign in as
+`admin@pug.example`, the org's admin. That account exists only once the worker, or
+`pug seed --no-reset`, has started with `PUG_DEMO_ADMIN_PASSWORD` set
+([Development setup](../development.md#4-seed-demo-data-and-the-admin)).
 
-While a new demo exists, don't run an earlier version of the worker, which takes the
-org's oldest project for its own old demo. If a release has to go back, stop the worker
-until the next one.
+While a new demo exists, don't run a worker from before v0.0.108. It takes the org's
+oldest project for its own old demo. If a release has to go back that far, stop the
+worker until the next one.
 
 ### In place of a new demo
 
@@ -756,18 +754,6 @@ of history, enough for any 30 days and the 30 before them. `--months` makes that
 With `--no-reset` it deletes nothing. It brings the demo up to now, or builds the new
 one beside an old one.
 
-## The old demo
-
-A demo from an earlier version is one whose events have random ids, so nobody can tell
-which of them are stored. The worker goes on with it as before, with the generator that
-made it (`live.go`, `episodes.go`, `ai_visits.go`, `demo_users.go`). It plays random
-sessions of 10,000 people, with a sale and a push day every six weeks and an app release
-every eight. It has no goals, and all its notes are the owner's.
-
-These settings are for the old demo only: `PUG_DEMO_PEAK_SESSIONS_PER_MIN`,
-`PUG_DEMO_SEED_COUNT` and `PUG_DEMO_SEED_BATCH`. demo.pug.sh has the new demo, so they
-and the generator can go.
-
 ## Tests
 
 1. **Boards.** Every tile's query is valid for its board's window and can be
@@ -781,7 +767,7 @@ and the generator can go.
 3. **Writing it.** After an insert that was stored in part, a stop in the middle of the
    history or a lost lock, whoever goes on stores every event once, also when an insert
    of the one before arrives late. Events that somebody else sends to the project change
-   nothing. The old demo's worker ends without its lock, and the next one goes on.
+   nothing.
 4. **The build.** Visitors get the old demo until the new one is finished. What
    somebody removes while it is being built stays removed. Pug's notes are what its
    rules say, and its jobs add none afterwards.
