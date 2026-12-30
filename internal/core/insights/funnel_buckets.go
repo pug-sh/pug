@@ -37,6 +37,21 @@ func newStepTiming() *StepTiming {
 	return &StepTiming{Distribution: make([]int64, len(funnelTimingBuckets))}
 }
 
+// funnelSampleSeconds preserves the observed range and samples evenly across the
+// sorted ranks, so the result remains representative even for a large cohort.
+func funnelSampleSeconds(sorted []time.Duration) []float64 {
+	const sampleLimit = 128
+	sample := make([]float64, min(len(sorted), sampleLimit))
+	for i := range sample {
+		rank := i
+		if len(sorted) > sampleLimit {
+			rank = int(int64(i) * int64(len(sorted)-1) / (sampleLimit - 1))
+		}
+		sample[i] = sorted[rank].Seconds()
+	}
+	return sample
+}
+
 // medianSorted returns the median of a pre-sorted slice using average-of-two-middles for even length.
 // The bool is false when sorted is empty, distinguishing "no data" from a real zero median.
 func medianSorted(sorted []time.Duration) (time.Duration, bool) {

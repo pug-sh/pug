@@ -51,10 +51,11 @@ type FunnelRow struct {
 // Instances produced by ComputeFunnelTiming have Distribution of length len(funnelTimingBuckets);
 // callers constructing StepTiming directly (e.g. tests) are responsible for that invariant.
 type StepTiming struct {
-	Avg          time.Duration
-	Median       time.Duration
-	P95          time.Duration
-	Distribution []int64
+	Avg           time.Duration
+	Median        time.Duration
+	P95           time.Duration
+	Distribution  []int64
+	SampleSeconds []float64
 }
 
 // UserFlowRow is a single step-scoped source-to-target edge aggregate from
@@ -762,10 +763,11 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 				buckets[i] = bucket
 			}
 			step.SetTiming(insightsv1.StepTiming_builder{
-				Avg:          durationpb.New(r.Timing.Avg),
-				Median:       durationpb.New(r.Timing.Median),
-				P95:          durationpb.New(r.Timing.P95),
-				Distribution: buckets,
+				Avg:           durationpb.New(r.Timing.Avg),
+				Median:        durationpb.New(r.Timing.Median),
+				P95:           durationpb.New(r.Timing.P95),
+				Distribution:  buckets,
+				SampleSeconds: r.Timing.SampleSeconds,
 			}.Build())
 		}
 		entriesByKey[key].steps = append(entriesByKey[key].steps, step)

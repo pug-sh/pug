@@ -1089,7 +1089,7 @@ type InsightQuerySpec_builder struct {
 	// integer-second windows, so sub-second precision would be silently truncated.
 	ConversionWindow *durationpb.Duration
 	// When true, funnel queries include per-step conversion-time statistics:
-	// average, median, p95, and an 8-bucket distribution histogram.
+	// average, median, p95, an 8-bucket histogram, and a bounded sample.
 	// Uses an array-based single-scan query that captures per-step timestamps,
 	// then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
 	IncludeStepTiming *bool
@@ -6268,13 +6268,14 @@ func (b0 DistributionBucket_builder) Build() *DistributionBucket {
 // distribution always contains exactly 8 buckets in the canonical order
 // documented on each bucket's label.
 type StepTiming struct {
-	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Avg          *durationpb.Duration   `protobuf:"bytes,1,opt,name=avg"`
-	xxx_hidden_Median       *durationpb.Duration   `protobuf:"bytes,2,opt,name=median"`
-	xxx_hidden_P95          *durationpb.Duration   `protobuf:"bytes,3,opt,name=p95"`
-	xxx_hidden_Distribution *[]*DistributionBucket `protobuf:"bytes,4,rep,name=distribution"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Avg           *durationpb.Duration   `protobuf:"bytes,1,opt,name=avg"`
+	xxx_hidden_Median        *durationpb.Duration   `protobuf:"bytes,2,opt,name=median"`
+	xxx_hidden_P95           *durationpb.Duration   `protobuf:"bytes,3,opt,name=p95"`
+	xxx_hidden_Distribution  *[]*DistributionBucket `protobuf:"bytes,4,rep,name=distribution"`
+	xxx_hidden_SampleSeconds []float64              `protobuf:"fixed64,5,rep,packed,name=sample_seconds,json=sampleSeconds"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *StepTiming) Reset() {
@@ -6332,6 +6333,13 @@ func (x *StepTiming) GetDistribution() []*DistributionBucket {
 	return nil
 }
 
+func (x *StepTiming) GetSampleSeconds() []float64 {
+	if x != nil {
+		return x.xxx_hidden_SampleSeconds
+	}
+	return nil
+}
+
 func (x *StepTiming) SetAvg(v *durationpb.Duration) {
 	x.xxx_hidden_Avg = v
 }
@@ -6346,6 +6354,10 @@ func (x *StepTiming) SetP95(v *durationpb.Duration) {
 
 func (x *StepTiming) SetDistribution(v []*DistributionBucket) {
 	x.xxx_hidden_Distribution = &v
+}
+
+func (x *StepTiming) SetSampleSeconds(v []float64) {
+	x.xxx_hidden_SampleSeconds = v
 }
 
 func (x *StepTiming) HasAvg() bool {
@@ -6393,6 +6405,9 @@ type StepTiming_builder struct {
 	// Histogram of conversion times across 8 fixed buckets in canonical order.
 	// Length is exactly 8 by contract; clients can index by position.
 	Distribution []*DistributionBucket
+	// Up to 128 observed conversion times in seconds, ordered by value. Large groups
+	// are sampled at evenly spaced ranks, including the minimum and maximum.
+	SampleSeconds []float64
 }
 
 func (b0 StepTiming_builder) Build() *StepTiming {
@@ -6403,6 +6418,7 @@ func (b0 StepTiming_builder) Build() *StepTiming {
 	x.xxx_hidden_Median = b.Median
 	x.xxx_hidden_P95 = b.P95
 	x.xxx_hidden_Distribution = &b.Distribution
+	x.xxx_hidden_SampleSeconds = b.SampleSeconds
 	return m0
 }
 
@@ -7810,14 +7826,15 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x05label\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05label\x12D\n" +
 	"\vupper_bound\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\n" +
 	"upperBound\x12\x1d\n" +
-	"\x05count\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x05count\"\x8f\x02\n" +
+	"\x05count\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x05count\"\xd0\x02\n" +
 	"\n" +
 	"StepTiming\x125\n" +
 	"\x03avg\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x03avg\x12;\n" +
 	"\x06median\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x06median\x125\n" +
 	"\x03p95\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x03p95\x12V\n" +
 	"\fdistribution\x18\x04 \x03(\v2&.shared.insights.v1.DistributionBucketB\n" +
-	"\xbaH\a\x92\x01\x04\b\b\x10\bR\fdistribution\"y\n" +
+	"\xbaH\a\x92\x01\x04\b\b\x10\bR\fdistribution\x12?\n" +
+	"\x0esample_seconds\x18\x05 \x03(\x01B\x18\xbaH\x15\x92\x01\x12\x10\x80\x01\"\r\x12\v@\x01)\x00\x00\x00\x00\x00\x00\x00\x00R\rsampleSeconds\"y\n" +
 	"\n" +
 	"FunnelStep\x12\x1d\n" +
 	"\n" +
