@@ -23,14 +23,17 @@ func (f *fixture) outbox() (rows, waiting, contents int) {
 
 func TestOutbox(t *testing.T) {
 	f := newFixture(t)
-	ada, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer(coreauth.DemoViewerEmail, day(1))
+	ada := f.newCustomer("ada@example.com", day(1))
 	org, empty := f.newOrg(day(1)), f.newOrg(day(1))
 	f.join(org, ada, admin, day(1))
 	reports := []report{
 		{about: subject{orgID: org}, kind: "first_insight_created", key: "p1", at: day(3), extra: props{"chartCount": number(7)}},
 		{about: subject{customerID: ada}, key: ada, at: day(2), event: commoneventsv1.SignupProperties_builder{Method: new("email")}.Build(), extra: props{"workspaceId": text(org)}},
-		{about: subject{customerID: demo}, key: demo, at: day(2), event: commoneventsv1.SignupProperties_builder{Method: new("email")}.Build()},
 		{about: subject{orgID: empty}, kind: "first_insight_created", key: "p2", at: day(3)},
+	}
+	for _, email := range []string{coreauth.DemoUserEmail, coreauth.DemoViewerEmail, coreauth.DemoAdminEmail} {
+		id := f.newCustomer(email, day(1))
+		reports = append(reports, report{about: subject{customerID: id}, kind: "first_insight_created", key: id, at: day(2)})
 	}
 	s := f.service()
 	for range 2 { // whoever is told already isn't told again

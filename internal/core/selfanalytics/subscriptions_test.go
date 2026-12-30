@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
@@ -24,7 +25,7 @@ func TestChanges(t *testing.T) {
 	}
 	now := func(status, plan string, period time.Time) dbread.ListChangedSubscriptionsRow {
 		return dbread.ListChangedSubscriptionsRow{
-			ID: id, OrgID: org, CreateTime: postgres.NewTimestamptz(made), Status: status, PlanSlug: plan, PriceCents: 1999, Currency: "EUR",
+			ID: id, OrgID: org, CreateTime: postgres.NewTimestamptz(made), Status: status, PlanSlug: plan, PriceCents: 1999, Currency: billing.Currency,
 			CurrentPeriodStart: postgres.NewTimestamptz(period), ProviderUpdatedAt: postgres.NewTimestamptz(heard),
 		}
 	}
@@ -35,11 +36,13 @@ func TestChanges(t *testing.T) {
 	}
 	free := now("active", usage, made)
 	free.PriceCents = 0
+	yen := now("active", usage, made)
+	yen.Currency = "JPY" // 1,999 of them, since a yen has no hundredths
 	noPeriod := now("active", usage, made)
 	noPeriod.CurrentPeriodStart = pgtype.Timestamptz{}
 
 	atHeard := id + "/2026-12-20T00:00:00Z"
-	started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName, Amount: new(19.99), Currency: new("EUR")}
+	started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName, Amount: new(19.99), Currency: new(billing.Currency)}
 	firstReport := report{key: id, at: made, event: started.Build()}
 	renewed := report{key: id + "/2026-12-31T01:00:00Z", at: nextMonth, event: commoneventsv1.SubscriptionRenewedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
 	resumed := report{key: atHeard, at: heard, event: commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
@@ -58,6 +61,7 @@ func TestChanges(t *testing.T) {
 	}{
 		"first look":                               {now("active", usage, made), []report{firstReport}},
 		"first look, without a fixed price":        {free, []report{{key: id, at: made, event: withoutPrice.Build()}}},
+		"first look, a price in another currency":  {yen, []report{{key: id, at: made, event: withoutPrice.Build()}}},
 		"first look, a deal":                       {now("active", "custom", made), []report{{key: id, at: made, event: custom.Build()}}},
 		"first look, a plan the catalog forgot":    {now("active", "retired", made), []report{{key: id, at: made, event: retired.Build()}}},
 		"first look, a later period":               {now("active", usage, nextMonth), []report{firstReport, renewed}},
@@ -84,7 +88,7 @@ func TestChanges(t *testing.T) {
 		"resumed with a new period":     {then("paused", usage, made, now("active", usage, nextMonth)), []report{resumed, renewed}},
 		"back after it was called over": {then("cancelled", usage, made, now("active", usage, made)), []report{resumed}},
 		"another plan and a new period": {then("active", usage, made, now("active", "custom", nextMonth)), []report{{
-			key: atHeard, at: heard, event: commoneventsv1.SubscriptionChangedProperties_builder{
+			key: atHeard + "/custom", at: heard, event: commoneventsv1.SubscriptionChangedProperties_builder{
 				SubscriptionId: new(id), PreviousPlanId: new(usage), PreviousPlanName: &plan.DisplayName, NewPlanId: new("custom"), NewPlanName: new("Custom"),
 			}.Build(),
 		}}},
@@ -135,10 +139,16 @@ func TestSubscriptions(t *testing.T) {
 	pass("subscription_started " + paid)
 	f.exec("update billing_subscriptions set provider_updated_at = now()") // as the reconcile job does on every run
 	pass()
+	changed, err := s.reads.ListChangedSubscriptions(t.Context(), dbread.ListChangedSubscriptionsParams{ProjectID: f.project, PageSize: 10})
+	if err != nil || len(changed) != 1 || changed[0].ID != waits {
+		t.Errorf("got %v, %v; want a look only at the one that nobody was told of", changed, err)
+	}
 	f.exec("update billing_subscriptions set current_period_start = $1 where id = $2", day(31), paid)
 	pass("subscription_renewed " + paid)
-	f.exec("update billing_subscriptions set plan_slug = 'custom' where id = $1", paid)
-	pass("subscription_changed " + paid)
+	for _, plan := range []string{"custom", entitlement.SlugUsage} { // there and back, both of which the provider dates to one second
+		f.exec("update billing_subscriptions set plan_slug = $1 where id = $2", plan, paid)
+		pass("subscription_changed " + paid)
+	}
 	f.exec("update billing_subscriptions set status = 'a new word of theirs' where id = $1", paid)
 	pass()
 	f.exec("update billing_subscriptions set status = 'cancelled' where id = $1", paid)

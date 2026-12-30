@@ -133,7 +133,8 @@ func TestSessionID(t *testing.T) {
 	if uuid.Validate(first) != nil {
 		t.Errorf("%q is no UUID", first)
 	}
-	if sessionID("c1", day.Add(24*time.Hour-time.Nanosecond)) != first || sessionID("c1", day.In(time.FixedZone("", 5*3600+1800))) != first {
+	end := day.Add(24*time.Hour - time.Nanosecond)
+	if sessionID("c1", end) != first || sessionID("c1", end.In(time.FixedZone("", 5*3600+1800))) != first { // where it is the next day already
 		t.Error("one day has two sessions")
 	}
 	if sessionID("c1", day.Add(24*time.Hour)) == first || sessionID("c2", day) == first {
