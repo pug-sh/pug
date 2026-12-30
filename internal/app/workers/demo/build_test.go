@@ -171,9 +171,9 @@ func (s *smallShop) strangerSends(t *testing.T, projectID string, at time.Time) 
 	t.Helper()
 	s.strangers++
 	id := uuid.NewSHA1(uuid.Nil, []byte(at.String())).String()
-	if err := seed.InsertLiveEvent(t.Context(), s.ch, projectID, seed.LiveEvent{
-		EventID: id, DistinctID: "stranger", SessionID: id, Kind: "page_view", OccurTime: at,
-	}); err != nil {
+	if err := s.ch.Exec(t.Context(), `
+		INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)
+		VALUES (?, ?, 'stranger', 'page_view', ?, fromUnixTimestamp64Milli(?))`, id, projectID, id, at.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 }

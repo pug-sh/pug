@@ -205,8 +205,8 @@ func TestFromWithoutAZone(t *testing.T) {
 	}
 }
 
-// TestScriptEvents checks what the tables and the worker count on in every event: an id that nobody else's has, be it another project's
-// or the old generator's, a time that the table keeps, and that a visit ends.
+// TestScriptEvents checks what the tables and the worker count on in every event: an id that no other project's has, a time that the
+// table keeps, and that a visit ends.
 func TestScriptEvents(t *testing.T) {
 	s := testScript(0.03)
 	from := s.Start.Add(100 * oneDay)
@@ -218,12 +218,6 @@ func TestScriptEvents(t *testing.T) {
 		others[e.EventID] = true
 		if e.Kind != "crawler_request" {
 			theirs++
-		}
-	}
-	for day := range 5 {
-		start := from.AddDate(0, 0, day)
-		for _, e := range crawlerDay(s.ProjectID, start, start.Add(oneDay), from) {
-			others[e.eventID] = true
 		}
 	}
 

@@ -7,20 +7,12 @@ import (
 	"math/rand/v2"
 )
 
-// The generator simulates traffic for "Pug & Pals", a fictional
-// direct-to-consumer dog supply store (food, treats, toys, grooming, gear,
-// home) with a web storefront, iOS/Android apps, and a paid "Pug Club"
-// membership.
+// The demo is "Pug & Pals", a fictional direct-to-consumer dog supply store
+// (food, treats, toys, grooming, gear, home) with a web storefront, iOS/Android
+// apps, and a paid "Pug Club" membership. A Script tells who comes to it and
+// what happens there.
 //
-// Realism rules the generator enforces:
-//   - Users are stable and deterministic: each distinct_id derives its home
-//     city, device set, member status, join date, churn date, and engagement
-//     level from a fixed per-user seed, so every factory instance (backfill,
-//     live worker, restarts) agrees on who each user is.
-//   - Engagement follows a power law (a few whales, a long tail of
-//     one-timers), users join over time and many churn. Signup events fire
-//     on a user's first session, so signup cohorts line up with retention
-//     cohorts and the retention grid decays like a real product's.
+// Realism rules that every session follows:
 //   - Sessions are stateful: a checkout funnel carries one cart through
 //     product_viewed, add_to_cart, checkout_started and purchase with
 //     consistent product ids and amounts.
@@ -29,8 +21,6 @@ import (
 //   - Device/OS/browser combinations are coherent (Safari only on Apple
 //     platforms, $device absent on Windows/Linux desktops like a real UA
 //     parse, $mobile true for phones and apps).
-//   - Session start times follow a diurnal curve in the user's local
-//     timezone, a weekly cycle, and a slow upward traffic trend.
 //   - A small share of traffic is crawler/bot sessions carrying low
 //     $bot_score and $verified_bot, so bot filters have data.
 
@@ -38,34 +28,20 @@ import (
 // Helpers
 // ---------------------------------------------------------------------------
 
-// newSource is a source for one session. Sessions are played side by side, and a
-// source is for one goroutine.
-func newSource() *rand.Rand {
-	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-}
-
-func weightedIndex(weights []int) int {
-	return weightedIndexN(rand.IntN, weights)
-}
-
-// weightedIndexR is weightedIndex with a source of the caller's.
-func weightedIndexR(r *rand.Rand, weights []int) int {
-	return weightedIndexN(r.IntN, weights)
-}
-
-func weightedIndexN(intN func(int) int, weights []int) int {
+// weightedIndex draws an index of weights, each as often as its weight says.
+func weightedIndex(r *rand.Rand, weights []int) int {
 	total := 0
 	for _, w := range weights {
 		total += w
 	}
 	if total <= 0 {
 		// All-zero or empty weights have no valid weighted pick; return the
-		// first index rather than panicking in intN(0). Every caller passes a
+		// first index rather than panicking in IntN(0). Every caller passes a
 		// non-empty, positive-weight table today, so this only guards a future
 		// degenerate one.
 		return 0
 	}
-	n := intN(total)
+	n := r.IntN(total)
 	for i, w := range weights {
 		n -= w
 		if n < 0 {

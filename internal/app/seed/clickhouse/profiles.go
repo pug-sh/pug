@@ -66,14 +66,13 @@ var breedWeights = func() (out []int) {
 	return out
 }()
 
-// DogProfile draws a customer's profile properties from r, and whether the shop
-// knows them by an id of its own, as it does about 60%. number goes into the
+// dogProfile draws a customer's profile properties from r. number goes into the
 // email address of those who have one.
-func DogProfile(r *rand.Rand, number int, city, country string, member bool) (props map[string]any, identified bool) {
+func dogProfile(r *rand.Rand, number int, city, country string, member bool) map[string]any {
 	first := firstNames[r.IntN(len(firstNames))]
 	last := lastNames[r.IntN(len(lastNames))]
-	breed := breeds[weightedIndexR(r, breedWeights)]
-	props = map[string]any{
+	breed := breeds[weightedIndex(r, breedWeights)]
+	props := map[string]any{
 		"name":     first + " " + last,
 		"breed":    breed.name,
 		"dog_size": breed.size,
@@ -83,7 +82,7 @@ func DogProfile(r *rand.Rand, number int, city, country string, member bool) (pr
 	if member {
 		props["pug_club"] = true
 	}
-	identified = r.Float32() < 0.60
+	r.Float32() // nothing reads it, but without it everybody would change in a demo that is already running
 
 	// ~20% of profiles carry richer CRM-ish fields.
 	if r.Float32() < 0.20 {
@@ -107,5 +106,5 @@ func DogProfile(r *rand.Rand, number int, city, country string, member bool) (pr
 			)
 		}
 	}
-	return props, identified
+	return props
 }

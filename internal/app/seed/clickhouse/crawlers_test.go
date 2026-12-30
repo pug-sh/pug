@@ -1,10 +1,9 @@
 package seed
 
 import (
-	"context"
-	"errors"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,65 +12,19 @@ import (
 
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
-	"github.com/pug-sh/pug/internal/testutil"
 )
-
-var errStoreDown = errors.New("store down")
-
-type memCrawlerStore struct {
-	events []event
-}
-
-func (s *memCrawlerStore) earliestCrawlerRequest(context.Context, string) (time.Time, bool, error) {
-	if len(s.events) == 0 {
-		return time.Time{}, false, nil
-	}
-	earliest := s.events[0].occurTime
-	for _, e := range s.events {
-		if e.occurTime.Before(earliest) {
-			earliest = e.occurTime
-		}
-	}
-	return earliest, true, nil
-}
-
-func (s *memCrawlerStore) insertEvents(_ context.Context, _ string, events []event) error {
-	s.events = append(s.events, events...)
-	return nil
-}
-
-// failingStore lets failAfter inserts through, then fails every one after.
-type failingStore struct {
-	crawlerStore
-	failAfter, inserts int
-}
-
-func (s *failingStore) insertEvents(ctx context.Context, projectID string, events []event) error {
-	if s.inserts == s.failAfter {
-		return errStoreDown
-	}
-	s.inserts++
-	return s.crawlerStore.insertEvents(ctx, projectID, events)
-}
-
-func eventIDs(events []event) []string {
-	ids := make([]string, len(events))
-	for i, e := range events {
-		ids[i] = e.eventID
-	}
-	slices.Sort(ids)
-	return ids
-}
 
 var testNow = time.Date(2026, 11, 20, 15, 4, 5, 0, time.UTC)
 
-func backfillInMemory(t *testing.T, from, now time.Time) *memCrawlerStore {
+// crawlersOf is the crawler requests of so many days up to testNow's, at a shop of the demo's size.
+func crawlersOf(t *testing.T, days int) (out []event) {
 	t.Helper()
-	store := &memCrawlerStore{}
-	if _, err := backfillCrawlerRequests(t.Context(), store, "proj", time.Time{}, from, now); err != nil {
-		t.Fatal(err)
+	st := &Stream{w: testWorld(t, testScript(1))}
+	for day := range days {
+		st.day = utcDay(testNow).AddDate(0, 0, day-days+1)
+		out = append(out, st.crawlers()...)
 	}
-	return store
+	return out
 }
 
 func TestDemoCrawlersAreTheDocumentedOnes(t *testing.T) {
@@ -161,7 +114,7 @@ func TestCrawlerRequestsLookIngested(t *testing.T) {
 	for i := range demoCrawlers {
 		byName[demoCrawlers[i].agent.Name] = &demoCrawlers[i]
 	}
-	for _, e := range backfillInMemory(t, testNow.AddDate(0, 0, -3), testNow).events {
+	for _, e := range crawlersOf(t, 3) {
 		props := e.autoProperties
 		name, _ := props["$bot_reason"].(string)
 		status, _ := props["$status_code"].(int64)
@@ -194,17 +147,13 @@ func TestCrawlerRequestsLookIngested(t *testing.T) {
 		if e.sessionID != crawler.SessionID("proj", name, e.occurTime) {
 			t.Fatalf("%s's session %q is not ingest's", name, e.sessionID)
 		}
-		if !e.occurTime.Before(testNow) {
-			t.Fatalf("request at %v, after now", e.occurTime)
-		}
 	}
 }
 
 func TestCrawlerFailuresFillProblems(t *testing.T) {
-	midnight := utcDay(testNow)
 	failures := map[string]int{}
 	total := 0
-	for _, e := range backfillInMemory(t, midnight.AddDate(0, 0, -14), midnight).events {
+	for _, e := range crawlersOf(t, 14) {
 		total++
 		switch status := e.autoProperties["$status_code"].(int64); status {
 		case 404:
@@ -225,43 +174,9 @@ func TestCrawlerFailuresFillProblems(t *testing.T) {
 	}
 }
 
-func TestCrawlerBackfillResumes(t *testing.T) {
-	from := testNow.AddDate(0, 0, -6)
-	whole := backfillInMemory(t, from, testNow)
-
-	cut := &memCrawlerStore{}
-	if _, err := backfillCrawlerRequests(t.Context(), &failingStore{crawlerStore: cut, failAfter: 3}, "proj", time.Time{}, from, testNow); !errors.Is(err, errStoreDown) {
-		t.Fatalf("cut run: err = %v, want the store's error", err)
-	}
-	if len(cut.events) == 0 {
-		t.Fatal("cut run wrote nothing")
-	}
-	// The restart comes later, but the newest day is already written and stays.
-	if _, err := backfillCrawlerRequests(t.Context(), cut, "proj", time.Time{}, from, testNow.Add(time.Hour)); err != nil {
-		t.Fatalf("resumed run: %v", err)
-	}
-	if !slices.Equal(eventIDs(cut.events), eventIDs(whole.events)) {
-		t.Errorf("resumed backfill holds %d requests, an uncut one %d, or other ids", len(cut.events), len(whole.events))
-	}
-	if n, err := backfillCrawlerRequests(t.Context(), cut, "proj", time.Time{}, from, testNow.Add(2*time.Hour)); err != nil || n != 0 {
-		t.Errorf("a finished backfill ran again: inserted %d, err %v", n, err)
-	}
-
-	earliest, _, _ := whole.earliestCrawlerRequest(t.Context(), "proj")
-	if !utcDay(earliest).Equal(utcDay(from)) {
-		t.Errorf("backfill starts on %v, want %v", utcDay(earliest), utcDay(from))
-	}
-	ids := eventIDs(whole.events)
-	if len(slices.Compact(ids)) != len(whole.events) {
-		t.Error("an event id repeats")
-	}
-}
-
 func TestCrawlerDayVolume(t *testing.T) {
-	midnight := utcDay(testNow)
-	store := backfillInMemory(t, midnight.AddDate(0, 0, -28), midnight)
 	// 3,220 without bursts, plus about 400 a day of bursts.
-	if perDay := float64(len(store.events)) / 28; perDay < 3300 || perDay > 4000 {
+	if perDay := float64(len(crawlersOf(t, 28))) / 28; perDay < 3300 || perDay > 4000 {
 		t.Errorf("%.0f crawler requests a day, want about 3,650", perDay)
 	}
 }
@@ -273,11 +188,11 @@ func TestTrainingCrawlersBurst(t *testing.T) {
 			gpt = &demoCrawlers[i]
 		}
 	}
-	start := userJoinEpoch.Add(gpt.at)
+	start := cycleEpoch.Add(gpt.at)
 	if gpt.bursting(start.Add(-time.Minute)) || !gpt.bursting(start) || gpt.bursting(start.Add(crawlerBurstLen)) || !gpt.bursting(start.Add(gpt.every)) {
 		t.Error("GPTBot's burst doesn't start at its offset, last six hours and recur on its cycle")
 	}
-	if burst, base := gpt.perHour(start, time.Time{}), gpt.perHour(start.Add(-time.Hour), time.Time{}); burst < 20*base {
+	if burst, base := gpt.requests(start, 1), gpt.requests(start.Add(-time.Hour), 1); burst < 20*base {
 		t.Errorf("GPTBot makes %.0f requests an hour in a burst against %.0f outside one", burst, base)
 	}
 
@@ -303,58 +218,53 @@ func TestAIGrowth(t *testing.T) {
 	if g := aiGrowth(until.Add(-time.Duration(30.44*24*float64(time.Hour))), until); math.Abs(g-1/aiMonthlyGrowth) > 1e-9 {
 		t.Errorf("a month before until AI traffic is %.4f of its level, want %.4f", g, 1/aiMonthlyGrowth)
 	}
-	if aiGrowth(testNow, time.Time{}) != 1 {
-		t.Error("a zero until grows")
+}
+
+func TestEveryDayShowsEveryPurpose(t *testing.T) {
+	purposes, failed := map[int]map[string]bool{}, map[int]int{}
+	for _, e := range crawlersOf(t, 7) {
+		day := dayOf(e.occurTime)
+		if purposes[day] == nil {
+			purposes[day] = map[string]bool{}
+		}
+		purposes[day][e.autoProperties["$crawler_category"].(string)] = true
+		if e.autoProperties["$crawler_verified"] == string(crawlerips.Failed) {
+			failed[day]++
+		}
+	}
+	for ago := range 7 {
+		day := dayOf(testNow) - ago
+		for _, p := range []crawler.Category{crawler.CategoryAnswers, crawler.CategorySearch, crawler.CategoryTraining, crawler.CategorySEO} {
+			if !purposes[day][string(p)] {
+				t.Errorf("no %s requests %d days ago", p, ago)
+			}
+		}
+		if failed[day] == 0 {
+			t.Errorf("no request failed its IP check %d days ago", ago)
+		}
 	}
 }
 
-func TestLastDayShowsEveryPurpose(t *testing.T) {
-	since := testNow.Add(-24 * time.Hour)
-	purposes := map[string]bool{}
-	failed := 0
-	for _, e := range backfillInMemory(t, since, testNow).events {
-		if e.occurTime.Before(since) {
-			continue
-		}
-		category, _ := e.autoProperties["$crawler_category"].(string)
-		purposes[category] = true
-		if e.autoProperties["$crawler_verified"] == string(crawlerips.Failed) {
-			failed++
-		}
-	}
-	for _, p := range []crawler.Category{crawler.CategoryAnswers, crawler.CategorySearch, crawler.CategoryTraining, crawler.CategorySEO} {
-		if !purposes[string(p)] {
-			t.Errorf("no %s requests in the last 24 hours", p)
-		}
-	}
-	if failed == 0 {
-		t.Error("no request failed its IP check in the last 24 hours")
-	}
-
-	f := newSessionFactory()
-	web, ai, featured := 0, 0, 0
-	featuredPaths := map[string]bool{}
+// TestAIVisitorsLandOnFeaturedPages checks that the pages which AI products fetch most are the ones where most of their visitors land.
+func TestAIVisitorsLandOnFeaturedPages(t *testing.T) {
+	featured := map[string]bool{}
 	for _, s := range aiFeaturedPages {
-		featuredPaths[stepPath(s)] = true
+		featured[stepPath(s)] = true
 	}
-	for range 8000 {
-		sess := f.session(t.Context(), since, testNow)
-		if len(sess) == 0 || sess[0].autoProperties["$platform"] != "web" {
+	seen := map[string]bool{}
+	var visits, onFeatured int
+	for _, e := range shopEvents(t).Events {
+		if seen[e.SessionID] || e.AutoProperties["$channel"] != "AI Assistants" {
 			continue
 		}
-		web++
-		if sess[0].autoProperties["$channel"] == "AI Assistants" {
-			ai++
-			if path, _ := sess[0].autoProperties["$pathname"].(string); featuredPaths[path] {
-				featured++
-			}
+		seen[e.SessionID] = true // by its first event, on the page it lands on
+		visits++
+		if path, _ := e.AutoProperties["$pathname"].(string); featured[path] {
+			onFeatured++
 		}
 	}
-	if share := float64(ai) / float64(web); share < 0.015 || share > 0.05 {
-		t.Errorf("AI products sent %.1f%% of web sessions, want about 3%%", 100*share)
-	}
-	if ai > 0 && float64(featured)/float64(ai) < 0.6 {
-		t.Errorf("%d of %d AI visits landed on the featured pages, want about three in four", featured, ai)
+	if visits < 30 || float64(onFeatured) < 0.6*float64(visits) {
+		t.Errorf("%d of %d AI visits land on the featured pages, want about three in four", onFeatured, visits)
 	}
 }
 
@@ -382,10 +292,11 @@ func TestAIVisitsBookToAIAssistants(t *testing.T) {
 }
 
 func TestAIFeaturedPagesExist(t *testing.T) {
+	shop := newShelf(catalog)
 	for _, s := range aiFeaturedPages {
 		switch s.kind {
 		case "product_viewed":
-			if _, ok := catalogShelf.bySlug[s.arg]; !ok {
+			if _, ok := shop.bySlug[s.arg]; !ok {
 				t.Errorf("no product %q", s.arg)
 			}
 		case "help_article_viewed":
@@ -404,10 +315,9 @@ func TestBotSessionsCarryIngestCrawlerTags(t *testing.T) {
 			t.Errorf("%s sends page views, but AI crawlers never run JavaScript", agent.Name)
 		}
 	}
-	f := newSessionFactory()
-	now := time.Now()
+	r := rand.New(rand.NewPCG(1, 2))
 	for range 300 {
-		for _, e := range f.botSession(now, now.Add(time.Hour)) {
+		for _, e := range crawl(r, newShelf(catalog), testNow) {
 			category, _ := e.autoProperties["$crawler_category"].(string)
 			company, _ := e.autoProperties["$crawler_company"].(string)
 			var want [2]string
@@ -423,69 +333,5 @@ func TestBotSessionsCarryIngestCrawlerTags(t *testing.T) {
 				t.Fatalf("%v page view tagged %q/%q, want %q/%q", e.autoProperties["$bot_reason"], category, company, want[0], want[1])
 			}
 		}
-	}
-}
-
-func TestLiveCrawlerRequest(t *testing.T) {
-	now := time.Now()
-	agents := map[string]bool{}
-	for range 500 {
-		e := LiveCrawlerRequest("proj", now)
-		name, _ := e.AutoProperties["$bot_reason"].(string)
-		if e.EventID == "" || e.Kind != crawler.EventKind || !e.OccurTime.Equal(now) || e.SessionID != crawler.SessionID("proj", name, now) {
-			t.Fatalf("live request = %+v", e)
-		}
-		agents[name] = true
-	}
-	if len(agents) < 10 {
-		t.Errorf("500 live requests came from %d crawlers", len(agents))
-	}
-	if rate := CrawlerRequestsPerMinute(now); rate < 1 || rate > 20 {
-		t.Errorf("%.1f crawler requests a minute", rate)
-	}
-}
-
-func TestCrawlerBackfillOnClickHouse(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test")
-	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := t.Context()
-	now := time.Now().UTC()
-	from := now.AddDate(0, 0, -2)
-	store := chStore{ch: ch.Conn}
-
-	if _, ok, err := store.earliestCrawlerRequest(ctx, "proj"); err != nil || ok {
-		t.Fatalf("empty project: found %v, err %v", ok, err)
-	}
-	if _, err := backfillCrawlerRequests(ctx, &failingStore{crawlerStore: store, failAfter: 1}, "proj", time.Time{}, from, now); !errors.Is(err, errStoreDown) {
-		t.Fatalf("cut run: err = %v, want the store's error", err)
-	}
-	if _, err := backfillCrawlerRequests(ctx, store, "proj", time.Time{}, from, now); err != nil {
-		t.Fatalf("resumed run: %v", err)
-	}
-
-	whole := backfillInMemory(t, from, now)
-	var rows, ids, tagged, statuses uint64
-	if err := ch.Conn.QueryRow(ctx, `
-		SELECT count(), uniqExact(event_id),
-		       countIf(bot AND bot_reason != '' AND pathname != '' AND hostname = 'pugandpals.example.com'),
-		       countIf(variantElement(auto_properties['$status_code'], 'Int64') >= 200)
-		FROM events WHERE project_id = ? AND kind = ?`,
-		"proj", crawler.EventKind,
-	).Scan(&rows, &ids, &tagged, &statuses); err != nil {
-		t.Fatal(err)
-	}
-	if want := uint64(len(whole.events)); rows != want || ids != want || tagged != want || statuses != want {
-		t.Errorf("stored %d rows, %d ids, %d tagged, %d statuses; want %d of each", rows, ids, tagged, statuses, want)
-	}
-	if n, err := EventCount(ctx, ch.Conn, "proj"); err != nil || n != 0 {
-		t.Errorf("EventCount over crawler requests alone = %d (err %v), want 0", n, err)
-	}
-
-	got, ok, err := store.earliestCrawlerRequest(ctx, "proj")
-	want, _, _ := whole.earliestCrawlerRequest(ctx, "proj")
-	if err != nil || !ok || got.Sub(want).Abs() >= time.Millisecond {
-		t.Errorf("earliest = %v (found %v, err %v), want %v", got, ok, err, want)
 	}
 }

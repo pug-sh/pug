@@ -17,11 +17,10 @@ type journeyDef struct {
 	weight     int
 	memberOnly bool // requires a signed-in member (push, billing, NPS)
 	steps      []step
-	referrer   string // the site the visitor comes from; empty draws one
 }
 
-// journeyByName looks up a journey for episode-forced selections; panics on
-// a typo, which the package tests catch immediately.
+// journeyByName looks up a journey that isn't left to chance; panics on a
+// typo, which the package tests catch immediately.
 func journeyByName(defs []journeyDef, name string) journeyDef {
 	for _, d := range defs {
 		if d.name == name {
@@ -31,9 +30,8 @@ func journeyByName(defs []journeyDef, name string) journeyDef {
 	panic("seed: unknown journey " + name)
 }
 
-// First-session journeys: not part of the random rotation, but forced when a
-// session lands within firstSessionWindow of the user's join, so signup and
-// install events coincide with cohort entry.
+// The two journeys on which somebody signs up, which aren't part of the random
+// rotation. The app can also be installed in front of another journey.
 var webSignupJourney = journeyDef{name: "signup", steps: []step{
 	{"page_view", "home"}, {"product_viewed", ""}, {"page_view", "signup"},
 	{"form_start", "signup"}, {"form_submit", "signup"}, {"signup", ""},
@@ -129,7 +127,7 @@ var webJourneys = []journeyDef{
 		{"page_view", "home"}, {"page_view", "club"}, {"scroll", ""},
 		{"trial_started", ""},
 	}},
-	// Weight 0: only journeyFor picks it, a few days after a trial.
+	// Weight 0: it comes a few days after a trial.
 	{name: "club-convert", weight: 0, memberOnly: true, steps: []step{
 		{"page_view", "club"}, {"trial_converted", ""}, {"subscription_started", ""},
 		{"invoice_paid", ""},
