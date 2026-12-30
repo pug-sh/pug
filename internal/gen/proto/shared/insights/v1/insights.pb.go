@@ -4216,6 +4216,7 @@ type EventQuery struct {
 	xxx_hidden_AggregationProperty *string                `protobuf:"bytes,3,opt,name=aggregation_property,json=aggregationProperty"`
 	xxx_hidden_Hidden              bool                   `protobuf:"varint,4,opt,name=hidden"`
 	xxx_hidden_Percentile          float64                `protobuf:"fixed64,5,opt,name=percentile"`
+	xxx_hidden_CombineKinds        bool                   `protobuf:"varint,6,opt,name=combine_kinds,json=combineKinds"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -4287,28 +4288,40 @@ func (x *EventQuery) GetPercentile() float64 {
 	return 0
 }
 
+func (x *EventQuery) GetCombineKinds() bool {
+	if x != nil {
+		return x.xxx_hidden_CombineKinds
+	}
+	return false
+}
+
 func (x *EventQuery) SetEvent(v *v1.EventFilter) {
 	x.xxx_hidden_Event = v
 }
 
 func (x *EventQuery) SetAggregation(v AggregationType) {
 	x.xxx_hidden_Aggregation = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *EventQuery) SetAggregationProperty(v string) {
 	x.xxx_hidden_AggregationProperty = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *EventQuery) SetHidden(v bool) {
 	x.xxx_hidden_Hidden = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *EventQuery) SetPercentile(v float64) {
 	x.xxx_hidden_Percentile = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *EventQuery) SetCombineKinds(v bool) {
+	x.xxx_hidden_CombineKinds = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *EventQuery) HasEvent() bool {
@@ -4346,6 +4359,13 @@ func (x *EventQuery) HasPercentile() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *EventQuery) HasCombineKinds() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *EventQuery) ClearEvent() {
 	x.xxx_hidden_Event = nil
 }
@@ -4370,6 +4390,11 @@ func (x *EventQuery) ClearPercentile() {
 	x.xxx_hidden_Percentile = 0
 }
 
+func (x *EventQuery) ClearCombineKinds() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_CombineKinds = false
+}
+
 type EventQuery_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -4388,6 +4413,10 @@ type EventQuery_builder struct {
 	Hidden *bool
 	// Which percentile, only with PERCENTILE, which requires it. 50 is the median.
 	Percentile *float64
+	// Counts an event with no kind in one series over all kinds, whose event_kind is empty.
+	// Without it trends has one series per kind. Ignored for an event with a kind, and by the
+	// other insight types, which count all kinds together.
+	CombineKinds *bool
 }
 
 func (b0 EventQuery_builder) Build() *EventQuery {
@@ -4396,20 +4425,24 @@ func (b0 EventQuery_builder) Build() *EventQuery {
 	_, _ = b, x
 	x.xxx_hidden_Event = b.Event
 	if b.Aggregation != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Aggregation = *b.Aggregation
 	}
 	if b.AggregationProperty != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_AggregationProperty = b.AggregationProperty
 	}
 	if b.Hidden != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_Hidden = *b.Hidden
 	}
 	if b.Percentile != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_Percentile = *b.Percentile
+	}
+	if b.CombineKinds != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_CombineKinds = *b.CombineKinds
 	}
 	return m0
 }
@@ -4813,7 +4846,8 @@ type TrendSeries_builder struct {
 	Points    []*DataPoint
 	// The index in spec.events of the event the series counts, so two events of
 	// one kind can be told apart. An event with no kind counts every kind, in one
-	// series per kind. A session metric's series has index 0.
+	// series per kind, or in one for all of them with combine_kinds. A session
+	// metric's series has index 0.
 	EventIndex *int32
 	// The number over all of time_range, such as the median of all its values, which can't be made
 	// from points. Always there for an event with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT or
@@ -7746,7 +7780,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\vFilterGroup\x12?\n" +
 	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x102R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xf8\a\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\x9d\b\n" +
 	"\n" +
 	"EventQuery\x12,\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05event\x12O\n" +
@@ -7755,7 +7789,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x06hidden\x18\x04 \x01(\bR\x06hidden\x127\n" +
 	"\n" +
 	"percentile\x18\x05 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x9a\x99\x99\x99\x99\xf9X@)\x00\x00\x00\x00\x00\x00\xf0?R\n" +
-	"percentile:\xc6\x05\xbaH\xc2\x05\x1a\xd4\x03\n" +
+	"percentile\x12#\n" +
+	"\rcombine_kinds\x18\x06 \x01(\bR\fcombineKinds:\xc6\x05\xbaH\xc2\x05\x1a\xd4\x03\n" +
 	"-event_query.property_required_for_numeric_agg\x12daggregation_property is required for every aggregation type but TOTAL, UNIQUE_USERS and PER_USER_AVG\x1a\xbc\x02this.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG] || this.aggregation_property != ''\x1a\xe8\x01\n" +
 	"&event_query.percentile_with_percentile\x12Qpercentile is required for the aggregation type PERCENTILE, and no other takes it\x1akhas(this.percentile)== (this.aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_PERCENTILE)\"m\n" +
 	"\aFormula\x12E\n" +

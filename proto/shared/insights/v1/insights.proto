@@ -1510,6 +1510,10 @@ message EventQuery {
     gte: 1
     lte: 99.9
   }];
+  // Counts an event with no kind in one series over all kinds, whose event_kind is empty.
+  // Without it trends has one series per kind. Ignored for an event with a kind, and by the
+  // other insight types, which count all kinds together.
+  bool combine_kinds = 6;
 }
 
 // Formula is arithmetic between a trend's events, named by letter in order and
@@ -1549,7 +1553,8 @@ message TrendSeries {
   repeated DataPoint points = 3;
   // The index in spec.events of the event the series counts, so two events of
   // one kind can be told apart. An event with no kind counts every kind, in one
-  // series per kind. A session metric's series has index 0.
+  // series per kind, or in one for all of them with combine_kinds. A session
+  // metric's series has index 0.
   int32 event_index = 4;
   // The number over all of time_range, such as the median of all its values, which can't be made
   // from points. Always there for an event with PERCENTILE, TRIMMED_AVG, MODE, DISTINCT or
