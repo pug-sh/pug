@@ -167,6 +167,19 @@ func TestCompleteMagicLinkInvalidTokenMapping(t *testing.T) {
 	}
 }
 
+func TestMagicLinkInternalErrorDoesNotLeak(t *testing.T) {
+	leak := errors.New("db exploded with secret detail")
+	s := &server{service: fakeAuthService{describeErr: leak, completeErr: leak}}
+	_, looked := s.DescribeMagicLink(t.Context(), connect.NewRequest(&authv1.DescribeMagicLinkRequest{}))
+	_, used := s.CompleteMagicLink(t.Context(), connect.NewRequest(&authv1.CompleteMagicLinkRequest{}))
+	for name, err := range map[string]error{"DescribeMagicLink": looked, "CompleteMagicLink": used} {
+		ce, ok := errors.AsType[*connect.Error](err)
+		if !ok || ce.Code() != connect.CodeInternal || ce.Message() != "internal error" {
+			t.Errorf("%s: err = %v, want CodeInternal and nothing but \"internal error\"", name, err)
+		}
+	}
+}
+
 // Drives the real handler for every sentinel it maps. ErrProviderUnavailable in
 // particular must stay Unavailable: collapsing it into the default would tell a
 // user their credential was bad during an IdP outage.
