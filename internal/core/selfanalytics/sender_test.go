@@ -65,15 +65,15 @@ func TestSender(t *testing.T) {
 	f.join(demo, ada, admin, day(2)) // a colleague, who doesn't stand for the demo
 
 	start := time.Now()
-	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
+	server, stop := context.WithCancel(t.Context())
+	s := NewSender(server, Config{ProjectID: f.project}, f.js, f.pg)
 	s.Send(t.Context(), bo, signedIn("bo"))
 	s.SendForOrg(t.Context(), org, signedIn("the first admin"))
 	s.Send(t.Context(), demoUser, signedIn("the demo"))
 	s.SendForOrg(t.Context(), demo, signedIn("the demo's organization"))
 	s.SendForOrg(t.Context(), empty, signedIn("an organization without an admin"))
-	stopped, cancel := context.WithCancel(t.Context())
-	cancel()
-	s.Close(stopped) // a server that stops has a canceled context, and what waits still goes out
+	stop()
+	s.Close(server) // a server that stops has a canceled context, and what waits still goes out
 
 	got := f.queued()
 	want := []struct{ customer, method string }{{bo, "bo"}, {ada, "the first admin"}}
@@ -107,7 +107,7 @@ func TestSenderFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := dropped(t, "queue")
-	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
+	s := NewSender(t.Context(), Config{ProjectID: f.project}, f.js, f.pg)
 	s.Send(t.Context(), ada, signedIn("lost"))
 	for deadline := time.Now().Add(20 * time.Second); dropped(t, "queue") == before; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -125,7 +125,7 @@ func TestSenderFails(t *testing.T) {
 }
 
 func TestSenderOff(t *testing.T) {
-	s := NewSender(Config{}, nil, nil)
+	s := NewSender(t.Context(), Config{}, nil, nil)
 	if s != nil {
 		t.Error("there is a sender without a project to send to")
 	}

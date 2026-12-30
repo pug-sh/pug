@@ -205,7 +205,7 @@ func TestMountRefusesHalfOAuth(t *testing.T) {
 		{Grants: mcpgrants.NewService(nil, nil, testIssuer)},
 		{AuthorizationEndpoint: testConsentPage},
 	} {
-		if err := Mount(http.NewServeMux(), http.NewServeMux(), &stubKeyLookup{}, oauth); err == nil {
+		if err := Mount(http.NewServeMux(), http.NewServeMux(), &stubKeyLookup{}, oauth, &recordingSender{}); err == nil {
 			t.Errorf("Mount(%+v) = nil, want an error", oauth)
 		}
 	}
@@ -336,10 +336,12 @@ type oauthBackend struct {
 	url      string
 	clientID string
 	customer string
+	org      string
 	project  string
 	jwt      string
 	profiles *stubProfiles
 	ideas    *coreideas.Service
+	sent     *recordingSender
 	// oldPage has the person approve on the first consent page, which didn't say the app gets later features too.
 	oldPage bool
 }
@@ -378,7 +380,7 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	}
 	db := testutil.SetupPostgres(t)
 	ctx := t.Context()
-	b := &oauthBackend{t: t, db: db, customer: xid.New().String(), profiles: &stubProfiles{}}
+	b := &oauthBackend{t: t, db: db, customer: xid.New().String(), profiles: &stubProfiles{}, sent: &recordingSender{}}
 
 	w := dbwrite.New(db.PgW)
 	if _, err := w.CreateCustomer(ctx, dbwrite.CreateCustomerParams{ID: b.customer, Email: "ada@example.com"}); err != nil {
@@ -393,7 +395,7 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	if err != nil || len(projects) != 1 {
 		t.Fatalf("projects = %v, %v; want the default one", projects, err)
 	}
-	b.project = projects[0].ID
+	b.org, b.project = org.ID, projects[0].ID
 	session := xid.New().String()
 	if _, err := w.CreateRefreshToken(ctx, dbwrite.CreateRefreshTokenParams{
 		ID: xid.New().String(), CustomerID: b.customer, FamilyID: session, TokenHash: session,
@@ -454,7 +456,7 @@ func newOAuthBackend(t *testing.T) *oauthBackend {
 	mux.Handle(dp, sharedMW.Wrap(dh))
 	cp, ch := mcpgrantsv1connect.NewMCPGrantsServiceHandler(mcpgrantsrpc.NewServer(grants), opts)
 	mux.Handle(cp, authn.NewMiddleware(pogrpc.WithJWTAuth(testJWTKey, queries)).Wrap(ch))
-	if err := Mount(mux, mux, repo, OAuth{Grants: grants, AuthorizationEndpoint: testConsentPage}); err != nil {
+	if err := Mount(mux, mux, repo, OAuth{Grants: grants, AuthorizationEndpoint: testConsentPage}, b.sent); err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
 	return b

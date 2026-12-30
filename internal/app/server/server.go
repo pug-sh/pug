@@ -157,6 +157,11 @@ func start(ctx context.Context, d *deps) error {
 	if err != nil {
 		return err
 	}
+	selfAnalytics, err := newSelfAnalytics(ctx, d)
+	if err != nil {
+		return err
+	}
+	defer selfAnalytics.Close(ctx)
 	affiliateProgram, err := newAffiliates(ctx, d.pgW)
 	if err != nil {
 		return fmt.Errorf("affiliates: %w", err)
@@ -404,7 +409,7 @@ func start(ctx context.Context, d *deps) error {
 	// mcp.Mount owns /mcp: its auth boundary, the OAuth routes when on, and the
 	// loopback that replays tool calls through this mux. Mounted directly like
 	// reflection: not a Connect service, so the authz-registry contract does not apply.
-	if err := mcp.Mount(mux, mux, projectsRepo, mcpOAuth); err != nil {
+	if err := mcp.Mount(mux, mux, projectsRepo, mcpOAuth, selfAnalytics); err != nil {
 		return fmt.Errorf("mount mcp: %w", err)
 	}
 

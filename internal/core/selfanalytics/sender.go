@@ -53,8 +53,8 @@ type call struct {
 	last       bool // not an event: Close puts it behind all of them
 }
 
-// NewSender returns nil when no project is set.
-func NewSender(cfg Config, js jetstream.JetStream, pg *pgxpool.Pool) *Sender {
+// NewSender returns nil when no project is set. Close ends it, and not ctx.
+func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg *pgxpool.Pool) *Sender {
 	if cfg.ProjectID == "" {
 		return nil
 	}
@@ -65,7 +65,7 @@ func NewSender(cfg Config, js jetstream.JetStream, pg *pgxpool.Pool) *Sender {
 		waiting:   make(chan call, 1000),
 		done:      make(chan struct{}),
 	}
-	go s.run()
+	go s.run(context.WithoutCancel(ctx))
 	return s
 }
 
@@ -115,12 +115,12 @@ func (s *Sender) Close(ctx context.Context) {
 	}
 }
 
-func (s *Sender) run() {
+func (s *Sender) run(ctx context.Context) {
 	defer close(s.done)
 	for more := true; more; {
 		var batch []call
 		if batch, more = s.next(); len(batch) > 0 {
-			s.send(batch)
+			s.send(ctx, batch)
 		}
 	}
 }
@@ -144,8 +144,8 @@ func (s *Sender) next() (batch []call, more bool) {
 	return batch, true
 }
 
-func (s *Sender) send(batch []call) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func (s *Sender) send(ctx context.Context, batch []call) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	ctx, span := otel.Tracer("selfanalytics").Start(ctx, "self_analytics.send")
 	defer span.End()
