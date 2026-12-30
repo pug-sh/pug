@@ -41,6 +41,9 @@ type DashboardQueryOverrides struct {
 	// a public link sends one, always, and anyone can reload that, so an answer that isn't old
 	// yet is used whatever it says.
 	MaxAge *durationpb.Duration
+	// SignedIn is set for someone signed in to the project. Anyone else has only a link, and gets no
+	// chart that lists people.
+	SignedIn bool
 }
 
 // RenderedTile is a tile plus, for insight tiles, its query outcome.
@@ -106,7 +109,7 @@ func RenderDashboard(
 			continue // markdown: structure only, no outcome
 		}
 		group.Go(func() (err error) {
-			rendered[i], err = renderInsightTile(groupCtx, insights, dashboard.Dashboard.ProjectID, tile, timeRange, granularity, overrides.Timezone, maxAge, now)
+			rendered[i], err = renderInsightTile(groupCtx, insights, dashboard.Dashboard.ProjectID, tile, timeRange, granularity, overrides.Timezone, maxAge, now, overrides.SignedIn)
 			return err // context cancellation/deadline: cancel siblings, surface via Wait
 		})
 	}
@@ -163,6 +166,7 @@ func renderInsightTile(
 	timezone string,
 	maxAge *durationpb.Duration,
 	now time.Time,
+	signedIn bool,
 ) (RenderedTile, error) {
 	failed := func(reason commonerrorsv1.ErrorReason, message string) RenderedTile {
 		return RenderedTile{Tile: tile, ErrorMessage: message, ErrorReason: reason}
@@ -175,6 +179,10 @@ func renderInsightTile(
 	if err != nil {
 		LogUnreadableTileOnce(ctx, tile.ID, tile.InsightQuery, err)
 		return failed(invalidQuery, unreadableMessage), nil
+	}
+	// Before anything can fail: a failed tile keeps its query.
+	if !signedIn && listsPeople(spec) {
+		return withoutPeople(tile), nil
 	}
 	if err := coreinsights.CheckSpecSize(spec); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",
