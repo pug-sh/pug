@@ -8253,10 +8253,10 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x04hour\x18\x02 \x01(\x05R\x04hour\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\x01R\x05value\x12\x1d\n" +
 	"\n" +
-	"hour_count\x18\x04 \x01(\x05R\thourCount\"\xb8\x01\n" +
+	"hour_count\x18\x04 \x01(\x05R\thourCount\"\xda\x01\n" +
 	"\fFunnelResult\x128\n" +
-	"\x06series\x18\x01 \x03(\v2 .shared.insights.v1.FunnelSeriesR\x06series\x12'\n" +
-	"\x0fsame_properties\x18\x02 \x03(\tR\x0esameProperties\x12E\n" +
+	"\x06series\x18\x01 \x03(\v2 .shared.insights.v1.FunnelSeriesR\x06series\x12I\n" +
+	"\x0fsame_properties\x18\x02 \x03(\tB \xbaH\x1d\x92\x01\x1a\"\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x12E\n" +
 	"\vstep_events\x18\x03 \x03(\v2$.shared.insights.v1.FunnelStepEventsR\n" +
 	"stepEvents\"c\n" +
 	"\x10FunnelStepEvents\x12\x1f\n" +

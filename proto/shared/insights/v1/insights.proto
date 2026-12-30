@@ -1772,7 +1772,7 @@ message FunnelResult {
   repeated FunnelSeries series = 1;
   // spec.same_properties, if the funnel went by them and counted tries. Empty when it counted
   // people, as a server from before that field always does.
-  repeated string same_properties = 2;
+  repeated string same_properties = 2 [(buf.validate.field).repeated.items.string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // One for each step, in their order. Only with same_properties, and also when no try was found.
   repeated FunnelStepEvents step_events = 3;
 }
