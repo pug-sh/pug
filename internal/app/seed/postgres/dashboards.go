@@ -26,7 +26,6 @@ const (
 	srcProfile = commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
 
 	opEquals  = commonv1.FilterOperator_FILTER_OPERATOR_EQUALS
-	opIsSet   = commonv1.FilterOperator_FILTER_OPERATOR_IS_SET
 	opIn      = commonv1.FilterOperator_FILTER_OPERATOR_IN
 	opBetween = commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN
 
@@ -56,6 +55,7 @@ const (
 	viewSankey   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY
 	viewPie      = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE
 	viewMap      = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP
+	viewSunburst = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
 
 	formatDuration = dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS
 	// The seeded order and invoice amounts are in US dollars.
@@ -64,18 +64,14 @@ const (
 
 var paidChannels = []string{attribution.ChannelPaidSearch, attribution.ChannelPaidSocial}
 
-// pf builds a single-value property filter. Pass value "" for the set
-// operators: the proto rejects a value there.
-func pf(property string, op commonv1.FilterOperator, src commonv1.PropertySource, value string) *commonv1.PropertyFilter {
-	f := commonv1.PropertyFilter_builder{
+// pf builds a filter for one value of a property.
+func pf(property string, src commonv1.PropertySource, value string) *commonv1.PropertyFilter {
+	return commonv1.PropertyFilter_builder{
 		Property: proto.String(property),
-		Operator: op.Enum(),
+		Operator: opEquals.Enum(),
 		Source:   src.Enum(),
+		Value:    proto.String(value),
 	}.Build()
-	if value != "" {
-		f.SetValue(value)
-	}
-	return f
 }
 
 // pfv builds a multi-value property filter (in / not_in / between / not_between).
@@ -115,6 +111,19 @@ func trend(events ...*insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
 	return insightsv1.InsightQuerySpec_builder{InsightType: itTrends.Enum(), Events: events}.Build()
 }
 
+// visits counts sessions with a page view that matches filters, which leaves out
+// the apps' sessions. Split by a property, a session has the value of its first
+// page view.
+func visits(filters ...*commonv1.PropertyFilter) *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: itTrends.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
+			Scope:  efilter("page_view", filters...),
+		}.Build(),
+	}.Build()
+}
+
 // split breaks a spec down by one event property. A limit of 0 keeps the
 // server default.
 func split(spec *insightsv1.InsightQuerySpec, property string, limit int32) *insightsv1.InsightQuerySpec {
@@ -122,6 +131,16 @@ func split(spec *insightsv1.InsightQuerySpec, property string, limit int32) *ins
 	if limit > 0 {
 		spec.SetBreakdownLimit(limit)
 	}
+	return spec
+}
+
+// nest splits a spec's total by the first property, and each part of it by the
+// next one.
+func nest(spec *insightsv1.InsightQuerySpec, properties ...string) *insightsv1.InsightQuerySpec {
+	for _, p := range properties {
+		spec.SetBreakdowns(append(spec.GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String(p)}.Build()))
+	}
+	spec.SetNestBreakdowns(true)
 	return spec
 }
 
@@ -149,6 +168,11 @@ func funnel(window time.Duration, stepTiming bool, steps ...*insightsv1.EventQue
 		spec.SetIncludeStepTiming(true)
 	}
 	return spec
+}
+
+// firstDays is a retention's column for the first so many days, the one somebody joins on included.
+func firstDays(days int32) *insightsv1.RetentionDayRange {
+	return insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(0), LastDay: proto.Int32(days - 1)}.Build()
 }
 
 // ranked is a top K over a property. metricProp is "" for count metrics.
@@ -190,14 +214,14 @@ const (
 	wQuarter  = 18
 
 	hKPI     = 16
-	hRanked  = 19 // a ranked list of about 6 rows
 	hStd     = 22
 	hList    = 24 // a ranked list of about 10 rows
 	hLarge   = 26 // hero row, explainer, map
+	hValues  = 27 // a retention table of ten rows: everybody, and nine channels
 	hSankey  = 32
 	hUsers   = 36 // ten users, each with a two-line profile
 	hCohort  = 40
-	hSplitFn = 51 // a three-way split funnel in the FE's two-wide grid, plus its series list
+	hSplitFn = 60 // a funnel split seven ways: four of them in the FE's two-wide grid, plus its series list
 )
 
 func cell(x, y, w, h int32) *dashboardsv1.GridPosition {
@@ -357,42 +381,52 @@ func marketingDashboard() dashDef {
 				"### 📣 Marketing & channels\n\n"+
 					"See where visitors come from and which channels turn them into customers.\n\n"+
 					"- **Channels** classified automatically from UTM tags and referrers\n"+
-					"- **Conversion by channel**, as funnels side by side\n"+
-					"- **Campaign revenue** and a map of paid reach\n"+
+					"- **Conversion and lifetime value** by channel\n"+
+					"- **Visits by campaign** and a map of paid reach\n"+
 					"- **Crawlers and AI bots**, tagged and kept out of your numbers\n\n"+
 					"Pug works out attribution and tags bots at ingest, with no extra code.\n",
 				cell(0, 0, wThird, hLarge),
 			),
-			insightTile("Visitors by channel", "Unique visitors by the channel Pug assigns at ingest.",
+			insightTile("Visits by channel", "Visits by the channel Pug assigns at ingest.",
 				viewLine, cell(wThird, 0, wTwoThird, hLarge),
-				split(trend(evqAgg("page_view", aggUniqueUser, "")), "$channel", 4)),
+				split(visits(), "$channel", 4)),
 
-			insightTile("Which channels convert", "Visit, add to cart, purchase within a day, split by channel.",
+			insightTile("Which channels convert", "Visit, add to cart, purchase on the website within a day, split by channel.",
 				viewBarGroup, cell(0, 26, wFull, hSplitFn),
-				where(
-					split(funnel(24*time.Hour, false, evq("page_view"), evq("add_to_cart"), evq("purchase")), "$channel", 0),
-					pfv("$channel", opIn, srcAuto, attribution.ChannelEmail, attribution.ChannelPaidSearch, attribution.ChannelPaidSocial),
-				)),
+				// The channel is that of somebody's first event of any step, and the app's events have none.
+				split(funnel(24*time.Hour, false,
+					evq("page_view"),
+					evq("add_to_cart", pf("$platform", srcAuto, "web")),
+					evq("purchase", pf("$platform", srcAuto, "web"))), "$channel", 6)),
 
+			insightTile("What a new visitor is worth", "Lifetime value of new visitors, by the channel of their first visit.",
+				viewTable, cell(0, 86, wWide, hValues),
+				// No limit: Email is often worth the most, yet only the seventh largest.
+				split(insightsv1.InsightQuerySpec_builder{
+					InsightType:        itRetention.Enum(),
+					Events:             []*insightsv1.EventQuery{evq("page_view"), evqAgg("purchase", aggSum, "amount")},
+					RetentionJoin:      insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER.Enum(),
+					RetentionMeasure:   insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
+					RetentionDayRanges: []*insightsv1.RetentionDayRange{firstDays(1), firstDays(7), firstDays(30)},
+				}.Build(), "$channel", 0)),
 			insightTile("Where paid visitors come from", "Unique visitors from paid channels, by country.",
-				viewMap, cell(0, 77, wWide, hLarge),
+				viewMap, cell(wWide, 86, wNarrow, hValues),
 				countryMap(efilter("page_view", pfv("$channel", opIn, srcAuto, paidChannels...)), aggUniqueUser, "")),
-			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
-				viewArea, cell(wWide, 77, wNarrow, hLarge),
-				trend(evq("form_submit", pf("formName", opEquals, srcCustom, "pupdates")))),
 
-			insightTile("Signups from paid channels", "Signups from paid search and paid social.",
-				viewKPI, cell(0, 103, wThird, hRanked),
-				where(trend(evq("signup")), pfv("$channel", opIn, srcAuto, paidChannels...)),
+			insightTile("Visits from paid channels", "Visits that paid search or paid social led to.",
+				viewKPI, cell(0, 113, wThird, hLarge),
+				visits(pfv("$channel", opIn, srcAuto, paidChannels...)),
 				withCompare()),
-			insightTile("Revenue by campaign", "Campaigns ranked by the revenue of their sessions.",
-				viewTable, cell(wThird, 103, wTwoThird, hRanked),
-				ranked("$utmCampaign", aggSum, "amount", efilter("purchase", pf("$utmCampaign", opIsSet, srcAuto, "")), 6, false),
-				withFormat(formatUSD)),
+			insightTile("Visits by channel and campaign", "Each channel's visits, split by campaign.",
+				viewSunburst, cell(wThird, 113, wTwoThird, hLarge),
+				nest(visits(), "$channel", "$utmCampaign")),
 
+			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
+				viewArea, cell(0, 139, wThird, hLarge),
+				trend(evq("form_submit", pf("formName", srcCustom, "pupdates")))),
 			insightTile("Crawler visits, by bot", "Page views Pug tagged as bots, shown with include bots on.",
-				viewBarStack, cell(0, 122, wFull, hLarge),
-				withBots(where(split(trend(evq("page_view")), "$bot_reason", 4), pf("$bot", opEquals, srcAuto, "true")))),
+				viewBarStack, cell(wThird, 139, wTwoThird, hLarge),
+				withBots(where(split(trend(evq("page_view")), "$bot_reason", 4), pf("$bot", srcAuto, "true")))),
 		},
 	}
 }
@@ -450,7 +484,7 @@ func journeysDashboard() dashDef {
 
 			insightTile("How far shoppers scroll", "Average scroll depth on each page type.",
 				viewTable, cell(0, 106, wHalf, hStd),
-				ranked("page_type", aggAvg, "percent", efilter("scroll", pf("$platform", opEquals, srcAuto, "web")), 10, false)),
+				ranked("page_type", aggAvg, "percent", efilter("scroll", pf("$platform", srcAuto, "web")), 10, false)),
 			insightTile("How they pay", "Purchases by payment method.",
 				viewPie, cell(wHalf, 106, wHalf, hStd),
 				split(trend(evq("purchase")), "paymentMethod", 4)),
@@ -493,7 +527,7 @@ func loyaltyDashboard() dashDef {
 			insightTile("From Club page to paid plan", "Club page, trial, subscription, first invoice within 14 days, with the time each step takes.",
 				viewBarGroup, cell(0, 88, wTwoThird, hList),
 				funnel(14*24*time.Hour, true,
-					evq("page_view", pf("page_type", opEquals, srcCustom, "Club")),
+					evq("page_view", pf("page_type", srcCustom, "Club")),
 					evq("trial_started"), evq("subscription_started"), evq("invoice_paid"))),
 			insightTile("New Club members", "Pug Club subscriptions started each week.",
 				viewBarGroup, cell(wTwoThird, 88, wThird, hList),
