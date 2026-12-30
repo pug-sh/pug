@@ -287,6 +287,14 @@ const (
 	// The shared link had too many wrong passwords, from this address or from all
 	// of them, so for now it takes none. Connect code is RESOURCE_EXHAUSTED.
 	ErrorReason_ERROR_REASON_SHARE_UNLOCK_LIMIT ErrorReason = 144
+	// The shared link keeps its own dates and granularity, and the request asked for
+	// others. Connect code is FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_SHARE_DATES_FIXED ErrorReason = 145
+	// The project has no such link to a chart. Connect code is NOT_FOUND.
+	ErrorReason_ERROR_REASON_INSIGHT_SHARE_NOT_FOUND ErrorReason = 146
+	// The project has all the links to charts that it can have. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED ErrorReason = 147
 	// Insights.
 	// An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY ErrorReason = 87
@@ -555,6 +563,9 @@ var (
 		142: "ERROR_REASON_SHARE_PASSWORD_REQUIRED",
 		143: "ERROR_REASON_SHARE_PASSWORD_WRONG",
 		144: "ERROR_REASON_SHARE_UNLOCK_LIMIT",
+		145: "ERROR_REASON_SHARE_DATES_FIXED",
+		146: "ERROR_REASON_INSIGHT_SHARE_NOT_FOUND",
+		147: "ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED",
 		87:  "ERROR_REASON_INVALID_INSIGHT_QUERY",
 		119: "ERROR_REASON_QUERY_TOO_SLOW",
 		120: "ERROR_REASON_QUERY_TOO_MUCH_MEMORY",
@@ -702,6 +713,9 @@ var (
 		"ERROR_REASON_SHARE_PASSWORD_REQUIRED":               142,
 		"ERROR_REASON_SHARE_PASSWORD_WRONG":                  143,
 		"ERROR_REASON_SHARE_UNLOCK_LIMIT":                    144,
+		"ERROR_REASON_SHARE_DATES_FIXED":                     145,
+		"ERROR_REASON_INSIGHT_SHARE_NOT_FOUND":               146,
+		"ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED":           147,
 		"ERROR_REASON_INVALID_INSIGHT_QUERY":                 87,
 		"ERROR_REASON_QUERY_TOO_SLOW":                        119,
 		"ERROR_REASON_QUERY_TOO_MUCH_MEMORY":                 120,
@@ -784,7 +798,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xfa,\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xf9-\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -878,7 +892,10 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"!ERROR_REASON_DASHBOARD_TILE_LIMIT\x10V\x12)\n" +
 	"$ERROR_REASON_SHARE_PASSWORD_REQUIRED\x10\x8e\x01\x12&\n" +
 	"!ERROR_REASON_SHARE_PASSWORD_WRONG\x10\x8f\x01\x12$\n" +
-	"\x1fERROR_REASON_SHARE_UNLOCK_LIMIT\x10\x90\x01\x12&\n" +
+	"\x1fERROR_REASON_SHARE_UNLOCK_LIMIT\x10\x90\x01\x12#\n" +
+	"\x1eERROR_REASON_SHARE_DATES_FIXED\x10\x91\x01\x12)\n" +
+	"$ERROR_REASON_INSIGHT_SHARE_NOT_FOUND\x10\x92\x01\x12-\n" +
+	"(ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED\x10\x93\x01\x12&\n" +
 	"\"ERROR_REASON_INVALID_INSIGHT_QUERY\x10W\x12\x1f\n" +
 	"\x1bERROR_REASON_QUERY_TOO_SLOW\x10w\x12&\n" +
 	"\"ERROR_REASON_QUERY_TOO_MUCH_MEMORY\x10x\x12\"\n" +

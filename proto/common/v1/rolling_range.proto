@@ -1,0 +1,40 @@
+edition = "2024";
+
+package common.v1;
+
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
+
+// The ranges that Insights offers by name. A dashboard has TimeRangePreset, whose last 7 days are a day shorter. Days,
+// weeks, months and years are those of the project's time zone. A range ends now, but for yesterday, last week and last
+// month, which end a millisecond before the next day.
+//
+// In a file of its own, since a change to one that an SDK's package imports raises that package's minor.
+export enum RollingRange {
+  // As in TimeRangePreset, the numbers in the names stand on their own.
+  option features.enforce_naming_style = STYLE_LEGACY;
+  ROLLING_RANGE_UNSPECIFIED = 0;
+  ROLLING_RANGE_LAST_24_HOURS = 1;
+  ROLLING_RANGE_TODAY = 2;
+  ROLLING_RANGE_YESTERDAY = 3;
+  // From the start of the day that many days ago, so it touches one day more than it says.
+  ROLLING_RANGE_LAST_7_DAYS = 4;
+  ROLLING_RANGE_LAST_14_DAYS = 5;
+  ROLLING_RANGE_LAST_30_DAYS = 6;
+  // From the day after the same date that many months ago, or after that month's last day if it has no such date.
+  ROLLING_RANGE_LAST_3_MONTHS = 7;
+  ROLLING_RANGE_LAST_6_MONTHS = 8;
+  ROLLING_RANGE_LAST_12_MONTHS = 9;
+  // Weeks start on Monday.
+  ROLLING_RANGE_THIS_WEEK = 10;
+  ROLLING_RANGE_LAST_WEEK = 11;
+  ROLLING_RANGE_THIS_MONTH = 12;
+  ROLLING_RANGE_LAST_MONTH = 13;
+  ROLLING_RANGE_THIS_YEAR = 14;
+}

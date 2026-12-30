@@ -1,0 +1,167 @@
+edition = "2024";
+
+package dashboard.insightshares.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/rolling_range.proto";
+import "common/v1/time.proto";
+import "dashboard/dashboards/v1/dashboards.proto";
+import "google/protobuf/timestamp.proto";
+import "shared/insights/v1/insights.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/insightshares/v1;insightsharesv1";
+
+// InsightSharesService keeps a project's links to single charts from Insights. Whoever has one sees that chart through
+// public.dashboards.v1.SharedDashboardsService, with the numbers of the day, and no more of the project than it says. The
+// project comes from the x-project-id header.
+service InsightSharesService {
+  // List returns the project's links, newest first.
+  rpc List(ListRequest) returns (ListResponse);
+  // Create makes a link to a chart as it stands. It gets INVALID_INSIGHT_QUERY for a chart that can't be drawn over its
+  // dates, that lists people, or that has a formula with a hidden event in it, whose numbers the page would be sent. It
+  // gets INSIGHT_SHARE_LIMIT_REACHED in a project with 100 links.
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // Update changes a link's title, its password, or whether others may change the dates. The chart and its own dates stay
+  // as they are: for another chart, delete the link and make a new one. The page follows with the next question it asks.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  // Delete ends a link for good. No later one has the same address.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+}
+
+export message ListRequest {}
+
+export message ListResponse {
+  repeated InsightShare insight_shares = 1;
+}
+
+export message CreateRequest {
+  // The page's title, which only those see who have the link and, if it has one, its password.
+  string display_name = 1 [(buf.validate.field) = {
+    required: true
+    string: {max_len: 150}
+    cel: {
+      id: "insight_share_display_name"
+      message: "a link's title is one line, with something other than spaces in it"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
+    }
+  }];
+  // Under the rules of a dashboard's tile.
+  dashboard.dashboards.v1.InsightTileContent insight = 2 [(buf.validate.field).required = true];
+  dashboard.dashboards.v1.DashboardTileViewMode view_mode = 3 [(buf.validate.field).enum.defined_only = true];
+  dashboard.dashboards.v1.VisualizationOptions visualization = 4;
+  // The size of the chart's bars. Dates that move can outgrow it, as this month does by the hour. The page then has the
+  // finest that still fits.
+  shared.insights.v1.Granularity granularity = 5 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  oneof dates {
+    option (buf.validate.oneof).required = true;
+
+    // Dates that move along, in the project's time zone.
+    common.v1.RollingRange rolling_range = 6 [(buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }];
+    // Dates that stay as they are.
+    common.v1.TimeRange time_range = 7;
+  }
+  // Whether the page may ask for other dates and another granularity. Whoever has the link can then see the chart over
+  // the project's whole history.
+  bool allow_date_changes = 8;
+  // Without one, or with an empty one, the link alone opens the chart. At least 6 characters, and at most 72 bytes.
+  string password = 9 [
+    (buf.validate.field).string.max_bytes = 72,
+    (buf.validate.field).cel = {
+      id: "insight_share_password_length"
+      message: "a link's password must be at least 6 characters, or empty for no password"
+      expression: "this == '' || this.size() >= 6"
+    }
+  ];
+}
+
+export message CreateResponse {
+  InsightShare insight_share = 1;
+}
+
+export message UpdateRequest {
+  option (buf.validate.message).cel = {
+    id: "insight_share_update_changes_something"
+    message: "send a display_name, a password or allow_date_changes"
+    expression: "has(this.display_name) || has(this.password) || has(this.allow_date_changes)"
+  };
+
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // Under CreateRequest.display_name's rules. Left out, the link keeps its title.
+  string display_name = 2 [(buf.validate.field) = {
+    string: {max_len: 150}
+    cel: {
+      id: "insight_share_display_name"
+      message: "a link's title is one line, with something other than spaces in it"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
+    }
+  }];
+  // Under CreateRequest.password's rules. Left out, the link keeps the one it has or doesn't have. An empty one takes it
+  // away. A new one shuts out everybody who came in with the last.
+  string password = 3 [
+    (buf.validate.field).string.max_bytes = 72,
+    (buf.validate.field).cel = {
+      id: "insight_share_password_length"
+      message: "a link's password must be at least 6 characters, or empty for no password"
+      expression: "this == '' || this.size() >= 6"
+    }
+  ];
+  // Left out, the link stays as it is.
+  bool allow_date_changes = 4;
+}
+
+export message UpdateResponse {
+  InsightShare insight_share = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message DeleteResponse {}
+
+// A link to one chart.
+export message InsightShare {
+  string id = 1;
+  string display_name = 2;
+  // Unset when this version of the server can't read the chart, as after one that could was taken back. Its page then says
+  // that the chart can't be shown.
+  dashboard.dashboards.v1.InsightTileContent insight = 3;
+  dashboard.dashboards.v1.DashboardTileViewMode view_mode = 4;
+  dashboard.dashboards.v1.VisualizationOptions visualization = 5;
+  shared.insights.v1.Granularity granularity = 6;
+  // Unset when this version of the server can't read them, as with insight.
+  oneof dates {
+    common.v1.RollingRange rolling_range = 7;
+    common.v1.TimeRange time_range = 8;
+  }
+  bool allow_date_changes = 9;
+  // The secret in the link's address, as a shared dashboard's. Whoever has it can see the chart, unless it has a password.
+  string share_id = 10;
+  bool has_password = 11;
+  // The display name of whoever made it, or the part of their email before the @ when they never set one. Empty once
+  // their account is deleted.
+  string creator_display_name = 12;
+  google.protobuf.Timestamp create_time = 13;
+  google.protobuf.Timestamp update_time = 14;
+}

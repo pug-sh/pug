@@ -49,6 +49,9 @@ delete from api_keys where project_id = @project_id returning token;
 -- name: DeleteDashboardSharesByProjectID :exec
 delete from dashboard_shares where project_id = @project_id;
 
+-- name: DeleteInsightSharesByProjectID :exec
+delete from insight_shares where project_id = @project_id;
+
 -- name: DeleteCampaignsByProjectID :exec
 delete from campaigns where project_id = @project_id;
 
