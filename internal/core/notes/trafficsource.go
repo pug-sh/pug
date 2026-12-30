@@ -188,7 +188,7 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 		// Those that go on come first, so they come first for a place too.
 		surges = append(surges, starting(fresh, first, starts[:historyDays], history)...)
 	}
-	surges = placed(ctx, surges, live, day, until, res)
+	surges = placed(ctx, surges, live, day, until, s.places, res)
 	// New notes are written first. Each is written once, and then it is one that
 	// goes on, so they can't hold those up for long. The other way round, passes
 	// that are cut short would never get to a new one.
@@ -285,11 +285,13 @@ func covers(n *coreannotations.PugNote, from, to time.Time) bool {
 }
 
 // placed returns the surges that get a note on day, up to until, or more of the
-// one they have, so that at most sourceMaxPerProject of a project's notes cover
-// some of it. A domain whose note does already keeps its place, and the places
-// left go to a project's first surges. The rest are skips, and the log says how
-// many each project has.
-func placed(ctx context.Context, surges []surge, live map[string]map[string]*coreannotations.PugNote, day, until time.Time, res *Result) []surge {
+// one they have, so that at most places of a project's notes cover some of it. A
+// domain whose note does already keeps its place, and the places left go to a
+// project's first surges. The rest are skips, and the log says how many each
+// project has.
+func placed(ctx context.Context, surges []surge, live map[string]map[string]*coreannotations.PugNote, day, until time.Time,
+	places int, res *Result,
+) []surge {
 	taken := map[string]int{} // places, by project
 	for projectID, notes := range live {
 		for _, n := range notes {
@@ -303,7 +305,7 @@ func placed(ctx context.Context, surges []surge, live map[string]map[string]*cor
 		if covers(sg.live, day, until) {
 			return false
 		}
-		if taken[sg.projectID] >= sourceMaxPerProject {
+		if taken[sg.projectID] >= places {
 			left[sg.projectID]++
 			return true
 		}

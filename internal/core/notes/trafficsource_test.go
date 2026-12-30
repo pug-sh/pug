@@ -147,11 +147,7 @@ func (f *fixture) on() *Service {
 // sourcePass runs svc's pass at now, and returns what the traffic source did.
 func sourcePass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["traffic_source"]
+	return passOf(t, svc, "traffic_source", now)
 }
 
 // storedSource is a traffic source note as stored.
@@ -667,8 +663,9 @@ func TestTheDaysPassesShareItsPlaces(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
 	svc := f.on()
-	for i, want := range []int{12, 20, 20} {
-		f.insert(t, newSources(p, fmt.Sprintf("wave%d-", i), 12, 16+i, 4)...)
+	svc.places = 3
+	for i, want := range []int{2, 3, 3} {
+		f.insert(t, newSources(p, fmt.Sprintf("wave%d-", i), 2, 16+i, 4)...)
 		sourcePass(t, svc, sourceNow.Add(time.Duration(i)*5*time.Minute))
 		if got := len(f.sourceNotes(t, p)); got != want {
 			t.Errorf("after pass %d: %d notes, want %d", i+1, got, want)
@@ -679,12 +676,13 @@ func TestTheDaysPassesShareItsPlaces(t *testing.T) {
 func TestTheNextDayHasPlacesOfItsOwn(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
-	f.insert(t, append(newSources(p, "tuesday", 20, 16, 4), newSources(p, "wednesday", 20, 16, 5)...)...)
+	f.insert(t, append(newSources(p, "tuesday", 3, 16, 4), newSources(p, "wednesday", 3, 16, 5)...)...)
 	svc := f.on()
+	svc.places = 3
 	sourcePass(t, svc, sourceNow)
 	sourcePass(t, svc, at(5, 20, 5))
-	if got := len(f.sourceNotes(t, p)); got != 40 {
-		t.Errorf("%d notes over two days, want 40", got)
+	if got := len(f.sourceNotes(t, p)); got != 6 {
+		t.Errorf("%d notes over two days, want 6", got)
 	}
 }
 
@@ -694,14 +692,15 @@ func TestNotedSourceKeepsItsPlace(t *testing.T) {
 	p := f.sourceProject(t, "")
 	f.insert(t, visits(p, "morning", 16, at(4, 8, 0), time.Hour, "news.example.com")...)
 	svc := f.on()
+	svc.places = 3
 	sourcePass(t, svc, at(4, 9, 5))
 
 	f.insert(t, visits(p, "later", 4, at(4, 10, 0), time.Hour, "news.example.com")...)
-	f.insert(t, newSources(p, "blog", 20, 30, 4)...)
+	f.insert(t, newSources(p, "blog", 3, 30, 4)...)
 	sourcePass(t, svc, sourceNow)
 	got := f.sourceNotes(t, p)
-	if len(got) != 20 {
-		t.Errorf("%d notes, want 20", len(got))
+	if len(got) != 3 {
+		t.Errorf("%d notes, want 3", len(got))
 	}
 	news := notesOf(got, "news.example.com")
 	if len(news) != 1 {
@@ -717,13 +716,14 @@ func TestRunningSourceComesBeforeNewOnes(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
 	f.insert(t, append(onDay(p, 20, 4, "social.example.com"), onDay(p, 15, 5, "social.example.com")...)...)
-	f.insert(t, newSources(p, "blog", 20, 16, 5)...)
+	f.insert(t, newSources(p, "blog", 3, 16, 5)...)
 	svc := f.on()
+	svc.places = 3
 	sourcePass(t, svc, sourceNow)
 
 	// It is extended with the first day's last counts, then with the second day.
-	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 2 || res.Written != 19 || res.Skipped != 1 {
-		t.Errorf("result = %+v, want 2 extended, 19 written and 1 skipped", res)
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 2 || res.Written != 2 || res.Skipped != 1 {
+		t.Errorf("result = %+v, want 2 extended, 2 written and 1 skipped", res)
 	}
 }
 
@@ -731,14 +731,16 @@ func TestRunningSourceComesBeforeNewOnes(t *testing.T) {
 func TestSurgesWithoutAPlaceAreLogged(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
-	f.insert(t, newSources(p, "blog", 23, 16, 4)...)
+	f.insert(t, newSources(p, "blog", 6, 16, 4)...)
 
 	var logs bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	if res := sourcePass(t, f.on(), sourceNow); res.Written != 20 || res.Skipped != 3 {
-		t.Errorf("result = %+v, want 20 written, 3 skipped", res)
+	svc := f.on()
+	svc.places = 3
+	if res := sourcePass(t, svc, sourceNow); res.Written != 3 || res.Skipped != 3 {
+		t.Errorf("result = %+v, want 3 written, 3 skipped", res)
 	}
 	if want := "project_id=" + p + " day=2026-03-04T00:00:00.000Z surges=3"; strings.Count(logs.String(), want) != 1 {
 		t.Errorf("logs = %s; want one line with %s", logs.String(), want)
