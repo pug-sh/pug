@@ -173,17 +173,11 @@ func TestDemoDashboardTileLayout(t *testing.T) {
 // websites than on the demo. There only the page that somebody landed on has the channel, the
 // referrer and the campaign that brought them, while every web event of the demo keeps them. So a
 // tile splits sessions by them, which have those of their first event, or a funnel or a retention
-// that starts with any page view, since both go by somebody's first event. For a funnel that is the
-// first one of any step, so its other steps count on the website alone: an app's events have none of
-// the three. A tile filters nothing but page views by them.
+// that starts with any page view, since both go by somebody's first one. A tile filters nothing but
+// page views by them.
 func TestDemoTilesTakeChannelsFromTheLandingPage(t *testing.T) {
 	ofLanding := func(property string) bool {
 		return property == "$channel" || strings.HasPrefix(property, "$referrer") || strings.HasPrefix(property, "$utm")
-	}
-	onWebsite := func(e *commonv1.EventFilter) bool {
-		return e.GetKind() == "page_view" || slices.ContainsFunc(e.GetFilters(), func(f *commonv1.PropertyFilter) bool {
-			return f.GetProperty() == "$platform" && f.GetOperator() == opEquals && f.GetValue() == "web"
-		})
 	}
 	for _, d := range demoDashboards() {
 		for _, tile := range d.tiles {
@@ -200,17 +194,8 @@ func TestDemoTilesTakeChannelsFromTheLandingPage(t *testing.T) {
 				fromAnyPage = first.GetKind() == "page_view" && len(first.GetFilters()) == 0
 			}
 			for _, b := range spec.GetBreakdowns() {
-				p := b.GetProperty()
-				if !ofLanding(p) || spec.HasSession() {
-					continue
-				}
-				if !fromAnyPage {
+				if p := b.GetProperty(); ofLanding(p) && !spec.HasSession() && !fromAnyPage {
 					t.Errorf("%s: splits by %s neither sessions nor a funnel or retention from any page view", name, p)
-				}
-				for _, step := range spec.GetEvents() {
-					if e := step.GetEvent(); spec.GetInsightType() == itFunnel && !onWebsite(e) {
-						t.Errorf("%s: splits by %s, which an app's %s doesn't have", name, p, e.GetKind())
-					}
 				}
 			}
 			if p := spec.GetTopK().GetProperty(); ofLanding(p) {

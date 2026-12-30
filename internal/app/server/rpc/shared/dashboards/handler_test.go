@@ -52,6 +52,7 @@ func funnelSpec() *insightsv1.InsightQuerySpec {
 			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 		},
 		ConversionWindow: durationpb.New(24 * time.Hour),
+		SameProperties:   []string{"order_id"},
 	}.Build()
 }
 

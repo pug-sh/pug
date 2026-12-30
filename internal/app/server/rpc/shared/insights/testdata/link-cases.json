@@ -185,6 +185,33 @@
     "q": "rB-x6go_CAMSEgoQCg5wcm9kdWN0X3ZpZXdlZBIfCh0KCHB1cmNoYXNlEhEKBmFtb3VudBAKGgMxMDAoAjoECID1JEABEhAKBgio3rHYBhIGCJi90dkGGAM"
   },
   {
+    "name": "a funnel that counts each try",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_FUNNEL",
+        "events": [
+          {
+            "event": {
+              "kind": "level_started"
+            }
+          },
+          {
+            "event": {
+              "kind": "level_completed"
+            }
+          }
+        ],
+        "sameProperties": ["attempt_id"]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "Hs_CCwo3CAMSEQoPCg1sZXZlbF9zdGFydGVkEhMKEQoPbGV2ZWxfY29tcGxldGVksgEKYXR0ZW1wdF9pZBIQCgYIgJy42AYSBgiYvdHZBhgD"
+  },
+  {
     "name": "who came back on days 1, 7 and 30",
     "question": {
       "spec": {

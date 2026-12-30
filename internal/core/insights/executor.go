@@ -435,15 +435,21 @@ func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql 
 }
 
 // QueryFunnelTiming executes the array-based funnel query and returns, for each step and
-// breakdown combination, how long people took to get there (funnelTiming).
-func (e *Executor) QueryFunnelTiming(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelRow, error) {
+// breakdown combination, how long people took to get there (funnelTiming). If shown isn't nil,
+// it returns only the combinations whose breakdownKey is in it, and holds nobody else's times.
+func (e *Executor) QueryFunnelTiming(ctx context.Context, projectID string, q FunnelTimingQuery, shown map[string]bool) ([]FunnelRow, error) {
 	timing, err := newFunnelTiming(q.Kinds(), q.WindowSec(), q.NumBreakdowns())
 	if err != nil {
 		slog.ErrorContext(ctx, "QueryFunnelTiming: invalid query", slogx.Error(err), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
 		return nil, fmt.Errorf("QueryFunnelTiming: %w", err)
 	}
-	if err := e.eachFunnelUser(ctx, projectID, q, timing.add); err != nil {
+	if err := e.eachFunnelUser(ctx, projectID, q, func(u FunnelUserEvents) error {
+		if shown != nil && !shown[breakdownKey(u.Breakdowns)] {
+			return nil
+		}
+		return timing.add(u)
+	}); err != nil {
 		return nil, fmt.Errorf("QueryFunnelTiming: %w", err)
 	}
 	if len(timing.orderedKeys) == 0 {
@@ -726,15 +732,8 @@ func mergeTrendPoints(dst *trendSeriesEntry, points []*insightsv1.DataPoint) {
 // GroupFunnelSeries groups FunnelRow results into FunnelSeries, keyed by breakdown tuple.
 // The properties slice provides the property name for each breakdown dimension.
 //
-// When breakdownLimit > 0, only the top N breakdown combinations (by step-0 total) are kept;
-// the rest are merged into a "$others" series with summed step totals.
-//
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
-func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []string, breakdownLimit int) ([]*insightsv1.FunnelSeries, error) {
-	if breakdownLimit > 0 && len(properties) > 0 {
-		rows = applyFunnelTopN(rows, properties, breakdownLimit)
-	}
-
+func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []string) ([]*insightsv1.FunnelSeries, error) {
 	type seriesEntry struct {
 		breakdown map[string]string
 		steps     []*insightsv1.FunnelStep
@@ -796,89 +795,6 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 		series = append(series, s)
 	}
 	return series, nil
-}
-
-// applyFunnelTopN rewrites FunnelRow slices: keeps top N breakdown combos by step-0 total,
-// merges the rest into "$others" with summed values per step. Timing is dropped for merged rows.
-func applyFunnelTopN(rows []FunnelRow, properties []string, limit int) []FunnelRow {
-	type bdTotal struct {
-		key   string
-		total float64
-	}
-	totals := map[string]float64{}
-	for _, r := range rows {
-		if r.StepIndex == 0 {
-			totals[breakdownKey(r.Breakdowns)] += r.Value
-		}
-	}
-	sorted := make([]bdTotal, 0, len(totals))
-	for k, v := range totals {
-		sorted = append(sorted, bdTotal{k, v})
-	}
-	slices.SortFunc(sorted, func(a, b bdTotal) int {
-		if c := cmp.Compare(b.total, a.total); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.key, b.key)
-	})
-
-	topSet := make(map[string]bool, limit)
-	for i := range sorted {
-		if i >= limit {
-			break
-		}
-		topSet[sorted[i].key] = true
-	}
-
-	othersBreakdowns := make([]string, len(properties))
-	for i := range othersBreakdowns {
-		othersBreakdowns[i] = "$others"
-	}
-
-	// Rewrite: keep top rows as-is, merge rest into $others by step.
-	type stepKey struct {
-		stepIndex int64
-		eventKind string
-	}
-	othersByStep := map[stepKey]*FunnelRow{}
-	var result []FunnelRow
-	for _, r := range rows {
-		if topSet[breakdownKey(r.Breakdowns)] {
-			result = append(result, r)
-			continue
-		}
-		sk := stepKey{r.StepIndex, r.EventKind}
-		if existing, ok := othersByStep[sk]; ok {
-			existing.Value += r.Value
-		} else {
-			merged := FunnelRow{
-				StepIndex:  r.StepIndex,
-				EventKind:  r.EventKind,
-				Breakdowns: othersBreakdowns,
-				Value:      r.Value,
-			}
-			othersByStep[sk] = &merged
-		}
-	}
-	for _, r := range othersByStep {
-		result = append(result, *r)
-	}
-
-	slices.SortFunc(result, func(a, b FunnelRow) int {
-		for i := range a.Breakdowns {
-			if i >= len(b.Breakdowns) {
-				return 1
-			}
-			if c := cmp.Compare(a.Breakdowns[i], b.Breakdowns[i]); c != 0 {
-				return c
-			}
-		}
-		if len(a.Breakdowns) < len(b.Breakdowns) {
-			return -1
-		}
-		return cmp.Compare(a.StepIndex, b.StepIndex)
-	})
-	return result
 }
 
 // GroupRetentionSeries groups RetentionRow results into RetentionSeries, keyed by breakdown tuple.

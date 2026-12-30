@@ -103,26 +103,23 @@ func (q ScalarQuery) Args() []any { return q.args }
 
 // FunnelQuery is the compiled SQL for funnel step counts (no timing).
 type FunnelQuery struct {
-	sql            string
-	args           []any
-	properties     []string
-	breakdownLimit int
+	sql        string
+	args       []any
+	properties []string
 }
 
 func (q FunnelQuery) SQL() string          { return q.sql }
 func (q FunnelQuery) Args() []any          { return q.args }
 func (q FunnelQuery) NumBreakdowns() int   { return len(q.properties) }
 func (q FunnelQuery) Properties() []string { return q.properties }
-func (q FunnelQuery) BreakdownLimit() int  { return q.breakdownLimit }
 
 // FunnelTimingQuery is the compiled SQL for per-user funnel event arrays.
 type FunnelTimingQuery struct {
-	sql            string
-	args           []any
-	kinds          []string // step event kinds for funnelTiming
-	windowSec      int64    // conversion window for funnelTiming
-	properties     []string
-	breakdownLimit int
+	sql        string
+	args       []any
+	kinds      []string // step event kinds for funnelTiming
+	windowSec  int64    // conversion window for funnelTiming
+	properties []string
 }
 
 func (q FunnelTimingQuery) SQL() string          { return q.sql }
@@ -131,7 +128,6 @@ func (q FunnelTimingQuery) Kinds() []string      { return q.kinds }
 func (q FunnelTimingQuery) WindowSec() int64     { return q.windowSec }
 func (q FunnelTimingQuery) NumBreakdowns() int   { return len(q.properties) }
 func (q FunnelTimingQuery) Properties() []string { return q.properties }
-func (q FunnelTimingQuery) BreakdownLimit() int  { return q.breakdownLimit }
 
 // RetentionQuery is the compiled SQL for retention cohort analysis.
 type RetentionQuery struct {
@@ -281,12 +277,7 @@ func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string) (Fun
 	if err != nil {
 		return FunnelQuery{}, fmt.Errorf("funnel counts: %w", err)
 	}
-	return FunnelQuery{
-		sql:            sql,
-		args:           args,
-		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
-		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
-	}, nil
+	return FunnelQuery{sql: sql, args: args, properties: breakdownProps(req.GetSpec().GetBreakdowns())}, nil
 }
 
 // BuildFunnelTimingQuery returns SQL plus per-user event arrays + the kinds and conversion
@@ -310,12 +301,11 @@ func BuildFunnelTimingQuery(req *insightsv1.QueryRequest, projectID string) (Fun
 		kinds[i] = s.GetEvent().GetKind()
 	}
 	return FunnelTimingQuery{
-		sql:            sql,
-		args:           args,
-		kinds:          kinds,
-		windowSec:      windowSec,
-		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
-		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		sql:        sql,
+		args:       args,
+		kinds:      kinds,
+		windowSec:  windowSec,
+		properties: breakdownProps(req.GetSpec().GetBreakdowns()),
 	}, nil
 }
 
@@ -356,13 +346,6 @@ func effectiveBreakdownLimit(limit int32) int {
 		return defaultBreakdownLimit
 	}
 	return int(limit)
-}
-
-// rawArgMinExpr returns an aggregate SELECT expression that computes first-touch attribution
-// into a named column (breakdown_N). Use this in the aggregation CTE so argMin is evaluated once.
-// timeExpr is the occur_time reference, qualified when the scan is aliased (e.g. "e.occur_time").
-func rawArgMinExpr(colExpr, timeExpr string, i int) string {
-	return fmt.Sprintf("argMin(%s, %s) AS breakdown_%d", colExpr, timeExpr, i)
 }
 
 func buildTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
@@ -905,66 +888,40 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 //
 // The scan is identity-joined and grouped by the canonical user key, so a
 // person split across ids by identify() converts as one windowFunnel chain.
-// Unidentified ids group as themselves (profiles.IdentityUnionCTE).
+// Unidentified ids group as themselves (profiles.IdentityUnionCTE). With
+// same_properties it is grouped by try (funnelScan).
 //
-// Breakdown attribution: when breakdowns are requested, each user is assigned a breakdown
-// value from their earliest step-matching event in the time range (first-touch attribution). windowFunnel
-// then runs over the step-filtered events, and results are grouped by breakdown value.
+// Breakdown attribution: when breakdowns are requested, each user or try is assigned the
+// breakdown value of its first step (selectBreakdown). windowFunnel then runs over the
+// step-filtered events, and results are grouped by breakdown value, the largest under their
+// own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
-	steps := req.GetSpec().GetEvents()
-	if len(steps) == 0 {
-		return nil, errors.New("funnel: at least one step required")
-	}
-	breakdowns := req.GetSpec().GetBreakdowns()
-
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "e")
+	scan, err := newFunnelScan(req, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
+		return nil, err
 	}
-
-	stepExprs := make([]string, len(steps))
-	var stepArgs []any
-	orConds := make([]chq.Condition, len(steps))
-	for i, step := range steps {
-		cond, err := buildFunnelStepCondition(step, projectID, "e", i)
-		if err != nil {
-			return nil, err
-		}
-		stepExprs[i] = cond.SQL()
-		stepArgs = append(stepArgs, cond.Args()...)
-		orConds[i] = chq.RawCond(cond.SQL(), cond.Args()...)
-	}
-	stepFilter := chq.Or(orConds...)
-
-	from := req.GetTimeRange().GetFrom().AsTime()
-	to := req.GetTimeRange().GetTo().AsTime()
+	stepExprs, stepArgs := scan.stepSQL()
 	levelExpr, err := funnelLevelExpr(req, stepExprs)
 	if err != nil {
 		return nil, fmt.Errorf("funnel: %w", err)
 	}
 
-	funnelCTE := chq.NewQuery().Select(profiles.IdentityUserKeyExpr() + " AS user_key")
+	breakdowns := req.GetSpec().GetBreakdowns()
+	funnelCTE := chq.NewQuery().Select(scan.key + " AS user_key")
 	for i, bd := range breakdowns {
-		funnelCTE.Select(rawArgMinExpr(chq.PropertyExprAliased(bd.GetProperty(), "e"), "e.occur_time", i))
+		scan.selectBreakdown(funnelCTE, bd.GetProperty(), i)
 	}
 	funnelCTE.
 		SelectExpr(levelExpr+" AS level", stepArgs...).
 		From(profiles.IdentityJoinedEvents()).
-		Where(
-			chq.Eq("e.project_id", projectID),
-			chq.Gte("e.occur_time", from),
-			chq.Lt("e.occur_time", to),
-			cookielessExclusionCond(excludeCookielessForPersons(req.GetSpec()), "e"),
-			botExclusionCond(excludeBots(req.GetSpec()), "e"),
-			stepFilter,
-			topLevelFilterCond,
-		).
+		Where(scan.where...).
+		Where(scan.named).
 		GroupBy("user_key")
 
 	// Build a compact steps table: SELECT 0,'page_view' UNION ALL SELECT 1,'click' ...
 	// Event kinds are embedded as escaped SQL literals (validated by proto regex).
-	stepParts := make([]string, len(steps))
-	for i, step := range steps {
+	stepParts := make([]string, len(scan.steps))
+	for i, step := range req.GetSpec().GetEvents() {
 		stepParts[i] = fmt.Sprintf(
 			"SELECT CAST(%d AS Int64) AS step_index, %s AS event_kind",
 			i, sqlStringLiteral(step.GetEvent().GetKind()),
@@ -972,33 +929,48 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 	}
 	stepsExpr := strings.Join(stepParts, " UNION ALL ")
 
-	selectCols := []string{
-		"s.step_index",
-		"s.event_kind",
+	q := profiles.WithIdentityUnion(chq.NewQuery(), projectID).With("funnel", funnelCTE)
+	if len(breakdowns) > 0 {
+		return largestParts(q, req, stepsExpr), nil
 	}
-	for j := range breakdowns {
-		selectCols = append(selectCols, fmt.Sprintf("f.breakdown_%d", j))
-	}
-	selectCols = append(selectCols, "toFloat64(countIf(f.level >= s.step_index + 1)) AS value")
-
-	groupByCols := make([]string, 0, 2+len(breakdowns))
-	groupByCols = append(groupByCols, "s.step_index", "s.event_kind")
-	for j := range breakdowns {
-		groupByCols = append(groupByCols, fmt.Sprintf("f.breakdown_%d", j))
-	}
-
-	orderBy := []string{"s.step_index ASC"}
-	for j := range breakdowns {
-		orderBy = append(orderBy, fmt.Sprintf("f.breakdown_%d ASC", j))
-	}
-
-	q := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
-		With("funnel", funnelCTE).
-		Select(selectCols...).
+	return q.
+		Select("s.step_index", "s.event_kind", "toFloat64(countIf(f.level >= s.step_index + 1)) AS value").
 		From(fmt.Sprintf("funnel f CROSS JOIN (%s) AS s", stepsExpr)).
-		GroupBy(groupByCols...).
-		OrderBy(orderBy...)
-	return q, nil
+		GroupBy("s.step_index", "s.event_kind").
+		OrderBy("s.step_index ASC"), nil
+}
+
+// largestParts completes q, which has the CTE funnel, to count each breakdown value's people or tries at each step. The
+// largest values at the first step keep their name, and "$others" adds up the rest. ClickHouse does that, since a
+// property can have a value of its own for each of them, too many rows for a server's memory.
+func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) *chq.Query {
+	var names, order, shown []string
+	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
+	for i := range req.GetSpec().GetBreakdowns() {
+		name := fmt.Sprintf("breakdown_%d", i)
+		names, order = append(names, name), append(order, name+" ASC")
+		shown = append(shown, fmt.Sprintf("if(r.rn <= %d, r.%s, '%s') AS part_%d", limit, name, othersBucket, i))
+	}
+	totals := make([]string, len(req.GetSpec().GetEvents()))
+	for i := range totals {
+		totals[i] = fmt.Sprintf("countIf(level >= %d)", i+1)
+	}
+	q.With("parts", chq.NewQuery().Select(names...).Select("["+strings.Join(totals, ", ")+"] AS totals").From("funnel").
+		Where(chq.RawCond("level > 0")). // the others have no first step, and so no value
+		GroupBy(names...)).
+		// The current-row frame changes no rn but lets ClickHouse free each block once numbered (insights.md, Spill guard).
+		With("ranked", chq.NewQuery().Select(names...).Select("totals", "row_number() OVER (ORDER BY totals[1] DESC, "+
+			strings.Join(order, ", ")+" ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn").From("parts")).
+		Select("s.step_index", "s.event_kind").
+		Select(shown...).
+		Select("toFloat64(sum(r.totals[s.step_index + 1])) AS value").
+		From(fmt.Sprintf("ranked r CROSS JOIN (%s) AS s", stepsExpr)).
+		GroupBy("s.step_index", "s.event_kind").
+		OrderBy("s.step_index ASC")
+	for i := range names {
+		q.GroupBy(fmt.Sprintf("part_%d", i)).OrderBy(fmt.Sprintf("part_%d ASC", i))
+	}
+	return q
 }
 
 // sqlStringLiteral wraps s as a single-quoted SQL literal with proper escaping.
@@ -1022,61 +994,29 @@ func sqlStringLiteral(s string) string {
 // CTE to users who actually progressed past step 0. This dramatically reduces groupArray
 // output and data transfer for timing computation.
 //
-// Breakdown attribution: when breakdowns are requested, each user's breakdown value is taken
-// from their earliest step-matching event (first-touch attribution).
+// Breakdown attribution: when breakdowns are requested, each user's breakdown value is that
+// of their first step, as in the counts (selectBreakdown).
+//
+// With same_properties, buildTryTiming does the same by try.
 func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
-	steps := req.GetSpec().GetEvents()
-	if len(steps) == 0 {
-		return nil, errors.New("funnel: at least one step required")
+	if len(req.GetSpec().GetSameProperties()) > 0 {
+		return buildTryTiming(req, projectID)
 	}
-	breakdowns := req.GetSpec().GetBreakdowns()
-
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "e")
+	scan, err := newFunnelScan(req, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
+		return nil, err
 	}
-
-	from := req.GetTimeRange().GetFrom().AsTime()
-	to := req.GetTimeRange().GetTo().AsTime()
-
-	// Build step conditions once; SQL + args are reused for the tag, WHERE, and pre-filter.
-	type stepCond struct {
-		sql  string
-		args []any
-	}
-	sc := make([]stepCond, len(steps))
-	stepSQLs := make([]string, len(steps))
-	var stepArgs []any
-	for i, step := range steps {
-		cond, err := buildFunnelStepCondition(step, projectID, "e", i)
-		if err != nil {
-			return nil, err
-		}
-		sc[i] = stepCond{sql: cond.SQL(), args: cond.Args()}
-		stepSQLs[i] = cond.SQL()
-		stepArgs = append(stepArgs, cond.Args()...)
-	}
-
-	freshOrConds := func() []chq.Condition {
-		conds := make([]chq.Condition, len(sc))
-		for i, s := range sc {
-			conds[i] = chq.RawCond(s.sql, s.args...)
-		}
-		return conds
-	}
+	steps, breakdowns, from := req.GetSpec().GetEvents(), req.GetSpec().GetBreakdowns(), req.GetTimeRange().GetFrom().AsTime()
+	stepExprs, stepArgs := scan.stepSQL()
 
 	// The tag of each event, its step index (-1 = no match) or its places, and the arrays of a person's tags.
-	var multiIfParts []string
-	for i, s := range sc {
-		multiIfParts = append(multiIfParts, fmt.Sprintf("%s, %d", s.sql, i))
-	}
-	tagExpr := "multiIf(" + strings.Join(multiIfParts, ", ") + ", -1) AS step_match"
+	tagExpr := stepMatchExpr(stepExprs) + " AS step_match"
 	hasTag := chq.RawCond("step_match >= 0")
 	timesExpr := "arraySort(groupArray(occur_time))"
 	// Events of the same millisecond go by their steps, as they do in windowFunnel.
 	stepMatchesExpr := "arrayMap(x -> x.2, arraySort(arrayZip(groupArray(occur_time), groupArray(toInt64(step_match)))))"
 	if stepsCanShareEvent(steps) {
-		tagExpr = placesExpr(stepSQLs, from) + " AS places"
+		tagExpr = placesExpr(stepExprs, from) + " AS places"
 		hasTag = chq.Condition{} // the CTE has only events that fit a step
 		timesExpr, stepMatchesExpr = placedEventsExprs(from)
 	}
@@ -1087,23 +1027,15 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 	// user key; a split person reaches step 2 only once stitched.
 	var preFilterCond chq.Condition
 	if len(steps) >= 2 {
-		levelExpr, err := funnelLevelExpr(req, stepSQLs)
+		levelExpr, err := funnelLevelExpr(req, stepExprs)
 		if err != nil {
 			return nil, fmt.Errorf("funnel: %w", err)
 		}
 
 		pfQuery := chq.NewQuery().
-			Select(profiles.IdentityUserKeyExpr()+" AS user_key").
+			Select(scan.key+" AS user_key").
 			From(profiles.IdentityJoinedEvents()).
-			Where(
-				chq.Eq("e.project_id", projectID),
-				chq.Gte("e.occur_time", from),
-				chq.Lt("e.occur_time", to),
-				cookielessExclusionCond(excludeCookielessForPersons(req.GetSpec()), "e"),
-				botExclusionCond(excludeBots(req.GetSpec()), "e"),
-				chq.Or(freshOrConds()...),
-				topLevelFilterCond,
-			).
+			Where(scan.where...).
 			GroupBy("user_key").
 			HavingExpr(levelExpr+" >= 2", stepArgs...)
 
@@ -1112,30 +1044,25 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 			return nil, fmt.Errorf("funnel pre-filter: %w", err)
 		}
 		preFilterCond = chq.RawCond(
-			fmt.Sprintf("%s IN (%s)", profiles.IdentityUserKeyExpr(), pfSQL),
+			fmt.Sprintf("%s IN (%s)", scan.key, pfSQL),
 			pfArgs...,
 		)
 	}
 
 	// CTE: tag events with step index and raw breakdown property values.
 	taggedCTE := chq.NewQuery().
-		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time").
+		Select(scan.key+" AS user_key", "e.occur_time AS occur_time").
 		SelectExpr(tagExpr, stepArgs...)
+	if len(breakdowns) > 0 {
+		taggedCTE.SelectExpr(stepExprs[0]+" AS begins", scan.steps[0].Args()...)
+	}
 	for i, bd := range breakdowns {
 		taggedCTE.Select(fmt.Sprintf("%s AS bd_%d", chq.PropertyExprAliased(bd.GetProperty(), "e"), i))
 	}
 	taggedCTE.
 		From(profiles.IdentityJoinedEvents()).
-		Where(
-			chq.Eq("e.project_id", projectID),
-			chq.Gte("e.occur_time", from),
-			chq.Lt("e.occur_time", to),
-			cookielessExclusionCond(excludeCookielessForPersons(req.GetSpec()), "e"),
-			botExclusionCond(excludeBots(req.GetSpec()), "e"),
-			chq.Or(freshOrConds()...),
-			topLevelFilterCond,
-			preFilterCond,
-		)
+		Where(scan.where...).
+		Where(preFilterCond)
 
 	q := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("tagged", taggedCTE).
@@ -1145,7 +1072,7 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 			stepMatchesExpr+" AS step_matches",
 		)
 	for i := range breakdowns {
-		q.Select(fmt.Sprintf("argMin(bd_%d, occur_time) AS breakdown_%d", i, i))
+		q.Select(fmt.Sprintf("argMinIf(bd_%d, occur_time, begins) AS breakdown_%d", i, i))
 	}
 	q.From("tagged").
 		Where(hasTag).
@@ -1214,7 +1141,7 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 			"min(e.occur_time) AS first_event_time",
 		)
 	for i, bd := range breakdowns {
-		cohortsAgg.Select(rawArgMinExpr(chq.PropertyExprAliased(bd.GetProperty(), "e"), "e.occur_time", i))
+		cohortsAgg.Select(fmt.Sprintf("argMin(%s, e.occur_time) AS breakdown_%d", chq.PropertyExprAliased(bd.GetProperty(), "e"), i))
 	}
 	cohortsAgg.
 		From(profiles.IdentityJoinedEvents()).
@@ -1591,9 +1518,9 @@ func buildPropertyKeysQuery(projectID, mapType, eventKind string) (string, []any
 	return chq.NewQuery().
 		Select(
 			"key",
-			// First-touch, like funnel/retention breakdowns, with value_type breaking a
-			// tie so a key whose values drift across types never flips between calls.
-			// Profile rows carry last_seen as first_seen.
+			// The type a key was first seen with, and value_type breaks a tie, so one whose
+			// values drift across types never flips between calls. Profile rows carry
+			// last_seen as first_seen.
 			"argMin(value_type, tuple(first_seen, value_type)) AS value_type",
 			"sum(event_count) AS count",
 			"max(last_seen) AS last_seen_max",

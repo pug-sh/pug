@@ -1,13 +1,97 @@
 package insights
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/slogx"
 )
+
+// funnel answers a funnel: how many people or tries took each step, with include_step_timing also how long they took,
+// and with same_properties how many events belong to no try.
+func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1.QueryRequest) (*insightsv1.FunnelResult, error) {
+	invalid := func(err error) error {
+		slog.WarnContext(ctx, "failed to build funnel query", slogx.Error(err), slog.String("project_id", projectID))
+		return &InvalidQueryError{Message: err.Error(), err: err}
+	}
+	countsQ, err := BuildFunnelCountsQuery(req, projectID)
+	if err != nil {
+		return nil, invalid(err)
+	}
+	var timingQ FunnelTimingQuery
+	timed, split := req.GetSpec().GetIncludeStepTiming(), countsQ.NumBreakdowns() > 0
+	if timed {
+		if timingQ, err = BuildFunnelTimingQuery(req, projectID); err != nil {
+			return nil, invalid(err)
+		}
+	}
+
+	var counts, times []FunnelRow
+	var stepEvents []*insightsv1.FunnelStepEvents
+	eg, egCtx := e.group(ctx)
+	eg.Go(func() (err error) {
+		one, end := e.asOneQuery()
+		defer end()
+		one, endTurn := one.inOneTurn()
+		defer endTurn()
+		if counts, err = one.QueryFunnel(egCtx, projectID, countsQ); err != nil || !timed || !split {
+			return err
+		}
+		// Only the counts say which values of the breakdowns the chart shows.
+		shown := map[string]bool{}
+		for _, row := range counts {
+			shown[breakdownKey(row.Breakdowns)] = true
+		}
+		// The rest has no times, and a value called "$others" is part of it.
+		delete(shown, breakdownKey(slices.Repeat([]string{othersBucket}, countsQ.NumBreakdowns())))
+		times, err = one.QueryFunnelTiming(egCtx, projectID, timingQ, shown)
+		return err
+	})
+	if timed && !split {
+		eg.Go(func() (err error) {
+			if egCtx.Err() != nil {
+				return egCtx.Err() // one at a time, the counts can have failed already
+			}
+			// The counts can still be waiting for their turn while this computes.
+			one, end := e.asOneQuery()
+			defer end()
+			times, err = one.QueryFunnelTiming(egCtx, projectID, timingQ, nil)
+			return err
+		})
+	}
+	byTry := len(req.GetSpec().GetSameProperties()) > 0
+	if byTry {
+		eg.Go(func() (err error) {
+			if egCtx.Err() != nil {
+				return egCtx.Err()
+			}
+			stepEvents, err = e.stepEvents(egCtx, projectID, req)
+			return err
+		})
+	}
+	if err := eg.Wait(); err != nil {
+		return nil, queryFailed(err)
+	}
+
+	rows := MergeFunnelCountsAndTiming(counts, times)
+	if byTry {
+		scaleToAll(rows)
+	}
+	series, err := GroupFunnelSeries(ctx, rows, countsQ.Properties())
+	if err != nil {
+		return nil, queryFailed(err)
+	}
+	return insightsv1.FunnelResult_builder{
+		Series:         series,
+		SameProperties: req.GetSpec().GetSameProperties(),
+		StepEvents:     stepEvents,
+	}.Build(), nil
+}
 
 // FunnelUserEvents holds per-user event data from the array-based funnel query.
 // Times and StepMatches are parallel arrays in the order of the events.

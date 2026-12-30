@@ -1,14 +1,88 @@
 package insights
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
+
+// funnelScan is which events e the queries of a funnel read, and whose each of them is.
+type funnelScan struct {
+	key   string          // SQL for the person, or with same_properties for their try, a hash of the person and the values
+	steps []chq.Condition // each step's, in their order
+	where []chq.Condition // the events that fit a step and the request's filters
+	named chq.Condition   // those that belong to a try; no condition without same_properties
+}
+
+func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, error) {
+	spec := req.GetSpec()
+	if len(spec.GetEvents()) == 0 {
+		return funnelScan{}, errors.New("funnel: at least one step required")
+	}
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
+	if err != nil {
+		return funnelScan{}, fmt.Errorf("funnel: %w", err)
+	}
+	scan := funnelScan{key: profiles.IdentityUserKeyExpr()}
+	for i, step := range spec.GetEvents() {
+		cond, err := buildFunnelStepCondition(step, projectID, "e", i)
+		if err != nil {
+			return funnelScan{}, err
+		}
+		scan.steps = append(scan.steps, cond)
+	}
+	scan.where = []chq.Condition{
+		chq.Eq("e.project_id", projectID),
+		chq.Gte("e.occur_time", req.GetTimeRange().GetFrom().AsTime()),
+		chq.Lt("e.occur_time", req.GetTimeRange().GetTo().AsTime()),
+		cookielessExclusionCond(excludeCookielessForPersons(spec), "e"),
+		botExclusionCond(excludeBots(spec), "e"),
+		chq.Or(scan.steps...),
+		filters,
+	}
+	if properties := spec.GetSameProperties(); len(properties) > 0 {
+		named := make([]chq.Condition, len(properties))
+		for i, property := range properties {
+			value := chq.PropertyExprAliased(property, "e")
+			scan.key += ", " + value
+			named[i] = chq.RawCond(value + " != ''")
+		}
+		scan.key = "cityHash64(" + scan.key + ")"
+		scan.named = chq.And(named...)
+	}
+	return scan, nil
+}
+
+// stepSQL returns each step's condition as SQL, and the arguments of all of them in that order.
+func (s funnelScan) stepSQL() (exprs []string, args []any) {
+	for _, step := range s.steps {
+		exprs, args = append(exprs, step.SQL()), append(args, step.Args()...)
+	}
+	return exprs, args
+}
+
+// selectBreakdown adds the i-th breakdown's value to q, which groups by the key: the one that the person's or the try's
+// first step had, the earliest event that fits step 1. What they did before it can have another value, or none.
+func (s funnelScan) selectBreakdown(q *chq.Query, property string, i int) {
+	q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", chq.PropertyExprAliased(property, "e"), s.steps[0].SQL(), i),
+		s.steps[0].Args()...)
+}
+
+// stepMatchExpr is SQL for the first step, counted from 0, that an event fits, or -1. It has each step's condition once,
+// in their order.
+func stepMatchExpr(conds []string) string {
+	var branches strings.Builder
+	for i, cond := range conds {
+		fmt.Fprintf(&branches, "%s, %d, ", cond, i)
+	}
+	return "multiIf(" + branches.String() + "-1)"
+}
 
 // placesPerMilli is how many places a millisecond has (see placesExpr): 64 for the last step an event fits, of which
 // it uses half, 32 for the first, 256 for its id and 32 for the step. Ten years of them, the longest range there is,

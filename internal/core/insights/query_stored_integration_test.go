@@ -88,6 +88,14 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
 	spent[1].SetAggregationProperty("amount")
 	asks := map[string]*insightsv1.InsightQuerySpec{
+		"a split funnel": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
+			Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()}, IncludeStepTiming: proto.Bool(true),
+		}.Build(),
+		"a funnel by try": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
+			SameProperties: []string{"$country"}, IncludeStepTiming: proto.Bool(true),
+		}.Build(),
 		"nested totals": insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: eventQueries("view"),
 			Breakdowns: []*insightsv1.Breakdown{

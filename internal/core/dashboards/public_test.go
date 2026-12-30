@@ -178,6 +178,7 @@ func TestEveryTextOfAQueryIsDecided(t *testing.T) {
 		"common.v1.EventFilter.kind":                             drawn,
 		"shared.insights.v1.EventQuery.aggregation_property":     drawn,
 		"shared.insights.v1.Breakdown.property":                  drawn,
+		"shared.insights.v1.InsightQuerySpec.same_properties":    drawn,
 		"shared.insights.v1.UserFlowQuery.node_property":         drawn,
 		"shared.insights.v1.TopKQuery.property":                  drawn,
 		"shared.insights.v1.TopKQuery.metric_property":           drawn,

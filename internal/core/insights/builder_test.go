@@ -2288,18 +2288,12 @@ func TestFunnelWithBreakdown(t *testing.T) {
 	}
 
 	sql := q.SQL()
-	// No top_vals CTE; breakdowns are plain GROUP BY columns.
-	if strings.Contains(sql, "top_vals") {
-		t.Error("unexpected top_vals CTE in SQL")
+	if !strings.Contains(sql, "argMinIf(") {
+		t.Error("expected the breakdown value of the first step")
 	}
-	if !strings.Contains(sql, "argMin") {
-		t.Error("expected argMin for first-touch attribution")
-	}
-	if strings.Contains(sql, "'$others'") {
-		t.Error("unexpected '$others' in SQL (bucketing now in Go)")
-	}
-	if !strings.Contains(sql, "f.breakdown_0") {
-		t.Error("expected f.breakdown_0 in outer query")
+	// ClickHouse keeps the largest values, so that pug reads no row for each of the others.
+	if !strings.Contains(sql, "if(r.rn <= 5, r.breakdown_0, '$others')") {
+		t.Errorf("expected all but the 5 largest values in '$others', got: %s", sql)
 	}
 	if !strings.Contains(sql, " OR ") {
 		t.Error("expected OR of step conditions in funnel CTE WHERE clause")
@@ -2346,15 +2340,14 @@ func TestFunnelTimingWithBreakdown(t *testing.T) {
 	if !strings.Contains(sql, "tagged") {
 		t.Error("expected tagged CTE")
 	}
-	// argMin for first-touch attribution.
-	if !strings.Contains(sql, "argMin") {
-		t.Error("expected argMin for first-touch attribution")
+	if !strings.Contains(sql, "argMinIf(") {
+		t.Error("expected the breakdown value of the first step")
 	}
 	if !strings.Contains(sql, "breakdown_0") {
 		t.Error("expected breakdown_0 in SELECT")
 	}
 	if strings.Contains(sql, "'$others'") {
-		t.Error("unexpected '$others' in SQL (bucketing now in Go)")
+		t.Error("unexpected '$others' in SQL (the counts say which values are shown)")
 	}
 }
 
@@ -2414,7 +2407,7 @@ func TestGroupFunnelSeries_NoBreakdown(t *testing.T) {
 		{StepIndex: 0, EventKind: "sign_up", Value: 100},
 		{StepIndex: 1, EventKind: "purchase", Value: 60},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -2440,7 +2433,7 @@ func TestGroupFunnelSeries_WithBreakdown(t *testing.T) {
 		{StepIndex: 0, EventKind: "sign_up", Breakdowns: []string{"Safari"}, Value: 20},
 		{StepIndex: 1, EventKind: "purchase", Breakdowns: []string{"Safari"}, Value: 10},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$browser"}, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$browser"})
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -2507,14 +2500,14 @@ func TestGroupRetentionSeries_WithBreakdown(t *testing.T) {
 
 // TestGroupFunnelSeries_Empty verifies that nil and empty-slice inputs produce an empty result.
 func TestGroupFunnelSeries_Empty(t *testing.T) {
-	series, err := insights.GroupFunnelSeries(ctx, nil, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, nil, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries(nil): %v", err)
 	}
 	if len(series) != 0 {
 		t.Errorf("expected 0 series for nil input, got %d", len(series))
 	}
-	series, err = insights.GroupFunnelSeries(ctx, []insights.FunnelRow{}, nil, 0)
+	series, err = insights.GroupFunnelSeries(ctx, []insights.FunnelRow{}, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries(empty): %v", err)
 	}
@@ -2531,7 +2524,7 @@ func TestGroupFunnelSeries_MultiBreakdown(t *testing.T) {
 		{StepIndex: 0, EventKind: "sign_up", Breakdowns: []string{"US", "Safari"}, Value: 20},
 		{StepIndex: 1, EventKind: "purchase", Breakdowns: []string{"US", "Safari"}, Value: 10},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$country", "$browser"}, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$country", "$browser"})
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -2551,7 +2544,7 @@ func TestGroupFunnelSeries_BreakdownMismatchError(t *testing.T) {
 	rows := []insights.FunnelRow{
 		{StepIndex: 0, EventKind: "sign_up", Breakdowns: []string{}, Value: 10},
 	}
-	if _, err := insights.GroupFunnelSeries(ctx, rows, []string{"$browser"}, 0); err == nil {
+	if _, err := insights.GroupFunnelSeries(ctx, rows, []string{"$browser"}); err == nil {
 		t.Error("expected error for mismatched breakdowns/properties")
 	}
 }
@@ -2869,7 +2862,7 @@ func TestGroupFunnelSeries_SortedInputPreservesOrder(t *testing.T) {
 		{StepIndex: 1, EventKind: "purchase", Breakdowns: []string{"US"}, Value: 30},
 	}
 
-	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$country"}, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, []string{"$country"})
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -2918,7 +2911,7 @@ func TestGroupFunnelSeries_TimingFieldsProtoTranslation(t *testing.T) {
 			},
 		},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -2999,7 +2992,7 @@ func TestGroupFunnelSeries_ZeroConverterStepEmitsZeroFilledBuckets(t *testing.T)
 			Timing:    &insights.StepTiming{Distribution: make([]int64, 8)},
 		},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -3025,7 +3018,7 @@ func TestGroupFunnelSeries_NilTimingOmitsSubMessage(t *testing.T) {
 	rows := []insights.FunnelRow{
 		{StepIndex: 0, EventKind: "sign_up", Value: 10, Timing: nil},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}
@@ -3512,7 +3505,7 @@ func TestGroupFunnelSeries_TimingFieldsSubSecondTranslation(t *testing.T) {
 			},
 		},
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatalf("GroupFunnelSeries: %v", err)
 	}

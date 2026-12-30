@@ -638,7 +638,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}
 
-		timingRows, err := executor.QueryFunnelTiming(ctx, testProjectID, timingQ)
+		timingRows, err := executor.QueryFunnelTiming(ctx, testProjectID, timingQ, nil)
 		if err != nil {
 			t.Fatalf("QueryFunnelTiming: %v", err)
 		}
@@ -766,7 +766,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryFunnel: %v", err)
 		}
 
-		series, err := insights.GroupFunnelSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := insights.GroupFunnelSeries(ctx, rows, q.Properties())
 		if err != nil {
 			t.Fatalf("GroupFunnelSeries: %v", err)
 		}
@@ -860,7 +860,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryFunnel: %v", err)
 		}
 
-		series, err := insights.GroupFunnelSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := insights.GroupFunnelSeries(ctx, rows, q.Properties())
 		if err != nil {
 			t.Fatalf("GroupFunnelSeries: %v", err)
 		}
@@ -920,14 +920,14 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}
 
-		timingRows, err := executor.QueryFunnelTiming(ctx, testProjectID, timingQ)
+		timingRows, err := executor.QueryFunnelTiming(ctx, testProjectID, timingQ, nil)
 		if err != nil {
 			t.Fatalf("QueryFunnelTiming: %v", err)
 		}
 
 		funnelRows := insights.MergeFunnelCountsAndTiming(countRows, timingRows)
 
-		series, err := insights.GroupFunnelSeries(ctx, funnelRows, countsQ.Properties(), countsQ.BreakdownLimit())
+		series, err := insights.GroupFunnelSeries(ctx, funnelRows, countsQ.Properties())
 		if err != nil {
 			t.Fatalf("GroupFunnelSeries: %v", err)
 		}

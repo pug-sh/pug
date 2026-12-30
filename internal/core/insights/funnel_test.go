@@ -2,6 +2,7 @@ package insights_test
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"runtime"
 	"slices"
@@ -68,6 +69,57 @@ func TestFunnelTimingHoldsOnePersonsEvents(t *testing.T) {
 	}
 }
 
+// valueConn answers a split funnel's query for step times with somebody for each of values, who took both steps.
+type valueConn struct {
+	driver.Conn
+	values []string
+}
+
+func (c valueConn) Query(context.Context, string, ...any) (driver.Rows, error) {
+	return &valueRows{values: c.values}, nil
+}
+
+type valueRows struct {
+	peopleRows
+	values []string
+	value  string
+}
+
+func (r *valueRows) Next() bool {
+	if len(r.values) == 0 {
+		return false
+	}
+	r.value, r.values = r.values[0], r.values[1:]
+	return true
+}
+
+func (r *valueRows) Scan(dest ...any) error {
+	at := utc(3, 4, 0, 0)
+	*dest[1].(*[]time.Time), *dest[2].(*[]int64) = []time.Time{at, at.Add(time.Minute)}, []int64{0, 1}
+	*dest[3].(*string) = r.value
+	return nil
+}
+
+// Everybody can have a value of their own, and a chart shows a few of them.
+func TestFunnelTimingHoldsTheValuesShown(t *testing.T) {
+	q, err := insights.BuildFunnelTimingQuery(splitFunnel(funnelReq(0, funnelStep("sign_up"), funnelStep("purchase")), 2, "via"), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := insights.NewExecutor(valueConn{values: []string{"ad", "post", "email", "ad", "search"}})
+	rows, err := e.QueryFunnelTiming(ctx, "p", q, map[string]bool{"ad": true, "email": true, "$others": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rows {
+		got = append(got, fmt.Sprint(r.Breakdowns, r.StepIndex, r.Value))
+	}
+	if want := []string{"[ad] 0 2", "[ad] 1 2", "[email] 0 1", "[email] 1 1"}; !slices.Equal(got, want) {
+		t.Errorf("got the times of %q, want %q", got, want)
+	}
+}
+
 func TestFunnelTimingSample(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	users := make([]insights.FunnelUserEvents, 257)
@@ -82,7 +134,7 @@ func TestFunnelTimingSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	series, err := insights.GroupFunnelSeries(ctx, rows, nil, 0)
+	series, err := insights.GroupFunnelSeries(ctx, rows, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
