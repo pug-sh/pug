@@ -1939,6 +1939,10 @@ func TestNestBreakdownsValidation(t *testing.T) {
 			spec.GetEvents()[0].GetEvent().ClearKind()
 			spec.GetEvents()[0].SetCombineKinds(true)
 		}, ""},
+		{"events of every kind, with no filter in place of an empty one", func(spec *insightsv1.InsightQuerySpec) {
+			spec.GetEvents()[0].ClearEvent()
+			spec.GetEvents()[0].SetCombineKinds(true)
+		}, ""},
 		{"filters", func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
 		}, ""},
@@ -1953,6 +1957,7 @@ func TestNestBreakdownsValidation(t *testing.T) {
 		{"no breakdown", by(0), rule},
 		{"one breakdown", by(0, "$channel"), rule},
 		{"a series per kind", func(spec *insightsv1.InsightQuerySpec) { spec.GetEvents()[0].GetEvent().ClearKind() }, rule},
+		{"a series per kind, with no filter", func(spec *insightsv1.InsightQuerySpec) { spec.GetEvents()[0].ClearEvent() }, rule},
 		{"no event", func(spec *insightsv1.InsightQuerySpec) { spec.SetEvents(nil) }, rule},
 		{"two events", func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetEvents(append(spec.GetEvents(), spec.GetEvents()[0]))
