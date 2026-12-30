@@ -79,12 +79,8 @@ func signup(c dbread.ListUnreportedSignupsRow) report {
 	extra := props{}
 	if c.OrgID.Valid {
 		extra["workspaceId"] = text(c.OrgID.String)
-		switch {
-		case c.OwnOrg: // they came on their own
-		case c.JoinedViaDomain.Valid:
-			extra["joinedBy"] = text("domain")
-		default:
-			extra["joinedBy"] = text("invite")
+		if !c.OwnOrg { // or they came on their own
+			extra["joinedBy"] = joinedBy(c.JoinedViaDomain)
 		}
 	}
 	return report{
