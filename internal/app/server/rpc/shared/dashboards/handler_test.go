@@ -21,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
@@ -330,6 +331,27 @@ func TestUpsertRefusals(t *testing.T) {
 	if got := f.get(t, ctx, created.GetId()); !got.GetUpdateTime().AsTime().Equal(created.GetUpdateTime().AsTime()) || len(got.GetTiles()) != 3 {
 		t.Errorf("a refused call changed the dashboard: %v", got)
 	}
+}
+
+// A sunburst is saved with nest_breakdowns, so a new chart alone can take a stored
+// tile over the size limit. Any other chart leaves its spec as it is.
+func TestUpsertRefusesAChartThatMakesTheQueryTooLarge(t *testing.T) {
+	f := newFixture(t, "")
+	ctx, _ := f.newProject(t)
+	board := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
+		DisplayName: proto.String("Board"),
+		Tiles:       []*shareddashboardsv1.Tile{shareddashboardsv1.Tile_builder{Spec: insightstest.OfSize(coreinsights.MaxSpecBytes)}.Build()},
+	}.Build())
+	chart := func(chart shareddashboardsv1.Chart) *shareddashboardsv1.UpsertRequest {
+		return shareddashboardsv1.UpsertRequest_builder{
+			Id: proto.String(board.GetId()), UpdateTime: board.GetUpdateTime(),
+			Tiles: []*shareddashboardsv1.Tile{shareddashboardsv1.Tile_builder{Id: proto.String(board.GetTileIds()[0]), Chart: chart.Enum()}.Build()},
+		}.Build()
+	}
+
+	_, err := f.srv.Upsert(ctx, connect.NewRequest(chart(shareddashboardsv1.Chart_CHART_SUNBURST)))
+	wantRefused(t, err, connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery)
+	f.upsert(t, ctx, chart(shareddashboardsv1.Chart_CHART_AREA))
 }
 
 // The cap holds after the merge: a call that removes a tile can add one to a

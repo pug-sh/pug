@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -125,6 +126,23 @@ func (p TilePayload) pairNesting() (TilePayload, error) {
 	}
 	p.Content = InsightTile{Spec: spec}
 	return p, nil
+}
+
+// checkQuery refuses an insight tile whose spec is over the size limit as Encode
+// saves it, so with the nest_breakdowns that a sunburst gets, or has a formula that
+// checkFormulas refuses. label names the tile.
+func (p TilePayload) checkQuery(label string) error {
+	if paired, err := p.pairNesting(); err == nil {
+		p = paired
+	}
+	insight, ok := p.Content.(InsightTile)
+	if !ok {
+		return nil
+	}
+	if err := coreinsights.CheckSpecSize(insight.Spec); err != nil {
+		return &TileQueryError{Message: fmt.Sprintf("%s: %v", label, err)}
+	}
+	return checkFormulas(insight.Spec, label)
 }
 
 // keepStored is what to save for a stored tile whose content the call doesn't
