@@ -103,6 +103,7 @@ func FirstBar(granularity insightsv1.Granularity, from, to time.Time, loc *time.
 	start := from
 	switch granularity {
 	case insightsv1.Granularity_GRANULARITY_MINUTE:
+		start = from.Truncate(time.Minute)
 	case insightsv1.Granularity_GRANULARITY_HOUR:
 		// By how much of it has passed, since two hours have the same name when the clocks go back.
 		_, minutes, seconds := local.Clock()

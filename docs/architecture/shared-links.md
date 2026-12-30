@@ -78,6 +78,9 @@ in several time zones, at moments such as a month's end and a change of the cloc
   Sunday before.
 - A range that outgrows its granularity gets the finest one that still fits, as this month by the
   hour does after two weeks.
+- Weekday and hour, and a retention by 24-hour days, can have at most 365 days. A range that moves
+  along and grows longer, as a year with a 29 February in it does, then starts at the first day that
+  fits.
 - A range that ends now ends at the start of the minute. Everybody who opens the link within that
   minute asks the same question, and the rollups can answer it.
 

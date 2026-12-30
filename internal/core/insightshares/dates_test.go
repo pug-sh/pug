@@ -61,7 +61,7 @@ func TestOwnDates(t *testing.T) {
 		"that a mistake left open": {rolling: named(commonv1.RollingRange_ROLLING_RANGE_UNSPECIFIED), now: "2026-03-10T12:34:56Z"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, ok := ownDates(t.Context(), c.rolling, c.from, c.to, at(c.now), time.UTC)
+			got, ok := ownDates(t.Context(), nil, c.rolling, c.from, c.to, at(c.now), time.UTC)
 			if c.want[0] == "" {
 				if ok {
 					t.Fatalf("dates = %v, want none", got)
@@ -70,6 +70,46 @@ func TestOwnDates(t *testing.T) {
 			}
 			if !ok || !got.from.Equal(at(c.want[0])) || !got.to.Equal(at(c.want[1])) || !got.now.Equal(at(c.want[2])) {
 				t.Errorf("dates = %v, %t, want %v", got, ok, c.want)
+			}
+		})
+	}
+}
+
+// A range that moves along can grow past 365 days, with a 29 February or when the clocks go back twice. A chart that can't
+// have more then starts at the first day that fits, and any other keeps every day.
+func TestOwnDates_OfMoreThan365Days(t *testing.T) {
+	const last12Months, thisYear = commonv1.RollingRange_ROLLING_RANGE_LAST_12_MONTHS, commonv1.RollingRange_ROLLING_RANGE_THIS_YEAR
+	hours := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR.Enum()}.Build()
+	days := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), RetentionRollingDays: proto.Bool(true)}.Build()
+	ranges := proto.CloneOf(days)
+	ranges.SetRetentionDayRanges([]*insightsv1.RetentionDayRange{{}})
+	line := trends(nil, count("signup"))
+
+	for name, c := range map[string]struct {
+		spec             *insightsv1.InsightQuerySpec
+		rolling          commonv1.RollingRange
+		zone, now, start string
+	}{
+		"weekday and hour, the last 12 months": {hours, last12Months, "UTC", "2028-02-29T12:34:56Z", "2027-03-02T00:00:00Z"},
+		"24-hour days, the last 12 months":     {days, last12Months, "UTC", "2028-02-29T12:34:56Z", "2027-03-02T00:00:00Z"},
+		"ranges of days, the last 12 months":   {ranges, last12Months, "UTC", "2028-02-29T12:34:56Z", "2027-03-01T00:00:00Z"},
+		"a line, the last 12 months":           {line, last12Months, "UTC", "2028-02-29T12:34:56Z", "2027-03-01T00:00:00Z"},
+		"weekday and hour, this year":          {hours, thisYear, "UTC", "2028-12-31T12:34:56Z", "2028-01-02T00:00:00Z"},
+		"24-hour days, this year":              {days, thisYear, "UTC", "2028-12-31T12:34:56Z", "2028-01-02T00:00:00Z"},
+		"a line, this year":                    {line, thisYear, "UTC", "2028-12-31T12:34:56Z", "2028-01-01T00:00:00Z"},
+		"365 days and no more":                 {hours, last12Months, "UTC", "2028-02-29T00:00:56Z", "2027-03-01T00:00:00Z"},
+		// Both days on which the clocks went back are in it, so it has 366 days and 50 minutes, and a day less isn't enough.
+		"the clocks went back twice": {hours, last12Months, "Europe/Berlin", "2024-10-27T22:50:56Z", "2023-10-29T23:00:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			loc, err := time.LoadLocation(c.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := at(c.now)
+			got, ok := ownDates(t.Context(), c.spec, named(c.rolling), pgtype.Timestamptz{}, pgtype.Timestamptz{}, now, loc)
+			if !ok || !got.from.Equal(at(c.start)) || !got.to.Equal(now.Truncate(time.Minute)) {
+				t.Errorf("dates = %s to %s, %t, want %s to this minute", got.from, got.to, ok, c.start)
 			}
 		})
 	}

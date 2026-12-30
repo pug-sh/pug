@@ -17,6 +17,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 // Opened is a link's chart, for somebody who is in.
@@ -70,16 +71,17 @@ func (s *Service) Open(ctx context.Context, shareToken string, viewer sharelinks
 		ViewMode:      share.ViewMode,
 		Visualization: share.Visualization,
 	}
+	spec, err := coredashboards.MapToSpecMessage(share.InsightQuery)
+	if err != nil {
+		spec = nil // RenderDashboard logs it
+	}
 	loc := coredashboards.ReportingLocation(ctx, share.ProjectID, row.ReportingTimezone)
-	if own, ok := ownDates(ctx, share.RollingRange, share.RangeFrom, share.RangeTo, now, loc); ok {
+	if own, ok := ownDates(ctx, spec, share.RollingRange, share.RangeFrom, share.RangeTo, now, loc); ok {
 		tile.InsightQuery = share.InsightQuery // without one, the tile says that it can't be shown
-		opened.own = own
+		opened.spec, opened.own = spec, own
 		opened.RollingRange = rollingRange(ctx, share.RollingRange)
 		opened.TimeRange = commonv1.TimeRange_builder{From: timestamppb.New(own.from), To: timestamppb.New(own.to)}.Build()
-		if opened.spec, err = coredashboards.MapToSpecMessage(share.InsightQuery); err != nil {
-			opened.spec = nil // RenderDashboard logs it
-		}
-		opened.granularity = own.fitted(opened.spec, opened.granularity)
+		opened.granularity = own.fitted(spec, opened.granularity)
 	}
 	opened.Dashboard = coredashboards.DashboardWithTiles{
 		Dashboard: dbread.Dashboard{
@@ -133,14 +135,20 @@ type dates struct {
 	loc           *time.Location
 }
 
-// ownDates returns the dates that a link's columns have at now, and false for a range that this version doesn't know.
-func ownDates(ctx context.Context, rolling pgtype.Text, from, to pgtype.Timestamptz, now time.Time, loc *time.Location) (dates, bool) {
+// ownDates returns the dates that a link's columns have at now for its chart, and false for a range that this version
+// doesn't know.
+func ownDates(ctx context.Context, spec *insightsv1.InsightQuerySpec, rolling pgtype.Text, from, to pgtype.Timestamptz, now time.Time, loc *time.Location) (dates, bool) {
 	if !rolling.Valid {
 		return dates{from: from.Time, to: to.Time, now: now, loc: loc}, true
 	}
 	start, end, ok := rollingrange.Dates(rollingRange(ctx, rolling), now, loc)
 	if !ok {
 		return dates{}, false
+	}
+	// A range that moves along can grow longer than the chart can have, as a year does with a 29 February in it. It then
+	// starts at the first day that fits.
+	for y, m, d := start.In(loc).Date(); atMost365Days(spec) && !rollingrange.Fits(insightsv1.Granularity_GRANULARITY_DAY, start, end); d++ {
+		start = tzx.DayStart(loc, y, m, d+1)
 	}
 	// A range that ends now ends at the start of the minute. Now is that too, or the daily rollup would take the range for
 	// one that is over, and leave it to the raw events.
@@ -182,6 +190,12 @@ func (d dates) drawn(spec *insightsv1.InsightQuerySpec, granularity insightsv1.G
 func hasNoBars(spec *insightsv1.InsightQuerySpec) bool {
 	kind := spec.GetInsightType()
 	return kind == insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN || kind == insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR
+}
+
+// atMost365Days reports whether a chart can't have a longer range by any granularity, as QueryRequest has it.
+func atMost365Days(spec *insightsv1.InsightQuerySpec) bool {
+	return spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR ||
+		!goesWithColumns(spec, insightsv1.Granularity_GRANULARITY_WEEK)
 }
 
 // goesWithColumns reports whether the columns of a retention, if they are 24-hour days or ranges of days, go with rows of

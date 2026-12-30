@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	hour  = insightsv1.Granularity_GRANULARITY_HOUR
-	day   = insightsv1.Granularity_GRANULARITY_DAY
-	week  = insightsv1.Granularity_GRANULARITY_WEEK
-	month = insightsv1.Granularity_GRANULARITY_MONTH
+	minute = insightsv1.Granularity_GRANULARITY_MINUTE
+	hour   = insightsv1.Granularity_GRANULARITY_HOUR
+	day    = insightsv1.Granularity_GRANULARITY_DAY
+	week   = insightsv1.Granularity_GRANULARITY_WEEK
+	month  = insightsv1.Granularity_GRANULARITY_MONTH
 )
 
 // The dates and first bars in testdata/cases.json are the app's own answers: its code wrote them. Where a zone changes its
@@ -107,14 +108,18 @@ func TestDates_ADayWhoseLastHourComesTwice(t *testing.T) {
 
 // A chart starts with a part of a bar, as in the app, where a whole one would make its range too long.
 func TestFirstBar_OfARangeAsLongAsItCanBe(t *testing.T) {
-	from := time.Date(2026, 3, 10, 5, 15, 0, 0, time.UTC)
-	whole := from.Add(-15 * time.Minute)
-	for _, c := range []struct{ to, want time.Time }{
-		{whole.Add(longest[hour]), whole},
-		{whole.Add(longest[hour] + time.Minute), from},
+	from := time.Date(2026, 3, 10, 5, 15, 30, 0, time.UTC)
+	for g, whole := range map[insightsv1.Granularity]time.Time{
+		minute: time.Date(2026, 3, 10, 5, 15, 0, 0, time.UTC), // the app doesn't offer it, so no case of its own has it
+		hour:   time.Date(2026, 3, 10, 5, 0, 0, 0, time.UTC),
 	} {
-		if got := FirstBar(hour, from, c.to, time.UTC); !got.Equal(c.want) {
-			t.Errorf("the chart to %s starts at %s, want %s", utc(c.to), utc(got), utc(c.want))
+		for _, c := range []struct{ to, want time.Time }{
+			{whole.Add(longest[g]), whole},
+			{whole.Add(longest[g] + time.Second), from},
+		} {
+			if got := FirstBar(g, from, c.to, time.UTC); !got.Equal(c.want) {
+				t.Errorf("by the %s, the chart to %s starts at %s, want %s", short(g), utc(c.to), utc(got), utc(c.want))
+			}
 		}
 	}
 }

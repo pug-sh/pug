@@ -248,8 +248,8 @@ func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 				if number == 0 {
 					continue
 				}
-				// In the last minute of a year, when its ranges are longest.
-				own, ok := ownDates(t.Context(), postgres.NewText(name), pgtype.Timestamptz{}, pgtype.Timestamptz{}, at("2026-12-31T23:59:30Z"), time.UTC)
+				// In the last minute of a leap year, when its ranges are longest.
+				own, ok := ownDates(t.Context(), spec.Build(), postgres.NewText(name), pgtype.Timestamptz{}, pgtype.Timestamptz{}, at("2028-12-31T23:59:30Z"), time.UTC)
 				if !ok {
 					t.Fatalf("%s has no dates", name)
 				}
@@ -298,6 +298,22 @@ func TestCreate_RefusesAValueWithNUL(t *testing.T) {
 	share, err := l.Create(t.Context(), l.project, "UTC", l.person, req, time.Now())
 	if refused, ok := errors.AsType[*InvalidChartError](err); !ok || !strings.Contains(refused.Message, "NUL") {
 		t.Errorf("made %v, %v, want a refusal that names the character", share, err)
+	}
+}
+
+// Postgres keeps microseconds, so two moments within one are the same.
+func TestCreate_ComparesTheDatesThatAreStored(t *testing.T) {
+	l := newLinks(t)
+	req := signups()
+	req.SetTimeRange(rangeOf("2026-01-01T12:00:00.0000001Z", "2026-01-01T12:00:00.0000002Z"))
+	share, err := l.Create(t.Context(), l.project, "UTC", l.person, req, time.Now())
+	if refused, ok := errors.AsType[*InvalidChartError](err); !ok || !strings.Contains(refused.Message, "microsecond") {
+		t.Errorf("made %v, %v, want a refusal that names the microsecond", share, err)
+	}
+
+	req.SetTimeRange(rangeOf("2026-01-01T12:00:00.0000001Z", "2026-01-01T12:00:00.0000011Z"))
+	if got, want := l.create(t, l.project, req).GetTimeRange(), rangeOf("2026-01-01T12:00:00Z", "2026-01-01T12:00:00.000001Z"); !proto.Equal(got, want) {
+		t.Errorf("dates = %v, want %v", got, want)
 	}
 }
 
@@ -474,6 +490,27 @@ func TestOpen(t *testing.T) {
 		if _, err := l.SharedLink(t.Context(), token); !errors.Is(err, ErrNotFound) {
 			t.Errorf("the link %s: %v, want ErrNotFound", name, err)
 		}
+	}
+}
+
+// On a 29 February the last 12 months have 366 days, one more than the hours of a week can be read over.
+func TestALinkOnA29February(t *testing.T) {
+	l := newLinks(t)
+	req := signups()
+	req.GetInsight().GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR)
+	req.SetRollingRange(commonv1.RollingRange_ROLLING_RANGE_LAST_12_MONTHS)
+	now := at("2028-02-29T12:34:56Z")
+	share, err := l.Create(t.Context(), l.project, "Asia/Kolkata", l.person, req, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := l.Open(t.Context(), share.GetShareId(), sharelinks.Viewer{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, err := opened.Query(nil, unasked)
+	if want := rangeOf("2027-03-01T18:30:00Z", "2028-02-29T12:34:00Z"); err != nil || !proto.Equal(opened.TimeRange, want) || !proto.Equal(asked.TimeRange, want) || asked.Granularity != day {
+		t.Errorf("the page has %v, and asks for %+v, %v, want %v by the day for both", opened.TimeRange, asked, err, want)
 	}
 }
 

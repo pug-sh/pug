@@ -93,7 +93,7 @@ func (s *Service) Create(ctx context.Context, projectID, timezone, customerID st
 		return nil, broken(ctx, fmt.Errorf("read back a chart link's query: %w", err))
 	}
 	loc := coredashboards.ReportingLocation(ctx, projectID, timezone)
-	own, ok := ownDates(ctx, params.RollingRange, params.RangeFrom, params.RangeTo, now, loc)
+	own, ok := ownDates(ctx, spec, params.RollingRange, params.RangeFrom, params.RangeTo, now, loc)
 	if !ok {
 		return nil, invalid("rolling_range %s has no dates", params.RollingRange.String)
 	}
@@ -222,6 +222,9 @@ func check(spec *insightsv1.InsightQuerySpec, granularity insightsv1.Granularity
 			}
 		}
 	}
+	if !own.from.Before(own.to) {
+		return invalid("the link's dates start and end within the same microsecond")
+	}
 	granularity = own.fitted(spec, granularity)
 	query := coredashboards.TileQuery(spec, own.drawn(spec, granularity), granularity, timezone)
 	if err := protovalidate.Validate(query, protovalidate.WithFailFast()); err != nil {
@@ -251,8 +254,9 @@ func encode(req *insightsharesv1.CreateRequest) (dbwrite.CreateInsightShareParam
 	if req.HasRollingRange() {
 		params.RollingRange = postgres.NewText(req.GetRollingRange().String())
 	} else {
-		params.RangeFrom = postgres.NewTimestamptz(req.GetTimeRange().GetFrom().AsTime())
-		params.RangeTo = postgres.NewTimestamptz(req.GetTimeRange().GetTo().AsTime())
+		// To the microsecond, as the columns keep them.
+		params.RangeFrom = postgres.NewTimestamptz(req.GetTimeRange().GetFrom().AsTime().Truncate(time.Microsecond))
+		params.RangeTo = postgres.NewTimestamptz(req.GetTimeRange().GetTo().AsTime().Truncate(time.Microsecond))
 	}
 	return params, nil
 }
