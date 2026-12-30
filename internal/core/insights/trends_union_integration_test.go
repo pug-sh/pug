@@ -216,6 +216,11 @@ func TestIntegrationTrendsUnionMatchesEachEvent(t *testing.T) {
 			name:   "event filter",
 			events: []*insightsv1.EventQuery{eventRow("", total), homeViews, eventRow("buy", total)},
 		},
+		{
+			name:      "every kind apart and together",
+			events:    []*insightsv1.EventQuery{eventRow("", unique), together(eventRow("", unique)), eventRow("view", total)},
+			breakdown: "screenName",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			chart := func(events ...*insightsv1.EventQuery) map[int32][]string {
