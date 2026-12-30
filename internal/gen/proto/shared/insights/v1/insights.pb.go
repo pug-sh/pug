@@ -6514,15 +6514,14 @@ func (b0 DistributionBucket_builder) Build() *DistributionBucket {
 }
 
 // StepTiming captures conversion-time statistics for a single funnel step
-// relative to the previous step. Present on every non-entry step when
-// include_step_timing is true; absent on the entry step (no previous step
-// to convert from) and when include_step_timing is false on the request.
-// With breakdowns it is also absent in the "$others" series, and in a series
-// where nobody got past the entry step.
-// When the step has zero converters, every field is zero-valued: the scalar
-// durations are zero, every distribution bucket has count=0 and sample_seconds
-// is empty. Clients should consult FunnelStep.total to distinguish "no conversion"
-// (count=0) from "fast conversion" (count>0 with low p95). When present,
+// relative to the previous step, when include_step_timing is true on the request.
+// The entry step has none (no previous step to convert from). With breakdowns
+// a later step may have none either, which says nothing about its times: the
+// series that adds up the values beyond breakdown_limit has none, and one where
+// nobody got past the entry step usually has none.
+// When present, FunnelStep.total distinguishes "no conversion" (total=0) from
+// "fast conversion" (total>0 with low p95). With zero converters the durations
+// are zero, every distribution bucket has count=0 and sample_seconds is empty.
 // distribution always contains exactly 8 buckets in the canonical order
 // documented on each bucket's label.
 type StepTiming struct {
@@ -6797,7 +6796,7 @@ type FunnelStep_builder struct {
 	Total     *float64
 	// Conversion-time stats for this step. Absent for the first step (no previous
 	// step to convert from), when include_step_timing is false on the request, and
-	// in the breakdown series that StepTiming names.
+	// in some breakdown series (see StepTiming).
 	Timing *StepTiming
 }
 
