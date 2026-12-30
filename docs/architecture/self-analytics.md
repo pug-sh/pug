@@ -52,8 +52,8 @@ pug customers opt-in <email>
   whatever happens later gets only the mark that it was told. So `opt-in`, which takes the opt-out back,
   doesn't bring back the time in between.
 - **A live event** is dropped, and isn't counted as lost.
-- **The dashboard** sends no events of its own either. `GetMe` tells it with `analytics_opted_out`, so a tab
-  that is open follows when it is loaded again.
+- **A dashboard** that knows `analytics_opted_out` sends no events of its own either. `GetMe` tells it, so a
+  tab that is open follows when it is loaded again.
 
 What was sent before the opt-out stays. `opt-out` prints the call that erases it
 ([erasure.md](erasure.md)).

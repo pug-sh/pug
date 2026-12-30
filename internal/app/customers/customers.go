@@ -47,7 +47,7 @@ func (c *CLI) OptOut(ctx context.Context, out io.Writer, email, actor string) er
 	if err != nil {
 		return err
 	}
-	did := "opted out. The server sends nothing more about their use of pug, nor does the dashboard once it is loaded again."
+	did := "opted out. The server sends nothing more about their use of pug, nor does a dashboard that knows analytics_opted_out, once it is loaded again."
 	if before.AnalyticsOptOutTime.Valid {
 		did = fmt.Sprintf("opted out already, on %s (%s). Nothing changed.", since(before), before.AnalyticsOptOutActor.String)
 	}

@@ -57,7 +57,7 @@ func TestOptOutAndIn(t *testing.T) {
 	step("ada@example.com", " ", "", "--actor must not be blank", "")
 	step("bo@example.com", "ops/1", "", "no account has this email", "")
 	step("ada@example.com", "opt-in", `^Ada@example\.com hadn't opted out`, "", "")
-	said := step("ada@example.com", "ops/1", `^Ada@example\.com opted out\.`, "", "ops/1")
+	said := step("ada@example.com", "ops/1", `^Ada@example\.com opted out\..* nor does a dashboard that knows analytics_opted_out`, "", "ops/1")
 	step("ada@example.com", "ops/2", `^Ada@example\.com opted out already, on 20\d\d-\d\d-\d\d \d\d:\d\d UTC \(ops/1\)\.`, "", "ops/1")
 	step("ada@example.com", "opt-in", `^Ada@example\.com is in again\.`, "", "")
 
