@@ -60,9 +60,9 @@ type TilePositionError struct{ Message string }
 
 func (e *TilePositionError) Error() string { return e.Message }
 
-// TileQueryError refuses an insight tile whose query doesn't fit the dashboard's
-// window, or whose formula doesn't parse or reads an event the spec doesn't have.
-// Message names the tile.
+// TileQueryError refuses an insight tile whose query is over the size limit or
+// doesn't fit the dashboard's window, or whose formula doesn't parse or reads an
+// event the spec doesn't have. Message names the tile.
 type TileQueryError struct{ Message string }
 
 func (e *TileQueryError) Error() string { return e.Message }
@@ -657,15 +657,22 @@ func checkPlacement(tiles []patchTile) error {
 
 // checkQueries checks, as QueryDashboard does, the size and rules of the query of
 // each insight tile whose spec the call set, or of every insight tile when the
-// window changed. It also checks their formulas, which QueryDashboard doesn't.
+// window changed. It also checks their formulas, which QueryDashboard doesn't. Of a
+// tile that the call only turns into a sunburst it checks the size, since that adds
+// nest_breakdowns to the spec.
 func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string, all bool) error {
 	for _, t := range tiles {
 		insight, ok := t.payload.Content.(InsightTile)
-		if !ok || (!all && !t.queried) {
+		checked := all || t.queried
+		grown := t.viewed && insight.Spec.GetNestBreakdowns()
+		if !ok || (!checked && !grown) {
 			continue
 		}
 		if err := coreinsights.CheckSpecSize(insight.Spec); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s: %v", t.label, err)}
+		}
+		if !checked {
+			continue
 		}
 		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone), protovalidate.WithFailFast()); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s doesn't fit the dashboard's window: %v", t.label, err)}

@@ -373,11 +373,13 @@ func TestCheckQueriesNamesTheFirstBrokenRule(t *testing.T) {
 }
 
 // A window change checks the size of every tile's query, the tiles the call
-// leaves out included; a call that keeps the window checks only those it sets.
+// leaves out included; a call that keeps the window checks only those it sets, and
+// not that of a stored tile it gives another chart.
 func TestCheckQueriesChecksEveryTilesSizeOnAWindowChange(t *testing.T) {
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	window := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
-	tiles := []patchTile{{id: "plans", payload: TilePayload{Content: InsightTile{Spec: insightstest.OverMaxSize()}}, label: "tile plans"}}
+	stored := TilePayload{Content: InsightTile{Spec: insightstest.OverMaxSize()}}
+	tiles := []patchTile{{id: "plans", payload: stored, label: "tile plans"}, {id: "views", payload: stored, label: "tile views", viewed: true}}
 
 	if err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", false); err != nil {
 		t.Fatalf("keeping the window: err = %v, want nil", err)
