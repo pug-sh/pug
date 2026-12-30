@@ -515,6 +515,15 @@ func TestIntegrationStatisticsMatchAPlainCalculation(t *testing.T) {
 		"an average of an event that never happens": {events: of(amounts("signup", aggAvg), amounts("purchase", aggAvg)), by: country, limit: 3},
 		"an average of every kind together":         {events: of(together(amounts("", aggAvg))), by: country, limit: 2},
 		"a highest beside every kind together":      {events: of(amounts("purchase", aggMax), together(eventRow("", aggUnique)), together(amounts("", aggMin))), by: country, limit: 2},
+
+		"people":                            {events: of(eventRow("purchase", aggUnique))},
+		"people by country":                 {events: of(eventRow("purchase", aggUnique)), by: country, limit: 3},
+		"people by country and plan":        {events: of(eventRow("purchase", aggUnique)), by: both, limit: 4},
+		"people of events of any kind":      {events: of(eventRow("", aggUnique)), by: country, limit: 2},
+		"people beside a count":             {events: of(eventRow("purchase", aggTotal), eventRow("purchase", aggUnique)), by: country, limit: 2},
+		"people before a count of any kind": {events: of(eventRow("visit", aggUnique), eventRow("", aggTotal)), by: country, limit: 3},
+		"times a person by country":         {events: of(eventRow("purchase", aggPerUser)), by: country, limit: 3},
+		"times a person of any event":       {events: of(eventRow("", aggPerUser)), by: country, limit: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := insightsv1.InsightQuerySpec_builder{
