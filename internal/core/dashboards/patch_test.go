@@ -67,6 +67,7 @@ func funnelSpec() *insightsv1.InsightQuerySpec {
 		InsightType:      insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 		Events:           []*insightsv1.EventQuery{eventQuery("page_view"), eventQuery("purchase")},
 		ConversionWindow: durationpb.New(24 * time.Hour),
+		SameProperties:   []string{"order_id"},
 	}.Build()
 }
 
