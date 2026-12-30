@@ -88,7 +88,7 @@ func TestChanges(t *testing.T) {
 		"resumed with a new period":     {then("paused", usage, made, now("active", usage, nextMonth)), []report{resumed, renewed}},
 		"back after it was called over": {then("cancelled", usage, made, now("active", usage, made)), []report{resumed}},
 		"another plan and a new period": {then("active", usage, made, now("active", "custom", nextMonth)), []report{{
-			key: atHeard, at: heard, event: commoneventsv1.SubscriptionChangedProperties_builder{
+			key: atHeard + "/custom", at: heard, event: commoneventsv1.SubscriptionChangedProperties_builder{
 				SubscriptionId: new(id), PreviousPlanId: new(usage), PreviousPlanName: &plan.DisplayName, NewPlanId: new("custom"), NewPlanName: new("Custom"),
 			}.Build(),
 		}}},
@@ -145,8 +145,10 @@ func TestSubscriptions(t *testing.T) {
 	}
 	f.exec("update billing_subscriptions set current_period_start = $1 where id = $2", day(31), paid)
 	pass("subscription_renewed " + paid)
-	f.exec("update billing_subscriptions set plan_slug = 'custom' where id = $1", paid)
-	pass("subscription_changed " + paid)
+	for _, plan := range []string{"custom", entitlement.SlugUsage} { // there and back, both of which the provider dates to one second
+		f.exec("update billing_subscriptions set plan_slug = $1 where id = $2", plan, paid)
+		pass("subscription_changed " + paid)
+	}
 	f.exec("update billing_subscriptions set status = 'a new word of theirs' where id = $1", paid)
 	pass()
 	f.exec("update billing_subscriptions set status = 'cancelled' where id = $1", paid)

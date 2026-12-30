@@ -15,9 +15,11 @@ import (
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/auth/oauth"
+	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	"github.com/pug-sh/pug/internal/core/insights"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -157,10 +159,11 @@ func TestSignups(t *testing.T) {
 	check(t, "without an organization", got[alone], alone, day(2), props{"method": text("email")})
 }
 
-// watched keeps what ClickHouse was asked with. It fails for the project named broken.
+// watched keeps what ClickHouse was asked with, and calls before for each query, if there is one. It fails for the project named broken.
 type watched struct {
 	reader
 	args   []any
+	before func(ctx context.Context, projectID string)
 	broken string
 }
 
@@ -168,6 +171,9 @@ var errBroken = errors.New("broken")
 
 func (w *watched) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
 	w.args = append(w.args, args...)
+	if w.before != nil {
+		w.before(ctx, projectID)
+	}
 	if w.broken != "" && w.broken == projectID {
 		return errBroken
 	}
@@ -240,6 +246,46 @@ func TestFirstEvents(t *testing.T) {
 	}
 }
 
+// A pass whose time is up keeps what it has found, and the next one goes on from there.
+func TestFirstEventsCutOff(t *testing.T) {
+	f := newFixture(t)
+	ch := testutil.SetupClickHouse(t).Conn
+	ada, org := f.newCustomer("ada@example.com", day(1)), f.newOrg(day(1))
+	f.join(org, ada, admin, day(1))
+	for range 3 {
+		testutil.InsertEvents(t.Context(), t, ch, testutil.Event{
+			EventID: uuid.NewString(), ProjectID: f.newProject(org, day(1)), DistinctID: "visitor", Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: day(2), InsertTime: day(2),
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s, lookups := f.service(), 0
+	s.ch = &watched{reader: insights.NewExecutor(ch), before: func(ctx context.Context, projectID string) {
+		if projectID == "" {
+			return
+		}
+		if end, ok := ctx.Deadline(); !ok || time.Until(end) > 5*time.Second {
+			t.Error("one project's lookup may take longer than 5 seconds")
+		}
+		if lookups++; lookups == 2 {
+			cancel()
+		}
+	}}
+	if err := s.firstEvents(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("the pass was cut off, and it says %v", err)
+	}
+	if got := f.stored("first_event_received"); len(got) != 1 || lookups != 2 {
+		t.Errorf("%d events are stored after %d lookups, want the first one's, and no lookup once the time is up", len(got), lookups)
+	}
+	if err := s.firstEvents(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.stored("first_event_received"); len(got) != 3 {
+		t.Errorf("%d events are stored after the next pass, want 3", len(got))
+	}
+}
+
 func TestFirstInsights(t *testing.T) {
 	f := newFixture(t)
 	ada, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer(coreauth.DemoUserEmail, day(1))
@@ -273,6 +319,32 @@ func TestFirstInsights(t *testing.T) {
 	charts(board(gone), 1, day(2))
 	charts(board(demoProject), 1, day(2))
 
+	// A text that becomes a chart is as new as the chart saved with it, and stays so when somebody edits it.
+	turned := f.newProject(org, day(1))
+	rewritten := board(turned)
+	note(rewritten, day(2))
+	dashboards := coredashboards.NewService(f.pg, f.pg)
+	before, err := dashboards.GetDashboard(t.Context(), turned, rewritten)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chart := func(id, description string) coredashboards.UpsertTileInput {
+		return coredashboards.UpsertTileInput{ID: id, Payload: coredashboards.TilePayload{
+			Description: description, Content: coredashboards.InsightTile{Spec: &insightsv1.InsightQuerySpec{}},
+		}}
+	}
+	saved, err := dashboards.UpsertDashboard(t.Context(), turned, rewritten, coredashboards.UpsertDashboardInput{
+		DisplayName: "Board", Tiles: []coredashboards.UpsertTileInput{chart(before.Tiles[0].ID, ""), chart("", "")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dashboards.UpsertDashboard(t.Context(), turned, rewritten, coredashboards.UpsertDashboardInput{
+		DisplayName: "Board", Tiles: []coredashboards.UpsertTileInput{chart(saved.Tiles[0].ID, "edited"), chart(saved.Tiles[1].ID, "")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	s := f.service()
 	for range 2 {
 		if err := s.firstInsights(t.Context()); err != nil {
@@ -280,9 +352,10 @@ func TestFirstInsights(t *testing.T) {
 		}
 	}
 	got := f.stored("first_insight_created")
-	if len(got) != 2 {
-		t.Errorf("%d projects have a first chart, want 2: %v", len(got), got)
+	if len(got) != 3 {
+		t.Errorf("%d projects have a first chart, want 3: %v", len(got), got)
 	}
+	check(t, "a text that became a chart", got[turned], ada, saved.Tiles[1].CreateTime.Time, props{"chartCount": number(2), "projectId": text(turned), "workspaceId": text(org)})
 	check(t, "a template", got[template], ada, day(3), props{"chartCount": number(7), "projectId": text(template), "workspaceId": text(org)})
 	check(t, "one chart", got[one], ada, day(6), props{"chartCount": number(1), "projectId": text(one), "workspaceId": text(org)})
 }

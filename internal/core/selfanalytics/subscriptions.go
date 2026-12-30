@@ -128,7 +128,7 @@ func changes(row dbread.ListChangedSubscriptionsRow) []report {
 		}
 	}
 	if was != unpaid && row.LastPlanSlug.String != row.PlanSlug {
-		tell(at(heard), heard, commoneventsv1.SubscriptionChangedProperties_builder{
+		tell(at(heard)+"/"+row.PlanSlug, heard, commoneventsv1.SubscriptionChangedProperties_builder{ // two changes can have one time
 			SubscriptionId: id, PreviousPlanId: &row.LastPlanSlug.String, PreviousPlanName: planName(row.LastPlanSlug.String), NewPlanId: plan, NewPlanName: name,
 		}.Build())
 		return reports // the period that starts with another plan is no renewal

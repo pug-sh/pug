@@ -1,9 +1,11 @@
 package selfanalytics
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -27,7 +29,14 @@ func TestPass(t *testing.T) {
 	f.newSubscription(org, day(4))
 
 	s := f.service()
-	s.ch = &watched{reader: insights.NewExecutor(ch), broken: project}
+	s.ch = &watched{reader: insights.NewExecutor(ch), broken: project, before: func(ctx context.Context, _ string) {
+		if end, ok := ctx.Deadline(); !ok || time.Until(end) > 2*time.Minute {
+			t.Error("a slow ClickHouse can take up the job's 3 minutes, and nothing is sent")
+		}
+		if rows, _, _ := f.outbox(); rows != 3 {
+			t.Errorf("ClickHouse is asked when %d events are stored, want it to come last, after 3", rows)
+		}
+	}}
 	kinds := func() []string {
 		var got []string
 		for _, e := range f.queued() {
