@@ -256,17 +256,20 @@ func TestRenderedDashboardToRPC_WithoutLinesNobodySees(t *testing.T) {
 	for name, c := range map[string]struct {
 		kinds    []string
 		formulas []string
-		gone     map[int]string // the events that lose everything but the name here
+		gone     map[int]string // the events that have nothing left but the name here
 	}{
 		"nothing is hidden":                     {kinds: []string{"signup", "order"}, formulas: []string{"B / A"}},
 		"a formula reads what is hidden":        {kinds: []string{"-signup", "-order"}, formulas: []string{"b / a"}},
-		"one that no formula reads":             {kinds: []string{"-signup", "-order", "-refund", "visit"}, formulas: []string{"A * 2", "D"}, gone: map[int]string{1: "", 2: ""}},
+		"one that no formula reads":             {kinds: []string{"-signup", "-order", "-refund", "visit"}, formulas: []string{"A * 2", "D"}, gone: map[int]string{1: "(hidden)", 2: "(hidden)"}},
 		"its name is that of a line in view":    {kinds: []string{"-signup", "signup", "-order", "order", "-order"}, formulas: []string{"B", "C + 1"}, gone: map[int]string{0: "signup", 4: "order"}},
-		"its name is only that of another gone": {kinds: []string{"visit", "-order", "-order"}, formulas: []string{"A"}, gone: map[int]string{1: "", 2: ""}},
-		"hidden, of any kind":                   {kinds: []string{"visit", "-"}, formulas: []string{"A"}, gone: map[int]string{1: ""}},
+		"its name is only that of another gone": {kinds: []string{"visit", "-order", "-order"}, formulas: []string{"A"}, gone: map[int]string{1: "(hidden)", 2: "(hidden)"}},
+		"hidden, of any kind":                   {kinds: []string{"visit", "-"}, formulas: []string{"A"}, gone: map[int]string{1: "(hidden)"}},
+		// An event without a name is one of any kind, and the page numbers those too.
+		"one of any kind is in view":     {kinds: []string{"-signup", ""}, formulas: []string{"B"}, gone: map[int]string{0: "(hidden)"}},
+		"of any kind, as is one in view": {kinds: []string{"-", ""}, formulas: []string{"B"}, gone: map[int]string{0: ""}},
 		// The page shows hidden lines while none of the formulas can be drawn.
 		"no formula can be drawn":           {kinds: []string{"-signup", "-order"}, formulas: []string{"A +", "Z"}},
-		"only one of two formulas is drawn": {kinds: []string{"-signup", "-order"}, formulas: []string{"A", "B +"}, gone: map[int]string{1: ""}},
+		"only one of two formulas is drawn": {kinds: []string{"-signup", "-order"}, formulas: []string{"A", "B +"}, gone: map[int]string{1: "(hidden)"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec, result := trendOf(c.kinds, c.formulas...)
@@ -278,10 +281,7 @@ func TestRenderedDashboardToRPC_WithoutLinesNobodySees(t *testing.T) {
 			wantSpec, wantResult := proto.CloneOf(spec), proto.CloneOf(result)
 			events := wantSpec.GetEvents()
 			for i, kind := range c.gone {
-				events[i] = insightsv1.EventQuery_builder{Hidden: proto.Bool(true)}.Build()
-				if kind != "" {
-					events[i].SetEvent(commonv1.EventFilter_builder{Kind: &kind}.Build())
-				}
+				events[i] = insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: &kind}.Build(), Hidden: proto.Bool(true)}.Build()
 			}
 			wantResult.GetTrends().SetSeries(slices.DeleteFunc(wantResult.GetTrends().GetSeries(), func(series *insightsv1.TrendSeries) bool {
 				_, gone := c.gone[int(series.GetEventIndex())]

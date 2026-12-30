@@ -33,8 +33,8 @@ little, not too much.
 - **What a filter looks for** is replaced by a number, wherever the query has a filter. Equal values
   get the same number, since the page asks whether two of its events are the same.
 - **A hidden line that no formula reads** goes, with its event's name and filters. The event keeps
-  its place, because formulas and the other lines go by it. It also keeps its name where a line that
-  is drawn has the same one, because the page numbers such lines.
+  its place, because formulas and the other lines go by it, and is called `(hidden)`. It keeps its
+  own name where a line that is drawn has the same one, because the page numbers such lines.
 - **The message of a query that was refused** can quote the query, so the page gets a general one
   instead. The messages about limits, such as a query that took too long, stay.
 
