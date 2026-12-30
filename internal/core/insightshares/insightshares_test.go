@@ -305,25 +305,47 @@ func TestCreate_StopsAt100Links(t *testing.T) {
 	l.exec(t, `insert into insight_shares (id, project_id, share_token, display_name, insight_query, view_mode, granularity, rolling_range)
 		select lpad(i::text, 20, '0'), $1, lpad(i::text, 64, '0'), 'Signups', '{}', '', 'GRANULARITY_DAY', 'ROLLING_RANGE_TODAY' from generate_series(1, 99) i`, l.project)
 
-	// Eight people at once, and room for one.
-	var made atomic.Int32
-	var all sync.WaitGroup
-	start := make(chan struct{})
-	for range 8 {
-		all.Go(func() {
-			<-start
+	// Two people at once, and room for one. Neither can insert before both have looked, or wait for the other.
+	hold, err := l.pg.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made, refused atomic.Int32
+	var both sync.WaitGroup
+	release := sync.OnceFunc(func() {
+		if err := hold.Rollback(t.Context()); err != nil {
+			t.Error(err)
+		}
+		both.Wait()
+	})
+	defer release()
+	if _, err := hold.Exec(t.Context(), "lock table insight_shares in share mode"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		both.Go(func() {
 			switch _, err := l.Create(t.Context(), l.project, "UTC", l.person, signups(), time.Now()); {
 			case err == nil:
 				made.Add(1)
-			case !errors.Is(err, ErrLimit):
+			case errors.Is(err, ErrLimit):
+				refused.Add(1)
+			default:
 				t.Error(err)
 			}
 		})
 	}
-	close(start)
-	all.Wait()
-	if n := made.Load(); n != 1 {
-		t.Errorf("made %d links with room for one", n)
+	for deadline, waiting := time.Now().Add(10*time.Second), 0; waiting < 2; time.Sleep(10 * time.Millisecond) {
+		if err := l.pg.QueryRow(t.Context(), `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting < 2 && time.Now().After(deadline) {
+			t.Fatalf("%d of 2 wait for a lock", waiting)
+		}
+	}
+	release()
+	if made.Load() != 1 || refused.Load() != 1 {
+		t.Errorf("made %d links and refused %d, want one of each", made.Load(), refused.Load())
 	}
 	l.create(t, l.other, signups())
 	if err := l.Delete(t.Context(), l.project, strings.Repeat("0", 18)+"42"); err != nil {

@@ -105,6 +105,20 @@ func TestDates_ADayWhoseLastHourComesTwice(t *testing.T) {
 	}
 }
 
+// A chart starts with a part of a bar, as in the app, where a whole one would make its range too long.
+func TestFirstBar_OfARangeAsLongAsItCanBe(t *testing.T) {
+	from := time.Date(2026, 3, 10, 5, 15, 0, 0, time.UTC)
+	whole := from.Add(-15 * time.Minute)
+	for _, c := range []struct{ to, want time.Time }{
+		{whole.Add(longest[hour]), whole},
+		{whole.Add(longest[hour] + time.Minute), from},
+	} {
+		if got := FirstBar(hour, from, c.to, time.UTC); !got.Equal(c.want) {
+			t.Errorf("the chart to %s starts at %s, want %s", utc(c.to), utc(got), utc(c.want))
+		}
+	}
+}
+
 // Fits refuses what the contract refuses, and nothing else.
 func TestFits_IsTheContractsRule(t *testing.T) {
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
