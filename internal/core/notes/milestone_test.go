@@ -38,6 +38,16 @@ func everyDay(project, prefix string, n, first, last int) []testutil.Event {
 	return events
 }
 
+// noons gives project n visitors in the hour from noon UTC on each of the days from
+// first to last.
+func noons(project string, n, first, last int) []testutil.Event {
+	var events []testutil.Event
+	for d := first; d <= last; d++ {
+		events = append(events, visits(project, fmt.Sprintf("noon%d", d), n, at(d, 12, 0), time.Hour, "")...)
+	}
+	return events
+}
+
 // serverEvents is everyDay's visitors as a backend sends them: an event of its
 // own kind, with no property of a page view's.
 func serverEvents(project string, n, first, last int) []testutil.Event {
@@ -63,11 +73,7 @@ func (f *fixture) milestonesOn() *Service {
 // did.
 func milestonePass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["milestone"]
+	return passOf(t, svc, "milestone", now)
 }
 
 // storedMilestone is a milestone note as stored.
@@ -271,9 +277,7 @@ func TestBestDay(t *testing.T) {
 	t.Run("the project's zone changes", func(t *testing.T) {
 		svc := f.milestonesOn()
 		p := f.project(t, "")
-		for d := -18; d <= 13; d++ {
-			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
-		}
+		f.insert(t, noons(p, 10, -18, 13)...)
 		f.insert(t, visits(p, "best", 25, at(14, 12, 0), time.Hour, "")...)
 		milestonePass(t, svc, bestNow)
 		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", p); err != nil {
@@ -598,9 +602,7 @@ func TestBestDay(t *testing.T) {
 		svc := f.milestonesOn()
 		oneDay, twoDays, midnight := f.project(t, "Asia/Kolkata"), f.project(t, "Asia/Kolkata"), f.project(t, "Asia/Kathmandu")
 		for _, p := range []string{oneDay, twoDays, midnight} {
-			for d := -18; d <= 12; d++ {
-				f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
-			}
+			f.insert(t, noons(p, 10, -18, 12)...)
 			f.insert(t, visits(p, "best", 95, at(13, 3, 0), 4*time.Hour, "")...)
 			f.insert(t, visits(p, "today", 101, at(14, 3, 0), 4*time.Hour, "")...)
 		}
@@ -664,9 +666,7 @@ func TestBestDay(t *testing.T) {
 		p := f.project(t, "Asia/Kolkata")
 		// 08:00 to 20:00 UTC is 13:30 to 01:30 in Kolkata, so a day's visitors
 		// fall on two of its days; noon UTC is 17:30 there.
-		for d := -18; d <= 13; d++ {
-			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
-		}
+		f.insert(t, noons(p, 10, -18, 13)...)
 		// 03:00 to 07:00 UTC is 08:30 to 12:30 in Kolkata, on March 14.
 		f.insert(t, visits(p, "today", 25, at(14, 3, 0), 4*time.Hour, "")...)
 		milestonePass(t, svc, at(14, 12, 30)) // 18:00 in Kolkata
@@ -782,9 +782,7 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 
 	t.Run("on the day in the project's zone", func(t *testing.T) {
 		p := f.project(t, "Asia/Kolkata")
-		for d := -18; d <= 13; d++ {
-			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
-		}
+		f.insert(t, noons(p, 10, -18, 13)...)
 		f.burst(t, p, 100, at(13, 19, 0), 10*time.Minute)                     // 00:30 on Mar 14 in Kolkata
 		f.insert(t, visits(p, "today", 25, at(14, 3, 0), 4*time.Hour, "")...) // 08:30 to 12:30 there
 		milestonePass(t, f.milestonesOn(), at(14, 12, 30))                    // 18:00 there
@@ -795,9 +793,7 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 	// Kolkata, which is 18:30 the day before.
 	t.Run("on the day, once the project's zone changed", func(t *testing.T) {
 		p := f.project(t, "")
-		for d := -18; d <= 13; d++ {
-			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
-		}
+		f.insert(t, noons(p, 10, -18, 13)...)
 		f.insert(t, visits(p, "today", 25, at(14, 12, 0), time.Hour, "")...)
 		milestonePass(t, f.milestonesOn(), bestNow)
 		check(t, f.oneMilestone(t, p), at(14, 13, 0), false)

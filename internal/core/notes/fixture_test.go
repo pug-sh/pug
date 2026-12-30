@@ -2,6 +2,7 @@ package notes
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -80,6 +81,25 @@ func (f *fixture) project(t *testing.T, zone string) string {
 		}
 	})
 	return id
+}
+
+// passOf runs a pass of svc's source of that name alone, switched on or off, and
+// returns what it did. The others would make their reads as well, which only costs
+// the test time. How the sources get along is what the tests that call Pass
+// themselves are for.
+func passOf(t *testing.T, svc *Service, name string, now time.Time) Result {
+	t.Helper()
+	all := svc.sources
+	defer func() { svc.sources = all }()
+	svc.sources = slices.DeleteFunc(slices.Clone(all), func(src source) bool { return src.name != name })
+	if len(svc.sources) != 1 {
+		t.Fatalf("%d sources named %q, want 1", len(svc.sources), name)
+	}
+	res, err := svc.Pass(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res[name]
 }
 
 // sourceWrite is a traffic source note on project over the hour before

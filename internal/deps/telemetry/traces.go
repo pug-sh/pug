@@ -11,6 +11,8 @@ func newTracesExporter(ctx context.Context) (trace.SpanExporter, error) {
 	var opts []otlptracegrpc.Option
 	if insecureExporter() {
 		opts = append(opts, otlptracegrpc.WithInsecure())
+	} else if endpoint, ok := tlsEndpoint("TRACES"); ok {
+		opts = append(opts, otlptracegrpc.WithEndpointURL(endpoint))
 	}
 	return otlptracegrpc.New(ctx, opts...)
 }

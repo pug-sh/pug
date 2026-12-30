@@ -1,3 +1,8 @@
 [[IgnoredVulns]]
 id = "GO-2026-5932"
 reason = "Every x/crypto version ships openpgp and nothing in pug imports it; lint (SA1019) fails on an import of it, govulncheck on a reachable call."
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+effectiveUntil = 2027-01-30
+reason = "Fixed in the exporters, at 1.48.0 and 0.24.0. The database also lists otlptrace, without a fixed version, but only its versions before 1.3.0 contain the retry code."

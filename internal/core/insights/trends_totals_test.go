@@ -37,6 +37,7 @@ func TestTotalsReadEventsOnce(t *testing.T) {
 		"with events of any kind":           byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, eventRow("", aggTotal)}, nil)),
 		"of every kind together":            byPlan(trendsChart([]*insightsv1.EventQuery{together(percentile("", 50))}, nil)),
 		"of every kind together and apart":  byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, together(eventRow("", aggTotal))}, nil)),
+		"an average, and a max, by plan":    byPlan(trendsChart([]*insightsv1.EventQuery{amounts("purchase", aggAvg), amounts("refund", aggMax)}, nil)),
 		"a bounce rate by plan":             byPlan(bounces),
 	} {
 		t.Run(name, func(t *testing.T) {

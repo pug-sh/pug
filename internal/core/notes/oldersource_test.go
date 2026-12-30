@@ -56,11 +56,7 @@ func (f *fixture) olderNote(t *testing.T, project, domain string, d int) string 
 // olderPass runs svc's pass at olderNow, and returns what it did with the older notes.
 func olderPass(t *testing.T, svc *Service) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), olderNow)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["older_traffic_source"]
+	return passOf(t, svc, "older_traffic_source", olderNow)
 }
 
 // sameNote reports whether a note says what it said before, and is still dismissed or not.
@@ -205,7 +201,7 @@ func TestRebuildDuringAPassLeavesOlderNotes(t *testing.T) {
 	f.olderNote(t, p, "news.example.com", 4)
 	before := f.oneSource(t, p)
 	svc := f.on()
-	f.rebuildFirst(t, svc, fmt.Sprintf("ALTER TABLE %s DELETE WHERE bucket < toDateTime(%d) SETTINGS mutations_sync = 1",
+	f.rebuildFirst(t, svc, "older_traffic_source", fmt.Sprintf("ALTER TABLE %s DELETE WHERE bucket < toDateTime(%d) SETTINGS mutations_sync = 1",
 		rollup30m.Table, at(2, 0, 0).Unix()), true)
 	if res, want := olderPass(t, svc), (Result{Candidates: 1, Skipped: 1}); res != want || !sameNote(before, f.oneSource(t, p)) {
 		t.Errorf("result = %+v, want %+v, and the note as it was", res, want)

@@ -56,11 +56,7 @@ func (f *fixture) shiftsOn() *Service {
 // source did.
 func shiftPass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["cookieless_shift"]
+	return passOf(t, svc, "cookieless_shift", now)
 }
 
 // storedShift is a cookieless shift note as stored.
@@ -267,10 +263,11 @@ func TestShiftIsJudgedOnTheProjectsDays(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "Asia/Kolkata")
 	// 19:00 UTC is 00:30 the next day in Kolkata, so these are its March 4 to 17, then 18 and 19.
+	events := append(mixed(p, 25, 15, at(17, 19, 0), time.Hour), mixed(p, 25, 15, at(18, 19, 0), time.Hour)...)
 	for d := 3; d <= 16; d++ {
-		f.insert(t, mixed(p, 25, 0, at(d, 19, 0), time.Hour)...)
+		events = append(events, mixed(p, 25, 0, at(d, 19, 0), time.Hour)...)
 	}
-	f.insert(t, append(mixed(p, 25, 15, at(17, 19, 0), time.Hour), mixed(p, 25, 15, at(18, 19, 0), time.Hour)...)...)
+	f.insert(t, events...)
 
 	svc := f.shiftsOn()
 	if res := shiftPass(t, svc, at(19, 18, 25)); res != (Result{}) {
@@ -373,11 +370,13 @@ func TestShiftsStopAtTheDeadline(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var projects []Project
+			var events []testutil.Event
 			for _, zone := range []string{"UTC", "UTC", "Europe/London"} {
 				p := f.project(t, zone)
-				f.insert(t, append(mixedDays(p, 25, 0, 4, 17), mixedDays(p, 25, 15, 18, 19)...)...)
+				events = slices.Concat(events, mixedDays(p, 25, 0, 4, 17), mixedDays(p, 25, 15, 18, 19))
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 			}
+			f.insert(t, events...)
 			slices.Reverse(projects[:2])
 
 			ctx, cancel := context.WithCancel(t.Context())
