@@ -266,7 +266,7 @@ func TestUpsertRefusals(t *testing.T) {
 	tiles := func(tiles ...*shareddashboardsv1.Tile) func(*shareddashboardsv1.UpsertRequest) {
 		return func(r *shareddashboardsv1.UpsertRequest) { r.SetTiles(tiles) }
 	}
-	bar := shareddashboardsv1.Chart_CHART_BAR.Enum()
+	bar, sunburst := shareddashboardsv1.Chart_CHART_BAR.Enum(), shareddashboardsv1.Chart_CHART_SUNBURST.Enum()
 	readsB := trendsSpec("signup")
 	readsB.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("B / A")}.Build()})
 
@@ -294,6 +294,8 @@ func TestUpsertRefusals(t *testing.T) {
 		{"chart on a new funnel", edit(tiles(shareddashboardsv1.Tile_builder{Spec: funnelSpec(), Chart: bar}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
 		{"chart on markdown", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(notes), Chart: bar}.Build())),
+			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
+		{"sunburst without breakdowns", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Chart: sunburst}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
 		{"new tile over another", edit(tiles(shareddashboardsv1.Tile_builder{Markdown: proto.String("x"), Position: pos(2, 10, 4, 16)}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},

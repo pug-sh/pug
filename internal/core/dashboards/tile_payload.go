@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sync"
 
+	"buf.build/go/protovalidate"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -57,6 +58,9 @@ type EncodedTilePayload struct {
 // come from proto marshaling; each is wrapped with the offending sub-field so
 // operators can triage without re-reading the diff.
 func (p TilePayload) Encode() (EncodedTilePayload, error) {
+	if paired, err := p.pairNesting(); err == nil {
+		p = paired
+	}
 	contentEnc, err := p.Content.Encode()
 	if err != nil {
 		return EncodedTilePayload{}, fmt.Errorf("encode content: %w", err)
@@ -98,6 +102,29 @@ func (p TilePayload) Encode() (EncodedTilePayload, error) {
 		Position:      positionMap,
 		PayloadHash:   hash,
 	}, nil
+}
+
+// pairNesting returns p with its spec's nest_breakdowns on if its view is the
+// sunburst, and off if it is any other: a sunburst has nothing else to draw, and no
+// other view draws nested totals. The error says why the spec of a sunburst can't
+// have it, and p then stays as it is.
+func (p TilePayload) pairNesting() (TilePayload, error) {
+	insight, ok := p.Content.(InsightTile)
+	sunburst := p.ViewMode == dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+	if !ok || insight.Spec.GetNestBreakdowns() == sunburst {
+		return p, nil
+	}
+	spec := proto.CloneOf(insight.Spec)
+	if sunburst {
+		spec.SetNestBreakdowns(true)
+		if err := protovalidate.Validate(spec, protovalidate.WithFailFast()); err != nil {
+			return p, err
+		}
+	} else {
+		spec.ClearNestBreakdowns()
+	}
+	p.Content = InsightTile{Spec: spec}
+	return p, nil
 }
 
 // keepStored is what to save for a stored tile whose content the call doesn't
@@ -201,7 +228,8 @@ func normalizedTileViewModeProto(kind TileKind, viewMode dashboardsv1.DashboardT
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
-			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR:
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST:
 			return viewMode
 		default:
 			return dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE
