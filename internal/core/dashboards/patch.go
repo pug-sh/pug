@@ -460,13 +460,11 @@ func (t *patchTile) setView(chart dashboardsv1.DashboardTileViewMode, retyped bo
 	insightType := insight.Spec.GetInsightType()
 	def, chartable := chartDefaults[insightType]
 	if t.queried && insight.Spec.GetNestBreakdowns() {
-		switch chart {
-		case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED:
-			chart = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
-		case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST:
-		default:
+		sunburst := dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+		if chart != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED && chart != sunburst {
 			return &InvalidTileError{Message: t.label + " has nest_breakdowns, which goes with CHART_SUNBURST alone"}
 		}
+		chart = sunburst
 	}
 	switch {
 	case chart != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED:
