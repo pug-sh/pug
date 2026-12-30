@@ -48,11 +48,7 @@ func (f *fixture) releasesOn() *Service { return f.service(Config{Releases: true
 // releasePass runs svc's pass at now, and returns what the source of new versions did.
 func releasePass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["release"]
+	return passOf(t, svc, "release", now)
 }
 
 // storedRelease is a note about a new version as stored.

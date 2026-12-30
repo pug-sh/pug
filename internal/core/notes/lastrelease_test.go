@@ -11,6 +11,7 @@ import (
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/releases"
 	commonreleasesv1 "github.com/pug-sh/pug/internal/gen/proto/common/releases/v1"
+	"github.com/pug-sh/pug/internal/testutil"
 )
 
 // seenAt is a new version that pug first saw at seen, a quarter of an hour after it last saw the one before it.
@@ -246,13 +247,15 @@ func TestShiftNoteLooksBackToTheStartOfTheDayBefore(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := f.project(t, zone)
+			var events []testutil.Event
 			for d := -shiftDaysBefore; d < 2; d++ {
 				n, withoutCookies := 20, 1
 				if d >= 0 {
 					n, withoutCookies = 25, 15
 				}
-				f.insert(t, mixed(p, n, withoutCookies, c.first.AddDate(0, 0, d).Add(8*time.Hour), 12*time.Hour)...)
+				events = append(events, mixed(p, n, withoutCookies, c.first.AddDate(0, 0, d).Add(8*time.Hour), 12*time.Hour)...)
 			}
+			f.insert(t, events...)
 			f.release(t, p, webVersion("example.com", c.seen))
 			shiftPass(t, f.service(Config{CookielessShifts: true, Releases: true}), c.first.AddDate(0, 0, 2))
 			got := f.shiftNotes(t, p)

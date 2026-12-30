@@ -61,11 +61,7 @@ func (f *fixture) gapsOn() *Service {
 // gapPass runs svc's pass at now, and returns what the traffic gap source did.
 func gapPass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["traffic_gap"]
+	return passOf(t, svc, "traffic_gap", now)
 }
 
 // storedGap is a traffic gap note as stored.
@@ -938,6 +934,7 @@ func TestGapsStopAtTheDeadline(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var projects []Project
+			var events []testutil.Event
 			for i := range 9 { // Under half of them stopped, or none would get a note.
 				p := f.project(t, "")
 				projects = append(projects, Project{ID: p, Loc: time.UTC})
@@ -945,8 +942,9 @@ func TestGapsStopAtTheDeadline(t *testing.T) {
 				if i < 4 {
 					visitors = 3
 				}
-				f.insert(t, blocks(p, "human", gapEnd, stopped(visitors))...)
+				events = append(events, blocks(p, "human", gapEnd, stopped(visitors))...)
 			}
+			f.insert(t, events...)
 
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
