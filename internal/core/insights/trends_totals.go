@@ -17,9 +17,9 @@ type chartedMetric struct {
 	total bool          // whether each series has the metric over its whole range too
 }
 
-// buildTrendsWithTotals builds a trends chart that has a statistic in it, or a breakdown of an average,
-// a min or a max. Its series can't be put together from finished points, neither into "$others" nor
-// into a total, so withTotals works all of them out from one read of events.
+// buildTrendsWithTotals builds a trends chart that has a statistic in it, or a breakdown of numbers that
+// don't add up, such as of people. Its series can't be put together from finished points, neither into
+// "$others" nor into a total, so withTotals works all of them out from one read of events.
 //
 // Every event is a condition of its own, a column, and what several events ask of the same rows is
 // asked once: four percentiles of one property share its values.
@@ -124,7 +124,7 @@ func buildSessionTrendsWithTotals(req *insightsv1.QueryRequest, projectID string
 //	         of one event of any kind, over those of its kind
 //	ranked:  every cell with its value's place by that weight
 //	folded:  the metrics of every value within the limit, and of "$others", which is all the values
-//	         behind it: for each bucket, and over the whole range
+//	         behind it: for each bucket, and over the whole range where a metric has a total
 //	outer:   a row for each metric
 //
 // As in a chart without totals, every event has a row wherever one of them has events, but in a chart
@@ -205,10 +205,11 @@ func withTotals(q *chq.Query, bucket string, metrics []chartedMetric, spec *insi
 	if anyKind {
 		folded.Select("kind")
 	}
-	points, totals := strings.Join(append([]string{"t"}, series...), ", "), strings.Join(series, ", ")
-	folded.
-		GroupBy(fmt.Sprintf("GROUPING SETS ((%s), (%s))", points, totals)).
-		Having("count() > 0") // the total of no breakdown is a row even over nothing
+	groups := strings.Join(append([]string{"t"}, series...), ", ")
+	if slices.ContainsFunc(metrics, func(m chartedMetric) bool { return m.total }) {
+		groups = fmt.Sprintf("GROUPING SETS ((%s), (%s))", groups, strings.Join(series, ", "))
+	}
+	folded.GroupBy(groups).Having("count() > 0") // the total of no breakdown is a row even over nothing
 
 	eventKind := "m.event_kind"
 	if anyKind {

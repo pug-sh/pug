@@ -181,7 +181,7 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
 	split := len(req.GetSpec().GetBreakdowns()) > 0
 	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool {
-		return isStatistic(ev.GetAggregation()) || split && isAvgMinMax(ev.GetAggregation())
+		return isStatistic(ev.GetAggregation()) || split && !addsUp(ev.GetAggregation())
 	})
 	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
 	var q *chq.Query
