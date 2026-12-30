@@ -477,7 +477,7 @@ message InsightQuerySpec {
     expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
-  // Counts and sums add up, so the parts of a value are never more than the whole.
+  // The parts of a value have to add up to it. Only counts and sums do.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.nest_breakdowns_one_total"
     message: "nest_breakdowns requires trends of one event, with a kind or combine_kinds, with aggregation TOTAL or SUM, two or more breakdowns and no formulas"
