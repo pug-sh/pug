@@ -38,11 +38,7 @@ func (f *fixture) launchesOn() *Service {
 // did.
 func launchPass(t *testing.T, svc *Service, now time.Time) Result {
 	t.Helper()
-	res, err := svc.Pass(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res["page_launch"]
+	return passOf(t, svc, "page_launch", now)
 }
 
 // created sets when the project was created.
@@ -255,10 +251,11 @@ func TestPageLaunch(t *testing.T) {
 		p := f.project(t, "")
 		f.insert(t, serverEvents(p, 10, -18, 28)...)
 		f.insert(t, pageViews(p, "clock", 1, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, "/")...)
+		events := pageViews(p, "pricing", 20, at(14, 10, 0), 4*time.Hour, "/pricing")
 		for d := 14; d <= 28; d++ {
-			f.insert(t, pageViews(p, fmt.Sprintf("home%d", d), 20, at(d, 10, 0), 4*time.Hour, "/")...)
+			events = append(events, pageViews(p, fmt.Sprintf("home%d", d), 20, at(d, 10, 0), 4*time.Hour, "/")...)
 		}
-		f.insert(t, pageViews(p, "pricing", 20, at(14, 10, 0), 4*time.Hour, "/pricing")...)
+		f.insert(t, events...)
 		f.checkNoLaunch(t, launchPass(t, svc, now), p)
 		f.insert(t, launchDay(p, "/after-13", 15, 27)...)
 		f.insert(t, launchDay(p, "/after-14", 15, 28)...)

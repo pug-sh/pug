@@ -26,6 +26,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"github.com/pug-sh/pug/internal/testutil"
 )
 
 // runs is a source that counts the projects it was handed and returns err.
@@ -69,7 +70,7 @@ func TestRebuildDuringAPassWritesNothing(t *testing.T) {
 			svc := f.gapsOn()
 			gapPass(t, svc, gapNow)
 
-			f.rebuildFirst(t, svc, "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
+			f.rebuildFirst(t, svc, "traffic_gap", "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
 			if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Extended != 0 || res.Skipped != 1 {
 				t.Errorf("result = %+v, want the note skipped", res)
 			}
@@ -88,7 +89,7 @@ func TestRebuildDuringAPassHoldsNothingBack(t *testing.T) {
 				f.insert(t, blocks(f.project(t, ""), "human", gapEnd, stopped(100))...)
 			}
 			svc := f.gapsOn()
-			f.rebuildFirst(t, svc, fmt.Sprintf("ALTER TABLE %s DELETE WHERE bucket >= toDateTime(%d) SETTINGS mutations_sync = 1",
+			f.rebuildFirst(t, svc, "traffic_gap", fmt.Sprintf("ALTER TABLE %s DELETE WHERE bucket >= toDateTime(%d) SETTINGS mutations_sync = 1",
 				rollup30m.Table, blockStart(gapEnd, 1).Unix()), finished)
 			if res := gapPass(t, svc, gapNow); res != (Result{Candidates: 3, Skipped: 3}) {
 				t.Errorf("result = %+v, want 3 candidates, 3 skipped", res)
@@ -97,10 +98,11 @@ func TestRebuildDuringAPassHoldsNothingBack(t *testing.T) {
 	}
 }
 
-// rebuildFirst makes a rebuild of the 30-minute rollup begin in svc's passes,
-// before their sources run: it drops the view that marks the build finished and
-// runs empty, which takes rows out of the table. finished puts a view back.
-func (f *fixture) rebuildFirst(t *testing.T, svc *Service, empty string, finished bool) {
+// rebuildFirst makes a rebuild of the 30-minute rollup begin in svc's passes, just
+// before the source of that name runs: it drops the view that marks the build
+// finished and runs empty, which takes rows out of the table. finished puts a view
+// back.
+func (f *fixture) rebuildFirst(t *testing.T, svc *Service, name, empty string, finished bool) {
 	t.Helper()
 	var view string
 	if err := f.ch.Conn.QueryRow(t.Context(),
@@ -111,15 +113,16 @@ func (f *fixture) rebuildFirst(t *testing.T, svc *Service, empty string, finishe
 	if finished {
 		steps = append(steps, view)
 	}
-	rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
+	i := slices.IndexFunc(svc.sources, func(src source) bool { return src.name == name })
+	run := svc.sources[i].run
+	svc.sources[i].run = func(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 		for _, q := range steps {
 			if err := f.ch.Conn.Exec(ctx, q); err != nil {
 				return Result{}, err
 			}
 		}
-		return Result{}, nil
-	}}
-	svc.sources = append([]source{rebuild}, svc.sources...)
+		return run(ctx, projects, now)
+	}
 }
 
 func TestFailingSourceDoesNotStopTheNext(t *testing.T) {
@@ -233,7 +236,7 @@ func TestLookFailsWhenARebuildBegan(t *testing.T) {
 		t.Run(fmt.Sprintf("finished=%t", finished), func(t *testing.T) {
 			f := newFixture(t)
 			p := f.project(t, "")
-			f.rebuildFirst(t, f.svc, "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
+			f.rebuildFirst(t, f.svc, "traffic_source", "TRUNCATE TABLE "+rollup30m.Table+" SYNC", finished)
 			if err := f.svc.Look(t.Context(), Project{ID: p, Loc: time.UTC}, passNow); err == nil {
 				t.Error("Look didn't fail, though a rebuild began in it")
 			}
@@ -320,13 +323,15 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var projects []Project
+			var events []testutil.Event
 			// Two are left in a note's own zone, so that a source that went on would log an error for each.
 			for _, zone := range []string{"UTC", "UTC", "UTC", "Asia/Kolkata"} {
 				p := f.launchProject(t, zone)
-				f.insert(t, tagged(landings(p, "surge", c.visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
-				f.insert(t, pageViews(p, "surge", 15, at(14, 10, 0), 5*time.Hour, "/https://example.com/")...)
+				events = slices.Concat(events, tagged(landings(p, "surge", c.visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com"),
+					pageViews(p, "surge", 15, at(14, 10, 0), 5*time.Hour, "/https://example.com/"))
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 			}
+			f.insert(t, events...)
 			slices.Reverse(projects[:3])
 			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
 			if c.grown {
