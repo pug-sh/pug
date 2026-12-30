@@ -1913,6 +1913,80 @@ func TestHowOftenValidation(t *testing.T) {
 	}
 }
 
+func TestNestBreakdownsValidation(t *testing.T) {
+	aggregate := func(agg insightsv1.AggregationType, property string) func(*insightsv1.InsightQuerySpec) {
+		return func(spec *insightsv1.InsightQuerySpec) {
+			spec.GetEvents()[0].SetAggregation(agg)
+			spec.GetEvents()[0].SetAggregationProperty(property)
+		}
+	}
+	by := func(limit int32, properties ...string) func(*insightsv1.InsightQuerySpec) {
+		return func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetBreakdowns(splitBy(properties...))
+			spec.SetBreakdownLimit(limit)
+		}
+	}
+	const rule = "nest_breakdowns_one_total"
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.InsightQuerySpec)
+		wantRule string
+	}{
+		{"an event with no aggregation", func(*insightsv1.InsightQuerySpec) {}, ""},
+		{"how many events", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, ""), ""},
+		{"what a property adds up to", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "price"), ""},
+		{"events of every kind", func(spec *insightsv1.InsightQuerySpec) {
+			spec.GetEvents()[0].GetEvent().ClearKind()
+			spec.GetEvents()[0].SetCombineKinds(true)
+		}, ""},
+		{"filters", func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"five breakdowns", by(0, "$channel", "$utmCampaign", "$country", "$city", "$browser"), ""},
+		// It counts as the most that so many breakdowns can have.
+		{"the highest limit with five breakdowns", by(100, "$channel", "$utmCampaign", "$country", "$city", "$browser"), ""},
+
+		{"a sum of nothing", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, ""), "property_required_for_numeric_agg"},
+		{"visitors", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), rule},
+		{"per user average", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, ""), rule},
+		{"an average", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "price"), rule},
+		{"no breakdown", by(0), rule},
+		{"one breakdown", by(0, "$channel"), rule},
+		{"a series per kind", func(spec *insightsv1.InsightQuerySpec) { spec.GetEvents()[0].GetEvent().ClearKind() }, rule},
+		{"no event", func(spec *insightsv1.InsightQuerySpec) { spec.SetEvents(nil) }, rule},
+		{"two events", func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetEvents(append(spec.GetEvents(), spec.GetEvents()[0]))
+		}, rule},
+		{"a formula", func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+		}, rule},
+		{"a session metric", func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetEvents(nil)
+			spec.SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+		}, rule},
+		{"a funnel", func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+		}, rule},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			by(0, "$channel", "$utmCampaign")(req.GetSpec())
+			req.GetSpec().SetNestBreakdowns(true)
+			c.mutate(req.GetSpec())
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+}
+
+// splitBy makes breakdowns by each of properties.
+func splitBy(properties ...string) []*insightsv1.Breakdown {
+	breakdowns := make([]*insightsv1.Breakdown, len(properties))
+	for i, p := range properties {
+		breakdowns[i] = insightsv1.Breakdown_builder{Property: proto.String(p)}.Build()
+	}
+	return breakdowns
+}
+
 func TestWeekdayHourValidation(t *testing.T) {
 	a := validQueryAnchor
 	aggregate := func(agg insightsv1.AggregationType, property string) func(*insightsv1.QueryRequest) {
