@@ -70,6 +70,8 @@ What looks like a goal comes first, then what the most visitors did.
   notifications that came or were dismissed, and ads that were shown. It also leaves out screens,
   which would take most of the ten places. A screen can still be a goal: `screen_view` with its
   `screenName`.
+- Of what an assistant does with an MCP server, it leaves out asking for the tools, which an
+  assistant does by itself, and a tool's questions to the person.
 - It also leaves out what couldn't be set as it is: a path that ends in two slashes, since the
   goal's filter takes the path with one slash or none, and a clicked text or an event kind with
   nothing in it to make a name of.

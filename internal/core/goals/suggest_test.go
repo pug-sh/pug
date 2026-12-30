@@ -119,8 +119,9 @@ func TestSuggest(t *testing.T) {
 	}
 }
 
-// An app sends screens and no page views. Its screens, and what a phone does with it, say nothing of what a visitor wanted.
-// Installing it does, for somebody who came from the project's site: an app sends its install before its first screen.
+// An app sends screens and no page views. Its screens, and what a phone or an assistant does by itself, say nothing of what a
+// visitor wanted. Installing it does, for somebody who came from the project's site: an app sends its install before its
+// first screen.
 func TestSuggestInAnApp(t *testing.T) {
 	s := newStore(t)
 	ch := newClickHouse(t)
@@ -131,7 +132,7 @@ func TestSuggestInAnApp(t *testing.T) {
 		for n, kind := range []string{
 			"app_install", "app_open", "screen_view", "chapter_opened", "screen_view",
 			"app_backgrounded", "app_foregrounded", "app_crashed", "app_close", "app_update", "app_open",
-			"notification_received", "notification_dismissed", "ad_impression",
+			"notification_received", "notification_dismissed", "ad_impression", "mcp_tools_listed", "mcp_user_input_requested",
 		} {
 			events = append(events, act(s.project, fmt.Sprintf("viewer-%d", i), kind, opened.Add(time.Duration(n)*time.Second), "", nil))
 		}
