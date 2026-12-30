@@ -22,7 +22,7 @@ func TestQuery_ATileItCantRead(t *testing.T) {
 	}
 	db := testutil.SetupPostgres(t)
 	svc := coredashboards.NewService(db.PgRO, db.PgW)
-	srv := &Server{service: svc} // no tile gets as far as a query
+	srv := &Server{service: svc} // no tile gets as far as a query, and the link has no password
 	ctx := context.Background()
 	orgID, projectID := xid.New().String(), xid.New().String()
 	if _, err := db.PgW.Exec(ctx, `insert into orgs (id, display_name) values ($1, 'org')`, orgID); err != nil {

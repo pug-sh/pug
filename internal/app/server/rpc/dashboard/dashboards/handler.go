@@ -135,6 +135,7 @@ func (s *Server) Update(
 		DefaultTimeRange:   req.Msg.GetDefaultTimeRange(),
 		DefaultGranularity: req.Msg.GetDefaultGranularity(),
 		IsPublic:           proto.ValueOrNil(req.Msg.HasIsPublic(), req.Msg.GetIsPublic),
+		SharePassword:      proto.ValueOrNil(req.Msg.HasSharePassword(), req.Msg.GetSharePassword),
 	})
 	if err != nil {
 		if errors.Is(err, coredashboards.ErrDashboardNotFound) {

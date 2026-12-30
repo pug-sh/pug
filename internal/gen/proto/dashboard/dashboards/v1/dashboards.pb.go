@@ -46,6 +46,10 @@ const (
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN DashboardTileViewMode = 10
 	// The only view a weekday and hour insight can take.
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR DashboardTileViewMode = 11
+	// Rings of a trend's nested_totals, the first breakdown innermost. Saving a tile with this
+	// view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
+	// other view turns it off.
+	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST DashboardTileViewMode = 12
 )
 
 // Enum value maps for DashboardTileViewMode.
@@ -63,6 +67,7 @@ var (
 		9:  "DASHBOARD_TILE_VIEW_MODE_MAP",
 		10: "DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN",
 		11: "DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR",
+		12: "DASHBOARD_TILE_VIEW_MODE_SUNBURST",
 	}
 	DashboardTileViewMode_value = map[string]int32{
 		"DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED":  0,
@@ -77,6 +82,7 @@ var (
 		"DASHBOARD_TILE_VIEW_MODE_MAP":          9,
 		"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN":    10,
 		"DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR": 11,
+		"DASHBOARD_TILE_VIEW_MODE_SUNBURST":     12,
 	}
 )
 
@@ -394,6 +400,7 @@ type Dashboard struct {
 	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,8,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
 	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,9,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_ShareId            *string                `protobuf:"bytes,10,opt,name=share_id,json=shareId"`
+	xxx_hidden_HasSharePassword   bool                   `protobuf:"varint,11,opt,name=has_share_password,json=hasSharePassword"`
 	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
 	XXX_presence                  [1]uint32
 	unknownFields                 protoimpl.UnknownFields
@@ -516,24 +523,31 @@ func (x *Dashboard) GetShareId() string {
 	return ""
 }
 
+func (x *Dashboard) GetHasSharePassword() bool {
+	if x != nil {
+		return x.xxx_hidden_HasSharePassword
+	}
+	return false
+}
+
 func (x *Dashboard) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
 }
 
 func (x *Dashboard) SetProjectId(v string) {
 	x.xxx_hidden_ProjectId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
 }
 
 func (x *Dashboard) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
 }
 
 func (x *Dashboard) SetDescription(v string) {
 	x.xxx_hidden_Description = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
 }
 
 func (x *Dashboard) SetCreateTime(v *timestamppb.Timestamp) {
@@ -550,17 +564,22 @@ func (x *Dashboard) SetTiles(v []*DashboardTile) {
 
 func (x *Dashboard) SetDefaultTimeRange(v v1.TimeRangePreset) {
 	x.xxx_hidden_DefaultTimeRange = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 11)
 }
 
 func (x *Dashboard) SetDefaultGranularity(v v11.Granularity) {
 	x.xxx_hidden_DefaultGranularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 11)
 }
 
 func (x *Dashboard) SetShareId(v string) {
 	x.xxx_hidden_ShareId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 11)
+}
+
+func (x *Dashboard) SetHasSharePassword(v bool) {
+	x.xxx_hidden_HasSharePassword = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 11)
 }
 
 func (x *Dashboard) HasId() bool {
@@ -626,6 +645,13 @@ func (x *Dashboard) HasShareId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
 }
 
+func (x *Dashboard) HasHasSharePassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
 func (x *Dashboard) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -669,6 +695,11 @@ func (x *Dashboard) ClearShareId() {
 	x.xxx_hidden_ShareId = nil
 }
 
+func (x *Dashboard) ClearHasSharePassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_HasSharePassword = false
+}
+
 type Dashboard_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -683,10 +714,13 @@ type Dashboard_builder struct {
 	DefaultTimeRange   *v1.TimeRangePreset
 	DefaultGranularity *v11.Granularity
 	// share_id is the crypto-random public share token; treat it as a secret
-	// (anyone with it can read the dashboard via SharedDashboardsService). Set
-	// only while public sharing is enabled; empty when the dashboard has never
-	// been shared OR sharing is currently disabled.
+	// (anyone with it can read the dashboard via SharedDashboardsService, unless
+	// it has a password). Set only while public sharing is enabled; empty when the
+	// dashboard has never been shared OR sharing is currently disabled.
 	ShareId *string
+	// Whether the shared link asks for a password. Like share_id, only said while
+	// public sharing is enabled.
+	HasSharePassword *bool
 }
 
 func (b0 Dashboard_builder) Build() *Dashboard {
@@ -694,35 +728,39 @@ func (b0 Dashboard_builder) Build() *Dashboard {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.ProjectId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
 		x.xxx_hidden_ProjectId = b.ProjectId
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.Description != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
 		x.xxx_hidden_Description = b.Description
 	}
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	x.xxx_hidden_Tiles = &b.Tiles
 	if b.DefaultTimeRange != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 11)
 		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
 	}
 	if b.DefaultGranularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 11)
 		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
 	}
 	if b.ShareId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 11)
 		x.xxx_hidden_ShareId = b.ShareId
+	}
+	if b.HasSharePassword != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 11)
+		x.xxx_hidden_HasSharePassword = *b.HasSharePassword
 	}
 	return m0
 }
@@ -3208,6 +3246,7 @@ type DashboardsServiceUpdateRequest struct {
 	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
 	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_IsPublic           bool                   `protobuf:"varint,6,opt,name=is_public,json=isPublic"`
+	xxx_hidden_SharePassword      *string                `protobuf:"bytes,7,opt,name=share_password,json=sharePassword"`
 	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
 	XXX_presence                  [1]uint32
 	unknownFields                 protoimpl.UnknownFields
@@ -3294,34 +3333,49 @@ func (x *DashboardsServiceUpdateRequest) GetIsPublic() bool {
 	return false
 }
 
+func (x *DashboardsServiceUpdateRequest) GetSharePassword() string {
+	if x != nil {
+		if x.xxx_hidden_SharePassword != nil {
+			return *x.xxx_hidden_SharePassword
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *DashboardsServiceUpdateRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) SetDescription(v string) {
 	x.xxx_hidden_Description = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) SetDefaultTimeRange(v v1.TimeRangePreset) {
 	x.xxx_hidden_DefaultTimeRange = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) SetDefaultGranularity(v v11.Granularity) {
 	x.xxx_hidden_DefaultGranularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) SetIsPublic(v bool) {
 	x.xxx_hidden_IsPublic = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetSharePassword(v string) {
+	x.xxx_hidden_SharePassword = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
 }
 
 func (x *DashboardsServiceUpdateRequest) HasId() bool {
@@ -3366,6 +3420,13 @@ func (x *DashboardsServiceUpdateRequest) HasIsPublic() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
+func (x *DashboardsServiceUpdateRequest) HasSharePassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
 func (x *DashboardsServiceUpdateRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -3396,6 +3457,11 @@ func (x *DashboardsServiceUpdateRequest) ClearIsPublic() {
 	x.xxx_hidden_IsPublic = false
 }
 
+func (x *DashboardsServiceUpdateRequest) ClearSharePassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_SharePassword = nil
+}
+
 type DashboardsServiceUpdateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3410,6 +3476,11 @@ type DashboardsServiceUpdateRequest_builder struct {
 	// this field unless it intends to change sharing: sending false disables an
 	// active share.
 	IsPublic *bool
+	// The password the shared link asks for, 6 characters to 72 bytes. OMIT to
+	// leave it unchanged; empty takes it away. A new one shuts out everybody who
+	// opened the link with the one before. It stays while sharing is off, so
+	// enabling sharing again brings it back.
+	SharePassword *string
 }
 
 func (b0 DashboardsServiceUpdateRequest_builder) Build() *DashboardsServiceUpdateRequest {
@@ -3417,28 +3488,32 @@ func (b0 DashboardsServiceUpdateRequest_builder) Build() *DashboardsServiceUpdat
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.Description != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_Description = b.Description
 	}
 	if b.DefaultTimeRange != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
 	}
 	if b.DefaultGranularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
 		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
 	}
 	if b.IsPublic != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
 		x.xxx_hidden_IsPublic = *b.IsPublic
+	}
+	if b.SharePassword != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_SharePassword = b.SharePassword
 	}
 	return m0
 }
@@ -5189,7 +5264,7 @@ var File_dashboard_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/errors/v1/errors.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x82\x04\n" +
+	"(dashboard/dashboards/v1/dashboards.proto\x12\x17dashboard.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/errors/v1/errors.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xb0\x04\n" +
 	"\tDashboard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -5204,7 +5279,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x12default_time_range\x18\b \x01(\x0e2\x1a.common.v1.TimeRangePresetB\b\xbaH\x05\x82\x01\x02\x10\x01R\x10defaultTimeRange\x12Z\n" +
 	"\x13default_granularity\x18\t \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12\x19\n" +
 	"\bshare_id\x18\n" +
-	" \x01(\tR\ashareId\"\xd8\a\n" +
+	" \x01(\tR\ashareId\x12,\n" +
+	"\x12has_share_password\x18\v \x01(\bR\x10hasSharePassword\"\xd8\a\n" +
 	"\rDashboardTile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdashboard_id\x18\x02 \x01(\tR\vdashboardId\x12+\n" +
@@ -5336,14 +5412,16 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1dDashboardsServiceListResponse\x12B\n" +
 	"\n" +
 	"dashboards\x18\x01 \x03(\v2\".dashboard.dashboards.v1.DashboardR\n" +
-	"dashboards\"\xe1\x02\n" +
+	"dashboards\"\xb9\x04\n" +
 	"\x1eDashboardsServiceUpdateRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12.\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
 	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12R\n" +
 	"\x12default_time_range\x18\x04 \x01(\x0e2\x1a.common.v1.TimeRangePresetB\b\xbaH\x05\x82\x01\x02\x10\x01R\x10defaultTimeRange\x12Z\n" +
 	"\x13default_granularity\x18\x05 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12\x1b\n" +
-	"\tis_public\x18\x06 \x01(\bR\bisPublic\"c\n" +
+	"\tis_public\x18\x06 \x01(\bR\bisPublic\x12\xd5\x01\n" +
+	"\x0eshare_password\x18\a \x01(\tB\xad\x01\xbaH\xa9\x01\xba\x01\xa1\x01\n" +
+	"7dashboards_service_update_request.share_password_length\x12Fshare_password must be at least 6 characters, or empty for no password\x1a\x1ethis == '' || this.size() >= 6r\x02(HR\rsharePassword\"c\n" +
 	"\x1fDashboardsServiceUpdateResponse\x12@\n" +
 	"\tdashboard\x18\x01 \x01(\v2\".dashboard.dashboards.v1.DashboardR\tdashboard\"\xdf\x03\n" +
 	"\x1eDashboardsServiceUpsertRequest\x12\x16\n" +
@@ -5409,7 +5487,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"updateTime\x12;\n" +
 	"\x05tiles\x18\b \x03(\v2%.dashboard.dashboards.v1.RenderedTileR\x05tiles\"s\n" +
 	"'DashboardsServiceQueryDashboardResponse\x12H\n" +
-	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\xdd\x03\n" +
+	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\x84\x04\n" +
 	"\x15DashboardTileViewMode\x12(\n" +
 	"$DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDASHBOARD_TILE_VIEW_MODE_LINE\x10\x01\x12!\n" +
@@ -5423,7 +5501,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1cDASHBOARD_TILE_VIEW_MODE_MAP\x10\t\x12&\n" +
 	"\"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN\x10\n" +
 	"\x12)\n" +
-	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v*I\n" +
+	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v\x12%\n" +
+	"!DASHBOARD_TILE_VIEW_MODE_SUNBURST\x10\f*I\n" +
 	"\rComparePeriod\x12\x1e\n" +
 	"\x1aCOMPARE_PERIOD_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x9c\b\n" +

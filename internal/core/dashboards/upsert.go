@@ -46,24 +46,23 @@ type UpsertTileInput struct {
 // dashboard (true last-write-wins under concurrent edits, unless
 // in.ExpectedUpdateTime refuses a dashboard changed since with
 // ErrDashboardChanged). Duplicate non-empty ids within one request are
-// rejected with ErrDuplicateUpsertTileID, and a formula that doesn't parse or
-// reads an event the spec doesn't have with a *TileQueryError.
+// rejected with ErrDuplicateUpsertTileID. A query over the size limit is rejected
+// with a *TileQueryError, and so is a formula that doesn't parse or reads an event
+// the spec doesn't have.
 //
 // Returns the post-state dashboard with tiles in **request order** so the
 // client can map server-assigned ids back to its draft. It is read inside the
 // tx, so its update_time is this save's and never a later writer's.
 func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID string, in UpsertDashboardInput) (result DashboardWithTiles, retErr error) {
-	// Refuse a bad formula, and reject duplicate non-empty tile ids in one
-	// request. Without the id check the loop would run UPDATE twice for the same
+	// Refuse a query that can't be saved, and reject duplicate non-empty tile ids in
+	// one request. Without the id check the loop would run UPDATE twice for the same
 	// row (last-write-wins silently) and the response would include the same
 	// tile twice. protovalidate can't express batch-level cross-element checks
 	// on a repeated field, hence the Go-side check.
 	seenIDs := make(map[string]struct{}, len(in.Tiles))
 	for i, t := range in.Tiles {
-		if insight, ok := t.Payload.Content.(InsightTile); ok {
-			if err := checkFormulas(insight.Spec, fmt.Sprintf("tiles[%d]", i)); err != nil {
-				return DashboardWithTiles{}, err
-			}
+		if err := t.Payload.checkQuery(fmt.Sprintf("tiles[%d]", i)); err != nil {
+			return DashboardWithTiles{}, err
 		}
 		if t.ID == "" {
 			continue
@@ -187,6 +186,10 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 		return DashboardWithTiles{}, recordServiceError(ctx, "failed to list dashboard tiles after upsert", err,
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
+	share, err := lookupShare(ctx, readTx, dashboardID)
+	if err != nil {
+		return DashboardWithTiles{}, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return DashboardWithTiles{}, recordServiceError(ctx, "failed to commit upsert transaction", err,
@@ -208,6 +211,7 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	return DashboardWithTiles{
 		Dashboard: saved,
 		Tiles:     ordered,
+		Share:     share,
 	}, nil
 }
 

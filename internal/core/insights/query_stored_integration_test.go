@@ -60,7 +60,7 @@ func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRe
 	return req
 }
 
-// everyInsight is a question of each insight type, by its name, and one of each other way that retention runs.
+// everyInsight is a question of each insight type, by its name, and one of each other way that trends and retention run.
 func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
@@ -88,6 +88,14 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 	spent[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_SUM)
 	spent[1].SetAggregationProperty("amount")
 	asks := map[string]*insightsv1.InsightQuerySpec{
+		"nested totals": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: eventQueries("view"),
+			Breakdowns: []*insightsv1.Breakdown{
+				insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build(),
+				insightsv1.Breakdown_builder{Property: proto.String("$os")}.Build(),
+			},
+			NestBreakdowns: proto.Bool(true),
+		}.Build(),
 		"lifetime value": insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
 			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),

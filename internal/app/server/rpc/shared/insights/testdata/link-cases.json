@@ -39,6 +39,45 @@
     "q": "S4S9_Qo9CAESCgoICgZzaWdudXAqLQoUCgUkY2l0eRABGgdaw7xyaWNoKAEKFQoEcGxhbhALIgNwcm8iBHRlYW0oAxIQCgYIgJy42AYSBgiYvdHZBhgD"
   },
   {
+    "name": "all events in one line",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {},
+            "combineKinds": true
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "VbbRfwoICAESBAoAMAESEAoGCICcuNgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "a line for each kind of event",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {}
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "-epVMAoGCAESAgoAEhAKBgiAnLjYBhIGCJi90dkGGAM"
+  },
+  {
     "name": "a sum by category, by the week from a Thursday",
     "question": {
       "spec": {
@@ -384,5 +423,64 @@
       "granularity": "GRANULARITY_DAY"
     },
     "q": "HW49oAoVCAEaCwoJJHBsYXRmb3JtSgIIAmABEhAKBgio3rHYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "revenue by country, then by city",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "purchase"
+            },
+            "aggregation": "AGGREGATION_TYPE_SUM",
+            "aggregationProperty": "amount"
+          }
+        ],
+        "breakdowns": [
+          {
+            "property": "$country"
+          },
+          {
+            "property": "$city"
+          }
+        ],
+        "nestBreakdowns": true
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "p5067goyCAESFgoKCghwdXJjaGFzZRAEGgZhbW91bnQaCgoIJGNvdW50cnkaBwoFJGNpdHmoAQESEAoGCICcuNgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "visits by channel, then by campaign",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "session": {
+          "metric": "SESSION_METRIC_SESSIONS"
+        },
+        "breakdowns": [
+          {
+            "property": "$channel"
+          },
+          {
+            "property": "$utmCampaign"
+          }
+        ],
+        "nestBreakdowns": true,
+        "includeCookieless": true
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "sz2FigonCAEaCgoIJGNoYW5uZWwaDgoMJHV0bUNhbXBhaWduSgIIAWABqAEBEhAKBgiAnLjYBhIGCJi90dkGGAM"
   }
 ]

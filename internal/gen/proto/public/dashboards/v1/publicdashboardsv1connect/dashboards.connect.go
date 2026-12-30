@@ -36,12 +36,25 @@ const (
 	// SharedDashboardsServiceQueryProcedure is the fully-qualified name of the
 	// SharedDashboardsService's Query RPC.
 	SharedDashboardsServiceQueryProcedure = "/public.dashboards.v1.SharedDashboardsService/Query"
+	// SharedDashboardsServiceUnlockProcedure is the fully-qualified name of the
+	// SharedDashboardsService's Unlock RPC.
+	SharedDashboardsServiceUnlockProcedure = "/public.dashboards.v1.SharedDashboardsService/Unlock"
 )
 
 // SharedDashboardsServiceClient is a client for the public.dashboards.v1.SharedDashboardsService
 // service.
 type SharedDashboardsServiceClient interface {
+	// A link to a chart keeps its own dates and granularity unless it lets others change them. A
+	// time_range or a granularity then gets FailedPrecondition with SHARE_DATES_FIXED, whatever it
+	// says.
+	// A link with a password takes the viewer_token that Unlock gave for it. Without a valid one the
+	// answer is PermissionDenied with SHARE_PASSWORD_REQUIRED, and says nothing else about the link.
 	Query(context.Context, *connect.Request[v1.SharedDashboardsServiceQueryRequest]) (*connect.Response[v1.SharedDashboardsServiceQueryResponse], error)
+	// Trades a link's password for a viewer_token. A wrong one is PermissionDenied with
+	// SHARE_PASSWORD_WRONG. After 5 wrong ones in 15 minutes from one address, or 50 in a day from
+	// all of them, the link takes no password, not even the right one, and the answer is
+	// ResourceExhausted with SHARE_UNLOCK_LIMIT. A link without a password takes any.
+	Unlock(context.Context, *connect.Request[v1.SharedDashboardsServiceUnlockRequest]) (*connect.Response[v1.SharedDashboardsServiceUnlockResponse], error)
 }
 
 // NewSharedDashboardsServiceClient constructs a client for the
@@ -62,12 +75,19 @@ func NewSharedDashboardsServiceClient(httpClient connect.HTTPClient, baseURL str
 			connect.WithSchema(sharedDashboardsServiceMethods.ByName("Query")),
 			connect.WithClientOptions(opts...),
 		),
+		unlock: connect.NewClient[v1.SharedDashboardsServiceUnlockRequest, v1.SharedDashboardsServiceUnlockResponse](
+			httpClient,
+			baseURL+SharedDashboardsServiceUnlockProcedure,
+			connect.WithSchema(sharedDashboardsServiceMethods.ByName("Unlock")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // sharedDashboardsServiceClient implements SharedDashboardsServiceClient.
 type sharedDashboardsServiceClient struct {
-	query *connect.Client[v1.SharedDashboardsServiceQueryRequest, v1.SharedDashboardsServiceQueryResponse]
+	query  *connect.Client[v1.SharedDashboardsServiceQueryRequest, v1.SharedDashboardsServiceQueryResponse]
+	unlock *connect.Client[v1.SharedDashboardsServiceUnlockRequest, v1.SharedDashboardsServiceUnlockResponse]
 }
 
 // Query calls public.dashboards.v1.SharedDashboardsService.Query.
@@ -75,10 +95,25 @@ func (c *sharedDashboardsServiceClient) Query(ctx context.Context, req *connect.
 	return c.query.CallUnary(ctx, req)
 }
 
+// Unlock calls public.dashboards.v1.SharedDashboardsService.Unlock.
+func (c *sharedDashboardsServiceClient) Unlock(ctx context.Context, req *connect.Request[v1.SharedDashboardsServiceUnlockRequest]) (*connect.Response[v1.SharedDashboardsServiceUnlockResponse], error) {
+	return c.unlock.CallUnary(ctx, req)
+}
+
 // SharedDashboardsServiceHandler is an implementation of the
 // public.dashboards.v1.SharedDashboardsService service.
 type SharedDashboardsServiceHandler interface {
+	// A link to a chart keeps its own dates and granularity unless it lets others change them. A
+	// time_range or a granularity then gets FailedPrecondition with SHARE_DATES_FIXED, whatever it
+	// says.
+	// A link with a password takes the viewer_token that Unlock gave for it. Without a valid one the
+	// answer is PermissionDenied with SHARE_PASSWORD_REQUIRED, and says nothing else about the link.
 	Query(context.Context, *connect.Request[v1.SharedDashboardsServiceQueryRequest]) (*connect.Response[v1.SharedDashboardsServiceQueryResponse], error)
+	// Trades a link's password for a viewer_token. A wrong one is PermissionDenied with
+	// SHARE_PASSWORD_WRONG. After 5 wrong ones in 15 minutes from one address, or 50 in a day from
+	// all of them, the link takes no password, not even the right one, and the answer is
+	// ResourceExhausted with SHARE_UNLOCK_LIMIT. A link without a password takes any.
+	Unlock(context.Context, *connect.Request[v1.SharedDashboardsServiceUnlockRequest]) (*connect.Response[v1.SharedDashboardsServiceUnlockResponse], error)
 }
 
 // NewSharedDashboardsServiceHandler builds an HTTP handler from the service implementation. It
@@ -94,10 +129,18 @@ func NewSharedDashboardsServiceHandler(svc SharedDashboardsServiceHandler, opts 
 		connect.WithSchema(sharedDashboardsServiceMethods.ByName("Query")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sharedDashboardsServiceUnlockHandler := connect.NewUnaryHandler(
+		SharedDashboardsServiceUnlockProcedure,
+		svc.Unlock,
+		connect.WithSchema(sharedDashboardsServiceMethods.ByName("Unlock")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/public.dashboards.v1.SharedDashboardsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SharedDashboardsServiceQueryProcedure:
 			sharedDashboardsServiceQueryHandler.ServeHTTP(w, r)
+		case SharedDashboardsServiceUnlockProcedure:
+			sharedDashboardsServiceUnlockHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -109,4 +152,8 @@ type UnimplementedSharedDashboardsServiceHandler struct{}
 
 func (UnimplementedSharedDashboardsServiceHandler) Query(context.Context, *connect.Request[v1.SharedDashboardsServiceQueryRequest]) (*connect.Response[v1.SharedDashboardsServiceQueryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.dashboards.v1.SharedDashboardsService.Query is not implemented"))
+}
+
+func (UnimplementedSharedDashboardsServiceHandler) Unlock(context.Context, *connect.Request[v1.SharedDashboardsServiceUnlockRequest]) (*connect.Response[v1.SharedDashboardsServiceUnlockResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.dashboards.v1.SharedDashboardsService.Unlock is not implemented"))
 }

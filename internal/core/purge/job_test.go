@@ -466,6 +466,9 @@ func (f *fixture) seedProject(t *testing.T, name string) string {
 			[]any{xid.New().String(), dashboardID}},
 		{"insert into dashboard_shares (id, dashboard_id, project_id, share_token) values ($1, $2, $3, $4)",
 			[]any{xid.New().String(), dashboardID, p.ID, hex.EncodeToString(token)}},
+		{`insert into insight_shares (id, project_id, share_token, display_name, insight_query, view_mode, granularity, rolling_range)
+			values ($1, $2, $3, 'Signups', '{}', '', 'GRANULARITY_DAY', 'ROLLING_RANGE_TODAY')`,
+			[]any{xid.New().String(), p.ID, hex.EncodeToString(token)}},
 		{"insert into campaigns (id, name, notification_data, project_id) values ($1, 'Push', '{}', $2)",
 			[]any{xid.New().String(), p.ID}},
 		{"insert into compliance_requests (id, project_id, kind, external_id) values ($1, $2, 'erase', 'user-1')",

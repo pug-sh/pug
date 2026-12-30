@@ -57,10 +57,13 @@ message Dashboard {
   common.v1.TimeRangePreset default_time_range = 8 [(buf.validate.field).enum.defined_only = true];
   shared.insights.v1.Granularity default_granularity = 9 [(buf.validate.field).enum.defined_only = true];
   // share_id is the crypto-random public share token; treat it as a secret
-  // (anyone with it can read the dashboard via SharedDashboardsService). Set
-  // only while public sharing is enabled; empty when the dashboard has never
-  // been shared OR sharing is currently disabled.
+  // (anyone with it can read the dashboard via SharedDashboardsService, unless
+  // it has a password). Set only while public sharing is enabled; empty when the
+  // dashboard has never been shared OR sharing is currently disabled.
   string share_id = 10;
+  // Whether the shared link asks for a password. Like share_id, only said while
+  // public sharing is enabled.
+  bool has_share_password = 11;
 }
 
 message DashboardTile {
@@ -104,6 +107,10 @@ enum DashboardTileViewMode {
   DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN = 10;
   // The only view a weekday and hour insight can take.
   DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR = 11;
+  // Rings of a trend's nested_totals, the first breakdown innermost. Saving a tile with this
+  // view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
+  // other view turns it off.
+  DASHBOARD_TILE_VIEW_MODE_SUNBURST = 12;
 }
 
 // ComparePeriod selects an automatic comparison window for KPI / trend tiles.
@@ -349,6 +356,18 @@ message DashboardsServiceUpdateRequest {
   // this field unless it intends to change sharing: sending false disables an
   // active share.
   bool is_public = 6;
+  // The password the shared link asks for, 6 characters to 72 bytes. OMIT to
+  // leave it unchanged; empty takes it away. A new one shuts out everybody who
+  // opened the link with the one before. It stays while sharing is off, so
+  // enabling sharing again brings it back.
+  string share_password = 7 [(buf.validate.field) = {
+    string: {max_bytes: 72}
+    cel: {
+      id: "dashboards_service_update_request.share_password_length"
+      message: "share_password must be at least 6 characters, or empty for no password"
+      expression: "this == '' || this.size() >= 6"
+    }
+  }];
 }
 
 message DashboardsServiceUpdateResponse {

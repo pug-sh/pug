@@ -2,31 +2,20 @@ package dashboards
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/sharelinks"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
-
-// newShareToken returns a 32-byte cryptographically-random token, hex-encoded
-// (64 chars). It is the sole secret gating the unauthenticated
-// SharedDashboardsService.Query, so it must come from crypto/rand, not a
-// monotonic id generator like xid (mirrors auth.newActionToken).
-func newShareToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("crypto/rand: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
 
 // dbwriteShareToDbread bridges the independently-generated write/read structs
 // for dashboard_shares (the columns match 1:1 but the Go types are distinct, per
@@ -35,13 +24,14 @@ func newShareToken() (string, error) {
 // the write-return path. TestDbwriteShareToDbread_FieldParity pins the count.
 func dbwriteShareToDbread(share dbwrite.DashboardShare) dbread.DashboardShare {
 	return dbread.DashboardShare{
-		ID:          share.ID,
-		DashboardID: share.DashboardID,
-		ProjectID:   share.ProjectID,
-		ShareToken:  share.ShareToken,
-		Enabled:     share.Enabled,
-		CreateTime:  share.CreateTime,
-		UpdateTime:  share.UpdateTime,
+		ID:           share.ID,
+		DashboardID:  share.DashboardID,
+		ProjectID:    share.ProjectID,
+		ShareToken:   share.ShareToken,
+		Enabled:      share.Enabled,
+		CreateTime:   share.CreateTime,
+		UpdateTime:   share.UpdateTime,
+		PasswordHash: share.PasswordHash,
 	}
 }
 
@@ -72,24 +62,28 @@ func lookupShare(ctx context.Context, r *dbread.Queries, dashboardID string) (*d
 	return enabledShare(share), nil
 }
 
-// setShare upserts the share row for a dashboard, toggling enabled without
-// rotating the id or share token on re-enable. The freshly-minted id and
-// crypto-random token are used only on the first INSERT; ON CONFLICT preserves
-// the existing ones (see UpsertDashboardShare), so a public link survives a
-// disable/re-enable cycle.
-func setShare(ctx context.Context, w *dbwrite.Queries, projectID, dashboardID string, enabled bool) (*dbread.DashboardShare, error) {
-	token, err := newShareToken()
+// setShare upserts the share row for a dashboard. A nil enabled or passwordHash
+// leaves the stored one, and an empty passwordHash takes the password away. The
+// freshly-minted id and crypto-random token are used only on the first INSERT; ON
+// CONFLICT preserves the existing ones (see UpsertDashboardShare), so a public link
+// survives a disable/re-enable cycle.
+func setShare(ctx context.Context, w *dbwrite.Queries, projectID, dashboardID string, enabled *bool, passwordHash *string) (*dbread.DashboardShare, error) {
+	token, err := sharelinks.NewToken()
 	if err != nil {
 		return nil, recordServiceError(ctx, "failed to generate share token", err,
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
-	share, err := w.UpsertDashboardShare(ctx, dbwrite.UpsertDashboardShareParams{
-		ID:          xid.New().String(),
-		DashboardID: dashboardID,
-		ProjectID:   projectID,
-		ShareToken:  token,
-		Enabled:     enabled,
-	})
+	params := dbwrite.UpsertDashboardShareParams{
+		ID:           xid.New().String(),
+		DashboardID:  dashboardID,
+		ProjectID:    projectID,
+		ShareToken:   token,
+		PasswordHash: postgres.NewNullableText(passwordHash),
+	}
+	if enabled != nil {
+		params.Enabled = pgtype.Bool{Bool: *enabled, Valid: true}
+	}
+	share, err := w.UpsertDashboardShare(ctx, params)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			slog.DebugContext(ctx, "set dashboard share: dashboard not found",
@@ -111,20 +105,46 @@ type SharedDashboard struct {
 	ReportingTimezone string
 }
 
-// GetSharedDashboard loads a dashboard, its tiles and its project's reporting
-// timezone via an enabled share token.
-// The token is the public capability secret, so it is never written to logs or
-// telemetry attributes; diagnostics key on the resolved dashboard_id instead.
-func (s *Service) GetSharedDashboard(ctx context.Context, shareToken string) (SharedDashboard, error) {
+// enabledShareByToken finds a share by its token, which is the public capability
+// secret, so it is never written to logs or telemetry attributes; diagnostics key on
+// the resolved dashboard_id instead.
+func (s *Service) enabledShareByToken(ctx context.Context, shareToken string) (dbread.DashboardShare, error) {
 	share, err := s.read.GetEnabledDashboardShareByToken(ctx, shareToken)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			slog.DebugContext(ctx, "get shared dashboard: share token not found or disabled")
-			return SharedDashboard{}, ErrDashboardNotFound
+			return dbread.DashboardShare{}, ErrDashboardNotFound
 		}
-		return SharedDashboard{}, recordServiceError(ctx, "failed to get dashboard share by token", err)
+		return dbread.DashboardShare{}, recordServiceError(ctx, "failed to get dashboard share by token", err)
 	}
 	telemetry.SetTenant(ctx, "", share.ProjectID)
+	return share, nil
+}
+
+func linkOf(share dbread.DashboardShare) sharelinks.Link {
+	return sharelinks.Link{Token: share.ShareToken, PasswordHash: share.PasswordHash.String}
+}
+
+// SharedLink is the link of an enabled share token, for whoever checks its password.
+func (s *Service) SharedLink(ctx context.Context, shareToken string) (sharelinks.Link, error) {
+	share, err := s.enabledShareByToken(ctx, shareToken)
+	if err != nil {
+		return sharelinks.Link{}, err
+	}
+	return linkOf(share), nil
+}
+
+// GetSharedDashboard loads a dashboard, its tiles and its project's reporting
+// timezone via an enabled share token. It returns sharelinks.ErrLocked, and reads
+// nothing about the dashboard, if the link has a password and the viewer isn't in.
+func (s *Service) GetSharedDashboard(ctx context.Context, shareToken string, viewer sharelinks.Viewer) (SharedDashboard, error) {
+	share, err := s.enabledShareByToken(ctx, shareToken)
+	if err != nil {
+		return SharedDashboard{}, err
+	}
+	if err := viewer.Open(linkOf(share)); err != nil {
+		return SharedDashboard{}, err
+	}
 
 	dashboard, err := s.read.GetDashboardByIDAndProjectID(ctx, dbread.GetDashboardByIDAndProjectIDParams{
 		ID:        share.DashboardID,

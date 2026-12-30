@@ -9,10 +9,12 @@ import (
 	"reflect"
 	"sync"
 
+	"buf.build/go/protovalidate"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -57,6 +59,9 @@ type EncodedTilePayload struct {
 // come from proto marshaling; each is wrapped with the offending sub-field so
 // operators can triage without re-reading the diff.
 func (p TilePayload) Encode() (EncodedTilePayload, error) {
+	if paired, err := p.pairNesting(); err == nil {
+		p = paired
+	}
 	contentEnc, err := p.Content.Encode()
 	if err != nil {
 		return EncodedTilePayload{}, fmt.Errorf("encode content: %w", err)
@@ -98,6 +103,46 @@ func (p TilePayload) Encode() (EncodedTilePayload, error) {
 		Position:      positionMap,
 		PayloadHash:   hash,
 	}, nil
+}
+
+// pairNesting returns p with its spec's nest_breakdowns on if its view is the
+// sunburst, and off if it is any other: a sunburst has nothing else to draw, and no
+// other view draws nested totals. The error says why the spec of a sunburst can't
+// have it, and p then stays as it is.
+func (p TilePayload) pairNesting() (TilePayload, error) {
+	insight, ok := p.Content.(InsightTile)
+	sunburst := p.ViewMode == dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+	if !ok || insight.Spec.GetNestBreakdowns() == sunburst {
+		return p, nil
+	}
+	spec := proto.CloneOf(insight.Spec)
+	if sunburst {
+		spec.SetNestBreakdowns(true)
+		if err := protovalidate.Validate(spec, protovalidate.WithFailFast()); err != nil {
+			return p, err
+		}
+	} else {
+		spec.ClearNestBreakdowns()
+	}
+	p.Content = InsightTile{Spec: spec}
+	return p, nil
+}
+
+// checkQuery refuses an insight tile whose spec is over the size limit as Encode
+// saves it, so with the nest_breakdowns that a sunburst gets, or has a formula that
+// checkFormulas refuses. label names the tile.
+func (p TilePayload) checkQuery(label string) error {
+	if paired, err := p.pairNesting(); err == nil {
+		p = paired
+	}
+	insight, ok := p.Content.(InsightTile)
+	if !ok {
+		return nil
+	}
+	if err := coreinsights.CheckSpecSize(insight.Spec); err != nil {
+		return &TileQueryError{Message: fmt.Sprintf("%s: %v", label, err)}
+	}
+	return checkFormulas(insight.Spec, label)
 }
 
 // keepStored is what to save for a stored tile whose content the call doesn't
@@ -201,7 +246,8 @@ func normalizedTileViewModeProto(kind TileKind, viewMode dashboardsv1.DashboardT
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_PIE,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
-			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR:
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST:
 			return viewMode
 		default:
 			return dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE
