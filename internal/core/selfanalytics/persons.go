@@ -2,7 +2,6 @@ package selfanalytics
 
 import (
 	"context"
-	"fmt"
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -27,7 +26,7 @@ func persons(ctx context.Context, r *dbread.Queries, subjects []subject) (map[su
 	}
 	rows, err := r.ListToldPersons(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("look up whom events are told of: %w", err)
+		return nil, failed(ctx, "look up whom events are told of", err)
 	}
 	told := make(map[subject]string, len(rows))
 	for _, row := range rows {

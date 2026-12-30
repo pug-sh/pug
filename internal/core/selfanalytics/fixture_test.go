@@ -10,6 +10,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -45,6 +46,13 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+func newID() string { return xid.New().String() }
+
+// service is a job's service. A test that needs ClickHouse sets its ch.
+func (f *fixture) service() *Service {
+	return NewService(Config{ProjectID: f.project}, f.pg, nil, f.js)
+}
+
 func (f *fixture) exec(sql string, args ...any) {
 	f.t.Helper()
 	if _, err := f.pg.Exec(f.t.Context(), sql, args...); err != nil {
@@ -54,14 +62,14 @@ func (f *fixture) exec(sql string, args ...any) {
 
 func (f *fixture) newCustomer(email string, at time.Time) string {
 	f.t.Helper()
-	id := xid.New().String()
+	id := newID()
 	f.exec("insert into customers (id, display_name, email, password_hash, picture_uri, create_time) values ($1, '', $2, '', '', $3)", id, email, at)
 	return id
 }
 
 func (f *fixture) newOrg(at time.Time) string {
 	f.t.Helper()
-	id := xid.New().String()
+	id := newID()
 	f.exec("insert into orgs (id, display_name, create_time) values ($1, 'Acme', $2)", id, at)
 	return id
 }
@@ -73,8 +81,17 @@ func (f *fixture) join(org, customer, role string, at time.Time) {
 
 func (f *fixture) newProject(org string, at time.Time) string {
 	f.t.Helper()
-	id := xid.New().String()
-	f.exec("insert into projects (id, org_id, display_name, create_time) values ($1, $2, 'Web', $3)", id, org, at)
+	id := newID()
+	f.exec("insert into projects (id, org_id, display_name, create_time) values ($1, $2, $3, $4)", id, org, id, at)
+	return id
+}
+
+func (f *fixture) newSubscription(org string, at time.Time) string {
+	f.t.Helper()
+	id := newID()
+	f.exec(`insert into billing_subscriptions (create_time, currency, current_period_start, id, org_id, plan_slug, price_cents,
+		provider, provider_customer_id, provider_status, provider_sub_id, provider_updated_at, status)
+		values ($1, 'USD', $1, $2, $3, $4, 0, 'dodo', 'cus', 'active', $5, $1, 'active')`, at, id, org, entitlement.SlugUsage, id)
 	return id
 }
 

@@ -14,7 +14,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	coreevents "github.com/pug-sh/pug/internal/core/events"
-	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -48,7 +47,7 @@ type Sender struct {
 type call struct {
 	about      subject
 	kind       string
-	properties map[string]*commonv1.PropertyValue
+	properties props
 	at         time.Time
 	last       bool // not an event: Close puts it behind all of them
 }
@@ -156,7 +155,6 @@ func (s *Sender) send(batch []call) {
 	}
 	told, err := persons(ctx, s.reads, subjects)
 	if err != nil {
-		_ = failed(ctx, "send live events", err)
 		drop(ctx, "person", len(batch))
 		return
 	}

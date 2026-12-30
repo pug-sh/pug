@@ -39,7 +39,7 @@ func TestFieldsOfEveryStandardEvent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, want := mt.New(), map[string]*commonv1.PropertyValue{}
+		m, want := mt.New(), props{}
 		if got, err := fields(m); err != nil || len(got) != 0 {
 			t.Errorf("%s without a field set has %v, %v", kind, got, err)
 		}
@@ -87,7 +87,7 @@ func TestStandard(t *testing.T) {
 
 func TestNewEvent(t *testing.T) {
 	at := time.Date(2026, time.December, 30, 23, 59, 59, 123456000, time.UTC)
-	e, err := newEvent(eventID("signup", "c1"), "c1", "signup", at, map[string]*commonv1.PropertyValue{"method": text("email")})
+	e, err := newEvent(eventID("signup", "c1"), "c1", "signup", at, props{"method": text("email")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestNewEvent(t *testing.T) {
 		},
 		"no kind": func() error { _, err := newEvent(uuid.New(), "c1", "", at, nil); return err },
 		"a value that is too long": func() error {
-			_, err := newEvent(uuid.New(), "c1", "signup", at, map[string]*commonv1.PropertyValue{"method": text(strings.Repeat("a", 1025))})
+			_, err := newEvent(uuid.New(), "c1", "signup", at, props{"method": text(strings.Repeat("a", 1025))})
 			return err
 		},
 	} {

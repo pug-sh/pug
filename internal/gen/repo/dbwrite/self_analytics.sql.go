@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createSelfAnalyticsEvents = `-- name: CreateSelfAnalyticsEvents :execrows
+const createSelfAnalyticsEvents = `-- name: CreateSelfAnalyticsEvents :exec
 insert into self_analytics_events (project_id, kind, key, customer_id, event)
 select $1::text, unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::text[])::jsonb
 on conflict do nothing
@@ -25,19 +25,16 @@ type CreateSelfAnalyticsEventsParams struct {
 	Events      []string
 }
 
-// Stores events for the job to send. One that the project was told already, or that waits, stays as it is.
-func (q *Queries) CreateSelfAnalyticsEvents(ctx context.Context, arg CreateSelfAnalyticsEventsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, createSelfAnalyticsEvents,
+// Stores events for the job to send. One that waits already stays as it is, and so does the mark of one that was sent.
+func (q *Queries) CreateSelfAnalyticsEvents(ctx context.Context, arg CreateSelfAnalyticsEventsParams) error {
+	_, err := q.db.Exec(ctx, createSelfAnalyticsEvents,
 		arg.ProjectID,
 		arg.Kinds,
 		arg.Keys,
 		arg.CustomerIds,
 		arg.Events,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
 
 const markSelfAnalyticsEventsSent = `-- name: MarkSelfAnalyticsEventsSent :exec

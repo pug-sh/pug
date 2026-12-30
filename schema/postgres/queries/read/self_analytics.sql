@@ -27,7 +27,7 @@ where c.id > @after_id::char(20)
   and not exists (
     select 1 from self_analytics_events e where e.project_id = @project_id and e.kind = 'signup' and e.key = c.id
   )
-order by c.id, own_org desc, m.org_id
+order by c.id, own_org desc, m.joined_via_domain nulls first, m.org_id
 limit @page_size;
 
 -- name: ListUnreportedProjects :many

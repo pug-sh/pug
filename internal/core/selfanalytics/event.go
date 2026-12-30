@@ -17,6 +17,9 @@ import (
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
+// props are the properties of an event.
+type props = map[string]*commonv1.PropertyValue
+
 // namespace makes the ids below. With another one, an event that is sent again would be stored a second time.
 var namespace = uuid.MustParse("03cc31c9-74bf-4e9c-9b9e-be95e6caa589")
 
@@ -31,14 +34,14 @@ func sessionID(customerID string, at time.Time) string {
 }
 
 // newEvent builds an event about a customer. It is held to every rule that an SDK's event has to pass.
-func newEvent(id uuid.UUID, customerID, kind string, at time.Time, properties map[string]*commonv1.PropertyValue) (*eventsv1.Event, error) {
+func newEvent(id uuid.UUID, customerID, kind string, at time.Time, properties props) (*eventsv1.Event, error) {
 	e := eventsv1.Event_builder{
 		EventId:    proto.String(id.String()),
 		DistinctId: proto.String(customerID),
 		SessionId:  proto.String(sessionID(customerID, at)),
 		Kind:       proto.String(kind),
 		OccurTime:  timestamppb.New(at),
-		AutoProperties: map[string]*commonv1.PropertyValue{
+		AutoProperties: props{
 			autoprop.PropLib:      text("pug"),
 			autoprop.PropPlatform: text("server"),
 		},
@@ -51,7 +54,7 @@ func newEvent(id uuid.UUID, customerID, kind string, at time.Time, properties ma
 }
 
 // standard returns the kind and the properties of m, one of the standard events in proto/common/events/v1, as SDKs send them.
-func standard(m proto.Message) (string, map[string]*commonv1.PropertyValue, error) {
+func standard(m proto.Message) (string, props, error) {
 	md := m.ProtoReflect().Descriptor()
 	kind, _ := proto.GetExtension(md.Options(), commoneventsv1.E_Kind).(string)
 	if kind == "" {
@@ -65,8 +68,8 @@ func standard(m proto.Message) (string, map[string]*commonv1.PropertyValue, erro
 }
 
 // fields returns the fields of m that are set, a zero included, each under its JSON name.
-func fields(m protoreflect.Message) (map[string]*commonv1.PropertyValue, error) {
-	properties := make(map[string]*commonv1.PropertyValue)
+func fields(m protoreflect.Message) (props, error) {
+	properties := make(props)
 	var err error
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		var value commonv1.PropertyValue_builder
@@ -97,4 +100,8 @@ func fields(m protoreflect.Message) (map[string]*commonv1.PropertyValue, error) 
 
 func text(s string) *commonv1.PropertyValue {
 	return commonv1.PropertyValue_builder{StringValue: &s}.Build()
+}
+
+func number(n int64) *commonv1.PropertyValue {
+	return commonv1.PropertyValue_builder{IntValue: &n}.Build()
 }

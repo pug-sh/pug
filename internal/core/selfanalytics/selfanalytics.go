@@ -4,10 +4,18 @@ package selfanalytics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go/jetstream"
+
+	coreevents "github.com/pug-sh/pug/internal/core/events"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -16,6 +24,46 @@ type Config struct {
 	ProjectID string `env:"PUG_SELF_ANALYTICS_PROJECT_ID"`
 }
 
+// reader is *insights.Executor, which runs a query within limits.
+type reader interface {
+	EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error
+}
+
+// Service is the job's part: it reads what pug has stored and tells of what the project hasn't heard yet.
+type Service struct {
+	projectID string
+	pg        *pgxpool.Pool
+	reads     *dbread.Queries
+	writes    *dbwrite.Queries
+	ch        reader
+	publisher *coreevents.Publisher
+}
+
+// NewService takes a pool that can write, since the marks of what was told have to be read as they are now.
+func NewService(cfg Config, pg *pgxpool.Pool, ch reader, js jetstream.JetStream) *Service {
+	return &Service{
+		projectID: cfg.ProjectID,
+		pg:        pg,
+		reads:     dbread.New(pg),
+		writes:    dbwrite.New(pg),
+		ch:        ch,
+		publisher: coreevents.NewPublisher(js),
+	}
+}
+
+// Pass tells the project what it wasn't told yet. A step that fails doesn't stop the others, and the next pass tries it again.
+func (s *Service) Pass(ctx context.Context) error {
+	if _, err := s.reads.GetProjectByID(ctx, s.projectID); err != nil {
+		return failed(ctx, "find the project that gets the events", err)
+	}
+	found := errors.Join(s.signups(ctx), s.firstEvents(ctx), s.firstInsights(ctx), s.subscriptions(ctx))
+	sent, err := s.send(ctx)
+	err = errors.Join(found, err)
+	slog.InfoContext(ctx, "self analytics pass", slog.Int("sent", sent), slog.Bool("failed", err != nil))
+	return err
+}
+
+// failed wraps a step's error, then logs and records it.
 func failed(ctx context.Context, op string, err error, attrs ...any) error {
 	err = fmt.Errorf("self analytics: %s: %w", op, err)
 	slog.ErrorContext(ctx, "self analytics step failed", append(attrs, slogx.Error(err))...)
