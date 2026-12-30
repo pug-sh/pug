@@ -75,11 +75,17 @@ func TestRunRecordsAFailureOnce(t *testing.T) {
 		t.Fatalf("SetupSDK: %v", err)
 	}
 	pg, ch, nats := testutil.SetupPostgres(t), testutil.SetupClickHouse(t), testutil.SetupNATS(t)
-	works := map[string]string{"DATABASE_URL": pg.PgW.Config().ConnString(), "CLICKHOUSE_URL": ch.URL, "NATS_URL": nats.URL, setting: xid.New().String()}
+	works := map[string]string{
+		"DATABASE_URL":   pg.PgW.Config().ConnString(),
+		"CLICKHOUSE_URL": ch.URL + "?max_untracked_memory=0", // or ClickHouse lets a query's first 4 MiB go
+		"NATS_URL":       nats.URL,
+		setting:          xid.New().String(),
+	}
 	for name, broken := range map[string][2]string{
 		"without Postgres":           {"DATABASE_URL", "postgres://127.0.0.1:1/pug"},
 		"without ClickHouse":         {"CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default"},
 		"without NATS":               {"NATS_URL", "nats://127.0.0.1:1"},
+		"a query past its memory":    {"PUG_INSIGHTS_MAX_MEMORY_USAGE", "1"},
 		"a project that isn't there": {setting, xid.New().String()},
 	} {
 		t.Run(name, func(t *testing.T) {
