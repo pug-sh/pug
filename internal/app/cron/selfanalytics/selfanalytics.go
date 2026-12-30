@@ -104,8 +104,8 @@ func Run(ctx context.Context) error {
 			slog.InfoContext(ctx, "another pass holds the self analytics lock; nothing to do")
 			return nil
 		}
-		if _, limited := errors.AsType[*coreinsights.LimitError](err); limited {
-			telemetry.RecordError(ctx, err) // It was only a warning where it arose.
+		if coreinsights.OnlyWarned(err) {
+			telemetry.RecordError(ctx, err)
 		}
 		slog.ErrorContext(ctx, "self analytics pass failed", slogx.Error(err)) // puglint:exempt (recorded where it arose)
 		return err

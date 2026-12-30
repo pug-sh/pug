@@ -82,8 +82,8 @@ func Run(ctx context.Context) error {
 		executor := coreinsights.NewExecutor(ch, coreinsights.WithMaxMemoryUsage(insightsCfg.MaxMemoryUsage))
 		cores, err := executor.Cores(ctx)
 		if err != nil {
-			if _, limited := errors.AsType[*coreinsights.LimitError](err); limited {
-				telemetry.RecordError(ctx, err) // It was only a warning where it arose.
+			if coreinsights.OnlyWarned(err) {
+				telemetry.RecordError(ctx, err)
 			}
 			return err
 		}
