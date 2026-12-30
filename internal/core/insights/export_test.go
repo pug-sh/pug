@@ -78,6 +78,13 @@ func SetMaxRawRows(t *testing.T, n int) {
 	t.Cleanup(func() { maxRawRows = old })
 }
 
+// SetMaxTimedTries has one test's funnels time n tries at most.
+func SetMaxTimedTries(t *testing.T, n int64) {
+	old := maxTimedTries
+	maxTimedTries = n
+	t.Cleanup(func() { maxTimedTries = old })
+}
+
 // QueryFunnelUserEvents returns the events of everybody in q's answer.
 func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelUserEvents, error) {
 	var users []FunnelUserEvents

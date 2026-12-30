@@ -195,10 +195,17 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			must(t, err)
 			timing, err := BuildFunnelTimingQuery(req, "p1")
 			must(t, err)
+			req.GetSpec().SetSameProperties([]string{"order_id"})
+			timingByTry, err := BuildFunnelTimingQuery(req, "p1")
+			must(t, err)
+			stepEvents, _, err := stepEventsQuery(req, "p1")
+			must(t, err)
 			return []botScan{
 				{"counts", counts.SQL(), botNeedleAliased, 1},
 				// windowFunnel pre-filter + tagged CTE.
 				{"timing", timing.SQL(), botNeedleAliased, 2},
+				{"timing by try", timingByTry.SQL(), botNeedleAliased, 1},
+				{"step events", stepEvents, botNeedleAliased, 1},
 			}
 		},
 

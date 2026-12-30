@@ -1,7 +1,9 @@
 package insights_test
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -39,16 +41,25 @@ func funnelReq(window time.Duration, steps ...*insightsv1.EventQuery) *insightsv
 	return insightsv1.QueryRequest_builder{Spec: spec, TimeRange: statsRange(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}.Build()
 }
 
-// funnel asks req, and writes each step as how many people reached it and the seconds it took each of them,
-// so a step has as many times as people.
-func funnel(t *testing.T, e *insights.Executor, project string, req *insightsv1.QueryRequest) string {
+func askFunnel(t *testing.T, e *insights.Executor, project string, req *insightsv1.QueryRequest) *insightsv1.FunnelResult {
 	t.Helper()
 	resp, err := insights.ExecuteQuery(t.Context(), e, project, req, utc(3, 20, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return resp.GetFunnel()
+}
+
+// funnel asks req, and writes each step as how many people reached it and the seconds it took each of them,
+// so a step has as many times as people.
+func funnel(t *testing.T, e *insights.Executor, project string, req *insightsv1.QueryRequest) string {
+	t.Helper()
+	return funnelText(askFunnel(t, e, project, req))
+}
+
+func funnelText(result *insightsv1.FunnelResult) string {
 	var lines []string
-	for _, series := range resp.GetFunnel().GetSeries() {
+	for _, series := range result.GetSeries() {
 		var steps []string
 		for i, step := range series.GetSteps() {
 			text := fmt.Sprint(step.GetTotal())
@@ -225,8 +236,8 @@ func TestIntegration_FunnelTakesACopyForTheSameEvent(t *testing.T) {
 	}
 }
 
-// Random people in random funnels, with and without steps that can share an event, against a search that tries every
-// start.
+// Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
+// against a search that tries every start.
 func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -235,59 +246,95 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 
 	random := rand.New(rand.NewPCG(3, 4))
-	at := utc(3, 4, 10, 0)
 	seconds := func(n int) time.Duration { return time.Duration(n) * time.Second }
-	pages := []string{"home", "pricing", "docs"}
-	people := map[string][]action{}
+	pick := func(values ...string) string { return values[random.IntN(len(values))] }
 	var events []action
 	for i := range 300 {
-		user := fmt.Sprintf("user-%d", i)
-		moments := random.Perm(60)[:1+random.IntN(8)] // no two in the same second
-		slices.Sort(moments)
-		for _, n := range moments {
-			event := action{kind: "page_view", user: user, at: at.Add(seconds(n)), props: []string{"page", pages[random.IntN(len(pages))]}}
-			if random.IntN(3) == 0 {
-				event.kind = "click"
-			}
-			people[user] = append(people[user], event)
+		person := fmt.Sprintf("person-%d", i)
+		ids := []string{person}
+		if i%5 == 0 {
+			ids = append(ids, "visitor-"+person)
+			knowAs(t, ch, "acme", person, ids[1])
 		}
-		events = append(events, people[user]...)
+		for _, n := range random.Perm(90)[:1+random.IntN(10)] { // no two in the same second
+			events = append(events, action{
+				kind: pick("page_view", "page_view", "click"), user: pick(ids...), at: utc(3, 4, 10, 0).Add(seconds(n)),
+				props: []string{
+					"page", pick("home", "pricing", "docs"), "attempt_id", pick("", "1", "2", "3"),
+					"via", pick("", "ad", "ad", "email", "post", "search", "app"), "plan", pick("free", "pro"),
+				},
+			})
+		}
 	}
 	insertActions(t, ch.Conn, "acme", events...)
+	slices.SortStableFunc(events, func(a, b action) int { return a.at.Compare(b.at) })
+	prop := func(a action, name string) string { return a.props[slices.Index(a.props, name)+1] }
 
 	type step struct {
 		query *insightsv1.EventQuery
 		fits  func(action) bool
 	}
-	onPage := func(page string) func(action) bool { return func(a action) bool { return a.props[1] == page } }
 	steps := []step{
 		{funnelStep("page_view"), func(a action) bool { return a.kind == "page_view" }},
 		{funnelStep("click"), func(a action) bool { return a.kind == "click" }},
-		{funnelStep("page_view", equals("page", "pricing")), func(a action) bool { return a.kind == "page_view" && a.props[1] == "pricing" }},
-		{funnelStep("", equals("page", "home")), onPage("home")},
+		{funnelStep("page_view", equals("page", "pricing")), func(a action) bool { return a.kind == "page_view" && prop(a, "page") == "pricing" }},
+		{funnelStep("", equals("page", "home")), func(a action) bool { return prop(a, "page") == "home" }},
 	}
-	for range 40 {
-		window := seconds(10 * random.IntN(4)) // none if 0
+	for round := range 120 {
+		window := seconds(15 * random.IntN(4)) // none if 0
 		picked := make([]step, 2+random.IntN(3))
+		queries := make([]*insightsv1.EventQuery, len(picked))
 		for i := range picked {
 			picked[i] = steps[random.IntN(len(steps))]
+			queries[i] = picked[i].query
 		}
-		queries := make([]*insightsv1.EventQuery, len(picked))
-		names := make([]string, len(picked))
-		for i, s := range picked {
-			queries[i] = s.query
-			names[i] = strings.Join(strings.Fields(fmt.Sprint(s.query.GetEvent())), " ")
+		req := funnelReq(window, queries...)
+		tries := round%2 == 1
+		if tries {
+			byTry(req, "attempt_id")
+		}
+		split := [][]string{nil, {"via"}, {"via", "plan"}}[round%3]
+		limit := 1 + random.IntN(8)
+		if split != nil {
+			splitFunnel(req, int32(limit), split...)
 		}
 
-		reached, took := make([]int, len(picked)), make([][]float64, len(picked))
-		for _, events := range people {
+		// The events that belong together, and how many each step has.
+		type unit struct{ person, attempt string }
+		units := map[unit][]action{}
+		all, skipped := make([]int, len(picked)), make([]int, len(picked))
+		for _, a := range events {
+			u, fits := unit{person: strings.TrimPrefix(a.user, "visitor-")}, false
+			if tries {
+				u.attempt = prop(a, "attempt_id")
+			}
+			for i, s := range picked {
+				if s.fits(a) {
+					fits = true
+					all[i]++
+					if u.attempt == "" {
+						skipped[i]++
+					}
+				}
+			}
+			if fits && (u.attempt != "" || !tries) {
+				units[u] = append(units[u], a)
+			}
+		}
+
+		type part struct {
+			reached []int
+			took    [][]float64
+		}
+		parts := map[string]*part{}
+		for _, own := range units {
 			var best []time.Time
-			for i, start := range events {
+			for i, start := range own {
 				if !picked[0].fits(start) {
 					continue
 				}
 				times := []time.Time{start.at}
-				for _, a := range events[i+1:] {
+				for _, a := range own[i+1:] {
 					if len(times) < len(picked) && picked[len(times)].fits(a) && (window == 0 || a.at.Sub(start.at) <= window) {
 						times = append(times, a.at)
 					}
@@ -296,34 +343,90 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 					best = times
 				}
 			}
+			first := own[0] // the event whose values it is under: a person's first, and the first step of a try
+			if tries && split != nil {
+				if best == nil {
+					continue
+				}
+				first = own[slices.IndexFunc(own, picked[0].fits)]
+			}
+			var values []string
+			for _, property := range split {
+				values = append(values, prop(first, property))
+			}
+			name := strings.Join(values, "\x00")
+			if parts[name] == nil {
+				parts[name] = &part{make([]int, len(picked)), make([][]float64, len(picked))}
+			}
 			for i, moment := range best {
-				reached[i]++
+				parts[name].reached[i]++
 				if i > 0 {
-					took[i] = append(took[i], moment.Sub(best[i-1]).Seconds())
+					parts[name].took[i] = append(parts[name].took[i], moment.Sub(best[i-1]).Seconds())
 				}
 			}
 		}
-		want := make([]string, len(picked))
-		for i := range picked {
-			want[i] = strconv.Itoa(reached[i])
-			if i > 0 {
-				want[i] += fmt.Sprintf(" of %.3f", average(took[i]))
+
+		largest := slices.SortedFunc(maps.Keys(parts), func(a, b string) int {
+			return cmp.Or(cmp.Compare(parts[b].reached[0], parts[a].reached[0]), cmp.Compare(a, b))
+		})
+		want := map[string]string{}
+		others := make([]int, len(picked)) // of the values beyond the limit, added up and without times
+		for i, name := range largest {
+			p := parts[name]
+			if split != nil && i >= limit {
+				for j, n := range p.reached {
+					others[j] += n
+				}
+				continue
 			}
+			var line []string
+			for j, n := range p.reached {
+				text := strconv.Itoa(n)
+				if j > 0 && (p.reached[1] > 0 || split == nil) {
+					text += fmt.Sprintf(" of %.3f", average(p.took[j]))
+				}
+				line = append(line, text)
+			}
+			want[name] = strings.Join(line, ", ")
+		}
+		if split != nil && len(largest) > limit {
+			var line []string
+			for _, n := range others {
+				line = append(line, strconv.Itoa(n))
+			}
+			want[strings.Join(slices.Repeat([]string{"$others"}, len(split)), "\x00")] = strings.Join(line, ", ")
 		}
 
-		resp, err := insights.ExecuteQuery(t.Context(), e, "acme", funnelReq(window, queries...), utc(3, 20, 0, 0))
-		if err != nil {
-			t.Fatal(err)
+		result := askFunnel(t, e, "acme", req)
+		got := map[string]string{}
+		var names []string
+		for _, series := range result.GetSeries() {
+			var values, line []string
+			for _, property := range split {
+				values = append(values, series.GetBreakdown()[property])
+			}
+			for _, s := range series.GetSteps() {
+				text := fmt.Sprint(s.GetTotal())
+				if s.HasTiming() {
+					text += fmt.Sprintf(" of %.3f", s.GetTiming().GetAvg().AsDuration().Seconds())
+				}
+				line = append(line, text)
+			}
+			names = append(names, strings.Join(values, "\x00"))
+			got[names[len(names)-1]] = strings.Join(line, ", ")
 		}
-		got := make([]string, len(picked))
-		for i, s := range resp.GetFunnel().GetSeries()[0].GetSteps() {
-			got[i] = fmt.Sprint(s.GetTotal())
-			if i > 0 {
-				got[i] += fmt.Sprintf(" of %.3f", s.GetTiming().GetAvg().AsDuration().Seconds())
+		var wantEvents []string
+		if tries {
+			for i := range picked {
+				wantEvents = append(wantEvents, fmt.Sprintf("%d without %d", all[i], skipped[i]))
 			}
 		}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s within %s:\ngot  %v\nwant %v", strings.Join(names, ", then "), window, got, want)
+		about := fmt.Sprintf("%d: %v within %s, by try %v, the largest %d of %v", round, queries, window, tries, limit, split)
+		if !maps.Equal(got, want) || len(got) != len(names) || !slices.IsSorted(names) {
+			t.Errorf("%s:\ngot  %q, in the order %q\nwant %q", about, got, names, want)
+		}
+		if got, want := stepEvents(result), strings.Join(wantEvents, ", "); got != want || len(result.GetSameProperties()) != round%2 {
+			t.Errorf("%s: by %q, the steps have %q events, want %q", about, result.GetSameProperties(), got, want)
 		}
 	}
 }

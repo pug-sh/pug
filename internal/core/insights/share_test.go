@@ -367,6 +367,26 @@ func TestARankingKeepsItsTurnForItsNames(t *testing.T) {
 	}
 }
 
+// Nor does a split funnel go back in line for its step times, which wait for its counts.
+func TestASplitFunnelKeepsItsTurnForItsTimes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := newSlowConn(tenSeconds)
+		executor := NewExecutor(conn, WithProjectShare(1))
+		var asked sync.WaitGroup
+		asked.Go(func() {
+			if _, err := ExecuteQuery(t.Context(), executor, "p", askAt(storedNow, everyInsight()["a split funnel"]), storedNow); err != nil {
+				t.Error(err)
+			}
+		})
+		synctest.Wait()
+		asked.Go(func() { _, _ = executor.QueryStringColumn(t.Context(), "p", "next", nil) })
+		asked.Wait()
+		if began := conn.began["next"]; began != 20*time.Second || conn.most != 1 {
+			t.Errorf("the next query began after %s, with up to %d at once; want 20s and 1", began, conn.most)
+		}
+	})
+}
+
 // slowComputing makes the computing of a funnel without users take that long, at the line it logs.
 type slowComputing struct {
 	slog.Handler
@@ -390,6 +410,7 @@ func TestWhatARunCosts(t *testing.T) {
 	svc := NewService(NewExecutor(rowConn{}), insightstest.NoRedis())
 	svc.pace = fastRuns // no run takes a lock
 	funnel := askAt(storedNow, everyInsight()[insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.String()])
+	split := askAt(storedNow, everyInsight()["a split funnel"])
 	for name, tc := range map[string]struct {
 		req      *insightsv1.QueryRequest
 		takes    []time.Duration // how long its queries run, in the order they start
@@ -400,6 +421,7 @@ func TestWhatARunCosts(t *testing.T) {
 		"two at once, the slow one first": {funnel, []time.Duration{10 * time.Second, time.Second}, 0, 10 * time.Second},
 		"two at once, the fast one first": {funnel, []time.Duration{time.Second, 10 * time.Second}, 0, 10 * time.Second},
 		"two at once, and computing":      {funnel, []time.Duration{3 * time.Second, 3 * time.Second}, 2 * time.Second, 5 * time.Second},
+		"counts, then their times":        {split, []time.Duration{3 * time.Second, 2 * time.Second}, 0, 5 * time.Second},
 		"a ranking, then its names":       {topK(storedNow, insightsv1.TopKQuery_DIMENSION_USER), []time.Duration{3 * time.Second, 2 * time.Second}, 0, 5 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
