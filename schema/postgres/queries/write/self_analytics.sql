@@ -1,5 +1,5 @@
--- name: CreateSelfAnalyticsEvents :execrows
--- Stores events for the job to send. One that the project was told already, or that waits, stays as it is.
+-- name: CreateSelfAnalyticsEvents :exec
+-- Stores events for the job to send. One that waits already stays as it is, and so does the mark of one that was sent.
 insert into self_analytics_events (project_id, kind, key, customer_id, event)
 select @project_id::text, unnest(@kinds::text[]), unnest(@keys::text[]), unnest(@customer_ids::text[]), unnest(@events::text[])::jsonb
 on conflict do nothing;

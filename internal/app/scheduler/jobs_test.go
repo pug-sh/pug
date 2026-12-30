@@ -82,6 +82,7 @@ func TestSettingsTurnJobsOnAndOff(t *testing.T) {
 		{name: "retention", env: map[string]string{"PUG_RETENTION_ENABLED": "true"}, more: []string{"retention"}},
 		{name: "replay storage", env: storage, more: []string{"retention", "recordings"}},
 		{name: "affiliate program", env: map[string]string{"PUG_ENDORSELY_API_SECRET": "s", "PUG_ENDORSELY_ORG_ID": "o"}, more: []string{"affiliates"}},
+		{name: "self analytics", env: map[string]string{"PUG_SELF_ANALYTICS_PROJECT_ID": "p"}, more: []string{"self-analytics"}},
 		{name: "billing", env: map[string]string{"PUG_BILLING_ENABLED": "true"}, more: []string{"billing-reconcile", "billing-meter"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

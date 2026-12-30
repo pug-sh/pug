@@ -119,6 +119,12 @@ insert into week_summaries (id) values (@id);
 
 -- name: CreateIdea :one
 insert into ideas (id) values (@id) returning *;
+
+-- name: CreateSelfAnalyticsEvents :exec
+insert into self_analytics_events (key) values (@key);
+
+-- name: SaveSelfAnalyticsSubscription :exec
+insert into self_analytics_subscriptions (subscription_id) values (@subscription_id);
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"
