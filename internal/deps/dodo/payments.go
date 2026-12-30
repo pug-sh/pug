@@ -2,6 +2,7 @@ package dodo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -49,4 +50,37 @@ func (c *Client) FetchPayment(ctx context.Context, paymentID string) (corebillin
 		Total:    p.TotalAmount,
 		Tax:      p.Tax,
 	}, nil
+}
+
+// The types of the messages that say how a payment went. The others are about one that is on its way or was called off.
+const (
+	PaymentSucceeded = "payment.succeeded"
+	PaymentFailed    = "payment.failed"
+)
+
+// PaymentMessage is what such a message says of the payment.
+type PaymentMessage struct {
+	PaymentID      string    `json:"payment_id"`
+	SubscriptionID string    `json:"subscription_id"` // the provider's id, or empty without a subscription
+	CreatedAt      time.Time `json:"created_at"`
+	Currency       string    `json:"currency"`
+	TotalAmount    int64     `json:"total_amount"` // with the tax, in the currency's smallest unit
+	Tax            *int64    `json:"tax"`          // nil if nobody knows it
+	ErrorCode      *string   `json:"error_code"`   // why it failed, or nil
+}
+
+// DecodePayment reads a stored message about a payment. Normalize passes these over, since they change no subscription.
+func DecodePayment(raw []byte) (PaymentMessage, error) {
+	env, err := decodeEnvelope(raw)
+	if err != nil {
+		return PaymentMessage{}, err
+	}
+	var p PaymentMessage
+	if err := json.Unmarshal(env.Data, &p); err != nil {
+		return PaymentMessage{}, fmt.Errorf("dodo: decode payment payload: %w", err)
+	}
+	if p.PaymentID == "" || p.CreatedAt.IsZero() {
+		return PaymentMessage{}, errors.New("dodo: payment payload has no id or no time")
+	}
+	return p, nil
 }

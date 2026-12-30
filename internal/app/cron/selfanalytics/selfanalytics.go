@@ -13,6 +13,8 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/pug-sh/pug/internal/app/cron"
+	corebilling "github.com/pug-sh/pug/internal/core/billing"
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	coreselfanalytics "github.com/pug-sh/pug/internal/core/selfanalytics"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
@@ -60,6 +62,12 @@ func Run(ctx context.Context) error {
 		return setupFailed(ctx, "insights config", err)
 	}
 
+	// The server's switch, so that the two agree on how many events are free.
+	var billingCfg corebilling.Config
+	if err := envconfig.Process(ctx, &billingCfg); err != nil {
+		return setupFailed(ctx, "billing config", err)
+	}
+
 	var pgCfg postgres.Config
 	if err := envconfig.Process(ctx, &pgCfg); err != nil {
 		return setupFailed(ctx, "postgres config", err)
@@ -69,6 +77,10 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("self analytics pass setup: postgres writer pool: %w", err) // The pool recorded it.
 	}
 	defer pgW.Close()
+	ents, err := entitlement.NewService(pgW, pgW, billingCfg)
+	if err != nil {
+		return setupFailed(ctx, "entitlements", err)
+	}
 
 	var chCfg chdb.Config
 	if err := envconfig.Process(ctx, &chCfg); err != nil {
@@ -97,7 +109,7 @@ func Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return coreselfanalytics.NewService(cfg, pgW, executor.ForCron(max(1, cores/coreShare), queryTimeout), nc.GetJetStream()).Pass(ctx)
+		return coreselfanalytics.NewService(cfg, pgW, ents, executor.ForCron(max(1, cores/coreShare), queryTimeout), nc.GetJetStream()).Pass(ctx)
 	})
 	if err != nil {
 		if errors.Is(err, cron.ErrLockHeld) {

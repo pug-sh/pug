@@ -2,12 +2,14 @@ package selfanalytics
 
 import (
 	"testing"
+	"time"
 
 	"github.com/rs/xid"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -38,20 +40,27 @@ func TestRunPasses(t *testing.T) {
 	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
 	t.Setenv("CLICKHOUSE_URL", ch.URL)
 	t.Setenv("NATS_URL", nats.URL)
+	t.Setenv("PUG_BILLING_ENABLED", "true") // so that events beyond the free ones are news
 	org, project, customer := xid.New().String(), xid.New().String(), xid.New().String()
 	t.Setenv(setting, project)
-	for sql, args := range map[string][]any{
-		"insert into orgs (id, display_name) values ($1, 'org')":                                                                 {org},
-		"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, '', 'ada@example.com', '', '')": {customer},
+	start, end := coreusage.PeriodFor(time.Now(), 1)
+	for _, insert := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name, create_time) values ($1, 'org', $2)", []any{org, start}},
+		{"insert into customers (id, display_name, email, password_hash, picture_uri, create_time) values ($1, '', 'ada@example.com', '', '', $2)", []any{customer, start}},
+		{"insert into org_members (org_id, customer_id, role, create_time) values ($1, $2, 'ORG_ROLE_ADMIN', $3)", []any{org, customer, start}},
+		{"insert into usage_periods (org_id, period_start, period_end, event_count) values ($1, $2, $3, 1000000)", []any{org, start, end}},
 	} {
-		if _, err := pg.PgW.Exec(t.Context(), sql, args...); err != nil {
+		if _, err := pg.PgW.Exec(t.Context(), insert.sql, insert.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := Run(t.Context()); err == nil {
 		t.Error("the project doesn't exist, and the pass didn't fail")
 	}
-	if _, err := pg.PgW.Exec(t.Context(), "insert into projects (id, org_id, display_name) values ($1, $2, 'project')", project, org); err != nil {
+	if _, err := pg.PgW.Exec(t.Context(), "insert into projects (id, org_id, display_name, create_time) values ($1, $2, 'project', $3)", project, org, start); err != nil {
 		t.Fatal(err)
 	}
 	if err := Run(t.Context()); err != nil {
@@ -62,7 +71,14 @@ func TestRunPasses(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := stream.CachedInfo().State.Msgs; n != 1 {
-		t.Errorf("the queue has %d batches, want the one with the sign-up", n)
+		t.Errorf("the queue has %d batches, want one", n)
+	}
+	var kinds string
+	if err := pg.PgW.QueryRow(t.Context(), "select string_agg(kind, ' ' order by kind) from self_analytics_events where sent_time is not null").Scan(&kinds); err != nil {
+		t.Fatal(err)
+	}
+	if kinds != "free_events_used_up signup" {
+		t.Errorf("the project was told of %q, want the sign-up and, with billing on, the free events", kinds)
 	}
 }
 

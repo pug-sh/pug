@@ -10,6 +10,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
@@ -48,9 +49,18 @@ func newFixture(t *testing.T) *fixture {
 
 func newID() string { return xid.New().String() }
 
-// service is a job's service. A test that needs ClickHouse sets its ch.
+// service is a job's service, with billing off. A test that needs ClickHouse sets its ch.
 func (f *fixture) service() *Service {
-	return NewService(Config{ProjectID: f.project}, f.pg, nil, f.js)
+	return NewService(Config{ProjectID: f.project}, f.pg, f.entitlements(false), nil, f.js)
+}
+
+func (f *fixture) entitlements(billingOn bool) *entitlement.Service {
+	f.t.Helper()
+	ents, err := entitlement.NewService(f.pg, f.pg, billing.Config{Enabled: billingOn})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return ents
 }
 
 func (f *fixture) exec(sql string, args ...any) {

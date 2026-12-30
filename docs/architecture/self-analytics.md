@@ -14,24 +14,37 @@ While the setting is empty, the default, nothing is read, stored or sent.
 | Event | When | Its own properties |
 |---|---|---|
 | `signup` | an account was made | `method`: `email`, `sso` for an organization's own connection, or the id of the provider in the config file. `joinedBy`: `invite` or `domain`, for whoever joined an organization instead of getting their own |
+| `workspace_created` | somebody made an organization after their sign-up | |
+| `workspace_joined` | somebody joined an organization | `role`: `admin`, `member` or `viewer`. `joinedBy`: `invite` or `domain` |
+| `workspace_settings_updated` | an organization added a domain or an SSO connection | `setting`: `domain` or `sso` |
+| `invite_sent` | somebody invited a person to an organization | `inviteId`, `inviterId`, `role` |
+| `invite_accepted` | that person joined it | `inviteId`, `inviteeId`, `role` |
+| `project_created` | a project was made, beside the one that an organization starts with | |
+| `project_went_quiet` | a project's visitors stayed away, by pug's own chart note about it | |
+| `integration_connected`, `integration_disconnected` | an AI assistant was connected over MCP, or disconnected | `integrationId`, `integrationType`: `mcp` |
 | `first_event_received` | a project's first event arrived | `sdk`, if it is one of pug's |
 | `first_insight_created` | a project's first chart was saved | `chartCount`: how many were saved with it, since a template fills a dashboard at one click |
 | `subscription_started` | a subscription began to run | `subscriptionId`, `planId`, `planName`, and `amount` with `currency` if the plan has a fixed price in US dollars, the currency pug sells in |
 | `subscription_renewed` | a new period of it began | `subscriptionId`, `planId`, `planName` |
 | `subscription_changed` | it moved to another plan | `subscriptionId`, `previousPlanId`, `previousPlanName`, `newPlanId`, `newPlanName` |
 | `subscription_paused`, `subscription_resumed`, `subscription_canceled` | what their names say | `subscriptionId`, `planId`, `planName` |
+| `payment_succeeded`, `payment_failed` | what their names say | `paymentId`, `subscriptionId`, `planId`, `planName`, `amount` with `currency` if it was in US dollars, without the tax, and `reason`, the provider's code for why it failed |
+| `free_events_used_up` | an organization used up the free events of a usage period | `planId`, which is `free` without a subscription |
 
-The two that start with `first_` are pug's own. The others are standard events
-(`proto/common/events/v1`), and are held to their contracts.
+The two that start with `first_`, the two that start with `project_` and `free_events_used_up` are pug's
+own. The others are standard events (`proto/common/events/v1`), and are held to their contracts.
 
 Every event also has `workspaceId`, the organization's id, if there is one, and those about a project have
 `projectId`. `$lib` is `pug` and `$platform` is `server`.
 
 An event is about a person: its `distinct_id` is the customer's id, which the dashboard identifies them by
-too. What belongs to an organization is told of its first admin, the one who has been in it the longest.
+too. What somebody did is told of them: who made or joined an organization, sent or accepted an
+invitation, or connected an assistant. The rest belongs to an organization, and is told of its first admin,
+the one who has been in it the longest.
 
 No event holds a personal detail, only ids, categories and counts. A deal's name can be the customer's
-own, so its plan is just called Custom.
+own, so its plan is just called Custom. And no event names anybody but the person it is told of, so
+whoever has their events deleted isn't left in somebody else's.
 
 ## Who is left out
 
@@ -64,9 +77,11 @@ What was sent before the opt-out stays. `opt-out` prints the call that erases it
 
 `pug cron self-analytics` runs every 5 minutes, as a k8s CronJob (image `cron-self-analytics`,
 `cmd/cron/self-analytics`) or in `pug scheduler`, under its own advisory lock (`cron.JobSelfAnalytics`)
-and a 3-minute timeout. It reads what pug stores anyway: accounts, projects, charts, subscriptions, and
-when a project's first event arrived. So no sign-up and no payment waits for an event about it or fails
-with it, and the code that handles them knows nothing of this.
+and a 3-minute timeout, with the servers' `PUG_BILLING_ENABLED`, so that both know how many events are
+free. It reads what pug stores anyway: accounts, organizations with their members, invitations, domains and
+SSO connections, projects, charts, chart notes, assistants' access, subscriptions, the provider's messages
+about payments, usage, and when a project's first event arrived. So no sign-up and no payment waits for an
+event about it or fails with it, and the code that handles them knows nothing of this.
 
 1. Each source lists what the project wasn't told of yet, and stores an event for it in
    `self_analytics_events`. A source that fails doesn't stop the others. Together they have 2 of the 3
@@ -80,6 +95,22 @@ between steps 2 and 3, the next one sends the same events again, and ClickHouse 
 
 There is no special first run. A pass tells whatever has no mark, so the first one tells the past, with its
 real dates. Naming another project does the same for that one, since marks are kept for each project.
+
+A pass can only tell what is still stored. Messages about payments are deleted after 90 days, and a
+disconnected assistant within a day, by `pug cron expired-tokens`. An access that runs out because nobody
+used it for 90 days is deleted without a mark, so its end isn't told. Free events that were used up are told
+for the present usage period only, with the time at which the usage was last counted. On the first pass,
+that can be long after they were.
+
+### Sign-ups, organizations and projects
+
+A sign-up gets an organization and a project by itself, and these two aren't told. Nothing in their rows
+says so, but one transaction stores all three, so they have the same `create_time`. In the same way, a
+member with the `create_time` of their organization is the one who made it, and everybody else has joined.
+An organization whose maker has left it says nothing of having been made.
+
+An invitation doesn't keep when it was accepted. It is the time at which whoever has its email joined. If
+they were in the organization before it was sent, or have left since, only the sending is told.
 
 ### Subscriptions
 
@@ -97,15 +128,22 @@ tells nothing of earlier renewals, or of an older pause or end.
 never came tells nothing, not even when it ends. Neither does a status that pug has no word for: the next look
 compares with the one before it.
 
+### Payments
+
+A payment is told by the message that the provider sent about it, which the webhook stores
+([payments.md](payments.md)). It can arrive before its subscription does, and then waits for it. A card
+that was only replaced comes as a payment of nothing, and isn't told. A message that can't be read fails the
+pass every time until it is deleted or pug can read it, and the other payments go out all the same.
+
 ## What to know when reading the charts
 
 - **Sessions.** Every event needs a session, and these come from no visit. All events of one person on one
   day in UTC share a made-up one, and a Sessions chart over all events counts it.
 - **First events and retention.** Where older events were deleted already ([data-retention.md](data-retention.md)),
   a project's first event is the oldest that is left.
-- **An account that is deleted** takes its rows along, those that wait included. The first event and the
-  first chart of its organization's projects then go out about the next admin, under the same ids, even if
-  they went out before.
+- **An account that is deleted** takes its rows along, those that wait included. What was told of it for an
+  organization, such as a first event or a payment, goes out once more, about the organization's next admin
+  and under the same id. Only a subscription's events don't, because the last look at it stays.
 - **Dates before the project.** The past can be older than the project that is told of it. Tracking health
   points that out ([tracking-health.md](tracking-health.md)), and here nothing is wrong.
 

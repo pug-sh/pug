@@ -65,6 +65,134 @@ where p.id > @after_id::char(20) and p.deletion_time is null
 order by p.id
 limit @page_size;
 
+-- name: ListUnreportedMemberships :many
+-- Memberships without their event, by key, the organization's id and the member's. Whoever made an organization has been in it
+-- since its create_time, because one transaction stores both. The one that a sign-up makes is left out: there, the account has
+-- this create_time too. Whoever leaves that organization and comes back has joined it.
+select m.org_id, m.customer_id, m.role, m.create_time, m.joined_via_domain,
+  (m.create_time = o.create_time)::boolean as made_it, (m.org_id || '/' || m.customer_id)::text as key
+from org_members m
+join orgs o on o.id = m.org_id
+join customers c on c.id = m.customer_id
+where m.org_id || '/' || m.customer_id > @after_key::text
+  and not (m.create_time = o.create_time and c.create_time = o.create_time)
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.key = m.org_id || '/' || m.customer_id
+      and e.kind = case when m.create_time = o.create_time then 'workspace_created' else 'workspace_joined' end
+  )
+order by key
+limit @page_size;
+
+-- name: ListUnreportedInvitations :many
+-- Invitations without an invite_sent event or, once accepted, without an invite_accepted event, by id. No row says when one was
+-- accepted, but whoever does joins at that moment. So invitee_id and joined_time are those of the member with its email, and null
+-- if there is none or they had joined before it was sent.
+select i.id, i.org_id, i.inviter_id, i.role, i.create_time, m.customer_id as invitee_id, m.create_time as joined_time
+from org_invitations i
+left join customers c on i.status = 'INVITATION_STATUS_ACCEPTED' and lower(c.email) = lower(i.email)
+left join org_members m on m.org_id = i.org_id and m.customer_id = c.id and m.create_time >= i.create_time
+where i.id > @after_id::char(20)
+  and (
+    not exists (select 1 from self_analytics_events e where e.project_id = @project_id and e.kind = 'invite_sent' and e.key = i.id)
+    or m.customer_id is not null
+      and not exists (select 1 from self_analytics_events e where e.project_id = @project_id and e.kind = 'invite_accepted' and e.key = i.id)
+  )
+order by i.id
+limit @page_size;
+
+-- name: ListUnreportedWorkspaceSettings :many
+-- Domains and SSO connections without a workspace_settings_updated event, by id.
+select s.id, s.org_id, s.create_time, s.setting from (
+  select id, org_id, create_time, 'domain'::text as setting from org_domains
+  union all
+  select id, org_id, create_time, 'sso' from org_sso_connections
+) s
+where s.id > @after_id::char(20)
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.kind = 'workspace_settings_updated' and e.key = s.id
+  )
+order by s.id
+limit @page_size;
+
+-- name: ListUnreportedNewProjects :many
+-- Projects without a project_created event, by id. The one that an organization starts with is left out: one transaction makes
+-- both, so they have the same create_time.
+select p.id, p.org_id, p.create_time
+from projects p
+join orgs o on o.id = p.org_id
+where p.id > @after_id::char(20) and p.deletion_time is null and p.create_time <> o.create_time
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.kind = 'project_created' and e.key = p.id
+  )
+order by p.id
+limit @page_size;
+
+-- name: ListUnreportedTrafficGaps :many
+-- Notes about a traffic gap without a project_went_quiet event, by id. One that somebody deleted counts too: the gap was there.
+select a.id, a.project_id, p.org_id, a.start_time
+from annotations a
+join projects p on p.id = a.project_id
+where a.id > @after_id::char(20) and a.origin = 'ORIGIN_TRAFFIC_GAP' and p.deletion_time is null
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.kind = 'project_went_quiet' and e.key = a.id
+  )
+order by a.id
+limit @page_size;
+
+-- name: ListUnreportedMCPGrants :many
+-- Grants without an integration_connected event or, once revoked, without an integration_disconnected event, by id. Only one whose
+-- code was used ever connected an assistant. Those for a single project are left out, since migration 030 revoked them all.
+select g.id, g.customer_id, g.code_used_at, g.revoke_time
+from mcp_grants g
+where g.id > @after_id::char(20) and g.code_used_at is not null and g.project_id is null
+  and (
+    not exists (select 1 from self_analytics_events e where e.project_id = @project_id and e.kind = 'integration_connected' and e.key = g.id)
+    or g.revoke_time is not null
+      and not exists (select 1 from self_analytics_events e where e.project_id = @project_id and e.kind = 'integration_disconnected' and e.key = g.id)
+  )
+order by g.id
+limit @page_size;
+
+-- name: ListUnreportedPaymentDeliveries :many
+-- The provider's messages of these types without an event, by their ids. Only the provider's own code can read what one says.
+select d.webhook_id, d.event_type, d.payload
+from billing_webhook_deliveries d
+where d.provider = @provider and d.webhook_id > @after_id::text and d.event_type = any(@event_types::text[])
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.kind in ('payment_succeeded', 'payment_failed') and e.key = d.webhook_id
+  )
+order by d.webhook_id
+limit @page_size;
+
+-- name: GetPaidSubscription :one
+-- The subscription that a payment is for.
+select id, org_id, plan_slug from billing_subscriptions
+where provider = @provider and provider_sub_id = @provider_sub_id;
+
+-- name: ListUnreportedFullPeriods :many
+-- Present usage periods with enough events that their organization can have used up its free ones, without a free_events_used_up
+-- event, by key, the organization's id and the period's first day. What is free is for the entitlement to say. It is never less
+-- than free_events, the least that a plan has, or than the organization's own number.
+select u.org_id, u.period_start, u.event_count, u.usage_computed_at,
+  (u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD'))::text as key
+from usage_periods u
+left join billing_entitlements b on b.org_id = u.org_id
+where u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD') > @after_key::text
+  and u.period_start <= now() and u.period_end > now()
+  and u.event_count >= least(@free_events::bigint, b.included_events_override)
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = @project_id and e.kind = 'free_events_used_up'
+      and e.key = u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD')
+  )
+order by key
+limit @page_size;
+
 -- name: ListChangedSubscriptions :many
 -- Subscriptions that are new since the last look or not as it saw them, by id. The last_ columns are null for a new one.
 select s.id, s.org_id, s.create_time, s.status, s.plan_slug, s.current_period_start, s.price_cents, s.currency,
