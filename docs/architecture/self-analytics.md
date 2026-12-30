@@ -91,7 +91,8 @@ compares with the one before it.
 
 Some things leave no record that a pass could read. For those there is the `Sender`: whoever calls it goes
 on at once, and it sends the events in the background, 100 at a time or once a second. It keeps at most
-1,000 in memory. One that finds no room there, or that Postgres or the queue fails, is lost, and
+1,000 in memory, and a server that stops gives it 5 seconds for them. An event is lost when it finds no
+room, when it still waits after those 5 seconds, or when Postgres or the queue fails, and
 `self_analytics.events_dropped_total` counts it by reason.
 
 So far only the MCP server calls it (`reportUse` in `internal/app/server/mcp/selfanalytics.go`), once a request

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -30,7 +29,7 @@ var droppedCounter metric.Int64Counter
 func init() {
 	droppedCounter, _ = otel.Meter("github.com/pug-sh/pug/internal/core/selfanalytics").Int64Counter(
 		"self_analytics.events_dropped_total",
-		metric.WithDescription("Live events about pug's customers that weren't sent. reason=full: more than 1,000 waited. reason=invalid: one breaks a rule of its contract, so the code that sends it is wrong. reason=person: Postgres couldn't say whom they are told of. reason=queue: NATS didn't take them."),
+		metric.WithDescription("Live events about pug's customers that weren't sent. reason=full: more than 1,000 waited. reason=invalid: one breaks a rule of its contract, so the code that sends it is wrong. reason=person: Postgres couldn't say whom they are told of. reason=queue: NATS didn't take them. reason=stopped: the server stopped before their turn."),
 	)
 }
 
@@ -41,7 +40,8 @@ type Sender struct {
 	reads     *dbread.Queries
 	publisher *coreevents.Publisher
 	waiting   chan call
-	done      chan struct{} // closed once the last event was sent
+	giveUp    context.CancelFunc // ends run, also in the middle of a batch
+	done      chan struct{}      // closed once run has ended
 }
 
 type call struct {
@@ -53,18 +53,20 @@ type call struct {
 }
 
 // NewSender returns nil when no project is set. Close ends it, and not ctx.
-func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg *pgxpool.Pool) *Sender {
+func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg dbread.DBTX) *Sender {
 	if cfg.ProjectID == "" {
 		return nil
 	}
+	ctx, giveUp := context.WithCancel(context.WithoutCancel(ctx))
 	s := &Sender{
 		projectID: cfg.ProjectID,
 		reads:     dbread.New(pg),
 		publisher: coreevents.NewPublisher(js),
 		waiting:   make(chan call, 1000),
+		giveUp:    giveUp,
 		done:      make(chan struct{}),
 	}
-	go s.run(context.WithoutCancel(ctx))
+	go s.run(ctx)
 	return s
 }
 
@@ -95,12 +97,13 @@ func (s *Sender) put(ctx context.Context, about subject, event proto.Message) {
 	}
 }
 
-// Close sends what still waits, unless that takes longer than timeout. ctx may be canceled already, as that of a server that
-// stops is. Whatever is sent later is lost.
+// Close sends what still waits. After timeout it gives up and drops the rest. ctx may be canceled already, as that of a server
+// that stops is. Whatever is sent later is lost.
 func (s *Sender) Close(ctx context.Context) {
 	if s == nil {
 		return
 	}
+	defer s.giveUp() // the server closes Postgres and the queue next
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	select {
@@ -110,7 +113,23 @@ func (s *Sender) Close(ctx context.Context) {
 	select {
 	case <-s.done:
 	case <-ctx.Done():
-		slog.WarnContext(ctx, "stopped before all events about customers were sent", slog.Int("waiting", len(s.waiting)))
+		left := s.takeAll()
+		drop(ctx, "stopped", left)
+		slog.WarnContext(ctx, "stopped before all events about customers were sent", slog.Int("waiting", left))
+	}
+}
+
+// takeAll empties waiting, and returns how many events were in it.
+func (s *Sender) takeAll() (events int) {
+	for {
+		select {
+		case c := <-s.waiting:
+			if !c.last {
+				events++
+			}
+		default:
+			return events
+		}
 	}
 }
 
@@ -118,14 +137,14 @@ func (s *Sender) run(ctx context.Context) {
 	defer close(s.done)
 	for more := true; more; {
 		var batch []call
-		if batch, more = s.next(); len(batch) > 0 {
+		if batch, more = s.next(ctx); len(batch) > 0 {
 			s.send(ctx, batch)
 		}
 	}
 }
 
-// next waits for the next batch. more is false once Close was called and nothing waits any more.
-func (s *Sender) next() (batch []call, more bool) {
+// next waits for the next batch. more is false once Close was called and nothing waits any more, or Close gave up.
+func (s *Sender) next(ctx context.Context) (batch []call, more bool) {
 	var enough <-chan time.Time
 	for len(batch) < batchSize {
 		select {
@@ -138,6 +157,8 @@ func (s *Sender) next() (batch []call, more bool) {
 			}
 		case <-enough:
 			return batch, true
+		case <-ctx.Done():
+			return batch, false
 		}
 	}
 	return batch, true
