@@ -44,10 +44,11 @@ func (q *Queries) CreateSelfAnalyticsEvents(ctx context.Context, arg CreateSelfA
 const emptySelfAnalyticsEventsOfOptedOut = `-- name: EmptySelfAnalyticsEventsOfOptedOut :exec
 update self_analytics_events e set event = null, sent_time = now()
 from customers c
-where e.project_id = $1 and e.sent_time is null and c.id = e.customer_id and c.analytics_opt_out_time is not null
+where e.project_id = $1 and e.sent_time is null and c.id = e.customer_id
+  and (c.analytics_opt_out_time is not null or e.create_time < c.analytics_opt_in_time)
 `
 
-// Turns what waits about whoever has opted out since into marks.
+// Turns what waits about whoever has opted out since into marks, also if they are in again by now.
 func (q *Queries) EmptySelfAnalyticsEventsOfOptedOut(ctx context.Context, projectID string) error {
 	_, err := q.db.Exec(ctx, emptySelfAnalyticsEventsOfOptedOut, projectID)
 	return err

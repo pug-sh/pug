@@ -167,8 +167,12 @@ func TestAnalyticsOptOut(t *testing.T) {
 	if before, err := svc.OptInToAnalytics(ctx, "ada@example.com"); err != nil || before != out {
 		t.Errorf("opted in, it was %+v, %v; want %+v", before, err, out)
 	}
-	if in := stored("ada"); in.AnalyticsOptOutTime.Valid || in.AnalyticsOptOutActor.Valid {
-		t.Errorf("opted in, it is still %+v", in)
+	in := stored("ada")
+	if in.AnalyticsOptOutTime.Valid || in.AnalyticsOptOutActor.Valid || !in.AnalyticsOptInTime.Time.After(out.AnalyticsOptOutTime.Time) {
+		t.Errorf("opted in, it is %+v; want only the time of now", in)
+	}
+	if before, err := svc.OptInToAnalytics(ctx, "ada@example.com"); err != nil || before != in || stored("ada") != in {
+		t.Errorf("opted in twice, it was %+v, %v, and is %+v; want both %+v", before, err, stored("ada"), in)
 	}
 	if bo := stored("bo"); !bo.AnalyticsOptOutTime.Valid {
 		t.Errorf("Bo is opted in too: %+v", bo)

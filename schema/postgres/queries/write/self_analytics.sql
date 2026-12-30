@@ -9,10 +9,11 @@ from (
 on conflict do nothing;
 
 -- name: EmptySelfAnalyticsEventsOfOptedOut :exec
--- Turns what waits about whoever has opted out since into marks.
+-- Turns what waits about whoever has opted out since into marks, also if they are in again by now.
 update self_analytics_events e set event = null, sent_time = now()
 from customers c
-where e.project_id = @project_id and e.sent_time is null and c.id = e.customer_id and c.analytics_opt_out_time is not null;
+where e.project_id = @project_id and e.sent_time is null and c.id = e.customer_id
+  and (c.analytics_opt_out_time is not null or e.create_time < c.analytics_opt_in_time);
 
 -- name: MarkSelfAnalyticsEventsSent :exec
 update self_analytics_events set event = null, sent_time = now()

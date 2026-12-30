@@ -67,6 +67,8 @@ func TestSender(t *testing.T) {
 	f.join(dees, dee, admin, day(1))
 	f.join(dees, ada, admin, day(2))
 	f.optOut(dee)
+	eve := f.newCustomer("eve@example.com", day(1))
+	f.exec("update customers set analytics_opt_in_time = $1 where id = $2", day(2), eve)
 
 	start, invalid := time.Now(), dropped(t, "invalid")
 	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
@@ -77,6 +79,8 @@ func TestSender(t *testing.T) {
 	s.SendForOrg(t.Context(), empty, signedIn("an organization without an admin"))
 	s.Send(t.Context(), dee, signedIn("somebody who opted out"))
 	s.SendForOrg(t.Context(), dees, signedIn("the organization of somebody who opted out"))
+	s.waiting <- call{about: subject{customerID: eve}, kind: "signin", at: day(1)} // which waited since before she opted in again
+	s.Send(t.Context(), eve, signedIn("somebody who is in again"))
 	stopped, cancel := context.WithCancel(t.Context())
 	cancel()
 	s.Close(stopped) // a server that stops has a canceled context, and what waits still goes out
@@ -85,7 +89,7 @@ func TestSender(t *testing.T) {
 		t.Errorf("%d events were counted as invalid, though there is only nobody to tell of", n)
 	}
 	got := f.queued()
-	want := []struct{ customer, method string }{{bo, "bo"}, {ada, "the first admin"}}
+	want := []struct{ customer, method string }{{bo, "bo"}, {ada, "the first admin"}, {eve, "somebody who is in again"}}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

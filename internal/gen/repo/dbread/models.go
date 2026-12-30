@@ -284,6 +284,7 @@ type Customer struct {
 	EmailVerifiedAt      pgtype.Timestamptz
 	AnalyticsOptOutTime  pgtype.Timestamptz
 	AnalyticsOptOutActor pgtype.Text
+	AnalyticsOptInTime   pgtype.Timestamptz
 }
 
 type CustomerIdentity struct {

@@ -6,19 +6,43 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+
+	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 )
 
 // optOut and optIn do what the commands of `pug customers` do.
 func (f *fixture) optOut(customer string) {
 	f.t.Helper()
-	f.exec("update customers set analytics_opt_out_time = now(), analytics_opt_out_actor = 'ops' where id = $1", customer)
+	if _, err := corecustomers.NewService(f.pg).OptOutOfAnalytics(f.t.Context(), f.email(customer), "ops"); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 func (f *fixture) optIn(customer string) {
 	f.t.Helper()
-	f.exec("update customers set analytics_opt_out_time = null, analytics_opt_out_actor = null where id = $1", customer)
+	if _, err := corecustomers.NewService(f.pg).OptInToAnalytics(f.t.Context(), f.email(customer)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// now is the time by the clock that an opt-in goes by.
+func (f *fixture) now() (now time.Time) {
+	f.t.Helper()
+	if err := f.pg.QueryRow(f.t.Context(), "select clock_timestamp()").Scan(&now); err != nil {
+		f.t.Fatal(err)
+	}
+	return now
+}
+
+func (f *fixture) email(customer string) (email string) {
+	f.t.Helper()
+	if err := f.pg.QueryRow(f.t.Context(), "select email from customers where id = $1", customer).Scan(&email); err != nil {
+		f.t.Fatal(err)
+	}
+	return email
 }
 
 // Nothing is told of whoever opted out: not what waited then, not what no pass had seen, and not what came later. Taking it back
@@ -54,7 +78,9 @@ func TestOptedOut(t *testing.T) {
 	}
 	f.optIn(ada)
 	pass(0, later)
-	pass(1, chart(subject{orgID: org}, "after that"))
+	after := chart(subject{orgID: org}, "after that")
+	after.at = f.now()
+	pass(1, after)
 
 	var got []string
 	for _, e := range f.queued() {
@@ -64,6 +90,45 @@ func TestOptedOut(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"Ada: first_insight_created", "Bo: first_insight_created", "Bo: signup"}; !slices.Equal(got, want) {
 		t.Errorf("the queue has %q, want %q", got, want)
+	}
+}
+
+// Whoever opts in again is told of from then on, and only from then on, even if no pass ran while they were out.
+func TestOptedInAgain(t *testing.T) {
+	f := newFixture(t)
+	ada, bo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1))
+	s := f.service()
+	chart := func(customer, key string) report {
+		return report{about: subject{customerID: customer}, kind: "first_insight_created", key: key, at: f.now()}
+	}
+	unseen := []report{chart(ada, "before")}
+	if err := s.store(t.Context(), []report{chart(ada, "waited"), chart(bo, "bo's")}); err != nil {
+		t.Fatal(err)
+	}
+	f.optOut(ada)
+	unseen = append(unseen, chart(ada, "during"))
+	f.optIn(ada)
+	unseen = append(unseen, chart(ada, "in between"))
+	f.optOut(ada)
+	unseen = append(unseen, chart(ada, "during the second time"))
+	f.optIn(ada)
+	f.optIn(bo) // who never opted out
+	want := []string{eventID("first_insight_created", "bo's").String(), eventID("first_insight_created", "after").String()}
+	if err := s.store(t.Context(), append(unseen, chart(ada, "after"))); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := s.send(t.Context()); err != nil || sent != len(want) {
+		t.Errorf("sent %d events, %v; want %d", sent, err, len(want))
+	}
+	var got []string
+	for _, e := range f.queued() {
+		got = append(got, e.GetEventId())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the queue has %q, want %q: Bo's, and what Ada did once she was in for good", got, want)
+	}
+	if rows, waiting, contents := f.outbox(); rows != 7 || waiting != 0 || contents != 0 {
+		t.Errorf("%d rows, %d wait, %d have content; want 7 marks", rows, waiting, contents)
 	}
 }
 

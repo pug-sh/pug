@@ -42,7 +42,7 @@ func (r report) build(customerID string) (kind string, content []byte, err error
 	return kind, content, err
 }
 
-// rows builds the outbox's rows for the reports, those about somebody who opted out without the event. It leaves out those with
+// rows builds the outbox's rows for the reports, those that have to stay silent without the event. It leaves out those with
 // nobody to tell them of, and those that make no valid event, which are in the error.
 func (s *Service) rows(ctx context.Context, reports []report) (dbwrite.CreateSelfAnalyticsEventsParams, error) {
 	rows := dbwrite.CreateSelfAnalyticsEventsParams{ProjectID: s.projectID}
@@ -65,7 +65,7 @@ func (s *Service) rows(ctx context.Context, reports []report) (dbwrite.CreateSel
 			errs = append(errs, failed(ctx, "build the event about "+r.key, err))
 			continue
 		}
-		if person.OptedOut {
+		if silent(person, r.at) {
 			content = nil
 		}
 		rows.Kinds = append(rows.Kinds, kind)

@@ -75,7 +75,7 @@ func (s *Service) OptOutOfAnalytics(ctx context.Context, email, actor string) (d
 	})
 }
 
-// OptInToAnalytics takes that back, and returns the account as it was before.
+// OptInToAnalytics takes that back from now on, and returns the account as it was before.
 func (s *Service) OptInToAnalytics(ctx context.Context, email string) (dbread.Customer, error) {
 	return s.changeByEmail(ctx, email, func(id string) error { return s.write.OptCustomerInToAnalytics(ctx, id) })
 }

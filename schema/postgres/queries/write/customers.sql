@@ -21,4 +21,6 @@ update customers set analytics_opt_out_time = now(), analytics_opt_out_actor = @
 where id = @id and analytics_opt_out_time is null;
 
 -- name: OptCustomerInToAnalytics :exec
-update customers set analytics_opt_out_time = null, analytics_opt_out_actor = null where id = @id;
+-- Changes nothing for whoever hadn't opted out.
+update customers set analytics_opt_out_time = null, analytics_opt_out_actor = null, analytics_opt_in_time = now()
+where id = @id and analytics_opt_out_time is not null;

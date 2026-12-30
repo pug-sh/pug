@@ -59,7 +59,7 @@ func TestOptOutAndIn(t *testing.T) {
 	step("ada@example.com", "opt-in", `^Ada@example\.com hadn't opted out`, "", "")
 	said := step("ada@example.com", "ops/1", `^Ada@example\.com opted out\..* nor does a dashboard that knows analytics_opted_out`, "", "ops/1")
 	step("ada@example.com", "ops/2", `^Ada@example\.com opted out already, on 20\d\d-\d\d-\d\d \d\d:\d\d UTC \(ops/1\)\.`, "", "ops/1")
-	step("ada@example.com", "opt-in", `^Ada@example\.com is in again\.`, "", "")
+	step("ada@example.com", "opt-in", `^Ada@example\.com is in again\. Only what happens from now on is sent\.`, "", "")
 
 	// The call it prints has to work as it stands, but for the key.
 	call := regexp.MustCompile(`"\$PUG_API_BASE_URL/shared\.profiles\.v1\.ProfilesService/DeleteDataSubject"(?s:.*) -d '(.*)'\n`).FindStringSubmatch(said)

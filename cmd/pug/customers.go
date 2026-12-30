@@ -38,7 +38,8 @@ func newCustomersCmd() *cobra.Command {
 	optIn := &cobra.Command{
 		Use:   "opt-in <email>",
 		Short: "Take an opt-out back",
-		Long:  "Takes an opt-out back. What happened in between is never told.",
+		Long: "Takes an opt-out back from now on. What happened before and wasn't sent yet\n" +
+			"never is.",
 		RunE: customersRunE(func(ctx context.Context, cli *appcustomers.CLI, cmd *cobra.Command, email string) error {
 			return cli.OptIn(ctx, cmd.OutOrStdout(), email)
 		}),

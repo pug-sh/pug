@@ -161,7 +161,7 @@ func (s *Sender) send(batch []call) {
 	var events []*eventsv1.Event
 	for _, c := range batch {
 		person, ok := told[c.about]
-		if !ok || person.OptedOut {
+		if !ok || silent(person, c.at) {
 			continue
 		}
 		e, err := newEvent(uuid.Must(uuid.NewV7()), person.CustomerID, c.kind, c.at, c.properties)

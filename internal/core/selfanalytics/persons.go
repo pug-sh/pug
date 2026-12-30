@@ -2,6 +2,7 @@ package selfanalytics
 
 import (
 	"context"
+	"time"
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -13,8 +14,14 @@ var demoEmails = []string{coreauth.DemoUserEmail, coreauth.DemoViewerEmail, core
 // subject is what an event is about: a customer, or an organization, for which its first admin stands.
 type subject struct{ customerID, orgID string }
 
+// silent reports whether nothing may be sent about what happened to somebody at that time: anything while they are opted out, and
+// whatever is from before they opted in again.
+func silent(person dbread.ListToldPersonsRow, at time.Time) bool {
+	return person.OptedOut || at.Before(person.AnalyticsOptInTime.Time)
+}
+
 // persons returns whom the events about each subject are told of. A subject that is missing has nobody, or is the demo's.
-// Nothing may be sent about somebody who opted out (see ListToldPersons).
+// For the others, silent says what may be sent (see ListToldPersons).
 func persons(ctx context.Context, r *dbread.Queries, subjects []subject) (map[subject]dbread.ListToldPersonsRow, error) {
 	params := dbread.ListToldPersonsParams{DemoEmails: demoEmails}
 	for _, s := range subjects {
