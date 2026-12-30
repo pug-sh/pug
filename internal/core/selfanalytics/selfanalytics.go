@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -36,17 +37,19 @@ type Service struct {
 	pg        *pgxpool.Pool
 	reads     *dbread.Queries
 	writes    *dbwrite.Queries
+	ents      *entitlement.Service
 	ch        reader
 	publisher *coreevents.Publisher
 }
 
 // NewService takes a pool that can write, since the marks of what was told have to be read as they are now.
-func NewService(cfg Config, pg *pgxpool.Pool, ch reader, js jetstream.JetStream) *Service {
+func NewService(cfg Config, pg *pgxpool.Pool, ents *entitlement.Service, ch reader, js jetstream.JetStream) *Service {
 	return &Service{
 		projectID: cfg.ProjectID,
 		pg:        pg,
 		reads:     dbread.New(pg),
 		writes:    dbwrite.New(pg),
+		ents:      ents,
 		ch:        ch,
 		publisher: coreevents.NewPublisher(js),
 	}
@@ -71,7 +74,10 @@ func (s *Service) Pass(ctx context.Context) error {
 func (s *Service) find(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, findTime)
 	defer cancel()
-	return errors.Join(s.signups(ctx), s.firstInsights(ctx), s.subscriptions(ctx), s.firstEvents(ctx))
+	return errors.Join(
+		s.signups(ctx), s.memberships(ctx), s.invitations(ctx), s.workspaceSettings(ctx), s.newProjects(ctx), s.firstInsights(ctx),
+		s.quietProjects(ctx), s.assistants(ctx), s.subscriptions(ctx), s.payments(ctx), s.freeEvents(ctx), s.firstEvents(ctx),
+	)
 }
 
 // failed wraps a step's error, then logs and records it.

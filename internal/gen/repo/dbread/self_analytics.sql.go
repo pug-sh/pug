@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getPaidSubscription = `-- name: GetPaidSubscription :one
+select id, org_id, plan_slug from billing_subscriptions
+where provider = $1 and provider_sub_id = $2
+`
+
+type GetPaidSubscriptionParams struct {
+	Provider      string
+	ProviderSubID string
+}
+
+type GetPaidSubscriptionRow struct {
+	ID       string
+	OrgID    string
+	PlanSlug string
+}
+
+// The subscription that a payment is for.
+func (q *Queries) GetPaidSubscription(ctx context.Context, arg GetPaidSubscriptionParams) (GetPaidSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, getPaidSubscription, arg.Provider, arg.ProviderSubID)
+	var i GetPaidSubscriptionRow
+	err := row.Scan(&i.ID, &i.OrgID, &i.PlanSlug)
+	return i, err
+}
+
 const listChangedSubscriptions = `-- name: ListChangedSubscriptions :many
 select s.id, s.org_id, s.create_time, s.status, s.plan_slug, s.current_period_start, s.price_cents, s.currency,
   s.provider_updated_at, l.status as last_status, l.plan_slug as last_plan_slug, l.current_period_start as last_period_start
@@ -185,6 +209,351 @@ func (q *Queries) ListUnreportedFirstInsights(ctx context.Context, arg ListUnrep
 	return items, nil
 }
 
+const listUnreportedFullPeriods = `-- name: ListUnreportedFullPeriods :many
+select u.org_id, u.period_start, u.event_count, u.usage_computed_at,
+  (u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD'))::text as key
+from usage_periods u
+left join billing_entitlements b on b.org_id = u.org_id
+where u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD') > $1::text
+  and u.period_start <= now() and u.period_end > now()
+  and u.event_count >= least($2::bigint, b.included_events_override)
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $3 and e.kind = 'free_events_used_up'
+      and e.key = u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD')
+  )
+order by key
+limit $4
+`
+
+type ListUnreportedFullPeriodsParams struct {
+	AfterKey   string
+	FreeEvents int64
+	ProjectID  string
+	PageSize   int32
+}
+
+type ListUnreportedFullPeriodsRow struct {
+	OrgID           string
+	PeriodStart     pgtype.Timestamptz
+	EventCount      int64
+	UsageComputedAt pgtype.Timestamptz
+	Key             string
+}
+
+// Present usage periods with enough events that their organization can have used up its free ones, without a free_events_used_up
+// event, by key, the organization's id and the period's first day. What is free is for the entitlement to say. It is never less
+// than free_events, the least that a plan has, or than the organization's own number.
+func (q *Queries) ListUnreportedFullPeriods(ctx context.Context, arg ListUnreportedFullPeriodsParams) ([]ListUnreportedFullPeriodsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedFullPeriods,
+		arg.AfterKey,
+		arg.FreeEvents,
+		arg.ProjectID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedFullPeriodsRow
+	for rows.Next() {
+		var i ListUnreportedFullPeriodsRow
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.PeriodStart,
+			&i.EventCount,
+			&i.UsageComputedAt,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedInvitations = `-- name: ListUnreportedInvitations :many
+select i.id, i.org_id, i.inviter_id, i.role, i.create_time, m.customer_id as invitee_id, m.create_time as joined_time
+from org_invitations i
+left join customers c on i.status = 'INVITATION_STATUS_ACCEPTED' and lower(c.email) = lower(i.email)
+left join org_members m on m.org_id = i.org_id and m.customer_id = c.id and m.create_time >= i.create_time
+where i.id > $1::char(20)
+  and (
+    not exists (select 1 from self_analytics_events e where e.project_id = $2 and e.kind = 'invite_sent' and e.key = i.id)
+    or m.customer_id is not null
+      and not exists (select 1 from self_analytics_events e where e.project_id = $2 and e.kind = 'invite_accepted' and e.key = i.id)
+  )
+order by i.id
+limit $3
+`
+
+type ListUnreportedInvitationsParams struct {
+	AfterID   string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedInvitationsRow struct {
+	ID         string
+	OrgID      string
+	InviterID  pgtype.Text
+	Role       string
+	CreateTime pgtype.Timestamptz
+	InviteeID  pgtype.Text
+	JoinedTime pgtype.Timestamptz
+}
+
+// Invitations without an invite_sent event or, once accepted, without an invite_accepted event, by id. No row says when one was
+// accepted, but whoever does joins at that moment. So invitee_id and joined_time are those of the member with its email, and null
+// if there is none or they had joined before it was sent.
+func (q *Queries) ListUnreportedInvitations(ctx context.Context, arg ListUnreportedInvitationsParams) ([]ListUnreportedInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedInvitations, arg.AfterID, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedInvitationsRow
+	for rows.Next() {
+		var i ListUnreportedInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.InviterID,
+			&i.Role,
+			&i.CreateTime,
+			&i.InviteeID,
+			&i.JoinedTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedMCPGrants = `-- name: ListUnreportedMCPGrants :many
+select g.id, g.customer_id, g.code_used_at, g.revoke_time
+from mcp_grants g
+where g.id > $1::char(20) and g.code_used_at is not null and g.project_id is null
+  and (
+    not exists (select 1 from self_analytics_events e where e.project_id = $2 and e.kind = 'integration_connected' and e.key = g.id)
+    or g.revoke_time is not null
+      and not exists (select 1 from self_analytics_events e where e.project_id = $2 and e.kind = 'integration_disconnected' and e.key = g.id)
+  )
+order by g.id
+limit $3
+`
+
+type ListUnreportedMCPGrantsParams struct {
+	AfterID   string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedMCPGrantsRow struct {
+	ID         string
+	CustomerID string
+	CodeUsedAt pgtype.Timestamptz
+	RevokeTime pgtype.Timestamptz
+}
+
+// Grants without an integration_connected event or, once revoked, without an integration_disconnected event, by id. Only one whose
+// code was used ever connected an assistant. Those for a single project are left out, since migration 030 revoked them all.
+func (q *Queries) ListUnreportedMCPGrants(ctx context.Context, arg ListUnreportedMCPGrantsParams) ([]ListUnreportedMCPGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedMCPGrants, arg.AfterID, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedMCPGrantsRow
+	for rows.Next() {
+		var i ListUnreportedMCPGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CustomerID,
+			&i.CodeUsedAt,
+			&i.RevokeTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedMemberships = `-- name: ListUnreportedMemberships :many
+select m.org_id, m.customer_id, m.role, m.create_time, m.joined_via_domain,
+  (m.create_time = o.create_time)::boolean as made_it, (m.org_id || '/' || m.customer_id)::text as key
+from org_members m
+join orgs o on o.id = m.org_id
+join customers c on c.id = m.customer_id
+where m.org_id || '/' || m.customer_id > $1::text
+  and c.create_time <> o.create_time
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $2 and e.key = m.org_id || '/' || m.customer_id
+      and e.kind = case when m.create_time = o.create_time then 'workspace_created' else 'workspace_joined' end
+  )
+order by key
+limit $3
+`
+
+type ListUnreportedMembershipsParams struct {
+	AfterKey  string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedMembershipsRow struct {
+	OrgID           string
+	CustomerID      string
+	Role            string
+	CreateTime      pgtype.Timestamptz
+	JoinedViaDomain pgtype.Text
+	MadeIt          bool
+	Key             string
+}
+
+// Memberships without their event, by key, the organization's id and the member's. Whoever made an organization has been in it
+// since its create_time, because one transaction stores both. The organization that a sign-up makes is left out: there, the
+// account has this create_time too.
+func (q *Queries) ListUnreportedMemberships(ctx context.Context, arg ListUnreportedMembershipsParams) ([]ListUnreportedMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedMemberships, arg.AfterKey, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedMembershipsRow
+	for rows.Next() {
+		var i ListUnreportedMembershipsRow
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.CustomerID,
+			&i.Role,
+			&i.CreateTime,
+			&i.JoinedViaDomain,
+			&i.MadeIt,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedNewProjects = `-- name: ListUnreportedNewProjects :many
+select p.id, p.org_id, p.create_time
+from projects p
+join orgs o on o.id = p.org_id
+where p.id > $1::char(20) and p.deletion_time is null and p.create_time <> o.create_time
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $2 and e.kind = 'project_created' and e.key = p.id
+  )
+order by p.id
+limit $3
+`
+
+type ListUnreportedNewProjectsParams struct {
+	AfterID   string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedNewProjectsRow struct {
+	ID         string
+	OrgID      string
+	CreateTime pgtype.Timestamptz
+}
+
+// Projects without a project_created event, by id. The one that an organization starts with is left out: one transaction makes
+// both, so they have the same create_time.
+func (q *Queries) ListUnreportedNewProjects(ctx context.Context, arg ListUnreportedNewProjectsParams) ([]ListUnreportedNewProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedNewProjects, arg.AfterID, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedNewProjectsRow
+	for rows.Next() {
+		var i ListUnreportedNewProjectsRow
+		if err := rows.Scan(&i.ID, &i.OrgID, &i.CreateTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedPaymentDeliveries = `-- name: ListUnreportedPaymentDeliveries :many
+select d.webhook_id, d.event_type, d.payload
+from billing_webhook_deliveries d
+where d.provider = $1 and d.webhook_id > $2::text and d.event_type = any($3::text[])
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $4 and e.kind in ('payment_succeeded', 'payment_failed') and e.key = d.webhook_id
+  )
+order by d.webhook_id
+limit $5
+`
+
+type ListUnreportedPaymentDeliveriesParams struct {
+	Provider   string
+	AfterID    string
+	EventTypes []string
+	ProjectID  string
+	PageSize   int32
+}
+
+type ListUnreportedPaymentDeliveriesRow struct {
+	WebhookID string
+	EventType string
+	Payload   []byte
+}
+
+// The provider's messages of these types without an event, by their ids. Only the provider's own code can read what one says.
+func (q *Queries) ListUnreportedPaymentDeliveries(ctx context.Context, arg ListUnreportedPaymentDeliveriesParams) ([]ListUnreportedPaymentDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedPaymentDeliveries,
+		arg.Provider,
+		arg.AfterID,
+		arg.EventTypes,
+		arg.ProjectID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedPaymentDeliveriesRow
+	for rows.Next() {
+		var i ListUnreportedPaymentDeliveriesRow
+		if err := rows.Scan(&i.WebhookID, &i.EventType, &i.Payload); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnreportedProjects = `-- name: ListUnreportedProjects :many
 select p.id, p.org_id from projects p
 where p.id > $1::char(20) and p.deletion_time is null
@@ -277,6 +646,112 @@ func (q *Queries) ListUnreportedSignups(ctx context.Context, arg ListUnreportedS
 			&i.OrgID,
 			&i.JoinedViaDomain,
 			&i.OwnOrg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedTrafficGaps = `-- name: ListUnreportedTrafficGaps :many
+select a.id, a.project_id, p.org_id, a.start_time
+from annotations a
+join projects p on p.id = a.project_id
+where a.id > $1::char(20) and a.origin = 'ORIGIN_TRAFFIC_GAP' and p.deletion_time is null
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $2 and e.kind = 'project_went_quiet' and e.key = a.id
+  )
+order by a.id
+limit $3
+`
+
+type ListUnreportedTrafficGapsParams struct {
+	AfterID   string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedTrafficGapsRow struct {
+	ID        string
+	ProjectID string
+	OrgID     string
+	StartTime pgtype.Timestamptz
+}
+
+// Notes about a traffic gap without a project_went_quiet event, by id. One that somebody deleted counts too: the gap was there.
+func (q *Queries) ListUnreportedTrafficGaps(ctx context.Context, arg ListUnreportedTrafficGapsParams) ([]ListUnreportedTrafficGapsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedTrafficGaps, arg.AfterID, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedTrafficGapsRow
+	for rows.Next() {
+		var i ListUnreportedTrafficGapsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.OrgID,
+			&i.StartTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreportedWorkspaceSettings = `-- name: ListUnreportedWorkspaceSettings :many
+select s.id, s.org_id, s.create_time, s.setting from (
+  select id, org_id, create_time, 'domain'::text as setting from org_domains
+  union all
+  select id, org_id, create_time, 'sso' from org_sso_connections
+) s
+where s.id > $1::char(20)
+  and not exists (
+    select 1 from self_analytics_events e
+    where e.project_id = $2 and e.kind = 'workspace_settings_updated' and e.key = s.id
+  )
+order by s.id
+limit $3
+`
+
+type ListUnreportedWorkspaceSettingsParams struct {
+	AfterID   string
+	ProjectID string
+	PageSize  int32
+}
+
+type ListUnreportedWorkspaceSettingsRow struct {
+	ID         string
+	OrgID      string
+	CreateTime pgtype.Timestamptz
+	Setting    string
+}
+
+// Domains and SSO connections without a workspace_settings_updated event, by id.
+func (q *Queries) ListUnreportedWorkspaceSettings(ctx context.Context, arg ListUnreportedWorkspaceSettingsParams) ([]ListUnreportedWorkspaceSettingsRow, error) {
+	rows, err := q.db.Query(ctx, listUnreportedWorkspaceSettings, arg.AfterID, arg.ProjectID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreportedWorkspaceSettingsRow
+	for rows.Next() {
+		var i ListUnreportedWorkspaceSettingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.CreateTime,
+			&i.Setting,
 		); err != nil {
 			return nil, err
 		}

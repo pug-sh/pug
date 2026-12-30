@@ -44,6 +44,17 @@ func eachPage[R any](ctx context.Context, what string, list func(afterID string)
 	}
 }
 
+// eachReport stores what tell says of each row of such a list.
+func eachReport[R any](ctx context.Context, s *Service, what string, list func(after string) ([]R, error), id func(R) string, tell func(R) []report) error {
+	return eachPage(ctx, what, list, id, func(rows []R) error {
+		var reports []report
+		for _, row := range rows {
+			reports = append(reports, tell(row)...)
+		}
+		return s.store(ctx, reports)
+	})
+}
+
 // signups reports each account.
 func (s *Service) signups(ctx context.Context) error {
 	return eachPage(ctx, "sign-ups", func(afterID string) ([]dbread.ListUnreportedSignupsRow, error) {

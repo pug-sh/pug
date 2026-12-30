@@ -1,0 +1,203 @@
+package selfanalytics
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	coreauth "github.com/pug-sh/pug/internal/core/auth"
+	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
+	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+const viewer = "ORG_ROLE_VIEWER"
+
+// storing counts the events that a step tries to store.
+type storing struct {
+	dbwrite.DBTX
+	events int
+}
+
+func (s *storing) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	for _, arg := range args {
+		if kinds, ok := arg.([]string); ok {
+			s.events += len(kinds)
+			break
+		}
+	}
+	return s.DBTX.Exec(ctx, sql, args...)
+}
+
+// waiting returns the events that wait in the outbox, each by its kind and key.
+func (f *fixture) waiting() map[string]*eventsv1.Event {
+	f.t.Helper()
+	rows, err := dbread.New(f.pg).ListUnsentSelfAnalyticsEvents(f.t.Context(), dbread.ListUnsentSelfAnalyticsEventsParams{ProjectID: f.project, PageSize: 1000})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	events := map[string]*eventsv1.Event{}
+	for _, row := range rows {
+		e := &eventsv1.Event{}
+		if err := protojson.Unmarshal(row.Event, e); err != nil {
+			f.t.Fatal(err)
+		}
+		events[row.Kind+" "+row.Key] = e
+	}
+	return events
+}
+
+// tells runs a step of s and returns the events that wait then. These have to be the ones wanted, and the step has to pass them
+// over when it runs again.
+func (f *fixture) tells(s *Service, step func(context.Context) error, want ...string) map[string]*eventsv1.Event {
+	f.t.Helper()
+	if err := step(f.t.Context()); err != nil {
+		f.t.Fatal(err)
+	}
+	events := f.waiting()
+	slices.Sort(want)
+	if got := slices.Sorted(maps.Keys(events)); !slices.Equal(got, want) {
+		f.t.Errorf("told of %q, want %q", got, want)
+	}
+	again := &storing{DBTX: f.pg}
+	s.writes = dbwrite.New(again)
+	if err := step(f.t.Context()); err != nil {
+		f.t.Fatal(err)
+	}
+	if again.events > 0 {
+		f.t.Errorf("the next run lists %d of them again", again.events)
+	}
+	return events
+}
+
+func TestMemberships(t *testing.T) {
+	f := newFixture(t)
+	ada, bo, cy, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(2)), f.newCustomer("cy@example.com", day(3)),
+		f.newCustomer(coreauth.DemoUserEmail, day(3))
+	acme, left := f.newOrg(day(1)), f.newOrg(day(1).Add(time.Hour))
+	f.join(acme, ada, admin, day(1)) // whose sign-up made it
+	f.join(acme, bo, member, day(2)) // who signed up with an invitation
+	f.join(acme, cy, viewer, day(5))
+	f.exec("update org_members set joined_via_domain = 'corp.example' where customer_id = $1", cy)
+	f.join(acme, demo, member, day(5))
+	f.join(left, bo, admin, day(4)) // whoever made it isn't in it any more
+	second, err := coreorgs.NewService(f.pg, f.pg, nil).CreateOrgWithDefaults(t.Context(), ada, "Second", "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := f.service()
+	made, invited, byDomain, later := "workspace_created "+second.ID+"/"+ada, "workspace_joined "+acme+"/"+bo, "workspace_joined "+acme+"/"+cy, "workspace_joined "+left+"/"+bo
+	got := f.tells(s, s.memberships, made, invited, byDomain, later)
+	check(t, "a second organization", got[made], ada, second.CreateTime.Time, props{"workspaceId": text(second.ID)})
+	check(t, "invited", got[invited], bo, day(2), props{"workspaceId": text(acme), "role": text("member"), "joinedBy": text("invite")})
+	check(t, "through their company", got[byDomain], cy, day(5), props{"workspaceId": text(acme), "role": text("viewer"), "joinedBy": text("domain")})
+	check(t, "a second one that they joined", got[later], bo, day(4), props{"workspaceId": text(left), "role": text("admin"), "joinedBy": text("invite")})
+}
+
+func TestInvitations(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	ada, cy, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("cy@example.com", day(1)), f.newCustomer(coreauth.DemoUserEmail, day(1))
+	acme, demoOrg := f.newOrg(day(1)), f.newOrg(day(1))
+	f.join(acme, ada, admin, day(1))
+	f.join(acme, cy, admin, day(2))
+	f.join(demoOrg, demo, admin, day(1))
+	orgs := coreorgs.NewService(f.pg, f.pg, nil)
+	// invite returns the invitation's id and when it was sent.
+	invite := func(org, inviter, email string, role coreorgs.Role) (id string, at time.Time) {
+		t.Helper()
+		if _, err := orgs.InviteMemberWithRole(ctx, org, inviter, email, role, "en"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.pg.QueryRow(ctx, "select id, create_time from org_invitations where org_id = $1 and email = $2", org, email).Scan(&id, &at); err != nil {
+			t.Fatal(err)
+		}
+		return id, at
+	}
+	accept := func(invitation, customer string) {
+		t.Helper()
+		if err := pgx.BeginFunc(ctx, f.pg, func(tx pgx.Tx) error {
+			_, err := coreorgs.ApplyInviteAcceptanceInTx(ctx, dbwrite.New(tx), invitation, customer)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open, openAt := invite(acme, cy, "open@example.com", coreorgs.RoleViewer)
+	taken, takenAt := invite(acme, ada, "Bo@Example.com", coreorgs.RoleMember)
+	bo := f.newCustomer("bo@example.com", day(1))
+	accept(taken, bo)
+	gone, goneAt := invite(acme, ada, "di@example.com", coreorgs.RoleAdmin)
+	di := f.newCustomer("di@example.com", day(1))
+	accept(gone, di)
+	f.exec("delete from org_members where customer_id = $1", di)
+	nobodys, nobodysAt := invite(acme, ada, "ed@example.com", coreorgs.RoleMember)
+	f.exec("update org_invitations set inviter_id = null where id = $1", nobodys)
+	before, beforeAt := invite(acme, ada, "fay@example.com", coreorgs.RoleMember) // who was in it already
+	fay := f.newCustomer("fay@example.com", day(1))
+	f.join(acme, fay, member, day(3))
+	f.exec("update org_invitations set status = 'INVITATION_STATUS_ACCEPTED' where id = $1", before)
+	expired, expiredAt := invite(acme, ada, "hal@example.com", coreorgs.RoleMember) // who came through their company instead
+	f.join(acme, f.newCustomer("hal@example.com", day(1)), member, time.Now())
+	invite(demoOrg, demo, "gil@example.com", coreorgs.RoleMember)
+	var joined time.Time
+	if err := f.pg.QueryRow(ctx, "select create_time from org_members where customer_id = $1", bo).Scan(&joined); err != nil {
+		t.Fatal(err)
+	}
+
+	s := f.service()
+	got := f.tells(s, s.invitations, "invite_sent "+open, "invite_sent "+taken, "invite_accepted "+taken, "invite_sent "+gone, "invite_sent "+nobodys, "invite_sent "+before,
+		"invite_sent "+expired)
+	check(t, "open", got["invite_sent "+open], cy, openAt, props{"inviteId": text(open), "workspaceId": text(acme), "inviterId": text(cy), "role": text("viewer")})
+	check(t, "taken", got["invite_sent "+taken], ada, takenAt, props{"inviteId": text(taken), "workspaceId": text(acme), "inviterId": text(ada), "role": text("member")})
+	check(t, "accepted", got["invite_accepted "+taken], bo, joined, props{
+		"inviteId": text(taken), "workspaceId": text(acme), "inviteeId": text(bo), "role": text("member"),
+	})
+	check(t, "accepted by somebody who left", got["invite_sent "+gone], ada, goneAt, props{"inviteId": text(gone), "workspaceId": text(acme), "inviterId": text(ada), "role": text("admin")})
+	check(t, "from somebody whose account is gone", got["invite_sent "+nobodys], ada, nobodysAt, props{"inviteId": text(nobodys), "workspaceId": text(acme), "role": text("member")})
+	check(t, "to somebody who was in it", got["invite_sent "+before], ada, beforeAt, props{"inviteId": text(before), "workspaceId": text(acme), "inviterId": text(ada), "role": text("member")})
+	check(t, "never accepted", got["invite_sent "+expired], ada, expiredAt, props{"inviteId": text(expired), "workspaceId": text(acme), "inviterId": text(ada), "role": text("member")})
+
+	// An invitation that was told of when it was sent is told of again when it is accepted.
+	late := f.newCustomer("open@example.com", day(1))
+	accept(open, late)
+	if err := f.service().invitations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _, _ := f.outbox(); rows != 8 {
+		t.Errorf("%d events are stored, want the 7 and the one about the late acceptance", rows)
+	}
+}
+
+func TestWorkspaceSettings(t *testing.T) {
+	f := newFixture(t)
+	ada, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer(coreauth.DemoUserEmail, day(1))
+	org, demoOrg := f.newOrg(day(1)), f.newOrg(day(1))
+	f.join(org, ada, admin, day(1))
+	f.join(demoOrg, demo, admin, day(1))
+	orgs := coreorgs.NewService(f.pg, f.pg, nil)
+	domain, err := orgs.AddDomain(t.Context(), org, "corp.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := orgs.AddDomain(t.Context(), demoOrg, "demo.example"); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("update org_domains set create_time = $1", day(3))
+	connection := newID()
+	f.exec(`insert into org_sso_connections (client_id, client_secret_ciphertext, create_time, id, issuer_url, label, org_id)
+		values ('client', '', $1, $2, 'https://id.corp.example', 'Corp', $3)`, day(4), connection, org)
+
+	s := f.service()
+	got := f.tells(s, s.workspaceSettings, "workspace_settings_updated "+domain.ID, "workspace_settings_updated "+connection)
+	check(t, "a domain", got["workspace_settings_updated "+domain.ID], ada, day(3), props{"workspaceId": text(org), "setting": text("domain")})
+	check(t, "single sign-on", got["workspace_settings_updated "+connection], ada, day(4), props{"workspaceId": text(org), "setting": text("sso")})
+}
