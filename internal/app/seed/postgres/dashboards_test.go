@@ -315,7 +315,7 @@ func checkTiles(t *testing.T, play func(add func(chseed.LiveEvent)), profiles it
 				kinds = append(kinds, q.GetEvent().GetKind())
 			}
 			var scopes []*commonv1.EventFilter
-			for _, sc := range []*commonv1.EventFilter{spec.GetTopK().GetScope(), spec.GetMap().GetScope(), spec.GetUserFlow().GetScope()} {
+			for _, sc := range []*commonv1.EventFilter{spec.GetSession().GetScope(), spec.GetTopK().GetScope(), spec.GetMap().GetScope(), spec.GetUserFlow().GetScope()} {
 				if sc != nil {
 					scopes = append(scopes, sc)
 					kinds = append(kinds, sc.GetKind())
