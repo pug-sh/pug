@@ -127,7 +127,7 @@ var webJourneys = []journeyDef{
 		{"page_view", "home"}, {"page_view", "club"}, {"scroll", ""},
 		{"trial_started", ""},
 	}},
-	// Weight 0: it comes a few days after a trial.
+	// Weight 0: it comes a week after a trial.
 	{name: "club-convert", weight: 0, memberOnly: true, steps: []step{
 		{"page_view", "club"}, {"trial_converted", ""}, {"subscription_started", ""},
 		{"invoice_paid", ""},

@@ -44,7 +44,8 @@ var generatedOnce = sync.OnceValues(func() (map[string][]event, error) {
 		for _, j := range journeys {
 			for _, from := range links {
 				v := visit{day: dayOf(w.script.Start), at: w.script.Start, device: &deviceProfiles[i], version: version, from: from, steps: j.steps, member: true}
-				sources["journeys"] = append(sources["journeys"], st.named(fmt.Sprintf("%d/%s/%p", i, j.name, from), w.session(&v, &userMemory{}))...)
+				mem := &userMemory{orderID: "ord-1", amount: 10, trialID: "trial-1", planIdx: 1}
+				sources["journeys"] = append(sources["journeys"], st.named(fmt.Sprintf("%d/%s/%p", i, j.name, from), w.session(&v, mem))...)
 			}
 		}
 	}

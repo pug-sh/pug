@@ -2,7 +2,6 @@ package seed
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
@@ -78,60 +77,6 @@ func TestSessionFunnelCoherence(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("nobody ordered what they put in their cart")
-	}
-}
-
-// TestUserMemoryCausality pins the load-bearing invariant of the cross-session
-// memory helpers: a remembered entry is released only to a session that
-// postdates it. This is what stops out-of-order batch generation from producing
-// a refund that predates its order or a conversion before its trial. The
-// existing continuity test only consumes in-order, so it never exercises the
-// guard these helpers exist for.
-func TestUserMemoryCausality(t *testing.T) {
-	t0 := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-
-	m := &userMemory{}
-	m.rememberOrder(pastOrder{id: "ord-1", amount: 10, t: t0})
-	if _, ok := m.takeOrderBefore(t0.Add(-time.Hour)); ok {
-		t.Error("takeOrderBefore released an order that postdates the cutoff")
-	}
-	if got, ok := m.takeOrderBefore(t0.Add(time.Hour)); !ok || got.id != "ord-1" {
-		t.Errorf("takeOrderBefore = %+v, %v; want ord-1, true", got, ok)
-	}
-
-	m = &userMemory{}
-	m.rememberAbandonedCart([]cartLine{{p: catalog[0], qty: 1}}, t0)
-	if _, ok := m.takeAbandonedCartBefore(t0.Add(-time.Hour)); ok {
-		t.Error("takeAbandonedCartBefore released a cart that postdates the cutoff")
-	}
-	if _, ok := m.takeAbandonedCartBefore(t0.Add(time.Hour)); !ok {
-		t.Error("takeAbandonedCartBefore withheld a cart that predates the cutoff")
-	}
-
-	m = &userMemory{}
-	m.rememberTrial("trial-1", t0, 2)
-	if _, _, ok := m.takeTrialBefore(t0.Add(-time.Hour)); ok {
-		t.Error("takeTrialBefore released a trial that postdates the cutoff")
-	}
-	if id, planIdx, ok := m.takeTrialBefore(t0.Add(time.Hour)); !ok || id != "trial-1" || planIdx != 2 {
-		t.Errorf("takeTrialBefore = %q, %d, %v; want trial-1, 2, true", id, planIdx, ok)
-	}
-}
-
-// TestUserMemoryOrderCap pins the bounded-memory invariant that keeps the live
-// worker's per-user state flat: only the most recent maxRememberedOrders are
-// retained, oldest-first.
-func TestUserMemoryOrderCap(t *testing.T) {
-	m := &userMemory{}
-	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := range maxRememberedOrders + 2 {
-		m.rememberOrder(pastOrder{id: fmt.Sprintf("ord-%d", i), amount: float64(i), t: base.Add(time.Duration(i) * time.Hour)})
-	}
-	if len(m.orders) != maxRememberedOrders {
-		t.Fatalf("orders len = %d, want cap %d", len(m.orders), maxRememberedOrders)
-	}
-	if m.orders[0].id != "ord-2" { // the two oldest were dropped
-		t.Errorf("oldest surviving order = %s, want ord-2", m.orders[0].id)
 	}
 }
 

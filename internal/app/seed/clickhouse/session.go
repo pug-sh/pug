@@ -28,82 +28,14 @@ type cartLine struct {
 	qty int
 }
 
-// pastOrder is a purchase remembered for later refund references.
-type pastOrder struct {
-	id     string
-	amount float64
-	t      time.Time
-}
-
-// userMemory carries cross-session state so later sessions can reference
-// earlier ones: push-recovery reopens the cart that was actually abandoned,
-// refunds cite real order ids and amounts, and trial conversions reuse the
-// trial that was started. Entries are only consumed when they predate the
-// current session.
+// userMemory is what somebody's earlier visits left behind for a later one: the cart that a reminder brings them back to, the order
+// that they send back, and the trial that ends.
 type userMemory struct {
-	abandonedCart  []cartLine
-	abandonedAt    time.Time
-	trialID        string
-	trialStartedAt time.Time
-	trialPlanIdx   int
-	orders         []pastOrder // most recent last, capped
-}
-
-const maxRememberedOrders = 5
-
-func (m *userMemory) rememberOrder(o pastOrder) {
-	m.orders = append(m.orders, o)
-	if len(m.orders) > maxRememberedOrders {
-		m.orders = m.orders[len(m.orders)-maxRememberedOrders:]
-	}
-}
-
-// rememberAbandonedCart records a cart left un-purchased so a later session can
-// resume it. Mirrors the read-side takeAbandonedCartBefore so every mutation of
-// the causality-sensitive memory fields goes through the type rather than
-// caller discipline.
-func (m *userMemory) rememberAbandonedCart(cart []cartLine, at time.Time) {
-	m.abandonedCart = cart
-	m.abandonedAt = at
-}
-
-// rememberTrial records a started trial so a later session can convert it on
-// the same plan.
-func (m *userMemory) rememberTrial(id string, at time.Time, planIdx int) {
-	m.trialID = id
-	m.trialStartedAt = at
-	m.trialPlanIdx = planIdx
-}
-
-// takeOrderBefore pops the oldest remembered order that predates t.
-func (m *userMemory) takeOrderBefore(t time.Time) (pastOrder, bool) {
-	for i, o := range m.orders {
-		if o.t.Before(t) {
-			m.orders = append(m.orders[:i], m.orders[i+1:]...)
-			return o, true
-		}
-	}
-	return pastOrder{}, false
-}
-
-// takeAbandonedCartBefore pops the remembered abandoned cart if it predates t.
-func (m *userMemory) takeAbandonedCartBefore(t time.Time) ([]cartLine, bool) {
-	if len(m.abandonedCart) == 0 || !m.abandonedAt.Before(t) {
-		return nil, false
-	}
-	cart := m.abandonedCart
-	m.abandonedCart = nil
-	return cart, true
-}
-
-// takeTrialBefore pops the remembered trial id and its plan if it predates t.
-func (m *userMemory) takeTrialBefore(t time.Time) (string, int, bool) {
-	if m.trialID == "" || !m.trialStartedAt.Before(t) {
-		return "", 0, false
-	}
-	id := m.trialID
-	m.trialID = ""
-	return id, m.trialPlanIdx, true
+	cart    []cartLine
+	orderID string
+	amount  float64 // the order's
+	trialID string
+	planIdx int // the trial's, as in sessionState
 }
 
 // sessionState carries cart/product/checkout context across a session's
@@ -183,10 +115,8 @@ func (st *sessionState) play(steps []step, props map[string]any) []event {
 		emit(stp.kind, customProps)
 	}
 
-	// A cart left un-purchased is remembered so a later session (push
-	// recovery or an organic return to the cart) can pick it up.
 	if len(st.cart) > 0 && !st.purchased {
-		st.mem.rememberAbandonedCart(st.cart, st.start)
+		st.mem.cart = st.cart
 	}
 	return sess
 }
@@ -367,7 +297,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		first := st.cart[0].p
 		amount := math.Max(round2(st.cartTotal()-st.discount), 0.99)
 		orderID := "ord-" + shortID(st.r)
-		st.mem.rememberOrder(pastOrder{id: orderID, amount: amount, t: st.start})
+		st.mem.orderID, st.mem.amount = orderID, amount
 		if st.prof.platform == "web" {
 			st.page, st.pageTitle = "/checkout/confirmation", "Order confirmed"
 		}
@@ -384,15 +314,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "order_refunded":
 		reasons := []string{"damaged", "wrong_size", "changed_mind", "late_delivery"}
-		if o, ok := st.mem.takeOrderBefore(st.start); ok {
-			return map[string]any{
-				"orderId": o.id, "amount": o.amount, "currency": "USD",
-				"reason": reasons[st.r.IntN(len(reasons))],
-			}
-		}
-		p := st.shop.pick(st.r)
 		return map[string]any{
-			"orderId": "ord-" + shortID(st.r), "amount": p.price, "currency": "USD",
+			"orderId": st.mem.orderID, "amount": st.mem.amount, "currency": "USD",
 			"reason": reasons[st.r.IntN(len(reasons))],
 		}
 
@@ -491,16 +414,14 @@ func (st *sessionState) apply(stp step) map[string]any {
 	case "trial_started":
 		p := st.plan()
 		trialID := "trial-" + shortID(st.r)
-		st.mem.rememberTrial(trialID, st.start, st.planIdx)
+		st.mem.trialID, st.mem.planIdx = trialID, st.planIdx
 		return map[string]any{"trialId": trialID, "planId": p.id, "planName": p.name}
 
 	case "trial_converted":
-		trialID := "trial-" + shortID(st.r)
-		if id, planIdx, ok := st.mem.takeTrialBefore(st.start); ok {
-			trialID, st.planIdx = id, planIdx // convert the trial that was actually started
-		}
+		shortID(st.r) // nothing reads it, but without it the rest of the visit would change in a demo that is already running
+		st.planIdx = st.mem.planIdx
 		p := st.plan()
-		return map[string]any{"trialId": trialID, "subscriptionId": "sub-" + st.userID, "planId": p.id, "planName": p.name}
+		return map[string]any{"trialId": st.mem.trialID, "subscriptionId": "sub-" + st.userID, "planId": p.id, "planName": p.name}
 
 	case "subscription_started":
 		p := st.plan()
@@ -776,8 +697,8 @@ func (st *sessionState) ensureCart() {
 	if len(st.cart) > 0 {
 		return
 	}
-	if cart, ok := st.mem.takeAbandonedCartBefore(st.start); ok {
-		st.cart = cart
+	if len(st.mem.cart) > 0 {
+		st.cart, st.mem.cart = st.mem.cart, nil
 		return
 	}
 	st.cart = append(st.cart, cartLine{p: *st.currentProduct(), qty: 1})
