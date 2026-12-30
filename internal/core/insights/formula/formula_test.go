@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/pug-sh/pug/internal/core/insights/formula"
@@ -40,5 +41,23 @@ func TestCheck(t *testing.T) {
 				t.Errorf("Check(%q, %d) = %q, want %q", c.Expression, c.Rows, mistake.Message, c.Error)
 			}
 		})
+	}
+}
+
+func TestReads(t *testing.T) {
+	for expression, want := range map[string][]int{
+		"B / A":                {0, 1},
+		"c - c":                {2},
+		"(A + b) / 2 ** (a%C)": {0, 1, 2},
+		"100 * 1.5":            nil,
+	} {
+		if got, err := formula.Reads(expression, 3); err != nil || !slices.Equal(got, want) {
+			t.Errorf("Reads(%q, 3) = %v, %v, want %v", expression, got, err, want)
+		}
+	}
+	for _, expression := range []string{"A +", "D", ""} {
+		if got, err := formula.Reads(expression, 3); err == nil || got != nil {
+			t.Errorf("Reads(%q, 3) = %v, %v, want a mistake and no rows", expression, got, err)
+		}
 	}
 }

@@ -37,6 +37,7 @@ func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWit
 	// presence check is sufficient; no need to re-check Enabled here.
 	if dashboard.Share != nil {
 		out.SetShareId(dashboard.Share.ShareToken)
+		out.SetHasSharePassword(dashboard.Share.PasswordHash.Valid)
 	}
 	return out
 }

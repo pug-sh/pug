@@ -186,6 +186,10 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 		return DashboardWithTiles{}, recordServiceError(ctx, "failed to list dashboard tiles after upsert", err,
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
+	share, err := lookupShare(ctx, readTx, dashboardID)
+	if err != nil {
+		return DashboardWithTiles{}, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return DashboardWithTiles{}, recordServiceError(ctx, "failed to commit upsert transaction", err,
@@ -207,6 +211,7 @@ func (s *Service) UpsertDashboard(ctx context.Context, projectID, dashboardID st
 	return DashboardWithTiles{
 		Dashboard: saved,
 		Tiles:     ordered,
+		Share:     share,
 	}, nil
 }
 

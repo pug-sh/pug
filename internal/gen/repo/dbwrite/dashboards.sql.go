@@ -261,33 +261,42 @@ func (q *Queries) UpsertDashboardMetadata(ctx context.Context, arg UpsertDashboa
 }
 
 const upsertDashboardShare = `-- name: UpsertDashboardShare :one
-insert into dashboard_shares (id, dashboard_id, project_id, share_token, enabled)
-select $1, d.id, d.project_id, $2, $3
+insert into dashboard_shares (id, dashboard_id, project_id, share_token, enabled, password_hash)
+select $1, d.id, d.project_id, $2,
+       coalesce($3::boolean, false), nullif($4::text, '')
 from dashboards d
-where d.id = $4 and d.project_id = $5
+where d.id = $5 and d.project_id = $6
 on conflict (dashboard_id)
-do update set enabled = $3
-returning id, dashboard_id, project_id, share_token, enabled, create_time, update_time
+do update set
+  enabled = coalesce($3::boolean, dashboard_shares.enabled),
+  password_hash = case
+    when $4::text is null then dashboard_shares.password_hash
+    else nullif($4::text, '')
+  end
+returning id, dashboard_id, project_id, share_token, enabled, create_time, update_time, password_hash
 `
 
 type UpsertDashboardShareParams struct {
-	ID          string
-	ShareToken  string
-	Enabled     bool
-	DashboardID string
-	ProjectID   string
+	ID           string
+	ShareToken   string
+	Enabled      pgtype.Bool
+	PasswordHash pgtype.Text
+	DashboardID  string
+	ProjectID    string
 }
 
-// Inserts a new share row or toggles `enabled` on the existing one. The
-// ON CONFLICT clause only updates `enabled`, so the original id AND share_token
-// are preserved across disable/re-enable — a public link survives toggling. The
-// freshly-generated id/share_token supplied by the caller are therefore used
-// only on the first INSERT and discarded on conflict.
+// Sets whether a dashboard is shared and its link's password, each only when the
+// caller sends it. One statement does both, so a link that is made with a password
+// is never open without it. A null enabled or password_hash leaves the stored one,
+// and an empty password_hash takes the password away. The id and share_token are
+// used only on the first insert: a public link, and its password, survive sharing
+// being switched off and on.
 func (q *Queries) UpsertDashboardShare(ctx context.Context, arg UpsertDashboardShareParams) (DashboardShare, error) {
 	row := q.db.QueryRow(ctx, upsertDashboardShare,
 		arg.ID,
 		arg.ShareToken,
 		arg.Enabled,
+		arg.PasswordHash,
 		arg.DashboardID,
 		arg.ProjectID,
 	)
@@ -300,6 +309,7 @@ func (q *Queries) UpsertDashboardShare(ctx context.Context, arg UpsertDashboardS
 		&i.Enabled,
 		&i.CreateTime,
 		&i.UpdateTime,
+		&i.PasswordHash,
 	)
 	return i, err
 }

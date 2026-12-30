@@ -42,7 +42,7 @@ type DashboardQueryOverrides struct {
 	// yet is used whatever it says.
 	MaxAge *durationpb.Duration
 	// SignedIn is set for someone signed in to the project. Anyone else has only a link, and gets no
-	// chart that lists people.
+	// chart that lists people, nor what maskTile takes out.
 	SignedIn bool
 }
 
@@ -67,6 +67,7 @@ type RenderedTile struct {
 type RenderedDashboard struct {
 	Dashboard dbread.Dashboard
 	Tiles     []RenderedTile
+	SignedIn  bool // as in DashboardQueryOverrides
 }
 
 // RenderDashboard executes every insight tile against the dashboard's effective
@@ -117,7 +118,7 @@ func RenderDashboard(
 		return RenderedDashboard{}, err
 	}
 
-	return RenderedDashboard{Dashboard: dashboard.Dashboard, Tiles: rendered}, nil
+	return RenderedDashboard{Dashboard: dashboard.Dashboard, Tiles: rendered, SignedIn: overrides.SignedIn}, nil
 }
 
 // resolveEffectiveWindow picks the time range and granularity applied to every

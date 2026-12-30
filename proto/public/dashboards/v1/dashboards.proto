@@ -5,6 +5,7 @@ import "buf/validate/validate.proto";
 import "common/v1/time.proto";
 import "dashboard/dashboards/v1/dashboards.proto";
 import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
 import "shared/insights/v1/insights.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -16,7 +17,14 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1";
 
 service SharedDashboardsService {
+  // A link with a password takes the viewer_token that Unlock gave for it. Without a valid one the
+  // answer is PermissionDenied with SHARE_PASSWORD_REQUIRED, and says nothing else about the link.
   rpc Query(SharedDashboardsServiceQueryRequest) returns (SharedDashboardsServiceQueryResponse) {}
+  // Trades a link's password for a viewer_token. A wrong one is PermissionDenied with
+  // SHARE_PASSWORD_WRONG. After 5 wrong ones in 15 minutes from one address, or 50 in a day from
+  // all of them, the link takes no password, not even the right one, and the answer is
+  // ResourceExhausted with SHARE_UNLOCK_LIMIT. A link without a password takes any.
+  rpc Unlock(SharedDashboardsServiceUnlockRequest) returns (SharedDashboardsServiceUnlockResponse) {}
 }
 
 export message SharedDashboardsServiceQueryRequest {
@@ -39,6 +47,9 @@ export message SharedDashboardsServiceQueryRequest {
     gte: {seconds: 0}
     lte: {seconds: 86400}
   }];
+
+  // What Unlock gave for the link's password. A link without one ignores it.
+  string viewer_token = 5;
 }
 
 export message SharedDashboardsServiceQueryResponse {
@@ -47,4 +58,23 @@ export message SharedDashboardsServiceQueryResponse {
   // a public viewer has no project to read. Empty: an older project that names no
   // zone, so buckets follow ClickHouse's own zone.
   string reporting_timezone = 2;
+}
+
+export message SharedDashboardsServiceUnlockRequest {
+  string share_id = 1 [(buf.validate.field).required = true];
+  // At most 72 bytes, as long as a link's password can be.
+  string password = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_bytes: 72
+    }
+  ];
+}
+
+export message SharedDashboardsServiceUnlockResponse {
+  // Opens the link until expire_time, or until its password changes. Whoever has it needs no
+  // password, so keep it as you would one.
+  string viewer_token = 1;
+  google.protobuf.Timestamp expire_time = 2;
 }
