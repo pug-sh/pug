@@ -348,13 +348,6 @@ func effectiveBreakdownLimit(limit int32) int {
 	return int(limit)
 }
 
-// rawArgMinExpr returns an aggregate SELECT expression that computes first-touch attribution
-// into a named column (breakdown_N). Use this in the aggregation CTE so argMin is evaluated once.
-// timeExpr is the occur_time reference, qualified when the scan is aliased (e.g. "e.occur_time").
-func rawArgMinExpr(colExpr, timeExpr string, i int) string {
-	return fmt.Sprintf("argMin(%s, %s) AS breakdown_%d", colExpr, timeExpr, i)
-}
-
 func buildTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
 	if len(events) == 1 {
@@ -898,11 +891,10 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 // Unidentified ids group as themselves (profiles.IdentityUnionCTE). With
 // same_properties it is grouped by try (funnelScan).
 //
-// Breakdown attribution: when breakdowns are requested, each user is assigned a breakdown
-// value from their earliest step-matching event in the time range (first-touch attribution),
-// and each try the one of its first step. windowFunnel then runs over the step-filtered
-// events, and results are grouped by breakdown value, the largest under their own name
-// (largestParts).
+// Breakdown attribution: when breakdowns are requested, each user or try is assigned the
+// breakdown value of its first step (selectBreakdown). windowFunnel then runs over the
+// step-filtered events, and results are grouped by breakdown value, the largest under their
+// own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
 	scan, err := newFunnelScan(req, projectID)
 	if err != nil {
@@ -963,11 +955,9 @@ func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) 
 	for i := range totals {
 		totals[i] = fmt.Sprintf("countIf(level >= %d)", i+1)
 	}
-	parts := chq.NewQuery().Select(names...).Select("[" + strings.Join(totals, ", ") + "] AS totals").From("funnel").GroupBy(names...)
-	if len(req.GetSpec().GetSameProperties()) > 0 {
-		parts.Where(chq.RawCond("level > 0")) // the others have no first step, and so no value
-	}
-	q.With("parts", parts).
+	q.With("parts", chq.NewQuery().Select(names...).Select("["+strings.Join(totals, ", ")+"] AS totals").From("funnel").
+		Where(chq.RawCond("level > 0")). // the others have no first step, and so no value
+		GroupBy(names...)).
 		// The current-row frame changes no rn but lets ClickHouse free each block once numbered (insights.md, Spill guard).
 		With("ranked", chq.NewQuery().Select(names...).Select("totals", "row_number() OVER (ORDER BY totals[1] DESC, "+
 			strings.Join(order, ", ")+" ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn").From("parts")).
@@ -1004,8 +994,8 @@ func sqlStringLiteral(s string) string {
 // CTE to users who actually progressed past step 0. This dramatically reduces groupArray
 // output and data transfer for timing computation.
 //
-// Breakdown attribution: when breakdowns are requested, each user's breakdown value is taken
-// from their earliest step-matching event (first-touch attribution).
+// Breakdown attribution: when breakdowns are requested, each user's breakdown value is that
+// of their first step, as in the counts (selectBreakdown).
 //
 // With same_properties, buildTryTiming does the same by try.
 func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
@@ -1063,6 +1053,9 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 	taggedCTE := chq.NewQuery().
 		Select(scan.key+" AS user_key", "e.occur_time AS occur_time").
 		SelectExpr(tagExpr, stepArgs...)
+	if len(breakdowns) > 0 {
+		taggedCTE.SelectExpr(stepExprs[0]+" AS begins", scan.steps[0].Args()...)
+	}
 	for i, bd := range breakdowns {
 		taggedCTE.Select(fmt.Sprintf("%s AS bd_%d", chq.PropertyExprAliased(bd.GetProperty(), "e"), i))
 	}
@@ -1079,7 +1072,7 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 			stepMatchesExpr+" AS step_matches",
 		)
 	for i := range breakdowns {
-		q.Select(fmt.Sprintf("argMin(bd_%d, occur_time) AS breakdown_%d", i, i))
+		q.Select(fmt.Sprintf("argMinIf(bd_%d, occur_time, begins) AS breakdown_%d", i, i))
 	}
 	q.From("tagged").
 		Where(hasTag).
@@ -1148,7 +1141,7 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 			"min(e.occur_time) AS first_event_time",
 		)
 	for i, bd := range breakdowns {
-		cohortsAgg.Select(rawArgMinExpr(chq.PropertyExprAliased(bd.GetProperty(), "e"), "e.occur_time", i))
+		cohortsAgg.Select(fmt.Sprintf("argMin(%s, e.occur_time) AS breakdown_%d", chq.PropertyExprAliased(bd.GetProperty(), "e"), i))
 	}
 	cohortsAgg.
 		From(profiles.IdentityJoinedEvents()).

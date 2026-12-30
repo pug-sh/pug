@@ -1192,9 +1192,9 @@ type InsightQuerySpec_builder struct {
 	// Counts each try of a person instead of each person once. The events of one try are one
 	// person's and have the same value of this property, such as attempt_id, order_id or
 	// request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
-	// a try is under the breakdown values of its first step. An event without a value belongs to
-	// no try and isn't counted (see FunnelResult.step_events). At most one property. Only used for
-	// INSIGHT_TYPE_FUNNEL.
+	// a try is under the breakdown values of its first step, as a person is without this field. An
+	// event without a value belongs to no try and isn't counted (see FunnelResult.step_events). At
+	// most one property. Only used for INSIGHT_TYPE_FUNNEL.
 	SameProperties []string
 }
 
@@ -6261,9 +6261,9 @@ func (b0 WeekdayHour_builder) Build() *WeekdayHour {
 	return m0
 }
 
-// FunnelResult contains one FunnelSeries per breakdown combination, and none when nobody did
-// anything that fits a step. When no breakdown is requested, there is one series with an empty
-// breakdown map.
+// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
+// and none when nobody took the first step. When no breakdown is requested, there is one series
+// with an empty breakdown map, and none when nobody did anything that fits a step.
 type FunnelResult struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Series         *[]*FunnelSeries       `protobuf:"bytes,1,rep,name=series"`
@@ -6466,7 +6466,9 @@ func (b0 FunnelStepEvents_builder) Build() *FunnelStepEvents {
 }
 
 // FunnelSeries groups funnel steps for a single breakdown combination.
-// Map keys are property names from the request's breakdowns list; values are the attributed breakdown values for this series.
+// Map keys are property names from the request's breakdowns list. A person, or a try with
+// same_properties, is under the values that their first step had, which is the earliest event
+// in time_range that fits step 1. Whoever never took it is in no series.
 type FunnelSeries struct {
 	state                protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -6691,6 +6693,7 @@ func (b0 DistributionBucket_builder) Build() *DistributionBucket {
 // With same_properties, at most 100,000 tries are timed. When more got past the
 // entry step, the times are those of a random 100,000 of them, always the same
 // ones for the same events, and the counts in distribution are scaled up to all.
+// A step that none of these tries took has none, whatever its total is.
 type StepTiming struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Avg           *durationpb.Duration   `protobuf:"bytes,1,opt,name=avg"`

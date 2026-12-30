@@ -2288,8 +2288,8 @@ func TestFunnelWithBreakdown(t *testing.T) {
 	}
 
 	sql := q.SQL()
-	if !strings.Contains(sql, "argMin") {
-		t.Error("expected argMin for first-touch attribution")
+	if !strings.Contains(sql, "argMinIf(") {
+		t.Error("expected the breakdown value of the first step")
 	}
 	// ClickHouse keeps the largest values, so that pug reads no row for each of the others.
 	if !strings.Contains(sql, "if(r.rn <= 5, r.breakdown_0, '$others')") {
@@ -2340,9 +2340,8 @@ func TestFunnelTimingWithBreakdown(t *testing.T) {
 	if !strings.Contains(sql, "tagged") {
 		t.Error("expected tagged CTE")
 	}
-	// argMin for first-touch attribution.
-	if !strings.Contains(sql, "argMin") {
-		t.Error("expected argMin for first-touch attribution")
+	if !strings.Contains(sql, "argMinIf(") {
+		t.Error("expected the breakdown value of the first step")
 	}
 	if !strings.Contains(sql, "breakdown_0") {
 		t.Error("expected breakdown_0 in SELECT")

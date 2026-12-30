@@ -67,15 +67,11 @@ func (s funnelScan) stepSQL() (exprs []string, args []any) {
 	return exprs, args
 }
 
-// selectBreakdown adds the i-th breakdown's value to q, which groups by the key: for a person that of their first event
-// that fits any step, for a try that of its first step.
+// selectBreakdown adds the i-th breakdown's value to q, which groups by the key: the one that the person's or the try's
+// first step had, the earliest event that fits step 1. What they did before it can have another value, or none.
 func (s funnelScan) selectBreakdown(q *chq.Query, property string, i int) {
-	value := chq.PropertyExprAliased(property, "e")
-	if s.named.IsZero() {
-		q.Select(rawArgMinExpr(value, "e.occur_time", i))
-		return
-	}
-	q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", value, s.steps[0].SQL(), i), s.steps[0].Args()...)
+	q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", chq.PropertyExprAliased(property, "e"), s.steps[0].SQL(), i),
+		s.steps[0].Args()...)
 }
 
 // stepMatchExpr is SQL for the first step, counted from 0, that an event fits, or -1. It has each step's condition once,

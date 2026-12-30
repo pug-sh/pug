@@ -29,6 +29,12 @@ func funnelStep(kind string, filters ...*commonv1.PropertyFilter) *insightsv1.Ev
 	return insightsv1.EventQuery_builder{Event: event}.Build()
 }
 
+func moreThan(property, value string) *commonv1.PropertyFilter {
+	return commonv1.PropertyFilter_builder{
+		Property: proto.String(property), Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(), Value: proto.String(value),
+	}.Build()
+}
+
 // funnelReq asks how far people got from 2 to 16 March 2026, and how long each step took them. Without a
 // window, they have the whole range for it.
 func funnelReq(window time.Duration, steps ...*insightsv1.EventQuery) *insightsv1.QueryRequest {
@@ -188,7 +194,7 @@ func TestIntegration_FunnelTakesAnEventForOneStep(t *testing.T) {
 	}
 }
 
-// Somebody counts under the breakdown value of their first event that fits a step, with their times.
+// Somebody counts under the breakdown value of their first step, with their times.
 func TestIntegration_FunnelTakesAnEventForOneStepInABreakdown(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -207,6 +213,44 @@ func TestIntegration_FunnelTakesAnEventForOneStepInABreakdown(t *testing.T) {
 	req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("via")}.Build()})
 	if got, want := funnel(t, insights.NewExecutor(ch.Conn), "acme", req), "ad: 1, 1 [60]; email: 2, 1 [120]"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// What somebody did before their first step doesn't decide which value they are under, and whoever never took it is under
+// none.
+func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	did := func(kind, page, user, via string, after time.Duration) action {
+		return action{kind: kind, user: user, at: utc(3, 4, 10, 0).Add(after), props: []string{"page", page, "via", via}}
+	}
+	view, pricing, buy := funnelStep("page_view"), funnelStep("page_view", equals("page", "pricing")), funnelStep("purchase")
+	for i, tc := range []struct {
+		name   string
+		steps  []*insightsv1.EventQuery
+		events []action
+		want   string
+	}{
+		{"a later step came before it", []*insightsv1.EventQuery{view, buy}, []action{
+			did("purchase", "", "ann", "email", 0), did("page_view", "home", "ann", "ad", time.Hour), did("purchase", "", "ann", "", time.Hour+time.Minute),
+			did("purchase", "", "bob", "", 0), did("page_view", "home", "bob", "search", time.Minute),
+			did("purchase", "", "cat", "post", 0),
+		}, "ad: 1, 1 [60]; search: 1, 0 []"},
+		{"an event can fit both steps", []*insightsv1.EventQuery{pricing, view}, []action{
+			did("page_view", "home", "ann", "email", 0), did("page_view", "pricing", "ann", "ad", time.Minute), did("page_view", "home", "ann", "", 3*time.Minute),
+			did("page_view", "home", "bob", "post", 0),
+		}, "ad: 1, 1 [120]"},
+		{"nobody took it", []*insightsv1.EventQuery{view, buy}, []action{did("purchase", "", "ann", "ad", 0)}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("project-%d", i)
+			insertActions(t, ch.Conn, project, tc.events...)
+			if got := funnel(t, insights.NewExecutor(ch.Conn), project, splitFunnel(funnelReq(0, tc.steps...), 0, "via")); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -259,6 +303,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		for _, n := range random.Perm(90)[:1+random.IntN(10)] { // no two in the same second
 			events = append(events, action{
 				kind: pick("page_view", "page_view", "click"), user: pick(ids...), at: utc(3, 4, 10, 0).Add(seconds(n)),
+				amount: []any{nil, 20.0, 60.0}[random.IntN(3)],
 				props: []string{
 					"page", pick("home", "pricing", "docs"), "attempt_id", pick("", "1", "2", "3"),
 					"via", pick("", "ad", "ad", "email", "post", "search", "app"), "plan", pick("free", "pro"),
@@ -279,6 +324,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		{funnelStep("click"), func(a action) bool { return a.kind == "click" }},
 		{funnelStep("page_view", equals("page", "pricing")), func(a action) bool { return a.kind == "page_view" && prop(a, "page") == "pricing" }},
 		{funnelStep("", equals("page", "home")), func(a action) bool { return prop(a, "page") == "home" }},
+		{funnelStep("click", moreThan("amount", "50")), func(a action) bool { return a.kind == "click" && a.amount == 60.0 }},
 	}
 	for round := range 120 {
 		window := seconds(15 * random.IntN(4)) // none if 0
@@ -343,16 +389,12 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 					best = times
 				}
 			}
-			first := own[0] // the event whose values it is under: a person's first, and the first step of a try
-			if tries && split != nil {
-				if best == nil {
-					continue
-				}
-				first = own[slices.IndexFunc(own, picked[0].fits)]
+			if split != nil && best == nil {
+				continue // without a first step, it is under no value
 			}
 			var values []string
 			for _, property := range split {
-				values = append(values, prop(first, property))
+				values = append(values, prop(own[slices.IndexFunc(own, picked[0].fits)], property))
 			}
 			name := strings.Join(values, "\x00")
 			if parts[name] == nil {
