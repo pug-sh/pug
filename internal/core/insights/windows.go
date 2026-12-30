@@ -440,9 +440,9 @@ func whenSeries(series *SeriesValue, expr string) chq.Condition {
 	return chq.Eq(expr, series.Value)
 }
 
-// rollupKind keeps the one event's rows of a rollup. A request that a rollup serves names it.
+// rollupKind keeps the one event's rows of a rollup.
 func rollupKind(req *insightsv1.QueryRequest) chq.Condition {
-	return chq.Eq("kind", req.GetSpec().GetEvents()[0].GetEvent().GetKind())
+	return kindCond(req.GetSpec().GetEvents()[0])
 }
 
 // rollupCookieless leaves cookieless visitors' rows out of a rollup where req's chart counts people

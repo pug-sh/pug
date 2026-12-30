@@ -35,6 +35,8 @@ func TestTotalsReadEventsOnce(t *testing.T) {
 		"of events of any kind":             byPlan(trendsChart([]*insightsv1.EventQuery{anyMedian}, nil)),
 		"with other statistics and a count": byPlan(trendsChart([]*insightsv1.EventQuery{median, amounts("refund", aggMode), eventRow("purchase", aggTotal)}, nil)),
 		"with events of any kind":           byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, eventRow("", aggTotal)}, nil)),
+		"of every kind together":            byPlan(trendsChart([]*insightsv1.EventQuery{together(percentile("", 50))}, nil)),
+		"of every kind together and apart":  byPlan(trendsChart([]*insightsv1.EventQuery{median, anyMedian, together(eventRow("", aggTotal))}, nil)),
 		"a bounce rate by plan":             byPlan(bounces),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -48,6 +50,10 @@ func TestTotalsReadEventsOnce(t *testing.T) {
 			}
 			if n := strings.Count(q.SQL(), "FROM events"); n != 1 {
 				t.Errorf("events is read %d times:\n%s", n, q.SQL())
+			}
+			// Only a chart with both kinds of series takes each row twice.
+			if twice := strings.Contains(q.SQL(), "ARRAY JOIN"); twice != (name == "of every kind together and apart") {
+				t.Errorf("takes each row twice: %v:\n%s", twice, q.SQL())
 			}
 			// ClickHouse runs a CTE again wherever a statement names it.
 			for _, cte := range []string{"matched", "cells", "weighed", "ranked", "folded"} {

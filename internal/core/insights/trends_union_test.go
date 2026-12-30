@@ -92,6 +92,27 @@ func TestTrendsUnionHoldsFilterOnce(t *testing.T) {
 	}
 }
 
+// A chart reads events in one scan while each of its events has one series, and in a branch per event once one of them
+// has a series per kind.
+func TestTrendsBranchOnlyForASeriesPerKind(t *testing.T) {
+	const total = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+	for _, c := range []struct {
+		name     string
+		events   []*insightsv1.EventQuery
+		branches int
+	}{
+		{"every kind together, before an event", []*insightsv1.EventQuery{together(eventRow("", total)), eventRow("k1", total)}, 0},
+		{"every kind together, after an event", []*insightsv1.EventQuery{eventRow("k1", total), together(eventRow("", total))}, 0},
+		{"every kind apart", []*insightsv1.EventQuery{eventRow("", total), eventRow("k1", total)}, 2},
+		{"every kind together and apart", []*insightsv1.EventQuery{together(eventRow("", total)), eventRow("", total)}, 2},
+	} {
+		sql := mustBuildTrends(t, trendsChart(c.events, nil)).SQL()
+		if n := strings.Count(sql, "FROM filtered"); n != c.branches {
+			t.Errorf("%s: %d branches, want %d:\n%s", c.name, n, c.branches, sql)
+		}
+	}
+}
+
 // Each branch keeps what differs by event: its kind, and the cookieless exclusion its aggregation
 // asks for, which only a UNIQUE_USERS event has here. The bot exclusion is the chart's, applied
 // once for every branch, and the ORDER BY sorts the rows of every branch.

@@ -183,6 +183,65 @@ func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 	}
 }
 
+// A chart with one series over every kind counts them all in a window, and by its dimensions, from events and from
+// either rollup alike.
+func TestIntegration_CountsOfEveryKindTogether(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	iOS, android := map[string]string{"$os": "iOS"}, map[string]string{"$os": "Android"}
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		windowEvent("proj", "page_view", utc(12, 1, 10, 0), iOS),
+		windowEvent("proj", "click", utc(12, 1, 10, 1), iOS),
+		by("u2", windowEvent("proj", "click", utc(12, 1, 10, 2), android)),
+		windowEvent("proj", "signup", utc(12, 2, 10, 0), iOS),
+	)
+	now := utc(12, 5, 0, 0)
+	before, selected := insights.TimeWindow{From: utc(12, 1, 0, 0), To: utc(12, 2, 0, 0)}, insights.TimeWindow{From: utc(12, 2, 0, 0), To: utc(12, 3, 0, 0)}
+
+	for _, c := range []struct {
+		name string
+		agg  insightsv1.AggregationType
+		want insights.ValueCount // selected, and the day before
+		byOS []insights.ValueCount
+	}{
+		{"events", aggTotal, insights.ValueCount{Count: 1, Baseline: 3}, []insights.ValueCount{{Value: "iOS", Count: 1, Baseline: 2}, {Value: "Android", Baseline: 1}}},
+		{"people", aggUnique, insights.ValueCount{Count: 1, Baseline: 2}, []insights.ValueCount{{Value: "Android", Baseline: 1}, {Value: "iOS", Count: 1, Baseline: 1}}},
+	} {
+		req := countsReq("", false, "")
+		req.GetSpec().SetEvents([]*insightsv1.EventQuery{together(eventRow("", c.agg))})
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/30m rollup=%v", c.name, on), func(t *testing.T) {
+				served := insights.DailyRollupServes
+				if on {
+					served = insights.Rollup30mServes
+				}
+				if !served(over(req, before.From, selected.To), now) {
+					t.Fatal("no rollup serves the chart, so this compares nothing")
+				}
+				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+				counts, err := executor.CountWindows(ctx, "proj", req, nil, []insights.TimeWindow{selected, before}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := []int64{c.want.Count, c.want.Baseline}; !slices.Equal(counts, want) {
+					t.Errorf("windows: %v, want %v", counts, want)
+				}
+				total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, selected, []insights.TimeWindow{before}, nil, 5, 5, c.want, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$os" })
+				if total != c.want || i < 0 || !slices.Equal(dims[i].Largest, c.byOS) {
+					t.Errorf("total %+v and dimensions %+v, want %+v and by $os %+v", total, dims, c.want, c.byOS)
+				}
+			})
+		}
+	}
+}
+
 // Today's window ends at now, as its chart does, and yesterday's preset ends a millisecond
 // before midnight, as the app sends it.
 func TestIntegration_CountWindowsReadLiveAndClosedEndsAsTheChart(t *testing.T) {
