@@ -1,0 +1,94 @@
+# Events about pug's own customers
+
+Status: built, off by default.
+
+Pug can send events about its own customers, from the sign-up to a paid plan, to one of its own projects.
+Whoever runs pug then reads in pug's own charts how many sign-ups send a first event, how many go on to
+pay, and where the rest stop.
+
+`PUG_SELF_ANALYTICS_PROJECT_ID` names the project. It is on the same server, and any project will do.
+While the setting is empty, the default, nothing is read, stored or sent.
+
+## The events
+
+| Event | When | Its own properties |
+|---|---|---|
+| `signup` | an account was made | `method`: `email`, `sso` for an organization's own connection, or the id of the provider in the config file. `joinedBy`: `invite` or `domain`, for whoever joined an organization instead of getting their own |
+| `first_event_received` | a project's first event arrived | `sdk`, if it is one of pug's |
+| `first_insight_created` | a project's first chart was saved | `chartCount`: how many were saved with it, since a template fills a dashboard at one click |
+| `subscription_started` | a subscription began to run | `subscriptionId`, `planId`, `planName`, and `amount` with `currency` if the plan has a fixed price |
+| `subscription_renewed` | a new period of it began | `subscriptionId`, `planId`, `planName` |
+| `subscription_changed` | it moved to another plan | `subscriptionId`, `previousPlanId`, `previousPlanName`, `newPlanId`, `newPlanName` |
+| `subscription_paused`, `subscription_resumed`, `subscription_canceled` | what their names say | `subscriptionId`, `planId`, `planName` |
+
+The two that start with `first_` are pug's own. The others are standard events
+(`proto/common/events/v1`), and are held to their contracts.
+
+Every event also has `workspaceId`, the organization's id, if there is one, and those about a project have
+`projectId`. `$lib` is `pug` and `$platform` is `server`.
+
+An event is about a person: its `distinct_id` is the customer's id, which the dashboard identifies them by
+too. What belongs to an organization is told of its first admin, the one who has been in it the longest.
+
+No event holds a personal detail, only ids, categories and counts. A deal's name can be the customer's
+own, so its plan is just called Custom.
+
+## Who is left out
+
+Nothing is told of the demo's accounts. `ListToldPersons` is the one place that leaves somebody out, for
+the job and for live events alike. If that is an organization's first admin, nothing is told of the
+organization either. Its events don't pass to the next admin.
+
+## The pass
+
+`pug cron self-analytics` runs every 5 minutes, as a k8s CronJob (image `cron-self-analytics`,
+`cmd/cron/self-analytics`) or in `pug scheduler`, under its own advisory lock (`cron.JobSelfAnalytics`)
+and a 3-minute timeout. It reads what pug stores anyway: accounts, projects, charts, subscriptions, and
+when a project's first event arrived. So no sign-up and no payment waits for an event about it or fails
+with it, and the code that handles them knows nothing of this.
+
+1. Each source lists what the project wasn't told of yet, and stores an event for it in
+   `self_analytics_events`. A source that fails doesn't stop the others.
+2. The pass hands the queue what waits there, oldest first, 500 at a time. The events worker takes it from
+   there as it does an SDK's events.
+3. Once the queue has an event, its row loses the content. What is left is the mark that this was told.
+
+An event's id is made from its name and from what it is about, such as the project. If a pass stops
+between steps 2 and 3, the next one sends the same events again, and ClickHouse keeps one of each.
+
+There is no special first run. A pass tells whatever has no mark, so the first one tells the past, with its
+real dates. Naming another project does the same for that one, since marks are kept for each project.
+
+### Subscriptions
+
+A subscription's row says how it is now, not what changed, and `billing-reconcile` writes every row again
+each time it runs. So the pass keeps what it last saw of each one in `self_analytics_subscriptions`, and
+tells what is different: the status, the plan or the period. The events and the new last look are stored in
+one transaction.
+
+A start and a renewal have dates of their own, the row's and the period's. Anything else gets the time the
+payments provider last told of the subscription, which is right for something new only. When a pass sees a
+subscription for the first time, it therefore tells its start and its latest renewal, and nothing about an
+older pause or end.
+
+`past_due` counts as running: a failed card has its time to be replaced. A subscription whose first payment
+never came tells nothing, not even when it ends. Neither does a status that pug has no word for: the next look
+compares with the one before it.
+
+## What to know when reading the charts
+
+- **Sessions.** Every event needs a session, and these come from no visit. All events of one person on one
+  day in UTC share a made-up one, and a Sessions chart over all events counts it.
+- **First events and retention.** Where older events were deleted already ([data-retention.md](data-retention.md)),
+  a project's first event is the oldest that is left.
+- **An account that is deleted** takes its rows along, those that wait included. A first event or first
+  chart that was told of it goes out once more, about the organization's next admin and under the same id.
+- **Dates before the project.** The past can be older than the project that is told of it. Tracking health
+  points that out ([tracking-health.md](tracking-health.md)), and here nothing is wrong.
+
+## Live events
+
+Some things leave no record that a pass could read. For those there is the `Sender`: whoever calls it goes
+on at once, and it sends the events in the background, 100 at a time or once a second. It keeps at most
+1,000 in memory. One that finds no room there, or that Postgres or the queue fails, is lost, and
+`self_analytics.events_dropped_total` counts it by reason.

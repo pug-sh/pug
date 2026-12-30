@@ -22,6 +22,7 @@ import (
 	recordingscron "github.com/pug-sh/pug/internal/app/cron/recordings"
 	releasescron "github.com/pug-sh/pug/internal/app/cron/releases"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
+	selfanalyticscron "github.com/pug-sh/pug/internal/app/cron/selfanalytics"
 	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
 	weeklycron "github.com/pug-sh/pug/internal/app/cron/weekly"
@@ -330,6 +331,13 @@ var cronTilesCmd = &cobra.Command{
 	Run:   run(tilescron.Run),
 }
 
+var cronSelfAnalyticsCmd = &cobra.Command{
+	Use:   "self-analytics",
+	Short: "Tell one of this server's projects about pug's customers; with PUG_SELF_ANALYTICS_PROJECT_ID empty it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(selfanalyticscron.Run),
+}
+
 var cronRecordingsCmd = &cobra.Command{
 	Use:   "recordings",
 	Short: "Run a pass saving uploaded session replay chunks; without file storage it does nothing",
@@ -622,6 +630,7 @@ func init() {
 	cronCmd.AddCommand(cronReleasesCmd)
 	cronCmd.AddCommand(cronIdeasCmd)
 	cronCmd.AddCommand(cronRecordingsCmd)
+	cronCmd.AddCommand(cronSelfAnalyticsCmd)
 	rootCmd.AddCommand(cronCmd)
 	rootCmd.AddCommand(schedulerCmd)
 

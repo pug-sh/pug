@@ -127,6 +127,7 @@ build:
 	go build -o bin/pug-cron-affiliates ./cmd/cron/affiliates
 	go build -o bin/pug-cron-tiles ./cmd/cron/tiles
 	go build -o bin/pug-cron-recordings ./cmd/cron/recordings
+	go build -o bin/pug-cron-self-analytics ./cmd/cron/self-analytics
 
 .PHONY: fmt
 fmt:
