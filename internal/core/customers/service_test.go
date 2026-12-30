@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -116,5 +118,63 @@ func TestSetPasswordRefusedWhereSSOIsRequired(t *testing.T) {
 	}
 	if err := svc.SetPassword(ctx, "cust-carol", "brand-new-password"); err != nil {
 		t.Fatalf("another domain: %v", err)
+	}
+}
+
+func TestAnalyticsOptOut(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	db := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	for id, email := range map[string]string{"ada": "ada@example.com", "bo": "bo@example.com"} {
+		if _, err := dbwrite.New(db.PgW).CreateCustomer(ctx, dbwrite.CreateCustomerParams{ID: id, Email: email}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := func(id string) dbread.Customer {
+		t.Helper()
+		c, err := dbread.New(db.PgW).GetCustomerByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	never, svc := stored("ada"), corecustomers.NewService(db.PgW)
+
+	if _, err := svc.OptOutOfAnalytics(ctx, "nobody@example.com", "ops"); !errors.Is(err, corecustomers.ErrNotFound) {
+		t.Errorf("opting out an account that doesn't exist: %v", err)
+	}
+	if _, err := svc.OptInToAnalytics(ctx, "nobody@example.com"); !errors.Is(err, corecustomers.ErrNotFound) {
+		t.Errorf("opting in an account that doesn't exist: %v", err)
+	}
+	if before, err := svc.OptOutOfAnalytics(ctx, "ADA@example.com", "ops/1"); err != nil || before != never {
+		t.Errorf("opted out, it was %+v, %v; want %+v", before, err, never)
+	}
+	out := stored("ada")
+	if out.AnalyticsOptOutActor.String != "ops/1" || time.Since(out.AnalyticsOptOutTime.Time) > time.Minute {
+		t.Errorf("opted out, it is %+v; want the actor and the time of now", out)
+	}
+	if before, err := svc.OptOutOfAnalytics(ctx, "ada@example.com", "ops/2"); err != nil || before != out || stored("ada") != out {
+		t.Errorf("opted out twice, it was %+v, %v, and is %+v; want both %+v", before, err, stored("ada"), out)
+	}
+	if bo := stored("bo"); bo.AnalyticsOptOutTime.Valid {
+		t.Errorf("Bo is opted out too: %+v", bo)
+	}
+	if _, err := svc.OptOutOfAnalytics(ctx, "bo@example.com", "ops/3"); err != nil {
+		t.Error(err)
+	}
+	if before, err := svc.OptInToAnalytics(ctx, "ada@example.com"); err != nil || before != out {
+		t.Errorf("opted in, it was %+v, %v; want %+v", before, err, out)
+	}
+	in := stored("ada")
+	if in.AnalyticsOptOutTime.Valid || in.AnalyticsOptOutActor.Valid || !in.AnalyticsOptInTime.Time.After(out.AnalyticsOptOutTime.Time) {
+		t.Errorf("opted in, it is %+v; want only the time of now", in)
+	}
+	if before, err := svc.OptInToAnalytics(ctx, "ada@example.com"); err != nil || before != in || stored("ada") != in {
+		t.Errorf("opted in twice, it was %+v, %v, and is %+v; want both %+v", before, err, stored("ada"), in)
+	}
+	if bo := stored("bo"); !bo.AnalyticsOptOutTime.Valid {
+		t.Errorf("Bo is opted in too: %+v", bo)
 	}
 }

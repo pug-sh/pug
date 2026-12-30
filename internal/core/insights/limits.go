@@ -57,7 +57,16 @@ var (
 		"This query needs too much memory."}
 	errOutOfTime = &LimitError{commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_OUT_OF_TIME,
 		"This query didn't finish in time. Try again in a moment."}
+	// errStalled is the errOutOfTime of a query that ClickHouse didn't answer. That was recorded as an error.
+	errStalled = fmt.Errorf("%w", errOutOfTime)
 )
+
+// OnlyWarned reports whether a query that failed with err was only logged as a warning, as one past a limit is, and not
+// recorded as an error. A job that fails because of it has to record it.
+func OnlyWarned(err error) bool {
+	_, limited := errors.AsType[*LimitError](err)
+	return (limited || errors.Is(err, ErrTooManyRows)) && !errors.Is(err, errStalled)
+}
 
 // These end a query's context when its own time is up, or its request's. When the caller leaves or
 // another query of the request fails, the context ends with another cause.
@@ -192,7 +201,7 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 		switch {
 		case c.stalled(ctx, limit, err, quiet.end()):
 			recordQueryError(ctx, "clickhouse: "+what+" stalled", projectID, sql, len(args), err)
-			return errOutOfTime
+			return errStalled
 		case errors.Is(limit, errOutOfTime):
 			warn(" ran out of time", err)
 			return limit

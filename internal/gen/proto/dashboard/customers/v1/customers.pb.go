@@ -65,14 +65,15 @@ func (b0 GetMeRequest_builder) Build() *GetMeRequest {
 }
 
 type GetMeResponse struct {
-	state                    protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_CustomerId    *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
-	xxx_hidden_Email         *string                `protobuf:"bytes,2,opt,name=email"`
-	xxx_hidden_EmailVerified bool                   `protobuf:"varint,3,opt,name=email_verified,json=emailVerified"`
-	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
-	XXX_presence             [1]uint32
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CustomerId        *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
+	xxx_hidden_Email             *string                `protobuf:"bytes,2,opt,name=email"`
+	xxx_hidden_EmailVerified     bool                   `protobuf:"varint,3,opt,name=email_verified,json=emailVerified"`
+	xxx_hidden_AnalyticsOptedOut bool                   `protobuf:"varint,4,opt,name=analytics_opted_out,json=analyticsOptedOut"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *GetMeResponse) Reset() {
@@ -127,19 +128,31 @@ func (x *GetMeResponse) GetEmailVerified() bool {
 	return false
 }
 
+func (x *GetMeResponse) GetAnalyticsOptedOut() bool {
+	if x != nil {
+		return x.xxx_hidden_AnalyticsOptedOut
+	}
+	return false
+}
+
 func (x *GetMeResponse) SetCustomerId(v string) {
 	x.xxx_hidden_CustomerId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *GetMeResponse) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *GetMeResponse) SetEmailVerified(v bool) {
 	x.xxx_hidden_EmailVerified = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *GetMeResponse) SetAnalyticsOptedOut(v bool) {
+	x.xxx_hidden_AnalyticsOptedOut = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *GetMeResponse) HasCustomerId() bool {
@@ -163,6 +176,13 @@ func (x *GetMeResponse) HasEmailVerified() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *GetMeResponse) HasAnalyticsOptedOut() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *GetMeResponse) ClearCustomerId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_CustomerId = nil
@@ -178,12 +198,21 @@ func (x *GetMeResponse) ClearEmailVerified() {
 	x.xxx_hidden_EmailVerified = false
 }
 
+func (x *GetMeResponse) ClearAnalyticsOptedOut() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AnalyticsOptedOut = false
+}
+
 type GetMeResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	CustomerId    *string
 	Email         *string
 	EmailVerified *bool
+	// analytics_opted_out is true for an account that objected to events about its
+	// use of pug, so the dashboard must send none. Only whoever runs the server can
+	// change it, with `pug customers opt-out` and `opt-in`.
+	AnalyticsOptedOut *bool
 }
 
 func (b0 GetMeResponse_builder) Build() *GetMeResponse {
@@ -191,16 +220,20 @@ func (b0 GetMeResponse_builder) Build() *GetMeResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.CustomerId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_CustomerId = b.CustomerId
 	}
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.EmailVerified != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_EmailVerified = *b.EmailVerified
+	}
+	if b.AnalyticsOptedOut != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_AnalyticsOptedOut = *b.AnalyticsOptedOut
 	}
 	return m0
 }
@@ -335,12 +368,13 @@ var File_dashboard_customers_v1_customers_proto protoreflect.FileDescriptor
 const file_dashboard_customers_v1_customers_proto_rawDesc = "" +
 	"\n" +
 	"&dashboard/customers/v1/customers.proto\x12\x16dashboard.customers.v1\x1a\x1bbuf/validate/validate.proto\"\x10\n" +
-	"\fGetMeRequestX\x02\"o\n" +
+	"\fGetMeRequestX\x02\"\x9f\x01\n" +
 	"\rGetMeResponse\x12\x1f\n" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
-	"\x0eemail_verified\x18\x03 \x01(\bR\remailVerifiedX\x02\"@\n" +
+	"\x0eemail_verified\x18\x03 \x01(\bR\remailVerified\x12.\n" +
+	"\x13analytics_opted_out\x18\x04 \x01(\bR\x11analyticsOptedOutX\x02\"@\n" +
 	"\x12SetPasswordRequest\x12(\n" +
 	"\bpassword\x18\x01 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x10\x06(HR\bpasswordX\x02\"\x17\n" +
 	"\x13SetPasswordResponseX\x022\xd4\x01\n" +

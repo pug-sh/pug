@@ -143,7 +143,7 @@ func (s *Service) projectsToAsk(ctx context.Context, projects []dbread.ListUnrep
 	}
 	orgs := map[string]string{}
 	for i, p := range projects {
-		if told[subjects[i]] != "" {
+		if _, ok := told[subjects[i]]; ok {
 			orgs[p.ID] = p.OrgID
 		}
 	}

@@ -53,6 +53,7 @@ type Principal struct {
 	MaskedAPIKey string // Masked API key suffix (e.g. "...d456"), set for API key auth
 	GrantID      string // MCP grant id, set for MCP token auth
 	ClientHost   string // Host of the app the grant was approved for, set for MCP token auth
+	ClientName   string // What that app called itself at approval, set for MCP token auth
 	FullAccess   bool   // The grant covers what pug adds after its approval, set for MCP token auth
 }
 
@@ -146,6 +147,7 @@ func resolveMCPTokenPrincipal(ctx context.Context, tokens mcpTokenLookup, token 
 		Customer:   &access.Customer,
 		GrantID:    access.GrantID,
 		ClientHost: access.ClientHost,
+		ClientName: access.ClientName,
 		FullAccess: access.FullAccess,
 	}, nil
 }

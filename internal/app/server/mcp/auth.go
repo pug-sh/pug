@@ -97,6 +97,8 @@ type OAuth struct {
 // OAuth on, an MCP access token, never a dashboard JWT or a public key. With OAuth
 // on, Mount also serves the OAuth metadata and the token endpoint.
 //
+// sender gets an event for each tool call and each list of the tools (reportUse).
+//
 // It returns an error if the generated tool set has drifted from the curated
 // policy table, so a codegen change that adds or renames a shared RPC fails server
 // startup rather than silently shipping an unnamed or missing tool — the same
@@ -106,11 +108,11 @@ type OAuth struct {
 // pattern with no trailing slash and only redirects the other way, so a client
 // configured with a trailing slash (or an ingress that appends one) would
 // otherwise get an opaque 404.
-func Mount(mux *http.ServeMux, loopback http.Handler, repo rpc.ProjectKeyLookup, oauth OAuth) error {
+func Mount(mux *http.ServeMux, loopback http.Handler, repo rpc.ProjectKeyLookup, oauth OAuth, sender eventSender) error {
 	if (oauth.Grants == nil) != (oauth.AuthorizationEndpoint == "") {
 		return errors.New("mcp: OAuth needs both Grants and AuthorizationEndpoint, or neither")
 	}
-	handler, err := newHandler(loopback)
+	handler, err := newHandler(loopback, sender)
 	if err != nil {
 		return err
 	}
