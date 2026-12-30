@@ -110,8 +110,8 @@ func canUseEventRollup(spec *insightsv1.InsightQuerySpec, gran insightsv1.Granul
 
 // eventRollupSpec reports whether a trends, segmentation, usual range or weekday and
 // hour spec reads only what an event rollup keeps: no filters, at most one materialized
-// breakdown, and a count or visitor metric per event kind. The granularity is each
-// rollup's own check.
+// breakdown, and a count or visitor metric per event kind, or in a trends chart of every
+// kind together. The granularity is each rollup's own check.
 func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 	// An insight type the rollup cannot serve falls back to the raw builder.
 	//exhaustive:ignore
@@ -140,8 +140,9 @@ func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 	if len(events) == 0 {
 		return false
 	}
+	trends := spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_TRENDS
 	for _, ev := range events {
-		if ev.GetEvent().GetKind() == "" {
+		if ev.GetEvent().GetKind() == "" && (!trends || hasSeriesPerKind(ev)) {
 			return false
 		}
 		if len(ev.GetEvent().GetFilters()) != 0 {
@@ -368,7 +369,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 				Where(
 					chq.Eq("project_id", projectID),
 					chq.Eq("dim_name", dimName),
-					chq.Eq("kind", first.GetEvent().GetKind()),
+					kindCond(first),
 					windows[i],
 					chq.When(excludeCookielessForAgg(spec, first.GetAggregation()), chq.Eq("cookieless", uint8(0))),
 					botExclusionCond(excludeBots(spec), ""),
@@ -392,7 +393,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		selectExprs := []string{
 			bucketSQL + " AS t",
 			eventIndexExpr(i),
-			"kind AS event_kind",
+			eventKindExpr(ev),
 		}
 		if len(bds) == 1 {
 			selectExprs = append(selectExprs,
@@ -406,7 +407,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 			Where(
 				chq.Eq("project_id", projectID),
 				chq.Eq("dim_name", dimName),
-				chq.Eq("kind", ev.GetEvent().GetKind()),
+				kindCond(ev),
 				windows[i],
 				// Exclusion = cookieless-0 rows only; inclusion = no predicate
 				// (states merge across both key values). Both stay fast-path.

@@ -131,6 +131,16 @@ func metricPartsFor(agg insightsv1.AggregationType, s metricSource) (metricParts
 	}
 }
 
+// addsUp reports whether several groups' numbers of agg add up to the one of all their events, as
+// counts and sums do. Numbers of people don't, since someone can be in two groups.
+func addsUp(agg insightsv1.AggregationType) bool {
+	return slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED, // counts, as TOTAL does
+		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+	}, agg)
+}
+
 // isAvgMinMax reports whether agg is the average, the min or the max of a property.
 func isAvgMinMax(agg insightsv1.AggregationType) bool {
 	return slices.Contains([]insightsv1.AggregationType{

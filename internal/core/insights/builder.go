@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -181,7 +182,7 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
 	split := len(req.GetSpec().GetBreakdowns()) > 0
 	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool {
-		return isStatistic(ev.GetAggregation()) || split && isAvgMinMax(ev.GetAggregation())
+		return isStatistic(ev.GetAggregation()) || split && !addsUp(ev.GetAggregation())
 	})
 	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
 	var q *chq.Query
@@ -383,15 +384,35 @@ func normalizeTrendsEvents(events []*insightsv1.EventQuery) []*insightsv1.EventQ
 }
 
 func trendsNeedsUnionFallback(events []*insightsv1.EventQuery) bool {
-	for _, ev := range events {
-		if ev.GetEvent().GetKind() == "" {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(events, hasSeriesPerKind)
 }
 
-// buildTrendsUnion reads one branch per event, for a chart with an event of any kind. Every
+// hasSeriesPerKind reports whether ev, in a trends chart, has a series for each kind: it names none and
+// doesn't combine them.
+func hasSeriesPerKind(ev *insightsv1.EventQuery) bool {
+	return ev.GetEvent().GetKind() == "" && !ev.GetCombineKinds()
+}
+
+// combinesKinds reports whether ev, in a trends chart, has one series over every kind.
+func combinesKinds(ev *insightsv1.EventQuery) bool {
+	return ev.GetEvent().GetKind() == "" && ev.GetCombineKinds()
+}
+
+// kindCond keeps the rows of ev's kind, or of every kind where it names none.
+func kindCond(ev *insightsv1.EventQuery) chq.Condition {
+	kind := ev.GetEvent().GetKind()
+	return chq.When(kind != "", chq.Eq("kind", kind))
+}
+
+// eventKindExpr projects the event_kind of ev's series.
+func eventKindExpr(ev *insightsv1.EventQuery) string {
+	if combinesKinds(ev) {
+		return "'' AS event_kind"
+	}
+	return "kind AS event_kind"
+}
+
+// buildTrendsUnion reads one branch per event, for a chart with an event that has a series per kind. Every
 // branch reads the same rows, filtered once in the CTE filtered: the project's events in the
 // window, past the bot exclusion and the top-level filter. So the filter's SQL and arguments
 // appear once, however many events the chart has. ClickHouse still reads events once per branch,
@@ -490,9 +511,9 @@ func newTrendsBranch(req *insightsv1.QueryRequest, projectID string, ev *insight
 	}
 
 	b := trendsBranch{
-		selects:    []string{bucket + " AS t", eventIndexExpr(idx), "kind AS event_kind"},
+		selects:    []string{bucket + " AS t", eventIndexExpr(idx), eventKindExpr(ev)},
 		groupBy:    []string{"t", "event_kind"},
-		kind:       chq.When(ev.GetEvent().GetKind() != "", chq.Eq("kind", ev.GetEvent().GetKind())),
+		kind:       kindCond(ev),
 		cookieless: cookielessExclusionCond(excludeCookielessForAgg(req.GetSpec(), agg), ""),
 	}
 	for j, bd := range req.GetSpec().GetBreakdowns() {
@@ -543,7 +564,7 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 			return nil, fmt.Errorf("trends: events[%d]: %w", i, err)
 		}
 		if cond.IsZero() {
-			return nil, fmt.Errorf("trends: events[%d]: empty event filter", i)
+			cond = chq.RawCond("1") // an event of any kind
 		}
 		orConds = append(orConds, cond)
 
@@ -1311,11 +1332,12 @@ func buildEventCondition(events []*insightsv1.EventQuery, projectID string) (chq
 	return buildEventConditionAliased(events, projectID, "")
 }
 
-// buildEventConditionAliased builds event conditions with column references prefixed by alias.
+// buildEventConditionAliased builds event conditions with column references prefixed by alias. An event
+// without a filter is one of any kind, as it is with an empty one.
 func buildEventConditionAliased(events []*insightsv1.EventQuery, projectID, alias string) (chq.Condition, error) {
 	filters := make([]*commonv1.EventFilter, len(events))
 	for i, ev := range events {
-		filters[i] = ev.GetEvent()
+		filters[i] = cmp.Or(ev.GetEvent(), &commonv1.EventFilter{})
 	}
 	return chq.EventConditionAliased(filters, projectID, alias)
 }

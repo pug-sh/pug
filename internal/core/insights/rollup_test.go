@@ -53,6 +53,14 @@ func rollupMultiEventTrendsSpec(kinds ...string) *insightsv1.InsightQuerySpec {
 	return spec
 }
 
+// combined has every event of spec count all kinds in one series.
+func combined(spec *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec {
+	for _, ev := range spec.GetEvents() {
+		ev.SetCombineKinds(true)
+	}
+	return spec
+}
+
 // rollupEventSpec names one event of a multi-event trends spec. Unlike
 // rollupMultiEventTrendsSpec (which hardcodes TOTAL everywhere) it lets a test
 // vary aggregation ACROSS events: the shape nothing in InsightQuerySpec's CEL
@@ -181,6 +189,14 @@ func TestRollupAggExpr(t *testing.T) {
 
 func TestCanUseEventRollup(t *testing.T) {
 	day := insightsv1.Granularity_GRANULARITY_DAY
+	total, people := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+	oneApart := combined(rollupMultiEventTrendsSpec("", ""))
+	oneApart.GetEvents()[1].SetCombineKinds(false)
+	everyKind := func(typ insightsv1.InsightType) *insightsv1.InsightQuerySpec {
+		spec := combined(rollupTrendsSpec(total, "", ""))
+		spec.SetInsightType(typ)
+		return spec
+	}
 	cases := []struct {
 		name string
 		spec *insightsv1.InsightQuerySpec
@@ -196,6 +212,13 @@ func TestCanUseEventRollup(t *testing.T) {
 		{"non-materialized breakdown rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$customProp"), day, false},
 		{"numeric agg rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "page_view", "$country"), day, false},
 		{"empty kind rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "", ""), day, false},
+		{"every kind in one series", combined(rollupTrendsSpec(total, "", "")), day, true},
+		{"every kind in one series by country", combined(rollupTrendsSpec(people, "", "$country")), day, true},
+		{"every kind in one series beside an event", combined(rollupMultiEventTrendsSpec("page_view", "")), day, true},
+		{"every kind in one series beside one per kind rejected", oneApart, day, false},
+		{"segmentation of every kind rejected", everyKind(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION), day, false},
+		{"usual range of every kind rejected", everyKind(insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE), day, false},
+		{"weekday and hour of every kind rejected", everyKind(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR), day, false},
 		{"funnel rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()}}.Build(), day, false},
 		{"month granularity accepted", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"), insightsv1.Granularity_GRANULARITY_MONTH, true},
 		{"minute granularity rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", ""), insightsv1.Granularity_GRANULARITY_MINUTE, false},

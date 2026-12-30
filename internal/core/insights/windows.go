@@ -440,9 +440,9 @@ func whenSeries(series *SeriesValue, expr string) chq.Condition {
 	return chq.Eq(expr, series.Value)
 }
 
-// rollupKind keeps the one event's rows of a rollup. A request that a rollup serves names it.
+// rollupKind keeps the one event's rows of a rollup.
 func rollupKind(req *insightsv1.QueryRequest) chq.Condition {
-	return chq.Eq("kind", req.GetSpec().GetEvents()[0].GetEvent().GetKind())
+	return kindCond(req.GetSpec().GetEvents()[0])
 }
 
 // rollupCookieless leaves cookieless visitors' rows out of a rollup where req's chart counts people
@@ -514,6 +514,9 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
 		Values:   []string{strconv.FormatFloat(-math.MaxFloat64, 'g', -1, 64), strconv.FormatFloat(math.MaxFloat64, 'g', -1, 64)},
 	}.Build()
+	if !event.HasEvent() {
+		event.SetEvent(&commonv1.EventFilter{})
+	}
 	event.GetEvent().SetFilters(append(event.GetEvent().GetFilters(), aNumber))
 	event.SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
 	event.ClearAggregationProperty()

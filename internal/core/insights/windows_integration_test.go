@@ -183,6 +183,73 @@ func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 	}
 }
 
+// A chart with one series over every kind counts them all in a window, and by its dimensions, from events and from
+// either rollup alike.
+func TestIntegration_CountsOfEveryKindTogether(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	iOS, android := map[string]string{"$os": "iOS"}, map[string]string{"$os": "Android"}
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		windowEvent("proj", "page_view", utc(12, 1, 10, 0), iOS),
+		windowEvent("proj", "click", utc(12, 1, 10, 1), iOS),
+		by("u2", windowEvent("proj", "click", utc(12, 1, 10, 2), android)),
+		windowEvent("proj", "signup", utc(12, 2, 10, 0), iOS),
+	)
+	now := utc(12, 5, 0, 0)
+	before, selected := insights.TimeWindow{From: utc(12, 1, 0, 0), To: utc(12, 2, 0, 0)}, insights.TimeWindow{From: utc(12, 2, 0, 0), To: utc(12, 3, 0, 0)}
+
+	for _, c := range []struct {
+		name string
+		agg  insightsv1.AggregationType
+		want insights.ValueCount // selected, and the day before
+		byOS []insights.ValueCount
+	}{
+		{"events", aggTotal, insights.ValueCount{Count: 1, Baseline: 3}, []insights.ValueCount{{Value: "iOS", Count: 1, Baseline: 2}, {Value: "Android", Baseline: 1}}},
+		{"people", aggUnique, insights.ValueCount{Count: 1, Baseline: 2}, []insights.ValueCount{{Value: "Android", Baseline: 1}, {Value: "iOS", Count: 1, Baseline: 1}}},
+	} {
+		for _, source := range []struct {
+			name    string
+			on      bool // the 30 minute rollup
+			filters []*insightsv1.FilterGroup
+		}{
+			{"30m rollup", true, nil},
+			{"daily rollup", false, nil},
+			{"events", false, inFilter("$os", []string{"iOS", "Android"})}, // all of them, but no rollup serves a filter
+		} {
+			t.Run(c.name+"/"+source.name, func(t *testing.T) {
+				req := countsReq("", false, "")
+				req.GetSpec().SetEvents([]*insightsv1.EventQuery{together(eventRow("", c.agg))})
+				req.GetSpec().SetFilterGroups(source.filters)
+				chart, rollup := over(req, before.From, selected.To), source.filters == nil
+				if daily, halfHour := insights.DailyRollupServes(chart, now), insights.Rollup30mServes(chart, now); daily != rollup || halfHour != rollup {
+					t.Fatalf("the daily rollup serves the chart: %v, and the 30 minute one: %v, want %v", daily, halfHour, rollup)
+				}
+				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(source.on))
+				for _, req := range []*insightsv1.QueryRequest{req, withoutEmptyFilters(req)} {
+					counts, err := executor.CountWindows(ctx, "proj", req, nil, []insights.TimeWindow{selected, before}, now)
+					if err != nil {
+						t.Fatalf("%v: %v", req, err)
+					}
+					if want := []int64{c.want.Count, c.want.Baseline}; !slices.Equal(counts, want) {
+						t.Errorf("%v: windows: %v, want %v", req, counts, want)
+					}
+					total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, selected, []insights.TimeWindow{before}, nil, 5, 5, c.want, now)
+					if err != nil {
+						t.Fatalf("%v: %v", req, err)
+					}
+					i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$os" })
+					if total != c.want || i < 0 || !slices.Equal(dims[i].Largest, c.byOS) {
+						t.Errorf("%v: total %+v and dimensions %+v, want %+v and by $os %+v", req, total, dims, c.want, c.byOS)
+					}
+				}
+			})
+		}
+	}
+}
+
 // Today's window ends at now, as its chart does, and yesterday's preset ends a millisecond
 // before midnight, as the app sends it.
 func TestIntegration_CountWindowsReadLiveAndClosedEndsAsTheChart(t *testing.T) {
@@ -980,6 +1047,8 @@ func TestIntegration_Total(t *testing.T) {
 		most  = insightsv1.AggregationType_AGGREGATION_TYPE_MAX
 		rate  = insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
 	)
+	ofAnything := purchases(mean, "amount")
+	ofAnything.GetEvents()[0].ClearEvent() // no filter, so events of any kind
 	window := insights.TimeWindow{From: from, To: to}
 	quiet := insights.TimeWindow{From: from.AddDate(0, 0, -7), To: to.AddDate(0, 0, -7)}
 	hour := func(from time.Time) insights.TimeWindow {
@@ -1007,6 +1076,8 @@ func TestIntegration_Total(t *testing.T) {
 		"an average of nothing": {chart: purchases(mean, "amount"), window: quiet, none: true},
 		"an average of events without the property": {chart: purchases(mean, "amount"), window: hour(utc(11, 21, 9, 0)), none: true},
 		"an average of no numbers":                  {chart: purchases(mean, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"an average of any event":                   {chart: ofAnything, window: window, want: 25},
+		"an average of any event, of nothing":       {chart: ofAnything, window: quiet, none: true},
 		"the least, 0":                              {chart: purchases(least, "amount"), window: hour(utc(11, 20, 9, 0))},
 		"the least of no numbers":                   {chart: purchases(least, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
 		"the most, 0":                               {chart: purchases(most, "amount"), window: hour(utc(11, 20, 9, 0))},
