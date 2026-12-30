@@ -1,9 +1,13 @@
 package selfanalytics
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
+
+	"github.com/nats-io/nats.go/jetstream"
 )
 
 // optOut and optIn do what the commands of `pug customers` do.
@@ -60,5 +64,43 @@ func TestOptedOut(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"Ada: first_insight_created", "Bo: first_insight_created", "Bo: signup"}; !slices.Equal(got, want) {
 		t.Errorf("the queue has %q, want %q", got, want)
+	}
+}
+
+// interrupted is a queue that does something else each time it has taken a batch.
+type interrupted struct {
+	jetstream.JetStream
+	after func()
+}
+
+func (i interrupted) Publish(ctx context.Context, subject string, data []byte, opts ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
+	ack, err := i.JetStream.Publish(ctx, subject, data, opts...)
+	i.after()
+	return ack, err
+}
+
+// The first pass can take long, and somebody can opt out while it sends. The next page is without them.
+func TestOptOutWhileSending(t *testing.T) {
+	f := newFixture(t)
+	ada, bo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1))
+	reports := []report{{about: subject{customerID: ada}, kind: "first_insight_created", key: "last", at: day(3)}}
+	for i := range 500 { // a page, whose keys all come before that one
+		reports = append(reports, report{about: subject{customerID: bo}, kind: "first_insight_created", key: strconv.Itoa(i), at: day(3)})
+	}
+	f.js = interrupted{f.js, func() { f.optOut(ada) }}
+	s := f.service()
+	if err := s.store(t.Context(), reports); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := s.send(t.Context()); err != nil || sent != 500 {
+		t.Errorf("sent %d events, %v; want the 500 of the first page", sent, err)
+	}
+	for _, e := range f.queued() {
+		if e.GetDistinctId() == ada {
+			t.Errorf("Ada opted out before the second page, and the queue has %v", e)
+		}
+	}
+	if _, waiting, contents := f.outbox(); waiting != 0 || contents != 0 {
+		t.Errorf("%d events wait and %d have content, want none", waiting, contents)
 	}
 }

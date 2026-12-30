@@ -48,9 +48,9 @@ pug customers opt-in <email>
 
 `opt-out` stores the time and the actor on the account. From then on:
 
-- **The job** sends nothing about the person. An event that waits loses its content on the next pass, and
-  whatever happens later gets only the mark that it was told. So `opt-in`, which takes the opt-out back,
-  doesn't bring back the time in between.
+- **The job** sends nothing about the person. An event that waits loses its content, also while a pass is
+  sending, and whatever happens later gets only the mark that it was told. So `opt-in`, which takes the
+  opt-out back, doesn't bring back the time in between.
 - **A live event** is dropped, and isn't counted as lost.
 - **A dashboard** that knows `analytics_opted_out` sends no events of its own either. `GetMe` tells it, so a
   tab that is open follows when it is loaded again.

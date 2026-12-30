@@ -88,10 +88,11 @@ func (s *Service) store(ctx context.Context, reports []report) error {
 // send hands the queue what waits in the outbox, and returns how many events that were. If the job stops before it has noted
 // that, the next run sends the same events under the same ids, and ClickHouse keeps one of each.
 func (s *Service) send(ctx context.Context) (sent int, err error) {
-	if err := s.writes.EmptySelfAnalyticsEventsOfOptedOut(ctx, s.projectID); err != nil {
-		return 0, failed(ctx, "empty what waits about whoever opted out", err)
-	}
 	for {
+		// Before each page, since somebody can opt out while a long pass sends.
+		if err := s.writes.EmptySelfAnalyticsEventsOfOptedOut(ctx, s.projectID); err != nil {
+			return sent, failed(ctx, "empty what waits about whoever opted out", err)
+		}
 		rows, err := s.reads.ListUnsentSelfAnalyticsEvents(ctx, dbread.ListUnsentSelfAnalyticsEventsParams{ProjectID: s.projectID, PageSize: 500})
 		if err != nil {
 			return sent, failed(ctx, "list what waits", err)
