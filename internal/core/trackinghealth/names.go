@@ -41,6 +41,8 @@ var otherNames = map[string][]string{
 	"cart_viewed":            {"view_cart"},
 	"checkout_started":       {"begin_checkout"},
 	"file_downloaded":        {"file_download"},
+	"mcp_tool_called":        {"mcp_tool_call"},
+	"mcp_tools_listed":       {"mcp_tools_list"},
 	"notification_clicked":   {"notification_open", "push_notification_tapped"},
 	"notification_dismissed": {"notification_dismiss"},
 	"notification_received":  {"notification_receive", "push_notification_received"},
