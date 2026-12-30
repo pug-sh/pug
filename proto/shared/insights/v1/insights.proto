@@ -1764,9 +1764,11 @@ message DistributionBucket {
 // relative to the previous step. Present on every non-entry step when
 // include_step_timing is true; absent on the entry step (no previous step
 // to convert from) and when include_step_timing is false on the request.
-// When the step has zero converters, all four fields are zero-valued: the
-// scalar durations are zero and every distribution bucket has count=0.
-// Clients should consult FunnelStep.total to distinguish "no conversion"
+// With breakdowns it is also absent in the "$others" series, and in a series
+// where nobody got past the entry step.
+// When the step has zero converters, every field is zero-valued: the scalar
+// durations are zero, every distribution bucket has count=0 and sample_seconds
+// is empty. Clients should consult FunnelStep.total to distinguish "no conversion"
 // (count=0) from "fast conversion" (count>0 with low p95). When present,
 // distribution always contains exactly 8 buckets in the canonical order
 // documented on each bucket's label.
@@ -1796,7 +1798,8 @@ message FunnelStep {
   string event_kind = 1;
   double total = 2;
   // Conversion-time stats for this step. Absent for the first step (no previous
-  // step to convert from) and when include_step_timing is false on the request.
+  // step to convert from), when include_step_timing is false on the request, and
+  // in the breakdown series that StepTiming names.
   StepTiming timing = 3;
 }
 
