@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -115,7 +116,7 @@ func TestViewer_OpensOnlyWhatItsTokenIsFor(t *testing.T) {
 		"shorter than an end":                       {gate, token[:8], link, unlocked, false},
 		"only the end":                              {gate, base64.RawURLEncoding.EncodeToString(raw[:8]), link, unlocked, false},
 		"cut short":                                 {gate, base64.RawURLEncoding.EncodeToString(raw[:len(raw)-1]), link, unlocked, false},
-		"with something after it":                   {gate, base64.RawURLEncoding.EncodeToString(append(raw[:len(raw):len(raw)], 0)), link, unlocked, false},
+		"with something after it":                   {gate, base64.RawURLEncoding.EncodeToString(append(slices.Clip(raw), 0)), link, unlocked, false},
 		"with a later end":                          {gate, base64.RawURLEncoding.EncodeToString(later), link, unlocked, false},
 		"from when the link had no password":        {gate, beforeAny, link, unlocked, false},
 		"from a server with another secret":         {newGate(t, "another secret", rdb, clock), token, link, unlocked, false},
