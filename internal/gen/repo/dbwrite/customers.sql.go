@@ -12,7 +12,7 @@ import (
 const createCustomer = `-- name: CreateCustomer :one
 insert into customers (id, display_name, email, password_hash, picture_uri)
 values ($1, $2, $3, $4, $5)
-returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at
+returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at, analytics_opt_out_time, analytics_opt_out_actor, analytics_opt_in_time
 `
 
 type CreateCustomerParams struct {
@@ -41,6 +41,9 @@ func (q *Queries) CreateCustomer(ctx context.Context, arg CreateCustomerParams) 
 		&i.PictureUri,
 		&i.UpdateTime,
 		&i.EmailVerifiedAt,
+		&i.AnalyticsOptOutTime,
+		&i.AnalyticsOptOutActor,
+		&i.AnalyticsOptInTime,
 	)
 	return i, err
 }
@@ -49,7 +52,7 @@ const markCustomerEmailVerified = `-- name: MarkCustomerEmailVerified :one
 update customers
 set email_verified_at = now()
 where id = $1
-returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at
+returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at, analytics_opt_out_time, analytics_opt_out_actor, analytics_opt_in_time
 `
 
 func (q *Queries) MarkCustomerEmailVerified(ctx context.Context, id string) (Customer, error) {
@@ -64,15 +67,45 @@ func (q *Queries) MarkCustomerEmailVerified(ctx context.Context, id string) (Cus
 		&i.PictureUri,
 		&i.UpdateTime,
 		&i.EmailVerifiedAt,
+		&i.AnalyticsOptOutTime,
+		&i.AnalyticsOptOutActor,
+		&i.AnalyticsOptInTime,
 	)
 	return i, err
+}
+
+const optCustomerInToAnalytics = `-- name: OptCustomerInToAnalytics :exec
+update customers set analytics_opt_out_time = null, analytics_opt_out_actor = null, analytics_opt_in_time = now()
+where id = $1 and analytics_opt_out_time is not null
+`
+
+// Changes nothing for whoever hadn't opted out.
+func (q *Queries) OptCustomerInToAnalytics(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, optCustomerInToAnalytics, id)
+	return err
+}
+
+const optCustomerOutOfAnalytics = `-- name: OptCustomerOutOfAnalytics :exec
+update customers set analytics_opt_out_time = now(), analytics_opt_out_actor = $1::text
+where id = $2 and analytics_opt_out_time is null
+`
+
+type OptCustomerOutOfAnalyticsParams struct {
+	Actor string
+	ID    string
+}
+
+// Changes nothing for whoever opted out before, so the time and the actor stay those of then.
+func (q *Queries) OptCustomerOutOfAnalytics(ctx context.Context, arg OptCustomerOutOfAnalyticsParams) error {
+	_, err := q.db.Exec(ctx, optCustomerOutOfAnalytics, arg.Actor, arg.ID)
+	return err
 }
 
 const updateCustomerPasswordHash = `-- name: UpdateCustomerPasswordHash :one
 update customers
 set password_hash = $1
 where id = $2
-returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at
+returning create_time, display_name, email, id, password_hash, picture_uri, update_time, email_verified_at, analytics_opt_out_time, analytics_opt_out_actor, analytics_opt_in_time
 `
 
 type UpdateCustomerPasswordHashParams struct {
@@ -92,6 +125,9 @@ func (q *Queries) UpdateCustomerPasswordHash(ctx context.Context, arg UpdateCust
 		&i.PictureUri,
 		&i.UpdateTime,
 		&i.EmailVerifiedAt,
+		&i.AnalyticsOptOutTime,
+		&i.AnalyticsOptOutActor,
+		&i.AnalyticsOptInTime,
 	)
 	return i, err
 }

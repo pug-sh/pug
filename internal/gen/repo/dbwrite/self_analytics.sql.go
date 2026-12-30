@@ -12,8 +12,11 @@ import (
 )
 
 const createSelfAnalyticsEvents = `-- name: CreateSelfAnalyticsEvents :exec
-insert into self_analytics_events (project_id, kind, key, customer_id, event)
-select $1::text, unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::text[])::jsonb
+insert into self_analytics_events (project_id, kind, key, customer_id, event, sent_time)
+select $1::text, e.kind, e.key, e.customer_id, nullif(e.event, '')::jsonb, case when e.event = '' then now() end
+from (
+  select unnest($2::text[]) as kind, unnest($3::text[]) as key, unnest($4::text[]) as customer_id, unnest($5::text[]) as event
+) e
 on conflict do nothing
 `
 
@@ -25,7 +28,8 @@ type CreateSelfAnalyticsEventsParams struct {
 	Events      []string
 }
 
-// Stores events for the job to send. One that waits already stays as it is, and so does the mark of one that was sent.
+// Stores events for the job to send. An empty one becomes a mark at once, as if it had been sent. One that waits already stays
+// as it is, and so does the mark of one that was sent.
 func (q *Queries) CreateSelfAnalyticsEvents(ctx context.Context, arg CreateSelfAnalyticsEventsParams) error {
 	_, err := q.db.Exec(ctx, createSelfAnalyticsEvents,
 		arg.ProjectID,
@@ -34,6 +38,19 @@ func (q *Queries) CreateSelfAnalyticsEvents(ctx context.Context, arg CreateSelfA
 		arg.CustomerIds,
 		arg.Events,
 	)
+	return err
+}
+
+const emptySelfAnalyticsEventsOfOptedOut = `-- name: EmptySelfAnalyticsEventsOfOptedOut :exec
+update self_analytics_events e set event = null, sent_time = now()
+from customers c
+where e.project_id = $1 and e.sent_time is null and c.id = e.customer_id
+  and (c.analytics_opt_out_time is not null or e.create_time < c.analytics_opt_in_time)
+`
+
+// Turns what waits about whoever has opted out since into marks, also if they are in again by now.
+func (q *Queries) EmptySelfAnalyticsEventsOfOptedOut(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, emptySelfAnalyticsEventsOfOptedOut, projectID)
 	return err
 }
 

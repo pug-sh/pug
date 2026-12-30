@@ -48,9 +48,30 @@ whoever has their events deleted isn't left in somebody else's.
 
 ## Who is left out
 
-Nothing is told of the demo's accounts. `ListToldPersons` is the one place that leaves somebody out, for
-the job and for live events alike. If that is an organization's first admin, nothing is told of the
-organization either. Its events don't pass to the next admin.
+Nothing is told of the demo's accounts, nor of anybody who opted out. `ListToldPersons` is the one place
+that leaves somebody out, for the job and for live events alike. If that is an organization's first admin,
+nothing is told of the organization either. Its events don't pass to the next admin.
+
+When a customer objects to these events, whoever runs pug enters it:
+
+```
+pug customers opt-out <email> --actor <who>
+pug customers opt-in <email>
+```
+
+`opt-out` stores the time and the actor on the account. From then on:
+
+- **The job** sends nothing about the person. An event that waits loses its content, also while a pass is
+  sending, and whatever happens later gets only the mark that it was told.
+- **A live event** is dropped, and isn't counted as lost.
+- **A dashboard** that knows `analytics_opted_out` sends no events of its own either. `GetMe` tells it, so a
+  tab that is open follows when it is loaded again.
+
+`opt-in` takes that back from then on. What happened before and wasn't sent yet never is, whether or not a
+pass ran while the person was out.
+
+What was sent before the opt-out stays. `opt-out` prints the call that erases it
+([erasure.md](erasure.md)).
 
 ## The pass
 
@@ -130,5 +151,23 @@ pass every time until it is deleted or pug can read it, and the other payments g
 
 Some things leave no record that a pass could read. For those there is the `Sender`: whoever calls it goes
 on at once, and it sends the events in the background, 100 at a time or once a second. It keeps at most
-1,000 in memory. One that finds no room there, or that Postgres or the queue fails, is lost, and
+1,000 in memory, and a server that stops gives it 5 seconds for them. An event is lost when it finds no
+room, when it still waits after those 5 seconds, or when Postgres or the queue fails, and
 `self_analytics.events_dropped_total` counts it by reason.
+
+So far only the MCP server calls it (`reportUse` in `internal/app/server/mcp/selfanalytics.go`), once a request
+has its answer:
+
+| Event | When | Its own properties |
+|---|---|---|
+| `mcp_tool_called` | an assistant called one of pug's tools, whether it worked or not | `toolName`, `isError`, `duration`, and for a failed call `errorType`, the reason or the code from pug's own lists |
+| `mcp_tools_listed` | an assistant asked which tools there are | `toolCount` |
+
+Both have `serverName`, which is `pug`, and the assistant's `clientName` and `clientVersion`, but no
+`workspaceId`. The name is what the assistant calls itself in the request. An assistant that speaks a version of
+MCP from before 2026-07-28 doesn't say it there. It goes by the name that the person approved, without a
+version, or by none if it uses a private key.
+
+They are about the person whose assistant it is, or with a private key about the organization's first admin. What
+an assistant sends to a tool, what it gets back, an error's message and the name of a tool that doesn't exist
+are never sent.

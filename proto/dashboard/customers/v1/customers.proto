@@ -14,7 +14,8 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/customer
 // CustomersService exposes the authenticated caller's own account. JWT-only
 // (dashboard); it never reveals any other customer's data.
 service CustomersService {
-  // GetMe returns the calling customer's id, email, and verification status.
+  // GetMe returns the calling customer's id and email, whether the email is
+  // verified, and whether events about the customer are switched off.
   rpc GetMe(GetMeRequest) returns (GetMeResponse) {}
   rpc SetPassword(SetPasswordRequest) returns (SetPasswordResponse) {}
 }
@@ -25,6 +26,10 @@ export message GetMeResponse {
   string customer_id = 1;
   string email = 2;
   bool email_verified = 3;
+  // analytics_opted_out is true for an account that objected to events about its
+  // use of pug, so the dashboard must send none. Only whoever runs the server can
+  // change it, with `pug customers opt-out` and `opt-in`.
+  bool analytics_opted_out = 4;
 }
 
 export message SetPasswordRequest {

@@ -45,12 +45,12 @@ func TestGetMe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMe: %v", err)
 	}
-	if resp.Msg.GetCustomerId() != "cust_123" || resp.Msg.GetEmail() != "me@example.com" || !resp.Msg.GetEmailVerified() {
+	if resp.Msg.GetCustomerId() != "cust_123" || resp.Msg.GetEmail() != "me@example.com" || !resp.Msg.GetEmailVerified() || resp.Msg.GetAnalyticsOptedOut() {
 		t.Errorf("GetMe = %+v", resp.Msg)
 	}
 
-	// Unverified email → email_verified=false.
-	ctx2 := ctxWithCustomer(&rpc.Principal{Customer: &dbread.Customer{ID: "c2", Email: "u@e.com", EmailVerifiedAt: pgtype.Timestamptz{Valid: false}}})
+	// An unverified email, and an account that opted out.
+	ctx2 := ctxWithCustomer(&rpc.Principal{Customer: &dbread.Customer{ID: "c2", Email: "u@e.com", AnalyticsOptOutTime: pgtype.Timestamptz{Valid: true}}})
 	resp2, err := NewServer(nil).GetMe(ctx2, connect.NewRequest(&customersv1.GetMeRequest{}))
 	if err != nil {
 		t.Fatalf("GetMe (unverified): %v", err)
@@ -58,12 +58,15 @@ func TestGetMe(t *testing.T) {
 	if resp2.Msg.GetEmailVerified() {
 		t.Error("expected email_verified=false for unverified customer")
 	}
+	if !resp2.Msg.GetAnalyticsOptedOut() {
+		t.Error("the account opted out, and the dashboard isn't told")
+	}
 
-	// No principal → Unauthenticated.
+	// Without a principal, the caller is unauthenticated.
 	_, err = NewServer(nil).GetMe(context.Background(), connect.NewRequest(&customersv1.GetMeRequest{}))
 	wantUnauthenticated(t, err)
 
-	// Principal present but Customer nil (e.g. an API-key path) → Unauthenticated.
+	// So is one without a customer, such as an API key.
 	ctxNilCust := ctxWithCustomer(&rpc.Principal{Customer: nil})
 	_, err = NewServer(nil).GetMe(ctxNilCust, connect.NewRequest(&customersv1.GetMeRequest{}))
 	wantUnauthenticated(t, err)

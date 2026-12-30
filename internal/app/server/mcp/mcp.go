@@ -116,7 +116,7 @@ Compliance:
 // stateful mode the session context is captured once at initialize and reused for
 // every later call on that session, which would turn per-request credential
 // scoping into a stale-credential bug.
-func newHandler(loopback http.Handler) (http.Handler, error) {
+func newHandler(loopback http.Handler, sender eventSender) (http.Handler, error) {
 	raw := gomcp.NewServer(
 		&gomcp.Implementation{Name: serverName, Version: serverVersion},
 		&gomcp.ServerOptions{Instructions: instructions},
@@ -126,6 +126,7 @@ func newHandler(loopback http.Handler) (http.Handler, error) {
 	}); err != nil {
 		return nil, err
 	}
+	raw.AddReceivingMiddleware(reportUse(sender))
 
 	return gomcp.NewStreamableHTTPHandler(
 		func(*http.Request) *gomcp.Server { return raw },
