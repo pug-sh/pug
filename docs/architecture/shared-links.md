@@ -83,5 +83,10 @@ in.
 
 ## Going back to an older release
 
-A server from before passwords knows none, so it opens a link that has one without asking. Its
-migration would drop the passwords; leaving the column there keeps them for the next release.
+A server from before passwords knows none, so it opens a link that has one without asking.
+Migrating down switches such links off and drops their passwords. To keep the passwords, leave the
+column there and switch the links off by hand before the older server starts:
+
+```sql
+update dashboard_shares set enabled = false where password_hash is not null;
+```

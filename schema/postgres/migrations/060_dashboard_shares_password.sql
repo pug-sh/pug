@@ -6,4 +6,6 @@ alter table dashboard_shares
     constraint dashboard_shares_password_hash_check check (password_hash <> '');
 
 -- +goose Down
+-- A version without passwords opens every link that is on.
+update dashboard_shares set enabled = false where password_hash is not null;
 alter table dashboard_shares drop column password_hash;
