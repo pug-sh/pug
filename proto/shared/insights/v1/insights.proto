@@ -128,6 +128,10 @@ service InsightsService {
   // Don't split purchases by them: an event has those of its own page, and people usually buy on
   // a later one than they land on. For what a campaign brought in, use retention as above.
   //
+  // A funnel counts people. To count each try, order or ad request instead, set same_properties
+  // to the property that names it, such as attempt_id: all steps then need the same value of it.
+  // step_events says how many events of each step have none and are left out.
+  //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -162,6 +166,13 @@ message InsightQuerySpec {
     expression:
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| !this.include_step_timing"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.funnel_only_same_properties"
+    message: "same_properties is only valid for funnel insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
+      "|| this.same_properties.size() == 0"
   };
   // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
@@ -527,7 +538,8 @@ message InsightQuerySpec {
   common.v1.LogicalOperator filter_groups_operator = 6;
 
   // Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
-  // The maximum time allowed from the first step to the last step per user.
+  // The maximum time allowed from the first step to the last step per person, or
+  // per try with same_properties.
   // Absent means use the full time range as the window (no constraint).
   // Must be a whole-second value of at least 1 second: windowFunnel only accepts
   // integer-second windows, so sub-second precision would be silently truncated.
@@ -620,6 +632,22 @@ message InsightQuerySpec {
   // place of series. Only for trends of one event with TOTAL or SUM, or of session.metric
   // SESSIONS, by two or more breakdowns.
   bool nest_breakdowns = 21;
+
+  // Counts each try of a person instead of each person once. The events of one try are one
+  // person's and have the same value of this property, such as attempt_id, order_id or
+  // request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
+  // a try is under the breakdown values of its first step. An event without a value belongs to
+  // no try and isn't counted (see FunnelResult.step_events). At most one property. Only used for
+  // INSIGHT_TYPE_FUNNEL.
+  repeated string same_properties = 22 [(buf.validate.field).repeated = {
+    max_items: 1
+    items: {
+      string: {
+        pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+        max_len: 1024
+      }
+    }
+  }];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -1737,10 +1765,25 @@ message WeekdayHour {
   int32 hour_count = 4;
 }
 
-// FunnelResult contains one FunnelSeries per breakdown combination.
-// When no breakdown is requested, there is exactly one series with an empty breakdown map.
+// FunnelResult contains one FunnelSeries per breakdown combination, and none when nobody did
+// anything that fits a step. When no breakdown is requested, there is one series with an empty
+// breakdown map.
 message FunnelResult {
   repeated FunnelSeries series = 1;
+  // spec.same_properties, if the funnel went by them and counted tries. Empty when it counted
+  // people, as a server from before that field always does.
+  repeated string same_properties = 2;
+  // One for each step, in their order. Only with same_properties, and also when no try was found.
+  repeated FunnelStepEvents step_events = 3;
+}
+
+// FunnelStepEvents says how many events of a funnel's step belong to no try. With breakdowns, it
+// is about all series together.
+message FunnelStepEvents {
+  // The step's events in time_range that pass its filters and those of the spec.
+  int64 event_count = 1;
+  // Those of them without a value of same_properties. They count for nothing.
+  int64 skipped_event_count = 2;
 }
 
 // FunnelSeries groups funnel steps for a single breakdown combination.
@@ -1756,7 +1799,7 @@ message DistributionBucket {
   string label = 1 [(buf.validate.field).string.min_len = 1];
   // Exclusive upper bound. Absent for the last open-ended bucket ("24h+"); use the label instead.
   google.protobuf.Duration upper_bound = 2 [(buf.validate.field).duration.gte = {seconds: 0}];
-  // Number of users whose conversion time fell in this bucket.
+  // How many people, or tries, have a conversion time in this bucket.
   int64 count = 3 [(buf.validate.field).int64.gte = 0];
 }
 
@@ -1771,6 +1814,9 @@ message DistributionBucket {
 // are zero, every distribution bucket has count=0 and sample_seconds is empty.
 // distribution always contains exactly 8 buckets in the canonical order
 // documented on each bucket's label.
+// With same_properties, at most 100,000 tries are timed. When more got past the
+// entry step, the times are those of a random 100,000 of them, always the same
+// ones for the same events, and the counts in distribution are scaled up to all.
 message StepTiming {
   // Average time from the previous step to this one.
   google.protobuf.Duration avg = 1 [(buf.validate.field).duration.gte = {seconds: 0}];
@@ -1795,6 +1841,7 @@ message StepTiming {
 // FunnelStep is a single stage in a funnel.
 message FunnelStep {
   string event_kind = 1;
+  // How many people got to this step, or how many tries with same_properties.
   double total = 2;
   // Conversion-time stats for this step. Absent for the first step (no previous
   // step to convert from), when include_step_timing is false on the request, and

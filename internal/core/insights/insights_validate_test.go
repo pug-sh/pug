@@ -1047,6 +1047,48 @@ func TestFunnelOnlyStepTiming(t *testing.T) {
 	}
 }
 
+// TestFunnelSameProperties covers which insights take same_properties, and which names it takes.
+func TestFunnelSameProperties(t *testing.T) {
+	const (
+		funnel    = insightsv1.InsightType_INSIGHT_TYPE_FUNNEL
+		retention = insightsv1.InsightType_INSIGHT_TYPE_RETENTION
+		trends    = insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+	)
+	for _, tt := range []struct {
+		name        string
+		insightType insightsv1.InsightType
+		properties  []string
+		wantRule    string
+	}{
+		{"a funnel by a property of its own", funnel, []string{"attempt_id"}, ""},
+		{"a funnel by one of pug's properties", funnel, []string{"$pathname"}, ""},
+		{"a funnel by person", funnel, nil, ""},
+		{"trends without it", trends, nil, ""},
+		{"trends with it", trends, []string{"attempt_id"}, "funnel_only_same_properties"},
+		{"retention with it", retention, []string{"attempt_id"}, "funnel_only_same_properties"},
+		{"two properties", funnel, []string{"order_id", "attempt_id"}, "repeated.max_items"},
+		{"an empty name", funnel, []string{""}, "string.pattern"},
+		{"a name with a quote", funnel, []string{"attempt'id"}, "string.pattern"},
+		{"a name that is too long", funnel, []string{strings.Repeat("a", 1025)}, "string.max_len"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetSameProperties(tt.properties)
+			err := protovalidate.Validate(req)
+			if tt.wantRule == "" {
+				if err != nil {
+					t.Errorf("expected valid, got error: %v", err)
+				}
+				return
+			}
+			if !hasRule(err, tt.wantRule) {
+				t.Errorf("got %v, want rule %s", err, tt.wantRule)
+			}
+		})
+	}
+}
+
 // TestConversionWindowMinimum verifies the field-level duration.gte = {seconds: 1}
 // constraint: sub-second windows must be rejected at the boundary, since windowFunnel
 // only accepts whole-second windows.

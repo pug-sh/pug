@@ -158,6 +158,10 @@ type InsightsServiceClient interface {
 	// Don't split purchases by them: an event has those of its own page, and people usually buy on
 	// a later one than they land on. For what a campaign brought in, use retention as above.
 	//
+	// A funnel counts people. To count each try, order or ad request instead, set same_properties
+	// to the property that names it, such as attempt_id: all steps then need the same value of it.
+	// step_events says how many events of each step have none and are left out.
+	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -346,6 +350,10 @@ type InsightsServiceHandler interface {
 	// $channel and then $utmCampaign, split sessions, which have those of their first event.
 	// Don't split purchases by them: an event has those of its own page, and people usually buy on
 	// a later one than they land on. For what a campaign brought in, use retention as above.
+	//
+	// A funnel counts people. To count each try, order or ad request instead, set same_properties
+	// to the property that names it, such as attempt_id: all steps then need the same value of it.
+	// step_events says how many events of each step have none and are left out.
 	//
 	// The filter-schema concept is service-agnostic; both shared.insights and
 	// shared.activity expose the same shape via common.v1.
