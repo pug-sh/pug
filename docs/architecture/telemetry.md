@@ -23,7 +23,7 @@ All telemetry is bootstrapped in `internal/deps/telemetry/`. The server initiali
 
 `Conn` embeds `driver.Conn` rather than implementing it (the driver adds methods in minor releases and its doc comment says to embed), so a newly added method forwards **untraced** instead of breaking the build. Check for new driver methods on every version bump. `QueryFormat`/`InsertFormat` are HTTP-only: a native DSN gets `ErrFormatNativeUnsupported` before the pool is touched.
 
-**Configuration:** Setting an OTLP endpoint is what selects OTLP export (see *Export modes* below): `OTEL_EXPORTER_OTLP_ENDPOINT` (the conventional collector port is `4317`) or a per-signal `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`. Also set `OTEL_SERVICE_NAME` (strongly recommended: telemetry data will lack a service identifier without it). TLS is disabled by default (`OTEL_EXPORTER_OTLP_INSECURE` defaults to `true` when unset). For TLS, set `OTEL_EXPORTER_OTLP_INSECURE=false` and give the endpoint as `https://`: to an `http://` one, everything still goes out in plaintext.
+**Configuration:** Setting an OTLP endpoint is what selects OTLP export (see *Export modes* below): `OTEL_EXPORTER_OTLP_ENDPOINT` (the conventional collector port is `4317`) or a per-signal `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`. Also set `OTEL_SERVICE_NAME` (strongly recommended: telemetry data will lack a service identifier without it). TLS is disabled by default (`OTEL_EXPORTER_OTLP_INSECURE` defaults to `true` when unset); set `OTEL_EXPORTER_OTLP_INSECURE=false` to enable TLS for production OTLP endpoints. The variable decides, not the endpoint's scheme: with `false`, an `http://` endpoint gets TLS too, and without it an `https://` one gets plaintext.
 
 **Export modes (auto-detected):**
 
