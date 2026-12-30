@@ -275,7 +275,7 @@ func start(ctx context.Context, d *deps) error {
 	sharedDashboardsPath, sharedDashboardsHandler := shareddashboardsv1connect.NewDashboardsServiceHandler(
 		shareddashboardsrpc.NewServer(dashboardsSvc, d.dashboardURL), handlerOpts)
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
-		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
+		insights.NewServer(insightsSvc, insightsExecutor, d.dashboardURL), handlerOpts)
 	weeksSvc := weeksummary.NewService(insightsExecutor, findingsSvc, goalsSvc, trackingHealthSvc, annotationsSvc)
 	findingsPath, findingsHandler := findingsv1connect.NewFindingsServiceHandler(
 		findingsrpc.NewServer(findingsSvc, weeksSvc), handlerOpts)

@@ -33,7 +33,7 @@ func noClickHouse() *coreinsights.Service {
 // Whoever asked for too much hears what to change, and not that the server failed.
 func TestAQueryAtItsLimitSaysSo(t *testing.T) {
 	executor := coreinsights.NewExecutor(insightstest.OverMemory{})
-	s := NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor)
+	s := NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor, "")
 	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "proj"}})
 	now := time.Now()
 	lastDay := commonv1.TimeRange_builder{From: timestamppb.New(now.AddDate(0, 0, -1)), To: timestamppb.New(now)}.Build()
@@ -144,19 +144,6 @@ func TestQuery_InjectsProjectTimezone_IgnoresClient(t *testing.T) {
 	}
 }
 
-// emptyClickHouse answers every query with no rows.
-type emptyClickHouse struct{ driver.Conn }
-
-func (emptyClickHouse) Query(context.Context, string, ...any) (driver.Rows, error) {
-	return noRows{}, nil
-}
-
-type noRows struct{ driver.Rows }
-
-func (noRows) Next() bool   { return false }
-func (noRows) Err() error   { return nil }
-func (noRows) Close() error { return nil }
-
 // countingClickHouse answers every query with no rows and counts them.
 type countingClickHouse struct {
 	driver.Conn
@@ -165,7 +152,7 @@ type countingClickHouse struct {
 
 func (c countingClickHouse) Query(context.Context, string, ...any) (driver.Rows, error) {
 	c.queries.Add(1)
-	return noRows{}, nil
+	return insightstest.NoRows{}, nil
 }
 
 func wantInvalidQuery(t *testing.T, err error) {
@@ -267,7 +254,7 @@ func segmentUsersOfSize(t *testing.T, n int) *insightsv1.SegmentUsersRequest {
 
 func TestQuery_PassesMaxAgeOn(t *testing.T) {
 	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
-	s := &server{service: coreinsights.NewService(coreinsights.NewExecutor(emptyClickHouse{}), redis.NewClient(&redis.Options{}))}
+	s := &server{service: coreinsights.NewService(coreinsights.NewExecutor(insightstest.Empty{}), redis.NewClient(&redis.Options{}))}
 	now := time.Now()
 	resp, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{

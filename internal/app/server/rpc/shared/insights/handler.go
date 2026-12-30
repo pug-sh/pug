@@ -3,6 +3,7 @@ package insights
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -20,11 +21,13 @@ import (
 type server struct {
 	service  *coreinsights.Service
 	executor *coreinsights.Executor
+	baseURL  string
 	insightsv1connect.UnimplementedInsightsServiceHandler
 }
 
-// NewServer creates a new InsightsService handler.
-func NewServer(service *coreinsights.Service, executor *coreinsights.Executor) *server {
+// NewServer links charts under dashboardBaseURL, PUG_DASHBOARD_BASE_URL; empty leaves them
+// without a link.
+func NewServer(service *coreinsights.Service, executor *coreinsights.Executor, dashboardBaseURL string) *server {
 	if service == nil {
 		panic("insights: service is nil")
 	}
@@ -34,6 +37,7 @@ func NewServer(service *coreinsights.Service, executor *coreinsights.Executor) *
 	return &server{
 		service:  service,
 		executor: executor,
+		baseURL:  strings.TrimRight(dashboardBaseURL, "/"),
 	}
 }
 
@@ -62,6 +66,10 @@ func (s *server) Query(
 	resp, err := s.service.Query(ctx, principal.Project.ID, req.Msg, time.Now())
 	if err != nil {
 		return nil, rpc.InsightErr(err)
+	}
+	// Only here, since a stored answer goes to others too.
+	if link := s.chartURL(ctx, principal, req.Msg); link != "" {
+		resp.SetChartUrl(link)
 	}
 
 	return connect.NewResponse(resp), nil
