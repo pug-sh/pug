@@ -563,11 +563,10 @@ const file_public_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"8query_shared_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toX\x02\"\xa1\x01\n" +
 	"$SharedDashboardsServiceQueryResponse\x12H\n" +
 	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard\x12-\n" +
-	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x02\"s\n" +
+	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x02\"u\n" +
 	"$SharedDashboardsServiceUnlockRequest\x12!\n" +
-	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x12&\n" +
-	"\bpassword\x18\x02 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02(HR\bpasswordX\x02\"\x89\x01\n" +
+	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x12(\n" +
+	"\bpassword\x18\x02 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x10\x01(HR\bpasswordX\x02\"\x89\x01\n" +
 	"%SharedDashboardsServiceUnlockResponse\x12!\n" +
 	"\fviewer_token\x18\x01 \x01(\tR\vviewerToken\x12;\n" +
 	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
