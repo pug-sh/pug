@@ -194,7 +194,11 @@ func TestCreate_RefusesAChartThatCantHaveALink(t *testing.T) {
 func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 	one, two := []*insightsv1.EventQuery{count("signup")}, []*insightsv1.EventQuery{count("signup"), count("visit")}
 	charts := map[insightsv1.InsightType][]insightsv1.InsightQuerySpec_builder{
-		insightsv1.InsightType_INSIGHT_TYPE_TRENDS:       {{Events: one}, {Events: two, Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()}}},
+		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: {
+			{Events: one},
+			{Events: two, Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()}},
+			{Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(), CombineKinds: proto.Bool(true)}.Build()}},
+		},
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION: {{Events: one}},
 		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:       {{Events: two}},
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION: {
