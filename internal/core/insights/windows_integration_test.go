@@ -980,6 +980,8 @@ func TestIntegration_Total(t *testing.T) {
 		most  = insightsv1.AggregationType_AGGREGATION_TYPE_MAX
 		rate  = insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
 	)
+	ofAnything := purchases(mean, "amount")
+	ofAnything.GetEvents()[0].ClearEvent() // no filter, so events of any kind
 	window := insights.TimeWindow{From: from, To: to}
 	quiet := insights.TimeWindow{From: from.AddDate(0, 0, -7), To: to.AddDate(0, 0, -7)}
 	hour := func(from time.Time) insights.TimeWindow {
@@ -1007,6 +1009,8 @@ func TestIntegration_Total(t *testing.T) {
 		"an average of nothing": {chart: purchases(mean, "amount"), window: quiet, none: true},
 		"an average of events without the property": {chart: purchases(mean, "amount"), window: hour(utc(11, 21, 9, 0)), none: true},
 		"an average of no numbers":                  {chart: purchases(mean, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
+		"an average of any event":                   {chart: ofAnything, window: window, want: 25},
+		"an average of any event, of nothing":       {chart: ofAnything, window: quiet, none: true},
 		"the least, 0":                              {chart: purchases(least, "amount"), window: hour(utc(11, 20, 9, 0))},
 		"the least of no numbers":                   {chart: purchases(least, "amount"), window: hour(utc(11, 22, 9, 0)), none: true},
 		"the most, 0":                               {chart: purchases(most, "amount"), window: hour(utc(11, 20, 9, 0))},
