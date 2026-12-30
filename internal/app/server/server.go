@@ -24,6 +24,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/customers"
 	dashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/dashboards"
 	ideasrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/ideas"
+	insightsharesrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/insightshares"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
 	orgsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/orgs"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/projects"
@@ -63,6 +64,7 @@ import (
 	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	coreinsightshares "github.com/pug-sh/pug/internal/core/insightshares"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
@@ -83,6 +85,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1/customersv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1/ideasv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/insightshares/v1/insightsharesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1/orgsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1/projectsv1connect"
@@ -193,8 +196,11 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+	insightSharesSvc := coreinsightshares.NewService(d.pgW)
+	insightSharesPath, insightSharesHandler := insightsharesv1connect.NewInsightSharesServiceHandler(
+		insightsharesrpc.NewServer(insightSharesSvc), handlerOpts)
 	publicDashboardsPath, publicDashboardsHandler := publicdashboardsv1connect.NewSharedDashboardsServiceHandler(
-		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc, shareGate), handlerOpts)
+		publicdashboardsrpc.NewServer(dashboardsSvc, insightSharesSvc, insightsSvc, shareGate), handlerOpts)
 
 	customersPath, customersHandler := customersv1connect.NewCustomersServiceHandler(
 		customers.NewServer(corecustomers.NewService(d.pgW)), handlerOpts)
@@ -333,6 +339,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(alertsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(alertsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
 	handle(ideasPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(ideasHandler)))
+	handle(insightSharesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(insightSharesHandler)))
 	handle(trackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(trackingHealthHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))
 	handle(mcpGrantsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(mcpGrantsHandler)))

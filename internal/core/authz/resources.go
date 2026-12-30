@@ -62,8 +62,10 @@ const (
 	ResourceGoal       Resource = "goal"
 	ResourceIdea       Resource = "idea"
 	ResourceInsight    Resource = "insight"
-	ResourceActivity   Resource = "activity"
-	ResourceProfile    Resource = "profile"
+	// ResourceInsightShare is a project's links to single charts, which open without an account.
+	ResourceInsightShare Resource = "insight_share"
+	ResourceActivity     Resource = "activity"
+	ResourceProfile      Resource = "profile"
 
 	// ResourceTrackingHealth is a project's tracking checks, its org resolved from
 	// the x-project-id project. They only read what the project's events carry, so
@@ -85,7 +87,7 @@ const (
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceIdea, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceIdea, ResourceInsight, ResourceInsightShare, ResourceActivity, ResourceProfile,
 	ResourceTrackingHealth,
 }
 

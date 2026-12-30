@@ -551,6 +551,11 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.ideas.v1.IdeasService/Delete": true,
 		"/dashboard.ideas.v1.IdeasService/Test":   true,
 
+		"/dashboard.insightshares.v1.InsightSharesService/List":   true,
+		"/dashboard.insightshares.v1.InsightSharesService/Create": true,
+		"/dashboard.insightshares.v1.InsightSharesService/Update": true,
+		"/dashboard.insightshares.v1.InsightSharesService/Delete": true,
+
 		"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": true,
 		"/shared.trackinghealth.v1.TrackingHealthService/GetTrackingHealth":    true,
 

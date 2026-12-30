@@ -386,6 +386,25 @@ type Idea struct {
 	AttemptTime pgtype.Timestamptz
 }
 
+type InsightShare struct {
+	ID               string
+	ProjectID        string
+	ShareToken       string
+	DisplayName      string
+	InsightQuery     map[string]any
+	ViewMode         string
+	Visualization    map[string]any
+	Granularity      string
+	RollingRange     pgtype.Text
+	RangeFrom        pgtype.Timestamptz
+	RangeTo          pgtype.Timestamptz
+	AllowDateChanges bool
+	PasswordHash     pgtype.Text
+	CreatedBy        pgtype.Text
+	CreateTime       pgtype.Timestamptz
+	UpdateTime       pgtype.Timestamptz
+}
+
 type McpGrant struct {
 	ClientID      string
 	ClientName    string

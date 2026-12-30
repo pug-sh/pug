@@ -44,6 +44,9 @@ const (
 // SharedDashboardsServiceClient is a client for the public.dashboards.v1.SharedDashboardsService
 // service.
 type SharedDashboardsServiceClient interface {
+	// A link to a chart keeps its own dates and granularity unless it lets others change them. A
+	// time_range or a granularity then gets FailedPrecondition with SHARE_DATES_FIXED, whatever it
+	// says.
 	// A link with a password takes the viewer_token that Unlock gave for it. Without a valid one the
 	// answer is PermissionDenied with SHARE_PASSWORD_REQUIRED, and says nothing else about the link.
 	Query(context.Context, *connect.Request[v1.SharedDashboardsServiceQueryRequest]) (*connect.Response[v1.SharedDashboardsServiceQueryResponse], error)
@@ -100,6 +103,9 @@ func (c *sharedDashboardsServiceClient) Unlock(ctx context.Context, req *connect
 // SharedDashboardsServiceHandler is an implementation of the
 // public.dashboards.v1.SharedDashboardsService service.
 type SharedDashboardsServiceHandler interface {
+	// A link to a chart keeps its own dates and granularity unless it lets others change them. A
+	// time_range or a granularity then gets FailedPrecondition with SHARE_DATES_FIXED, whatever it
+	// says.
 	// A link with a password takes the viewer_token that Unlock gave for it. Without a valid one the
 	// answer is PermissionDenied with SHARE_PASSWORD_REQUIRED, and says nothing else about the link.
 	Query(context.Context, *connect.Request[v1.SharedDashboardsServiceQueryRequest]) (*connect.Response[v1.SharedDashboardsServiceQueryResponse], error)

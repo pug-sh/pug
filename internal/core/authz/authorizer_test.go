@@ -37,6 +37,8 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"member dashboard create", roleMember, ResourceDashboard, ActionCreate, true},
 		{"member dashboard update", roleMember, ResourceDashboard, ActionUpdate, true},
 		{"member dashboard delete", roleMember, ResourceDashboard, ActionDelete, true},
+		{"member chart link create", roleMember, ResourceInsightShare, ActionCreate, true},
+		{"member chart link delete", roleMember, ResourceInsightShare, ActionDelete, true},
 		{"member insight read", roleMember, ResourceInsight, ActionRead, true},
 		{"member activity read", roleMember, ResourceActivity, ActionRead, true},
 		{"member profile delete", roleMember, ResourceProfile, ActionDelete, true},
@@ -88,6 +90,10 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"viewer tracking_health read", roleViewer, ResourceTrackingHealth, ActionRead, true},
 
 		// viewer: denied every write, and the admin-only org reads.
+		{"viewer chart link read", roleViewer, ResourceInsightShare, ActionRead, true},
+		{"viewer chart link create", roleViewer, ResourceInsightShare, ActionCreate, false},
+		{"viewer chart link update", roleViewer, ResourceInsightShare, ActionUpdate, false},
+		{"viewer chart link delete", roleViewer, ResourceInsightShare, ActionDelete, false},
 		{"viewer dashboard create", roleViewer, ResourceDashboard, ActionCreate, false},
 		{"viewer dashboard update", roleViewer, ResourceDashboard, ActionUpdate, false},
 		{"viewer dashboard delete", roleViewer, ResourceDashboard, ActionDelete, false},

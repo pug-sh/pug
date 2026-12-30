@@ -13,6 +13,7 @@ import (
 	"github.com/rs/xid"
 
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	"github.com/pug-sh/pug/internal/core/insightshares"
 	"github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/core/sharelinks"
 	"github.com/pug-sh/pug/internal/deps/postgres"
@@ -49,6 +50,7 @@ func TestDeleteProjectHidesAndRevokes(t *testing.T) {
 	repo := projects.NewRepo(dbread.New(db.PgRO), rd.Client)
 	svc := projects.NewService(db.PgRO, db.PgW, repo)
 	dashboards := coredashboards.NewService(db.PgRO, db.PgW)
+	charts := insightshares.NewService(db.PgW)
 
 	proj, err := svc.CreateProject(ctx, orgID, "Doomed", "")
 	if err != nil {
@@ -88,6 +90,20 @@ func TestDeleteProjectHidesAndRevokes(t *testing.T) {
 	if _, err := dashboards.GetSharedDashboard(ctx, shareToken, sharelinks.Viewer{}); err != nil {
 		t.Fatalf("share link before the delete: %v", err)
 	}
+	shareChart := func(t *testing.T, id, projectID, token string) {
+		t.Helper()
+		if err := write.CreateInsightShare(ctx, dbwrite.CreateInsightShareParams{
+			ID: id, ProjectID: projectID, ShareToken: token, DisplayName: "Signups",
+			InsightQuery: map[string]any{}, Visualization: map[string]any{}, Granularity: "GRANULARITY_DAY", RollingRange: postgres.NewText("ROLLING_RANGE_TODAY"),
+		}); err != nil {
+			t.Fatalf("CreateInsightShare: %v", err)
+		}
+	}
+	chartToken := strings.Repeat("d", 64)
+	shareChart(t, "chart-before00000000", proj.ID, chartToken)
+	if _, err := charts.SharedLink(ctx, chartToken); err != nil {
+		t.Fatalf("a chart's link before the delete: %v", err)
+	}
 	if _, err := write.CreateCampaign(ctx, dbwrite.CreateCampaignParams{
 		ID: "camp-delete000000000", Name: "Push", NotificationData: map[string]any{},
 		ProjectID: proj.ID, ScheduledTime: postgres.NewTimestamptz(time.Now()), Status: "scheduled",
@@ -124,6 +140,8 @@ func TestDeleteProjectHidesAndRevokes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertDashboardShare: %v", err)
 	}
+	siblingChart := strings.Repeat("e", 64)
+	shareChart(t, "chart-sibling0000000", sibling.ID, siblingChart)
 	if _, err := write.CreateCampaign(ctx, dbwrite.CreateCampaignParams{
 		ID: "camp-sibling00000000", Name: "Push", NotificationData: map[string]any{},
 		ProjectID: sibling.ID, ScheduledTime: postgres.NewTimestamptz(time.Now()), Status: "scheduled",
@@ -204,6 +222,23 @@ func TestDeleteProjectHidesAndRevokes(t *testing.T) {
 		}
 	})
 
+	t.Run("its links to charts are deleted", func(t *testing.T) {
+		var n int
+		if err := db.PgRO.QueryRow(ctx, "select count(*) from insight_shares where project_id = $1", proj.ID).Scan(&n); err != nil {
+			t.Fatalf("count insight_shares: %v", err)
+		}
+		if n != 0 {
+			t.Errorf("%d links to charts left, want 0", n)
+		}
+		lateToken := strings.Repeat("f", 64)
+		shareChart(t, "chart-after000000000", proj.ID, lateToken)
+		for _, token := range []string{chartToken, lateToken} {
+			if _, err := charts.SharedLink(ctx, token); !errors.Is(err, insightshares.ErrNotFound) {
+				t.Errorf("a chart's link err = %v, want ErrNotFound", err)
+			}
+		}
+	})
+
 	t.Run("the row stays, hidden, without its FCM key", func(t *testing.T) {
 		var hidden, fcmCleared bool
 		if err := db.PgRO.QueryRow(ctx,
@@ -261,6 +296,9 @@ func TestDeleteProjectHidesAndRevokes(t *testing.T) {
 		}
 		if _, err := dashboards.GetSharedDashboard(ctx, siblingShare, sharelinks.Viewer{}); err != nil {
 			t.Errorf("the sibling's share link stopped serving: %v", err)
+		}
+		if _, err := charts.SharedLink(ctx, siblingChart); err != nil {
+			t.Errorf("the sibling's link to a chart stopped serving: %v", err)
 		}
 		var n int
 		if err := db.PgRO.QueryRow(ctx, "select count(*) from campaigns where project_id = $1", sibling.ID).Scan(&n); err != nil {

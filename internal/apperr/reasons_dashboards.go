@@ -15,4 +15,7 @@ var (
 	ReasonSharePasswordRequired     = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_PASSWORD_REQUIRED)
 	ReasonSharePasswordWrong        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_PASSWORD_WRONG)
 	ReasonShareUnlockLimit          = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_UNLOCK_LIMIT)
+	ReasonShareDatesFixed           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_DATES_FIXED)
+	ReasonInsightShareNotFound      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INSIGHT_SHARE_NOT_FOUND)
+	ReasonInsightShareLimitReached  = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED)
 )

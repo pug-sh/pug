@@ -85,6 +85,11 @@ var appRPCs = map[string]reach{
 	"/dashboard.ideas.v1.IdeasService/Test":   later("test an idea"),
 	"/dashboard.ideas.v1.IdeasService/Update": later("rename an idea"),
 
+	"/dashboard.insightshares.v1.InsightSharesService/Create": later("make a link to one chart"),
+	"/dashboard.insightshares.v1.InsightSharesService/Delete": later("delete a link to one chart"),
+	"/dashboard.insightshares.v1.InsightSharesService/List":   later("list the links to single charts"),
+	"/dashboard.insightshares.v1.InsightSharesService/Update": later("rename a link to one chart, or change its password or whether others may change its dates"),
+
 	"/dashboard.mcpgrants.v1.MCPGrantsService/ApproveAuthorization":  person(approval),
 	"/dashboard.mcpgrants.v1.MCPGrantsService/DescribeAuthorization": person(approval),
 	"/dashboard.mcpgrants.v1.MCPGrantsService/ListGrants":            person(approval),

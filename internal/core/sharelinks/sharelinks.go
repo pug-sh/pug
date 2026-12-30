@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/hkdf"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,6 +46,16 @@ var (
 type Link struct {
 	Token        string
 	PasswordHash string
+}
+
+// NewToken returns the secret for a new link's address: 32 random bytes in hex. A link without a password has no other
+// one, so it never comes from a generator whose next value can be guessed, such as xid.
+func NewToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("crypto/rand: %w", err)
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // HashPassword makes a link's password, of 72 bytes at most, into what is stored of it: nothing for an empty one.

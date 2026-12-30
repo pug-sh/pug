@@ -100,6 +100,7 @@ func buildPolicyRules() [][]string {
 		ResourceGoal,
 		ResourceIdea,
 		ResourceInsight,
+		ResourceInsightShare,
 		ResourceActivity,
 		ResourceProfile,
 		ResourceOrg,
@@ -120,6 +121,7 @@ func buildPolicyRules() [][]string {
 		ResourceGoal,
 		ResourceIdea,
 		ResourceInsight,
+		ResourceInsightShare,
 		ResourceActivity,
 		ResourceProfile,
 	)...)
