@@ -109,7 +109,7 @@ func changes(row dbread.ListChangedSubscriptionsRow) []report {
 			since = heard
 		}
 		started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}
-		if row.PriceCents > 0 {
+		if row.PriceCents > 0 && row.Currency == billing.Currency { // others needn't have hundredths, such as yen
 			started.Amount, started.Currency = new(float64(row.PriceCents)/100), &row.Currency
 		}
 		tell(row.ID, since, started.Build())

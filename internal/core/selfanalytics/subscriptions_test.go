@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
@@ -24,7 +25,7 @@ func TestChanges(t *testing.T) {
 	}
 	now := func(status, plan string, period time.Time) dbread.ListChangedSubscriptionsRow {
 		return dbread.ListChangedSubscriptionsRow{
-			ID: id, OrgID: org, CreateTime: postgres.NewTimestamptz(made), Status: status, PlanSlug: plan, PriceCents: 1999, Currency: "EUR",
+			ID: id, OrgID: org, CreateTime: postgres.NewTimestamptz(made), Status: status, PlanSlug: plan, PriceCents: 1999, Currency: billing.Currency,
 			CurrentPeriodStart: postgres.NewTimestamptz(period), ProviderUpdatedAt: postgres.NewTimestamptz(heard),
 		}
 	}
@@ -35,11 +36,13 @@ func TestChanges(t *testing.T) {
 	}
 	free := now("active", usage, made)
 	free.PriceCents = 0
+	yen := now("active", usage, made)
+	yen.Currency = "JPY" // 1,999 of them, since a yen has no hundredths
 	noPeriod := now("active", usage, made)
 	noPeriod.CurrentPeriodStart = pgtype.Timestamptz{}
 
 	atHeard := id + "/2026-12-20T00:00:00Z"
-	started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName, Amount: new(19.99), Currency: new("EUR")}
+	started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName, Amount: new(19.99), Currency: new(billing.Currency)}
 	firstReport := report{key: id, at: made, event: started.Build()}
 	renewed := report{key: id + "/2026-12-31T01:00:00Z", at: nextMonth, event: commoneventsv1.SubscriptionRenewedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
 	resumed := report{key: atHeard, at: heard, event: commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
@@ -58,6 +61,7 @@ func TestChanges(t *testing.T) {
 	}{
 		"first look":                               {now("active", usage, made), []report{firstReport}},
 		"first look, without a fixed price":        {free, []report{{key: id, at: made, event: withoutPrice.Build()}}},
+		"first look, a price in another currency":  {yen, []report{{key: id, at: made, event: withoutPrice.Build()}}},
 		"first look, a deal":                       {now("active", "custom", made), []report{{key: id, at: made, event: custom.Build()}}},
 		"first look, a plan the catalog forgot":    {now("active", "retired", made), []report{{key: id, at: made, event: retired.Build()}}},
 		"first look, a later period":               {now("active", usage, nextMonth), []report{firstReport, renewed}},

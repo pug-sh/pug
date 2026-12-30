@@ -16,7 +16,7 @@ While the setting is empty, the default, nothing is read, stored or sent.
 | `signup` | an account was made | `method`: `email`, `sso` for an organization's own connection, or the id of the provider in the config file. `joinedBy`: `invite` or `domain`, for whoever joined an organization instead of getting their own |
 | `first_event_received` | a project's first event arrived | `sdk`, if it is one of pug's |
 | `first_insight_created` | a project's first chart was saved | `chartCount`: how many were saved with it, since a template fills a dashboard at one click |
-| `subscription_started` | a subscription began to run | `subscriptionId`, `planId`, `planName`, and `amount` with `currency` if the plan has a fixed price |
+| `subscription_started` | a subscription began to run | `subscriptionId`, `planId`, `planName`, and `amount` with `currency` if the plan has a fixed price in US dollars, the currency pug sells in |
 | `subscription_renewed` | a new period of it began | `subscriptionId`, `planId`, `planName` |
 | `subscription_changed` | it moved to another plan | `subscriptionId`, `previousPlanId`, `previousPlanName`, `newPlanId`, `newPlanName` |
 | `subscription_paused`, `subscription_resumed`, `subscription_canceled` | what their names say | `subscriptionId`, `planId`, `planName` |
