@@ -194,7 +194,7 @@ func one(ctx context.Context, reads *dbread.Queries, projectID, id string) (*ins
 }
 
 // check refuses a chart that can't have a link: one that can't be drawn over the link's own dates, one that lists people,
-// and one with a formula that reads a hidden event. The page works a formula out by itself, so it would be sent the
+// and one with a formula that reads a hidden event, because the page works formulas out by itself and would need the
 // numbers that somebody has hidden.
 func check(spec *insightsv1.InsightQuerySpec, granularity insightsv1.Granularity, own dates, timezone string) error {
 	if err := coreinsights.CheckSpecSize(spec); err != nil {

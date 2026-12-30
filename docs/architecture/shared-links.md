@@ -60,9 +60,9 @@ address. The answer is a dashboard with one tile, so all of the above holds for 
 that never was.
 
 `Create` refuses what the page couldn't show: a chart that lists people, and one that can't be drawn
-over its dates. It also refuses a formula that reads a hidden event. The page works formulas out by
-itself, so it would be sent the numbers that somebody has hidden. A project has at most 100 links to
-charts, counted under a lock on its row, so two calls at the same time can't both take the last
+over its dates. It also refuses a formula that reads a hidden event, because the page works formulas
+out by itself and would need the numbers that somebody has hidden. A project has at most 100 links
+to charts, counted under a lock on its row, so two calls at the same time can't both take the last
 place.
 
 ### Its dates
@@ -94,10 +94,10 @@ The tables hold a bcrypt hash. `Dashboard.has_share_password` and `InsightShare.
 that there is a password, and no call returns the hash.
 
 Until a visitor is in, `Query` answers `SHARE_PASSWORD_REQUIRED` and nothing else, so nobody learns
-the name of what is shared, or whose it is. `Unlock` takes
-the password and returns a `viewer_token`, which the visitor's browser sends with each `Query`. The
-token is good for 7 days, for this link, and only until its password changes. That holds for a
-password that is taken away and set again too.
+the name of what is shared, or whose it is. `Unlock` takes the password and returns a
+`viewer_token`, which the visitor's browser sends with each `Query`. The token is good for 7 days,
+for this link, and only until its password changes. That holds for a password that is taken away and
+set again too.
 
 The token is an end time and an HMAC over that time, the link's address and the password's hash, so
 the server stores nothing for it. Its key comes from `PUG_JWT_SECRET_KEY` through HKDF: no other
