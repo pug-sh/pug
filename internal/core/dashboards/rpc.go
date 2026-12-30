@@ -13,11 +13,16 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
-// RenderedDashboardToRPC encodes a rendered dashboard for RPC responses.
+// RenderedDashboardToRPC encodes a rendered dashboard for RPC responses, without what maskTile takes out unless it was
+// rendered for someone signed in.
 func RenderedDashboardToRPC(ctx context.Context, rd RenderedDashboard) *dashboardsv1.RenderedDashboard {
 	tiles := make([]*dashboardsv1.RenderedTile, 0, len(rd.Tiles))
 	for _, rt := range rd.Tiles {
-		tiles = append(tiles, renderedTileToRPC(ctx, rt))
+		tile := renderedTileToRPC(ctx, rt)
+		if !rd.SignedIn {
+			maskTile(tile)
+		}
+		tiles = append(tiles, tile)
 	}
 	return dashboardsv1.RenderedDashboard_builder{
 		Id:                 proto.String(rd.Dashboard.ID),

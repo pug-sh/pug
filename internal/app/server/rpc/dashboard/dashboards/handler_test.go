@@ -12,6 +12,7 @@ import (
 	chcol "github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"github.com/google/uuid"
 	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -352,6 +353,77 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 	}
 	if got := r4.Msg.GetDashboard().GetShareId(); got != shareID {
 		t.Errorf("re-enable: share_id = %q, want preserved %q", got, shareID)
+	}
+}
+
+// Whoever can open the dashboard sees whether its link has a password, and nobody what is stored of it.
+func TestHandler_SharePassword(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	s, projectID, db := newIntegrationServerAndDB(t)
+	ctx := authCtx(projectID)
+	created, err := s.Create(ctx, connect.NewRequest(dashboardsv1.DashboardsServiceCreateRequest_builder{DisplayName: proto.String("Board")}.Build()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Msg.GetDashboard().GetId()
+
+	for _, step := range []struct {
+		name     string
+		isPublic *bool
+		password *string
+		want     bool
+	}{
+		{"shared", proto.Bool(true), nil, false},
+		{"with a password", nil, proto.String("a password"), true},
+		{"renamed", nil, nil, true},
+		{"no longer shared", proto.Bool(false), nil, false},
+		{"shared again", proto.Bool(true), nil, true},
+		{"without its password", nil, proto.String(""), false},
+	} {
+		updated, err := s.Update(ctx, connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
+			Id: &id, DisplayName: proto.String(step.name), IsPublic: step.isPublic, SharePassword: step.password,
+		}.Build()))
+		if err != nil {
+			t.Fatalf("%s: Update: %v", step.name, err)
+		}
+		read, err := s.Get(ctx, connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{Id: &id}.Build()))
+		if err != nil {
+			t.Fatalf("%s: Get: %v", step.name, err)
+		}
+		listed, err := s.List(ctx, connect.NewRequest(&dashboardsv1.DashboardsServiceListRequest{}))
+		if err != nil {
+			t.Fatalf("%s: List: %v", step.name, err)
+		}
+		saved, err := s.Upsert(ctx, connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{Id: &id, DisplayName: &step.name}.Build()))
+		if err != nil {
+			t.Fatalf("%s: Upsert: %v", step.name, err)
+		}
+		queried, err := s.QueryDashboard(ctx, connect.NewRequest(dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{DashboardId: &id}.Build()))
+		if err != nil {
+			t.Fatalf("%s: QueryDashboard: %v", step.name, err)
+		}
+
+		for call, dashboard := range map[string]*dashboardsv1.Dashboard{
+			"Update": updated.Msg.GetDashboard(), "Get": read.Msg.GetDashboard(), "List": listed.Msg.GetDashboards()[0], "Upsert": saved.Msg.GetDashboard(),
+		} {
+			if got := dashboard.GetHasSharePassword(); got != step.want {
+				t.Errorf("%s: %s has has_share_password %t, want %t", step.name, call, got, step.want)
+			}
+			if dashboard.GetShareId() != read.Msg.GetDashboard().GetShareId() {
+				t.Errorf("%s: %s gives another link than Get", step.name, call)
+			}
+		}
+		var hash *string
+		if err := db.PgRO.QueryRow(ctx, `select password_hash from dashboard_shares`).Scan(&hash); err != nil {
+			t.Fatal(err)
+		}
+		for call, answer := range map[string]proto.Message{"Update": updated.Msg, "Get": read.Msg, "List": listed.Msg, "Upsert": saved.Msg, "QueryDashboard": queried.Msg} {
+			if hash != nil && strings.Contains(protojson.Format(answer), *hash) {
+				t.Errorf("%s: %s gives the password's hash", step.name, call)
+			}
+		}
 	}
 }
 

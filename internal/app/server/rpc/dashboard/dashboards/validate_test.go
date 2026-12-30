@@ -217,6 +217,26 @@ func TestUpdateRequest_RejectsOverMaxDescription(t *testing.T) {
 	}
 }
 
+func TestUpdateRequest_SharePassword(t *testing.T) {
+	for password, ok := range map[string]bool{
+		"":                           true, // takes it away
+		"12345":                      false,
+		"123456":                     true,
+		strings.Repeat("\u00e9", 5):  false, // 10 bytes, but 5 characters
+		strings.Repeat("\u00e9", 36): true,
+		strings.Repeat("\u00e9", 37): false,
+		strings.Repeat("p", 72):      true,
+		strings.Repeat("p", 73):      false,
+	} {
+		err := protovalidate.Validate(dashboardsv1.DashboardsServiceUpdateRequest_builder{
+			Id: proto.String("dash"), DisplayName: proto.String("Board"), SharePassword: &password,
+		}.Build())
+		if (err == nil) != ok {
+			t.Errorf("%q, %d bytes: %v, want it accepted: %t", password, len(password), err, ok)
+		}
+	}
+}
+
 func TestQueryDashboardRequest_AcceptsOverrides(t *testing.T) {
 	req := dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{
 		DashboardId: proto.String("dash_123"),

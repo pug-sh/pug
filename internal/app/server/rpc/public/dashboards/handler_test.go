@@ -16,6 +16,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/sharelinks"
 	"github.com/pug-sh/pug/internal/correlation"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	publicdashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1"
@@ -216,7 +217,12 @@ func newPublicIntegrationServerInZone(t *testing.T, reportingTimezone string) (*
 	db := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
 	svc := coredashboards.NewService(db.PgRO, db.PgW)
-	srv := NewServer(svc, coreinsights.NewService(coreinsights.NewExecutor(ch.Conn), testutil.SetupRedis(t).Client))
+	redis := testutil.SetupRedis(t).Client
+	gate, err := sharelinks.NewGate([]byte("server secret"), redis, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := NewServer(svc, coreinsights.NewService(coreinsights.NewExecutor(ch.Conn), redis), gate)
 
 	ctx := context.Background()
 	orgID := xid.New().String()

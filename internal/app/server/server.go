@@ -69,6 +69,7 @@ import (
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/core/recordings/eligibility"
 	corereleases "github.com/pug-sh/pug/internal/core/releases"
+	"github.com/pug-sh/pug/internal/core/sharelinks"
 	coretrackinghealth "github.com/pug-sh/pug/internal/core/trackinghealth"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/core/weeksummary"
@@ -162,6 +163,10 @@ func start(ctx context.Context, d *deps) error {
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
 	insightsExecutor := newInsightsExecutor(ctx, d)
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
+	shareGate, err := sharelinks.NewGate(d.jwtKey, d.redis.Unwrap(), time.Now)
+	if err != nil {
+		return err
+	}
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
 
@@ -189,7 +194,7 @@ func start(ctx context.Context, d *deps) error {
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 	publicDashboardsPath, publicDashboardsHandler := publicdashboardsv1connect.NewSharedDashboardsServiceHandler(
-		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc, shareGate), handlerOpts)
 
 	customersPath, customersHandler := customersv1connect.NewCustomersServiceHandler(
 		customers.NewServer(corecustomers.NewService(d.pgW)), handlerOpts)

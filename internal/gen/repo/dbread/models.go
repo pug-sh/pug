@@ -304,13 +304,14 @@ type Dashboard struct {
 }
 
 type DashboardShare struct {
-	ID          string
-	DashboardID string
-	ProjectID   string
-	ShareToken  string
-	Enabled     bool
-	CreateTime  pgtype.Timestamptz
-	UpdateTime  pgtype.Timestamptz
+	ID           string
+	DashboardID  string
+	ProjectID    string
+	ShareToken   string
+	Enabled      bool
+	CreateTime   pgtype.Timestamptz
+	UpdateTime   pgtype.Timestamptz
+	PasswordHash pgtype.Text
 }
 
 type DashboardTile struct {
