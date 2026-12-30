@@ -24,6 +24,7 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- public.auth.v1.AuthService ---
 	"/public.auth.v1.AuthService/SignInWithEmail":    authzspec.Public(),
 	"/public.auth.v1.AuthService/RequestMagicLink":   authzspec.Public(),
+	"/public.auth.v1.AuthService/DescribeMagicLink":  authzspec.Public("authorized by possession of the link's token, like CompleteMagicLink"),
 	"/public.auth.v1.AuthService/CompleteMagicLink":  authzspec.Public("invite acceptance is authorized by invite-token possession, not an org role"),
 	"/public.auth.v1.AuthService/CompleteOIDCSignIn": authzspec.Public(),
 	"/public.auth.v1.AuthService/GetAuthConfig":      authzspec.Public(),

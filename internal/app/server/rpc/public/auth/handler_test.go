@@ -24,6 +24,7 @@ import (
 type fakeAuthService struct {
 	signInErr       error
 	magicLinkErr    error
+	describeErr     error
 	completeErr     error
 	completeOIDCErr error
 	refreshErr      error
@@ -66,6 +67,9 @@ func (f fakeAuthService) RequestMagicLink(_ context.Context, _, language string)
 		*f.language = language
 	}
 	return f.magicLinkErr
+}
+func (f fakeAuthService) DescribeMagicLink(context.Context, string) (coreauth.MagicLink, error) {
+	return coreauth.MagicLink{}, f.describeErr
 }
 func (f fakeAuthService) CompleteMagicLink(_ context.Context, _, _, referral string) (coreauth.Session, error) {
 	f.gotReferral(referral)

@@ -36,12 +36,8 @@ func FinishSignup(ctx context.Context, r *dbread.Queries, w *dbwrite.Queries, s 
 		case err == nil:
 			joined = append(joined, orgID)
 		case errors.Is(err, coreorgs.ErrAlreadyMember):
-		case errors.Is(err, coreorgs.ErrInviteNotFound),
-			errors.Is(err, coreorgs.ErrInviteNotPending),
-			errors.Is(err, coreorgs.ErrInviteExpired):
-			return nil, ErrInvalidToken
 		default:
-			return nil, err
+			return nil, inviteTokenError(err)
 		}
 	}
 	if s.ProvenDomain == "" && !s.CreatedNew {

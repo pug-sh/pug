@@ -33,6 +33,7 @@ import (
 type authService interface {
 	SignInWithEmail(ctx context.Context, email, password string) (coreauth.Session, error)
 	RequestMagicLink(ctx context.Context, email, language string) error
+	DescribeMagicLink(ctx context.Context, token string) (coreauth.MagicLink, error)
 	CompleteMagicLink(ctx context.Context, token, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
 	CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
 	CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
@@ -255,6 +256,35 @@ func (s *server) RequestMagicLink(
 	return connect.NewResponse(&authv1.RequestMagicLinkResponse{}), nil
 }
 
+func (s *server) DescribeMagicLink(
+	ctx context.Context,
+	req *connect.Request[authv1.DescribeMagicLinkRequest],
+) (*connect.Response[authv1.DescribeMagicLinkResponse], error) {
+	link, err := s.service.DescribeMagicLink(ctx, req.Msg.GetToken())
+	if err != nil {
+		return nil, magicLinkError(err)
+	}
+	msg := authv1.DescribeMagicLinkResponse_builder{Email: &link.Email}.Build()
+	if invite := link.Invite; invite != nil {
+		msg.SetInvitation(authv1.MagicLinkInvitation_builder{
+			OrgId:              &invite.OrgID,
+			OrgDisplayName:     &invite.OrgDisplayName,
+			InviterDisplayName: &invite.InviterDisplayName,
+			InviterEmail:       &invite.InviterEmail,
+		}.Build())
+	}
+	res := connect.NewResponse(msg)
+	res.Header().Set("Cache-Control", "no-store")
+	return res, nil
+}
+
+func magicLinkError(err error) error {
+	if errors.Is(err, coreauth.ErrInvalidToken) {
+		return apperr.Invalid(apperr.ReasonInvalidToken, "invalid or expired link")
+	}
+	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+}
+
 func (s *server) CompleteMagicLink(
 	ctx context.Context,
 	req *connect.Request[authv1.CompleteMagicLinkRequest],
@@ -264,10 +294,7 @@ func (s *server) CompleteMagicLink(
 		if ssoErr := s.ssoRequiredError(ctx, err, connect.CodeFailedPrecondition); ssoErr != nil {
 			return nil, ssoErr
 		}
-		if errors.Is(err, coreauth.ErrInvalidToken) {
-			return nil, apperr.Invalid(apperr.ReasonInvalidToken, "invalid or expired link")
-		}
-		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		return nil, magicLinkError(err)
 	}
 	return connect.NewResponse(authv1.CompleteMagicLinkResponse_builder{
 		Token:        &session.AccessToken,
