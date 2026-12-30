@@ -30,6 +30,22 @@ func nestedSpec(kind string, properties ...string) *insightsv1.InsightQuerySpec 
 	return spec
 }
 
+// sessionsSpec is a trend of metric by channel and campaign.
+func sessionsSpec(metric insightsv1.SessionMetric, nested bool) *insightsv1.InsightQuerySpec {
+	spec := splitSpec("", "$channel", "$utmCampaign")
+	spec.SetEvents(nil)
+	spec.SetSession(insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build())
+	if nested {
+		spec.SetNestBreakdowns(true)
+	}
+	return spec
+}
+
+const (
+	howMany = insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
+	howLong = insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION
+)
+
 // storedTile is the row that saving p leaves.
 func storedTile(t *testing.T, p TilePayload) dbread.DashboardTile {
 	t.Helper()
@@ -66,9 +82,11 @@ func TestTilePayload_SunburstAndNestBreakdownsGoTogether(t *testing.T) {
 		{"nest_breakdowns with another view", viewLine, nested, split},
 		{"nest_breakdowns without a view", viewNone, nested, split},
 		{"neither", viewLine, split, split},
+		{"a sunburst of sessions", viewRings, sessionsSpec(howMany, false), sessionsSpec(howMany, true)},
 		// The app says itself what these lack.
 		{"a sunburst of one breakdown", viewRings, splitSpec("purchase", "$channel"), splitSpec("purchase", "$channel")},
 		{"a sunburst of a top K", viewRings, topKSpec(), topKSpec()},
+		{"a sunburst of how long sessions are", viewRings, sessionsSpec(howLong, false), sessionsSpec(howLong, false)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sent := proto.CloneOf(tc.sent)
@@ -137,9 +155,11 @@ func TestPatch_Sunburst(t *testing.T) {
 		{"new, the flag", nil, PatchTileInput{Spec: nested}, viewRings, nested, ""},
 		{"new, both", nil, PatchTileInput{Spec: nested, ViewMode: viewRings}, viewRings, nested, ""},
 		{"new, neither", nil, PatchTileInput{Spec: split}, viewLine, split, ""},
+		{"new, sessions", nil, PatchTileInput{Spec: sessionsSpec(howMany, false), ViewMode: viewRings}, viewRings, sessionsSpec(howMany, true), ""},
 		{"new, the flag with another chart", nil, PatchTileInput{Spec: nested, ViewMode: viewLine}, 0, nil, notAlone},
 		{"new, one breakdown", nil, PatchTileInput{Spec: one, ViewMode: viewRings}, 0, nil, notRings},
 		{"new, a top K", nil, PatchTileInput{Spec: topKSpec(), ViewMode: viewRings}, 0, nil, notRings},
+		{"new, how long sessions are", nil, PatchTileInput{Spec: sessionsSpec(howLong, false), ViewMode: viewRings}, 0, nil, notRings},
 
 		{"lines, the chart", lines, PatchTileInput{ViewMode: viewRings}, viewRings, nested, ""},
 		{"lines, the flag", lines, PatchTileInput{Spec: otherNested}, viewRings, otherNested, ""},

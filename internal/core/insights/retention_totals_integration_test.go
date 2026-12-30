@@ -28,6 +28,7 @@ type action struct {
 	amount     any      // nil for none
 	props      []string // names and values in turn
 	id         string   // empty for a new one
+	session    string   // the name of its session, empty for one of its own
 }
 
 func insertActions(t *testing.T, conn driver.Conn, project string, events ...action) {
@@ -59,7 +60,11 @@ func insertActions(t *testing.T, conn driver.Conn, project string, events ...act
 		if e.id == "" {
 			e.id = uuid.NewString()
 		}
-		if err := batch.Append(chq.PrepareEventInsertArgs(e.id, project, e.user, e.kind, auto, custom, e.at, uuid.NewString())...); err != nil {
+		session := uuid.New()
+		if e.session != "" {
+			session = uuid.NewSHA1(uuid.Nil, []byte(e.session))
+		}
+		if err := batch.Append(chq.PrepareEventInsertArgs(e.id, project, e.user, e.kind, auto, custom, e.at, session.String())...); err != nil {
 			t.Fatal(err)
 		}
 	}
