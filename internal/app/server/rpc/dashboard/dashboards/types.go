@@ -3,7 +3,6 @@ package dashboards
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -11,9 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
-	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -40,6 +37,7 @@ func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWit
 	// presence check is sufficient; no need to re-check Enabled here.
 	if dashboard.Share != nil {
 		out.SetShareId(dashboard.Share.ShareToken)
+		out.SetHasSharePassword(dashboard.Share.PasswordHash.Valid)
 	}
 	return out
 }
@@ -59,14 +57,10 @@ func wDashboardToRPC(ctx context.Context, dashboard dbwrite.Dashboard) *dashboar
 	}.Build()
 }
 
-// tileInputsFromRPC translates a request's tiles, refusing one whose query is
-// over the size limit. Its errors are ready to return.
+// tileInputsFromRPC translates a request's tiles. Its errors are ready to return.
 func tileInputsFromRPC(ctx context.Context, dashboardID string, in []*dashboardsv1.DashboardTileInput) ([]coredashboards.UpsertTileInput, error) {
 	tiles := make([]coredashboards.UpsertTileInput, 0, len(in))
 	for i, t := range in {
-		if err := coreinsights.CheckSpecSize(t.GetInsight().GetSpec()); err != nil {
-			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, fmt.Sprintf("tiles[%d]: %v", i, err))
-		}
 		converted, err := upsertTileInputFromRPC(t)
 		if err != nil {
 			// protovalidate has already enforced oneof.required on the input;

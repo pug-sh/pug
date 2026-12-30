@@ -13,6 +13,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/pug-sh/pug/internal/core/sharelinks"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -236,13 +237,15 @@ func (s *Service) GetDashboard(ctx context.Context, projectID, dashboardID strin
 // DashboardsServiceUpdateRequest. The handler builds this from the proto.
 // IsPublic carries proto field presence: nil means "leave public-sharing state
 // untouched" (the partial-update semantics description also uses), while a
-// non-nil value full-replaces the share's enabled flag.
+// non-nil value full-replaces the share's enabled flag. SharePassword does the
+// same for the link's password, which an empty one takes away.
 type UpdateDashboardInput struct {
 	DisplayName        string
 	Description        string
 	DefaultTimeRange   commonv1.TimeRangePreset
 	DefaultGranularity insightsv1.Granularity
 	IsPublic           *bool
+	SharePassword      *string
 }
 
 // UpdateDashboard updates the dashboard's display name, description, and
@@ -253,8 +256,20 @@ type UpdateDashboardInput struct {
 // string preserves the existing value); display_name, default_time_range, and
 // default_granularity are full-replaced on every call. Public sharing is
 // presence-aware: in.IsPublic == nil leaves the share untouched (the response
-// reflects the current share), while a non-nil value enables/disables it.
+// reflects the current share), while a non-nil value enables/disables it, and
+// in.SharePassword works the same way.
 func (s *Service) UpdateDashboard(ctx context.Context, projectID, dashboardID string, in UpdateDashboardInput) (result DashboardWithTiles, retErr error) {
+	var passwordHash *string
+	if in.SharePassword != nil {
+		// Before the transaction, which would hold the dashboard's row for as long as bcrypt takes.
+		hash, err := sharelinks.HashPassword(*in.SharePassword)
+		if err != nil {
+			return DashboardWithTiles{}, recordServiceError(ctx, "failed to hash share password", err,
+				slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
+		}
+		passwordHash = &hash
+	}
+
 	// One transaction so the metadata write and the share toggle commit (or roll
 	// back) together, consistent with the Upsert path's atomicity. Without it, a
 	// share-write failure after the metadata write lands would leave the rename
@@ -307,13 +322,14 @@ func (s *Service) UpdateDashboard(ctx context.Context, projectID, dashboardID st
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
 
-	// Presence-aware sharing: only touch the share row when is_public was sent.
-	// On omission, reflect the existing share so the response's share_id stays
-	// accurate without the caller having to re-send the current state. Both
-	// helpers return a non-nil share only when it is enabled (see enabledShare).
+	// Presence-aware sharing: only touch the share row when is_public or
+	// share_password was sent. On omission, reflect the existing share so the
+	// response's share_id stays accurate without the caller having to re-send the
+	// current state. Both helpers return a non-nil share only when it is enabled
+	// (see enabledShare).
 	var sharePtr *dbread.DashboardShare
-	if in.IsPublic != nil {
-		sharePtr, err = setShare(ctx, writeTx, projectID, dashboardID, *in.IsPublic)
+	if in.IsPublic != nil || passwordHash != nil {
+		sharePtr, err = setShare(ctx, writeTx, projectID, dashboardID, in.IsPublic, passwordHash)
 	} else {
 		sharePtr, err = lookupShare(ctx, readTx, dashboardID)
 	}

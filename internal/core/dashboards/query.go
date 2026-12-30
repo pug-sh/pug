@@ -41,8 +41,11 @@ type DashboardQueryOverrides struct {
 	// a public link sends one, always, and anyone can reload that, so an answer that isn't old
 	// yet is used whatever it says.
 	MaxAge *durationpb.Duration
+	// Now is what counts as now, the clock if it is zero. A link to one chart whose dates move along ends
+	// its TimeRange there (insightshares).
+	Now time.Time
 	// SignedIn is set for someone signed in to the project. Anyone else has only a link, and gets no
-	// chart that lists people.
+	// chart that lists people, nor what maskTile takes out.
 	SignedIn bool
 }
 
@@ -67,6 +70,7 @@ type RenderedTile struct {
 type RenderedDashboard struct {
 	Dashboard dbread.Dashboard
 	Tiles     []RenderedTile
+	SignedIn  bool // as in DashboardQueryOverrides
 }
 
 // RenderDashboard executes every insight tile against the dashboard's effective
@@ -84,7 +88,10 @@ func RenderDashboard(
 	overrides DashboardQueryOverrides,
 ) (RenderedDashboard, error) {
 	ctx = coreinsights.StopInTime(ctx) // the tiles that are done still go out
-	now := time.Now()
+	now := overrides.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 	if overrides.TimeRange == nil {
 		// The default window ends at the start of the minute: ClickHouse's query cache
 		// answers only a repeat of the same query, so views within the minute share one
@@ -117,7 +124,7 @@ func RenderDashboard(
 		return RenderedDashboard{}, err
 	}
 
-	return RenderedDashboard{Dashboard: dashboard.Dashboard, Tiles: rendered}, nil
+	return RenderedDashboard{Dashboard: dashboard.Dashboard, Tiles: rendered, SignedIn: overrides.SignedIn}, nil
 }
 
 // resolveEffectiveWindow picks the time range and granularity applied to every
@@ -126,20 +133,7 @@ func RenderDashboard(
 func resolveEffectiveWindow(ctx context.Context, dash dbread.Dashboard, overrides DashboardQueryOverrides, now time.Time) (*commonv1.TimeRange, insightsv1.Granularity) {
 	timeRange := overrides.TimeRange
 	if timeRange == nil {
-		// loc aligns the resolved preset window to the viewer's local midnight so
-		// the leading day is a full bucket. The zone is the project's stored
-		// reporting_timezone, validated at write time, so a load failure here means a
-		// corrupt/legacy stored value: fall back to UTC but surface it (log +
-		// telemetry) rather than silently bucketing the window on the wrong calendar.
-		loc, err := tzx.Load(overrides.Timezone)
-		if err != nil {
-			slog.WarnContext(ctx, "dashboard reporting_timezone failed to load; falling back to UTC window alignment",
-				slog.String("project_id", dash.ProjectID),
-				slog.String("reporting_timezone", overrides.Timezone),
-				slogx.Error(err))
-			telemetry.RecordError(ctx, err)
-			loc = time.UTC
-		}
+		loc := ReportingLocation(ctx, dash.ProjectID, overrides.Timezone)
 		preset := DashboardDefaultTimeRangePresetFromDB(ctx, dash.DefaultTimeRange)
 		timeRange = ResolveDashboardTimeRangePreset(preset, nil, now, loc)
 	}
@@ -148,6 +142,23 @@ func resolveEffectiveWindow(ctx context.Context, dash dbread.Dashboard, override
 		granularity = DashboardGranularityFromDB(ctx, dash.DefaultGranularity)
 	}
 	return timeRange, granularity
+}
+
+// ReportingLocation is the project's stored reporting_timezone, whose midnights its
+// days start at. It was validated when it was written, so one that doesn't load is a
+// corrupt or old value: that logs and records it, and returns UTC, rather than put the
+// days on the wrong calendar without a word.
+func ReportingLocation(ctx context.Context, projectID, timezone string) *time.Location {
+	loc, err := tzx.Load(timezone)
+	if err != nil {
+		slog.WarnContext(ctx, "project's reporting_timezone failed to load; its days start at midnight UTC",
+			slog.String("project_id", projectID),
+			slog.String("reporting_timezone", timezone),
+			slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return time.UTC
+	}
+	return loc
 }
 
 // renderInsightTile assembles a QueryRequest from the tile's stored spec plus the
@@ -181,7 +192,7 @@ func renderInsightTile(
 		return failed(invalidQuery, unreadableMessage), nil
 	}
 	// Before anything can fail: a failed tile keeps its query.
-	if !signedIn && listsPeople(spec) {
+	if !signedIn && ListsPeople(spec) {
 		return withoutPeople(tile), nil
 	}
 	if err := coreinsights.CheckSpecSize(spec); err != nil {

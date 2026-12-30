@@ -33,7 +33,8 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/public.auth.v1.AuthService/DemoSignIn":         authzspec.Public("credential-less demo viewer login; gated by PUG_DEMO_ENABLED, and the minted principal is a read-only org viewer"),
 
 	// --- public.dashboards.v1.SharedDashboardsService ---
-	"/public.dashboards.v1.SharedDashboardsService/Query": authzspec.Public("authorized by share_id"),
+	"/public.dashboards.v1.SharedDashboardsService/Query":  authzspec.Public("authorized by share_id, and by viewer_token if the link has a password"),
+	"/public.dashboards.v1.SharedDashboardsService/Unlock": authzspec.Public("authorized by share_id and the link's password"),
 
 	// --- public.protocol.v1.ProtocolService ---
 	"/public.protocol.v1.ProtocolService/CheckCompatibility": authzspec.Public("the same answer for every caller"),
@@ -95,6 +96,12 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.ideas.v1.IdeasService/Update": authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
 	"/dashboard.ideas.v1.IdeasService/Delete": authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
 	"/dashboard.ideas.v1.IdeasService/Test":   authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
+
+	// --- dashboard.insightshares.v1.InsightSharesService ---
+	"/dashboard.insightshares.v1.InsightSharesService/List":   authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionRead),
+	"/dashboard.insightshares.v1.InsightSharesService/Create": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionCreate),
+	"/dashboard.insightshares.v1.InsightSharesService/Update": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionUpdate),
+	"/dashboard.insightshares.v1.InsightSharesService/Delete": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionDelete),
 
 	// --- dashboard.trackinghealth.v1.TrackingHealthService ---
 	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),

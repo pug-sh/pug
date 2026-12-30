@@ -261,6 +261,22 @@ export enum ErrorReason {
   // The requested edit would exceed the dashboard's tile limit. Connect code
   // is INVALID_ARGUMENT.
   ERROR_REASON_DASHBOARD_TILE_LIMIT = 86;
+  // The shared link has a password, and the request carries no valid viewer token
+  // for it. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_SHARE_PASSWORD_REQUIRED = 142;
+  // That isn't the shared link's password. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_SHARE_PASSWORD_WRONG = 143;
+  // The shared link had too many wrong passwords, from this address or from all
+  // of them, so for now it takes none. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_SHARE_UNLOCK_LIMIT = 144;
+  // The shared link keeps its own dates and granularity, and the request asked for
+  // others. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_SHARE_DATES_FIXED = 145;
+  // The project has no such link to a chart. Connect code is NOT_FOUND.
+  ERROR_REASON_INSIGHT_SHARE_NOT_FOUND = 146;
+  // The project has all the links to charts that it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_INSIGHT_SHARE_LIMIT_REACHED = 147;
 
   // Insights.
   // An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.

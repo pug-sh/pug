@@ -60,9 +60,9 @@ type TilePositionError struct{ Message string }
 
 func (e *TilePositionError) Error() string { return e.Message }
 
-// TileQueryError refuses an insight tile whose query doesn't fit the dashboard's
-// window, or whose formula doesn't parse or reads an event the spec doesn't have.
-// Message names the tile.
+// TileQueryError refuses an insight tile whose query is over the size limit or
+// doesn't fit the dashboard's window, or whose formula doesn't parse or reads an
+// event the spec doesn't have. Message names the tile.
 type TileQueryError struct{ Message string }
 
 func (e *TileQueryError) Error() string { return e.Message }
@@ -332,6 +332,9 @@ func (t *patchTile) encode() (EncodedTilePayload, error) {
 	enc.Compare, enc.Thresholds, enc.Header, enc.Visualization = t.row.Compare, t.row.Thresholds, t.row.Header, t.row.Visualization
 	if !t.viewed {
 		enc.ViewMode = t.row.ViewMode
+		if !t.queried {
+			enc.InsightQuery = t.row.InsightQuery // the view can be a later release's, with nest_breakdowns
+		}
 	}
 	if !t.placed {
 		enc.Position = t.row.Position
@@ -450,25 +453,38 @@ var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
 }
 
 // setView applies the call's chart, or gives a new or retyped insight tile its
-// type's view. Otherwise the stored view stays.
+// type's view. Otherwise the stored view stays. A spec with nest_breakdowns can
+// only be a sunburst, and a sunburst's spec gets it.
 func (t *patchTile) setView(chart dashboardsv1.DashboardTileViewMode, retyped bool) error {
 	insight, isInsight := t.payload.Content.(InsightTile)
 	insightType := insight.Spec.GetInsightType()
 	def, chartable := chartDefaults[insightType]
+	if t.queried && insight.Spec.GetNestBreakdowns() {
+		sunburst := dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+		if chart != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED && chart != sunburst {
+			return &InvalidTileError{Message: t.label + " has nest_breakdowns, which goes with CHART_SUNBURST alone"}
+		}
+		chart = sunburst
+	}
 	switch {
 	case chart != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED:
 		if !isInsight || !chartable {
 			return &InvalidTileError{Message: t.label + ": chart applies to trends and top K only"}
 		}
-		t.payload.ViewMode = chart
+		t.payload.ViewMode, t.viewed = chart, true
 	case isInsight && retyped && chartable:
-		t.payload.ViewMode = def
+		t.payload.ViewMode, t.viewed = def, true
 	case isInsight && retyped:
-		t.payload.ViewMode = fixedViews[insightType]
-	default:
+		t.payload.ViewMode, t.viewed = fixedViews[insightType], true
+	}
+	if !t.viewed && !t.queried {
 		return nil
 	}
-	t.viewed = true
+	paired, err := t.payload.pairNesting()
+	if err != nil {
+		return &InvalidTileError{Message: fmt.Sprintf("%s can't be a sunburst: %v", t.label, err)}
+	}
+	t.payload = paired
 	return nil
 }
 
@@ -505,6 +521,8 @@ func defaultSize(p TilePayload) (w, h int32) {
 		return 3 * UnitsPerColumn, 16
 	case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE:
 		return 6 * UnitsPerColumn, 24
+	case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST:
+		return 6 * UnitsPerColumn, 26
 	case dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED,
@@ -639,15 +657,22 @@ func checkPlacement(tiles []patchTile) error {
 
 // checkQueries checks, as QueryDashboard does, the size and rules of the query of
 // each insight tile whose spec the call set, or of every insight tile when the
-// window changed. It also checks their formulas, which QueryDashboard doesn't.
+// window changed. It also checks their formulas, which QueryDashboard doesn't. Of a
+// tile that the call only turns into a sunburst it checks the size, since that adds
+// nest_breakdowns to the spec.
 func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string, all bool) error {
 	for _, t := range tiles {
 		insight, ok := t.payload.Content.(InsightTile)
-		if !ok || (!all && !t.queried) {
+		checked := all || t.queried
+		grown := t.viewed && insight.Spec.GetNestBreakdowns()
+		if !ok || (!checked && !grown) {
 			continue
 		}
 		if err := coreinsights.CheckSpecSize(insight.Spec); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s: %v", t.label, err)}
+		}
+		if !checked {
+			continue
 		}
 		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone), protovalidate.WithFailFast()); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s doesn't fit the dashboard's window: %v", t.label, err)}

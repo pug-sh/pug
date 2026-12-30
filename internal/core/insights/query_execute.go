@@ -55,6 +55,14 @@ func ExecuteQuery(
 
 	switch req.GetSpec().GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
+		if req.GetSpec().GetNestBreakdowns() {
+			result, err := executor.nestedTotals(ctx, projectID, req)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetTrends(result)
+			break
+		}
 		q, usedRollup, err := trendsQueryForExecution(req, projectID, now, executor.rollup)
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, "trends", usedRollup, err)

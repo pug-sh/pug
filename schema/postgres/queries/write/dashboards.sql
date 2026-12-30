@@ -75,17 +75,24 @@ where dt.dashboard_id = @dashboard_id
   and dt.id <> all(@keep_ids::char(20)[]);
 
 -- name: UpsertDashboardShare :one
--- Inserts a new share row or toggles `enabled` on the existing one. The
--- ON CONFLICT clause only updates `enabled`, so the original id AND share_token
--- are preserved across disable/re-enable — a public link survives toggling. The
--- freshly-generated id/share_token supplied by the caller are therefore used
--- only on the first INSERT and discarded on conflict.
-insert into dashboard_shares (id, dashboard_id, project_id, share_token, enabled)
-select @id, d.id, d.project_id, @share_token, @enabled
+-- Sets whether a dashboard is shared and its link's password, each only when the
+-- caller sends it. One statement does both, so a link that is made with a password
+-- is never open without it. A null enabled or password_hash leaves the stored one,
+-- and an empty password_hash takes the password away. The id and share_token are
+-- used only on the first insert: a public link, and its password, survive sharing
+-- being switched off and on.
+insert into dashboard_shares (id, dashboard_id, project_id, share_token, enabled, password_hash)
+select @id, d.id, d.project_id, @share_token,
+       coalesce(sqlc.narg(enabled)::boolean, false), nullif(sqlc.narg(password_hash)::text, '')
 from dashboards d
 where d.id = @dashboard_id and d.project_id = @project_id
 on conflict (dashboard_id)
-do update set enabled = @enabled
+do update set
+  enabled = coalesce(sqlc.narg(enabled)::boolean, dashboard_shares.enabled),
+  password_hash = case
+    when sqlc.narg(password_hash)::text is null then dashboard_shares.password_hash
+    else nullif(sqlc.narg(password_hash)::text, '')
+  end
 returning *;
 
 -- name: UpsertDashboardMetadata :execrows

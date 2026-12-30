@@ -193,6 +193,15 @@ func (q *Queries) DeleteDashboardSharesByProjectID(ctx context.Context, projectI
 	return err
 }
 
+const deleteInsightSharesByProjectID = `-- name: DeleteInsightSharesByProjectID :exec
+delete from insight_shares where project_id = $1
+`
+
+func (q *Queries) DeleteInsightSharesByProjectID(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, deleteInsightSharesByProjectID, projectID)
+	return err
+}
+
 const getAnyProjectByIDForUpdate = `-- name: GetAnyProjectByIDForUpdate :one
 select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped from projects
 where id = $1
