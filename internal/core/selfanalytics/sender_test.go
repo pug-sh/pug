@@ -3,11 +3,13 @@ package selfanalytics
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -16,6 +18,7 @@ import (
 
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
 // The counters are made when the package loads and count for the first provider that is set.
@@ -65,15 +68,15 @@ func TestSender(t *testing.T) {
 	f.join(demo, ada, admin, day(2)) // a colleague, who doesn't stand for the demo
 
 	start, invalid := time.Now(), dropped(t, "invalid")
-	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
+	server, stop := context.WithCancel(t.Context())
+	s := NewSender(server, Config{ProjectID: f.project}, f.js, f.pg)
 	s.Send(t.Context(), bo, signedIn("bo"))
 	s.SendForOrg(t.Context(), org, signedIn("the first admin"))
 	s.Send(t.Context(), demoUser, signedIn("the demo"))
 	s.SendForOrg(t.Context(), demo, signedIn("the demo's organization"))
 	s.SendForOrg(t.Context(), empty, signedIn("an organization without an admin"))
-	stopped, cancel := context.WithCancel(t.Context())
-	cancel()
-	s.Close(stopped) // a server that stops has a canceled context, and what waits still goes out
+	stop()
+	s.Close(server) // a server that stops has a canceled context, and what waits still goes out
 
 	if n := dropped(t, "invalid") - invalid; n != 0 {
 		t.Errorf("%d events were counted as invalid, though there is only nobody to tell of", n)
@@ -110,7 +113,7 @@ func TestSenderFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := dropped(t, "queue")
-	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
+	s := NewSender(t.Context(), Config{ProjectID: f.project}, f.js, f.pg)
 	s.Send(t.Context(), ada, signedIn("lost"))
 	for deadline := time.Now().Add(20 * time.Second); dropped(t, "queue") == before; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -128,7 +131,7 @@ func TestSenderFails(t *testing.T) {
 }
 
 func TestSenderOff(t *testing.T) {
-	s := NewSender(Config{}, nil, nil)
+	s := NewSender(t.Context(), Config{}, nil, nil)
 	if s != nil {
 		t.Error("there is a sender without a project to send to")
 	}
@@ -140,8 +143,8 @@ func TestSenderOff(t *testing.T) {
 // Whoever calls the sender goes on at once, also while nobody takes events out of its memory.
 func TestSenderNeverWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		full, invalid := dropped(t, "full"), dropped(t, "invalid")
-		s := &Sender{waiting: make(chan call, 2), done: make(chan struct{})}
+		full, invalid, stopped := dropped(t, "full"), dropped(t, "invalid"), dropped(t, "stopped")
+		s := &Sender{waiting: make(chan call, 2), giveUp: func() {}, done: make(chan struct{})}
 		start := time.Now()
 		for range 5 {
 			s.Send(t.Context(), "c", signedIn("email"))
@@ -160,5 +163,63 @@ func TestSenderNeverWaits(t *testing.T) {
 		if waited := time.Since(start); waited != timeout {
 			t.Errorf("closing took %s, want %s", waited, timeout)
 		}
+		if got := dropped(t, "stopped") - stopped; got != 2 {
+			t.Errorf("%d events were counted as left over, want the 2 that waited", got)
+		}
 	})
+}
+
+// stuckDB never answers. A query returns when its context has ended for as long as late.
+type stuckDB struct {
+	dbread.DBTX
+	late  time.Duration
+	asked atomic.Int64
+}
+
+func (db *stuckDB) Query(ctx context.Context, _ string, _ ...any) (pgx.Rows, error) {
+	db.asked.Add(1)
+	<-ctx.Done()
+	time.Sleep(db.late)
+	return nil, ctx.Err()
+}
+
+// A server closes Postgres and the queue right after its sender, which then must have ended, whatever still waits.
+func TestSenderGivesUp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		batches int
+		late    time.Duration
+		asked   int64
+	}{
+		"in the middle of a batch":     {batches: 3, asked: 2},
+		"no room for Close's own mark": {batches: 11, late: time.Minute, asked: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				stopped, db := dropped(t, "stopped"), &stuckDB{late: tc.late}
+				s := NewSender(t.Context(), Config{ProjectID: "p"}, nil, db)
+				for range tc.batches {
+					for range batchSize {
+						s.Send(t.Context(), "c", signedIn("email"))
+					}
+					synctest.Wait() // it has taken the first batch, and the others fit
+				}
+				time.Sleep(time.Second)
+				s.Close(t.Context())
+
+				time.Sleep(tc.late)
+				synctest.Wait()
+				select {
+				case <-s.done:
+				default:
+					t.Error("it goes on after Close")
+				}
+				if got := db.asked.Load(); got != tc.asked {
+					t.Errorf("it tried %d batches, want %d", got, tc.asked)
+				}
+				if got, want := dropped(t, "stopped")-stopped, (int64(tc.batches)-tc.asked)*batchSize; got != want {
+					t.Errorf("%d events were counted as left over, want %d", got, want)
+				}
+			})
+		})
+	}
 }

@@ -63,9 +63,7 @@ func (d Document) check(clientID string) error {
 	switch {
 	case d.ClientID != clientID:
 		return errors.New("client_id differs from the document's URL")
-	// Control characters include NUL, which Postgres can't store.
-	case d.ClientName == "", utf8.RuneCountInString(d.ClientName) > maxClientNameRunes,
-		strings.ContainsFunc(d.ClientName, unicode.IsControl):
+	case !ValidName(d.ClientName):
 		return errors.New("client_name is missing, too long or has control characters")
 	case len(d.RedirectURIs) == 0:
 		return errors.New("no redirect_uris that are https on the client's host or on a loopback host")
@@ -77,6 +75,12 @@ func (d Document) check(clientID string) error {
 		return errors.New("response_types lacks code")
 	}
 	return nil
+}
+
+// ValidName reports whether what an app calls itself is there, no longer than 200 characters, and free of control characters,
+// which include NUL, which Postgres can't store.
+func ValidName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= maxClientNameRunes && !strings.ContainsFunc(name, unicode.IsControl)
 }
 
 // canUseNone: ChatGPT names private_key_jwt as its method but lists none as supported.

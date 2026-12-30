@@ -120,6 +120,7 @@ func TestAStalledQueryIsNotTooSlow(t *testing.T) {
 		"a broken connection, late":        {lateConn{after: 10 * second, err: io.ErrUnexpectedEOF}, io.ErrUnexpectedEOF, 10 * second, "ERROR", "failed"},
 		"refused, late":                    {lateConn{after: 10 * second, err: refused}, refused, 10 * second, "ERROR", "failed"},
 		"past its memory limit, late":      {lateConn{after: 10 * second, err: insightstest.ErrOverMemory}, errTooMuchMemory, 10 * second, "WARN", "hit a limit"},
+		"past its number of rows":          {lateConn{err: &clickhouse.Exception{Code: tooManyRows}}, ErrTooManyRows, 0, "WARN", "hit a limit"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -148,7 +149,7 @@ func TestAStalledQueryIsNotTooSlow(t *testing.T) {
 	})
 }
 
-// wantEnd runs a query on conn, and checks how it ends and the one line it logs.
+// wantEnd runs a query on conn, and checks how it ends, the one line it logs, and that OnlyWarned agrees with that line.
 func wantEnd(ctx context.Context, t *testing.T, conn driver.Conn, want error, after time.Duration, level, says string) {
 	t.Helper()
 	logs := captureLogs(t)
@@ -156,6 +157,9 @@ func wantEnd(ctx context.Context, t *testing.T, conn driver.Conn, want error, af
 	_, err := NewExecutor(conn).QueryStringColumn(ctx, "proj", "SELECT 1", nil)
 	if took := time.Since(began); !errors.Is(err, want) || took != after {
 		t.Errorf("after %s: %v, want %v after %s", took, err, want, after)
+	}
+	if warned := OnlyWarned(err); warned != (level == "WARN") {
+		t.Errorf("OnlyWarned(%v) = %t, want what the log says: %s", err, warned, level)
 	}
 	line := fmt.Sprintf("level=%s msg=\"clickhouse: query string column %s\"", level, says)
 	if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, line) || !strings.Contains(got, "project_id=proj") {

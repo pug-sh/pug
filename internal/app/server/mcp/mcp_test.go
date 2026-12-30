@@ -255,6 +255,7 @@ type testDeps struct {
 	server   *httptest.Server
 	insights *stubInsights
 	profiles *stubProfiles
+	sent     *recordingSender
 }
 
 func newTestServer(t *testing.T) testDeps {
@@ -325,13 +326,14 @@ func newTestServerServing(
 
 	// Identical to the production call in server.start: Mount builds the handler and
 	// the auth boundary itself, so tests can't wire /mcp differently.
-	if err := Mount(mux, mux, repo, oauth); err != nil {
+	sent := &recordingSender{}
+	if err := Mount(mux, mux, repo, oauth, sent); err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
 
 	srv := httptest.NewServer(pogrpc.WithCorrelationID(mux))
 	t.Cleanup(srv.Close)
-	return testDeps{server: srv, profiles: profiles}
+	return testDeps{server: srv, profiles: profiles, sent: sent}
 }
 
 type headerRoundTripper struct {

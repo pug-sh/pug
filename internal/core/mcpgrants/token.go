@@ -48,6 +48,8 @@ type Access struct {
 	// ClientHost is the host of the app they approved, with its port if it has
 	// one, as the consent page named it.
 	ClientHost string
+	// ClientName is what the app called itself then.
+	ClientName string
 	// FullAccess is the Approval's.
 	FullAccess bool
 }
@@ -150,7 +152,7 @@ func (s *Service) ResolveAccessToken(ctx context.Context, token string) (Access,
 	if err != nil {
 		return Access{}, resolveError(ctx, err)
 	}
-	return Access{GrantID: ids.GrantID, Customer: customer, ClientHost: host(ids.ClientID), FullAccess: ids.FullAccess}, nil
+	return Access{GrantID: ids.GrantID, Customer: customer, ClientHost: host(ids.ClientID), ClientName: ids.ClientName, FullAccess: ids.FullAccess}, nil
 }
 
 // ResolveProject returns ErrProjectNotFound unless the grant reads the project: a

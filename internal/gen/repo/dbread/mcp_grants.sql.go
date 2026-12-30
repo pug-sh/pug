@@ -12,7 +12,7 @@ import (
 )
 
 const getMCPAccessByTokenHash = `-- name: GetMCPAccessByTokenHash :one
-select g.client_id, g.customer_id, g.full_access, g.id as grant_id
+select g.client_id, g.client_name, g.customer_id, g.full_access, g.id as grant_id
 from refresh_tokens rt
 join mcp_grants g on g.id = rt.mcp_grant_id
 where rt.access_token_hash = $1
@@ -26,6 +26,7 @@ where rt.access_token_hash = $1
 
 type GetMCPAccessByTokenHashRow struct {
 	ClientID   string
+	ClientName string
 	CustomerID string
 	FullAccess bool
 	GrantID    string
@@ -38,6 +39,7 @@ func (q *Queries) GetMCPAccessByTokenHash(ctx context.Context, accessTokenHash p
 	var i GetMCPAccessByTokenHashRow
 	err := row.Scan(
 		&i.ClientID,
+		&i.ClientName,
 		&i.CustomerID,
 		&i.FullAccess,
 		&i.GrantID,
