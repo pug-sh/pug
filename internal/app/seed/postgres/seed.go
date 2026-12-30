@@ -39,7 +39,7 @@ const (
 	// The demo org's admin, created only when PUG_DEMO_ADMIN_PASSWORD is set, so a
 	// usable admin exists only where an operator chose its password. The address
 	// can't receive mail (RFC 2606's .example).
-	adminEmail = "admin@pug.example"
+	adminEmail = coreauth.DemoAdminEmail
 	adminName  = "Pug Admin"
 )
 

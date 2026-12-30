@@ -24,6 +24,11 @@ const DemoViewerEmail = "snoop@pug.sh"
 // back then may still hold it, so it is refused at sign-in and kept read-only.
 const DemoUserEmail = "woof@pug.sh"
 
+// DemoAdminEmail is the demo org's admin, which the seeder creates only where
+// PUG_DEMO_ADMIN_PASSWORD is set. IsDemoAccount leaves it out, since an operator
+// signs in with it and it isn't read-only.
+const DemoAdminEmail = "admin@pug.example"
+
 // IsDemoAccount reports whether email belongs to one of the seeded demo accounts.
 // The server keeps both read-only on every request, whatever role they hold.
 func IsDemoAccount(email string) bool {
