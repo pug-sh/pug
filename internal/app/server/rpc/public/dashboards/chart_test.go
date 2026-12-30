@@ -257,7 +257,7 @@ func TestChart_SaysNoMoreThanThePageDraws(t *testing.T) {
 	spec.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A / C")}.Build()})
 	share := c.share(t, insightsharesv1.CreateRequest_builder{
 		Insight: tileOf(spec), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(), RollingRange: commonv1.RollingRange_ROLLING_RANGE_LAST_30_DAYS.Enum(),
-		ViewMode:      dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR.Enum(),
+		ViewMode:      dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_STACKED.Enum(),
 		Visualization: dashboardsv1.VisualizationOptions_builder{LogScale: proto.Bool(true)}.Build(),
 	})
 	answer, err := c.query(t, publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{ShareId: proto.String(share.GetShareId())})
@@ -276,7 +276,7 @@ func TestChart_SaysNoMoreThanThePageDraws(t *testing.T) {
 		t.Fatalf("%d tiles, want 1", len(dashboard.GetTiles()))
 	}
 	tile := dashboard.GetTiles()[0].GetTile()
-	if tile.GetDisplayName() != "Signups" || tile.GetViewMode() != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR || !tile.GetVisualization().GetLogScale() || tile.HasPosition() {
+	if tile.GetDisplayName() != "Signups" || tile.GetViewMode() != dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_STACKED || !tile.GetVisualization().GetLogScale() || tile.HasPosition() {
 		t.Errorf("tile = %v, want the chart as it was shared", tile)
 	}
 	all := protojson.Format(answer)

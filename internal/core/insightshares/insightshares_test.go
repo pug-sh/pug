@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/sharelinks"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsharesv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/insightshares/v1"
@@ -110,7 +112,7 @@ func TestCreate_KeepsTheWholeChart(t *testing.T) {
 	req := insightsharesv1.CreateRequest_builder{
 		DisplayName: proto.String("  Signups by plan "),
 		Insight:     insight(spec),
-		ViewMode:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR.Enum(),
+		ViewMode:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_STACKED.Enum(),
 		Visualization: dashboardsv1.VisualizationOptions_builder{
 			YAxisFormat: dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_PERCENT_OF_HUNDRED.Enum(),
 		}.Build(),
@@ -185,6 +187,58 @@ func TestCreate_RefusesAChartThatCantHaveALink(t *testing.T) {
 				t.Errorf("made %v, %v, want a refusal that says %q", share, err, c.want)
 			}
 		})
+	}
+}
+
+// Every other chart can have one, over each range and by each granularity that Insights offers. A new kind is decided here.
+func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
+	one, two := []*insightsv1.EventQuery{count("signup")}, []*insightsv1.EventQuery{count("signup"), count("visit")}
+	charts := map[insightsv1.InsightType][]insightsv1.InsightQuerySpec_builder{
+		insightsv1.InsightType_INSIGHT_TYPE_TRENDS:       {{Events: one}, {Events: two, Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()}}},
+		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION: {{Events: one}},
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:       {{Events: two}},
+		insightsv1.InsightType_INSIGHT_TYPE_RETENTION: {
+			{Events: two},
+			{Events: two, RetentionRollingDays: proto.Bool(true)},
+			{Events: two, RetentionDayRanges: []*insightsv1.RetentionDayRange{insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(1), LastDay: proto.Int32(7)}.Build()}},
+		},
+		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: {{UserFlow: insightsv1.UserFlowQuery_builder{
+			NodeKind: insightsv1.UserFlowQuery_NODE_KIND_EVENT_KIND.Enum(), GroupBy: insightsv1.UserFlowQuery_GROUP_BY_SESSION.Enum(),
+		}.Build()}},
+		insightsv1.InsightType_INSIGHT_TYPE_TOP_K: {
+			{TopK: insightsv1.TopKQuery_builder{Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(), Property: proto.String("plan")}.Build()},
+			{TopK: insightsv1.TopKQuery_builder{Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum()}.Build()},
+		},
+		insightsv1.InsightType_INSIGHT_TYPE_MAP:          {{Map: &insightsv1.MapQuery{}}},
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    {{Events: one}},
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: {{Events: one}},
+		// No tile can hold these, so the rules of CreateRequest refuse them.
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: nil,
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:   nil,
+	}
+	for number, kind := range insightsv1.InsightType_name {
+		specs, decided := charts[insightsv1.InsightType(number)]
+		if number != 0 && !decided {
+			t.Errorf("can a chart of %s have a link?", kind)
+		}
+		for i, spec := range specs {
+			spec.InsightType = insightsv1.InsightType(number).Enum()
+			for number, name := range commonv1.RollingRange_name {
+				if number == 0 {
+					continue
+				}
+				// In the last minute of a year, when its ranges are longest.
+				own, ok := ownDates(t.Context(), postgres.NewText(name), pgtype.Timestamptz{}, pgtype.Timestamptz{}, at("2026-12-31T23:59:30Z"), time.UTC)
+				if !ok {
+					t.Fatalf("%s has no dates", name)
+				}
+				for _, picked := range []insightsv1.Granularity{hour, day, week, month} {
+					if err := check(spec.Build(), picked, own, "UTC"); err != nil {
+						t.Errorf("%s %d, %s by %s: %v", kind, i, name, picked, err)
+					}
+				}
+			}
+		}
 	}
 }
 
