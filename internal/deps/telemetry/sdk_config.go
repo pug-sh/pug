@@ -47,7 +47,7 @@ func resolveOtelMode() string {
 	return "stdout"
 }
 
-func doSetupWithoutExport(ctx context.Context) func(context.Context) error {
+func doSetupWithoutExport(ctx context.Context) {
 	otel.SetTextMapPropagator(newPropagator())
 	otel.SetTracerProvider(tracenoop.NewTracerProvider())
 	otel.SetMeterProvider(metricnoop.NewMeterProvider())
@@ -55,8 +55,6 @@ func doSetupWithoutExport(ctx context.Context) func(context.Context) error {
 
 	installStdoutLogHandler()
 	slog.InfoContext(ctx, "no OTLP endpoint configured; application logs on stdout (OTLP export off)")
-
-	return func(context.Context) error { return nil }
 }
 
 func installStdoutLogHandler() {

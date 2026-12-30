@@ -3,6 +3,7 @@ package redis
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/redis/go-redis/extra/redisotel/v9"
@@ -11,6 +12,9 @@ import (
 
 type Client struct {
 	client *redis.Client
+	// stopMetrics ends the pool's metrics, which would otherwise go on, and keep the closed client in memory, for as long as
+	// the process runs.
+	stopMetrics func()
 }
 
 func (c *Client) Unwrap() *redis.Client {
@@ -40,8 +44,11 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*Client, error) {
 		}
 		return nil, err
 	}
-	if err := redisotel.InstrumentMetrics(client); err != nil {
+	closed := make(chan struct{})
+	stopMetrics := sync.OnceFunc(func() { close(closed) })
+	if err := redisotel.InstrumentMetrics(client, redisotel.WithCloseChan(closed)); err != nil {
 		slog.ErrorContext(ctx, "error instrumenting Redis metrics", slogx.Error(err)) // puglint:exempt (no span at startup)
+		stopMetrics()
 		if closeErr := client.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "error closing redis after instrumentation failure", slogx.Error(closeErr)) // puglint:exempt (no span at startup)
 		}
@@ -50,17 +57,19 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*Client, error) {
 
 	if err := client.Ping(ctx).Err(); err != nil {
 		slog.ErrorContext(ctx, "unable to connect to Redis", slogx.Error(err)) // puglint:exempt (no span at startup)
+		stopMetrics()
 		if closeErr := client.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "error closing redis after ping failure", slogx.Error(closeErr)) // puglint:exempt (no span at startup)
 		}
 		return nil, err
 	}
 
-	return &Client{client: client}, nil
+	return &Client{client: client, stopMetrics: stopMetrics}, nil
 }
 
 func (c *Client) Close(ctx context.Context) {
 	slog.InfoContext(ctx, "Closing redis connection.")
+	c.stopMetrics()
 	if err := c.client.Close(); err != nil {
 		slog.ErrorContext(ctx, "error closing redis connection", slogx.Error(err)) // puglint:exempt (no span at shutdown)
 	}

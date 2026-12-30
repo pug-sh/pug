@@ -103,7 +103,7 @@ for 30 days.
 
 | | Pug Cloud | Self-hosted |
 |---|---|---|
-| Schedule | A CronJob every 5 minutes | The install's own scheduler, which needs a line for this job. |
+| Schedule | A CronJob every 5 minutes | `pug scheduler` runs it every 5 minutes while file storage is set, or the install's own cron does. |
 | Stream size | 20 GB proposed | 1 GB unless set. At 100,000 recordings a month that holds about 3 hours. |
 | Temporary disk | A little over 2 GB | The same, or a little over the stream's size if that is smaller |
 | No file storage set | Doesn't apply | The job does nothing and exits 0 |

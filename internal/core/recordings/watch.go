@@ -76,7 +76,7 @@ func watchRetention(ctx context.Context, store Store, pg *dbread.Queries, now ti
 		slog.ErrorContext(ctx, "failed to check recordings retention", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
 	case overdue:
-		slog.WarnContext(ctx, "recordings older than 32 days: is pug cron retention scheduled, and does it succeed?",
+		slog.WarnContext(ctx, "recordings older than 32 days: is pug scheduler running, or pug cron retention scheduled, and does it succeed?",
 			slog.String("oldest_day", oldest.Format(time.DateOnly)))
 		retentionOverdueCounter.Add(ctx, 1)
 	}
@@ -93,7 +93,7 @@ func watchWaiting(ctx context.Context, js jetstream.JetStream, now time.Time) {
 		return
 	}
 	if s := stream.CachedInfo().State; s.Msgs > 0 && now.Sub(s.FirstTime) > waitingTooLong {
-		slog.ErrorContext(ctx, "recordings have waited over an hour to be saved: is pug cron recordings scheduled, with this server's PUG_RECORDINGS_S3_* variables, and does it succeed and keep up?",
+		slog.ErrorContext(ctx, "recordings have waited over an hour to be saved: is pug scheduler running, or pug cron recordings scheduled, with this server's PUG_RECORDINGS_S3_* variables, and does it succeed and keep up?",
 			slog.Time("oldest", s.FirstTime), slog.Uint64("chunks", s.Msgs))
 	}
 }

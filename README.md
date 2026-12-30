@@ -156,7 +156,9 @@ steps for each client are in the [MCP docs](https://docs.pug.sh/mcp/).
 See the [self-hosting guide](https://docs.pug.sh/self-hosting/). A Pug
 instance is this repo's backend, published as container images on
 `ghcr.io/pug-sh`, plus the dashboard from
-[`pug-sh/app`](https://github.com/pug-sh/app), served as static files.
+[`pug-sh/app`](https://github.com/pug-sh/app), served as static files. A small
+backend is two processes of one image, `ghcr.io/pug-sh/pug`: `pug start` runs the
+server and the workers, and `pug scheduler` the scheduled jobs.
 
 ## Quick start
 

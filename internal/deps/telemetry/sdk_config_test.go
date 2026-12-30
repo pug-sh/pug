@@ -78,15 +78,11 @@ func TestDoSetupWithoutExport_installsNoopProviders(t *testing.T) {
 		slog.SetDefault(prevSlog)
 	})
 
-	shutdown := doSetupWithoutExport(context.Background())
+	doSetupWithoutExport(context.Background())
 
 	_, span := otel.Tracer("test").Start(context.Background(), "s")
 	if span.IsRecording() {
 		t.Error("tracer provider is recording; want noop")
 	}
 	span.End()
-
-	if err := shutdown(context.Background()); err != nil {
-		t.Errorf("noop shutdown returned error: %v", err)
-	}
 }

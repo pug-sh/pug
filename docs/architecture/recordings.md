@@ -224,19 +224,21 @@ events' counts.
   reopening it erases its recordings again; nor does a pending one with no frozen ids yet, since
   its recordings go after the freeze.
 - **Without file storage** nothing is saved, and recordings from when there was some stay, since
-  their rows are all that show the files exist. Retention fails once one is past its length. A purge
-  waits, naming the missing storage, and so does the erasure of a person with recordings, once
-  everything else of theirs is gone.
+  their rows are all that show the files exist. `pug cron retention` fails once one is past its
+  length, but `pug scheduler` runs it then only with `PUG_RETENTION_ENABLED` on. A purge waits,
+  naming the missing storage, and so does the erasure of a person with recordings, once everything
+  else of theirs is gone.
 
 ## Running it
 
-- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, `pug cron recordings`,
-  `pug cron retention`, `pug cron purge` and `pug cron erasure`: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
-  `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and `PATH_STYLE` (default false). Setting
-  some but not all fails startup. Setting none turns replay off, and `GetRecordingStatus` answers
-  `NO_STORAGE`.
-- **Schedule `pug cron recordings`** every 5 minutes (image `cron-recordings`). Nothing else saves
-  recordings, so without it none shows up and in the end the stream fills. It needs NATS,
+- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, and on `pug scheduler` or,
+  without it, on `pug cron recordings`, `pug cron retention`, `pug cron purge` and `pug cron erasure`:
+  `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and
+  `PATH_STYLE` (default false). Setting some but not all fails startup. Setting none turns replay off,
+  and `GetRecordingStatus` answers `NO_STORAGE`.
+- **Run `pug cron recordings`** every 5 minutes: `pug scheduler` does while file storage is set, or
+  schedule it yourself (image `cron-recordings`). Nothing else saves recordings, so without it none
+  shows up and in the end the stream fills. It needs NATS,
   ClickHouse, Postgres (for the lock and the erasure requests) and file storage, and temporary
   disk for one batch: a little over 2 GB, or the stream's size if that is smaller. It runs under
   its own advisory lock and a 30m timeout, so a run that outlasts the 5 minutes makes the next one
@@ -245,8 +247,9 @@ events' counts.
   how long file storage can be down before uploads are refused: 1 GB holds about 3 hours at
   100,000 recordings a month. NATS sets a stream's whole size aside, and refuses one it has no
   room for.
-- **Schedule `pug cron retention`.** Nothing else deletes recordings: there is no ClickHouse TTL
-  and no bucket lifecycle rule.
+- **Run `pug cron retention`** daily, the same way. Nothing else deletes recordings: there is no
+  ClickHouse TTL and no bucket lifecycle rule. So to stop using replay, turn it off in the projects'
+  settings, and keep the storage variables until the last recording is deleted.
 - **A server with file storage watches both jobs**, every hour. It logs an error when a chunk has
   waited over an hour to be saved. It logs a warning and counts
   `recordings.retention_overdue_total` when a recording is older than 32 days (`overdueAfter`) and
@@ -254,7 +257,7 @@ events' counts.
   (`passedWithin`). An old recording alone isn't a problem, since its org may keep it longer.
 - **Locally**, `make infra` runs versitygw as the `s3` service on port 9100 with the bucket
   `pug-recordings`, and `.env.example` holds its values. `pug dev` runs no scheduled jobs, so run
-  `pug cron recordings` to see a recording.
+  `pug scheduler` beside it, or `pug cron recordings` by hand, to see a recording.
 
 ## Known limits
 
