@@ -1,0 +1,118 @@
+edition = "2024";
+package common.events.v1;
+
+import "buf/validate/validate.proto";
+import "common/events/v1/options.proto";
+import "google/protobuf/duration.proto";
+import option "google/protobuf/cpp_features.proto";
+
+// The Flutter SDK discovers these messages from unprefixed source declarations.
+option features.default_symbol_visibility = EXPORT_TOP_LEVEL;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1";
+
+// MCP server events: what people's AI assistants do with the tools, resources and
+// prompts that a server offers them.
+//
+// The server sends them, for the person whose assistant it is. In all of them,
+// `server_name` is the server's own name, and `client_name` and `client_version` are
+// what the assistant calls itself (`clientInfo` in MCP). Leave those two out when it
+// doesn't say.
+
+// An assistant called one of the server's tools (`tools/call` in MCP), whether it
+// worked or not.
+//
+//   - Send it once for each call, when the tool is done. Since MCP version
+//     2026-07-28, a tool that asks the person something answers `input_required` and
+//     gets the call again with what they chose, so send nothing for
+//     `input_required`.
+//   - `is_error` is true when the result says so (`isError`) and when the call failed
+//     without a result. `error_type` is the kind of error, such as `timeout`, and
+//     never its message.
+//   - `duration` leaves out the time the person took to answer.
+//   - `user_action` is what the person did when the tool asked them something:
+//     `accept`, `decline`, or `cancel` when they closed the question. If it asked more
+//     than once, the last one counts, and if it asked nothing, leave it out. When it
+//     sent them to a web page, `accept` only means that they agreed to open it.
+//   - Never send the tool's arguments or its answer, which can hold personal data.
+message McpToolCalledProperties {
+  option (common.events.v1.kind) = "mcp_tool_called";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  string tool_name = 1 [(buf.validate.field).required = true];
+  bool is_error = 2;
+  string error_type = 3;
+  google.protobuf.Duration duration = 4 [(buf.validate.field).duration.gte = {seconds: 0}];
+  string user_action = 5 [(buf.validate.field).string.pattern = "^(accept|decline|cancel)$"];
+  string server_name = 6;
+  string client_name = 7;
+  string client_version = 8;
+}
+
+// An assistant asked the server which tools it has (`tools/list` in MCP).
+//
+//   - It doesn't count connected assistants, since one may keep the list for a while.
+//     For a person who connects one, send `integration_connected`.
+//   - `tool_count` is how many tools the assistant got. A list in several pages is one
+//     event.
+message McpToolsListedProperties {
+  option (common.events.v1.kind) = "mcp_tools_listed";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  int32 tool_count = 1 [(buf.validate.field).int32.gte = 0];
+  string server_name = 2;
+  string client_name = 3;
+  string client_version = 4;
+}
+
+// An assistant read one of the server's resources, such as a file or a page
+// (`resources/read` in MCP), whether it worked or not.
+//
+//   - When to send it, and what `is_error`, `error_type` and `duration` are, is as in
+//     `mcp_tool_called`.
+//   - `resource_name` is the name that the server lists the resource or its template
+//     under. Never send its address or what it holds, which can be personal data.
+message McpResourceReadProperties {
+  option (common.events.v1.kind) = "mcp_resource_read";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  string resource_name = 1 [(buf.validate.field).required = true];
+  bool is_error = 2;
+  string error_type = 3;
+  google.protobuf.Duration duration = 4 [(buf.validate.field).duration.gte = {seconds: 0}];
+  string server_name = 5;
+  string client_name = 6;
+  string client_version = 7;
+}
+
+// Somebody picked one of the server's ready-made prompts, for example as a slash
+// command (`prompts/get` in MCP).
+//
+//   - Send nothing for `input_required`, as with `mcp_tool_called`.
+//   - Never send what they filled in, which can be personal data.
+message McpPromptUsedProperties {
+  option (common.events.v1.kind) = "mcp_prompt_used";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  string prompt_name = 1 [(buf.validate.field).required = true];
+  string server_name = 2;
+  string client_name = 3;
+  string client_version = 4;
+}
+
+// A tool asked the person something before going on: to confirm, to fill in a form or
+// to open a web page (`elicitation/create` in MCP).
+//
+//   - Send it each time a tool asks the person, and never when it asks something of
+//     the assistant itself, such as to use its model.
+//   - What the person did comes with the call, as `user_action` of `mcp_tool_called`.
+//     When they never answer, the tool may never be done, and none comes.
+//   - Leave `tool_name` out when it was a prompt or a resource that asked.
+//   - Never send the question or what they typed, which can be personal data.
+message McpUserInputRequestedProperties {
+  option (common.events.v1.kind) = "mcp_user_input_requested";
+  option (common.events.v1.platforms) = PLATFORM_SERVER;
+  string tool_name = 1;
+  string server_name = 2;
+  string client_name = 3;
+  string client_version = 4;
+}
