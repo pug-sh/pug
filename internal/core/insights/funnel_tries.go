@@ -58,16 +58,16 @@ func buildTries(req *insightsv1.QueryRequest, projectID string) (*chq.Query, err
 		From("ranked")
 
 	// As in largestParts, but a value that no try began with stays, for its events.
-	limit, order := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), "totals[1] DESC"
+	limit, order := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), []string{"totals[1] DESC"}
 	for i, bd := range req.GetSpec().GetBreakdowns() {
 		scan.selectBreakdown(tries, bd.GetProperty(), i)
 		name, part := fmt.Sprintf("breakdown_%d", i), fmt.Sprintf("part_%d", i)
 		parts.Select(name).GroupBy(name)
 		ranked.Select(name)
-		order += ", " + name
+		order = append(order, name)
 		q.Select(fmt.Sprintf("if(rn <= %d, %s, '%s') AS %s", limit, name, othersBucket, part)).GroupBy(part).OrderBy(part)
 	}
-	ranked.Select("row_number() OVER (ORDER BY " + order + " ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn")
+	ranked.Select("row_number() OVER (ORDER BY " + strings.Join(order, ", ") + " ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn")
 
 	if req.GetSpec().GetIncludeStepTiming() {
 		if stepsCanShareEvent(req.GetSpec().GetEvents()) {
