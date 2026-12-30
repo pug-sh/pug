@@ -111,6 +111,7 @@ func allSeries(chart *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec 
 	chart = proto.CloneOf(chart)
 	chart.SetBreakdowns(nil)
 	chart.ClearBreakdownLimit() // only a chart with breakdowns may have one
+	chart.ClearNestBreakdowns()
 	return chart
 }
 

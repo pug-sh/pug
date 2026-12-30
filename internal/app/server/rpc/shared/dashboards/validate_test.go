@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -169,6 +170,25 @@ func TestTileSpecDrawable(t *testing.T) {
 		if err := tile(spec); err != nil {
 			t.Errorf("%s: %v", insightType, err)
 		}
+	}
+}
+
+// A chart that only one of saving and reading knows would be lost on the way.
+func TestEveryChartIsReadBack(t *testing.T) {
+	for n, name := range shareddashboardsv1.Chart_name {
+		chart := shareddashboardsv1.Chart(n)
+		if chart == shareddashboardsv1.Chart_CHART_UNSPECIFIED {
+			continue
+		}
+		view := viewModeFromChart(chart)
+		if read := chartFromView(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, view); read == nil || *read != chart {
+			t.Errorf("%s is saved as %s and read as %v", name, view, read)
+		}
+	}
+	// The app may have saved one, but a top K can't be a sunburst.
+	rings := dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
+	if read := chartFromView(insightsv1.InsightType_INSIGHT_TYPE_TOP_K, rings); read != nil {
+		t.Errorf("a top K's sunburst is read as %s", read)
 	}
 }
 

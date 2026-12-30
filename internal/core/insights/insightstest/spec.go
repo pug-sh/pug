@@ -39,6 +39,26 @@ func OverMaxSize() *insightsv1.InsightQuerySpec {
 	}.Build()
 }
 
+// OfSize is OverMaxSize cut down to exactly n bytes, with two breakdowns, so that it can be a sunburst.
+func OfSize(n int) *insightsv1.InsightQuerySpec {
+	spec := OverMaxSize()
+	spec.SetBreakdowns([]*insightsv1.Breakdown{
+		insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build(),
+		insightsv1.Breakdown_builder{Property: proto.String("$city")}.Build(),
+	})
+	filter := spec.GetEvents()[0].GetEvent().GetFilters()[0]
+	values, over := filter.GetValues(), proto.Size(spec)-n
+	for i := range values {
+		cut := over / len(values)
+		if i < over%len(values) {
+			cut++
+		}
+		values[i] = values[i][cut:]
+	}
+	filter.SetValues(values)
+	return spec
+}
+
 // ErrOverMemory is what ClickHouse says of a query that needs more memory than it may use.
 var ErrOverMemory error = &clickhouse.Exception{Code: 241, Message: "Query memory limit exceeded: would use 4.01 GiB, maximum: 4.00 GiB."}
 
