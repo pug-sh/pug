@@ -42,6 +42,9 @@ const (
 	// AuthServiceRequestMagicLinkProcedure is the fully-qualified name of the AuthService's
 	// RequestMagicLink RPC.
 	AuthServiceRequestMagicLinkProcedure = "/public.auth.v1.AuthService/RequestMagicLink"
+	// AuthServiceDescribeMagicLinkProcedure is the fully-qualified name of the AuthService's
+	// DescribeMagicLink RPC.
+	AuthServiceDescribeMagicLinkProcedure = "/public.auth.v1.AuthService/DescribeMagicLink"
 	// AuthServiceCompleteMagicLinkProcedure is the fully-qualified name of the AuthService's
 	// CompleteMagicLink RPC.
 	AuthServiceCompleteMagicLinkProcedure = "/public.auth.v1.AuthService/CompleteMagicLink"
@@ -67,6 +70,11 @@ type AuthServiceClient interface {
 	GetAuthConfig(context.Context, *connect.Request[v1.GetAuthConfigRequest]) (*connect.Response[v1.GetAuthConfigResponse], error)
 	SignInWithEmail(context.Context, *connect.Request[v1.SignInWithEmailRequest]) (*connect.Response[v1.SignInWithEmailResponse], error)
 	RequestMagicLink(context.Context, *connect.Request[v1.RequestMagicLinkRequest]) (*connect.Response[v1.RequestMagicLinkResponse], error)
+	// DescribeMagicLink says what a link from an email is for and uses nothing up, so a
+	// page can ask before it calls CompleteMagicLink. It refuses the same links, with the
+	// same reason, but never with SSO_REQUIRED: CompleteMagicLink says that, once the
+	// person has agreed to the link.
+	DescribeMagicLink(context.Context, *connect.Request[v1.DescribeMagicLinkRequest]) (*connect.Response[v1.DescribeMagicLinkResponse], error)
 	CompleteMagicLink(context.Context, *connect.Request[v1.CompleteMagicLinkRequest]) (*connect.Response[v1.CompleteMagicLinkResponse], error)
 	// CompleteOIDCSignIn exchanges a browser-supplied Authorization Code on the
 	// server, keeping confidential-provider secrets out of the dashboard.
@@ -116,6 +124,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("RequestMagicLink")),
 			connect.WithClientOptions(opts...),
 		),
+		describeMagicLink: connect.NewClient[v1.DescribeMagicLinkRequest, v1.DescribeMagicLinkResponse](
+			httpClient,
+			baseURL+AuthServiceDescribeMagicLinkProcedure,
+			connect.WithSchema(authServiceMethods.ByName("DescribeMagicLink")),
+			connect.WithClientOptions(opts...),
+		),
 		completeMagicLink: connect.NewClient[v1.CompleteMagicLinkRequest, v1.CompleteMagicLinkResponse](
 			httpClient,
 			baseURL+AuthServiceCompleteMagicLinkProcedure,
@@ -160,6 +174,7 @@ type authServiceClient struct {
 	getAuthConfig      *connect.Client[v1.GetAuthConfigRequest, v1.GetAuthConfigResponse]
 	signInWithEmail    *connect.Client[v1.SignInWithEmailRequest, v1.SignInWithEmailResponse]
 	requestMagicLink   *connect.Client[v1.RequestMagicLinkRequest, v1.RequestMagicLinkResponse]
+	describeMagicLink  *connect.Client[v1.DescribeMagicLinkRequest, v1.DescribeMagicLinkResponse]
 	completeMagicLink  *connect.Client[v1.CompleteMagicLinkRequest, v1.CompleteMagicLinkResponse]
 	completeOIDCSignIn *connect.Client[v1.CompleteOIDCSignInRequest, v1.CompleteOIDCSignInResponse]
 	refreshSession     *connect.Client[v1.RefreshSessionRequest, v1.RefreshSessionResponse]
@@ -181,6 +196,11 @@ func (c *authServiceClient) SignInWithEmail(ctx context.Context, req *connect.Re
 // RequestMagicLink calls public.auth.v1.AuthService.RequestMagicLink.
 func (c *authServiceClient) RequestMagicLink(ctx context.Context, req *connect.Request[v1.RequestMagicLinkRequest]) (*connect.Response[v1.RequestMagicLinkResponse], error) {
 	return c.requestMagicLink.CallUnary(ctx, req)
+}
+
+// DescribeMagicLink calls public.auth.v1.AuthService.DescribeMagicLink.
+func (c *authServiceClient) DescribeMagicLink(ctx context.Context, req *connect.Request[v1.DescribeMagicLinkRequest]) (*connect.Response[v1.DescribeMagicLinkResponse], error) {
+	return c.describeMagicLink.CallUnary(ctx, req)
 }
 
 // CompleteMagicLink calls public.auth.v1.AuthService.CompleteMagicLink.
@@ -220,6 +240,11 @@ type AuthServiceHandler interface {
 	GetAuthConfig(context.Context, *connect.Request[v1.GetAuthConfigRequest]) (*connect.Response[v1.GetAuthConfigResponse], error)
 	SignInWithEmail(context.Context, *connect.Request[v1.SignInWithEmailRequest]) (*connect.Response[v1.SignInWithEmailResponse], error)
 	RequestMagicLink(context.Context, *connect.Request[v1.RequestMagicLinkRequest]) (*connect.Response[v1.RequestMagicLinkResponse], error)
+	// DescribeMagicLink says what a link from an email is for and uses nothing up, so a
+	// page can ask before it calls CompleteMagicLink. It refuses the same links, with the
+	// same reason, but never with SSO_REQUIRED: CompleteMagicLink says that, once the
+	// person has agreed to the link.
+	DescribeMagicLink(context.Context, *connect.Request[v1.DescribeMagicLinkRequest]) (*connect.Response[v1.DescribeMagicLinkResponse], error)
 	CompleteMagicLink(context.Context, *connect.Request[v1.CompleteMagicLinkRequest]) (*connect.Response[v1.CompleteMagicLinkResponse], error)
 	// CompleteOIDCSignIn exchanges a browser-supplied Authorization Code on the
 	// server, keeping confidential-provider secrets out of the dashboard.
@@ -263,6 +288,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceRequestMagicLinkProcedure,
 		svc.RequestMagicLink,
 		connect.WithSchema(authServiceMethods.ByName("RequestMagicLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceDescribeMagicLinkHandler := connect.NewUnaryHandler(
+		AuthServiceDescribeMagicLinkProcedure,
+		svc.DescribeMagicLink,
+		connect.WithSchema(authServiceMethods.ByName("DescribeMagicLink")),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceCompleteMagicLinkHandler := connect.NewUnaryHandler(
@@ -309,6 +340,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceSignInWithEmailHandler.ServeHTTP(w, r)
 		case AuthServiceRequestMagicLinkProcedure:
 			authServiceRequestMagicLinkHandler.ServeHTTP(w, r)
+		case AuthServiceDescribeMagicLinkProcedure:
+			authServiceDescribeMagicLinkHandler.ServeHTTP(w, r)
 		case AuthServiceCompleteMagicLinkProcedure:
 			authServiceCompleteMagicLinkHandler.ServeHTTP(w, r)
 		case AuthServiceCompleteOIDCSignInProcedure:
@@ -340,6 +373,10 @@ func (UnimplementedAuthServiceHandler) SignInWithEmail(context.Context, *connect
 
 func (UnimplementedAuthServiceHandler) RequestMagicLink(context.Context, *connect.Request[v1.RequestMagicLinkRequest]) (*connect.Response[v1.RequestMagicLinkResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.auth.v1.AuthService.RequestMagicLink is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) DescribeMagicLink(context.Context, *connect.Request[v1.DescribeMagicLinkRequest]) (*connect.Response[v1.DescribeMagicLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.auth.v1.AuthService.DescribeMagicLink is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) CompleteMagicLink(context.Context, *connect.Request[v1.CompleteMagicLinkRequest]) (*connect.Response[v1.CompleteMagicLinkResponse], error) {

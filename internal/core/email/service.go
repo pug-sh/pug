@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/pug-sh/pug/internal/core/email/spec"
@@ -103,9 +104,10 @@ func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, language,
 	return s.send(ctx, msg)
 }
 
-func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, inviterName, token, language, idempotencyKey string) error {
+func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName string, inviter Inviter, token, language, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
-	subject, htmlBody, text, err := s.renderer.Invite(ctx, language, sanitizeDisplay(orgName), sanitizeDisplay(inviterName), link)
+	inviter.Name = sanitizeDisplay(inviter.Name)
+	subject, htmlBody, text, err := s.renderer.Invite(ctx, language, sanitizeDisplay(orgName), inviter, link)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
 			slog.String("template", "org_member_invite"))
@@ -203,13 +205,13 @@ func (s *Service) SendWeekSummary(ctx context.Context, emailAddr string, a WeekS
 	return s.send(ctx, msg)
 }
 
-// sanitizeDisplay strips control characters and caps length so an attacker-set
-// display name can't smuggle line breaks into text bodies or weird characters
-// into subjects.
+// sanitizeDisplay strips control characters, line breaks and direction marks and caps
+// length, so an attacker-set display name can't smuggle line breaks into text bodies,
+// turn around the text after it, or put weird characters into subjects.
 func sanitizeDisplay(s string) string {
 	const maxLen = 120
 	stripped := strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == 0x7f || (r < 0x20 && r != '\t') {
+		if (unicode.IsControl(r) && r != '\t') || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
 			return -1
 		}
 		return r

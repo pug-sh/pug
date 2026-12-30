@@ -68,14 +68,31 @@ func (r *Renderer) MagicLink(ctx context.Context, language, link string) (subjec
 	return t.SignInSubject, html, magicLinkText(t, link), nil
 }
 
-// Invite renders the org-member invite email in a language. orgName and
-// inviterName must be pre-sanitized by the caller (control chars stripped); templ
+// Inviter is who sent an invite. Either part may be empty.
+type Inviter struct {
+	Name  string
+	Email string
+}
+
+// String is "Alice (alice@example.com)", or the part there is.
+func (i Inviter) String() string {
+	if i.Name == "" || i.Email == "" {
+		return i.Name + i.Email
+	}
+	return i.Name + " (" + i.Email + ")"
+}
+
+// Invite renders the org-member invite email in a language. orgName and the
+// inviter's name must be pre-sanitized by the caller (control chars stripped); templ
 // handles HTML escaping.
-func (r *Renderer) Invite(ctx context.Context, language, orgName, inviterName, link string) (subject, html, text string, err error) {
-	t := templates.TextsFor(language, "{product}", r.brand.ProductName, "{org}", orgName, "{inviter}", inviterName)
-	if inviterName == "" {
-		t.InviteSubject, t.InvitePreview = t.UnnamedInviteSubject, t.UnnamedInvitePreview
-		t.InviteBody, t.InvitePlainBody = t.UnnamedInviteBody, t.UnnamedInvitePlainBody
+func (r *Renderer) Invite(ctx context.Context, language, orgName string, inviter Inviter, link string) (subject, html, text string, err error) {
+	sender := inviter.String()
+	t := templates.TextsFor(language, "{product}", r.brand.ProductName, "{org}", orgName, "{inviter}", inviter.Name, "{sender}", sender)
+	if inviter.Name == "" {
+		t.InviteSubject = t.UnnamedInviteSubject
+	}
+	if sender == "" {
+		t.InvitePreview, t.InviteBody, t.InvitePlainBody = t.UnnamedInvitePreview, t.UnnamedInviteBody, t.UnnamedInvitePlainBody
 	}
 	html, err = r.inline(ctx, templates.Invite(r.brand, t, link))
 	if err != nil {

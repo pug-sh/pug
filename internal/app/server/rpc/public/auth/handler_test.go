@@ -24,6 +24,7 @@ import (
 type fakeAuthService struct {
 	signInErr       error
 	magicLinkErr    error
+	describeErr     error
 	completeErr     error
 	completeOIDCErr error
 	refreshErr      error
@@ -66,6 +67,9 @@ func (f fakeAuthService) RequestMagicLink(_ context.Context, _, language string)
 		*f.language = language
 	}
 	return f.magicLinkErr
+}
+func (f fakeAuthService) DescribeMagicLink(context.Context, string) (coreauth.MagicLink, error) {
+	return coreauth.MagicLink{}, f.describeErr
 }
 func (f fakeAuthService) CompleteMagicLink(_ context.Context, _, _, referral string) (coreauth.Session, error) {
 	f.gotReferral(referral)
@@ -160,6 +164,19 @@ func TestCompleteMagicLinkInvalidTokenMapping(t *testing.T) {
 	}
 	if ae.Reason() != apperr.ReasonInvalidToken {
 		t.Errorf("reason = %q, want %q", ae.Reason(), apperr.ReasonInvalidToken)
+	}
+}
+
+func TestMagicLinkInternalErrorDoesNotLeak(t *testing.T) {
+	leak := errors.New("db exploded with secret detail")
+	s := &server{service: fakeAuthService{describeErr: leak, completeErr: leak}}
+	_, looked := s.DescribeMagicLink(t.Context(), connect.NewRequest(&authv1.DescribeMagicLinkRequest{}))
+	_, used := s.CompleteMagicLink(t.Context(), connect.NewRequest(&authv1.CompleteMagicLinkRequest{}))
+	for name, err := range map[string]error{"DescribeMagicLink": looked, "CompleteMagicLink": used} {
+		ce, ok := errors.AsType[*connect.Error](err)
+		if !ok || ce.Code() != connect.CodeInternal || ce.Message() != "internal error" {
+			t.Errorf("%s: err = %v, want CodeInternal and nothing but \"internal error\"", name, err)
+		}
 	}
 }
 

@@ -795,6 +795,7 @@ func TestSelfWriteRPCs(t *testing.T) {
 	selfWrite := map[string]bool{
 		"/public.auth.v1.AuthService/SignInWithEmail":                    false,
 		"/public.auth.v1.AuthService/RequestMagicLink":                   false,
+		"/public.auth.v1.AuthService/DescribeMagicLink":                  false,
 		"/public.auth.v1.AuthService/CompleteMagicLink":                  false,
 		"/public.auth.v1.AuthService/CompleteOIDCSignIn":                 false,
 		"/public.auth.v1.AuthService/GetAuthConfig":                      false,

@@ -393,7 +393,7 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 		_, html, text, err = r.MagicLink(ctx, "", sampleLink)
 		return html, text, err
 	case "invite":
-		_, html, text, err = r.Invite(ctx, "", "Acme Inc", "Alice", sampleLink)
+		_, html, text, err = r.Invite(ctx, "", "Acme Inc", coreemail.Inviter{Name: "Alice", Email: "alice@example.com"}, sampleLink)
 		return html, text, err
 	case "traffic_gap":
 		return r.TrafficGap(ctx, coreemail.TrafficGapAlert{
