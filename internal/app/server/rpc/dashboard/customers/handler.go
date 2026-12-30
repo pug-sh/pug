@@ -28,9 +28,10 @@ func (s *server) GetMe(
 		return nil, err // already an apperr from the extractor
 	}
 	return connect.NewResponse(customersv1.GetMeResponse_builder{
-		CustomerId:    proto.String(principal.Customer.ID),
-		Email:         proto.String(principal.Customer.Email),
-		EmailVerified: proto.Bool(principal.Customer.EmailVerifiedAt.Valid),
+		CustomerId:        proto.String(principal.Customer.ID),
+		Email:             proto.String(principal.Customer.Email),
+		EmailVerified:     proto.Bool(principal.Customer.EmailVerifiedAt.Valid),
+		AnalyticsOptedOut: proto.Bool(principal.Customer.AnalyticsOptOutTime.Valid),
 	}.Build()), nil
 }
 

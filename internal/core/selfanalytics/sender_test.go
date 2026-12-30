@@ -63,6 +63,10 @@ func TestSender(t *testing.T) {
 	demoUser := f.newCustomer(strings.ToUpper(coreauth.DemoUserEmail), day(1))
 	f.join(demo, demoUser, admin, day(1))
 	f.join(demo, ada, admin, day(2)) // a colleague, who doesn't stand for the demo
+	dee, dees := f.newCustomer("dee@example.com", day(1)), f.newOrg(day(1))
+	f.join(dees, dee, admin, day(1))
+	f.join(dees, ada, admin, day(2))
+	f.optOut(dee)
 
 	start, invalid := time.Now(), dropped(t, "invalid")
 	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
@@ -71,6 +75,8 @@ func TestSender(t *testing.T) {
 	s.Send(t.Context(), demoUser, signedIn("the demo"))
 	s.SendForOrg(t.Context(), demo, signedIn("the demo's organization"))
 	s.SendForOrg(t.Context(), empty, signedIn("an organization without an admin"))
+	s.Send(t.Context(), dee, signedIn("somebody who opted out"))
+	s.SendForOrg(t.Context(), dees, signedIn("the organization of somebody who opted out"))
 	stopped, cancel := context.WithCancel(t.Context())
 	cancel()
 	s.Close(stopped) // a server that stops has a canceled context, and what waits still goes out

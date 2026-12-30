@@ -181,8 +181,11 @@ func TestFirstEvents(t *testing.T) {
 	org, demoOrg := f.newOrg(day(1)), f.newOrg(day(1))
 	f.join(org, ada, admin, day(1))
 	f.join(demoOrg, demo, admin, day(1))
-	web, old, odd, silent, gone, demoProject := f.newProject(org, day(1)), f.newProject(org, day(1)), f.newProject(org, day(1)),
-		f.newProject(org, day(1)), f.newProject(org, day(1)), f.newProject(demoOrg, day(1))
+	dee, dees := f.newCustomer("dee@example.com", day(1)), f.newOrg(day(1))
+	f.join(dees, dee, admin, day(1))
+	f.optOut(dee)
+	web, old, odd, silent, gone, demoProject, deesProject := f.newProject(org, day(1)), f.newProject(org, day(1)), f.newProject(org, day(1)),
+		f.newProject(org, day(1)), f.newProject(org, day(1)), f.newProject(demoOrg, day(1)), f.newProject(dees, day(1))
 	f.exec("update projects set deletion_time = now() where id = $1", gone)
 
 	event := func(project, lib string, occurred, arrived time.Time) testutil.Event {
@@ -202,6 +205,7 @@ func TestFirstEvents(t *testing.T) {
 		event(odd, "made up", day(7), day(7)),
 		event(gone, "sdk-go", day(3), day(3)),
 		event(demoProject, "sdk-browser", day(3), day(3)),
+		event(deesProject, "sdk-browser", day(3), day(3)),
 	)
 
 	s, asked := f.service(), &watched{reader: insights.NewExecutor(ch), broken: old}
@@ -228,12 +232,16 @@ func TestFirstEvents(t *testing.T) {
 	}
 
 	asked.args = nil
+	f.optIn(dee)
 	testutil.InsertEvents(t.Context(), t, ch, event(silent, "sdk-go", day(8), day(8)), event(web, "sdk-go", day(2), day(2)))
 	if err := s.firstEvents(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	got = f.stored("first_event_received")
 	check(t, "a first event on a later pass", got[silent], ada, day(8), props{"sdk": text("sdk-go"), "projectId": text(silent), "workspaceId": text(org)})
+	if e := got[deesProject]; e != nil {
+		t.Errorf("Dee opted out when the first event came, and now it is told: %v", e)
+	}
 	check(t, "web, told already", got[web], ada, first, props{"sdk": text("sdk-browser"), "projectId": text(web), "workspaceId": text(org)})
 	if slices.Contains(asked.args, any(web)) {
 		t.Error("a project that has its first event was read again")

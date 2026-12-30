@@ -42,7 +42,8 @@ const (
 
 // CustomersServiceClient is a client for the dashboard.customers.v1.CustomersService service.
 type CustomersServiceClient interface {
-	// GetMe returns the calling customer's id, email, and verification status.
+	// GetMe returns the calling customer's id and email, whether the email is
+	// verified, and whether events about the customer are switched off.
 	GetMe(context.Context, *connect.Request[v1.GetMeRequest]) (*connect.Response[v1.GetMeResponse], error)
 	SetPassword(context.Context, *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error)
 }
@@ -92,7 +93,8 @@ func (c *customersServiceClient) SetPassword(ctx context.Context, req *connect.R
 // CustomersServiceHandler is an implementation of the dashboard.customers.v1.CustomersService
 // service.
 type CustomersServiceHandler interface {
-	// GetMe returns the calling customer's id, email, and verification status.
+	// GetMe returns the calling customer's id and email, whether the email is
+	// verified, and whether events about the customer are switched off.
 	GetMe(context.Context, *connect.Request[v1.GetMeRequest]) (*connect.Response[v1.GetMeResponse], error)
 	SetPassword(context.Context, *connect.Request[v1.SetPasswordRequest]) (*connect.Response[v1.SetPasswordResponse], error)
 }

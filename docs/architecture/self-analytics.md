@@ -35,9 +35,28 @@ own, so its plan is just called Custom.
 
 ## Who is left out
 
-Nothing is told of the demo's accounts. `ListToldPersons` is the one place that leaves somebody out, for
-the job and for live events alike. If that is an organization's first admin, nothing is told of the
-organization either. Its events don't pass to the next admin.
+Nothing is told of the demo's accounts, nor of anybody who opted out. `ListToldPersons` is the one place
+that leaves somebody out, for the job and for live events alike. If that is an organization's first admin,
+nothing is told of the organization either. Its events don't pass to the next admin.
+
+When a customer objects to these events, whoever runs pug enters it:
+
+```
+pug customers opt-out <email> --actor <who>
+pug customers opt-in <email>
+```
+
+`opt-out` stores the time and the actor on the account. From then on:
+
+- **The job** sends nothing about the person. An event that waits loses its content on the next pass, and
+  whatever happens later gets only the mark that it was told. So `opt-in`, which takes the opt-out back,
+  doesn't bring back the time in between.
+- **A live event** is dropped, and isn't counted as lost.
+- **The dashboard** sends no events of its own either. `GetMe` tells it with `analytics_opted_out`, so a tab
+  that is open follows when it is loaded again.
+
+What was sent before the opt-out stays. `opt-out` prints the call that erases it
+([erasure.md](erasure.md)).
 
 ## The pass
 
@@ -81,8 +100,9 @@ compares with the one before it.
   day in UTC share a made-up one, and a Sessions chart over all events counts it.
 - **First events and retention.** Where older events were deleted already ([data-retention.md](data-retention.md)),
   a project's first event is the oldest that is left.
-- **An account that is deleted** takes its rows along, those that wait included. A first event or first
-  chart that was told of it goes out once more, about the organization's next admin and under the same id.
+- **An account that is deleted** takes its rows along, those that wait included. The first event and the
+  first chart of its organization's projects then go out about the next admin, under the same ids, even if
+  they went out before.
 - **Dates before the project.** The past can be older than the project that is told of it. Tracking health
   points that out ([tracking-health.md](tracking-health.md)), and here nothing is wrong.
 

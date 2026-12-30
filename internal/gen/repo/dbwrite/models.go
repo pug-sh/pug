@@ -274,14 +274,16 @@ type CronState struct {
 }
 
 type Customer struct {
-	CreateTime      pgtype.Timestamptz
-	DisplayName     string
-	Email           string
-	ID              string
-	PasswordHash    string
-	PictureUri      string
-	UpdateTime      pgtype.Timestamptz
-	EmailVerifiedAt pgtype.Timestamptz
+	CreateTime           pgtype.Timestamptz
+	DisplayName          string
+	Email                string
+	ID                   string
+	PasswordHash         string
+	PictureUri           string
+	UpdateTime           pgtype.Timestamptz
+	EmailVerifiedAt      pgtype.Timestamptz
+	AnalyticsOptOutTime  pgtype.Timestamptz
+	AnalyticsOptOutActor pgtype.Text
 }
 
 type CustomerIdentity struct {

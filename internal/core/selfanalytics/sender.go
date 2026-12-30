@@ -160,11 +160,11 @@ func (s *Sender) send(batch []call) {
 	}
 	var events []*eventsv1.Event
 	for _, c := range batch {
-		customerID, ok := told[c.about]
-		if !ok {
+		person, ok := told[c.about]
+		if !ok || person.OptedOut {
 			continue
 		}
-		e, err := newEvent(uuid.Must(uuid.NewV7()), customerID, c.kind, c.at, c.properties)
+		e, err := newEvent(uuid.Must(uuid.NewV7()), person.CustomerID, c.kind, c.at, c.properties)
 		if err != nil {
 			_ = failed(ctx, "build a live event", err)
 			drop(ctx, "invalid", 1)

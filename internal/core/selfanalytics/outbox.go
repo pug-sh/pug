@@ -42,8 +42,8 @@ func (r report) build(customerID string) (kind string, content []byte, err error
 	return kind, content, err
 }
 
-// rows builds the outbox's rows for the reports. It leaves out those with nobody to tell them of, and those that make no valid
-// event, which are in the error.
+// rows builds the outbox's rows for the reports, those about somebody who opted out without the event. It leaves out those with
+// nobody to tell them of, and those that make no valid event, which are in the error.
 func (s *Service) rows(ctx context.Context, reports []report) (dbwrite.CreateSelfAnalyticsEventsParams, error) {
 	rows := dbwrite.CreateSelfAnalyticsEventsParams{ProjectID: s.projectID}
 	subjects := make([]subject, len(reports))
@@ -56,18 +56,21 @@ func (s *Service) rows(ctx context.Context, reports []report) (dbwrite.CreateSel
 	}
 	var errs []error
 	for _, r := range reports {
-		customerID, ok := told[r.about]
+		person, ok := told[r.about]
 		if !ok {
 			continue
 		}
-		kind, content, err := r.build(customerID)
+		kind, content, err := r.build(person.CustomerID)
 		if err != nil {
 			errs = append(errs, failed(ctx, "build the event about "+r.key, err))
 			continue
 		}
+		if person.OptedOut {
+			content = nil
+		}
 		rows.Kinds = append(rows.Kinds, kind)
 		rows.Keys = append(rows.Keys, r.key)
-		rows.CustomerIds = append(rows.CustomerIds, customerID)
+		rows.CustomerIds = append(rows.CustomerIds, person.CustomerID)
 		rows.Events = append(rows.Events, string(content))
 	}
 	return rows, errors.Join(errs...)
@@ -85,6 +88,9 @@ func (s *Service) store(ctx context.Context, reports []report) error {
 // send hands the queue what waits in the outbox, and returns how many events that were. If the job stops before it has noted
 // that, the next run sends the same events under the same ids, and ClickHouse keeps one of each.
 func (s *Service) send(ctx context.Context) (sent int, err error) {
+	if err := s.writes.EmptySelfAnalyticsEventsOfOptedOut(ctx, s.projectID); err != nil {
+		return 0, failed(ctx, "empty what waits about whoever opted out", err)
+	}
 	for {
 		rows, err := s.reads.ListUnsentSelfAnalyticsEvents(ctx, dbread.ListUnsentSelfAnalyticsEventsParams{ProjectID: s.projectID, PageSize: 500})
 		if err != nil {
