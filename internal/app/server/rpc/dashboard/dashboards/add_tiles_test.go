@@ -11,6 +11,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
@@ -65,13 +66,16 @@ func TestHandler_AddTiles(t *testing.T) {
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 
-	_, err = add(dash.ID, markdownTile("a"), dashboardsv1.DashboardTileInput_builder{
-		Insight: dashboardsv1.InsightTileContent_builder{Spec: insightstest.OverMaxSize()}.Build(),
-	}.Build())
-	assertCode(t, err, connect.CodeInvalidArgument)
-	assertReason(t, err, apperr.ReasonInvalidInsightQuery)
-	if err == nil || !strings.Contains(err.Error(), "tiles[1]") {
-		t.Errorf("err = %v, want it to name tiles[1]", err)
+	for _, tooLarge := range []*dashboardsv1.DashboardTileInput{
+		sizedTile(insightstest.OverMaxSize(), viewLine),
+		sizedTile(insightstest.OfSize(coreinsights.MaxSpecBytes), viewSunburst),
+	} {
+		_, err = add(dash.ID, markdownTile("a"), tooLarge)
+		assertCode(t, err, connect.CodeInvalidArgument)
+		assertReason(t, err, apperr.ReasonInvalidInsightQuery)
+		if err == nil || !strings.Contains(err.Error(), "tiles[1]: the query is larger than 256 KiB") {
+			t.Errorf("a %v: err = %v, want it to name tiles[1] and the limit", tooLarge.GetViewMode(), err)
+		}
 	}
 
 	badFormula := validSpec()

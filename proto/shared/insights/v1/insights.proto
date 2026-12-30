@@ -119,6 +119,15 @@ service InsightsService {
   // all of time_range. Take it from there: it can't be made from the points, since a median of
   // medians is no median.
   //
+  // To split a total by one property and each part by the next, such as revenue by $country
+  // and each country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM,
+  // with the breakdowns in that order. nested_totals then takes the place of series, over all
+  // of time_range: the first row is everything, and every row is followed by its parts, largest
+  // first. Each keeps breakdown_limit parts, and one with is_others adds up the rest. With three
+  // or more breakdowns ask for few, such as 5. Don't split purchases by $channel or
+  // $utmCampaign: an event has those of its own page, and people usually buy on a later one than
+  // they land on. For what a campaign brought in, use retention as above.
+  //
   // The filter-schema concept is service-agnostic; both shared.insights and
   // shared.activity expose the same shape via common.v1.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -470,6 +479,23 @@ message InsightQuerySpec {
     expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
+  // The parts of a value have to add up to it. Only counts and sums do.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.nest_breakdowns_one_total"
+    message: "nest_breakdowns requires trends of one event, with a kind or combine_kinds, with aggregation TOTAL or SUM, two or more breakdowns and no formulas"
+    expression:
+      "!this.nest_breakdowns"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS"
+      "  && this.events.size() == 1"
+      "  && (this.events[0].event.kind != '' || this.events[0].combine_kinds)"
+      "  && this.events[0].aggregation in ["
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM"
+      "    ]"
+      "  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)"
+  };
+
   InsightType insight_type = 1 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
@@ -484,6 +510,8 @@ message InsightQuerySpec {
   // every event keeps only the values the first event counts most. For AVG, MIN,
   // MAX, PERCENTILE and the types after it, that is where the most events have a
   // value, and for an average or a rate of sessions, where the most sessions are.
+  // With nest_breakdowns, each value keeps that many values of the next breakdown,
+  // but never more than 21 with three breakdowns, 10 with four and 6 with five.
   int32 breakdown_limit = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100
@@ -584,6 +612,11 @@ message InsightQuerySpec {
         ".all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)"
     }
   ];
+
+  // Splits the total by each breakdown within the one before it, such as revenue by country
+  // and each country's by city. TrendsResult then has nested_totals, over all of time_range, in
+  // place of series. Only for trends of one event with TOTAL or SUM and two or more breakdowns.
+  bool nest_breakdowns = 21;
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -1540,9 +1573,28 @@ message Breakdown {
   }];
 }
 
-// TrendsResult contains one TrendSeries per event, event kind and breakdown combination.
+// TrendsResult contains one TrendSeries per event, event kind and breakdown combination, or with
+// nest_breakdowns the totals.
 message TrendsResult {
   repeated TrendSeries series = 1;
+  // Only with nest_breakdowns, and then instead of series. The first row is everything. Each row
+  // comes before its parts, which follow largest first, the is_others one last. Empty when
+  // nothing was counted.
+  repeated NestedTotal nested_totals = 2;
+}
+
+// NestedTotal is the total of one value of a breakdown, within the values of the breakdowns before it.
+message NestedTotal {
+  // The value of each breakdown down to this row, in the order of spec.breakdowns: none for
+  // everything, one for a value of the first breakdown, two for one within it. A value is empty for
+  // events without the property. The last one of an is_others row is "$others", but go by
+  // is_others: a real value can be "$others" too.
+  repeated string breakdown_values = 1;
+  // How many events, or with SUM what their aggregation_property adds up to. A SUM can be negative.
+  double total = 2;
+  // Whether the row adds up the values that breakdown_limit leaves out of its parent. It has no
+  // parts of its own.
+  bool is_others = 3;
 }
 
 // TrendSeries is a single time series for a trends insight.

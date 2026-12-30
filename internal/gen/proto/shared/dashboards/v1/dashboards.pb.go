@@ -37,6 +37,8 @@ const (
 	Chart_CHART_PIE         Chart = 5
 	Chart_CHART_TABLE       Chart = 6
 	Chart_CHART_KPI         Chart = 7
+	// Of a trend alone. It goes with nest_breakdowns: a tile has both or neither.
+	Chart_CHART_SUNBURST Chart = 8
 )
 
 // Enum value maps for Chart.
@@ -50,6 +52,7 @@ var (
 		5: "CHART_PIE",
 		6: "CHART_TABLE",
 		7: "CHART_KPI",
+		8: "CHART_SUNBURST",
 	}
 	Chart_value = map[string]int32{
 		"CHART_UNSPECIFIED": 0,
@@ -60,6 +63,7 @@ var (
 		"CHART_PIE":         5,
 		"CHART_TABLE":       6,
 		"CHART_KPI":         7,
+		"CHART_SUNBURST":    8,
 	}
 )
 
@@ -1841,7 +1845,7 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x10\n" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12\x19\n" +
-	"\btile_ids\x18\x04 \x03(\tR\atileIdsX\x02*\x95\x01\n" +
+	"\btile_ids\x18\x04 \x03(\tR\atileIdsX\x02*\xa9\x01\n" +
 	"\x05Chart\x12\x15\n" +
 	"\x11CHART_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -1852,7 +1856,8 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x11CHART_STACKED_BAR\x10\x04\x12\r\n" +
 	"\tCHART_PIE\x10\x05\x12\x0f\n" +
 	"\vCHART_TABLE\x10\x06\x12\r\n" +
-	"\tCHART_KPI\x10\a0\x022\x83\x02\n" +
+	"\tCHART_KPI\x10\a\x12\x12\n" +
+	"\x0eCHART_SUNBURST\x10\b0\x022\x83\x02\n" +
 	"\x11DashboardsService\x12M\n" +
 	"\x04List\x12!.shared.dashboards.v1.ListRequest\x1a\".shared.dashboards.v1.ListResponse\x12J\n" +
 	"\x03Get\x12 .shared.dashboards.v1.GetRequest\x1a!.shared.dashboards.v1.GetResponse\x12S\n" +

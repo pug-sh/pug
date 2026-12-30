@@ -104,6 +104,10 @@ enum DashboardTileViewMode {
   DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN = 10;
   // The only view a weekday and hour insight can take.
   DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR = 11;
+  // Rings of a trend's nested_totals, the first breakdown innermost. Saving a tile with this
+  // view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
+  // other view turns it off.
+  DASHBOARD_TILE_VIEW_MODE_SUNBURST = 12;
 }
 
 // ComparePeriod selects an automatic comparison window for KPI / trend tiles.

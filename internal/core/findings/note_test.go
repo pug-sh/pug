@@ -255,6 +255,9 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	byCountry := proto.CloneOf(signUps)
 	byCountry.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
 	byCountry.SetBreakdownLimit(5)
+	nested := proto.CloneOf(byCountry)
+	nested.SetBreakdowns(append(nested.GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String("$os")}.Build()))
+	nested.SetNestBreakdowns(true)
 	two := proto.CloneOf(signUps)
 	two.SetEvents(append(two.GetEvents(), signUps.GetEvents()...))
 	average := proto.CloneOf(byCountry)
@@ -282,6 +285,7 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 		named *insightsv1.InsightQuerySpec // the note's chart, where it isn't what was explained
 	}{
 		{"sign-ups by country", byCountry, web, signUps, nil},
+		{"sign-ups by country, and by system within each", nested, web, signUps, nil},
 		{"two events", two, web, visitors("page_view"), two},
 		{"an average by country", average, web, visitors("page_view"), average},
 		{"a bounce rate", bounces, web, visitors("page_view"), bounces},
