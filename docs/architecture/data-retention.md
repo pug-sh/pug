@@ -20,8 +20,9 @@ An org's length is the first of these that is set:
 1. `retention_days_override`, set with `pug billing set --retention-days`.
 2. With billing on, 5 years for a paying org and 1 year for a free one.
 3. `PUG_RETENTION_DAYS`, the default with billing off. Unset keeps everything,
-   so an upgrade never starts deleting on its own. The server, `pug billing`,
-   the billing crons and `pug cron retention` read it, so set it on each.
+   so an upgrade never starts deleting on its own. The server, `pug scheduler`,
+   `pug billing`, the billing crons and `pug cron retention` read it, so set it
+   on each.
 
 Billing sets the default with billing on, because one setting for a whole
 deployment couldn't give free and paying orgs different lengths.

@@ -231,11 +231,11 @@ events' counts.
 
 ## Running it
 
-- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, `pug cron recordings`,
-  `pug cron retention`, `pug cron purge` and `pug cron erasure`: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
-  `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and `PATH_STYLE` (default false). Setting
-  some but not all fails startup. Setting none turns replay off, and `GetRecordingStatus` answers
-  `NO_STORAGE`.
+- **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, and on `pug scheduler` or,
+  without it, on `pug cron recordings`, `pug cron retention`, `pug cron purge` and `pug cron erasure`:
+  `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and
+  `PATH_STYLE` (default false). Setting some but not all fails startup. Setting none turns replay off,
+  and `GetRecordingStatus` answers `NO_STORAGE`.
 - **Run `pug cron recordings`** every 5 minutes: `pug scheduler` does while file storage is set, or
   schedule it yourself (image `cron-recordings`). Nothing else saves recordings, so without it none
   shows up and in the end the stream fills. It needs NATS,
