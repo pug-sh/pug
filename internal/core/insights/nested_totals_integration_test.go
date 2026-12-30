@@ -307,6 +307,10 @@ func TestIntegration_NestedTotalsCountWhatTheLinesDo(t *testing.T) {
 			s.GetEvents()[0].GetEvent().ClearKind()
 			s.GetEvents()[0].SetCombineKinds(true)
 		}), 1 + 2 + 8 + 16 + 32 + 64 + 128},
+		{"every kind, with no filter in place of an empty one", set(func(s *insightsv1.InsightQuerySpec) {
+			s.GetEvents()[0].ClearEvent()
+			s.GetEvents()[0].SetCombineKinds(true)
+		}), 1 + 2 + 8 + 16 + 32 + 64 + 128},
 		{"the event's filter", set(func(s *insightsv1.InsightQuerySpec) {
 			s.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{equals("via", "email")})
 		}), 16},
