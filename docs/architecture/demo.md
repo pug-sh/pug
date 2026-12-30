@@ -21,8 +21,8 @@ A database whose demo is from before v0.0.108 gets this one beside it
    at least once.
 3. **A story you can read in five seconds.** A sale, an evening without the shop,
    an app update that crashes.
-4. **Legible at a glance.** At most 5 series per chart (4 plus Others). Money in
-   dollars. Only the cohort table scrolls.
+4. **Legible at a glance.** At most 5 series drawn per chart (4 plus Others). Money
+   in dollars. Only the cohort table scrolls.
 5. **Mixed colours across each board.** A single-series chart takes its event's
    colour, so each board mixes hues: blue visitors, teal newsletter, red rage
    clicks, violet searches, gold members, pink push. Heroes are split and draw
@@ -48,12 +48,14 @@ A database whose demo is from before v0.0.108 gets this one beside it
 | Stacked bars | 4 | a split over time, 3 to 5 parts | |
 | Grouped bars | 1 | a weekly board, full width, 2 or 3 series | daily grain: hairlines, even at three series |
 | Pie | 3 | 3 to 5 parts of a whole | more than one per board |
-| Ranked list | 7 | a leaderboard (top K) | more than two per board: every top K draws the same list, whatever its view |
+| Sunburst | 1 | a total by two or more properties, each part split by the next | numbers that don't add up, such as users |
+| Ranked list | 6 | a leaderboard (top K) | more than two per board: every top K draws the same list, whatever its view |
 | Map | 3 | a geography that differs from the other maps | two maps with the same story: every map draws in the theme's one hue |
 | Funnel | 4 | conversion, with step timing | see "Funnels" |
 | Sankey | 1 | paths through the store | see "Sankey" |
 | Cohort table | 1 | retention | anything but full width |
-| **Total** | **42** | plus 5 explainers | |
+| Value table | 1 | lifetime value: what people have spent within so many days of joining | under 42 columns wide, where a small laptop cuts off the last rows; ranges close together or past 30 days, where a total can fall from one column to the next |
+| **Total** | **43** | plus 5 explainers | |
 
 No tile sets the proto's `log_scale`: the app does not read it.
 
@@ -68,7 +70,7 @@ a different hue:
 | Board | Chart types | Single-colour tiles |
 |---|---|---|
 | 1. Store at a glance | stacked bars, 4 KPIs, map, pie, area, lines, ranked list | Visitors per day (blue) |
-| 2. Marketing & channels | lines, funnel, map, area, KPI, ranked list, stacked bars | Newsletter signups (teal) |
+| 2. Marketing & channels | lines, funnel, value table, map, KPI, sunburst, area, stacked bars | Newsletter signups (teal) |
 | 3. Shopper journeys | Sankey, area, funnel, column bars, 2 ranked lists, pie, KPI | Rage clicks (red), Searches per day (violet) |
 | 4. Customers & loyalty | stacked bars, cohort table, grouped bars, funnel, column bars, lines, 2 ranked lists, KPI | New Club members (gold) |
 | 5. Mobile app & push | stacked bars, column bars, KPI, pie, area, funnel, map, ranked list | Crashes per day (dark red), Push opens (pink) |
@@ -81,14 +83,17 @@ a different hue:
 | Area | 1, 2, 3, 5 |
 | Column, stacked and grouped bars | all |
 | Pie | 1, 3, 5 |
+| Sunburst | 2 |
 | Map | 1, 2, 5 |
 | KPI with prior-period delta, thresholds, money and durations | all |
-| Top K by property, by user with profile; the Others row; a numeric average | all |
+| Top K by property, by user with profile; the Others row; a numeric average | 1, 3, 4, 5 |
 | Funnel, unsplit and split, with conversion window and step timing | 2, 3, 4, 5 |
 | Retention cohorts | 4 |
+| Lifetime value | 2 |
 | User flow (Sankey) | 3 |
 | Count, unique users, sum, average | 1, 4 |
-| Auto, custom and profile filters; IN, IS SET, BETWEEN | 2, 4 |
+| Sessions | 2 |
+| Auto, custom and profile filters; IN, BETWEEN | 2, 4 |
 | Channel taxonomy, UTM | 2 |
 | Bot tagging and the include-bots toggle | 2 |
 | AI and search crawlers, visits from AI | none: the Overview's crawler section (see "Crawlers") |
@@ -157,32 +162,39 @@ Each explainer's closing line teaches a different platform fact:
 "Where do customers come from, and which channels pay?" Last 90 days, daily.
 
 ```
-┌ explainer ─────┐┌ Visitors by channel ──────────────────────┐
+┌ explainer ─────┐┌ Visits by channel ────────────────────────┐
 │                ││ 5 lines, a bump at each sale              │
 └────────────────┘└───────────────────────────────────────────┘
 ┌ Which channels convert ───────────────────────────────────┐
-│ funnel split three ways: email, paid search, paid social  │
+│ funnel split by channel: four of them, and a list of all  │
 └───────────────────────────────────────────────────────────┘
-┌ Where paid visitors come from┐┌ Newsletter signups ───────┐
-│ map                          ││ area, teal                │
+┌ What a new visitor is worth ─┐┌ Where paid visitors are ──┐
+│ value table, by channel      ││ map                       │
 └──────────────────────────────┘└───────────────────────────┘
-┌ Paid signups ┐┌ Revenue by campaign ───────────────────────┐
-│ KPI, delta   ││ ranked list                                │
+┌ Paid visits ─┐┌ Visits by channel and campaign ────────────┐
+│ KPI, delta   ││ sunburst                                   │
 └──────────────┘└────────────────────────────────────────────┘
-┌ Crawler visits, by bot ───────────────────────────────────┐
-│ stacked bars, include bots on                             │
-└───────────────────────────────────────────────────────────┘
+┌ Newsletter ──┐┌ Crawler visits, by bot ────────────────────┐
+│ area, teal   ││ stacked bars, include bots on              │
+└──────────────┘└────────────────────────────────────────────┘
 ```
 
 | Tile | Query | View |
 |---|---|---|
-| Visitors by channel | Trends: unique users of `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
-| Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, filtered with IN to Email, Paid Search and Paid Social | Funnel, split three ways |
+| Visits by channel | Trends: sessions with a `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
+| Which channels convert | Funnel: `page_view`, then `add_to_cart` and `purchase` where `$platform` is web, within 1 day, by `$channel`, limit 6 and Others | Funnel, split seven ways |
+| What a new visitor is worth | Retention: people by their first `page_view` ever, and the sum of `amount` on `purchase` per person over their first 1, 7 and 30 days, by `$channel` | Value table |
 | Where paid visitors come from | Map: unique users of `page_view` where `$channel` IN the paid channels | Map |
+| Visits from paid channels | Trends: sessions with a `page_view` where `$channel` IN the paid channels | KPI, compare |
+| Visits by channel and campaign | Trends: sessions with a `page_view` by `$channel`, and within each by `$utmCampaign` | Sunburst |
 | Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
-| Signups from paid channels | Trends: count of `signup` where `$channel` IN the paid channels | KPI, compare |
-| Revenue by campaign | Top K: `$utmCampaign` by sum of `amount`, where `$utmCampaign` is set | Ranked list |
-| Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars, full width |
+| Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars |
+
+"What a new visitor is worth" shows every channel. With a limit, Email could end up in Others: few new
+visitors come by it, but they often spend the most. A column counts only people whose days are over, so
+each one is about other people. To know somebody's first page view, the tile's query reads all of the demo's
+history, and takes longer as the demo gets older
+([retention-options.md](retention-options.md#what-first-time-ever-costs)).
 
 Top referrers, pages, devices and countries are already on the Overview page, so
 this board leaves them out.
@@ -324,16 +336,19 @@ slate. A split funnel draws one colour per series from the breakdown palette. So
 
 1. **An unsplit funnel crosses at least three families.** An all-commerce one,
    such as the checkout, would draw four greens.
-2. **A split funnel has three series.** The palette's first three colours are
-   vivid, and the fourth is grey. The app lays split funnels out two to a row, so
-   the third starts a second row.
+2. **A funnel split by channel starts with any page view, and its other steps count
+   on the web alone.** It counts a person under their first event of any step. With
+   a filter on the page view, that can be an earlier purchase, which has no campaign
+   on most websites, and the apps' events never have a channel. The app draws the
+   first four parts, two to a row, Others first and then by name, and lists them all
+   below.
 3. **No funnel ends near zero.**
-4. **Room for the series list.** A three-way split needs 51 rows, or its list is
-   cut off.
+4. **Room for the series list.** Six channels and Others need 60 rows, or the list
+   is cut off.
 
 | Funnel | Steps | Colours |
 |---|---|---|
-| Which channels convert (2) | split by `$channel`, three channels | indigo, yellow, fuchsia |
+| Which channels convert (2) | split by `$channel`, six channels and Others | indigo, yellow, fuchsia, grey |
 | Search to order (3) | `page_view`, `search`, `add_to_cart`, `purchase` | blue, violet, emerald, green |
 | From Club page to paid plan (4) | Club `page_view`, `trial_started`, `subscription_started`, `invoice_paid` | blue, yellow, gold, green |
 | Push to purchase (5) | `notification_received`, `notification_clicked`, `app_open`, `purchase` | pink, pink, indigo, green |
@@ -387,14 +402,14 @@ their sizes differ from one round to the next.
 
 | What | How often | Where it shows | Who notes it |
 |---|---|---|---|
-| A five-day sale, with 1.2 to 1.7 times the traffic and more than twice the orders | every round | Revenue by category, Visitors by channel, Revenue by campaign | The owner the sale, pug a best day |
-| A website sends hundreds of people within three days: a dog blog, YouTube, a newsletter or Reddit | once or twice a round | Visitors by channel | Pug, with how many of them reached each goal |
+| A five-day sale, with 1.2 to 1.7 times the traffic and more than twice the orders | every round | Revenue by category, Visits by channel, Visits from paid channels, Visits by channel and campaign | The owner the sale, pug a best day |
+| A website sends hundreds of people within three days: a dog blog, YouTube, a newsletter or Reddit | once or twice a round | Visits by channel | Pug, with how many of them reached each goal |
 | A new product, for a week on the front page and on the app's first screen. A push tells the app's people about it | every round | Push opens, Push to purchase | Pug, as a new page and as new content in the app |
 | An app update, which people install over some days | every round | App version adoption | Pug |
 | An update that crashes, until the next one two days later | every third round | Crashes per day, Top errors | The owner |
 | Card payments fail on the website for most of a day | every third round | Orders by platform, Top errors | The owner |
 | The shop is down for about six hours | every third round | Visitors per day | The owner |
-| No ads for two days | every second round | Visitors by channel | The owner |
+| No ads for two days | every second round | Visits by channel, Visits from paid channels | The owner |
 
 The shop is never down for longer, since whoever opened the demo just then would
 find it dead. Beside the calendar there is a week, whose Saturday has a seventh
