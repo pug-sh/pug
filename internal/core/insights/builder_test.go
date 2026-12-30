@@ -397,9 +397,9 @@ func TestFunnelWithStepTiming(t *testing.T) {
 		t.Errorf("expected grouping by user_key, got: %s", sql)
 	}
 
-	// Args: identity CTEs (2) + tagged CTE (multiIf: 2 + OR: 2 + WHERE: 3 + pre-filter subquery: 3+2+1+2 = 8) = 17
-	if len(args) != 17 {
-		t.Errorf("expected 17 args for 2-step timing funnel with pre-filter, got %d: %v", len(args), args)
+	// Args: identity CTEs (2) + tagged CTE (multiIf: 2 + OR: 2 + WHERE: 3 + pre-filter subquery: 3+2+2 = 7) = 16
+	if len(args) != 16 {
+		t.Errorf("expected 16 args for 2-step timing funnel with pre-filter, got %d: %v", len(args), args)
 	}
 }
 
@@ -3281,7 +3281,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 		},
 		{
 			name:      "BuildFunnelCountsQuery",
-			structure: "windowFunnel(",
+			structure: "windowFunnelArray(",
 			run: func(t *testing.T) (string, []any) {
 				t.Helper()
 				q, err := insights.BuildFunnelCountsQuery(insightsv1.QueryRequest_builder{
@@ -3299,7 +3299,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 		},
 		{
 			name:      "BuildFunnelTimingQuery",
-			structure: "groupArray(",
+			structure: "groupArrayArray(",
 			run: func(t *testing.T) (string, []any) {
 				t.Helper()
 				q, err := insights.BuildFunnelTimingQuery(insightsv1.QueryRequest_builder{

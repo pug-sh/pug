@@ -14,8 +14,9 @@ import (
 )
 
 // FunnelUserEvents holds per-user event data from the array-based funnel query.
-// Times and StepMatches are parallel arrays sorted by occur_time ASC.
-// StepMatches[i] is the step index (0-based) that event i matches via multiIf tagging.
+// Times and StepMatches are parallel arrays in the order of the events.
+// StepMatches[i] is the step index (0-based) that the event at Times[i] matches. An event
+// that matches several steps is there once for each, the last step first.
 // Breakdowns holds the per-dimension breakdown values for this user (empty when no breakdown).
 type FunnelUserEvents struct {
 	UserKey     string
@@ -30,12 +31,15 @@ type FunnelUserEvents struct {
 //
 // For each user, it walks events in time order and greedily matches: the first event
 // with step_match == current_step advances the funnel. The conversion window (in seconds)
-// is enforced from step 0's timestamp — if a later step exceeds the window, the user's
+// is enforced from step 0's timestamp: if a later step exceeds the window, the user's
 // funnel is truncated there. A windowSec of 0 means no window constraint; negative
 // values are rejected as invalid.
 //
+// Someone who starts several times is timed by the first try that gets as far as any of
+// theirs, since the counts have them at the furthest step (firstBestTry).
+//
 // projectID is included in log records and attached to the span via telemetry.RecordError
-// for operability. Pass an empty string only from non-RPC paths (unit tests, scripts) — an
+// for operability. Pass an empty string only from non-RPC paths (unit tests, scripts), since an
 // empty value will appear as project_id="" on production spans.
 //
 // Users with no breakdowns (empty Breakdowns slice) are all grouped together,
@@ -104,15 +108,19 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 
 		stepTimes := make([]time.Time, numSteps)
 		matched := 0
+		var notBefore time.Time
+		if windowDur > 0 {
+			notBefore = firstBestTry(u, numSteps, windowDur)
+		}
 
 		for j := range u.Times {
 			if matched >= numSteps {
 				break
 			}
-			if u.StepMatches[j] != int64(matched) {
+			t := u.Times[j]
+			if u.StepMatches[j] != int64(matched) || t.Before(notBefore) {
 				continue
 			}
-			t := u.Times[j]
 
 			// Enforce conversion window from step 0.
 			if matched > 0 && windowDur > 0 {
@@ -144,7 +152,7 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 		}
 	}
 
-	// Seed zero-count rows if no users produced any keys — ensures the timing path
+	// Seed zero-count rows if no users produced any keys. This ensures that the timing path
 	// returns one row per step (like windowFunnel's countIf=0 rows).
 	// Checked after the loop so users with all-empty breakdown values correctly produce
 	// a real key during the loop, avoiding a spurious duplicate entry for the empty-breakdown key.
@@ -194,6 +202,32 @@ func ComputeFunnelTiming(ctx context.Context, projectID string, users []FunnelUs
 	return rows, nil
 }
 
+// firstBestTry returns the earliest time at which a try can start and still get as far within the window as any of the
+// person's tries does. That is a window before one of them first took the furthest step: an earlier start was over by
+// then, and the first one since has seen every event that the later ones have.
+func firstBestTry(u FunnelUserEvents, numSteps int, window time.Duration) time.Time {
+	starts := make([]time.Time, numSteps) // by step, when the latest try that took it had started
+	furthest := int64(-1)
+	var reached time.Time
+	for i, t := range u.Times {
+		step := u.StepMatches[i]
+		switch {
+		case step < 0 || step >= int64(numSteps):
+			continue
+		case step == 0:
+			starts[0] = t
+		case starts[step-1].IsZero() || t.Sub(starts[step-1]) > window:
+			continue
+		default:
+			starts[step] = starts[step-1]
+		}
+		if step > furthest {
+			furthest, reached = step, t
+		}
+	}
+	return reached.Add(-window)
+}
+
 // MergeFunnelCountsAndTiming combines step counts from a windowFunnel query with
 // timing statistics from ComputeFunnelTiming. Counts (Value) come from countRows
 // (accurate, from all users). Timing comes from timingRows (computed from the
@@ -227,7 +261,7 @@ func MergeFunnelCountsAndTiming(countRows, timingRows []FunnelRow) []FunnelRow {
 // EffectiveWindowSec returns the conversion window in seconds for funnel queries.
 // If the request specifies a positive Duration, it is used directly.
 // Otherwise (absent, zero, or negative), defaults to the full time range duration.
-// Returns an error if no usable conversion_window is set and the time range is empty or inverted —
+// Returns an error if no usable conversion_window is set and the time range is empty or inverted:
 // this surfaces what would otherwise silently degrade to "no window constraint".
 func EffectiveWindowSec(req *insightsv1.QueryRequest) (int64, error) {
 	if d := req.GetSpec().GetConversionWindow().AsDuration(); d > 0 {

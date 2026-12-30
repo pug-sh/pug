@@ -58,6 +58,17 @@ Besides `SUM`, `AVG`, `MIN` and `MAX`, trends and segmentation take five statist
 
 `TestIntegration_NestedTotalsMatchACount` checks the rows against a count of its own over random events and their sessions. `TestIntegration_NestedTotalsCountWhatTheLinesDo` and `TestIntegration_NestedTotalsOfSessions` check them against the points of the same trend by lines.
 
+## Funnel Steps
+
+A person takes a funnel's steps in their order, whatever else they do in between, and all of them within `conversion_window` of the event they started with, or anywhere in the time range if there is none. Whoever starts several times counts at the furthest step that any start got to.
+
+**An event stands for one step at most.** `windowFunnel` takes an event for every step that it fits, so a single purchase would do for "purchase, then purchase". If one event could fit two of a funnel's steps, the funnel therefore goes by places instead of times (`funnel_steps.go`). An event has a place for each step that it fits: a number made of its time in milliseconds and the step, lower for a later step than for an earlier one. `windowFunnelArray` counts by these places and the walk in Go takes its times from them, so the two agree.
+
+- **Which funnels:** `stepsCanShareEvent` leaves out those whose steps all exclude each other, by naming different kinds or by wanting two things of one property (`chq.NeverBoth`). They go by times as ever, which are whole seconds in the counts, so of two events in one second either can come first. A filter that compares numbers or reads a profile never counts as excluding another. That costs time, not correctness.
+- **Why not `strict_once`,** the mode of `windowFunnel` for this: it keeps every way through the steps in memory. On ClickHouse 26.8, 50 people with 10,000 events each needed more than 4 GB where places took 31 MB. It also takes an event that was delivered twice for two, while both copies have the same places.
+- **Several events in one millisecond** can still follow each other. With three or more steps that only partly overlap, their order can cost somebody a step. It never gives anybody one too many.
+- **What it costs:** it keeps an event once for each step that it fits. That takes about twice the time for two steps, up to three times the time and the memory for three equal ones over millions of people, and six times the time for ten.
+
 ## Funnel Timing Statistics
 
 When `include_step_timing` is true, each `FunnelStep` includes a `StepTiming` sub-message with per-step conversion time statistics computed in Go from per-user event timestamps (no extra ClickHouse query needed). All timing scalars are `google.protobuf.Duration`:
@@ -69,6 +80,8 @@ When `include_step_timing` is true, each `FunnelStep` includes a `StepTiming` su
 - `StepTiming.sample_seconds`: up to 128 observed durations in seconds. Larger groups are sampled at evenly spaced ranks, including the minimum and maximum. Summary statistics and bucket counts use every timed conversion.
 
 `FunnelStep.timing` is **absent** (nil) for step 0 (the entry step has no conversion time) and when `include_step_timing` is false. Steps with zero converters still emit `Timing` with a zero-filled distribution slice (not absent); this distinguishes "timing not applicable" (step 0, `nil`) from "nobody converted yet" (allocated zeros). `DistributionBucket.upper_bound` (`google.protobuf.Duration`) is absent on the open-ended last bucket; clients should use `label` for display in that case.
+
+**With a `conversion_window`, somebody can start several times.** The counts have them at the furthest step of any start, so all their times are from the first start that gets that far (`firstBestTry`), and whoever counts at a step has a time for it. A few still don't in a funnel that goes by times, since its counts compare whole seconds and the walk milliseconds: two events in the wrong order within one second, or a last one that is late by less than a second, count without a time. Events of the same millisecond go by their steps in both.
 
 The request-side `QueryRequest.spec.conversion_window` is also a `google.protobuf.Duration`. Validated by two rules at the interceptor: a field-level `gte: 1s` rejects sub-second values (e.g. `500ms`), and a CEL `whole_seconds` rule rejects fractional-second values (e.g. `2.5s`, `1s + 1ns`); `windowFunnel` accepts only integer-second windows, so anything else would silently truncate. When absent, the conversion window defaults to the full time range.
 

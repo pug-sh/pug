@@ -2,6 +2,7 @@ package insights_test
 
 import (
 	"context"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func TestComputeFunnelTiming(t *testing.T) {
 
 	users := []insights.FunnelUserEvents{
 		{
-			// User completes all 3 steps: signup(t0) → cart(t1) → purchase(t2)
+			// User completes all 3 steps: signup(t0), cart(t1), purchase(t2)
 			UserKey:     "user-1",
 			Times:       []time.Time{t0, t1, t2},
 			StepMatches: []int64{0, 1, 2},
@@ -183,6 +184,93 @@ func TestComputeFunnelTiming_WindowExactBoundary(t *testing.T) {
 	}
 }
 
+// Somebody who starts several times is timed by the first try that gets as far as any of theirs, since the counts take
+// the furthest one.
+func TestComputeFunnelTiming_LaterTry(t *testing.T) {
+	const minute = time.Minute
+	for _, tc := range []struct {
+		name  string
+		steps []int64
+		after []time.Duration
+		want  []time.Duration // from each step to the next one
+	}{
+		{"the first try is late", []int64{0, 0, 1, 2}, []time.Duration{0, 50 * minute, 70 * minute, 80 * minute}, []time.Duration{20 * minute, 10 * minute}},
+		{"the first try is enough", []int64{0, 0, 1, 2}, []time.Duration{0, 10 * minute, 20 * minute, 50 * minute}, []time.Duration{20 * minute, 30 * minute}},
+		{"two tries get as far", []int64{0, 1, 0, 1}, []time.Duration{0, 10 * minute, 120 * minute, 125 * minute}, []time.Duration{10 * minute}},
+		{"the second gets further", []int64{0, 1, 0, 1, 2}, []time.Duration{0, 10 * minute, 120 * minute, 125 * minute, 130 * minute}, []time.Duration{5 * minute, 5 * minute}},
+		{"of the tries that get there, the first", []int64{0, 0, 0, 1}, []time.Duration{0, 65 * minute, 90 * minute, 120 * minute}, []time.Duration{55 * minute}},
+		{"exactly in time", []int64{0, 0, 1}, []time.Duration{0, 10 * minute, 60 * minute}, []time.Duration{60 * minute}},
+		{"no try gets anywhere", []int64{0, 1, 0, 1}, []time.Duration{0, 61 * minute, 100 * minute, 161 * minute}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
+			person := insights.FunnelUserEvents{StepMatches: tc.steps}
+			for _, after := range tc.after {
+				person.Times = append(person.Times, start.Add(after))
+			}
+			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, []string{"a", "b", "c"}, 3600, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Duration
+			for _, row := range rows[1:] {
+				if row.Value == 1 {
+					got = append(got, row.Timing.Avg)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Without a limit the first try always gets the furthest, so its times are the ones to show.
+func TestComputeFunnelTiming_WithoutALimitItIsTheFirstTry(t *testing.T) {
+	random := rand.New(rand.NewPCG(5, 6))
+	start := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	kinds := []string{"a", "b", "c", "d"}
+	for range 2000 {
+		person := insights.FunnelUserEvents{}
+		moments := make([]int, random.IntN(12))
+		for i := range moments {
+			moments[i] = random.IntN(15) // several at the same time now and then
+		}
+		slices.Sort(moments)
+		for _, n := range moments {
+			person.Times = append(person.Times, start.Add(time.Duration(n)*time.Hour))
+			person.StepMatches = append(person.StepMatches, random.Int64N(int64(len(kinds))))
+		}
+		var want []time.Duration
+		var last time.Time
+		next := int64(0)
+		for i, step := range person.StepMatches {
+			if step == next {
+				if step > 0 {
+					want = append(want, person.Times[i].Sub(last))
+				}
+				last = person.Times[i]
+				next++
+			}
+		}
+		for _, windowSec := range []int64{0, 24 * 60 * 60} { // none, and the length of the range
+			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, kinds, windowSec, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Duration
+			for _, row := range rows[1:] {
+				if row.Value == 1 {
+					got = append(got, row.Timing.Avg)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("steps %v at %v within %d s: got %v, want %v", person.StepMatches, moments, windowSec, got, want)
+			}
+		}
+	}
+}
+
 func TestComputeFunnelTiming_GreedyOutOfOrderSteps(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
 	t1 := t0.Add(1 * time.Hour)
@@ -267,8 +355,8 @@ func TestComputeFunnelTiming_MismatchedArraysReturnsError(t *testing.T) {
 
 // TestComputeFunnelTiming_NegativeWindowReturnsError pins the windowSec < 0 guard.
 // Protovalidate enforces gte: 1s for RPC callers, but workers/scripts/tests bypass
-// the interceptor — without this guard, a negative windowSec would produce a negative
-// windowDur and silently disable the conversion-window check (windowDur > 0 → false).
+// the interceptor. Without this guard, a negative windowSec would produce a negative
+// windowDur and silently disable the conversion-window check (windowDur > 0).
 func TestComputeFunnelTiming_NegativeWindowReturnsError(t *testing.T) {
 	if _, err := insights.ComputeFunnelTiming(ctx, "", nil, []string{"a"}, -1, 0); err == nil {
 		t.Fatal("expected error for negative windowSec")
@@ -296,7 +384,7 @@ func TestComputeFunnelTiming_WithBreakdowns(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// 2 breakdowns × 2 steps = 4 rows; insertion order: US first, then DE.
+	// 2 breakdowns x 2 steps = 4 rows; insertion order: US first, then DE.
 	if len(rows) != 4 {
 		t.Fatalf("expected 4 rows, got %d", len(rows))
 	}
@@ -340,36 +428,22 @@ func TestComputeFunnelTiming_WithBreakdowns(t *testing.T) {
 	}
 }
 
+// An event that matches several steps can't be two of them: its entries come with the last step first.
 func TestComputeFunnelTiming_SameKindSteps(t *testing.T) {
-	// Documents the multiIf limitation: when two steps have the same kind,
-	// multiIf short-circuits on the first matching arm and tags every event
-	// as the earlier step. If multiIf could tag the second occurrence as
-	// step 1, the Go walk's `step_match == matched` check would advance the
-	// funnel — but multiIf never produces a step-1 tag here, so step 1
-	// never matches.
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
 	t1 := t0.Add(1 * time.Hour)
 
 	users := []insights.FunnelUserEvents{
-		{
-			// Both events tagged as step 0 by multiIf (same kind)
-			UserKey:     "user-1",
-			Times:       []time.Time{t0, t1},
-			StepMatches: []int64{0, 0},
-		},
+		{UserKey: "once", Times: []time.Time{t0, t0}, StepMatches: []int64{1, 0}},
+		{UserKey: "twice", Times: []time.Time{t0, t0, t1, t1}, StepMatches: []int64{1, 0, 1, 0}},
 	}
 
 	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"page_view", "page_view"}, 0, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	// Step 0 matches, step 1 never matches (both tagged as 0)
-	if rows[0].Value != 1 {
-		t.Errorf("step 0: got %v, want 1", rows[0].Value)
-	}
-	if rows[1].Value != 0 {
-		t.Errorf("step 1: got %v, want 0 (same-kind limitation)", rows[1].Value)
+	if rows[0].Value != 2 || rows[1].Value != 1 || rows[1].Timing.Avg != time.Hour {
+		t.Errorf("got %v and %v people, %v apart, want 2 and 1, an hour apart", rows[0].Value, rows[1].Value, rows[1].Timing.Avg)
 	}
 }
 
@@ -379,7 +453,7 @@ func TestComputeFunnelTiming_WithBreakdownsAndWindow(t *testing.T) {
 	users := []insights.FunnelUserEvents{
 		// US: completes within 1-hour window
 		{UserKey: "u1", Times: []time.Time{t0, t0.Add(30 * time.Minute)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"US"}},
-		// DE: step 1 exceeds the 1-hour window → user counted at step 0 only
+		// DE: step 1 exceeds the 1-hour window, so the user counts at step 0 only
 		{UserKey: "u2", Times: []time.Time{t0, t0.Add(2 * time.Hour)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 	}
 
@@ -388,7 +462,7 @@ func TestComputeFunnelTiming_WithBreakdownsAndWindow(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(rows) != 4 {
-		t.Fatalf("expected 4 rows (2 breakdowns × 2 steps), got %d", len(rows))
+		t.Fatalf("expected 4 rows (2 breakdowns x 2 steps), got %d", len(rows))
 	}
 	// US step 1: completed
 	if rows[1].Value != 1 {
@@ -412,7 +486,7 @@ func TestComputeFunnelTiming_MultiBreakdowns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 2 distinct breakdown combos × 2 steps = 4 rows
+	// 2 distinct breakdown combos x 2 steps = 4 rows
 	if len(rows) != 4 {
 		t.Fatalf("expected 4 rows, got %d", len(rows))
 	}
@@ -511,7 +585,7 @@ func TestComputeFunnelTiming_AvgSumPastInt64(t *testing.T) {
 
 func TestComputeFunnelTiming_MedianEvenCount(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
-	// 4 users with step-1 conversion times: 60s, 120s, 180s, 240s → median = (120+180)/2 = 150
+	// 4 users with step-1 conversion times: 60s, 120s, 180s, 240s, so median = (120+180)/2 = 150
 	users := []insights.FunnelUserEvents{
 		{UserKey: "u1", Times: []time.Time{t0, t0.Add(60 * time.Second)}, StepMatches: []int64{0, 1}},
 		{UserKey: "u2", Times: []time.Time{t0, t0.Add(120 * time.Second)}, StepMatches: []int64{0, 1}},
@@ -611,7 +685,7 @@ func TestComputeFunnelTiming_NoConvertersStepHasZeroDistribution(t *testing.T) {
 
 // TestComputeFunnelTiming_MidFunnelZeroConvertersHasZeroDistribution verifies that an
 // intermediate (non-final) step with zero converters produces a non-nil Timing with an
-// 8-element zero-filled Distribution — same contract as the last step. Guards against
+// 8-element zero-filled Distribution, the same contract as the last step. Guards against
 // step-position-dependent regressions that might handle the final step specially.
 func TestComputeFunnelTiming_MidFunnelZeroConvertersHasZeroDistribution(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
@@ -645,7 +719,7 @@ func TestComputeFunnelTiming_MidFunnelZeroConvertersHasZeroDistribution(t *testi
 
 // TestComputeFunnelTiming_WindowTruncationPerBreakdownIsolatesTiming verifies that when
 // the conversion window truncates some users in each breakdown group, the per-series
-// timing stats reflect only that group's non-truncated users — no cross-series leak.
+// timing stats reflect only that group's non-truncated users, without a cross-series leak.
 func TestComputeFunnelTiming_WindowTruncationPerBreakdownIsolatesTiming(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
 	windowSec := int64(60) // 1-minute window
@@ -664,7 +738,7 @@ func TestComputeFunnelTiming_WindowTruncationPerBreakdownIsolatesTiming(t *testi
 		t.Fatal(err)
 	}
 	if len(rows) != 4 {
-		t.Fatalf("expected 4 rows (2 breakdowns × 2 steps), got %d", len(rows))
+		t.Fatalf("expected 4 rows (2 breakdowns x 2 steps), got %d", len(rows))
 	}
 
 	var usStep1, deStep1 insights.FunnelRow
@@ -702,14 +776,14 @@ func TestComputeFunnelTiming_WindowTruncationPerBreakdownIsolatesTiming(t *testi
 		t.Errorf("DE step 1 median: got %v, want 50s", deStep1.Timing.Median)
 	}
 
-	// Sanity: stats must differ — equality would suggest cross-series pollution.
+	// Sanity: stats must differ, since equality would suggest cross-series pollution.
 	if usStep1.Timing.Avg == deStep1.Timing.Avg {
 		t.Errorf("US and DE avg must differ; both = %v (cross-series leak?)", usStep1.Timing.Avg)
 	}
 }
 
 // TestComputeFunnelTiming_PerBreakdownTimingConvergence verifies that median, p95, and
-// the distribution histogram are computed independently per breakdown series — i.e. that
+// the distribution histogram are computed independently per breakdown series, i.e. that
 // stats do not pool across breakdown keys. Without per-series aggregation, the US median
 // (which uses sub-second deltas) would be polluted by the DE deltas (multi-hour deltas)
 // or vice versa, and the regression would not show in the count-or-avg-only assertions
@@ -718,11 +792,11 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
 
 	users := []insights.FunnelUserEvents{
-		// US: deltas 10s and 20s → median 15, p95 20, both in bucket 0 ("0-30s")
+		// US: deltas 10s and 20s, so median 15, p95 20, both in bucket 0 ("0-30s")
 		{UserKey: "us-1", Times: []time.Time{t0, t0.Add(10 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"US"}},
 		{UserKey: "us-2", Times: []time.Time{t0, t0.Add(20 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"US"}},
 
-		// DE: deltas 600s, 1200s, 7200s → median 1200, p95 7200, distribution spans buckets 2/4/6
+		// DE: deltas 600s, 1200s, 7200s, so median 1200, p95 7200, distribution spans buckets 2/4/6
 		{UserKey: "de-1", Times: []time.Time{t0, t0.Add(600 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 		{UserKey: "de-2", Times: []time.Time{t0, t0.Add(1200 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 		{UserKey: "de-3", Times: []time.Time{t0, t0.Add(7200 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
@@ -733,7 +807,7 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// 2 breakdowns × 2 steps = 4 rows; insertion order: US first (first user seen), then DE.
+	// 2 breakdowns x 2 steps = 4 rows; insertion order: US first (first user seen), then DE.
 	if len(rows) != 4 {
 		t.Fatalf("expected 4 rows, got %d", len(rows))
 	}
@@ -755,7 +829,7 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 	if usStep1.Timing.Median != 15*time.Second {
 		t.Errorf("US median: got %v, want 15s", usStep1.Timing.Median)
 	}
-	// US: ceil(0.95*2)=2 → idx 1 → 20
+	// US: ceil(0.95*2)=2, so index 1, 20
 	if usStep1.Timing.P95 != 20*time.Second {
 		t.Errorf("US p95: got %v, want 20s", usStep1.Timing.P95)
 	}
@@ -767,11 +841,11 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 		}
 	}
 
-	// DE: 3 deltas — odd length, median is middle = 1200
+	// DE: 3 deltas, an odd length, so the median is the middle one, 1200
 	if deStep1.Timing.Median != 1200*time.Second {
 		t.Errorf("DE median: got %v, want 1200s", deStep1.Timing.Median)
 	}
-	// DE: ceil(0.95*3)=3 → idx 2 → 7200
+	// DE: ceil(0.95*3)=3, so index 2, 7200
 	if deStep1.Timing.P95 != 7200*time.Second {
 		t.Errorf("DE p95: got %v, want 7200s", deStep1.Timing.P95)
 	}
@@ -783,7 +857,7 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 		}
 	}
 
-	// Sanity: the medians MUST differ — that's the regression a pooled aggregation would hide.
+	// Sanity: the medians MUST differ. That's the regression a pooled aggregation would hide.
 	if usStep1.Timing.Median == deStep1.Timing.Median {
 		t.Errorf("series medians should differ; got both = %v (stats pooled across breakdowns?)", usStep1.Timing.Median)
 	}
@@ -791,7 +865,7 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 
 // TestComputeFunnelTiming_WindowTruncationExcludesFromTiming verifies that a user truncated
 // at step N by the conversion window does not contribute to step N's median, p95, or
-// distribution — only to step N-1's. Without this, the timing fields would silently include
+// distribution, only to step N-1's. Without this, the timing fields would silently include
 // or exclude users inconsistently with the count.
 func TestComputeFunnelTiming_WindowTruncationExcludesFromTiming(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
@@ -800,9 +874,9 @@ func TestComputeFunnelTiming_WindowTruncationExcludesFromTiming(t *testing.T) {
 	users := []insights.FunnelUserEvents{
 		// All three reach step 1 at t0+30s (delta 30s from step 0).
 		// Steps 0, 1, 2:
-		//   user-A: step 2 at t0+60s   (delta 30s, within window) → contributes
-		//   user-B: step 2 at t0+3700s (delta 3670s, EXCEEDS window) → truncated, excluded from step 2
-		//   user-C: step 2 at t0+90s   (delta 60s, within window) → contributes
+		//   user-A: step 2 at t0+60s   (delta 30s, within window), contributes
+		//   user-B: step 2 at t0+3700s (delta 3670s, EXCEEDS window), truncated, excluded from step 2
+		//   user-C: step 2 at t0+90s   (delta 60s, within window), contributes
 		{UserKey: "user-A", Times: []time.Time{t0, t0.Add(30 * time.Second), t0.Add(60 * time.Second)}, StepMatches: []int64{0, 1, 2}},
 		{UserKey: "user-B", Times: []time.Time{t0, t0.Add(30 * time.Second), t0.Add(3700 * time.Second)}, StepMatches: []int64{0, 1, 2}},
 		{UserKey: "user-C", Times: []time.Time{t0, t0.Add(30 * time.Second), t0.Add(90 * time.Second)}, StepMatches: []int64{0, 1, 2}},
@@ -826,7 +900,7 @@ func TestComputeFunnelTiming_WindowTruncationExcludesFromTiming(t *testing.T) {
 	if rows[2].Timing.Median != 45*time.Second {
 		t.Errorf("step 2 median: got %v, want 45s (truncated B must not contribute)", rows[2].Timing.Median)
 	}
-	// p95 of [30, 60]: ceil(0.95*2)=2 → idx 1 → 60
+	// p95 of [30, 60]: ceil(0.95*2)=2, so index 1, 60
 	if rows[2].Timing.P95 != 60*time.Second {
 		t.Errorf("step 2 p95: got %v, want 60s", rows[2].Timing.P95)
 	}

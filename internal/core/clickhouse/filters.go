@@ -420,6 +420,73 @@ func matchesNoValue(f *commonv1.PropertyFilter) bool {
 	return false
 }
 
+// NeverBoth reports whether no event can pass both f and g, since they want two things of the same property. It
+// doesn't compare numbers, and what it can't tell it takes for possible.
+func NeverBoth(f, g *commonv1.PropertyFilter) bool {
+	const profile = commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
+	if f.GetProperty() != g.GetProperty() || f.GetSource() == profile || g.GetSource() == profile {
+		return false
+	}
+	return passesNoneOf(f, g) || passesNoneOf(g, f)
+}
+
+// passesNoneOf reports whether f passes none of the values that g does.
+func passesNoneOf(f, g *commonv1.PropertyFilter) bool {
+	switch g.GetOperator() {
+	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:
+		return !passes(f, g.GetValue())
+	case commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET:
+		return !passes(f, "")
+	case commonv1.FilterOperator_FILTER_OPERATOR_IN:
+		return !slices.ContainsFunc(g.GetValues(), func(value string) bool { return passes(f, value) })
+	case commonv1.FilterOperator_FILTER_OPERATOR_CONTAINS:
+		return f.GetOperator() == commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS && strings.Contains(g.GetValue(), f.GetValue())
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS,
+		commonv1.FilterOperator_FILTER_OPERATOR_IS_SET,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN,
+		commonv1.FilterOperator_FILTER_OPERATOR_LTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_GTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_LT,
+		commonv1.FilterOperator_FILTER_OPERATOR_GT,
+		commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_BETWEEN:
+		return false
+	}
+	return false
+}
+
+// passes reports whether an event whose property is value, "" for one without it, passes f, as operatorCondition has
+// ClickHouse do. A filter by numbers passes every value here.
+func passes(f *commonv1.PropertyFilter, value string) bool {
+	switch f.GetOperator() {
+	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:
+		return value == f.GetValue()
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS:
+		return value != f.GetValue()
+	case commonv1.FilterOperator_FILTER_OPERATOR_CONTAINS:
+		return strings.Contains(value, f.GetValue())
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS:
+		return !strings.Contains(value, f.GetValue())
+	case commonv1.FilterOperator_FILTER_OPERATOR_IS_SET:
+		return value != ""
+	case commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET:
+		return value == ""
+	case commonv1.FilterOperator_FILTER_OPERATOR_IN:
+		return slices.Contains(f.GetValues(), value)
+	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN:
+		return !slices.Contains(f.GetValues(), value)
+	case commonv1.FilterOperator_FILTER_OPERATOR_LTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_GTE,
+		commonv1.FilterOperator_FILTER_OPERATOR_LT,
+		commonv1.FilterOperator_FILTER_OPERATOR_GT,
+		commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN,
+		commonv1.FilterOperator_FILTER_OPERATOR_NOT_BETWEEN:
+		return true
+	}
+	return true
+}
+
 func numericSQLComparator(op commonv1.FilterOperator) string {
 	switch op {
 	case commonv1.FilterOperator_FILTER_OPERATOR_LTE:
