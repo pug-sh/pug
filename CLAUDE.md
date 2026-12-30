@@ -248,9 +248,8 @@ make clickstack
 # plays on in real time. One process at a time writes the demo, under an advisory lock
 # on a Postgres connection of its own, so no pooler in transaction mode. It writes
 # straight to ClickHouse, without NATS, so it depends on no other worker. Deleting the
-# demo project (`pug projects delete`) has it build a new one. A database whose demo is
-# older than the script goes on with that one until PUG_DEMO_REBUILD_ENABLED has the
-# worker build the new one beside it.
+# demo project (`pug projects delete`) has it build a new one. Beside a demo from before
+# v0.0.108 it builds the new one too, and the old one stays until somebody deletes it.
 ./bin/pug worker demo
 
 # Operator CLI for org domains. Postgres only; settings stay the org admins' choice,
