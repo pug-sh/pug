@@ -77,3 +77,30 @@ func TestFetchPaymentWithNullTaxFailsOnlyOnACharge(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodePayment(t *testing.T) {
+	p, err := DecodePayment([]byte(`{"type":"payment.failed","timestamp":"2026-12-01T10:31:00Z","data":{
+		"payment_id":"pay_1","subscription_id":"sub_1","created_at":"2026-12-01T10:30:00Z","currency":"USD","total_amount":4720,"tax":720,
+		"error_code":"card_declined","error_message":"Ask the customer for another card."}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.PaymentID != "pay_1" || p.SubscriptionID != "sub_1" || !p.CreatedAt.Equal(time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC)) ||
+		p.Currency != "USD" || p.TotalAmount != 4720 || p.Tax == nil || *p.Tax != 720 || p.ErrorCode == nil || *p.ErrorCode != "card_declined" {
+		t.Errorf("payment = %+v", p)
+	}
+	p, err = DecodePayment([]byte(`{"type":"payment.succeeded","data":{"payment_id":"pay_2","created_at":"2026-12-01T10:30:00Z","total_amount":4720,"tax":null,"error_code":null}}`))
+	if err != nil || p.PaymentID != "pay_2" || p.Tax != nil || p.ErrorCode != nil {
+		t.Errorf("payment = %+v, %v; want it without a tax, which nobody knows, and without a reason", p, err)
+	}
+	for name, delivery := range map[string]string{
+		"no JSON":                  `{`,
+		"another shape":            `{"type":"payment.failed","data":{"payment_id":"pay_1","created_at":"2026-12-01T10:30:00Z","total_amount":"47.20"}}`,
+		"a payment without an id":  `{"type":"payment.failed","data":{"id":"pay_1","created_at":"2026-12-01T10:30:00Z"}}`,
+		"a payment without a time": `{"type":"payment.failed","data":{"payment_id":"pay_1"}}`,
+	} {
+		if p, err := DecodePayment([]byte(delivery)); err == nil {
+			t.Errorf("%s was read as %+v", name, p)
+		}
+	}
+}
