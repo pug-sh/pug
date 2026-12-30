@@ -679,7 +679,7 @@ the day, with event ids derived the same way.
 
 The demo is one project in the demo's org: a finished one, else the one that is
 being built, else an old one. Visitors get the org's oldest live project
-(`DemoSignIn`).
+(`DemoSignIn`), and the app shows them no other.
 
 ### In place of an old demo
 
@@ -687,16 +687,15 @@ A release changes nothing by itself: the worker goes on with the old demo until
 `PUG_DEMO_REBUILD_ENABLED` is on. Then it builds the new one beside it.
 
 1. It creates the project "Pug & Pals (being built)" and adds the goals. From then on
-   the old demo gets no new traffic. Visitors still get it, but they have the new one in
-   the project menu under that name.
+   the old demo gets no new traffic. Visitors still get it, and don't see the new one.
 2. It writes the history day by day, with pug's look at each. After each day it rests
    for as long as the day took, so that other projects' queries get their turn. Its
    log has a line for every ten days. A restart goes on where it stopped.
 3. At the very end the project gets its name, and the start of its history as its
    creation time. Pug's jobs judge nothing before a project's creation, so they never
    see a history that is written in part. The new project is now the oldest one, so
-   new visitors get it. Someone who was in the old demo before stays there until it is
-   deleted, and has both in the project menu.
+   visitors get it, also those who were in the old demo before. A tab that is open in
+   the old one stays there until it reloads.
 
 Don't rename the project while it is being built. The worker knows it by its name.
 
@@ -706,7 +705,8 @@ Then look at it, and by hand:
   `pug projects delete <project id> --actor <who>`. The worker logged this line with the
   id when it created the new project. An hour later `pug cron purge` starts to erase the
   old one's events. An old demo from before the new one's history is still the oldest
-  project, so visitors only get the new one after this.
+  project, so visitors only get the new one after this. To look at it before, sign in
+  as the org's admin (`PUG_DEMO_ADMIN_PASSWORD`).
 - **To go back,** turn the setting off first, and then delete the new project. The worker
   goes on with the old one within a minute. The other way round it would begin to build
   another.
@@ -723,7 +723,9 @@ visitors see while it is being written. With an old demo still there it is as ab
 
 ### What comes with it
 
-1. The project id changes, so links to pages inside the demo stop resolving.
+1. The project id changes. A visitor's link to a page of the old demo opens the same
+   page in the new one, or the list if it names a board or a person, whose ids are
+   only in the old one.
 2. Tabs that are open in a deleted demo fail until they reload.
 3. The demo org's usage counts both projects for the current period, because
    deletion keeps usage. The demo org is not billed.
@@ -747,8 +749,8 @@ sessions of 10,000 people, with a sale and a push day every six weeks and an app
 every eight. It has no goals, and all its notes are the owner's.
 
 These settings are for the old demo only: `PUG_DEMO_PEAK_SESSIONS_PER_MIN`,
-`PUG_DEMO_SEED_COUNT` and `PUG_DEMO_SEED_BATCH`. They and the generator go once
-demo.pug.sh has the new demo.
+`PUG_DEMO_SEED_COUNT` and `PUG_DEMO_SEED_BATCH`. demo.pug.sh has the new demo, so they
+and the generator can go.
 
 ## Tests
 
