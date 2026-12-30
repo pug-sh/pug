@@ -20,6 +20,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron/recordings"
 	"github.com/pug-sh/pug/internal/app/cron/releases"
 	"github.com/pug-sh/pug/internal/app/cron/retention"
+	"github.com/pug-sh/pug/internal/app/cron/selfanalytics"
 	"github.com/pug-sh/pug/internal/app/cron/tiles"
 	"github.com/pug-sh/pug/internal/app/cron/usage"
 	"github.com/pug-sh/pug/internal/app/cron/weekly"
@@ -29,6 +30,7 @@ import (
 	corebursts "github.com/pug-sh/pug/internal/core/bursts"
 	corenotes "github.com/pug-sh/pug/internal/core/notes"
 	coreretention "github.com/pug-sh/pug/internal/core/retention"
+	coreselfanalytics "github.com/pug-sh/pug/internal/core/selfanalytics"
 	"github.com/pug-sh/pug/internal/deps/endorsely"
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
@@ -39,14 +41,15 @@ type settings struct {
 	TileRefresh   config.DefaultOn `env:"PUG_TILE_REFRESH_ENABLED,default=true"`
 	IdeaTests     config.DefaultOn `env:"PUG_IDEA_TESTS_ENABLED,default=true"`
 
-	Affiliates endorsely.Config
-	Alerts     corealerts.Kinds
-	Billing    corebilling.Config
-	Bursts     corebursts.Config
-	Notes      corenotes.Config
-	Releases   releases.Config
-	Retention  coreretention.Config
-	Storage    s3store.Config
+	Affiliates    endorsely.Config
+	Alerts        corealerts.Kinds
+	Billing       corebilling.Config
+	Bursts        corebursts.Config
+	Notes         corenotes.Config
+	Releases      releases.Config
+	Retention     coreretention.Config
+	SelfAnalytics coreselfanalytics.Config
+	Storage       s3store.Config
 }
 
 type job struct {
@@ -85,6 +88,7 @@ func jobs(ctx context.Context, cfg settings) ([]job, error) {
 		{cron.JobRetention, 24 * time.Hour, retention.Run, unless(cfg.Retention.Enabled || storage != nil, "PUG_RETENTION_ENABLED is off, and there is no replay storage")},
 		{cron.JobRecordings, 5 * time.Minute, recordings.Run, unless(storage != nil, "no replay storage (PUG_RECORDINGS_S3_*)")},
 		{cron.JobAffiliates, time.Hour, affiliates.Run, unless(affiliateProgram != nil, "PUG_ENDORSELY_* isn't set")},
+		{cron.JobSelfAnalytics, 5 * time.Minute, selfanalytics.Run, unless(cfg.SelfAnalytics.ProjectID != "", "PUG_SELF_ANALYTICS_PROJECT_ID isn't set")},
 		// After usage, whose counts it bills from.
 		{cron.JobBillingReconcile, time.Hour, billing.Run, unless(cfg.Billing.Enabled, "PUG_BILLING_ENABLED is off")},
 		{cron.JobBillingMeter, time.Hour, meter.Run, unless(cfg.Billing.Enabled, "PUG_BILLING_ENABLED is off")},

@@ -328,7 +328,8 @@ set
   thresholds    = $9,
   header        = $10,
   visualization = $11,
-  payload_hash  = $12
+  payload_hash  = $12,
+  create_time   = case when dt.kind = $3 then dt.create_time else now() end
 from dashboards d
 where dt.id = $13
   and dt.dashboard_id = $14
@@ -365,6 +366,8 @@ type UpsertDashboardTileUpdateParams struct {
 // compared too, since a tile saved as unreadable or changed by a patch has a hash
 // that isn't its content's (keepStored, patchTile.encode). A column left out of the
 // comparison loses its changes.
+// A tile that becomes another kind, such as a text that becomes a chart, gets a new
+// create_time: a project's first chart has its date from there (self_analytics.sql).
 // Existence / ownership is validated by the caller via the prior tile-id load; the
 // join onto dashboards is defense-in-depth.
 func (q *Queries) UpsertDashboardTileUpdate(ctx context.Context, arg UpsertDashboardTileUpdateParams) (int64, error) {

@@ -585,6 +585,24 @@ type RetentionState struct {
 	RecordingPendingSince pgtype.Timestamptz
 }
 
+type SelfAnalyticsEvent struct {
+	ProjectID  string
+	Kind       string
+	Key        string
+	CustomerID string
+	Event      []byte
+	CreateTime pgtype.Timestamptz
+	SentTime   pgtype.Timestamptz
+}
+
+type SelfAnalyticsSubscription struct {
+	ProjectID          string
+	SubscriptionID     string
+	Status             string
+	PlanSlug           string
+	CurrentPeriodStart pgtype.Timestamptz
+}
+
 type UsageDaily struct {
 	Day               pgtype.Date
 	EventCount        int64
