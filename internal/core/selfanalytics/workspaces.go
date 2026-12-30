@@ -62,6 +62,7 @@ func (s *Service) lookAtRoles(ctx context.Context, members []dbread.ListChangedR
 	for _, m := range members {
 		seen.OrgIds = append(seen.OrgIds, m.OrgID)
 		seen.CustomerIds = append(seen.CustomerIds, m.CustomerID)
+		seen.CreateTimes = append(seen.CreateTimes, m.CreateTime)
 		seen.Roles = append(seen.Roles, m.Role)
 		if !m.LastRole.Valid {
 			continue

@@ -236,6 +236,10 @@ func TestRoleChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	leave := func(customer string) {
+		t.Helper()
+		f.exec("delete from org_members where org_id = $1 and customer_id = $2", acme, customer)
+	}
 	var meanwhile func() // what happens during the next look, once it has read the roles
 	// changed looks at all roles and returns the changes that it tells of, each as the member's id and their old and new role.
 	changed := func() (told []string) {
@@ -285,7 +289,7 @@ func TestRoleChanges(t *testing.T) {
 	give(bo, coreorgs.RoleMember)
 	give(bo, coreorgs.RoleViewer)
 	want("there and back between two looks")
-	f.exec("delete from org_members where org_id = $1 and customer_id = $2", acme, bo)
+	leave(bo)
 	f.join(acme, bo, admin, day(4))
 	want("somebody who left and came back")
 	give(bo, coreorgs.RoleMember)
@@ -301,8 +305,18 @@ func TestRoleChanges(t *testing.T) {
 	want("the look after that")
 	give(cy, coreorgs.RoleMember)
 	want("the next role of whoever opted in", cy+" viewer member")
+	give(bo, coreorgs.RoleAdmin)
+	meanwhile = func() {
+		leave(bo)
+		f.join(acme, bo, viewer, day(5))
+	}
+	want("somebody with a new role leaves and comes back while a look runs", bo+" viewer admin")
+	want("the look after they came back")
 	give(bo, coreorgs.RoleMember)
-	want("a role they had before that look", bo+" viewer member")
+	meanwhile = func() { leave(bo) }
+	want("somebody with a new role leaves while a look runs", bo+" viewer member")
+	f.join(acme, bo, member, day(6))
+	want("the same role as before they left")
 
 	f.exec("alter table self_analytics_members add constraint broken check (role <> 'ORG_ROLE_ADMIN') not valid")
 	give(bo, coreorgs.RoleAdmin)

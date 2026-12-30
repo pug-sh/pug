@@ -55,7 +55,8 @@ func (q *Queries) GetSelfAnalyticsLook(ctx context.Context, task string) (GetSel
 }
 
 const listChangedRoles = `-- name: ListChangedRoles :many
-select m.org_id, m.customer_id, m.role, l.role as last_role, now()::timestamptz as seen_time, (m.org_id || '/' || m.customer_id)::text as key
+select m.org_id, m.customer_id, m.create_time, m.role, l.role as last_role, now()::timestamptz as seen_time,
+  (m.org_id || '/' || m.customer_id)::text as key
 from org_members m
 left join self_analytics_members l on l.org_id = m.org_id and l.customer_id = m.customer_id and l.project_id = $1
 where m.org_id || '/' || m.customer_id > $2::text and l.role is distinct from m.role
@@ -72,6 +73,7 @@ type ListChangedRolesParams struct {
 type ListChangedRolesRow struct {
 	OrgID      string
 	CustomerID string
+	CreateTime pgtype.Timestamptz
 	Role       string
 	LastRole   pgtype.Text
 	SeenTime   pgtype.Timestamptz
@@ -92,6 +94,7 @@ func (q *Queries) ListChangedRoles(ctx context.Context, arg ListChangedRolesPara
 		if err := rows.Scan(
 			&i.OrgID,
 			&i.CustomerID,
+			&i.CreateTime,
 			&i.Role,
 			&i.LastRole,
 			&i.SeenTime,

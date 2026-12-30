@@ -213,7 +213,8 @@ limit @page_size;
 -- name: ListChangedRoles :many
 -- Members who are new since the last look or have another role than it saw, by key, the ids of their organization and their
 -- account. last_role is null for a new one. Nothing says when a role changed, so seen_time is now.
-select m.org_id, m.customer_id, m.role, l.role as last_role, now()::timestamptz as seen_time, (m.org_id || '/' || m.customer_id)::text as key
+select m.org_id, m.customer_id, m.create_time, m.role, l.role as last_role, now()::timestamptz as seen_time,
+  (m.org_id || '/' || m.customer_id)::text as key
 from org_members m
 left join self_analytics_members l on l.org_id = m.org_id and l.customer_id = m.customer_id and l.project_id = @project_id
 where m.org_id || '/' || m.customer_id > @after_key::text and l.role is distinct from m.role
