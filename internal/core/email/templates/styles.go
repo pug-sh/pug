@@ -12,8 +12,8 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .logo { width:36px; height:36px; border-radius:12px; vertical-align:middle; }
 .wordmark { font-family:` + FontSans + `; font-size:18px; font-weight:500; letter-spacing:-0.025em; color:` + ColorHeading + `; padding-left:12px; vertical-align:middle; }
 .card { background-color:` + ColorCard + `; border:1px solid ` + ColorBorder + `; border-radius:10px; padding:28px 24px; }
-.h1 { font-family:` + FontSans + `; font-size:22px; font-weight:500; letter-spacing:-0.013em; color:` + ColorHeading + `; margin:0 0 12px; }
-.p { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 16px; }
+.h1 { font-family:` + FontSans + `; font-size:22px; font-weight:500; letter-spacing:-0.013em; color:` + ColorHeading + `; margin:0 0 12px; word-break:break-word; }
+.p { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 16px; word-break:break-word; }
 .list { margin:0 0 16px 20px; padding:0; }
 .item { font-family:` + FontSans + `; font-size:16px; line-height:1.55; color:` + ColorForeground + `; margin:0 0 4px; }
 .muted { font-family:` + FontSans + `; font-size:13px; line-height:1.5; color:` + ColorMutedForeground + `; }

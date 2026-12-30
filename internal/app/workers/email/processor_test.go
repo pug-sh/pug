@@ -354,6 +354,16 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 		t.Fatalf("unexpected invite link: %q", provider.msgs[0].TextBody)
 	}
 
+	if _, err := write.MarkCustomerEmailVerified(ctx, customer.ID); err != nil {
+		t.Fatalf("MarkCustomerEmailVerified: %v", err)
+	}
+	if err := processor.ProcessMessage(ctx, data); err != nil {
+		t.Fatalf("ProcessMessage: %v", err)
+	}
+	if want := "Inviter (inviter@example.com) invited you to join Worker Org"; !strings.Contains(provider.msgs[1].TextBody, want) {
+		t.Errorf("the invite of someone who proved their address lacks %q: %q", want, provider.msgs[1].TextBody)
+	}
+
 	addLanguage(t)
 	job.GetOrgMemberInvite().SetLanguage("qaa")
 	if data, err = proto.Marshal(job); err != nil {
@@ -362,7 +372,7 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	if err := processor.ProcessMessage(ctx, data); err != nil {
 		t.Fatalf("ProcessMessage: %v", err)
 	}
-	if got := provider.msgs[1].Subject; got != "qaa invite" {
+	if got := provider.msgs[2].Subject; got != "qaa invite" {
 		t.Errorf("subject = %q, want the one in the job's language", got)
 	}
 }

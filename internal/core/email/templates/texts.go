@@ -8,7 +8,7 @@ import (
 )
 
 // Texts is every word of the sign-in and invite emails in one language. {product},
-// {org} and {inviter} stand for names.
+// {org} and {inviter} stand for names, {sender} for the inviter's name and address.
 type Texts struct {
 	Language string // Its tag, as attribution.NormalizeLocale writes it.
 
@@ -34,8 +34,9 @@ type Texts struct {
 	InvitePlainLink   string
 	InvitePlainFooter string
 
-	// In place of the ones above when the inviter's account has no name.
-	UnnamedInviteSubject   string
+	// In place of InviteSubject when the inviter has no name.
+	UnnamedInviteSubject string
+	// In place of the others when there is no address to show either.
 	UnnamedInvitePreview   string
 	UnnamedInviteBody      string
 	UnnamedInvitePlainBody string

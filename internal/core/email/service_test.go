@@ -54,7 +54,7 @@ func TestSendOrgMemberInvite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "", "key-3"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", coreemail.Inviter{}, "tok", "", "key-3"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if cap.got.From != "noreply@operator.com" {
@@ -98,14 +98,14 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Ac\r\nme", "Al\r\nice", "tok", "", "k1"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Ac\r\nme", coreemail.Inviter{Name: "Al\r\nice"}, "tok", "", "k1"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Alice invited you to join Acme"; cap.got.Subject != want {
 		t.Fatalf("with-inviter subject = %q, want %q", cap.got.Subject, want)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "", "k2"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", coreemail.Inviter{}, "tok", "", "k2"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Invitation to join Acme"; cap.got.Subject != want {
@@ -115,13 +115,33 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 
 // A sign-in link or an invite is how its reader gets into pug, so no
 // unsubscribe may ever stop one.
+// A cut address would name somebody else, and on a phone a long one must wrap.
+func TestServiceInviteKeepsTheWholeAddress(t *testing.T) {
+	cap := &captureProvider{}
+	svc, err := coreemail.NewService(coreemail.Config{DashboardBaseURL: "https://dashboard.example", From: "noreply@operator.com"}, cap)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	address := strings.Repeat("a", 150) + "@example.com"
+	if err := svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", coreemail.Inviter{Name: "Alice", Email: address}, "tok", "", "k1"); err != nil {
+		t.Fatalf("SendOrgMemberInvite: %v", err)
+	}
+	want := "Alice (" + address + ") invited you to join Acme on Pug."
+	if !strings.Contains(cap.got.TextBody, want) {
+		t.Errorf("the plain text lacks %q: %s", want, cap.got.TextBody)
+	}
+	if wraps := regexp.MustCompile(`<p [^>]*word-break: ?break-word[^>]*>` + regexp.QuoteMeta(want)); !wraps.MatchString(cap.got.HTMLBody) {
+		t.Errorf("no paragraph that breaks long words says %q: %s", want, cap.got.HTMLBody)
+	}
+}
+
 func TestAccountEmailNeverUnsubscribes(t *testing.T) {
 	sends := map[string]func(context.Context, *coreemail.Service) error{
 		"magic link": func(ctx context.Context, svc *coreemail.Service) error {
 			return svc.SendMagicLink(ctx, "to@example.com", "tok", "", "key-1")
 		},
 		"invite": func(ctx context.Context, svc *coreemail.Service) error {
-			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", "Alice", "tok", "", "key-2")
+			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", coreemail.Inviter{Name: "Alice"}, "tok", "", "key-2")
 		},
 	}
 	notes := map[string]string{
