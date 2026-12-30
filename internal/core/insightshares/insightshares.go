@@ -87,12 +87,17 @@ func (s *Service) Create(ctx context.Context, projectID, timezone, customerID st
 	if err != nil {
 		return nil, broken(ctx, fmt.Errorf("encode a chart link: %w", err))
 	}
+	// The query as it is stored, which a sunburst makes larger than it was sent.
+	spec, err := coredashboards.MapToSpecMessage(params.InsightQuery)
+	if err != nil {
+		return nil, broken(ctx, fmt.Errorf("read back a chart link's query: %w", err))
+	}
 	loc := coredashboards.ReportingLocation(ctx, projectID, timezone)
 	own, ok := ownDates(ctx, params.RollingRange, params.RangeFrom, params.RangeTo, now, loc)
 	if !ok {
 		return nil, invalid("rolling_range %s has no dates", params.RollingRange.String)
 	}
-	if err := check(req.GetInsight().GetSpec(), req.GetGranularity(), own, timezone); err != nil {
+	if err := check(spec, req.GetGranularity(), own, timezone); err != nil {
 		return nil, err
 	}
 

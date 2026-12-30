@@ -13,6 +13,9 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	"github.com/pug-sh/pug/internal/core/sharelinks"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -83,6 +86,14 @@ func hidden(q *insightsv1.EventQuery) *insightsv1.EventQuery {
 	return q
 }
 
+func by(properties ...string) []*insightsv1.Breakdown {
+	breakdowns := make([]*insightsv1.Breakdown, len(properties))
+	for i := range properties {
+		breakdowns[i] = insightsv1.Breakdown_builder{Property: &properties[i]}.Build()
+	}
+	return breakdowns
+}
+
 func trends(formulas []string, events ...*insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
 	spec := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: events}.Build()
 	for _, f := range formulas {
@@ -108,7 +119,7 @@ func signups() *insightsharesv1.CreateRequest {
 func TestCreate_KeepsTheWholeChart(t *testing.T) {
 	l := newLinks(t)
 	spec := trends([]string{"100 * B / A"}, count("visit"), count("signup"), hidden(count("refund")))
-	spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()})
+	spec.SetBreakdowns(by("plan"))
 	req := insightsharesv1.CreateRequest_builder{
 		DisplayName: proto.String("  Signups by plan "),
 		Insight:     insight(spec),
@@ -170,6 +181,10 @@ func TestCreate_RefusesAChartThatCantHaveALink(t *testing.T) {
 		}, "reads event B, which is hidden"},
 		"a formula with a mistake": {func(r *insightsharesv1.CreateRequest) { r.SetInsight(insight(trends([]string{"A +"}, count("visit")))) }, `formula "A +"`},
 		"a chart over 256 KiB":     {func(r *insightsharesv1.CreateRequest) { r.SetInsight(insight(trends(nil, long))) }, "larger than 256 KiB"},
+		"a sunburst over 256 KiB once it is stored": {func(r *insightsharesv1.CreateRequest) {
+			r.SetInsight(insight(insightstest.OfSize(coreinsights.MaxSpecBytes)))
+			r.SetViewMode(dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST)
+		}, "larger than 256 KiB"},
 		"hours of the week over more than a year": {func(r *insightsharesv1.CreateRequest) {
 			r.SetInsight(insight(hours))
 			r.SetTimeRange(rangeOf("2024-06-01T00:00:00Z", "2026-01-01T00:00:00Z"))
@@ -196,7 +211,8 @@ func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 	charts := map[insightsv1.InsightType][]insightsv1.InsightQuerySpec_builder{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: {
 			{Events: one},
-			{Events: two, Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()}},
+			{Events: two, Breakdowns: by("plan")},
+			{Events: one, Breakdowns: by("country", "city"), NestBreakdowns: proto.Bool(true)},
 			{Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(), CombineKinds: proto.Bool(true)}.Build()}},
 		},
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION: {{Events: one}},
@@ -242,6 +258,31 @@ func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// A sunburst draws nested totals alone and no other view draws them, so a link holds both or neither, as a tile does.
+func TestEncode_PairsASunburstWithNestedTotals(t *testing.T) {
+	for view, nested := range map[dashboardsv1.DashboardTileViewMode]bool{
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST: true,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_TABLE:    false,
+	} {
+		req := signups()
+		req.SetViewMode(view)
+		spec := req.GetInsight().GetSpec()
+		spec.SetBreakdowns(by("country", "city"))
+		spec.SetNestBreakdowns(!nested)
+		params, err := encode(req)
+		if err != nil {
+			t.Fatalf("%s: %v", view, err)
+		}
+		stored, err := coredashboards.MapToSpecMessage(params.InsightQuery)
+		if err != nil {
+			t.Fatalf("%s: %v", view, err)
+		}
+		if params.ViewMode != view.String() || stored.GetNestBreakdowns() != nested {
+			t.Errorf("stored %s with nest_breakdowns %t, want %s with %t", params.ViewMode, stored.GetNestBreakdowns(), view, nested)
 		}
 	}
 }
