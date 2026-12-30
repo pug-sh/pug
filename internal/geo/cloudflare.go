@@ -27,10 +27,7 @@ func (CloudflareProvider) Locate(h http.Header) Location {
 
 	// The visitor IP is personal data and must never be persisted (DPDP/GDPR).
 	// Cloudflare resolves geo from CF-* headers, so the IP is not needed for
-	// enrichment here and is deliberately omitted from the Location. ClientIP
-	// remains available (currently uncalled) as the transient primitive a future
-	// IP-lookup provider (e.g. MaxMind) would use, which must likewise keep the
-	// IP out of the returned Location.
+	// enrichment here and is deliberately omitted from the Location.
 	if v := h.Get(cfHeaderContinent); v != "" {
 		loc[PropContinent] = v
 	}

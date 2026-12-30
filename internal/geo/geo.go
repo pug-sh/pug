@@ -43,12 +43,10 @@ const (
 // Tries CF-Connecting-IP (Cloudflare), then True-Client-IP (CDNs/LBs),
 // then the first address in X-Forwarded-For.
 //
-// No Provider calls it, and neither does anything else: the Cloudflare provider
-// resolves geo from CF-* headers and never reads the IP, and cookieless identity
-// resolution needs the source too, so it calls ClientIPWithSource. This is the
-// bare extraction primitive a future IP-lookup Provider (see Provider) would use
-// — such a provider must hash/use the IP transiently and keep it out of the
-// returned Location, as the raw IP must never be persisted (see PropIP).
+// Callers must use the IP transiently, as the raw IP must never be persisted (see
+// PropIP): MMDBProvider looks it up and keeps it out of the returned Location.
+// Cookieless identity resolution needs the source too, so it calls
+// ClientIPWithSource.
 //
 // Every candidate is parsed and re-serialised, and anything unparseable is
 // skipped rather than returned verbatim. Two reasons, both from the HMAC caller:

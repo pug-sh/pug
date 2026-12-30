@@ -401,7 +401,7 @@ func (s *Server) enrichUserAgent(ctx context.Context, projectID string, authType
 	}
 }
 
-// CDN headers describe whoever opened the connection (the customer's backend on a
+// A request's headers describe whoever opened the connection (the customer's backend on a
 // private-key request, never the visitor), so geo enrichment is skipped there. Such
 // an event keeps the location it was sent with, or has none.
 func (s *Server) enrichGeo(ctx context.Context, projectID string, authType rpc.AuthType, h http.Header, events []*eventsv1.Event) {
@@ -423,9 +423,9 @@ func (s *Server) enrichGeo(ctx context.Context, projectID string, authType rpc.A
 	}
 
 	loc := s.geoProvider.Locate(h)
-	// Defensive: never let a provider leak $ip into storage. The current
-	// Cloudflare provider can't, but a future IP-lookup provider might regress;
-	// the counter makes that regression visible instead of silent.
+	// Defensive: never let a provider leak $ip into storage. None does, but
+	// MMDBProvider reads the IP and might regress; the counter makes that
+	// regression visible instead of silent.
 	if _, ok := loc[geo.PropIP]; ok {
 		ipStrippedCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("source", "provider")))
 	}
