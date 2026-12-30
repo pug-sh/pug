@@ -61,33 +61,33 @@ func (b lockedBoard) unlock(ctx context.Context, password, address string) (*pub
 	return resp.Msg, nil
 }
 
-func TestPassword_OpensALink(t *testing.T) {
-	b := newLockedBoard(t)
-	refused := func(what string, err error, code connect.Code, reason apperr.Reason) {
-		t.Helper()
-		if err == nil {
-			t.Errorf("%s: let in, want %s", what, reason)
-			return
-		}
-		assertCode(t, err, code)
-		assertReason(t, err, reason)
-		// A stranger learns nothing of the dashboard, or whose it is.
-		if said, ok := errors.AsType[*apperr.Error](err); ok && len(said.Details()) != 0 {
-			t.Errorf("%s: the refusal comes with %v", what, said.Details())
-		}
-		for _, secret := range []string{b.shareToken, b.projectID, b.id, "Shared", "Hello"} {
-			if strings.Contains(err.Error(), secret) {
-				t.Errorf("%s: the refusal says %q: %v", what, secret, err)
-			}
+// refused fails unless a stranger was kept out and learned nothing of the link, or whose it is.
+func (b lockedBoard) refused(t *testing.T, what string, err error, code connect.Code, reason apperr.Reason) {
+	t.Helper()
+	if err == nil {
+		t.Errorf("%s: let in, want %s", what, reason)
+		return
+	}
+	assertCode(t, err, code)
+	assertReason(t, err, reason)
+	if said, ok := errors.AsType[*apperr.Error](err); ok && len(said.Details()) != 0 {
+		t.Errorf("%s: the refusal comes with %v", what, said.Details())
+	}
+	for _, secret := range []string{b.shareToken, b.projectID, b.id, "Shared", "Hello"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the refusal says %q: %v", what, secret, err)
 		}
 	}
+}
 
+func TestPassword_OpensALink(t *testing.T) {
+	b := newLockedBoard(t)
 	_, err := b.query(t.Context(), "")
-	refused("without a password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
+	b.refused(t, "without a password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
 	_, err = b.query(t.Context(), "made up")
-	refused("with a made-up token", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
+	b.refused(t, "with a made-up token", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
 	_, err = b.unlock(t.Context(), "another password", "203.0.113.7")
-	refused("with a wrong password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordWrong)
+	b.refused(t, "with a wrong password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordWrong)
 
 	unlocked, err := b.unlock(t.Context(), "a password", "203.0.113.7")
 	if err != nil {
@@ -106,10 +106,10 @@ func TestPassword_OpensALink(t *testing.T) {
 
 	b.setPassword(t, "a new password")
 	_, err = b.query(t.Context(), unlocked.GetViewerToken())
-	refused("with a token from before the new password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
+	b.refused(t, "with a token from before the new password", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
 	b.setPassword(t, "a password")
 	_, err = b.query(t.Context(), unlocked.GetViewerToken())
-	refused("once the first password is back", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
+	b.refused(t, "once the first password is back", err, connect.CodePermissionDenied, apperr.ReasonSharePasswordRequired)
 	b.setPassword(t, "")
 	if open, err := b.query(t.Context(), ""); err != nil || !proto.Equal(open.GetDashboard().GetTiles()[0], opened.GetDashboard().GetTiles()[0]) {
 		t.Errorf("without a password: %v, %v, want what the password opened", open, err)

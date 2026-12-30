@@ -44,6 +44,7 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 |---|---|---|---|
 | `api_keys` | API keys | request | delete |
 | `dashboard_shares` | public dashboard links | request | delete |
+| `insight_shares` | public links to single charts | request | delete |
 | `campaigns` | push campaigns | request | delete |
 | `projects.fcm_service_json` | the FCM service-account key | request | set to null |
 | `profile_devices` | push tokens | job | batches of 5,000 |
@@ -144,10 +145,10 @@ That closes a gap in the old code: a key created between the token listing and
 the delete was never dropped from the cache.
 
 From then on every project query skips the row: the project list,
-`x-project-id` auth and API-key lookups. So does the public share-link lookup,
-which used to read only `dashboard_shares`. Without that, a share created while
-the request runs would keep serving the project's data until the last step. The
-name is free for a new project at once.
+`x-project-id` auth and API-key lookups. So do the lookups of public links, to a
+dashboard or to a chart. Without that, a link created while the request runs would
+keep serving the project's data until the last step. The name is free for a new
+project at once.
 
 ### The job
 

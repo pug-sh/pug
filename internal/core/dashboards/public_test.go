@@ -76,7 +76,7 @@ func TestOnlyARankingOfPeopleListsPeople(t *testing.T) {
 		if kind == insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED || kind == insightsv1.InsightType_INSIGHT_TYPE_TOP_K {
 			continue
 		}
-		if listsPeople(insightsv1.InsightQuerySpec_builder{InsightType: kind.Enum()}.Build()) {
+		if ListsPeople(insightsv1.InsightQuerySpec_builder{InsightType: kind.Enum()}.Build()) {
 			t.Errorf("%s is left out of public links", name)
 		}
 	}
@@ -85,8 +85,8 @@ func TestOnlyARankingOfPeopleListsPeople(t *testing.T) {
 		insightsv1.TopKQuery_DIMENSION_EVENT_KIND: false,
 		insightsv1.TopKQuery_DIMENSION_USER:       true,
 	} {
-		if got := listsPeople(rankingSpec(insightsv1.TopKQuery_builder{Dimension: dimension.Enum()})); got != want {
-			t.Errorf("listsPeople(%s) = %t, want %t", dimension, got, want)
+		if got := ListsPeople(rankingSpec(insightsv1.TopKQuery_builder{Dimension: dimension.Enum()})); got != want {
+			t.Errorf("ListsPeople(%s) = %t, want %t", dimension, got, want)
 		}
 	}
 }

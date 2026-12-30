@@ -1,12 +1,13 @@
 # Shared links
 
 Status: built. `public.dashboards.v1.SharedDashboardsService`, `internal/core/sharelinks`,
-`internal/core/dashboards` (`shares.go`, `public.go`).
+`internal/core/dashboards` (`shares.go`, `public.go`), `internal/core/insightshares`,
+`internal/core/rollingrange`.
 
-A dashboard can have a link that opens it for anyone, without signing in. The link can have a
-password.
+A dashboard can have a link that opens it for anyone, without signing in, and so can a single chart
+from Insights. A link can have a password.
 
-## The link
+## A dashboard's link
 
 `DashboardsService.Update` makes it: `is_public` switches it on and off, and `share_password` sets
 its password, where an empty one takes it away. What a call leaves out stays as it is, so a link can
@@ -28,7 +29,7 @@ little, not too much.
 - **A chart that lists people**, which is a ranking by `DIMENSION_USER`, isn't shown. Its tile keeps
   its name, description, position and header, and has an `error_message` that says so, with the
   reason `PERMISSION_DENIED`. Of its query it has only the insight type and the dimension, and the
-  query doesn't run. `listsPeople` says which charts these are, and lint fails until a new insight
+  query doesn't run. `ListsPeople` says which charts these are, and lint fails until a new insight
   type or dimension is added there.
 - **What a filter looks for** is replaced by a number, wherever the query has a filter. Equal values
   get the same number, since the page asks whether two of its events are the same.
@@ -46,13 +47,54 @@ dashboard and its link alike.
 `TestEveryTextOfAQueryIsDecided` lists every text that a saved query can hold, as drawn or as taken
 out. A new one fails it until somebody decides.
 
+## Links to one chart
+
+`dashboard.insightshares.v1.InsightSharesService` keeps a project's links to single charts, in
+`insight_shares`. Members make, change and delete them, and viewers read the list. A link holds the
+chart as a dashboard's tile does: its query, its view and its options. What somebody changes on
+Insights later doesn't reach it, and another chart needs another link.
+
+The page asks the same `Query` and `Unlock`, which look for a chart when no dashboard has the
+address. The answer is a dashboard with one tile, so all of the above holds for it too, and its
+`single_chart` says which dates it has. A deleted link gets the same `DASHBOARD_NOT_FOUND` as one
+that never was.
+
+`Create` refuses what the page couldn't show: a chart that lists people, and one that can't be drawn
+over its dates. It also refuses a formula that reads a hidden event. The page works formulas out by
+itself, so it would be sent the numbers that somebody has hidden. A project has at most 100 links to
+charts, counted under a lock on its row, so two calls at the same time can't both take the last
+place.
+
+### Its dates
+
+A link has dates that stay, or a range that moves along, such as the last 30 days, which is stored
+by its name (`common.v1.RollingRange`). `internal/core/rollingrange` turns a name into dates in the
+project's time zone, and picks the bars, as the app does for Insights. If they differed, so would
+the numbers of a chart and its link. `testdata/cases.json` there holds what the app's code answers
+in several time zones, at moments such as a month's end and a change of the clocks.
+
+- The first bar is a whole one: by the week, a range that starts on a Thursday is counted from the
+  Sunday before.
+- A range that outgrows its granularity gets the finest one that still fits, as this month by the
+  hour does after two weeks.
+- A range that ends now ends at the start of the minute. Everybody who opens the link within that
+  minute asks the same question, and the rollups can answer it.
+
+### When others may change them
+
+`allow_date_changes` is off unless whoever shares the chart turns it on. While it is off, `Query`
+answers any `time_range` or `granularity` with `SHARE_DATES_FIXED`, even the link's own. While it is
+on, whoever has the link can see the chart over the project's whole history. Links are read from the
+primary database, so a switch turned off, a new password and a deleted link count from the next
+question on.
+
 ## Passwords
 
-The table holds a bcrypt hash. `Dashboard.has_share_password` says that there is a password, and no
-call returns the hash.
+The tables hold a bcrypt hash. `Dashboard.has_share_password` and `InsightShare.has_password` say
+that there is a password, and no call returns the hash.
 
 Until a visitor is in, `Query` answers `SHARE_PASSWORD_REQUIRED` and nothing else, so nobody learns
-the dashboard's name, or whose it is. The check comes before the dashboard is read. `Unlock` takes
+the name of what is shared, or whose it is. `Unlock` takes
 the password and returns a `viewer_token`, which the visitor's browser sends with each `Query`. The
 token is good for 7 days, for this link, and only until its password changes. That holds for a
 password that is taken away and set again too.
@@ -62,9 +104,9 @@ the server stores nothing for it. Its key comes from `PUG_JWT_SECRET_KEY` throug
 token pug makes opens a link, and this one opens nothing else. After that secret is changed,
 everybody enters the password again.
 
-`SharedLink` and `GetSharedDashboard` are the only ways to a dashboard's link.
-`GetSharedDashboard` takes a `sharelinks.Viewer`, and an empty one opens only links without a
-password, so no caller can leave the check out.
+`SharedLink` and `GetSharedDashboard` are the only ways to a dashboard's link, and `SharedLink` and
+`Open` to a chart's. `GetSharedDashboard` and `Open` take a `sharelinks.Viewer`, and an empty one
+opens only links without a password, so no caller can leave the check out.
 
 ## Tries
 
@@ -85,3 +127,7 @@ in.
 
 A server from before passwords knows none, so it opens a link that has one without asking. Its
 migration would drop the passwords; leaving the column there keeps them for the next release.
+
+A server from before links to charts knows none of those either, so they answer
+`DASHBOARD_NOT_FOUND` until the newer release is back. Dropping `insight_shares` would end them for
+good.

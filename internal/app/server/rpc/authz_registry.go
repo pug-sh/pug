@@ -97,6 +97,12 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.ideas.v1.IdeasService/Delete": authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
 	"/dashboard.ideas.v1.IdeasService/Test":   authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
 
+	// --- dashboard.insightshares.v1.InsightSharesService ---
+	"/dashboard.insightshares.v1.InsightSharesService/List":   authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionRead),
+	"/dashboard.insightshares.v1.InsightSharesService/Create": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionCreate),
+	"/dashboard.insightshares.v1.InsightSharesService/Update": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionUpdate),
+	"/dashboard.insightshares.v1.InsightSharesService/Delete": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionDelete),
+
 	// --- dashboard.trackinghealth.v1.TrackingHealthService ---
 	"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": authzspec.ProjGated(authz.ResourceTrackingHealth, authz.ActionRead),
 

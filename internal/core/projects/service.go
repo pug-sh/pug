@@ -115,6 +115,9 @@ func hideProjectInTx(ctx context.Context, w *dbwrite.Queries, project dbwrite.Pr
 	if err := w.DeleteDashboardSharesByProjectID(ctx, project.ID); err != nil {
 		return nil, fmt.Errorf("delete dashboard shares: %w", err)
 	}
+	if err := w.DeleteInsightSharesByProjectID(ctx, project.ID); err != nil {
+		return nil, fmt.Errorf("delete chart links: %w", err)
+	}
 	if err := w.DeleteCampaignsByProjectID(ctx, project.ID); err != nil {
 		return nil, fmt.Errorf("delete campaigns: %w", err)
 	}

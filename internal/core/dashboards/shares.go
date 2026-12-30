@@ -2,8 +2,6 @@ package dashboards
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,18 +16,6 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
-
-// newShareToken returns a 32-byte cryptographically-random token, hex-encoded
-// (64 chars). A link without a password has no other secret to keep strangers from
-// SharedDashboardsService.Query, so it must come from crypto/rand, not a
-// monotonic id generator like xid (mirrors auth.newActionToken).
-func newShareToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("crypto/rand: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
 
 // dbwriteShareToDbread bridges the independently-generated write/read structs
 // for dashboard_shares (the columns match 1:1 but the Go types are distinct, per
@@ -82,7 +68,7 @@ func lookupShare(ctx context.Context, r *dbread.Queries, dashboardID string) (*d
 // CONFLICT preserves the existing ones (see UpsertDashboardShare), so a public link
 // survives a disable/re-enable cycle.
 func setShare(ctx context.Context, w *dbwrite.Queries, projectID, dashboardID string, enabled *bool, passwordHash *string) (*dbread.DashboardShare, error) {
-	token, err := newShareToken()
+	token, err := sharelinks.NewToken()
 	if err != nil {
 		return nil, recordServiceError(ctx, "failed to generate share token", err,
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))

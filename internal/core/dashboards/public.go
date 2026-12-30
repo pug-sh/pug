@@ -17,9 +17,9 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
-// listsPeople reports whether a chart's answer is about single people. The switches name every kind of
+// ListsPeople reports whether a chart's answer is about single people. The switches name every kind of
 // chart and ranking, so that a new one is decided here before anyone with a link can see it.
-func listsPeople(spec *insightsv1.InsightQuerySpec) bool {
+func ListsPeople(spec *insightsv1.InsightQuerySpec) bool {
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K:
 		switch spec.GetTopK().GetDimension() {
