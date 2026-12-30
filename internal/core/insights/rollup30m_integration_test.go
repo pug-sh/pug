@@ -481,6 +481,12 @@ func TestIntegration_Rollup30mEdgesMatchRaw(t *testing.T) {
 		return spec
 	}
 
+	everyKind := func(agg insightsv1.AggregationType, breakdown string) *insightsv1.InsightQuerySpec {
+		spec := parityTrendsSpec(agg, breakdown, false, false)
+		spec.SetEvents([]*insightsv1.EventQuery{together(eventRow("", agg)), eventRow("page_view", total)})
+		return spec
+	}
+
 	users := []string{"u0", "u1", "cookieless-c0", "u2", "u3", "u4"}
 	countries := []string{"US", "DE", "IN", "FR"}
 	for wi, w := range windows {
@@ -525,6 +531,8 @@ func TestIntegration_Rollup30mEdgesMatchRaw(t *testing.T) {
 				{"total with cookieless and bots", parityTrendsSpec(total, "$country", true, true)},
 				{"two events", twoEvents("")},
 				{"two events by country", twoEvents("$country")},
+				{"every kind and an event", everyKind(unique, "")},
+				{"every kind and an event by country", everyKind(total, "$country")},
 			} {
 				t.Run("trends "+c.name, func(t *testing.T) { trendsMatch(t, project, req(w, c.spec)) })
 			}

@@ -105,11 +105,11 @@ func dropUnseenLines(tile *dashboardsv1.RenderedTile, spec *insightsv1.InsightQu
 		}
 	}
 	for i := range unseen {
-		left := insightsv1.EventQuery_builder{Hidden: proto.Bool(true)}
-		if kind := events[i].GetEvent().GetKind(); kind != "" && drawn[kind] {
-			left.Event = commonv1.EventFilter_builder{Kind: &kind}.Build()
+		kind := events[i].GetEvent().GetKind()
+		if !drawn[kind] {
+			kind = "(hidden)" // not none, which stands for an event of any kind: the page numbers those too
 		}
-		events[i] = left.Build()
+		events[i] = insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: &kind}.Build(), Hidden: proto.Bool(true)}.Build()
 	}
 	if tile.GetResult().HasTrends() {
 		result := proto.CloneOf(tile.GetResult()) // others can hold the one it came in

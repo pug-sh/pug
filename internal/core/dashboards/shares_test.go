@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/rs/xid"
@@ -334,5 +335,35 @@ func TestSharePassword_ClosesTheLink(t *testing.T) {
 	update(proto.Bool(false), nil)
 	if link, err := svc.SharedLink(t.Context(), share.ShareToken); !errors.Is(err, ErrDashboardNotFound) || link != (sharelinks.Link{}) {
 		t.Errorf("a link that is off: %v, %v, want ErrDashboardNotFound", link, err)
+	}
+}
+
+// A version from before the password opens every link that is on, so going back to one switches off the links that ask for it.
+func TestMigration060Down(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	svc, db := newShareTestService(t)
+	projectID := seedProject(t, t.Context(), db)
+	for name, hash := range map[string]*string{"without a password": nil, "with a password": proto.String("a hash")} {
+		dash, err := svc.CreateDashboard(t.Context(), projectID, name, "",
+			commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS, insightsv1.Granularity_GRANULARITY_DAY)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := setShare(t.Context(), dbwrite.New(db.PgW), projectID, dash.ID, proto.Bool(true), hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := testutil.PostgresMigrations(t, db).DownTo(t.Context(), 59); err != nil {
+		t.Fatal(err)
+	}
+	var on []string
+	if err := db.PgW.QueryRow(t.Context(), `select array_agg(d.display_name::text) from dashboard_shares s
+		join dashboards d on d.id = s.dashboard_id where s.enabled`).Scan(&on); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"without a password"}; !slices.Equal(on, want) {
+		t.Errorf("the links that are on: %q, want %q", on, want)
 	}
 }

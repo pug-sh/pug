@@ -34,8 +34,8 @@ little, not too much.
 - **What a filter looks for** is replaced by a number, wherever the query has a filter. Equal values
   get the same number, since the page asks whether two of its events are the same.
 - **A hidden line that no formula reads** goes, with its event's name and filters. The event keeps
-  its place, because formulas and the other lines go by it. It also keeps its name where a line that
-  is drawn has the same one, because the page numbers such lines.
+  its place, because formulas and the other lines go by it, and is called `(hidden)`. It keeps its
+  own name where a line that is drawn has the same one, because the page numbers such lines.
 - **The message of a query that was refused** can quote the query, so the page gets a general one
   instead. The messages about limits, such as a query that took too long, stay.
 
@@ -125,9 +125,14 @@ in.
 
 ## Going back to an older release
 
-A server from before passwords knows none, so it opens a link that has one without asking. Its
-migration would drop the passwords; leaving the column there keeps them for the next release.
+A server from before passwords knows none, so it opens a link that has one without asking.
+Migrating down switches such links off and drops their passwords. To keep the passwords, leave the
+column there and switch the links off by hand before the older server starts:
+
+```sql
+update dashboard_shares set enabled = false where password_hash is not null;
+```
 
 A server from before links to charts knows none of those either, so they answer
-`DASHBOARD_NOT_FOUND` until the newer release is back. Dropping `insight_shares` would end them for
-good.
+`DASHBOARD_NOT_FOUND` until the newer release is back. Migrating down drops `insight_shares`, and
+the links with it, for good.
