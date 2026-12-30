@@ -64,7 +64,7 @@ func TestSender(t *testing.T) {
 	f.join(demo, demoUser, admin, day(1))
 	f.join(demo, ada, admin, day(2)) // a colleague, who doesn't stand for the demo
 
-	start := time.Now()
+	start, invalid := time.Now(), dropped(t, "invalid")
 	s := NewSender(Config{ProjectID: f.project}, f.js, f.pg)
 	s.Send(t.Context(), bo, signedIn("bo"))
 	s.SendForOrg(t.Context(), org, signedIn("the first admin"))
@@ -75,6 +75,9 @@ func TestSender(t *testing.T) {
 	cancel()
 	s.Close(stopped) // a server that stops has a canceled context, and what waits still goes out
 
+	if n := dropped(t, "invalid") - invalid; n != 0 {
+		t.Errorf("%d events were counted as invalid, though there is only nobody to tell of", n)
+	}
 	got := f.queued()
 	want := []struct{ customer, method string }{{bo, "bo"}, {ada, "the first admin"}}
 	if len(got) != len(want) {

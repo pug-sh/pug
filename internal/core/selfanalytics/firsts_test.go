@@ -135,11 +135,11 @@ func TestSignups(t *testing.T) {
 	byProvider(string(oauth.ConnectionProviderName("c1")), "di@corp.example", "corp.example")
 	byProvider("google", coreauth.DemoUserEmail, "")
 	alone := f.newCustomer("alone@example.com", day(2))
+	f.join(acme, alone, member, time.Now()) // later on, which says nothing about the sign-up
 
 	bo, boAt, _ := account("bo@example.com")
 	cy, cyAt, cyOrg := account("cy@example.com")
 	di, diAt, _ := account("di@corp.example")
-	f.join(acme, cy, member, time.Now()) // later on, which says nothing about the sign-up
 	byProvider("github", "cy@example.com", "")
 
 	s := f.service()
@@ -192,10 +192,12 @@ func TestFirstEvents(t *testing.T) {
 		}
 	}
 	first := day(4).Add(9*time.Hour + 123*time.Millisecond)
+	sameTime := event(web, "sdk-ios", first.Add(-time.Second), first.Add(time.Millisecond))
+	sameTime.Kind = "a" // so that ClickHouse comes to it before the first one
 	testutil.InsertEvents(t.Context(), t, ch,
 		event(web, "sdk-node", day(1).AddDate(-1, 0, 0), day(5)), // an old event that arrived later
 		event(web, "sdk-browser", first.Add(-time.Second), first),
-		event(web, "sdk-ios", first.Add(-2*time.Second), first.Add(time.Millisecond)),
+		sameTime,
 		event(old, "pug-node", day(6), day(6)),
 		event(odd, "made up", day(7), day(7)),
 		event(gone, "sdk-go", day(3), day(3)),

@@ -135,6 +135,10 @@ func TestSubscriptions(t *testing.T) {
 	pass("subscription_started " + paid)
 	f.exec("update billing_subscriptions set provider_updated_at = now()") // as the reconcile job does on every run
 	pass()
+	changed, err := s.reads.ListChangedSubscriptions(t.Context(), dbread.ListChangedSubscriptionsParams{ProjectID: f.project, PageSize: 10})
+	if err != nil || len(changed) != 1 || changed[0].ID != waits {
+		t.Errorf("got %v, %v; want a look only at the one that nobody was told of", changed, err)
+	}
 	f.exec("update billing_subscriptions set current_period_start = $1 where id = $2", day(31), paid)
 	pass("subscription_renewed " + paid)
 	f.exec("update billing_subscriptions set plan_slug = 'custom' where id = $1", paid)
