@@ -179,7 +179,10 @@ func BuildUserFlowQuery(req *insightsv1.QueryRequest, projectID string) (UserFlo
 
 func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
 	events := normalizeTrendsEvents(req.GetSpec().GetEvents())
-	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool { return isStatistic(ev.GetAggregation()) })
+	split := len(req.GetSpec().GetBreakdowns()) > 0
+	totals := slices.ContainsFunc(events, func(ev *insightsv1.EventQuery) bool {
+		return isStatistic(ev.GetAggregation()) || split && isAvgMinMax(ev.GetAggregation())
+	})
 	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
 	var q *chq.Query
 	var err error
@@ -210,14 +213,10 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 	}, nil
 }
 
-// canBeZero reports whether agg can be 0 where the event has rows, as a sum, average, min or max can.
+// canBeZero reports whether what a breakdown ranks agg by can be 0 where the event has rows, as a sum
+// can. An average, a min and a max go by how many numbers they are of.
 func canBeZero(agg insightsv1.AggregationType) bool {
-	return slices.Contains([]insightsv1.AggregationType{
-		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
-		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
-		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
-		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
-	}, agg)
+	return agg == insightsv1.AggregationType_AGGREGATION_TYPE_SUM
 }
 
 func BuildSegmentationQuery(req *insightsv1.QueryRequest, projectID string) (ScalarQuery, error) {

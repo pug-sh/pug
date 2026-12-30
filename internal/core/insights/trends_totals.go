@@ -17,9 +17,9 @@ type chartedMetric struct {
 	total bool          // whether each series has the metric over its whole range too
 }
 
-// buildTrendsWithTotals builds a trends chart that has a statistic in it. Its series can't be put
-// together from finished points, neither into "$others" nor into a total, so withTotals works all of
-// them out from one read of events.
+// buildTrendsWithTotals builds a trends chart that has a statistic in it, or a breakdown of an average,
+// a min or a max. Its series can't be put together from finished points, neither into "$others" nor
+// into a total, so withTotals works all of them out from one read of events.
 //
 // Every event is a condition of its own, a column, and what several events ask of the same rows is
 // asked once: four percentiles of one property share its values.
@@ -76,6 +76,12 @@ func buildTrendsWithTotals(req *insightsv1.QueryRequest, projectID string, event
 		}
 		if err != nil {
 			return nil, fmt.Errorf("trends: events[%d]: %w", i, err)
+		}
+		if isAvgMinMax(agg) {
+			// They weigh how many numbers they are of, as a statistic does. By their own number, a
+			// value with a single high one would come first.
+			numbers := source.partial("count", "toFloat64OrNull("+source.text+")", "cnt_num")
+			parts.partials, parts.rankExpr = append(parts.partials, numbers), numbers.col
 		}
 		metrics[i] = chartedMetric{parts: parts, kind: ev.GetEvent().GetKind(), rows: source.count("cnt"), total: isStatistic(agg)}
 	}
