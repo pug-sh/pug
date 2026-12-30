@@ -35,6 +35,25 @@ func (q *Queries) GetPaidSubscription(ctx context.Context, arg GetPaidSubscripti
 	return i, err
 }
 
+const getSelfAnalyticsLook = `-- name: GetSelfAnalyticsLook :one
+select now()::timestamptz as start_time,
+  coalesce((select last_run_at from cron_state where task = $1), 'epoch')::timestamptz as last_start_time
+`
+
+type GetSelfAnalyticsLookRow struct {
+	StartTime     pgtype.Timestamptz
+	LastStartTime pgtype.Timestamptz
+}
+
+// When a look begins that compares with the one before, and when the last of its kind did that went through, the epoch if none has:
+// both by Postgres's clock, as an opt-in is.
+func (q *Queries) GetSelfAnalyticsLook(ctx context.Context, task string) (GetSelfAnalyticsLookRow, error) {
+	row := q.db.QueryRow(ctx, getSelfAnalyticsLook, task)
+	var i GetSelfAnalyticsLookRow
+	err := row.Scan(&i.StartTime, &i.LastStartTime)
+	return i, err
+}
+
 const listChangedRoles = `-- name: ListChangedRoles :many
 select m.org_id, m.customer_id, m.role, l.role as last_role, now()::timestamptz as seen_time, (m.org_id || '/' || m.customer_id)::text as key
 from org_members m

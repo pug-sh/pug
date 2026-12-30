@@ -68,12 +68,15 @@ func TestPayments(t *testing.T) {
 func TestFreeEvents(t *testing.T) {
 	f := newFixture(t)
 	now, counted := time.Now(), time.Now().Add(-time.Minute).Truncate(time.Second)
-	ada, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer(coreauth.DemoUserEmail, day(1))
+	start, end := coreusage.PeriodFor(now, 1)
+	ada, bo, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1)), f.newCustomer(coreauth.DemoUserEmail, day(1))
+	optedIn := "update customers set analytics_opt_in_time = $1 where id = $2"
+	f.exec(optedIn, start.AddDate(0, 0, -1), ada)
+	f.exec(optedIn, start.Add(time.Second), bo) // who can have used up the free events before that
 	// used returns an organization of the customer that has sent so many events in its present period, and the event's key.
 	used := func(customer string, events int64) (org, key string) {
 		org = f.newOrg(day(1))
 		f.join(org, customer, admin, day(1))
-		start, end := coreusage.PeriodFor(now, 1)
 		f.exec("insert into usage_periods (org_id, period_start, period_end, event_count, usage_computed_at) values ($1, $2, $3, $4, $5)", org, start, end, events, counted)
 		return org, "free_events_used_up " + org + "/" + start.Format(time.DateOnly)
 	}
@@ -95,6 +98,7 @@ func TestFreeEvents(t *testing.T) {
 	more, _ := used(ada, free)
 	allow(more, free+1)
 	used(ada, free-1)
+	used(bo, free)
 	used(demo, free)
 	past, _ := used(ada, 0)
 	f.exec("insert into usage_periods (org_id, period_start, period_end, event_count) values ($1, $2, $3, $4)", past, day(1).AddDate(0, -3, 0), day(1).AddDate(0, -2, 0), free)

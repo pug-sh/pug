@@ -70,7 +70,10 @@ pug customers opt-in <email>
   tab that is open follows when it is loaded again.
 
 `opt-in` takes that back from then on. What happened before and wasn't sent yet never is, whether or not a
-pass ran while the person was out.
+pass ran while the person was out. Of some things pug only notices that they happened: a new role, most
+changes of a subscription, and free events that were used up. The first two are told again once a pass has
+looked at them since the opt-in (`cron_state` has when the last look began), the third from the next usage
+period on.
 
 What was sent before the opt-out stays. `opt-out` prints the call that erases it
 ([erasure.md](erasure.md)).

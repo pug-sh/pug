@@ -193,6 +193,12 @@ where u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD'
 order by key
 limit @page_size;
 
+-- name: GetSelfAnalyticsLook :one
+-- When a look begins that compares with the one before, and when the last of its kind did that went through, the epoch if none has:
+-- both by Postgres's clock, as an opt-in is.
+select now()::timestamptz as start_time,
+  coalesce((select last_run_at from cron_state where task = @task), 'epoch')::timestamptz as last_start_time;
+
 -- name: ListChangedSubscriptions :many
 -- Subscriptions that are new since the last look or not as it saw them, by id. The last_ columns are null for a new one.
 select s.id, s.org_id, s.create_time, s.status, s.plan_slug, s.current_period_start, s.price_cents, s.currency,

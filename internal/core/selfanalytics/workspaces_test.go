@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,19 @@ func (s *storing) Exec(ctx context.Context, sql string, args ...any) (pgconn.Com
 		}
 	}
 	return s.DBTX.Exec(ctx, sql, args...)
+}
+
+// looking is Postgres, where something happens once a step has read its list and before it stores anything.
+type looking struct {
+	dbread.DBTX
+	meanwhile func()
+}
+
+func (l looking) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.HasPrefix(sql, "-- name: ListToldPersons ") {
+		l.meanwhile()
+	}
+	return l.DBTX.Query(ctx, sql, args...)
 }
 
 // waiting returns the events that wait in the outbox, each by its kind and key.
@@ -222,11 +236,15 @@ func TestRoleChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var meanwhile func() // what happens during the next look, once it has read the roles
 	// changed looks at all roles and returns the changes that it tells of, each as the member's id and their old and new role.
 	changed := func() (told []string) {
 		t.Helper()
-		start, before := f.now(), f.waiting()
-		if err := f.service().roleChanges(t.Context()); err != nil {
+		start, before, s := f.now(), f.waiting(), f.service()
+		if meanwhile != nil {
+			s.reads, meanwhile = dbread.New(looking{f.pg, meanwhile}), nil
+		}
+		if err := s.roleChanges(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		for key, e := range f.waiting() {
@@ -272,6 +290,19 @@ func TestRoleChanges(t *testing.T) {
 	want("somebody who left and came back")
 	give(bo, coreorgs.RoleMember)
 	want("their next role", bo+" admin member")
+
+	f.optOut(cy)
+	give(bo, coreorgs.RoleViewer) // so that this look has something to store
+	meanwhile = func() {
+		give(cy, coreorgs.RoleViewer)
+		f.optIn(cy)
+	}
+	want("somebody gets another role and opts in while a look runs", bo+" member viewer")
+	want("the look after that")
+	give(cy, coreorgs.RoleMember)
+	want("the next role of whoever opted in", cy+" viewer member")
+	give(bo, coreorgs.RoleMember)
+	want("a role they had before that look", bo+" viewer member")
 
 	f.exec("alter table self_analytics_members add constraint broken check (role <> 'ORG_ROLE_ADMIN') not valid")
 	give(bo, coreorgs.RoleAdmin)

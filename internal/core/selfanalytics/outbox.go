@@ -17,12 +17,13 @@ import (
 
 // report is something that happened, which the project is told once.
 type report struct {
-	about subject
-	key   string // what it happened to, such as the customer who signed up: one report of each kind has it
-	at    time.Time
-	event proto.Message // one of the standard events, or nil for a kind of pug's own
-	kind  string        // only without an event
-	extra props         // beside those of the event
+	about    subject
+	key      string // what it happened to, such as the customer who signed up: one report of each kind has it
+	at       time.Time
+	earliest time.Time     // that it can have happened, if at is only when pug noticed it
+	event    proto.Message // one of the standard events, or nil for a kind of pug's own
+	kind     string        // only without an event
+	extra    props         // beside those of the event
 }
 
 // build returns the report's event as the outbox keeps it.
@@ -65,7 +66,7 @@ func (s *Service) rows(ctx context.Context, reports []report) (dbwrite.CreateSel
 			errs = append(errs, failed(ctx, "build the event about "+r.key, err))
 			continue
 		}
-		if silent(person, r.at) {
+		if silent(person, r.at) || !r.earliest.IsZero() && silent(person, r.earliest) {
 			content = nil
 		}
 		rows.Kinds = append(rows.Kinds, kind)

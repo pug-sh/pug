@@ -11,6 +11,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
+	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 )
 
 // optOut and optIn do what the commands of `pug customers` do.
@@ -130,6 +131,79 @@ func TestOptedInAgain(t *testing.T) {
 	if rows, waiting, contents := f.outbox(); rows != 7 || waiting != 0 || contents != 0 {
 		t.Errorf("%d rows, %d wait, %d have content; want 7 marks", rows, waiting, contents)
 	}
+}
+
+// Pug only notices that a role or a subscription is another one than before, and that can be after an opt-in though it wasn't then.
+func TestNoticedAfterOptIn(t *testing.T) {
+	f := newFixture(t)
+	ada, bo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1))
+	org, other := f.newOrg(day(1)), f.newOrg(day(1))
+	f.join(org, ada, admin, day(1)) // of whom its subscription is told
+	f.join(other, bo, admin, day(1))
+	f.join(other, ada, member, day(2)) // whose role Bo changes
+	subscription, orgs, s := f.newSubscription(org, day(2)), coreorgs.NewService(f.pg, f.pg, nil), f.service()
+	change := func(role coreorgs.Role, status string) {
+		t.Helper()
+		if _, err := orgs.UpdateMemberRole(t.Context(), other, ada, role); err != nil {
+			t.Fatal(err)
+		}
+		f.exec("update billing_subscriptions set status = $1 where id = $2", status, subscription)
+	}
+	look := func(s *Service) error {
+		t.Helper()
+		f.exec("update billing_subscriptions set provider_updated_at = now()") // as the reconcile job does on every run
+		return errors.Join(s.roleChanges(t.Context()), s.subscriptions(t.Context()))
+	}
+	// pass looks, sends what waits then, and wants it to be events of these kinds.
+	pass := func(when string, want ...string) {
+		t.Helper()
+		if err := look(s); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range f.waiting() {
+			got = append(got, e.GetKind())
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: told of %q, want %q", when, got, want)
+		}
+		if _, err := s.send(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pass("the first look", "subscription_started")
+	f.optOut(ada)
+	change(coreorgs.RoleViewer, "cancelled")
+	f.optIn(ada)
+	f.exec("alter table self_analytics_subscriptions add constraint broken check (status <> 'cancelled') not valid")
+	if err := look(s); err == nil {
+		t.Error("a look went through that couldn't store what it saw of the subscription")
+	}
+	f.exec("alter table self_analytics_subscriptions drop constraint broken")
+	pass("both changed while she was out")
+	if rows, _, contents := f.outbox(); rows != 3 || contents != 0 {
+		t.Errorf("%d rows, %d have content; want 3 marks, two of them without ever having had any", rows, contents)
+	}
+	change(coreorgs.RoleMember, "active")
+	pass("both changed since", "subscription_resumed", "workspace_role_changed")
+
+	f.optOut(ada)
+	change(coreorgs.RoleViewer, "paused")
+	f.optIn(ada)
+	elsewhere := f.service()
+	elsewhere.projectID = f.newProject(org, day(1))
+	if err := look(elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	pass("both changed while she was out, and only another project's look went through since")
+
+	f.exec("delete from cron_state")
+	change(coreorgs.RoleMember, "active")
+	pass("no look has gone through yet, only parts of one")
+	change(coreorgs.RoleViewer, "paused")
+	pass("both changed since that one", "subscription_paused", "workspace_role_changed")
 }
 
 // interrupted is a queue that does something else each time it has taken a batch.
