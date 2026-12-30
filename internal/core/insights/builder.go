@@ -281,7 +281,7 @@ func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string) (Fun
 }
 
 // BuildFunnelTimingQuery returns SQL plus per-user event arrays + the kinds and conversion
-// window needed by funnelTiming downstream.
+// window needed by funnelTiming downstream. With same_properties it is the funnel's one query (buildTries).
 func BuildFunnelTimingQuery(req *insightsv1.QueryRequest, projectID string) (FunnelTimingQuery, error) {
 	q, err := buildFunnelWithTiming(req, projectID)
 	if err != nil {
@@ -888,11 +888,11 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 //
 // The scan is identity-joined and grouped by the canonical user key, so a
 // person split across ids by identify() converts as one windowFunnel chain.
-// Unidentified ids group as themselves (profiles.IdentityUnionCTE). With
-// same_properties it is grouped by try (funnelScan).
+// Unidentified ids group as themselves (profiles.IdentityUnionCTE). A funnel with
+// same_properties doesn't come here (buildTries).
 //
-// Breakdown attribution: when breakdowns are requested, each user or try is assigned the
-// breakdown value of its first step (selectBreakdown). windowFunnel then runs over the
+// Breakdown attribution: when breakdowns are requested, each user is assigned the
+// breakdown value of their first step (selectBreakdown). windowFunnel then runs over the
 // step-filtered events, and results are grouped by breakdown value, the largest under their
 // own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
@@ -901,7 +901,7 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 		return nil, err
 	}
 	stepExprs, stepArgs := scan.stepSQL()
-	levelExpr, err := funnelLevelExpr(req, stepExprs)
+	levelExpr, err := funnelLevelExpr(req, stepExprs, scan.named)
 	if err != nil {
 		return nil, fmt.Errorf("funnel: %w", err)
 	}
@@ -915,7 +915,6 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 		SelectExpr(levelExpr+" AS level", stepArgs...).
 		From(profiles.IdentityJoinedEvents()).
 		Where(scan.where...).
-		Where(scan.named).
 		GroupBy("user_key")
 
 	// Build a compact steps table: SELECT 0,'page_view' UNION ALL SELECT 1,'click' ...
@@ -940,7 +939,7 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 		OrderBy("s.step_index ASC"), nil
 }
 
-// largestParts completes q, which has the CTE funnel, to count each breakdown value's people or tries at each step. The
+// largestParts completes q, which has the CTE funnel, to count each breakdown value's people at each step. The
 // largest values at the first step keep their name, and "$others" adds up the rest. ClickHouse does that, since a
 // property can have a value of its own for each of them, too many rows for a server's memory.
 func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) *chq.Query {
@@ -997,10 +996,10 @@ func sqlStringLiteral(s string) string {
 // Breakdown attribution: when breakdowns are requested, each user's breakdown value is that
 // of their first step, as in the counts (selectBreakdown).
 //
-// With same_properties, buildTryTiming does the same by try.
+// With same_properties, buildTries reads the times of the tries with all else.
 func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
 	if len(req.GetSpec().GetSameProperties()) > 0 {
-		return buildTryTiming(req, projectID)
+		return buildTries(req, projectID)
 	}
 	scan, err := newFunnelScan(req, projectID)
 	if err != nil {
@@ -1027,7 +1026,7 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq
 	// user key; a split person reaches step 2 only once stitched.
 	var preFilterCond chq.Condition
 	if len(steps) >= 2 {
-		levelExpr, err := funnelLevelExpr(req, stepExprs)
+		levelExpr, err := funnelLevelExpr(req, stepExprs, scan.named)
 		if err != nil {
 			return nil, fmt.Errorf("funnel: %w", err)
 		}

@@ -19,6 +19,13 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		slog.WarnContext(ctx, "failed to build funnel query", slogx.Error(err), slog.String("project_id", projectID))
 		return &InvalidQueryError{Message: err.Error(), err: err}
 	}
+	if len(req.GetSpec().GetSameProperties()) > 0 {
+		q, err := BuildFunnelTimingQuery(req, projectID)
+		if err != nil {
+			return nil, invalid(err)
+		}
+		return e.funnelByTry(ctx, projectID, req, q)
+	}
 	countsQ, err := BuildFunnelCountsQuery(req, projectID)
 	if err != nil {
 		return nil, invalid(err)
@@ -32,7 +39,6 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 	}
 
 	var counts, times []FunnelRow
-	var stepEvents []*insightsv1.FunnelStepEvents
 	eg, egCtx := e.group(ctx)
 	eg.Go(func() (err error) {
 		one, end := e.asOneQuery()
@@ -64,33 +70,15 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 			return err
 		})
 	}
-	byTry := len(req.GetSpec().GetSameProperties()) > 0
-	if byTry {
-		eg.Go(func() (err error) {
-			if egCtx.Err() != nil {
-				return egCtx.Err()
-			}
-			stepEvents, err = e.stepEvents(egCtx, projectID, req)
-			return err
-		})
-	}
 	if err := eg.Wait(); err != nil {
 		return nil, queryFailed(err)
 	}
 
-	rows := MergeFunnelCountsAndTiming(counts, times)
-	if byTry {
-		scaleToAll(rows)
-	}
-	series, err := GroupFunnelSeries(ctx, rows, countsQ.Properties())
+	series, err := GroupFunnelSeries(ctx, MergeFunnelCountsAndTiming(counts, times), countsQ.Properties())
 	if err != nil {
 		return nil, queryFailed(err)
 	}
-	return insightsv1.FunnelResult_builder{
-		Series:         series,
-		SameProperties: req.GetSpec().GetSameProperties(),
-		StepEvents:     stepEvents,
-	}.Build(), nil
+	return insightsv1.FunnelResult_builder{Series: series}.Build(), nil
 }
 
 // FunnelUserEvents holds per-user event data from the array-based funnel query.
