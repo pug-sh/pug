@@ -72,14 +72,14 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}()
 
-	project, kind, err := pgseed.SeedAccount(ctx, pg, true)
+	project, finished, err := pgseed.SeedAccount(ctx, pg)
 	if err != nil {
 		return fmt.Errorf("seed account: %w", err)
 	}
 	if err := pgseed.SeedDemoDashboards(ctx, pg, project.ID); err != nil {
 		return fmt.Errorf("seed demo dashboards: %w", err)
 	}
-	if _, err := demo.Build(ctx, lock, pg, chDB.Conn, project, kind, demo.BuildOptions{Months: opts.Months}); err != nil {
+	if _, err := demo.Build(ctx, lock, pg, chDB.Conn, project, finished, demo.BuildOptions{Months: opts.Months}); err != nil {
 		return fmt.Errorf("build the demo: %w", err)
 	}
 	slog.InfoContext(ctx, "demo seed complete", slog.String("project_id", project.ID))

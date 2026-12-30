@@ -2,7 +2,6 @@ package seed_test
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -57,8 +56,8 @@ func liveProjects(t *testing.T, ctx context.Context, db *testutil.TestPostgres, 
 	return live
 }
 
-// Once there is a project of the script's, it is the demo, whatever the setting says. The setting only decides whether an old demo gets a
-// new one beside it.
+// The demo is a finished one, else the one that is being built. Any other project counts as none, one from before the script too, and the
+// next start creates a new one beside it.
 func TestSeedAccountPicksTheDemo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -74,65 +73,56 @@ func TestSeedAccountPicksTheDemo(t *testing.T) {
 		finished = live{demoName, chseed.HistoryStart(time.Now(), 6)}
 	)
 	const fresh = -1
-	type pick struct {
-		project int // one of the live ones, or a fresh one
-		kind    pgseed.Kind
-	}
 	for _, c := range []struct {
-		name    string
-		live    []live // the projects of the demo's org, unless it isn't there either
-		noOrg   bool
-		off, on pick // with the setting off and on
+		name         string
+		live         []live // the projects of the demo's org, unless it isn't there either
+		noOrg        bool
+		want         int // one of the live ones, or a fresh one
+		wantFinished bool
 	}{
-		{"an empty database", nil, true, pick{fresh, pgseed.Building}, pick{fresh, pgseed.Building}},
-		{"a deleted demo", nil, false, pick{fresh, pgseed.Building}, pick{fresh, pgseed.Building}},
-		{"an old demo", []live{aside, old}, false, pick{1, pgseed.Old}, pick{fresh, pgseed.Building}},
-		{"one being built", []live{old, building}, false, pick{1, pgseed.Building}, pick{1, pgseed.Building}},
-		{"a finished one", []live{old, building, finished}, false, pick{2, pgseed.Finished}, pick{2, pgseed.Finished}},
+		{"an empty database", nil, true, fresh, false},
+		{"a deleted demo", nil, false, fresh, false},
+		{"an old demo", []live{aside, old}, false, fresh, false},
+		{"one being built", []live{old, building}, false, 1, false},
+		{"a finished one", []live{old, building, finished}, false, 2, true},
 	} {
-		for _, rebuild := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, rebuild=%t", c.name, rebuild), func(t *testing.T) {
-				db, ctx := testutil.SetupPostgres(t), t.Context()
-				var org string
-				ids := make([]string, len(c.live))
-				if !c.noOrg {
-					deleted := mustSeedAccount(t, ctx, db, "")
-					removeProject(t, ctx, db, deleted.ID)
-					org = deleted.OrgID
-				}
-				for i, p := range c.live {
-					ids[i] = addProject(t, ctx, db, org, p.name, p.created)
-				}
-				want := c.off
-				if rebuild {
-					want = c.on
-				}
+		t.Run(c.name, func(t *testing.T) {
+			db, ctx := testutil.SetupPostgres(t), t.Context()
+			var org string
+			ids := make([]string, len(c.live))
+			if !c.noOrg {
+				deleted := mustSeedAccount(t, ctx, db, "")
+				removeProject(t, ctx, db, deleted.ID)
+				org = deleted.OrgID
+			}
+			for i, p := range c.live {
+				ids[i] = addProject(t, ctx, db, org, p.name, p.created)
+			}
 
-				got, kind, err := pgseed.SeedAccount(ctx, db.PgW, rebuild)
-				if err != nil {
-					t.Fatal(err)
+			got, finished, err := pgseed.SeedAccount(ctx, db.PgW)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if finished != c.wantFinished {
+				t.Errorf("the demo is finished: %t, want %t", finished, c.wantFinished)
+			}
+			if org != "" && got.OrgID != org {
+				t.Errorf("the demo is in org %s, want %s", got.OrgID, org)
+			}
+			after := liveProjects(t, ctx, db, got.OrgID)
+			if c.want != fresh {
+				if got.ID != ids[c.want] || len(after) != len(ids) {
+					t.Errorf("the demo is %q, one of %d projects, want %q of %d", got.DisplayName, len(after), c.live[c.want].name, len(ids))
 				}
-				if kind != want.kind {
-					t.Errorf("the demo is of kind %d, want %d", kind, want.kind)
-				}
-				if org != "" && got.OrgID != org {
-					t.Errorf("the demo is in org %s, want %s", got.OrgID, org)
-				}
-				after := liveProjects(t, ctx, db, got.OrgID)
-				if want.project != fresh {
-					if got.ID != ids[want.project] || len(after) != len(ids) {
-						t.Errorf("the demo is %q, one of %d projects, want %q of %d", got.DisplayName, len(after), c.live[want.project].name, len(ids))
-					}
-				} else if got.DisplayName != buildingName || slices.Contains(ids, got.ID) || len(after) != len(ids)+1 {
-					t.Errorf("the demo is %q, one of %d projects, want a new one beside %d", got.DisplayName, len(after), len(ids))
-				}
+			} else if got.DisplayName != buildingName || slices.Contains(ids, got.ID) || len(after) != len(ids)+1 {
+				t.Errorf("the demo is %q, one of %d projects, want a new one beside %d", got.DisplayName, len(after), len(ids))
+			}
 
-				again, kind, err := pgseed.SeedAccount(ctx, db.PgW, rebuild)
-				if err != nil || again.ID != got.ID || kind != want.kind {
-					t.Errorf("the next start picks %q of kind %d (err %v), want the same one", again.DisplayName, kind, err)
-				}
-			})
-		}
+			again, finished, err := pgseed.SeedAccount(ctx, db.PgW)
+			if err != nil || again.ID != got.ID || finished != c.wantFinished {
+				t.Errorf("the next start picks %q, finished: %t (err %v), want the same one", again.DisplayName, finished, err)
+			}
+		})
 	}
 }
 
@@ -158,7 +148,7 @@ func TestFinishDemo(t *testing.T) {
 	addProject(t, ctx, db, first.OrgID, "default", time.Now().AddDate(0, 0, -16))
 	before := liveProjects(t, ctx, db, first.OrgID)
 	old := before[0]
-	project, _, err := pgseed.SeedAccount(ctx, db.PgW, true)
+	project, _, err := pgseed.SeedAccount(ctx, db.PgW)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +159,10 @@ func TestFinishDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	visitorsGet("after it", project.ID)
-	done, kind, err := pgseed.SeedAccount(ctx, db.PgW, false)
-	if err != nil || done.ID != project.ID || kind != pgseed.Finished || done.DisplayName != demoName || !done.CreateTime.Time.Equal(start) {
-		t.Errorf("the finished demo is %q of kind %d, created %s (err %v), want %q, created %s",
-			done.DisplayName, kind, done.CreateTime.Time, err, demoName, start)
+	done, finished, err := pgseed.SeedAccount(ctx, db.PgW)
+	if err != nil || done.ID != project.ID || !finished || done.DisplayName != demoName || !done.CreateTime.Time.Equal(start) {
+		t.Errorf("the demo is %q, finished: %t, created %s (err %v), want %q, finished, created %s",
+			done.DisplayName, finished, done.CreateTime.Time, err, demoName, start)
 	}
 	if diff := cmp.Diff(old, liveProjects(t, ctx, db, first.OrgID)[1]); diff != "" {
 		t.Errorf("the build changed the old demo (-before +after):\n%s", diff)

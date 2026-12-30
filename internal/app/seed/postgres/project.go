@@ -13,46 +13,23 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// Kind is what a demo project holds.
-type Kind int
-
-const (
-	Old      Kind = iota // what the generator before the script wrote
-	Building             // the first part of the script's history. Beside an old demo visitors don't get it yet.
-	Finished             // the script's whole history, and what came after
-)
-
 const (
 	demoName     = "Pug & Pals"
 	buildingName = demoName + " (being built)"
 	besideName   = demoName + " (new)" // for a demo that is finished while another project has the first name
 )
 
-// kindOf tells what p holds by its creation time, which only FinishDemo moves to the start of a cycle, and by its name until then.
-func kindOf(p dbread.Project) Kind {
-	switch {
-	case chseed.IsCycleStart(p.CreateTime.Time):
-		return Finished
-	case p.DisplayName == buildingName:
-		return Building
-	default:
-		return Old
+// pickDemo finds the demo among live, its org's projects from the oldest on: a finished one, which FinishDemo has given the start of a
+// cycle as its creation time, else the one that is being built, which only has its name to go by. Any other project counts as none, also
+// a demo from before the script.
+func pickDemo(live []dbread.Project) (_ dbread.Project, finished, found bool) {
+	if i := slices.IndexFunc(live, func(p dbread.Project) bool { return chseed.IsCycleStart(p.CreateTime.Time) }); i >= 0 {
+		return live[i], true, true
 	}
-}
-
-// pickDemo finds the demo among live, its org's projects from the oldest on: a finished one, else one that is being built, else an old
-// one. With rebuild an old one doesn't count.
-func pickDemo(live []dbread.Project, rebuild bool) (_ dbread.Project, _ Kind, found bool) {
-	kinds := []Kind{Finished, Building, Old}
-	if rebuild {
-		kinds = kinds[:2]
+	if i := slices.IndexFunc(live, func(p dbread.Project) bool { return p.DisplayName == buildingName }); i >= 0 {
+		return live[i], false, true
 	}
-	for _, kind := range kinds {
-		if i := slices.IndexFunc(live, func(p dbread.Project) bool { return kindOf(p) == kind }); i >= 0 {
-			return live[i], kind, true
-		}
-	}
-	return dbread.Project{}, Building, false
+	return dbread.Project{}, false, false
 }
 
 // createDemoProject gives the demo's org a project to build the demo in, beside the ones it has.
@@ -70,9 +47,11 @@ func (s *Seeder) createDemoProject(ctx context.Context, orgID string, live []dbr
 		return dbread.Project{}, fmt.Errorf("commit the demo's project: %w", err)
 	}
 	slog.InfoContext(ctx, "created a project to build the demo in", slog.String("org_id", orgID), slog.String("project_id", p.ID))
-	if len(live) > 0 {
-		slog.InfoContext(ctx, "the old demo stays as it is, without new traffic; delete it once the new one is finished and looks right",
-			slog.String("project_id", live[0].ID), slog.String("command", "pug projects delete "+live[0].ID+" --actor <who>"))
+	for _, other := range live {
+		slog.InfoContext(ctx, "the demo's org has another project, which stays as it is; if it is the demo of an earlier version, it gets no "+
+			"new traffic, so delete it once the new one is finished and looks right",
+			slog.String("project_id", other.ID), slog.String("name", other.DisplayName),
+			slog.String("command", "pug projects delete "+other.ID+" --actor <who>"))
 	}
 	return dbread.Project(p), nil
 }

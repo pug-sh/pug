@@ -60,29 +60,29 @@ func NewSeeder(deps *deps) *Seeder {
 // project is resolved and reused, so this is safe to call on every worker start.
 // Profile seeding is a separate, event-gated step (SeedProfilesForUsers) so a
 // profile is only ever created for a user that has events.
-func (s *Seeder) seedAccount(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
-	project, kind, err := s.demoProject(ctx, rebuild)
+func (s *Seeder) seedAccount(ctx context.Context) (_ dbread.Project, finished bool, _ error) {
+	project, finished, err := s.demoProject(ctx)
 	if err != nil {
-		return dbread.Project{}, kind, err
+		return dbread.Project{}, false, err
 	}
 	// Runs whether the demo user is new or found, so setting the password later
 	// still gives an existing demo org its admin.
 	if err := s.ensureAdmin(ctx, project.OrgID); err != nil {
-		return dbread.Project{}, kind, err
+		return dbread.Project{}, false, err
 	}
-	return project, kind, nil
+	return project, finished, nil
 }
 
 // demoProject resolves the demo user's project, or creates the demo user, org
 // and project on a fresh database.
-func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
+func (s *Seeder) demoProject(ctx context.Context) (_ dbread.Project, finished bool, _ error) {
 	read := dbread.New(s.deps.pg)
 
 	slog.InfoContext(ctx, "checking for existing demo user")
 
 	customer, err := read.GetCustomerByEmail(ctx, userEmail)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return dbread.Project{}, Old, fmt.Errorf("failed to check existing user: %w", err)
+		return dbread.Project{}, false, fmt.Errorf("failed to check existing user: %w", err)
 	}
 	if err == nil {
 		// A seed from before the demo user lost its password left the published
@@ -91,23 +91,23 @@ func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project,
 			if _, err := dbwrite.New(s.deps.pg).UpdateCustomerPasswordHash(ctx, dbwrite.UpdateCustomerPasswordHashParams{
 				ID: customer.ID, PasswordHash: "",
 			}); err != nil {
-				return dbread.Project{}, Old, fmt.Errorf("failed to clear the demo user's old password: %w", err)
+				return dbread.Project{}, false, fmt.Errorf("failed to clear the demo user's old password: %w", err)
 			}
 			slog.InfoContext(ctx, "cleared the demo user's old password")
 		}
 		if customer.DisplayName != userName {
 			if _, err := s.deps.pg.Exec(ctx, "UPDATE customers SET display_name = $1 WHERE id = $2", userName, customer.ID); err != nil {
-				return dbread.Project{}, Old, fmt.Errorf("failed to rename the demo user: %w", err)
+				return dbread.Project{}, false, fmt.Errorf("failed to rename the demo user: %w", err)
 			}
 		}
 		slog.InfoContext(ctx, "demo user already exists, resolving project")
-		return s.resolveProject(ctx, read, customer.ID, rebuild)
+		return s.resolveProject(ctx, read, customer.ID)
 	}
 
 	slog.InfoContext(ctx, "creating demo user", slog.String("email", userEmail))
 	project, privateKey, err := s.seedCustomerOrgProject(ctx)
 	if err != nil {
-		return dbread.Project{}, Building, err
+		return dbread.Project{}, false, err
 	}
 	// Only the private key's digest is stored, so this log is the one and only
 	// place it appears. If it is missed, mint another from the project settings
@@ -117,7 +117,7 @@ func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project,
 		slog.String("project_id", project.ID),
 		slog.String("private_api_key", privateKey),
 	)
-	return project, Building, nil
+	return project, false, nil
 }
 
 // ensureAdmin gives the demo org an admin when PUG_DEMO_ADMIN_PASSWORD is set,
@@ -283,24 +283,24 @@ func (s *Seeder) seedProfilesForUsers(ctx context.Context, projectID string, ind
 // the demo viewer, as the seeder created them together. The demo user's first
 // org alone could be one created while its password was public, and taking it
 // would send the demo's traffic there.
-func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string, rebuild bool) (dbread.Project, Kind, error) {
+func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string) (_ dbread.Project, finished bool, _ error) {
 	orgs, err := read.GetOrgsByCustomerID(ctx, customerID)
 	if err != nil {
-		return dbread.Project{}, Old, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
+		return dbread.Project{}, false, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
 	}
 	orgID, err := demoOrgID(ctx, read, orgs)
 	if err != nil {
-		return dbread.Project{}, Old, err
+		return dbread.Project{}, false, err
 	}
 	live, err := read.GetProjectsByOrgID(ctx, orgID)
 	if err != nil {
-		return dbread.Project{}, Old, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
+		return dbread.Project{}, false, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
 	}
-	if p, kind, found := pickDemo(live, rebuild); found {
-		return p, kind, nil
+	if p, finished, found := pickDemo(live); found {
+		return p, finished, nil
 	}
 	p, err := s.createDemoProject(ctx, orgID, live)
-	return p, Building, err
+	return p, false, err
 }
 
 // demoOrgID picks the first of the demo user's orgs, oldest first, that also has
@@ -642,19 +642,18 @@ func (s *Seeder) seedDevices(ctx context.Context, projectID string, indices []in
 	return nil
 }
 
-// SeedAccount ensures the demo customer/org/project exists and returns it and
-// what it holds, using a caller-owned pool. A project of the script's is always
-// the demo once there is one. An old one is until then, unless rebuild is set:
-// that gives the demo a new project beside it. With PUG_DEMO_ADMIN_PASSWORD set,
-// it also creates the demo org's admin, or restores that account's role while its
-// password matches. Only whoever holds the demo's lock may call it, since two at
-// once could each create a project.
-func SeedAccount(ctx context.Context, pg *pgxpool.Pool, rebuild bool) (dbread.Project, Kind, error) {
+// SeedAccount ensures the demo customer/org/project exists, using a caller-owned
+// pool, and returns the project and whether its history is finished. Beside a
+// demo from before the script it creates a new one. With PUG_DEMO_ADMIN_PASSWORD
+// set, it also creates the demo org's admin, or restores that account's role while
+// its password matches. Only whoever holds the demo's lock may call it, since two
+// at once could each create a project.
+func SeedAccount(ctx context.Context, pg *pgxpool.Pool) (_ dbread.Project, finished bool, _ error) {
 	password, err := AdminPasswordFromEnv()
 	if err != nil {
-		return dbread.Project{}, Old, err
+		return dbread.Project{}, false, err
 	}
-	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx, rebuild)
+	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx)
 }
 
 // AdminPasswordFromEnv reads PUG_DEMO_ADMIN_PASSWORD and checks it: at least 16
