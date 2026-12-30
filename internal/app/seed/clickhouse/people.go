@@ -736,9 +736,9 @@ func (l *life) steps(v *visit, why reason, way *channel, isNew bool) []step {
 			return []step{{"page_view", "home"}, {"product_viewed", w.newest(v.at)}, {"scroll", ""}}
 		}
 	}
-	mix := webMix
+	mix := webJourneys
 	if app {
-		mix = appMix
+		mix = appJourneys
 	}
 	return pick(r, mix, func(j *journeyDef) float64 {
 		if j.memberOnly && !l.signedUp {
@@ -746,16 +746,6 @@ func (l *life) steps(v *visit, why reason, way *channel, isNew bool) []step {
 		}
 		return float64(j.weight)
 	}).steps
-}
-
-// What people do now and then: every journey but those that they come to by the rules above.
-var (
-	webMix = without(webJourneys, "purchase", "purchase-multi-coupon", "club-trial", "club-convert", "refund")
-	appMix = without(appJourneys, "app-purchase", "push-recovery")
-)
-
-func without(journeys []journeyDef, names ...string) []journeyDef {
-	return slices.DeleteFunc(slices.Clone(journeys), func(j journeyDef) bool { return slices.Contains(names, j.name) })
 }
 
 // newest is the slug of the product that came out last.
