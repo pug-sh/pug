@@ -45,6 +45,17 @@ Besides `SUM`, `AVG`, `MIN` and `MAX`, trends and segmentation take five statist
 - **Counts and sums do add up** (`addsUp`). In a chart that has nothing else, `mergeTrendPoints` puts `$others` together from the finished values.
 - Every other insight refuses the five. Its rule lists the types it takes, not those it doesn't, so that it refuses the next new type too (CEL `numeric_agg_only_trends_segmentation`, `top_k_query.metric_supported`, `map_query.metric_supported`, `usual_range_one_count`, `how_often_one_event`, `weekday_hour_one_count`, `explain_request.counts_only`). `TestAggregationTypesOfEachInsight` goes through all types and insights.
 
+## Funnel Steps
+
+A person takes a funnel's steps in their order, whatever else they do in between, and all of them within `conversion_window` of the event they started with, or anywhere in the time range if there is none. Whoever starts several times counts at the furthest step that any start got to.
+
+**An event stands for one step at most.** `windowFunnel` takes an event for every step that it fits, so a single purchase would do for "purchase, then purchase". If one event could fit two of a funnel's steps, the funnel therefore goes by places instead of times (`funnel_steps.go`). An event has a place for each step that it fits: a number made of its time in milliseconds and the step, lower for a later step than for an earlier one. `windowFunnelArray` counts by these places and the walk in Go takes its times from them, so the two agree.
+
+- **Which funnels:** `stepsCanShareEvent` leaves out those whose steps all exclude each other, by naming different kinds or by wanting two things of one property (`chq.NeverBoth`). They go by times as ever, which are whole seconds in the counts, so of two events in one second either can come first. A filter that compares numbers or reads a profile never counts as excluding another. That costs time, not correctness.
+- **Why not `strict_once`,** the mode of `windowFunnel` for this: it keeps every way through the steps in memory. On ClickHouse 26.8, 50 people with 10,000 events each needed more than 4 GB where places took 31 MB. It also takes an event that was delivered twice for two, while both copies have the same places.
+- **Several events in one millisecond** can still follow each other. With three or more steps that only partly overlap, their order can cost somebody a step. It never gives anybody one too many.
+- **What it costs:** it keeps an event once for each step that it fits. That takes about twice the time for two steps, up to three times the time and the memory for three equal ones over millions of people, and six times the time for ten.
+
 ## Funnel Timing Statistics
 
 When `include_step_timing` is true, each `FunnelStep` includes a `StepTiming` sub-message with per-step conversion time statistics computed in Go from per-user event timestamps (no extra ClickHouse query needed). All timing scalars are `google.protobuf.Duration`:
