@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -498,7 +499,7 @@ func TestIntegration_NestedTotalsMatchACount(t *testing.T) {
 	for _, second := range random.Perm(4000) {
 		// Whole numbers add up to the same in any order, and small ones often to the same total.
 		event := action{kind: "buy", user: "ann", at: utc(3, 4, 10, 0).Add(time.Duration(second) * time.Second), amount: float64(random.IntN(12) - 2)}
-		event.session = fmt.Sprint(random.IntN(900))
+		event.session = strconv.Itoa(random.IntN(900))
 		for i, p := range properties {
 			if v := random.IntN(random.IntN(different[i]) + 1); v > 0 {
 				event.props = append(event.props, p, fmt.Sprintf("%s-%d", strings.TrimPrefix(p, "$"), v))
