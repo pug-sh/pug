@@ -459,7 +459,7 @@ from org_members m
 join orgs o on o.id = m.org_id
 join customers c on c.id = m.customer_id
 where m.org_id || '/' || m.customer_id > $1::text
-  and c.create_time <> o.create_time
+  and not (m.create_time = o.create_time and c.create_time = o.create_time)
   and not exists (
     select 1 from self_analytics_events e
     where e.project_id = $2 and e.key = m.org_id || '/' || m.customer_id
@@ -486,8 +486,8 @@ type ListUnreportedMembershipsRow struct {
 }
 
 // Memberships without their event, by key, the organization's id and the member's. Whoever made an organization has been in it
-// since its create_time, because one transaction stores both. The organization that a sign-up makes is left out: there, the
-// account has this create_time too.
+// since its create_time, because one transaction stores both. The one that a sign-up makes is left out: there, the account has
+// this create_time too. Whoever leaves that organization and comes back has joined it.
 func (q *Queries) ListUnreportedMemberships(ctx context.Context, arg ListUnreportedMembershipsParams) ([]ListUnreportedMembershipsRow, error) {
 	rows, err := q.db.Query(ctx, listUnreportedMemberships, arg.AfterKey, arg.ProjectID, arg.PageSize)
 	if err != nil {

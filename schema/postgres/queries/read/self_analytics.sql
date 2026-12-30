@@ -67,15 +67,15 @@ limit @page_size;
 
 -- name: ListUnreportedMemberships :many
 -- Memberships without their event, by key, the organization's id and the member's. Whoever made an organization has been in it
--- since its create_time, because one transaction stores both. The organization that a sign-up makes is left out: there, the
--- account has this create_time too.
+-- since its create_time, because one transaction stores both. The one that a sign-up makes is left out: there, the account has
+-- this create_time too. Whoever leaves that organization and comes back has joined it.
 select m.org_id, m.customer_id, m.role, m.create_time, m.joined_via_domain,
   (m.create_time = o.create_time)::boolean as made_it, (m.org_id || '/' || m.customer_id)::text as key
 from org_members m
 join orgs o on o.id = m.org_id
 join customers c on c.id = m.customer_id
 where m.org_id || '/' || m.customer_id > @after_key::text
-  and c.create_time <> o.create_time
+  and not (m.create_time = o.create_time and c.create_time = o.create_time)
   and not exists (
     select 1 from self_analytics_events e
     where e.project_id = @project_id and e.key = m.org_id || '/' || m.customer_id

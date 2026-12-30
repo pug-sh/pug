@@ -88,6 +88,8 @@ func TestMemberships(t *testing.T) {
 	f.exec("update org_members set joined_via_domain = 'corp.example' where customer_id = $1", cy)
 	f.join(acme, demo, member, day(5))
 	f.join(left, bo, admin, day(4)) // whoever made it isn't in it any more
+	dee, own := f.newCustomer("dee@example.com", day(6)), f.newOrg(day(6))
+	f.join(own, dee, member, day(8)) // whose sign-up made it, and who left and came back
 	second, err := coreorgs.NewService(f.pg, f.pg, nil).CreateOrgWithDefaults(t.Context(), ada, "Second", "UTC")
 	if err != nil {
 		t.Fatal(err)
@@ -95,11 +97,13 @@ func TestMemberships(t *testing.T) {
 
 	s := f.service()
 	made, invited, byDomain, later := "workspace_created "+second.ID+"/"+ada, "workspace_joined "+acme+"/"+bo, "workspace_joined "+acme+"/"+cy, "workspace_joined "+left+"/"+bo
-	got := f.tells(s, s.memberships, made, invited, byDomain, later)
+	back := "workspace_joined " + own + "/" + dee
+	got := f.tells(s, s.memberships, made, invited, byDomain, later, back)
 	check(t, "a second organization", got[made], ada, second.CreateTime.Time, props{"workspaceId": text(second.ID)})
 	check(t, "invited", got[invited], bo, day(2), props{"workspaceId": text(acme), "role": text("member"), "joinedBy": text("invite")})
 	check(t, "through their company", got[byDomain], cy, day(5), props{"workspaceId": text(acme), "role": text("viewer"), "joinedBy": text("domain")})
 	check(t, "a second one that they joined", got[later], bo, day(4), props{"workspaceId": text(left), "role": text("admin"), "joinedBy": text("invite")})
+	check(t, "their own, again", got[back], dee, day(8), props{"workspaceId": text(own), "role": text("member"), "joinedBy": text("invite")})
 }
 
 func TestInvitations(t *testing.T) {
