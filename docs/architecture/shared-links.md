@@ -50,9 +50,10 @@ out. A new one fails it until somebody decides.
 ## Links to one chart
 
 `dashboard.insightshares.v1.InsightSharesService` keeps a project's links to single charts, in
-`insight_shares`. Members make, change and delete them, and viewers read the list. A link holds the
-chart as a dashboard's tile does: its query, its view and its options. What somebody changes on
-Insights later doesn't reach it, and another chart needs another link.
+`insight_shares`. Members make, change and delete them, and viewers read the list. The links belong
+to the project: they stay when whoever made them leaves, and end with it. A link holds the chart as
+a dashboard's tile does: its query, its view and its options. What somebody changes on Insights
+later doesn't reach it, and another chart needs another link.
 
 The page asks the same `Query` and `Unlock`, which look for a chart when no dashboard has the
 address. The answer is a dashboard with one tile, so all of the above holds for it too, and its
