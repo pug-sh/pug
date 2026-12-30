@@ -2,6 +2,7 @@ package insightshares
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -181,7 +182,7 @@ func TestOpened_Query(t *testing.T) {
 		"an empty range":       {timeRange: &commonv1.TimeRange{}},
 		"a granularity unread": {granularity: 1000},
 	} {
-		if got, err := opened.Query(c.timeRange, c.granularity); err != ErrDatesFixed {
+		if got, err := opened.Query(c.timeRange, c.granularity); !errors.Is(err, ErrDatesFixed) {
 			t.Errorf("%s: %v, %v, want ErrDatesFixed", name, got, err)
 		}
 	}

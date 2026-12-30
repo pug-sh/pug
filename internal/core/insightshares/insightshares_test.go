@@ -351,7 +351,12 @@ func TestList_WithoutTheOneWhoMadeIt(t *testing.T) {
 	l := newLinks(t)
 	share := l.create(t, l.project, signups())
 	l.exec(t, "delete from customers where id = $1", l.person)
+	links, err := l.List(t.Context(), l.project)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("links = %v, %v, want the one", links, err)
+	}
 	share.SetCreatorDisplayName("")
+	share.SetUpdateTime(links[0].GetUpdateTime()) // taking the account away changed the row
 	l.check(t, l.project, share)
 }
 
