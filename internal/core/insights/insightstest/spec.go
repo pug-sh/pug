@@ -76,6 +76,20 @@ func (OverMemory) Query(context.Context, string, ...any) (driver.Rows, error) {
 	return nil, ErrOverMemory
 }
 
+// Empty is a ClickHouse without events: every query finds no rows.
+type Empty struct{ driver.Conn }
+
+func (Empty) Query(context.Context, string, ...any) (driver.Rows, error) {
+	return NoRows{}, nil
+}
+
+// NoRows is what a query that finds nothing returns.
+type NoRows struct{ driver.Rows }
+
+func (NoRows) Next() bool   { return false }
+func (NoRows) Err() error   { return nil }
+func (NoRows) Close() error { return nil }
+
 // NoRedis is a client of a Redis that isn't there, which costs an answer only its cache.
 func NoRedis() *redis.Client {
 	return redis.NewClient(&redis.Options{

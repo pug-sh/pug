@@ -41,7 +41,7 @@ func TestIntegration_FunnelHandlerIncludeStepTimingDispatch(t *testing.T) {
 
 	executor := insights.NewExecutor(ch.Conn)
 	service := insights.NewService(executor, rd.Client)
-	srv := insightshandler.NewServer(service, executor)
+	srv := insightshandler.NewServer(service, executor, "")
 
 	principal := &rpc.Principal{Project: &dbread.Project{ID: testProjectID}}
 	authedCtx := authn.SetInfo(ctx, principal)
@@ -152,7 +152,7 @@ func TestIntegration_UserFlowHandler(t *testing.T) {
 
 	executor := insights.NewExecutor(ch.Conn)
 	service := insights.NewService(executor, rd.Client)
-	srv := insightshandler.NewServer(service, executor)
+	srv := insightshandler.NewServer(service, executor, "")
 
 	principal := &rpc.Principal{Project: &dbread.Project{ID: userFlowProjectID}}
 	authedCtx := authn.SetInfo(ctx, principal)
@@ -216,7 +216,7 @@ func TestIntegration_GetFilterSchemaHandlerForwardsAllowedTypes(t *testing.T) {
 
 	executor := insights.NewExecutor(ch.Conn)
 	service := insights.NewService(executor, rd.Client)
-	srv := insightshandler.NewServer(service, executor)
+	srv := insightshandler.NewServer(service, executor, "")
 
 	authedCtx := authn.SetInfo(ctx, &rpc.Principal{Project: &dbread.Project{ID: projectID}})
 
@@ -267,7 +267,7 @@ func TestIntegration_TopKHandler(t *testing.T) {
 
 	executor := insights.NewExecutor(ch.Conn)
 	service := insights.NewService(executor, rd.Client)
-	srv := insightshandler.NewServer(service, executor)
+	srv := insightshandler.NewServer(service, executor, "")
 
 	principal := &rpc.Principal{Project: &dbread.Project{ID: testProjectID}}
 	authedCtx := authn.SetInfo(ctx, principal)

@@ -894,11 +894,37 @@ func TestE2E_QueryInsightsSessionStatsReachesHandler(t *testing.T) {
 	}
 }
 
+// An agent gets the fields of an answer in alphabetical order, and a client can cut a long one short. So
+// the link has to stand before the numbers.
+func TestE2E_QueryInsightsLinksItsChartFirst(t *testing.T) {
+	executor := coreinsights.NewExecutor(insightstest.Empty{})
+	deps := newTestServerServing(t, OAuth{},
+		insightsrpc.NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor, "https://app.example.com"),
+		findingsv1connect.UnimplementedFindingsServiceHandler{},
+		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+
+	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "query_insights", Arguments: map[string]any{
+		"spec": map[string]any{
+			"insight_type": "INSIGHT_TYPE_TRENDS",
+			"events":       []any{map[string]any{"event": map[string]any{"kind": "signup"}}},
+		},
+		"time_range":  map[string]any{"from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z"},
+		"granularity": "GRANULARITY_HOUR",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"chart_url":"https://app.example.com/p/proj-mcp/insights/open#q=`; !strings.HasPrefix(toolText(res), want) {
+		t.Errorf("the tool answered %q, want it to start with %q", toolText(res), want)
+	}
+}
+
 // The agent can only ask for less if the tool error tells it to.
 func TestE2E_AQueryAtItsLimitTellsTheAgent(t *testing.T) {
 	executor := coreinsights.NewExecutor(insightstest.OverMemory{})
 	deps := newTestServerServing(t, OAuth{},
-		insightsrpc.NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor),
+		insightsrpc.NewServer(coreinsights.NewService(executor, insightstest.NoRedis()), executor, ""),
 		findingsv1connect.UnimplementedFindingsServiceHandler{},
 		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
@@ -1041,7 +1067,7 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	notes := coreannotations.NewService(pg)
 	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
 	deps := newTestServerServing(t, OAuth{},
-		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
+		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor, ""),
 		findingsrpc.NewServer(corefindings.NewService(executor, notes, nil), nil),
 		sharedtrackinghealthv1connect.UnimplementedTrackingHealthServiceHandler{})
 

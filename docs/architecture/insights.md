@@ -185,6 +185,18 @@ A tile's `insight_query` JSONB stores only an `InsightQuerySpec` (insight_type, 
 
 A public link leaves out what its page doesn't draw, and charts that list people: see [`shared-links.md`](shared-links.md).
 
+## Links to a Chart
+
+`Query` answers a private key or an assistant with `chart_url`, which opens the same chart in the dashboard: `<PUG_DASHBOARD_BASE_URL>/p/<project id>/insights/open#q=<question>` (`internal/app/server/rpc/shared/insights/link.go`). Only people of the project can open it. A link that opens a chart for anyone is another feature: see [`shared-links.md`](shared-links.md#links-to-one-chart).
+
+- **The question** is a `QueryRequest` with the request's `spec`, `time_range` and `granularity` in the binary form, behind the FNV-1a checksum of its bytes (32 bits, big-endian), all in base64url without padding. An assistant copies the link letter by letter, so it is short, and a wrong letter shows. The checksum comes first because a question ends with its granularity, a small number: so no link ends in `_`, which many apps leave out of a link in a text.
+- **Nothing after the `#` reaches a server**, since a filter can name a person.
+- **The dashboard decides what it can open.** The page there works out Insights' address for the question, and goes to it only if Insights would then ask the very same question. Otherwise it says why and draws nothing. So the server knows nothing of that address, and a new field of the spec needs nothing here. A new insight type gets its link once the page can open one (`drawn`).
+- **No link** for a segmentation, session stats or a usual range, which Insights doesn't draw, for the dashboard's own calls, and without `PUG_DASHBOARD_BASE_URL`.
+- **The handler adds it to the finished answer**, so no stored dashboard answer holds one.
+- **It is `chart_url` because that comes before `result`.** An assistant gets an answer's fields in alphabetical order, and a client can cut a long answer short.
+- **`testdata/link-cases.json` is in the app too**, whose tests open the same links. Change both.
+
 ## Insights Filter Model
 
 - Top-level insights filters are **group-based only**. In `shared.insights.v1`, use `filter_groups` and `filter_groups_operator` on `QueryRequest.spec` (the nested `InsightQuerySpec`) and on `SegmentUsersRequest`.

@@ -1473,11 +1473,14 @@ func (b0 QueryRequest_builder) Build() *QueryRequest {
 }
 
 type QueryResponse struct {
-	state                 protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Result     isQueryResponse_Result `protobuf_oneof:"result"`
-	xxx_hidden_ComputedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=computed_at,json=computedAt"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Result      isQueryResponse_Result `protobuf_oneof:"result"`
+	xxx_hidden_ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=computed_at,json=computedAt"`
+	xxx_hidden_ChartUrl    *string                `protobuf:"bytes,13,opt,name=chart_url,json=chartUrl"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *QueryResponse) Reset() {
@@ -1602,6 +1605,16 @@ func (x *QueryResponse) GetComputedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *QueryResponse) GetChartUrl() string {
+	if x != nil {
+		if x.xxx_hidden_ChartUrl != nil {
+			return *x.xxx_hidden_ChartUrl
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *QueryResponse) SetTrends(v *TrendsResult) {
 	if v == nil {
 		x.xxx_hidden_Result = nil
@@ -1684,6 +1697,11 @@ func (x *QueryResponse) SetWeekdayHour(v *WeekdayHourResult) {
 
 func (x *QueryResponse) SetComputedAt(v *timestamppb.Timestamp) {
 	x.xxx_hidden_ComputedAt = v
+}
+
+func (x *QueryResponse) SetChartUrl(v string) {
+	x.xxx_hidden_ChartUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *QueryResponse) HasResult() bool {
@@ -1780,6 +1798,13 @@ func (x *QueryResponse) HasComputedAt() bool {
 	return x.xxx_hidden_ComputedAt != nil
 }
 
+func (x *QueryResponse) HasChartUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *QueryResponse) ClearResult() {
 	x.xxx_hidden_Result = nil
 }
@@ -1848,6 +1873,11 @@ func (x *QueryResponse) ClearComputedAt() {
 	x.xxx_hidden_ComputedAt = nil
 }
 
+func (x *QueryResponse) ClearChartUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ChartUrl = nil
+}
+
 const QueryResponse_Result_not_set_case case_QueryResponse_Result = 0
 const QueryResponse_Trends_case case_QueryResponse_Result = 2
 const QueryResponse_Segmentation_case case_QueryResponse_Result = 3
@@ -1911,6 +1941,10 @@ type QueryResponse_builder struct {
 	// -- end of xxx_hidden_Result
 	// When the request that made this answer came in. Set only for a request with max_age.
 	ComputedAt *timestamppb.Timestamp
+	// The same chart in Pug, for a private key or an assistant. Absent for SEGMENTATION,
+	// SESSION_STATS and USUAL_RANGE, which Insights doesn't draw, and when the server has no
+	// dashboard address.
+	ChartUrl *string
 }
 
 func (b0 QueryResponse_builder) Build() *QueryResponse {
@@ -1948,6 +1982,10 @@ func (b0 QueryResponse_builder) Build() *QueryResponse {
 		x.xxx_hidden_Result = &queryResponse_WeekdayHour{b.WeekdayHour}
 	}
 	x.xxx_hidden_ComputedAt = b.ComputedAt
+	if b.ChartUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ChartUrl = b.ChartUrl
+	}
 	return m0
 }
 
@@ -7853,7 +7891,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"&query_request.comparison_within_a_year\x12>comparison_time_range must start within 370 days of time_range\x1ao!has(this.comparison_time_range) || this.comparison_time_range.from >= this.time_range.from - duration('8880h')J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fR\finsight_typeR\x06eventsR\n" +
-	"breakdownsR\x0fbreakdown_limitR\rfilter_groupsR\x16filter_groups_operatorR\x11conversion_windowR\x13include_step_timing\"\x88\x06\n" +
+	"breakdownsR\x0fbreakdown_limitR\rfilter_groupsR\x16filter_groups_operatorR\x11conversion_windowR\x13include_step_timing\"\xa5\x06\n" +
 	"\rQueryResponse\x12:\n" +
 	"\x06trends\x18\x02 \x01(\v2 .shared.insights.v1.TrendsResultH\x00R\x06trends\x12L\n" +
 	"\fsegmentation\x18\x03 \x01(\v2&.shared.insights.v1.SegmentationResultH\x00R\fsegmentation\x12:\n" +
@@ -7868,7 +7906,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\thow_often\x18\v \x01(\v2\".shared.insights.v1.HowOftenResultH\x00R\bhowOften\x12J\n" +
 	"\fweekday_hour\x18\f \x01(\v2%.shared.insights.v1.WeekdayHourResultH\x00R\vweekdayHour\x12;\n" +
 	"\vcomputed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAtB\b\n" +
+	"computedAt\x12\x1b\n" +
+	"\tchart_url\x18\r \x01(\tR\bchartUrlB\b\n" +
 	"\x06resultJ\x04\b\x01\x10\x02\"\x90\x03\n" +
 	"\x13SegmentUsersRequest\x12;\n" +
 	"\n" +

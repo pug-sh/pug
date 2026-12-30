@@ -1,0 +1,486 @@
+[
+  {
+    "name": "a trend from midnight UTC",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "signup"
+            }
+          }
+        ],
+        "filterGroups": [
+          {
+            "filters": [
+              {
+                "property": "$city",
+                "operator": "FILTER_OPERATOR_EQUALS",
+                "value": "Zürich",
+                "source": "PROPERTY_SOURCE_AUTO"
+              },
+              {
+                "property": "plan",
+                "operator": "FILTER_OPERATOR_IN",
+                "values": ["pro", "team"],
+                "source": "PROPERTY_SOURCE_PROFILE"
+              }
+            ]
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "S4S9_Qo9CAESCgoICgZzaWdudXAqLQoUCgUkY2l0eRABGgdaw7xyaWNoKAEKFQoEcGxhbhALIgNwcm8iBHRlYW0oAxIQCgYIgJy42AYSBgiYvdHZBhgD"
+  },
+  {
+    "name": "all events in one line",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {},
+            "combineKinds": true
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "VbbRfwoICAESBAoAMAESEAoGCICcuNgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "a line for each kind of event",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {}
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "-epVMAoGCAESAgoAEhAKBgiAnLjYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "a sum by category, by the week from a Thursday",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "purchase"
+            },
+            "aggregation": "AGGREGATION_TYPE_SUM",
+            "aggregationProperty": "amount"
+          }
+        ],
+        "breakdowns": [
+          {
+            "property": "category"
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-10-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_WEEK"
+    },
+    "q": "HrHOygomCAESFgoKCghwdXJjaGFzZRAEGgZhbW91bnQaCgoIY2F0ZWdvcnkSEAoGCIDF9tUGEgYImL3R2QYYBA"
+  },
+  {
+    "name": "a formula by channel",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "page_view"
+            },
+            "aggregation": "AGGREGATION_TYPE_UNIQUE_USERS",
+            "hidden": true
+          },
+          {
+            "event": {
+              "kind": "signup"
+            },
+            "aggregation": "AGGREGATION_TYPE_UNIQUE_USERS",
+            "hidden": true
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "B / A * 100",
+            "name": "Sign-ups per 100 visitors"
+          }
+        ],
+        "breakdowns": [
+          {
+            "property": "$channel"
+          }
+        ],
+        "breakdownLimit": 5,
+        "includeCookieless": true
+      },
+      "timeRange": {
+        "from": "2026-06-30T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_MONTH"
+    },
+    "q": "YPoQIgpfCAESEQoLCglwYWdlX3ZpZXcQAiABEg4KCAoGc2lnbnVwEAIgARoKCggkY2hhbm5lbCAFYAF6KAoLQiAvIEEgKiAxMDASGVNpZ24tdXBzIHBlciAxMDAgdmlzaXRvcnMSEAoGCKiWkNIGEgYImL3R2QYYBQ"
+  },
+  {
+    "name": "a funnel within a week",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_FUNNEL",
+        "events": [
+          {
+            "event": {
+              "kind": "product_viewed"
+            }
+          },
+          {
+            "event": {
+              "kind": "purchase",
+              "filters": [
+                {
+                  "property": "amount",
+                  "operator": "FILTER_OPERATOR_GT",
+                  "value": "100",
+                  "source": "PROPERTY_SOURCE_CUSTOM"
+                }
+              ]
+            }
+          }
+        ],
+        "conversionWindow": "604800s",
+        "includeStepTiming": true
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "rB-x6go_CAMSEgoQCg5wcm9kdWN0X3ZpZXdlZBIfCh0KCHB1cmNoYXNlEhEKBmFtb3VudBAKGgMxMDAoAjoECID1JEABEhAKBgio3rHYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "who came back on days 1, 7 and 30",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_RETENTION",
+        "events": [
+          {
+            "event": {
+              "kind": "signup"
+            }
+          },
+          {
+            "event": {
+              "kind": "page_view"
+            }
+          }
+        ],
+        "retentionJoin": "RETENTION_JOIN_FIRST_EVER",
+        "retentionDayRanges": [
+          {
+            "firstDay": 1,
+            "lastDay": 1
+          },
+          {
+            "firstDay": 7,
+            "lastDay": 7
+          },
+          {
+            "firstDay": 30,
+            "lastDay": 30
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-10-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_WEEK"
+    },
+    "q": "EPW6MQo1CAQSCgoICgZzaWdudXASDQoLCglwYWdlX3ZpZXeQAQKiAQQIARABogEECAcQB6IBBAgeEB4SEAoGCIDF9tUGEgYImL3R2QYYBA"
+  },
+  {
+    "name": "what each new person has spent since",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_RETENTION",
+        "retentionMeasure": "RETENTION_MEASURE_PER_PERSON",
+        "events": [
+          {
+            "event": {
+              "kind": "signup"
+            }
+          },
+          {
+            "event": {
+              "kind": "purchase"
+            },
+            "aggregation": "AGGREGATION_TYPE_SUM",
+            "aggregationProperty": "amount"
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "W7eC_wopCAQSCgoICgZzaWdudXASFgoKCghwdXJjaGFzZRAEGgZhbW91bnSAAQISEAoGCKjesdgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "the return on what ads cost",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_RETENTION",
+        "retentionMeasure": "RETENTION_MEASURE_RETURN_ON_SPEND",
+        "events": [
+          {
+            "event": {
+              "kind": "signup"
+            }
+          },
+          {
+            "event": {
+              "kind": "purchase"
+            },
+            "aggregation": "AGGREGATION_TYPE_SUM",
+            "aggregationProperty": "amount"
+          }
+        ],
+        "retentionSpend": {
+          "event": {
+            "kind": "ad_spend"
+          },
+          "amountProperty": "amount",
+          "breakdownProperties": ["campaign"]
+        },
+        "breakdowns": [
+          {
+            "property": "$utmCampaign"
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-09-30T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_MONTH"
+    },
+    "q": "29hFTgpaCAQSCgoICgZzaWdudXASFgoKCghwdXJjaGFzZRAEGgZhbW91bnQaDgoMJHV0bUNhbXBhaWdugAEEigEeCgoKCGFkX3NwZW5kEgZhbW91bnQaCGNhbXBhaWduEhAKBgioqvXVBhIGCJi90dkGGAU"
+  },
+  {
+    "name": "a flow of pages",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_USER_FLOW",
+        "userFlow": {
+          "nodeKind": "NODE_KIND_PROPERTY",
+          "nodeProperty": "$pathname",
+          "maxHops": 3,
+          "scope": {
+            "kind": "page_view"
+          }
+        }
+      },
+      "timeRange": {
+        "from": "2026-12-22T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_HOUR"
+    },
+    "q": "e961AwogCAVSHAgCEgkkcGF0aG5hbWUiCwoJcGFnZV92aWV3KAMSEAoGCKiDq9kGEgYImL3R2QYYAg"
+  },
+  {
+    "name": "a ranking of products",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TOP_K",
+        "topK": {
+          "dimension": "DIMENSION_PROPERTY",
+          "property": "productName",
+          "metric": "AGGREGATION_TYPE_UNIQUE_USERS",
+          "scope": {
+            "kind": "purchase"
+          }
+        }
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "GaJTMwohCAZaHQgBEgtwcm9kdWN0TmFtZRoKCghwdXJjaGFzZSACEhAKBgio3rHYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "a map",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_MAP",
+        "map": {
+          "scope": {
+            "kind": "signup"
+          }
+        }
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "OtHK_woOCAdqCgoICgZzaWdudXASEAoGCKjesdgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "how often people buy",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_HOW_OFTEN",
+        "events": [
+          {
+            "event": {
+              "kind": "purchase"
+            }
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "cRHxLgoQCAoSDAoKCghwdXJjaGFzZRIQCgYIgJy42AYSBgiYvdHZBhgD"
+  },
+  {
+    "name": "the hours people sign up in",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_WEEKDAY_HOUR",
+        "events": [
+          {
+            "event": {
+              "kind": "signup"
+            },
+            "aggregation": "AGGREGATION_TYPE_UNIQUE_USERS"
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "SSRPYQoQCAsSDAoICgZzaWdudXAQAhIQCgYIqN6x2AYSBgiYvdHZBhgD"
+  },
+  {
+    "name": "the length of visits by platform",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "session": {
+          "metric": "SESSION_METRIC_AVG_DURATION"
+        },
+        "breakdowns": [
+          {
+            "property": "$platform"
+          }
+        ],
+        "includeCookieless": true
+      },
+      "timeRange": {
+        "from": "2026-11-29T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "HW49oAoVCAEaCwoJJHBsYXRmb3JtSgIIAmABEhAKBgio3rHYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "revenue by country, then by city",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "purchase"
+            },
+            "aggregation": "AGGREGATION_TYPE_SUM",
+            "aggregationProperty": "amount"
+          }
+        ],
+        "breakdowns": [
+          {
+            "property": "$country"
+          },
+          {
+            "property": "$city"
+          }
+        ],
+        "nestBreakdowns": true
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "p5067goyCAESFgoKCghwdXJjaGFzZRAEGgZhbW91bnQaCgoIJGNvdW50cnkaBwoFJGNpdHmoAQESEAoGCICcuNgGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "visits by channel, then by campaign",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "session": {
+          "metric": "SESSION_METRIC_SESSIONS"
+        },
+        "breakdowns": [
+          {
+            "property": "$channel"
+          },
+          {
+            "property": "$utmCampaign"
+          }
+        ],
+        "nestBreakdowns": true,
+        "includeCookieless": true
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "sz2FigonCAEaCgoIJGNoYW5uZWwaDgoMJHV0bUNhbXBhaWduSgIIAWABqAEBEhAKBgiAnLjYBhIGCJi90dkGGAM"
+  }
+]

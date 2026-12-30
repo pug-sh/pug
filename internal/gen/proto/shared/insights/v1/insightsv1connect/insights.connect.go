@@ -49,10 +49,9 @@ const (
 
 // InsightsServiceClient is a client for the shared.insights.v1.InsightsService service.
 type InsightsServiceClient interface {
-	// Query runs one insight over the project's events, by spec.insight_type: trends,
-	// segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per country,
-	// as top_k rows keyed by ISO alpha-2), session stats, usual range, how often, and weekday
-	// and hour.
+	// Query runs one insight over the project's events, by spec.insight_type. A user flow is a
+	// Sankey, and a map has a metric per country, as top_k rows keyed by ISO alpha-2. Link the
+	// numbers you give to chart_url, if set: it opens the same chart in pug.
 	// Map, user flow and top-K take spec.map (it may be empty), spec.user_flow and
 	// spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
 	// usual range with spec.session.metric, or session stats) take no events either, and only
@@ -239,10 +238,9 @@ func (c *insightsServiceClient) GetPropertyValues(ctx context.Context, req *conn
 
 // InsightsServiceHandler is an implementation of the shared.insights.v1.InsightsService service.
 type InsightsServiceHandler interface {
-	// Query runs one insight over the project's events, by spec.insight_type: trends,
-	// segmentation, funnel, retention, user flow (Sankey), top-K, map (a metric per country,
-	// as top_k rows keyed by ISO alpha-2), session stats, usual range, how often, and weekday
-	// and hour.
+	// Query runs one insight over the project's events, by spec.insight_type. A user flow is a
+	// Sankey, and a map has a metric per country, as top_k rows keyed by ISO alpha-2. Link the
+	// numbers you give to chart_url, if set: it opens the same chart in pug.
 	// Map, user flow and top-K take spec.map (it may be empty), spec.user_flow and
 	// spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
 	// usual range with spec.session.metric, or session stats) take no events either, and only
