@@ -218,8 +218,9 @@ Two read-only accounts are seeded, plus an admin if you ask for one:
 
 For live traffic too, set `PUG_DEMO_ENABLED=true`: `./bin/pug dev` then also runs
 the demo worker, which goes on where `pug seed` stopped. Only one process can write
-the demo at a time, so `pug seed` refuses to run beside it. A demo that an earlier
-version seeded goes on as before until you run `pug seed` again.
+the demo at a time, so `pug seed` refuses to run beside it. If your database has a demo
+from before v0.0.108, the worker leaves it as it is and
+[builds the new one beside it](docs/architecture/demo.md#in-place-of-an-old-demo).
 
 ## Development
 

@@ -2,22 +2,18 @@ package seed
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"os"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	chseed "github.com/pug-sh/pug/internal/app/seed/clickhouse"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/core/projects"
-	dbtypes "github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/rs/xid"
@@ -56,33 +52,31 @@ func NewSeeder(deps *deps) *Seeder {
 }
 
 // seedAccount ensures the demo customer/org/project exists and returns the
-// project, without seeding any profiles. If the demo customer already exists its
-// project is resolved and reused, so this is safe to call on every worker start.
-// Profile seeding is a separate, event-gated step (SeedProfilesForUsers) so a
-// profile is only ever created for a user that has events.
-func (s *Seeder) seedAccount(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
-	project, kind, err := s.demoProject(ctx, rebuild)
+// project. If the demo customer already exists its project is resolved and
+// reused, so this is safe to call on every worker start.
+func (s *Seeder) seedAccount(ctx context.Context) (_ dbread.Project, finished bool, _ error) {
+	project, finished, err := s.demoProject(ctx)
 	if err != nil {
-		return dbread.Project{}, kind, err
+		return dbread.Project{}, false, err
 	}
 	// Runs whether the demo user is new or found, so setting the password later
 	// still gives an existing demo org its admin.
 	if err := s.ensureAdmin(ctx, project.OrgID); err != nil {
-		return dbread.Project{}, kind, err
+		return dbread.Project{}, false, err
 	}
-	return project, kind, nil
+	return project, finished, nil
 }
 
 // demoProject resolves the demo user's project, or creates the demo user, org
 // and project on a fresh database.
-func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project, Kind, error) {
+func (s *Seeder) demoProject(ctx context.Context) (_ dbread.Project, finished bool, _ error) {
 	read := dbread.New(s.deps.pg)
 
 	slog.InfoContext(ctx, "checking for existing demo user")
 
 	customer, err := read.GetCustomerByEmail(ctx, userEmail)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return dbread.Project{}, Old, fmt.Errorf("failed to check existing user: %w", err)
+		return dbread.Project{}, false, fmt.Errorf("failed to check existing user: %w", err)
 	}
 	if err == nil {
 		// A seed from before the demo user lost its password left the published
@@ -91,23 +85,23 @@ func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project,
 			if _, err := dbwrite.New(s.deps.pg).UpdateCustomerPasswordHash(ctx, dbwrite.UpdateCustomerPasswordHashParams{
 				ID: customer.ID, PasswordHash: "",
 			}); err != nil {
-				return dbread.Project{}, Old, fmt.Errorf("failed to clear the demo user's old password: %w", err)
+				return dbread.Project{}, false, fmt.Errorf("failed to clear the demo user's old password: %w", err)
 			}
 			slog.InfoContext(ctx, "cleared the demo user's old password")
 		}
 		if customer.DisplayName != userName {
 			if _, err := s.deps.pg.Exec(ctx, "UPDATE customers SET display_name = $1 WHERE id = $2", userName, customer.ID); err != nil {
-				return dbread.Project{}, Old, fmt.Errorf("failed to rename the demo user: %w", err)
+				return dbread.Project{}, false, fmt.Errorf("failed to rename the demo user: %w", err)
 			}
 		}
 		slog.InfoContext(ctx, "demo user already exists, resolving project")
-		return s.resolveProject(ctx, read, customer.ID, rebuild)
+		return s.resolveProject(ctx, read, customer.ID)
 	}
 
 	slog.InfoContext(ctx, "creating demo user", slog.String("email", userEmail))
 	project, privateKey, err := s.seedCustomerOrgProject(ctx)
 	if err != nil {
-		return dbread.Project{}, Building, err
+		return dbread.Project{}, false, err
 	}
 	// Only the private key's digest is stored, so this log is the one and only
 	// place it appears. If it is missed, mint another from the project settings
@@ -117,7 +111,7 @@ func (s *Seeder) demoProject(ctx context.Context, rebuild bool) (dbread.Project,
 		slog.String("project_id", project.ID),
 		slog.String("private_api_key", privateKey),
 	)
-	return project, Building, nil
+	return project, false, nil
 }
 
 // ensureAdmin gives the demo org an admin when PUG_DEMO_ADMIN_PASSWORD is set,
@@ -233,74 +227,28 @@ func (s *Seeder) restoreAdmin(ctx context.Context, orgID, customerID string) err
 	return nil
 }
 
-// seedProfilesForUsers seeds Postgres profiles, devices and merges for exactly
-// the given user indices (parsed from the backfill's emitted distinct ids), so a
-// profile exists only for a user with events.
-func (s *Seeder) seedProfilesForUsers(ctx context.Context, projectID string, indices []int) error {
-	// Idempotency: skip if this project already has seeded profiles. seedProfiles
-	// and seedDevices upsert, but seedMerges mints fresh xid-keyed anonymous rows
-	// every run, so re-seeding a populated project would accumulate junk.
-	//
-	// The skip is a coarse "any profiles?" gate, not proof a prior run finished
-	// all three steps (profiles + devices + merges). That is safe because the
-	// worker only calls this on an empty project (gated on zero events, and a
-	// profile never exists without events). A crash after events commit but
-	// before/during the ClickHouse copy is reconciled one level up by ensureSeed
-	// (healDemoProfiles re-drives the idempotent copy from the Postgres set)
-	// rather than looping back through here, so the worker never re-seeds Postgres
-	// against a stale partial set.
-	// A finer completion marker wouldn't help: synthetic events/merges carry
-	// random ids the ReplacingMergeTree can't dedup across runs, so re-running
-	// repairs nothing. Rebuilding the demo does (docs/architecture/demo.md).
-	var existing int64
-	if err := s.deps.pg.QueryRow(ctx,
-		"SELECT count(*) FROM profiles WHERE project_id = $1 AND id LIKE 'user-%'", projectID,
-	).Scan(&existing); err != nil {
-		return fmt.Errorf("count demo profiles: %w", err)
-	}
-	if existing > 0 {
-		slog.InfoContext(ctx, "demo profiles already seeded, skipping",
-			slog.String("project_id", projectID),
-			slog.Int64("profiles", existing),
-		)
-		return nil
-	}
-
-	identifiedIDs, err := s.seedProfiles(ctx, projectID, indices)
-	if err != nil {
-		return fmt.Errorf("failed to seed profiles: %w", err)
-	}
-	if err := s.seedDevices(ctx, projectID, indices); err != nil {
-		return fmt.Errorf("failed to seed devices: %w", err)
-	}
-	if err := s.seedMerges(ctx, projectID, identifiedIDs); err != nil {
-		return fmt.Errorf("failed to seed profile merges: %w", err)
-	}
-	return nil
-}
-
 // resolveProject finds the demo project in the org the demo user shares with
 // the demo viewer, as the seeder created them together. The demo user's first
 // org alone could be one created while its password was public, and taking it
 // would send the demo's traffic there.
-func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string, rebuild bool) (dbread.Project, Kind, error) {
+func (s *Seeder) resolveProject(ctx context.Context, read *dbread.Queries, customerID string) (_ dbread.Project, finished bool, _ error) {
 	orgs, err := read.GetOrgsByCustomerID(ctx, customerID)
 	if err != nil {
-		return dbread.Project{}, Old, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
+		return dbread.Project{}, false, fmt.Errorf("failed to query orgs for customer %s: %w", customerID, err)
 	}
 	orgID, err := demoOrgID(ctx, read, orgs)
 	if err != nil {
-		return dbread.Project{}, Old, err
+		return dbread.Project{}, false, err
 	}
 	live, err := read.GetProjectsByOrgID(ctx, orgID)
 	if err != nil {
-		return dbread.Project{}, Old, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
+		return dbread.Project{}, false, fmt.Errorf("failed to query projects for org %s: %w", orgID, err)
 	}
-	if p, kind, found := pickDemo(live, rebuild); found {
-		return p, kind, nil
+	if p, finished, found := pickDemo(live); found {
+		return p, finished, nil
 	}
 	p, err := s.createDemoProject(ctx, orgID, live)
-	return p, Building, err
+	return p, false, err
 }
 
 // demoOrgID picks the first of the demo user's orgs, oldest first, that also has
@@ -408,253 +356,18 @@ func (s *Seeder) seedCustomerOrgProject(ctx context.Context) (dbread.Project, st
 	return dbread.Project(p), privateKey.RawKey, nil
 }
 
-// profileSeed keys the deterministic per-user profile-property stream. Distinct
-// from the event generator's userSeed so the two streams don't correlate, but
-// like it, deterministic per index: the backfill seeder and the live worker
-// derive byte-identical properties for the same user, so a live re-create of an
-// already-seeded profile leaves its stored properties unchanged under the
-// ReplacingMergeTree (only update_time advances).
-const profileSeed = 0xC0FFEE
-
-// DemoProfileProperties builds a dog profile aligned with the user's event data
-// (same home city/country the event generator gives this distinct id, and
-// pug_club membership matching the journeys the user runs) plus a deterministic
-// identified/anonymous split. Returns the properties and the external id, which
-// is "" for anonymous-only users, so the caller derives identified as
-// externalID != "". Keyed only on i (the DemoUser is derived internally from the
-// same index) so a mismatched (i, du) pair can't produce a Frankenstein profile.
-// Deterministic in i so every caller agrees.
-func DemoProfileProperties(i int) (props map[string]any, externalID string) {
-	du := chseed.DemoUserAt(i)
-	r := rand.New(rand.NewPCG(profileSeed, uint64(i)))
-	props, identified := chseed.DogProfile(r, i, du.City, du.Country, du.Member)
-	if identified {
-		externalID = externalIDForProfile(i)
-	}
-	return props, externalID
-}
-
-// seedProfiles inserts a Postgres profile for each given user index, setting
-// create_time to the user's join (their first-seen / anonymous-creation time,
-// before identify) so profiles spread across the timeline. Returns the ids of
-// the identified profiles for the merge-flow simulation.
-func (s *Seeder) seedProfiles(ctx context.Context, projectID string, indices []int) ([]string, error) {
-	slog.InfoContext(ctx, "seeding profiles",
-		slog.String("project_id", projectID),
-		slog.Int("count", len(indices)),
-	)
-
-	w := dbwrite.New(s.deps.pg)
-	var identifiedIDs []string
-	for _, i := range indices {
-		id := fmt.Sprintf("user-%05d", i)
-		du := chseed.DemoUserAt(i)
-		props, externalID := DemoProfileProperties(i)
-
-		if err := w.SeedDemoProfile(ctx, dbwrite.SeedDemoProfileParams{
-			ID:         id,
-			ProjectID:  projectID,
-			ExternalID: dbtypes.NewOptionalText(externalID), // "" becomes NULL (anonymous)
-			Properties: props,
-			CreateTime: dbtypes.NewTimestamptz(du.Join),
-			UpdateTime: dbtypes.NewTimestamptz(du.Join),
-		}); err != nil {
-			return nil, fmt.Errorf("seed profile %s: %w", id, err)
-		}
-		if externalID != "" {
-			identifiedIDs = append(identifiedIDs, id)
-		}
-	}
-
-	slog.InfoContext(ctx, "profiles seeded",
-		slog.Int("count", len(indices)),
-		slog.Int("identified", len(identifiedIDs)),
-		slog.Int("anonymous", len(indices)-len(identifiedIDs)),
-	)
-	return identifiedIDs, nil
-}
-
-// seedMerges simulates the identify-time merge flow for ~30% of identified profiles.
-// For each chosen profile, an anonymous profile is created with some properties,
-// given a device, merged into the identified profile, devices reassigned, then deleted,
-// mirroring the core merge steps from the identify worker (merge properties,
-// reassign devices, delete source).
-func (s *Seeder) seedMerges(ctx context.Context, projectID string, identifiedIDs []string) error {
-	slog.InfoContext(ctx, "seeding profile merges", slog.Int("eligible", len(identifiedIDs)))
-
-	w := dbwrite.New(s.deps.pg)
-	merged := 0
-
-	for _, targetID := range identifiedIDs {
-		if rand.Float32() >= 0.30 {
-			continue
-		}
-
-		anonID := xid.New().String()
-
-		// Create the anonymous profile with minimal auto-properties
-		if _, err := w.RegisterProfile(ctx, dbwrite.RegisterProfileParams{
-			ID:        anonID,
-			ProjectID: projectID,
-			Properties: map[string]any{
-				"$anonymous": "true",
-			},
-		}); err != nil {
-			return fmt.Errorf("create anon profile %s: %w", anonID, err)
-		}
-
-		// Give the anon profile a device (simulates SDK-registered device pre-identify)
-		platform := devicePlatforms[rand.IntN(len(devicePlatforms))]
-		deviceID := xid.New().String()
-		if _, err := w.SaveProfileDevice(ctx, dbwrite.SaveProfileDeviceParams{
-			ID:         deviceID,
-			Platform:   platform,
-			ProfileID:  dbtypes.NewText(anonID),
-			ProjectID:  projectID,
-			Properties: map[string]any{},
-			Status:     "active",
-			Token:      randomPushToken(platform),
-		}); err != nil {
-			return fmt.Errorf("create anon device %s: %w", deviceID, err)
-		}
-
-		tx, err := s.deps.pg.Begin(ctx)
-		if err != nil {
-			return fmt.Errorf("begin merge tx: %w", err)
-		}
-
-		qtx := w.WithTx(tx)
-
-		if _, err := qtx.MergeProfileProperties(ctx, dbwrite.MergeProfilePropertiesParams{
-			SourceID:  anonID,
-			TargetID:  targetID,
-			ProjectID: projectID,
-		}); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("merge %s into %s: %w", anonID, targetID, err)
-		}
-
-		if err := qtx.ReassignProfileDevices(ctx, dbwrite.ReassignProfileDevicesParams{
-			SourceID:  dbtypes.NewText(anonID),
-			TargetID:  dbtypes.NewText(targetID),
-			ProjectID: projectID,
-		}); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("reassign devices %s to %s: %w", anonID, targetID, err)
-		}
-
-		if _, err := qtx.SoftDeleteProfileByIDAndProjectID(ctx, dbwrite.SoftDeleteProfileByIDAndProjectIDParams{
-			ID:        anonID,
-			ProjectID: projectID,
-		}); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("soft-delete anon profile %s: %w", anonID, err)
-		}
-
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("commit merge tx: %w", err)
-		}
-
-		merged++
-	}
-
-	slog.InfoContext(ctx, "profile merges seeded", slog.Int("merged", merged))
-	return nil
-}
-
-var devicePlatforms = []string{"ios", "android", "web"}
-
-func randomPushToken(platform string) string {
-	switch platform {
-	case "ios":
-		// APNs tokens are 64 hex chars
-		b := make([]byte, 32)
-		for i := range b {
-			b[i] = byte(rand.IntN(256))
-		}
-		return hex.EncodeToString(b)
-	case "android":
-		// FCM tokens are ~152 base64url chars; approximate with a random string
-		const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-		b := make([]byte, 152)
-		for i := range b {
-			b[i] = chars[rand.IntN(len(chars))]
-		}
-		return string(b)
-	default:
-		return ""
-	}
-}
-
-// externalIDForProfile returns a unique external ID per seed index. We
-// deliberately derive it from the index rather than the profile's email:
-// UpsertProfileByExternalID conflicts on (project_id, external_id) and updates
-// the existing row without creating the requested profile id, so a non-unique
-// external_id would break the seeder's fixed user-%05d ids when attaching
-// devices.
-func externalIDForProfile(i int) string {
-	return fmt.Sprintf("cust_%06d", i)
-}
-
-func (s *Seeder) seedDevices(ctx context.Context, projectID string, indices []int) error {
-	slog.InfoContext(ctx, "seeding devices", slog.String("project_id", projectID))
-
-	w := dbwrite.New(s.deps.pg)
-	total := 0
-
-	for _, i := range indices {
-		profileID := fmt.Sprintf("user-%05d", i)
-		// 1-3 devices per profile (~55% get 1, ~35% get 2, ~10% get 3)
-		numDevices := 1
-		r := rand.Float32()
-		switch {
-		case r < 0.10:
-			numDevices = 3
-		case r < 0.45:
-			numDevices = 2
-		}
-
-		for d := range numDevices {
-			platform := devicePlatforms[rand.IntN(len(devicePlatforms))]
-			deviceID := fmt.Sprintf("dev-%05d-%d", i, d)
-			token := randomPushToken(platform)
-			status := "active"
-			if rand.Float32() < 0.05 {
-				status = "inactive"
-			}
-
-			if _, err := w.SaveProfileDevice(ctx, dbwrite.SaveProfileDeviceParams{
-				ID:         deviceID,
-				Platform:   platform,
-				ProfileID:  dbtypes.NewText(profileID),
-				ProjectID:  projectID,
-				Properties: map[string]any{},
-				Status:     status,
-				Token:      token,
-			}); err != nil {
-				return fmt.Errorf("insert device %s: %w", deviceID, err)
-			}
-			total++
-		}
-	}
-
-	slog.InfoContext(ctx, "devices seeded", slog.Int("count", total))
-	return nil
-}
-
-// SeedAccount ensures the demo customer/org/project exists and returns it and
-// what it holds, using a caller-owned pool. A project of the script's is always
-// the demo once there is one. An old one is until then, unless rebuild is set:
-// that gives the demo a new project beside it. With PUG_DEMO_ADMIN_PASSWORD set,
-// it also creates the demo org's admin, or restores that account's role while its
-// password matches. Only whoever holds the demo's lock may call it, since two at
-// once could each create a project.
-func SeedAccount(ctx context.Context, pg *pgxpool.Pool, rebuild bool) (dbread.Project, Kind, error) {
+// SeedAccount ensures the demo customer/org/project exists, using a caller-owned
+// pool, and returns the project and whether its history is finished. Beside a
+// demo from before the script it creates a new one. With PUG_DEMO_ADMIN_PASSWORD
+// set, it also creates the demo org's admin, or restores that account's role while
+// its password matches. Only whoever holds the demo's lock may call it, since two
+// at once could each create a project.
+func SeedAccount(ctx context.Context, pg *pgxpool.Pool) (_ dbread.Project, finished bool, _ error) {
 	password, err := AdminPasswordFromEnv()
 	if err != nil {
-		return dbread.Project{}, Old, err
+		return dbread.Project{}, false, err
 	}
-	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx, rebuild)
+	return NewSeeder(&deps{pg: pg, adminPassword: password}).seedAccount(ctx)
 }
 
 // AdminPasswordFromEnv reads PUG_DEMO_ADMIN_PASSWORD and checks it: at least 16
@@ -674,28 +387,4 @@ func AdminPasswordFromEnv() (string, error) {
 		return "", fmt.Errorf("PUG_DEMO_ADMIN_PASSWORD must be at least 16 characters and at most 72 bytes; it has %d characters in %d bytes", n, len(p))
 	}
 	return p, nil
-}
-
-// SeedProfilesForUsers seeds Postgres profiles, devices and merges for exactly
-// the given user indices (the backfill's active set), using a caller-owned pool.
-// A profile is created only for a user that has events.
-func SeedProfilesForUsers(ctx context.Context, pg *pgxpool.Pool, projectID string, indices []int) error {
-	return NewSeeder(&deps{pg: pg}).seedProfilesForUsers(ctx, projectID, indices)
-}
-
-// CountDemoProfiles returns how many live (non-deleted) profiles exist for the
-// demo project. The demo worker compares this against the ClickHouse profile
-// count to detect a CopyProfilesToClickHouse that didn't finish (ClickHouse
-// behind Postgres) and re-drive it. It counts every demo profile (the
-// user-%05d rows and the xid-keyed merge artifacts) and excludes soft-deleted
-// rows, matching exactly what the copy moves (GetAllProfilesByProjectID filters
-// `deletion_time is null`), so a fully-copied project reads equal on both sides.
-func CountDemoProfiles(ctx context.Context, pg *pgxpool.Pool, projectID string) (int64, error) {
-	var n int64
-	if err := pg.QueryRow(ctx,
-		"SELECT count(*) FROM profiles WHERE project_id = $1 AND deletion_time IS NULL", projectID,
-	).Scan(&n); err != nil {
-		return 0, fmt.Errorf("count demo profiles: %w", err)
-	}
-	return n, nil
 }

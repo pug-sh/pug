@@ -1,24 +1,19 @@
 package seed
 
 import (
-	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
-// generatedEvents is a sample of what the seed and the demo worker write,
-// by source: every journey on every device, with and without an AI referral,
-// so no step depends on the draw; the backfill's own draw, which adds bot
-// crawls and the sessions only a user's history leads to, such as a trial
-// converting; a day of AI visits and of crawler requests; the live stream's
-// sessions, bot sessions and crawler requests; and three cycles of the script.
-// Checking all of it takes longer than making it, so the sample has the first
-// few events of each kind with the same properties. The tests share it, and
-// none may change it.
+// generatedEvents is a sample of what the demo's worker writes, by source:
+// every journey on every device, with and without an AI referral, so no step
+// depends on the draw; and three cycles of the script. Checking all of it takes
+// longer than making it, so the sample has the first few events of each kind
+// with the same properties. The tests share it, and none may change it.
 func generatedEvents(t *testing.T) map[string][]event {
 	t.Helper()
 	sources, err := generatedOnce()
@@ -34,36 +29,24 @@ func generatedEvents(t *testing.T) map[string][]event {
 }
 
 var generatedOnce = sync.OnceValues(func() (map[string][]event, error) {
-	f, sessions := backfillOnce()
-	end := testNow
-	dayStart := utcDay(end).Add(-oneDay)
 	sources := map[string][]event{}
 
-	for _, prof := range deviceProfiles {
-		journeys := append([]journeyDef{webSignupJourney}, webJourneys...)
-		if isApp(prof.platform) {
-			journeys = append([]journeyDef{appInstallJourney}, appJourneys...)
-		}
-		u := f.users[0]
-		u.member = true
-		u.devices = []deviceProfile{prof}
-		for _, jd := range journeys {
-			for _, aiShare := range []float64{0, 1} {
-				sources["journeys"] = append(sources["journeys"], buildSession(&u, prof, jd, dayStart, end, f.memory(&u), aiShare)...)
-			}
-		}
+	w, err := newWorld(testScript(1))
+	if err != nil {
+		return nil, err
 	}
-	sources["backfill"] = slices.Concat(sessions...)
-	sources["AI visits"] = f.aiVisitsOn(context.Background(), dayStart, dayStart.Add(oneDay), 2000, everyNthUser(3))
-	sources["crawler requests"] = crawlerDay("proj", dayStart, dayStart.Add(oneDay), time.Time{})
-
-	g := NewLiveGenerator()
-	for range 200 {
-		live := g.LiveSession(end)
-		live = append(live, g.LiveBotSession(end)...)
-		live = append(live, LiveCrawlerRequest("proj", end))
-		for _, e := range live {
-			sources["live"] = append(sources["live"], stored(e))
+	st := &Stream{w: w}
+	for i := range deviceProfiles {
+		journeys, links, version := append([]journeyDef{webSignupJourney}, webJourneys...), []*link{{}, {referrer: aiReferrals[0].referrer, source: aiReferrals[0].utmSource}}, ""
+		if isApp(deviceProfiles[i].platform) {
+			journeys, links, version = append([]journeyDef{appInstallJourney}, appJourneys...), []*link{nil}, "1.0.0"
+		}
+		for _, j := range journeys {
+			for _, from := range links {
+				v := visit{day: dayOf(w.script.Start), at: w.script.Start, device: &deviceProfiles[i], version: version, from: from, steps: j.steps, member: true}
+				mem := &userMemory{orderID: "ord-1", amount: 10, trialID: "trial-1", planIdx: 1}
+				sources["journeys"] = append(sources["journeys"], st.named(fmt.Sprintf("%d/%s/%p", i, j.name, from), w.session(&v, mem))...)
+			}
 		}
 	}
 
@@ -84,17 +67,6 @@ var generatedOnce = sync.OnceValues(func() (map[string][]event, error) {
 		})
 	}
 	return sources, nil
-})
-
-// backfillOnce is 8,000 sessions the way the backfill draws them, and the
-// factory whose users they are of. Drawing them takes seconds with -race and
-// coverage, so the tests share them, and none may change them.
-var backfillOnce = sync.OnceValues(func() (*sessionFactory, [][]event) {
-	f, sessions := newSessionFactory(), make([][]event, 8000)
-	for i := range sessions {
-		sessions[i] = f.session(context.Background(), backfillFrom(testNow), testNow)
-	}
-	return f, sessions
 })
 
 func stored(e LiveEvent) event {

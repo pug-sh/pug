@@ -82,3 +82,10 @@ var geoPool = []geoEntry{
 	{"AF", "NG", "Lagos", "Lagos", "100001", "Africa/Lagos", "en-NG", 6.5244, 3.3792, 2},
 	{"AF", "EG", "Cairo", "Cairo", "11511", "Africa/Cairo", "ar-EG", 30.0444, 31.2357, 1},
 }
+
+var geoWeights = func() (out []int) {
+	for _, g := range geoPool {
+		out = append(out, g.weight)
+	}
+	return out
+}()

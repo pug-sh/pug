@@ -2,38 +2,55 @@ package seed
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 // ---------------------------------------------------------------------------
 // Session construction
 // ---------------------------------------------------------------------------
 
+type event struct {
+	eventID          string
+	distinctID       string
+	sessionID        string
+	kind             string
+	occurTime        time.Time
+	autoProperties   map[string]any
+	customProperties map[string]any
+}
+
 type cartLine struct {
 	p   product
 	qty int
 }
 
+// userMemory is what somebody's earlier visits left behind for a later one: the cart that a reminder brings them back to, the order
+// that they send back, and the trial that ends.
+type userMemory struct {
+	cart    []cartLine
+	orderID string
+	amount  float64 // the order's
+	trialID string
+	planIdx int // the trial's, as in sessionState
+}
+
 // sessionState carries cart/product/checkout context across a session's
 // steps so funnel events reference consistent ids and amounts.
 type sessionState struct {
-	user  *userProfile
-	prof  deviceProfile
-	start time.Time
-	mem   *userMemory // cross-session memory; may be nil (bots, tests)
+	userID string
+	member bool // of the Pug Club
+	prof   deviceProfile
+	start  time.Time
+	mem    *userMemory // what their earlier visits left behind
 
 	r          *rand.Rand // what the session's details are drawn from
 	shop       *shelf
 	appVersion string // the one app_install tells
 	slowStart  bool   // the app was updated a short while ago
-	thrifty    bool   // buys two at most of anything over $30, so that no single order makes a day
 
 	page      string
 	pageTitle string
@@ -46,46 +63,6 @@ type sessionState struct {
 	query      string
 	planIdx    int  // 0 = unset; clubPlans index+1 so a billing funnel stays on one plan
 	purchased  bool // whether this session completed a purchase
-}
-
-// buildSession builds one session; aiShare is the chance an organic web session
-// arrives from an AI product.
-func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStart, end time.Time, mem *userMemory, aiShare float64) []event {
-	if len(jd.steps) == 0 {
-		return nil
-	}
-
-	r := newSource()
-	st := &sessionState{
-		user: u, prof: prof, start: sessionStart, mem: mem, r: r, shop: catalogShelf,
-		appVersion: latestAppVersionAt(sessionStart), slowStart: recentAppRelease(sessionStart),
-	}
-	props := buildSessionProps(r, u, prof, sessionStart, aiShare, jd.referrer)
-	steps := jd.steps
-	if prof.platform == "web" && steps[0] == (step{"page_view", "home"}) {
-		medium, _ := props["$utmMedium"].(string)
-		referrer, _ := props["$referrerCandidate"].(string)
-		steps = append([]step{landingStep(r, medium, referrer)}, steps[1:]...)
-	}
-	sess := stamped(st.play(steps, props), end)
-
-	// Record that the user has signed up so journeyFor won't force the signup
-	// journey again. Keyed on the journey name (set even if the session was
-	// truncated mid-build) so the cap holds regardless of step count.
-	if mem != nil && (jd.name == webSignupJourney.name || jd.name == appInstallJourney.name) {
-		mem.signedUp = true
-	}
-	return sess
-}
-
-// stamped gives a session's events random ids, and moves those after end to end.
-func stamped(sess []event, end time.Time) []event {
-	sessionID := uuid.New().String()
-	for i := range sess {
-		e := &sess[i]
-		e.eventID, e.sessionID, e.occurTime = uuid.New().String(), sessionID, clampOccurTime(e.occurTime, end)
-	}
-	return sess
 }
 
 // play goes through steps from the session's start on, and returns its events
@@ -111,7 +88,7 @@ func (st *sessionState) play(steps []step, props map[string]any) []event {
 		applyAttribution(autoProps)
 
 		sess = append(sess, event{
-			distinctID:       st.user.id,
+			distinctID:       st.userID,
 			kind:             kind,
 			occurTime:        occur,
 			autoProperties:   autoProps,
@@ -138,60 +115,10 @@ func (st *sessionState) play(steps []step, props map[string]any) []event {
 		emit(stp.kind, customProps)
 	}
 
-	// A cart left un-purchased is remembered so a later session (push
-	// recovery or an organic return to the cart) can pick it up.
-	if st.mem != nil && len(st.cart) > 0 && !st.purchased {
-		st.mem.rememberAbandonedCart(st.cart, st.start)
+	if len(st.cart) > 0 && !st.purchased {
+		st.mem.cart = st.cart
 	}
 	return sess
-}
-
-// buildSessionProps returns auto-props that stay constant within a session.
-func buildSessionProps(r *rand.Rand, u *userProfile, prof deviceProfile, sessionStart time.Time, aiShare float64, referrer string) map[string]any {
-	props := deviceProps(r, prof, u.geo.locale)
-	if prof.platform != "web" {
-		props["$appVersion"] = appVersionAt(r, sessionStart)
-	}
-
-	if prof.platform == "web" {
-		// ~25% of web sessions arrive via a campaign; promos push that share
-		// up and stamp their own campaign name on most campaign traffic.
-		promoName, promo := activePromo(sessionStart)
-		acquisition := float64(0.25)
-		if promo {
-			acquisition = promoAcquisitionShare
-		}
-		if referrer != "" {
-			props["$referrerCandidate"] = referrer
-		} else if r.Float64() < acquisition {
-			utm := utmEntries[r.IntN(len(utmEntries))]
-			props["$utmSource"] = utm.source
-			props["$utmMedium"] = utm.medium
-			if promo && r.Float64() < promoCampaignShare {
-				props["$utmCampaign"] = promoName
-			} else {
-				props["$utmCampaign"] = utmCampaigns[r.IntN(len(utmCampaigns))]
-			}
-			if utm.term != "" {
-				props["$utmTerm"] = utm.term
-			}
-			if utm.content != "" {
-				props["$utmContent"] = utm.content
-			}
-			props["$referrerCandidate"] = utm.referrer
-		} else if r.Float64() < aiShare {
-			ref := aiReferrals[weightedIndexR(r, aiReferralWeights)]
-			props["$referrerCandidate"] = ref.referrer
-			if ref.utmSource != "" {
-				props["$utmSource"] = ref.utmSource
-			}
-		} else {
-			props["$referrerCandidate"] = organicReferrers[r.IntN(len(organicReferrers))]
-		}
-	}
-
-	maps.Copy(props, placeProps(r, u.geo))
-	return props
 }
 
 func deviceProps(r *rand.Rand, prof deviceProfile, locale string) map[string]any {
@@ -298,8 +225,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		default:
 			qty = 4 + st.r.IntN(3)
 		}
-		if st.thrifty && p.price > 30 {
-			qty = min(qty, 2)
+		if p.price > 30 {
+			qty = min(qty, 2) // so that no single order makes a day
 		}
 		st.cart = append(st.cart, cartLine{p: *p, qty: qty})
 		return map[string]any{
@@ -333,7 +260,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 	case "wishlist_added":
 		p := st.currentProduct()
 		return map[string]any{
-			"productId": p.id, "wishlistId": "wl-" + st.user.id,
+			"productId": p.id, "wishlistId": "wl-" + st.userID,
 			"price": p.price, "currency": "USD",
 		}
 
@@ -370,14 +297,12 @@ func (st *sessionState) apply(stp step) map[string]any {
 		first := st.cart[0].p
 		amount := math.Max(round2(st.cartTotal()-st.discount), 0.99)
 		orderID := "ord-" + shortID(st.r)
-		if st.mem != nil {
-			st.mem.rememberOrder(pastOrder{id: orderID, amount: amount, t: st.start})
-		}
+		st.mem.orderID, st.mem.amount = orderID, amount
 		if st.prof.platform == "web" {
 			st.page, st.pageTitle = "/checkout/confirmation", "Order confirmed"
 		}
 		membership := "Non-member"
-		if st.user.member {
+		if st.member {
 			membership = "Member"
 		}
 		return map[string]any{
@@ -389,20 +314,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "order_refunded":
 		reasons := []string{"damaged", "wrong_size", "changed_mind", "late_delivery"}
-		// Refund a real past order when the user has one; otherwise fall back
-		// to a synthetic order so refund volume survives out-of-order batch
-		// generation.
-		if st.mem != nil {
-			if o, ok := st.mem.takeOrderBefore(st.start); ok {
-				return map[string]any{
-					"orderId": o.id, "amount": o.amount, "currency": "USD",
-					"reason": reasons[st.r.IntN(len(reasons))],
-				}
-			}
-		}
-		p := st.shop.pick(st.r)
 		return map[string]any{
-			"orderId": "ord-" + shortID(st.r), "amount": p.price, "currency": "USD",
+			"orderId": st.mem.orderID, "amount": st.mem.amount, "currency": "USD",
 			"reason": reasons[st.r.IntN(len(reasons))],
 		}
 
@@ -501,28 +414,22 @@ func (st *sessionState) apply(stp step) map[string]any {
 	case "trial_started":
 		p := st.plan()
 		trialID := "trial-" + shortID(st.r)
-		if st.mem != nil {
-			st.mem.rememberTrial(trialID, st.start, st.planIdx)
-		}
+		st.mem.trialID, st.mem.planIdx = trialID, st.planIdx
 		return map[string]any{"trialId": trialID, "planId": p.id, "planName": p.name}
 
 	case "trial_converted":
-		trialID := "trial-" + shortID(st.r)
-		if st.mem != nil {
-			if id, planIdx, ok := st.mem.takeTrialBefore(st.start); ok {
-				trialID, st.planIdx = id, planIdx // convert the trial that was actually started
-			}
-		}
+		shortID(st.r) // nothing reads it, but without it the rest of the visit would change in a demo that is already running
+		st.planIdx = st.mem.planIdx
 		p := st.plan()
-		return map[string]any{"trialId": trialID, "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name}
+		return map[string]any{"trialId": st.mem.trialID, "subscriptionId": "sub-" + st.userID, "planId": p.id, "planName": p.name}
 
 	case "subscription_started":
 		p := st.plan()
-		return map[string]any{"subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
+		return map[string]any{"subscriptionId": "sub-" + st.userID, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "invoice_paid":
 		p := st.plan()
-		return map[string]any{"invoiceId": "inv-" + shortID(st.r), "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
+		return map[string]any{"invoiceId": "inv-" + shortID(st.r), "subscriptionId": "sub-" + st.userID, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "click":
 		props := map[string]any{
@@ -645,11 +552,9 @@ func landingStep(r *rand.Rand, medium, referrer string) step {
 		product, collection = 0.55, 0.25
 	case medium == "email":
 		product, collection = 0.20, 0.60
-	case medium != "":
-		product, collection = 0.35, 0.30
 	case strings.Contains(referrer, "google.") || strings.Contains(referrer, "bing.") || strings.Contains(referrer, "duckduckgo."):
 		product, guide = 0.20, 0.50
-	case referrer != "" && !strings.HasPrefix(referrer, storeURL):
+	case referrer != "":
 		product, collection = 0.25, 0.15
 	default:
 		product, collection, search = 0.10, 0.25, 0.18
@@ -668,10 +573,6 @@ func landingStep(r *rand.Rand, medium, referrer string) step {
 	}
 }
 
-// aiVisitShare of organic web sessions arrive from an AI product: about 3% of
-// all web sessions outside promos.
-const aiVisitShare = 0.04
-
 type aiReferral struct {
 	referrer  string
 	utmSource string
@@ -685,14 +586,6 @@ var aiReferrals = []aiReferral{
 	{"https://claude.ai/", "", 6},
 	{"https://copilot.microsoft.com/", "", 4},
 }
-
-var aiReferralWeights = func() []int {
-	w := make([]int, len(aiReferrals))
-	for i, a := range aiReferrals {
-		w[i] = a.weight
-	}
-	return w
-}()
 
 // aiFeaturedPages are the pages AI answers fetch most and AI visitors land on.
 var aiFeaturedPages = []step{
@@ -751,7 +644,7 @@ func paymentMethod(r *rand.Rand, platform string) string {
 	for i, o := range options {
 		weights[i] = o.weight
 	}
-	return options[weightedIndexR(r, weights)].name
+	return options[weightedIndex(r, weights)].name
 }
 
 // coldStartMs is the time from tap to first screen. An app that was updated in
@@ -804,11 +697,9 @@ func (st *sessionState) ensureCart() {
 	if len(st.cart) > 0 {
 		return
 	}
-	if st.mem != nil {
-		if cart, ok := st.mem.takeAbandonedCartBefore(st.start); ok {
-			st.cart = cart
-			return
-		}
+	if len(st.mem.cart) > 0 {
+		st.cart, st.mem.cart = st.mem.cart, nil
+		return
 	}
 	st.cart = append(st.cart, cartLine{p: *st.currentProduct(), qty: 1})
 }
@@ -848,7 +739,7 @@ func (st *sessionState) plan() clubPlan {
 		for i, p := range clubPlans {
 			weights[i] = p.weight
 		}
-		st.planIdx = weightedIndexR(st.r, weights) + 1
+		st.planIdx = weightedIndex(st.r, weights) + 1
 	}
 	return clubPlans[st.planIdx-1]
 }

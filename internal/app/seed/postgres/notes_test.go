@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/testing/protocmp"
 
@@ -28,8 +27,8 @@ func TestSeedDemoNotes(t *testing.T) {
 	db := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	project := mustSeedAccount(t, ctx, db, "")
-	project.CreateTime.Time = time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
-	sale := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	var script chseed.Script
+	start, sale := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	// Pug itself noted something that starts with the sale, and so did someone else.
 	if err := dbwrite.New(db.PgW).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
@@ -48,7 +47,7 @@ func TestSeedDemoNotes(t *testing.T) {
 
 	seedNotes := func(now time.Time) []*annotationsv1.Annotation {
 		t.Helper()
-		if err := pgseed.SeedDemoNotes(ctx, db.PgW, project.ID, chseed.Notes(project.CreateTime.Time, now)); err != nil {
+		if err := pgseed.SeedDemoNotes(ctx, db.PgW, project.ID, script.Notes(start, now)); err != nil {
 			t.Fatal(err)
 		}
 		all, _, err := annotations.NewService(db.PgW).List(ctx, project.ID, sale.AddDate(-1, 0, 0), sale.AddDate(1, 0, 0), 500, "")
@@ -69,7 +68,7 @@ func TestSeedDemoNotes(t *testing.T) {
 		t.Errorf("a second run changed the notes:\n%s", cmp.Diff(before, again, protocmp.Transform()))
 	}
 	after := seedNotes(sale)
-	if len(after) == 0 || !cmp.Equal(before, after[:len(after)-1], protocmp.Transform(), cmpopts.EquateEmpty()) {
+	if len(before) == 0 || len(after) == 0 || !cmp.Equal(before, after[:len(after)-1], protocmp.Transform()) {
 		t.Errorf("the sale didn't add one note to the %d before it", len(before))
 	}
 
@@ -80,7 +79,7 @@ func TestSeedDemoNotes(t *testing.T) {
 			Text: n.GetText(), Emoji: n.GetEmoji(), Category: n.GetCategory(),
 		})
 	}
-	if diff := cmp.Diff(chseed.Notes(project.CreateTime.Time, sale), got); diff != "" {
+	if diff := cmp.Diff(script.Notes(start, sale), got); diff != "" {
 		t.Errorf("the owner's notes (-script +stored):\n%s", diff)
 	}
 }
