@@ -119,8 +119,8 @@ func (q FunnelQuery) BreakdownLimit() int  { return q.breakdownLimit }
 type FunnelTimingQuery struct {
 	sql            string
 	args           []any
-	kinds          []string // step event kinds for ComputeFunnelTiming
-	windowSec      int64    // conversion window for ComputeFunnelTiming
+	kinds          []string // step event kinds for funnelTiming
+	windowSec      int64    // conversion window for funnelTiming
 	properties     []string
 	breakdownLimit int
 }
@@ -290,7 +290,7 @@ func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string) (Fun
 }
 
 // BuildFunnelTimingQuery returns SQL plus per-user event arrays + the kinds and conversion
-// window needed by ComputeFunnelTiming downstream.
+// window needed by funnelTiming downstream.
 func BuildFunnelTimingQuery(req *insightsv1.QueryRequest, projectID string) (FunnelTimingQuery, error) {
 	q, err := buildFunnelWithTiming(req, projectID)
 	if err != nil {

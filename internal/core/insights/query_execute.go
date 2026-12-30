@@ -106,7 +106,7 @@ func ExecuteQuery(
 			// Run windowFunnel counts and per-user timing in parallel:
 			// counts are fast (single-pass windowFunnel), timing is heavier
 			// (pre-filtered groupArray). Merging takes counts from windowFunnel
-			// and timing stats from ComputeFunnelTiming.
+			// and timing stats from QueryFunnelTiming.
 			countsQ, err := BuildFunnelCountsQuery(req, projectID)
 			if err != nil {
 				slog.WarnContext(ctx, "failed to build funnel counts query", slogx.Error(err),
@@ -140,11 +140,7 @@ func ExecuteQuery(
 				// The counts can still be waiting for their turn while this computes.
 				timed, end := executor.asOneQuery()
 				defer end()
-				users, err := timed.QueryFunnelUserEvents(egCtx, projectID, timingQ)
-				if err != nil {
-					return err
-				}
-				rows, err := ComputeFunnelTiming(egCtx, projectID, users, timingQ.Kinds(), timingQ.WindowSec(), timingQ.NumBreakdowns())
+				rows, err := timed.QueryFunnelTiming(egCtx, projectID, timingQ)
 				if err != nil {
 					return err
 				}
@@ -332,7 +328,7 @@ func buildQueryError(ctx context.Context, projectID, insight string, usedRollup 
 }
 
 // queryFailed is the client-facing translation of an execution failure. The
-// detecting layer (Executor / Group*Series / ComputeFunnelTiming) already
+// detecting layer (Executor / Group*Series) already
 // logged + recorded via telemetry.RecordError at source; per telemetry.md this
 // downstream layer only translates and must not re-log or re-record.
 //

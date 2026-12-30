@@ -105,8 +105,8 @@ func executorQueries(e *Executor) map[string]func(context.Context) error {
 			_, err := e.QueryTopKProfiles(ctx, "p", "SELECT 1", nil)
 			return err
 		},
-		"QueryFunnelUserEvents": func(ctx context.Context) error {
-			_, err := e.QueryFunnelUserEvents(ctx, "p", FunnelTimingQuery{})
+		"QueryFunnelTiming": func(ctx context.Context) error {
+			_, err := e.QueryFunnelTiming(ctx, "p", FunnelTimingQuery{kinds: []string{"sign_up"}})
 			return err
 		},
 		"QueryRetention": func(ctx context.Context) error { _, err := e.QueryRetention(ctx, "p", RetentionQuery{}); return err },

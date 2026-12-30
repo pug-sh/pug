@@ -48,7 +48,7 @@ type FunnelRow struct {
 }
 
 // StepTiming holds the conversion-time statistics for one funnel step relative to the previous one.
-// Instances produced by ComputeFunnelTiming have Distribution of length len(funnelTimingBuckets);
+// Instances produced by funnelTiming have Distribution of length len(funnelTimingBuckets);
 // callers constructing StepTiming directly (e.g. tests) are responsible for that invariant.
 type StepTiming struct {
 	Avg           time.Duration
@@ -434,12 +434,29 @@ func (e *Executor) QueryTopKProfiles(ctx context.Context, projectID string, sql 
 	return result, nil
 }
 
-// QueryFunnelUserEvents executes the array-based funnel query and returns per-user
-// event arrays for Go-side step matching and timing computation.
-// Columns: (user_key, times, step_matches[, breakdown_0..N]).
-func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelUserEvents, error) {
-	var result []FunnelUserEvents
-	if err := e.ch.eachRow(ctx, "query funnel user events", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
+// QueryFunnelTiming executes the array-based funnel query and returns, for each step and
+// breakdown combination, how long people took to get there (funnelTiming).
+func (e *Executor) QueryFunnelTiming(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelRow, error) {
+	timing, err := newFunnelTiming(q.Kinds(), q.WindowSec(), q.NumBreakdowns())
+	if err != nil {
+		slog.ErrorContext(ctx, "QueryFunnelTiming: invalid query", slogx.Error(err), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return nil, fmt.Errorf("QueryFunnelTiming: %w", err)
+	}
+	if err := e.eachFunnelUser(ctx, projectID, q, timing.add); err != nil {
+		return nil, fmt.Errorf("QueryFunnelTiming: %w", err)
+	}
+	if len(timing.orderedKeys) == 0 {
+		slog.InfoContext(ctx, "funnel timing: no matching users, returning zero-count rows",
+			slog.String("project_id", projectID), slog.Int("steps", len(q.Kinds())))
+	}
+	return timing.rows(), nil
+}
+
+// eachFunnelUser executes the array-based funnel query and hands do one user's event arrays
+// after another. Columns: (user_key, times, step_matches[, breakdown_0..N]).
+func (e *Executor) eachFunnelUser(ctx context.Context, projectID string, q FunnelTimingQuery, do func(FunnelUserEvents) error) error {
+	return e.ch.eachRow(ctx, "query funnel user events", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		row := FunnelUserEvents{Breakdowns: make([]string, q.NumBreakdowns())}
 		dest := make([]any, 0, 3+q.NumBreakdowns())
 		dest = append(dest, &row.UserKey, &row.Times, &row.StepMatches)
@@ -449,12 +466,8 @@ func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, 
 		if err := rows.Scan(dest...); err != nil {
 			return err
 		}
-		result = append(result, row)
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("QueryFunnelUserEvents: %w", err)
-	}
-	return result, nil
+		return do(row)
+	})
 }
 
 // QueryRetention executes a retention query and returns rows of

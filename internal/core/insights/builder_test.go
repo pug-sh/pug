@@ -3543,7 +3543,7 @@ func TestComputeFunnelTimingMatchesCountsAtBoundary(t *testing.T) {
 		// One nanosecond past the boundary: both paths must exclude this user at step 1.
 		{UserKey: "u-just-past", Times: []time.Time{t0, t0.Add(1*time.Hour + time.Nanosecond)}, StepMatches: []int64{0, 1}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 3600, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 3600, 0)
 	if err != nil {
 		t.Fatalf("ComputeFunnelTiming: %v", err)
 	}

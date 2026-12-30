@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -75,4 +76,28 @@ func SetMaxRawRows(t *testing.T, n int) {
 	old := maxRawRows
 	maxRawRows = n
 	t.Cleanup(func() { maxRawRows = old })
+}
+
+// QueryFunnelUserEvents returns the events of everybody in q's answer.
+func (e *Executor) QueryFunnelUserEvents(ctx context.Context, projectID string, q FunnelTimingQuery) ([]FunnelUserEvents, error) {
+	var users []FunnelUserEvents
+	err := e.eachFunnelUser(ctx, projectID, q, func(u FunnelUserEvents) error {
+		users = append(users, u)
+		return nil
+	})
+	return users, err
+}
+
+// ComputeFunnelTiming times users as QueryFunnelTiming does those in its query's answer.
+func ComputeFunnelTiming(users []FunnelUserEvents, kinds []string, windowSec int64, numBreakdowns int) ([]FunnelRow, error) {
+	timing, err := newFunnelTiming(kinds, windowSec, numBreakdowns)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if err := timing.add(u); err != nil {
+			return nil, err
+		}
+	}
+	return timing.rows(), nil
 }

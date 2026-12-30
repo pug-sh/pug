@@ -3,14 +3,70 @@ package insights_test
 import (
 	"context"
 	"math/rand/v2"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"weak"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	"github.com/pug-sh/pug/internal/core/insights"
 )
 
 var ctx = context.Background()
+
+// peopleConn answers a funnel's query for step times with people, and the one for its counts with nobody.
+type peopleConn struct {
+	driver.Conn
+	people *peopleRows
+}
+
+func (c peopleConn) Query(_ context.Context, sql string, _ ...any) (driver.Rows, error) {
+	if strings.Contains(sql, "step_matches") {
+		return c.people, nil
+	}
+	return &peopleRows{}, nil
+}
+
+// peopleRows is a row of events for each of left people. It counts whose were still in memory once the next was due.
+type peopleRows struct {
+	driver.Rows
+	left, kept int
+	events     weak.Pointer[time.Time]
+}
+
+func (r *peopleRows) Next() bool {
+	runtime.GC()
+	if r.events.Value() != nil {
+		r.kept++
+	}
+	r.left--
+	return r.left >= 0
+}
+
+func (r *peopleRows) Scan(dest ...any) error {
+	times, steps := make([]time.Time, 1000), make([]int64, 1000)
+	r.events = weak.Make(&times[0])
+	*dest[1].(*[]time.Time), *dest[2].(*[]int64) = times, steps
+	return nil
+}
+
+func (r *peopleRows) Err() error   { return nil }
+func (r *peopleRows) Close() error { return nil }
+
+// Everybody's events together can be more than a server's memory.
+func TestFunnelTimingHoldsOnePersonsEvents(t *testing.T) {
+	people := &peopleRows{left: 3}
+	req := funnelReq(0, funnelStep("sign_up"), funnelStep("purchase"))
+	if _, err := insights.ExecuteQuery(ctx, insights.NewExecutor(peopleConn{people: people}), "p", req, utc(3, 20, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if people.left != -1 || people.kept != 0 {
+		t.Errorf("%d people weren't read, and the events of %d were still in memory once the next was due", people.left+1, people.kept)
+	}
+}
 
 func TestFunnelTimingSample(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -22,7 +78,7 @@ func TestFunnelTimingSample(t *testing.T) {
 			StepMatches: []int64{0, 1},
 		}
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"cart", "purchase"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"cart", "purchase"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +130,7 @@ func TestComputeFunnelTiming(t *testing.T) {
 	}
 
 	kinds := []string{"signup", "cart", "purchase"}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, kinds, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, kinds, 0, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -143,7 +199,7 @@ func TestComputeFunnelTiming_ConversionWindow(t *testing.T) {
 		},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b", "c"}, 3600, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b", "c"}, 3600, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -174,7 +230,7 @@ func TestComputeFunnelTiming_WindowExactBoundary(t *testing.T) {
 
 	// Window is 3600s. Step 1 is exactly 3600s after step 0.
 	// windowFunnel uses <=, our Go logic uses > (strictly greater), so exact boundary is included.
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 3600, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 3600, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -208,7 +264,7 @@ func TestComputeFunnelTiming_LaterTry(t *testing.T) {
 			for _, after := range tc.after {
 				person.Times = append(person.Times, start.Add(after))
 			}
-			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, []string{"a", "b", "c"}, 3600, 0)
+			rows, err := insights.ComputeFunnelTiming([]insights.FunnelUserEvents{person}, []string{"a", "b", "c"}, 3600, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -254,7 +310,7 @@ func TestComputeFunnelTiming_WithoutALimitItIsTheFirstTry(t *testing.T) {
 			}
 		}
 		for _, windowSec := range []int64{0, 24 * 60 * 60} { // none, and the length of the range
-			rows, err := insights.ComputeFunnelTiming(ctx, "", []insights.FunnelUserEvents{person}, kinds, windowSec, 0)
+			rows, err := insights.ComputeFunnelTiming([]insights.FunnelUserEvents{person}, kinds, windowSec, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -286,7 +342,7 @@ func TestComputeFunnelTiming_GreedyOutOfOrderSteps(t *testing.T) {
 		},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -304,7 +360,7 @@ func TestComputeFunnelTiming_GreedyOutOfOrderSteps(t *testing.T) {
 }
 
 func TestComputeFunnelTiming_NoUsers(t *testing.T) {
-	rows, err := insights.ComputeFunnelTiming(ctx, "", nil, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(nil, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -317,7 +373,7 @@ func TestComputeFunnelTiming_NoUsers(t *testing.T) {
 }
 
 func TestComputeFunnelTiming_NoUsersWithBreakdowns(t *testing.T) {
-	rows, err := insights.ComputeFunnelTiming(ctx, "", nil, []string{"a", "b"}, 0, 1)
+	rows, err := insights.ComputeFunnelTiming(nil, []string{"a", "b"}, 0, 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -334,7 +390,7 @@ func TestComputeFunnelTiming_NoUsersWithBreakdowns(t *testing.T) {
 }
 
 func TestComputeFunnelTiming_EmptyKindsReturnsError(t *testing.T) {
-	if _, err := insights.ComputeFunnelTiming(ctx, "", nil, nil, 0, 0); err == nil {
+	if _, err := insights.ComputeFunnelTiming(nil, nil, 0, 0); err == nil {
 		t.Fatal("expected error for empty kinds")
 	}
 }
@@ -348,7 +404,7 @@ func TestComputeFunnelTiming_MismatchedArraysReturnsError(t *testing.T) {
 		},
 	}
 
-	if _, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0); err == nil {
+	if _, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0); err == nil {
 		t.Fatal("expected error for mismatched array lengths")
 	}
 }
@@ -358,7 +414,7 @@ func TestComputeFunnelTiming_MismatchedArraysReturnsError(t *testing.T) {
 // the interceptor. Without this guard, a negative windowSec would produce a negative
 // windowDur and silently disable the conversion-window check (windowDur > 0).
 func TestComputeFunnelTiming_NegativeWindowReturnsError(t *testing.T) {
-	if _, err := insights.ComputeFunnelTiming(ctx, "", nil, []string{"a"}, -1, 0); err == nil {
+	if _, err := insights.ComputeFunnelTiming(nil, []string{"a"}, -1, 0); err == nil {
 		t.Fatal("expected error for negative windowSec")
 	}
 }
@@ -379,7 +435,7 @@ func TestComputeFunnelTiming_WithBreakdowns(t *testing.T) {
 	}
 
 	kinds := []string{"signup", "purchase"}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, kinds, 0, 1)
+	rows, err := insights.ComputeFunnelTiming(users, kinds, 0, 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -438,7 +494,7 @@ func TestComputeFunnelTiming_SameKindSteps(t *testing.T) {
 		{UserKey: "twice", Times: []time.Time{t0, t0, t1, t1}, StepMatches: []int64{1, 0, 1, 0}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"page_view", "page_view"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"page_view", "page_view"}, 0, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -457,7 +513,7 @@ func TestComputeFunnelTiming_WithBreakdownsAndWindow(t *testing.T) {
 		{UserKey: "u2", Times: []time.Time{t0, t0.Add(2 * time.Hour)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 3600, 1)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 3600, 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -482,7 +538,7 @@ func TestComputeFunnelTiming_MultiBreakdowns(t *testing.T) {
 		{UserKey: "u2", Times: []time.Time{t0, t0.Add(time.Hour)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"US", "Safari"}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 2)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 2)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -513,7 +569,7 @@ func TestComputeFunnelTiming_EmptyStringBreakdownNoCollision(t *testing.T) {
 		},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"sign_up", "purchase"}, 0, 1)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"sign_up", "purchase"}, 0, 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -540,7 +596,7 @@ func TestComputeFunnelTiming_BreakdownLengthMismatch(t *testing.T) {
 		{UserKey: "u2", Times: []time.Time{t0}, StepMatches: []int64{0}, Breakdowns: []string{"DE", "Chrome"}},
 	}
 
-	if _, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a"}, 0, 1); err == nil {
+	if _, err := insights.ComputeFunnelTiming(users, []string{"a"}, 0, 1); err == nil {
 		t.Fatal("expected error for mismatched breakdown lengths across users")
 	}
 }
@@ -553,7 +609,7 @@ func TestComputeFunnelTiming_MedianOddCount(t *testing.T) {
 		{UserKey: "u2", Times: []time.Time{t0, t0.Add(120 * time.Second)}, StepMatches: []int64{0, 1}},
 		{UserKey: "u3", Times: []time.Time{t0, t0.Add(180 * time.Second)}, StepMatches: []int64{0, 1}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +630,7 @@ func TestComputeFunnelTiming_AvgSumPastInt64(t *testing.T) {
 		{UserKey: "u2", Times: []time.Time{t0, t1}, StepMatches: []int64{0, 1}},
 		{UserKey: "u3", Times: []time.Time{t0, t1}, StepMatches: []int64{0, 1}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -592,7 +648,7 @@ func TestComputeFunnelTiming_MedianEvenCount(t *testing.T) {
 		{UserKey: "u3", Times: []time.Time{t0, t0.Add(180 * time.Second)}, StepMatches: []int64{0, 1}},
 		{UserKey: "u4", Times: []time.Time{t0, t0.Add(240 * time.Second)}, StepMatches: []int64{0, 1}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +673,7 @@ func TestComputeFunnelTiming_DistributionBuckets(t *testing.T) {
 			StepMatches: []int64{0, 1},
 		}
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +693,7 @@ func TestComputeFunnelTiming_StepZeroHasNoStats(t *testing.T) {
 	users := []insights.FunnelUserEvents{
 		{UserKey: "u1", Times: []time.Time{t0, t0.Add(60 * time.Second)}, StepMatches: []int64{0, 1}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +709,7 @@ func TestComputeFunnelTiming_NoConvertersStepHasZeroDistribution(t *testing.T) {
 	users := []insights.FunnelUserEvents{
 		{UserKey: "u1", Times: []time.Time{t0}, StepMatches: []int64{0}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -694,7 +750,7 @@ func TestComputeFunnelTiming_MidFunnelZeroConvertersHasZeroDistribution(t *testi
 	users := []insights.FunnelUserEvents{
 		{UserKey: "u1", Times: []time.Time{t0}, StepMatches: []int64{0}},
 	}
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b", "c"}, 0, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b", "c"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -733,7 +789,7 @@ func TestComputeFunnelTiming_WindowTruncationPerBreakdownIsolatesTiming(t *testi
 		{UserKey: "de-2", Times: []time.Time{t0, t0.Add(180 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b"}, windowSec, 1)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b"}, windowSec, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -802,7 +858,7 @@ func TestComputeFunnelTiming_PerBreakdownTimingConvergence(t *testing.T) {
 		{UserKey: "de-3", Times: []time.Time{t0, t0.Add(7200 * time.Second)}, StepMatches: []int64{0, 1}, Breakdowns: []string{"DE"}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"signup", "purchase"}, 0, 1)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"signup", "purchase"}, 0, 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -882,7 +938,7 @@ func TestComputeFunnelTiming_WindowTruncationExcludesFromTiming(t *testing.T) {
 		{UserKey: "user-C", Times: []time.Time{t0, t0.Add(30 * time.Second), t0.Add(90 * time.Second)}, StepMatches: []int64{0, 1, 2}},
 	}
 
-	rows, err := insights.ComputeFunnelTiming(ctx, "", users, []string{"a", "b", "c"}, windowSec, 0)
+	rows, err := insights.ComputeFunnelTiming(users, []string{"a", "b", "c"}, windowSec, 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
