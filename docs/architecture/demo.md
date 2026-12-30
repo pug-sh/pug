@@ -338,8 +338,8 @@ slate. A split funnel draws one colour per series from the breakdown palette. So
    such as the checkout, would draw four greens.
 2. **A funnel split by channel starts with any page view.** It counts a person under
    the channel of their first step. With a filter on the page view, that can be a
-   later page of a visit, which counts as Direct on most websites. The app draws the
-   four largest parts, two to a row, and lists them all below, with Others last.
+   later page of a visit, which often counts as Direct. The app draws the four
+   largest parts, two to a row, and lists them all below, with Others last.
 3. **No funnel ends near zero.**
 4. **Room for the series list.** Six channels and Others need 60 rows, or the list
    is cut off.

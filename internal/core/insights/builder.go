@@ -1518,9 +1518,9 @@ func buildPropertyKeysQuery(projectID, mapType, eventKind string) (string, []any
 	return chq.NewQuery().
 		Select(
 			"key",
-			// First-touch, like funnel/retention breakdowns, with value_type breaking a
-			// tie so a key whose values drift across types never flips between calls.
-			// Profile rows carry last_seen as first_seen.
+			// The type a key was first seen with, and value_type breaks a tie, so one whose
+			// values drift across types never flips between calls. Profile rows carry
+			// last_seen as first_seen.
 			"argMin(value_type, tuple(first_seen, value_type)) AS value_type",
 			"sum(event_count) AS count",
 			"max(last_seen) AS last_seen_max",
