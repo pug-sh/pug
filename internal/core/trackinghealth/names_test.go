@@ -73,6 +73,8 @@ func TestOwnName(t *testing.T) {
 		"order_completed": "purchase",
 		"order.completed": "purchase",
 		"orderCompleted":  "purchase",
+		"mcp_tool_call":   "mcp_tool_called",
+		"mcp_tools_list":  "mcp_tools_listed",
 		// Pug's own.
 		"page_view": "",
 		"signup":    "",
