@@ -78,7 +78,7 @@ func (q *Queries) ListChangedSubscriptions(ctx context.Context, arg ListChangedS
 }
 
 const listToldPersons = `-- name: ListToldPersons :many
-select p.org_id, p.customer_id from (
+select p.org_id, p.customer_id, (c.analytics_opt_out_time is not null)::boolean as opted_out, c.analytics_opt_in_time from (
   select ''::text as org_id, id as customer_id from customers where id = any($1::char(20)[])
   union all
   (select distinct on (org_id) org_id::text, customer_id from org_members
@@ -96,14 +96,18 @@ type ListToldPersonsParams struct {
 }
 
 type ListToldPersonsRow struct {
-	OrgID      string
-	CustomerID string
+	OrgID              string
+	CustomerID         string
+	OptedOut           bool
+	AnalyticsOptInTime pgtype.Timestamptz
 }
 
 // Whom events are told of: each of the customers, and for each of the organizations the admin who has been in it the longest,
 // so whoever signed up with it, unless they left or are no admin now. This is the one place that leaves somebody out, for the
-// job and for live events alike: the demo's accounts, whose emails the caller gives. An organization whose first admin is left
-// out has nobody, so its events don't pass to the next admin.
+// job and for live events alike. The demo's accounts, whose emails the caller gives, aren't in the answer at all. Whoever opted
+// out is: nothing is sent about them, but the job marks what happened as told, so that opting in again doesn't bring it back.
+// Once they are in again, the same goes for whatever happened before analytics_opt_in_time. An organization whose first admin is
+// left out in any of these ways has nobody else, so its events don't pass to the next admin.
 func (q *Queries) ListToldPersons(ctx context.Context, arg ListToldPersonsParams) ([]ListToldPersonsRow, error) {
 	rows, err := q.db.Query(ctx, listToldPersons, arg.CustomerIds, arg.OrgIds, arg.DemoEmails)
 	if err != nil {
@@ -113,7 +117,12 @@ func (q *Queries) ListToldPersons(ctx context.Context, arg ListToldPersonsParams
 	var items []ListToldPersonsRow
 	for rows.Next() {
 		var i ListToldPersonsRow
-		if err := rows.Scan(&i.OrgID, &i.CustomerID); err != nil {
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.CustomerID,
+			&i.OptedOut,
+			&i.AnalyticsOptInTime,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
