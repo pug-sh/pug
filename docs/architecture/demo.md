@@ -182,16 +182,16 @@ Each explainer's closing line teaches a different platform fact:
 | Tile | Query | View |
 |---|---|---|
 | Visits by channel | Trends: sessions with a `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
-| Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, limit 6 and Others | Funnel, split seven ways |
-| What a new visitor is worth | Retention: people by their first `page_view` ever, and the sum of `amount` on `purchase` per person on day 0, within 7 days and within 30, by `$channel` | Value table |
+| Which channels convert | Funnel: `page_view`, then `add_to_cart` and `purchase` where `$platform` is web, within 1 day, by `$channel`, limit 6 and Others | Funnel, split seven ways |
+| What a new visitor is worth | Retention: people by their first `page_view` ever, and the sum of `amount` on `purchase` per person over their first 1, 7 and 30 days, by `$channel` | Value table |
 | Where paid visitors come from | Map: unique users of `page_view` where `$channel` IN the paid channels | Map |
 | Visits from paid channels | Trends: sessions with a `page_view` where `$channel` IN the paid channels | KPI, compare |
 | Visits by channel and campaign | Trends: sessions with a `page_view` by `$channel`, and within each by `$utmCampaign` | Sunburst |
 | Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
 | Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars |
 
-"What a new visitor is worth" shows every channel. With a limit, Email would often be in Others: few new
-visitors come by it, but they usually spend the most. A column counts only people whose days are over, so
+"What a new visitor is worth" shows every channel. With a limit, Email could end up in Others: few new
+visitors come by it, but they often spend the most. A column counts only people whose days are over, so
 each one is about other people. To know somebody's first page view, the tile's query reads all of the demo's
 history, and takes longer as the demo gets older
 ([retention-options.md](retention-options.md#what-first-time-ever-costs)).
@@ -336,9 +336,10 @@ slate. A split funnel draws one colour per series from the breakdown palette. So
 
 1. **An unsplit funnel crosses at least three families.** An all-commerce one,
    such as the checkout, would draw four greens.
-2. **A funnel split by channel starts with any page view.** It counts a person
-   under their first event of any step. With a filter on the page view, that can be
-   an earlier purchase, which has no campaign on most websites. The app draws the
+2. **A funnel split by channel starts with any page view, and its other steps count
+   on the web alone.** It counts a person under their first event of any step. With
+   a filter on the page view, that can be an earlier purchase, which has no campaign
+   on most websites, and the apps' events never have a channel. The app draws the
    first four parts, two to a row, Others first and then by name, and lists them all
    below.
 3. **No funnel ends near zero.**

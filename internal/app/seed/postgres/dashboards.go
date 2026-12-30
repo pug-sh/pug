@@ -170,9 +170,9 @@ func funnel(window time.Duration, stepTiming bool, steps ...*insightsv1.EventQue
 	return spec
 }
 
-// firstDays is a retention's column for all days from the one somebody joins on to the n-th after it.
-func firstDays(n int32) *insightsv1.RetentionDayRange {
-	return insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(0), LastDay: proto.Int32(n)}.Build()
+// firstDays is a retention's column for the first so many days, the one somebody joins on included.
+func firstDays(days int32) *insightsv1.RetentionDayRange {
+	return insightsv1.RetentionDayRange_builder{FirstDay: proto.Int32(0), LastDay: proto.Int32(days - 1)}.Build()
 }
 
 // ranked is a top K over a property. metricProp is "" for count metrics.
@@ -391,19 +391,23 @@ func marketingDashboard() dashDef {
 				viewLine, cell(wThird, 0, wTwoThird, hLarge),
 				split(visits(), "$channel", 4)),
 
-			insightTile("Which channels convert", "Visit, add to cart, purchase within a day, split by channel.",
+			insightTile("Which channels convert", "Visit, add to cart, purchase on the website within a day, split by channel.",
 				viewBarGroup, cell(0, 26, wFull, hSplitFn),
-				split(funnel(24*time.Hour, false, evq("page_view"), evq("add_to_cart"), evq("purchase")), "$channel", 6)),
+				// The channel is that of somebody's first event of any step, and the app's events have none.
+				split(funnel(24*time.Hour, false,
+					evq("page_view"),
+					evq("add_to_cart", pf("$platform", srcAuto, "web")),
+					evq("purchase", pf("$platform", srcAuto, "web"))), "$channel", 6)),
 
 			insightTile("What a new visitor is worth", "Lifetime value of new visitors, by the channel of their first visit.",
 				viewTable, cell(0, 86, wWide, hValues),
-				// No limit: Email is usually worth the most, but often only the seventh largest.
+				// No limit: Email is often worth the most, yet only the seventh largest.
 				split(insightsv1.InsightQuerySpec_builder{
 					InsightType:        itRetention.Enum(),
 					Events:             []*insightsv1.EventQuery{evq("page_view"), evqAgg("purchase", aggSum, "amount")},
 					RetentionJoin:      insightsv1.RetentionJoin_RETENTION_JOIN_FIRST_EVER.Enum(),
 					RetentionMeasure:   insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
-					RetentionDayRanges: []*insightsv1.RetentionDayRange{firstDays(0), firstDays(7), firstDays(30)},
+					RetentionDayRanges: []*insightsv1.RetentionDayRange{firstDays(1), firstDays(7), firstDays(30)},
 				}.Build(), "$channel", 0)),
 			insightTile("Where paid visitors come from", "Unique visitors from paid channels, by country.",
 				viewMap, cell(wWide, 86, wNarrow, hValues),
