@@ -33,7 +33,8 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/public.auth.v1.AuthService/DemoSignIn":         authzspec.Public("credential-less demo viewer login; gated by PUG_DEMO_ENABLED, and the minted principal is a read-only org viewer"),
 
 	// --- public.dashboards.v1.SharedDashboardsService ---
-	"/public.dashboards.v1.SharedDashboardsService/Query": authzspec.Public("authorized by share_id"),
+	"/public.dashboards.v1.SharedDashboardsService/Query":  authzspec.Public("authorized by share_id, and by viewer_token if the link has a password"),
+	"/public.dashboards.v1.SharedDashboardsService/Unlock": authzspec.Public("authorized by share_id and the link's password"),
 
 	// --- public.protocol.v1.ProtocolService ---
 	"/public.protocol.v1.ProtocolService/CheckCompatibility": authzspec.Public("the same answer for every caller"),

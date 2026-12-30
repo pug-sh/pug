@@ -12,4 +12,7 @@ var (
 	ReasonDashboardShared           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DASHBOARD_SHARED)
 	ReasonInvalidTilePosition       = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_TILE_POSITION)
 	ReasonDashboardTileLimit        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DASHBOARD_TILE_LIMIT)
+	ReasonSharePasswordRequired     = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_PASSWORD_REQUIRED)
+	ReasonSharePasswordWrong        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_PASSWORD_WRONG)
+	ReasonShareUnlockLimit          = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SHARE_UNLOCK_LIMIT)
 )

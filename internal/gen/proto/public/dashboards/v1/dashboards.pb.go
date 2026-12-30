@@ -14,6 +14,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	unsafe "unsafe"
 )
@@ -31,6 +32,7 @@ type SharedDashboardsServiceQueryRequest struct {
 	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
 	xxx_hidden_Granularity v11.Granularity        `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity"`
 	xxx_hidden_MaxAge      *durationpb.Duration   `protobuf:"bytes,4,opt,name=max_age,json=maxAge"`
+	xxx_hidden_ViewerToken *string                `protobuf:"bytes,5,opt,name=viewer_token,json=viewerToken"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -95,9 +97,19 @@ func (x *SharedDashboardsServiceQueryRequest) GetMaxAge() *durationpb.Duration {
 	return nil
 }
 
+func (x *SharedDashboardsServiceQueryRequest) GetViewerToken() string {
+	if x != nil {
+		if x.xxx_hidden_ViewerToken != nil {
+			return *x.xxx_hidden_ViewerToken
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SharedDashboardsServiceQueryRequest) SetShareId(v string) {
 	x.xxx_hidden_ShareId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *SharedDashboardsServiceQueryRequest) SetTimeRange(v *v1.TimeRange) {
@@ -106,11 +118,16 @@ func (x *SharedDashboardsServiceQueryRequest) SetTimeRange(v *v1.TimeRange) {
 
 func (x *SharedDashboardsServiceQueryRequest) SetGranularity(v v11.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *SharedDashboardsServiceQueryRequest) SetMaxAge(v *durationpb.Duration) {
 	x.xxx_hidden_MaxAge = v
+}
+
+func (x *SharedDashboardsServiceQueryRequest) SetViewerToken(v string) {
+	x.xxx_hidden_ViewerToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *SharedDashboardsServiceQueryRequest) HasShareId() bool {
@@ -141,6 +158,13 @@ func (x *SharedDashboardsServiceQueryRequest) HasMaxAge() bool {
 	return x.xxx_hidden_MaxAge != nil
 }
 
+func (x *SharedDashboardsServiceQueryRequest) HasViewerToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *SharedDashboardsServiceQueryRequest) ClearShareId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_ShareId = nil
@@ -159,6 +183,11 @@ func (x *SharedDashboardsServiceQueryRequest) ClearMaxAge() {
 	x.xxx_hidden_MaxAge = nil
 }
 
+func (x *SharedDashboardsServiceQueryRequest) ClearViewerToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ViewerToken = nil
+}
+
 type SharedDashboardsServiceQueryRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -171,6 +200,8 @@ type SharedDashboardsServiceQueryRequest_builder struct {
 	// board by hour, an hour by day, and 6 hours by week or month, and once the project's
 	// day is over if its window moves on with the day.
 	MaxAge *durationpb.Duration
+	// What Unlock gave for the link's password. A link without one ignores it.
+	ViewerToken *string
 }
 
 func (b0 SharedDashboardsServiceQueryRequest_builder) Build() *SharedDashboardsServiceQueryRequest {
@@ -178,15 +209,19 @@ func (b0 SharedDashboardsServiceQueryRequest_builder) Build() *SharedDashboardsS
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.ShareId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_ShareId = b.ShareId
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	x.xxx_hidden_MaxAge = b.MaxAge
+	if b.ViewerToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_ViewerToken = b.ViewerToken
+	}
 	return m0
 }
 
@@ -296,45 +331,277 @@ func (b0 SharedDashboardsServiceQueryResponse_builder) Build() *SharedDashboards
 	return m0
 }
 
+type SharedDashboardsServiceUnlockRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ShareId     *string                `protobuf:"bytes,1,opt,name=share_id,json=shareId"`
+	xxx_hidden_Password    *string                `protobuf:"bytes,2,opt,name=password"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) Reset() {
+	*x = SharedDashboardsServiceUnlockRequest{}
+	mi := &file_public_dashboards_v1_dashboards_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SharedDashboardsServiceUnlockRequest) ProtoMessage() {}
+
+func (x *SharedDashboardsServiceUnlockRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_public_dashboards_v1_dashboards_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) GetShareId() string {
+	if x != nil {
+		if x.xxx_hidden_ShareId != nil {
+			return *x.xxx_hidden_ShareId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) GetPassword() string {
+	if x != nil {
+		if x.xxx_hidden_Password != nil {
+			return *x.xxx_hidden_Password
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) SetShareId(v string) {
+	x.xxx_hidden_ShareId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) SetPassword(v string) {
+	x.xxx_hidden_Password = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) HasShareId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) HasPassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) ClearShareId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ShareId = nil
+}
+
+func (x *SharedDashboardsServiceUnlockRequest) ClearPassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Password = nil
+}
+
+type SharedDashboardsServiceUnlockRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ShareId *string
+	// At most 72 bytes, as long as a link's password can be.
+	Password *string
+}
+
+func (b0 SharedDashboardsServiceUnlockRequest_builder) Build() *SharedDashboardsServiceUnlockRequest {
+	m0 := &SharedDashboardsServiceUnlockRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ShareId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ShareId = b.ShareId
+	}
+	if b.Password != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Password = b.Password
+	}
+	return m0
+}
+
+type SharedDashboardsServiceUnlockResponse struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ViewerToken *string                `protobuf:"bytes,1,opt,name=viewer_token,json=viewerToken"`
+	xxx_hidden_ExpireTime  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expire_time,json=expireTime"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) Reset() {
+	*x = SharedDashboardsServiceUnlockResponse{}
+	mi := &file_public_dashboards_v1_dashboards_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SharedDashboardsServiceUnlockResponse) ProtoMessage() {}
+
+func (x *SharedDashboardsServiceUnlockResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_public_dashboards_v1_dashboards_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) GetViewerToken() string {
+	if x != nil {
+		if x.xxx_hidden_ViewerToken != nil {
+			return *x.xxx_hidden_ViewerToken
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) GetExpireTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpireTime
+	}
+	return nil
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) SetViewerToken(v string) {
+	x.xxx_hidden_ViewerToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) SetExpireTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpireTime = v
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) HasViewerToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) HasExpireTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpireTime != nil
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) ClearViewerToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ViewerToken = nil
+}
+
+func (x *SharedDashboardsServiceUnlockResponse) ClearExpireTime() {
+	x.xxx_hidden_ExpireTime = nil
+}
+
+type SharedDashboardsServiceUnlockResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Opens the link until expire_time, or until its password changes. Whoever has it needs no
+	// password, so keep it as you would one.
+	ViewerToken *string
+	ExpireTime  *timestamppb.Timestamp
+}
+
+func (b0 SharedDashboardsServiceUnlockResponse_builder) Build() *SharedDashboardsServiceUnlockResponse {
+	m0 := &SharedDashboardsServiceUnlockResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ViewerToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ViewerToken = b.ViewerToken
+	}
+	x.xxx_hidden_ExpireTime = b.ExpireTime
+	return m0
+}
+
 var File_public_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_public_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!shared/insights/v1/insights.proto\"\xc1\x03\n" +
+	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xe4\x03\n" +
 	"#SharedDashboardsServiceQueryRequest\x12!\n" +
 	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x123\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12K\n" +
 	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity\x12B\n" +
-	"\amax_age\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x06maxAge:\xae\x01\xbaH\xaa\x01\x1a\xa7\x01\n" +
+	"\amax_age\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x06maxAge\x12!\n" +
+	"\fviewer_token\x18\x05 \x01(\tR\vviewerToken:\xae\x01\xbaH\xaa\x01\x1a\xa7\x01\n" +
 	"8query_shared_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toX\x02\"\xa1\x01\n" +
 	"$SharedDashboardsServiceQueryResponse\x12H\n" +
 	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard\x12-\n" +
-	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x022\x9c\x01\n" +
+	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x02\"u\n" +
+	"$SharedDashboardsServiceUnlockRequest\x12!\n" +
+	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x12(\n" +
+	"\bpassword\x18\x02 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x10\x01(HR\bpasswordX\x02\"\x89\x01\n" +
+	"%SharedDashboardsServiceUnlockResponse\x12!\n" +
+	"\fviewer_token\x18\x01 \x01(\tR\vviewerToken\x12;\n" +
+	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"expireTimeX\x022\xa2\x02\n" +
 	"\x17SharedDashboardsService\x12\x80\x01\n" +
-	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00B\\ZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00\x12\x83\x01\n" +
+	"\x06Unlock\x12:.public.dashboards.v1.SharedDashboardsServiceUnlockRequest\x1a;.public.dashboards.v1.SharedDashboardsServiceUnlockResponse\"\x00B\\ZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_public_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_public_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_public_dashboards_v1_dashboards_proto_goTypes = []any{
-	(*SharedDashboardsServiceQueryRequest)(nil),  // 0: public.dashboards.v1.SharedDashboardsServiceQueryRequest
-	(*SharedDashboardsServiceQueryResponse)(nil), // 1: public.dashboards.v1.SharedDashboardsServiceQueryResponse
-	(*v1.TimeRange)(nil),                         // 2: common.v1.TimeRange
-	(v11.Granularity)(0),                         // 3: shared.insights.v1.Granularity
-	(*durationpb.Duration)(nil),                  // 4: google.protobuf.Duration
-	(*v12.RenderedDashboard)(nil),                // 5: dashboard.dashboards.v1.RenderedDashboard
+	(*SharedDashboardsServiceQueryRequest)(nil),   // 0: public.dashboards.v1.SharedDashboardsServiceQueryRequest
+	(*SharedDashboardsServiceQueryResponse)(nil),  // 1: public.dashboards.v1.SharedDashboardsServiceQueryResponse
+	(*SharedDashboardsServiceUnlockRequest)(nil),  // 2: public.dashboards.v1.SharedDashboardsServiceUnlockRequest
+	(*SharedDashboardsServiceUnlockResponse)(nil), // 3: public.dashboards.v1.SharedDashboardsServiceUnlockResponse
+	(*v1.TimeRange)(nil),                          // 4: common.v1.TimeRange
+	(v11.Granularity)(0),                          // 5: shared.insights.v1.Granularity
+	(*durationpb.Duration)(nil),                   // 6: google.protobuf.Duration
+	(*v12.RenderedDashboard)(nil),                 // 7: dashboard.dashboards.v1.RenderedDashboard
+	(*timestamppb.Timestamp)(nil),                 // 8: google.protobuf.Timestamp
 }
 var file_public_dashboards_v1_dashboards_proto_depIdxs = []int32{
-	2, // 0: public.dashboards.v1.SharedDashboardsServiceQueryRequest.time_range:type_name -> common.v1.TimeRange
-	3, // 1: public.dashboards.v1.SharedDashboardsServiceQueryRequest.granularity:type_name -> shared.insights.v1.Granularity
-	4, // 2: public.dashboards.v1.SharedDashboardsServiceQueryRequest.max_age:type_name -> google.protobuf.Duration
-	5, // 3: public.dashboards.v1.SharedDashboardsServiceQueryResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
-	0, // 4: public.dashboards.v1.SharedDashboardsService.Query:input_type -> public.dashboards.v1.SharedDashboardsServiceQueryRequest
-	1, // 5: public.dashboards.v1.SharedDashboardsService.Query:output_type -> public.dashboards.v1.SharedDashboardsServiceQueryResponse
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 0: public.dashboards.v1.SharedDashboardsServiceQueryRequest.time_range:type_name -> common.v1.TimeRange
+	5, // 1: public.dashboards.v1.SharedDashboardsServiceQueryRequest.granularity:type_name -> shared.insights.v1.Granularity
+	6, // 2: public.dashboards.v1.SharedDashboardsServiceQueryRequest.max_age:type_name -> google.protobuf.Duration
+	7, // 3: public.dashboards.v1.SharedDashboardsServiceQueryResponse.dashboard:type_name -> dashboard.dashboards.v1.RenderedDashboard
+	8, // 4: public.dashboards.v1.SharedDashboardsServiceUnlockResponse.expire_time:type_name -> google.protobuf.Timestamp
+	0, // 5: public.dashboards.v1.SharedDashboardsService.Query:input_type -> public.dashboards.v1.SharedDashboardsServiceQueryRequest
+	2, // 6: public.dashboards.v1.SharedDashboardsService.Unlock:input_type -> public.dashboards.v1.SharedDashboardsServiceUnlockRequest
+	1, // 7: public.dashboards.v1.SharedDashboardsService.Query:output_type -> public.dashboards.v1.SharedDashboardsServiceQueryResponse
+	3, // 8: public.dashboards.v1.SharedDashboardsService.Unlock:output_type -> public.dashboards.v1.SharedDashboardsServiceUnlockResponse
+	7, // [7:9] is the sub-list for method output_type
+	5, // [5:7] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_public_dashboards_v1_dashboards_proto_init() }
@@ -348,7 +615,7 @@ func file_public_dashboards_v1_dashboards_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_public_dashboards_v1_dashboards_proto_rawDesc), len(file_public_dashboards_v1_dashboards_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

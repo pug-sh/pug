@@ -76,7 +76,7 @@ var appRPCs = map[string]reach{
 	"/dashboard.dashboards.v1.DashboardsService/Get":            partly("get_dashboard", "read "+tileLooks),
 	"/dashboard.dashboards.v1.DashboardsService/List":           by("list_dashboards"),
 	"/dashboard.dashboards.v1.DashboardsService/QueryDashboard": by("query_insights"),
-	"/dashboard.dashboards.v1.DashboardsService/Update":         partly("upsert_dashboard", "turn sharing by link on or off, or edit a shared dashboard"),
+	"/dashboard.dashboards.v1.DashboardsService/Update":         partly("upsert_dashboard", "turn sharing by link on or off, set the link's password, or edit a shared dashboard"),
 	"/dashboard.dashboards.v1.DashboardsService/Upsert":         partly("upsert_dashboard", "set "+tileLooks+", or edit a shared dashboard"),
 
 	"/dashboard.ideas.v1.IdeasService/Create": later("write down an idea"),

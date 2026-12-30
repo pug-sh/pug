@@ -37,7 +37,7 @@ func (q *Queries) GetDashboardByIDAndProjectID(ctx context.Context, arg GetDashb
 }
 
 const getDashboardShareByDashboardID = `-- name: GetDashboardShareByDashboardID :one
-select id, dashboard_id, project_id, share_token, enabled, create_time, update_time
+select id, dashboard_id, project_id, share_token, enabled, create_time, update_time, password_hash
 from dashboard_shares
 where dashboard_id = $1
 `
@@ -53,12 +53,13 @@ func (q *Queries) GetDashboardShareByDashboardID(ctx context.Context, dashboardI
 		&i.Enabled,
 		&i.CreateTime,
 		&i.UpdateTime,
+		&i.PasswordHash,
 	)
 	return i, err
 }
 
 const getEnabledDashboardShareByToken = `-- name: GetEnabledDashboardShareByToken :one
-select s.id, s.dashboard_id, s.project_id, s.share_token, s.enabled, s.create_time, s.update_time
+select s.id, s.dashboard_id, s.project_id, s.share_token, s.enabled, s.create_time, s.update_time, s.password_hash
 from dashboard_shares s
 join projects p on p.id = s.project_id
 where s.share_token = $1 and s.enabled = true and p.deletion_time is null
@@ -76,6 +77,7 @@ func (q *Queries) GetEnabledDashboardShareByToken(ctx context.Context, shareToke
 		&i.Enabled,
 		&i.CreateTime,
 		&i.UpdateTime,
+		&i.PasswordHash,
 	)
 	return i, err
 }
@@ -290,7 +292,7 @@ func (q *Queries) ListDashboardsByProjectID(ctx context.Context, projectID strin
 }
 
 const listEnabledDashboardSharesByProjectID = `-- name: ListEnabledDashboardSharesByProjectID :many
-select id, dashboard_id, project_id, share_token, enabled, create_time, update_time
+select id, dashboard_id, project_id, share_token, enabled, create_time, update_time, password_hash
 from dashboard_shares
 where project_id = $1 and enabled = true
 `
@@ -315,6 +317,7 @@ func (q *Queries) ListEnabledDashboardSharesByProjectID(ctx context.Context, pro
 			&i.Enabled,
 			&i.CreateTime,
 			&i.UpdateTime,
+			&i.PasswordHash,
 		); err != nil {
 			return nil, err
 		}

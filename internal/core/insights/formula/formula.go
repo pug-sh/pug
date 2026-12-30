@@ -45,24 +45,37 @@ func (t token) String() string {
 // Check parses expression for a chart of rows events, A the first, and refuses
 // a letter past the last.
 func Check(expression string, rows int) error {
+	_, err := Reads(expression, rows)
+	return err
+}
+
+// Reads is Check, and returns the rows the formula reads, in order: 0 for A.
+func Reads(expression string, rows int) ([]int, error) {
 	tokens, err := tokenize(expression, rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(tokens) == 0 {
-		return fail("Write a formula, like B / A.")
+		return nil, fail("Write a formula, like B / A.")
 	}
 	p := parser{tokens: tokens}
 	if err := p.sum(); err != nil {
-		return err
+		return nil, err
 	}
 	if p.pos < len(tokens) {
 		if tokens[p.pos].kind == closing {
-			return fail(`There's a ")" with no "(" before it.`)
+			return nil, fail(`There's a ")" with no "(" before it.`)
 		}
-		return p.missingOperator()
+		return nil, p.missingOperator()
 	}
-	return nil
+	var reads []int
+	for _, t := range tokens {
+		if row := strings.Index(letters, t.text); row >= 0 {
+			reads = append(reads, row)
+		}
+	}
+	slices.Sort(reads)
+	return slices.Compact(reads), nil
 }
 
 func isDigit(c byte) bool  { return c >= '0' && c <= '9' }
