@@ -393,7 +393,6 @@ func marketingDashboard() dashDef {
 
 			insightTile("Which channels convert", "Visit, add to cart, purchase on the website within a day, split by channel.",
 				viewBarGroup, cell(0, 26, wFull, hSplitFn),
-				// The channel is that of somebody's first event of any step, and the app's events have none.
 				split(funnel(24*time.Hour, false,
 					evq("page_view"),
 					evq("add_to_cart", pf("$platform", srcAuto, "web")),

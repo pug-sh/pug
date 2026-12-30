@@ -336,12 +336,10 @@ slate. A split funnel draws one colour per series from the breakdown palette. So
 
 1. **An unsplit funnel crosses at least three families.** An all-commerce one,
    such as the checkout, would draw four greens.
-2. **A funnel split by channel starts with any page view, and its other steps count
-   on the web alone.** It counts a person under their first event of any step. With
-   a filter on the page view, that can be an earlier purchase, which has no campaign
-   on most websites, and the apps' events never have a channel. The app draws the
-   first four parts, two to a row, Others first and then by name, and lists them all
-   below.
+2. **A funnel split by channel starts with any page view.** It counts a person under
+   the channel of their first step. With a filter on the page view, that can be a
+   later page of a visit, which counts as Direct on most websites. The app draws the
+   four largest parts, two to a row, and lists them all below, with Others last.
 3. **No funnel ends near zero.**
 4. **Room for the series list.** Six channels and Others need 60 rows, or the list
    is cut off.
