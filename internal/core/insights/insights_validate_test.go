@@ -1926,6 +1926,16 @@ func TestNestBreakdownsValidation(t *testing.T) {
 			spec.SetBreakdownLimit(limit)
 		}
 	}
+	sessions := func(metric insightsv1.SessionMetric, scope string) func(*insightsv1.InsightQuerySpec) {
+		return func(spec *insightsv1.InsightQuerySpec) {
+			spec.SetEvents(nil)
+			spec.SetSession(insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build())
+			if scope != "" {
+				spec.GetSession().SetScope(commonv1.EventFilter_builder{Kind: proto.String(scope)}.Build())
+			}
+		}
+	}
+	howMany := insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
 	const rule = "nest_breakdowns_one_total"
 	for _, c := range []struct {
 		name     string
@@ -1949,6 +1959,8 @@ func TestNestBreakdownsValidation(t *testing.T) {
 		{"five breakdowns", by(0, "$channel", "$utmCampaign", "$country", "$city", "$browser"), ""},
 		// It counts as the most that so many breakdowns can have.
 		{"the highest limit with five breakdowns", by(100, "$channel", "$utmCampaign", "$country", "$city", "$browser"), ""},
+		{"how many sessions", sessions(howMany, ""), ""},
+		{"how many sessions with an event", sessions(howMany, "purchase"), ""},
 
 		{"a sum of nothing", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, ""), "property_required_for_numeric_agg"},
 		{"visitors", aggregate(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, ""), rule},
@@ -1965,9 +1977,18 @@ func TestNestBreakdownsValidation(t *testing.T) {
 		{"a formula", func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
 		}, rule},
-		{"a session metric", func(spec *insightsv1.InsightQuerySpec) {
-			spec.SetEvents(nil)
-			spec.SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+		{"how long sessions are", sessions(insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION, ""), rule},
+		{"the bounce rate", sessions(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, ""), rule},
+		{"events per session", sessions(insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION, ""), rule},
+		{"where sessions begin", sessions(insightsv1.SessionMetric_SESSION_METRIC_ENTRY, ""), rule},
+		{"where sessions end", sessions(insightsv1.SessionMetric_SESSION_METRIC_EXIT, ""), rule},
+		{"sessions by one breakdown", func(spec *insightsv1.InsightQuerySpec) {
+			sessions(howMany, "")(spec)
+			spec.SetBreakdowns(splitBy("$channel"))
+		}, rule},
+		{"one number of sessions", func(spec *insightsv1.InsightQuerySpec) {
+			sessions(howMany, "")(spec)
+			spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
 		}, rule},
 		{"a funnel", func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)

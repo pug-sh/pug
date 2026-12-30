@@ -1173,7 +1173,8 @@ type InsightQuerySpec_builder struct {
 	RetentionDayRanges []*RetentionDayRange
 	// Splits the total by each breakdown within the one before it, such as revenue by country
 	// and each country's by city. TrendsResult then has nested_totals, over all of time_range, in
-	// place of series. Only for trends of one event with TOTAL or SUM and two or more breakdowns.
+	// place of series. Only for trends of one event with TOTAL or SUM, or of session.metric
+	// SESSIONS, by two or more breakdowns.
 	NestBreakdowns *bool
 }
 
@@ -4856,10 +4857,11 @@ type NestedTotal_builder struct {
 
 	// The value of each breakdown down to this row, in the order of spec.breakdowns: none for
 	// everything, one for a value of the first breakdown, two for one within it. A value is empty for
-	// events without the property. The last one of an is_others row is "$others", but go by
-	// is_others: a real value can be "$others" too.
+	// events without the property, and a session has the values of its first event. The last one of
+	// an is_others row is "$others", but go by is_others: a real value can be "$others" too.
 	BreakdownValues []string
-	// How many events, or with SUM what their aggregation_property adds up to. A SUM can be negative.
+	// How many events or sessions, or with SUM what the events' aggregation_property adds up to. A
+	// SUM can be negative.
 	Total *float64
 	// Whether the row adds up the values that breakdown_limit leaves out of its parent. It has no
 	// parts of its own.
@@ -7732,7 +7734,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"Ԭ\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfc\xad\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -7761,7 +7763,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x16retention_rolling_days\x18\x13 \x01(\bR\x14retentionRollingDays\x12\xea\x02\n" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
 	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges\x12'\n" +
-	"\x0fnest_breakdowns\x18\x15 \x01(\bR\x0enestBreakdowns:\x90\x9e\x01\xbaH\x8b\x9e\x01\x1a\xa5\x02\n" +
+	"\x0fnest_breakdowns\x18\x15 \x01(\bR\x0enestBreakdowns:\xb8\x9f\x01\xbaH\xb3\x9f\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xa7\x03\n" +
@@ -7797,8 +7799,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xf2\t\n" +
 	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12\xac\x01aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for how often and for the second event of retention\x1a\x87\bthis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN] || this.events.all(e, e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
-	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xb1\x05\n" +
-	",insight_query_spec.nest_breakdowns_one_total\x12\x91\x01nest_breakdowns requires trends of one event, with a kind or combine_kinds, with aggregation TOTAL or SUM, two or more breakdowns and no formulas\x1a\xec\x03!this.nest_breakdowns|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS  && this.events.size() == 1  && (this.events[0].event.kind != '' || this.events[0].combine_kinds)  && this.events[0].aggregation in [      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,      shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM    ]  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)\x1a\xc8\x01\n" +
+	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xd9\x06\n" +
+	",insight_query_spec.nest_breakdowns_one_total\x12\xb3\x01nest_breakdowns requires trends of one event, with a kind or combine_kinds and aggregation TOTAL or SUM, or of session.metric SESSIONS, with two or more breakdowns and no formulas\x1a\xf2\x04!this.nest_breakdowns|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS  && (has(this.session)    ? this.session.metric == shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS    : this.events.size() == 1      && (this.events[0].event.kind != '' || this.events[0].combine_kinds)      && this.events[0].aggregation in [          shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM        ])  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
 	"%insight_query_spec.user_flow_required\x12)user flow insight type requires user_flow\x1a`this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW|| has(this.user_flow)\x1a\xb8\x01\n" +
 	"&insight_query_spec.user_flow_no_events\x12(user flow insights cannot specify events\x1adthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW|| this.events.size() == 0\x1a\xb5\x01\n" +
