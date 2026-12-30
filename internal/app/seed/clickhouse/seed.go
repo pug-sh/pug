@@ -14,12 +14,10 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/autoprop"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/crawler"
 	chdeps "github.com/pug-sh/pug/internal/deps/clickhouse"
-	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
 type Seeder struct {
@@ -183,10 +181,8 @@ func ProfileCount(ctx context.Context, ch driver.Conn, projectID string) (uint64
 
 // BackfillEvents appends `count` synthetic historical events for projectID
 // (without truncating) and returns the ascending list of human user indices
-// that produced at least one event. The demo worker pairs it with
-// SeedProfilesForUsers + CopyProfilesToClickHouse so a profile is created only
-// for a user who has events. It needs only a ClickHouse connection. growthUntil
-// is the project's create time, until which AI visits grow.
+// that produced at least one event. It needs only a ClickHouse connection.
+// growthUntil is the project's create time, until which AI visits grow.
 func BackfillEvents(ctx context.Context, ch driver.Conn, projectID string, growthUntil time.Time, count int64, batchSize int) ([]int, error) {
 	s := &Seeder{deps: &deps{ch: ch}}
 	active, err := s.backfillEvents(ctx, projectID, growthUntil, count, batchSize)
@@ -199,15 +195,6 @@ func BackfillEvents(ctx context.Context, ch driver.Conn, projectID string, growt
 	}
 	sort.Ints(indices)
 	return indices, nil
-}
-
-// CopyProfilesToClickHouse copies the project's Postgres profiles into
-// ClickHouse (the profiles read API is CH-backed) without truncating. The demo
-// worker calls it after the active-set profiles have been written to Postgres,
-// so only users with events are copied.
-func CopyProfilesToClickHouse(ctx context.Context, pg *pgxpool.Pool, ch driver.Conn, projectID string) error {
-	s := &Seeder{deps: &deps{pg: pg, ch: ch}}
-	return s.runProfiles(ctx, projectID)
 }
 
 // InsertLiveEvent writes a single generated live event straight into the
@@ -258,10 +245,7 @@ type LiveProfile struct {
 	UpdateTime time.Time
 }
 
-// InsertLiveProfile writes a single profile straight into ClickHouse: the
-// direct-write counterpart of CopyProfilesToClickHouse, without Postgres. The
-// demo worker uses it to create a profile the first time it emits live events
-// for a user, so a profile only ever exists for a user that has events.
+// InsertLiveProfile writes a single profile straight into ClickHouse.
 func InsertLiveProfile(ctx context.Context, ch driver.Conn, projectID string, p LiveProfile) error {
 	args, err := profileArgs(projectID, p)
 	if err != nil {
@@ -376,61 +360,4 @@ func HumanUserIndex(distinctID string) (int, bool) {
 		return 0, false
 	}
 	return i, true
-}
-
-func (s *Seeder) runProfiles(ctx context.Context, projectID string) error {
-	slog.InfoContext(ctx, "copying profiles from PostgreSQL to ClickHouse",
-		slog.String("project_id", projectID),
-	)
-
-	pgRead := dbread.New(s.deps.pg)
-	profiles, err := pgRead.GetAllProfilesByProjectID(ctx, projectID)
-	if err != nil {
-		return fmt.Errorf("query profiles: %w", err)
-	}
-
-	batch, err := s.deps.ch.PrepareBatch(ctx, chq.ProfilesInsertStmt)
-	if err != nil {
-		return fmt.Errorf("prepare profiles batch: %w", err)
-	}
-	// batch is reassigned every 1000 rows, so the closure reads the current one.
-	defer func() { chdeps.AbortUnsent(ctx, batch) }()
-
-	inserted := 0
-	for _, p := range profiles {
-		propsJSON, err := json.Marshal(p.Properties)
-		if err != nil {
-			return fmt.Errorf("marshal properties: %w", err)
-		}
-
-		// Postgres profile IDs may carry trailing spaces when read via pgx into a plain string;
-		// strip them before inserting into ClickHouse to avoid mismatched lookups.
-		profileID := strings.TrimRight(p.ID, " ")
-		if err := batch.Append(profileID, projectID, p.ExternalID.String, string(propsJSON), uint8(0), p.CreateTime.Time, p.UpdateTime.Time); err != nil {
-			return fmt.Errorf("append profile: %w", err)
-		}
-		inserted++
-
-		if inserted%1000 == 0 {
-			if err := batch.Send(); err != nil {
-				return fmt.Errorf("send profiles batch: %w", err)
-			}
-			slog.InfoContext(ctx, "profiles copied",
-				slog.Int("inserted", inserted),
-			)
-			batch, err = s.deps.ch.PrepareBatch(ctx, chq.ProfilesInsertStmt)
-			if err != nil {
-				return fmt.Errorf("prepare profiles batch: %w", err)
-			}
-		}
-	}
-
-	if err := batch.Send(); err != nil {
-		return fmt.Errorf("send profiles batch: %w", err)
-	}
-
-	slog.InfoContext(ctx, "profiles copied",
-		slog.Int("count", inserted),
-	)
-	return nil
 }

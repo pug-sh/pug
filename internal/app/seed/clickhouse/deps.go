@@ -1,11 +1,7 @@
 package seed
 
-import (
-	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
-	"github.com/jackc/pgx/v5/pgxpool"
-)
+import "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 type deps struct {
-	pg *pgxpool.Pool
 	ch driver.Conn
 }
