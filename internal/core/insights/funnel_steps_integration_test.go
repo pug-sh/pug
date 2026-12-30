@@ -75,8 +75,8 @@ func funnelText(result *insightsv1.FunnelResult) string {
 			steps = append(steps, text)
 		}
 		line := strings.Join(steps, ", ")
-		for _, value := range series.GetBreakdown() {
-			line = value + ": " + line
+		for _, property := range slices.Sorted(maps.Keys(series.GetBreakdown())) {
+			line = series.GetBreakdown()[property] + ": " + line
 		}
 		lines = append(lines, line)
 	}
@@ -251,6 +251,36 @@ func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// "$others" stands for the rest, whose times nobody works out. A value of that name is part of it, and has none either.
+func TestIntegration_TheRestOfASplitFunnelHasNoTimes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	var events []action
+	for user, via := range map[string]string{"ann": "ad", "bob": "ad", "cat": "ad", "dan": "email", "eve": "email", "fay": "$others"} {
+		for minute, kind := range []string{"page_view", "purchase"} {
+			events = append(events, action{kind: kind, user: user, at: utc(3, 4, 10, minute), props: []string{"via", via, "page", "home", "attempt_id", "1"}})
+		}
+	}
+	insertActions(t, ch.Conn, "acme", events...)
+	ask := func() *insightsv1.QueryRequest { return funnelReq(0, funnelStep("page_view"), funnelStep("purchase")) }
+	for _, tc := range []struct {
+		name string
+		req  *insightsv1.QueryRequest
+		want string
+	}{
+		{"with others", splitFunnel(ask(), 1, "via"), "$others: 3, 3 []; ad: 3, 3 [60 60 60]"},
+		{"with others, by try", splitFunnel(byTry(ask(), "attempt_id"), 1, "via"), "$others: 3, 3 []; ad: 3, 3 [60 60 60]"},
+		{"alone", splitFunnel(ask(), 0, "via"), "$others: 1, 1 []; ad: 3, 3 [60 60 60]; email: 2, 2 [60 60]"},
+		{"beside another value", splitFunnel(ask(), 0, "page", "via"), "$others: home: 1, 1 [60]; ad: home: 3, 3 [60 60 60]; email: home: 2, 2 [60 60]"},
+	} {
+		if got := funnel(t, insights.NewExecutor(ch.Conn), "acme", tc.req); got != tc.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -47,6 +47,8 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		for _, row := range counts {
 			shown[breakdownKey(row.Breakdowns)] = true
 		}
+		// The rest has no times, and a value called "$others" is part of it.
+		delete(shown, breakdownKey(slices.Repeat([]string{othersBucket}, countsQ.NumBreakdowns())))
 		times, err = one.QueryFunnelTiming(egCtx, projectID, timingQ, shown)
 		return err
 	})
