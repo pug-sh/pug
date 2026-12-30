@@ -25,3 +25,8 @@ insert into self_analytics_subscriptions (project_id, subscription_id, status, p
 values (@project_id, @subscription_id, @status, @plan_slug, @current_period_start)
 on conflict (project_id, subscription_id) do update set
   status = excluded.status, plan_slug = excluded.plan_slug, current_period_start = excluded.current_period_start;
+
+-- name: SaveSelfAnalyticsRoles :exec
+insert into self_analytics_members (project_id, org_id, customer_id, role)
+select @project_id::text, unnest(@org_ids::text[]), unnest(@customer_ids::text[]), unnest(@roles::text[])
+on conflict (org_id, customer_id, project_id) do update set role = excluded.role;

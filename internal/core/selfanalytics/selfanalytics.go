@@ -75,8 +75,8 @@ func (s *Service) find(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, findTime)
 	defer cancel()
 	return errors.Join(
-		s.signups(ctx), s.memberships(ctx), s.invitations(ctx), s.workspaceSettings(ctx), s.newProjects(ctx), s.firstInsights(ctx),
-		s.quietProjects(ctx), s.assistants(ctx), s.subscriptions(ctx), s.payments(ctx), s.freeEvents(ctx), s.firstEvents(ctx),
+		s.signups(ctx), s.memberships(ctx), s.roleChanges(ctx), s.invitations(ctx), s.workspaceSettings(ctx), s.newProjects(ctx),
+		s.firstInsights(ctx), s.quietProjects(ctx), s.assistants(ctx), s.subscriptions(ctx), s.payments(ctx), s.freeEvents(ctx), s.firstEvents(ctx),
 	)
 }
 

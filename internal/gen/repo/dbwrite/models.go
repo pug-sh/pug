@@ -598,6 +598,13 @@ type SelfAnalyticsEvent struct {
 	SentTime   pgtype.Timestamptz
 }
 
+type SelfAnalyticsMember struct {
+	ProjectID  string
+	OrgID      string
+	CustomerID string
+	Role       string
+}
+
 type SelfAnalyticsSubscription struct {
 	ProjectID          string
 	SubscriptionID     string

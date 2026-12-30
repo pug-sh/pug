@@ -201,3 +201,87 @@ func TestWorkspaceSettings(t *testing.T) {
 	check(t, "a domain", got["workspace_settings_updated "+domain.ID], ada, day(3), props{"workspaceId": text(org), "setting": text("domain")})
 	check(t, "single sign-on", got["workspace_settings_updated "+connection], ada, day(4), props{"workspaceId": text(org), "setting": text("sso")})
 }
+
+func TestRoleChanges(t *testing.T) {
+	f := newFixture(t)
+	ada, bo, cy, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1)), f.newCustomer("cy@example.com", day(1)),
+		f.newCustomer(coreauth.DemoUserEmail, day(1))
+	acme, other := f.newOrg(day(1)), f.newOrg(day(1))
+	f.join(acme, ada, admin, day(1))
+	f.join(acme, bo, member, day(2))
+	f.join(acme, demo, member, day(2))
+	f.join(other, bo, member, day(2))
+	orgs := coreorgs.NewService(f.pg, f.pg, nil)
+	give := func(customer string, role coreorgs.Role) {
+		t.Helper()
+		if _, err := orgs.UpdateMemberRole(t.Context(), acme, customer, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// changed looks at all roles and returns the changes that it tells of, each as the member's id and their old and new role.
+	changed := func() (told []string) {
+		t.Helper()
+		start, before := f.now(), f.waiting()
+		if err := f.service().roleChanges(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for key, e := range f.waiting() {
+			if before[key] != nil {
+				continue
+			}
+			of := func(name string) string { return e.GetCustomProperties()[name].GetStringValue() }
+			if at := e.GetOccurTime().AsTime(); at.Before(start) || at.After(f.now()) {
+				t.Errorf("%s is from %s, want the time of the look", key, at)
+			}
+			if of("workspaceId") != acme || of("memberId") != e.GetDistinctId() {
+				t.Errorf("%s names another organization or member: %v", key, e)
+			}
+			told = append(told, e.GetDistinctId()+" "+of("previousRole")+" "+of("newRole"))
+		}
+		slices.Sort(told)
+		return told
+	}
+	want := func(when string, want ...string) {
+		t.Helper()
+		slices.Sort(want)
+		if got := changed(); !slices.Equal(got, want) {
+			t.Errorf("%s: told of %q, want %q", when, got, want)
+		}
+	}
+
+	want("the first look, which has nothing to compare with")
+	give(bo, coreorgs.RoleViewer)
+	give(demo, coreorgs.RoleViewer)
+	f.join(acme, cy, member, day(3))
+	want("a new role", bo+" member viewer")
+	want("the same roles")
+	give(bo, coreorgs.RoleAdmin)
+	give(cy, coreorgs.RoleAdmin)
+	want("two new roles, one of somebody who came since the first look", bo+" viewer admin", cy+" member admin")
+	give(bo, coreorgs.RoleViewer)
+	want("a role they had before", bo+" admin viewer")
+	give(bo, coreorgs.RoleMember)
+	give(bo, coreorgs.RoleViewer)
+	want("there and back between two looks")
+	f.exec("delete from org_members where org_id = $1 and customer_id = $2", acme, bo)
+	f.join(acme, bo, admin, day(4))
+	want("somebody who left and came back")
+	give(bo, coreorgs.RoleMember)
+	want("their next role", bo+" admin member")
+
+	f.exec("alter table self_analytics_members add constraint broken check (role <> 'ORG_ROLE_ADMIN') not valid")
+	give(bo, coreorgs.RoleAdmin)
+	told := len(f.waiting())
+	if err := f.service().roleChanges(t.Context()); err == nil || len(f.waiting()) != told {
+		t.Errorf("what a look saw can't be stored, and it says %v and tells of %d changes", err, len(f.waiting())-told)
+	}
+	f.exec("alter table self_analytics_members drop constraint broken")
+	want("the look after one that failed", bo+" member admin")
+
+	give(bo, coreorgs.RoleViewer)
+	project := f.project
+	f.project = f.newProject(other, day(1))
+	want("the first look for another project")
+	f.project = project
+	want("the same change for the first one", bo+" admin viewer")
+}

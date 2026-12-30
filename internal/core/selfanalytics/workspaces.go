@@ -3,12 +3,15 @@ package selfanalytics
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
 // memberships reports each organization that somebody made after their sign-up, and each member who joined one.
@@ -38,6 +41,45 @@ func joinedBy(domain pgtype.Text) *commonv1.PropertyValue {
 // roleName is a role as the events have it, such as admin.
 func roleName(role string) *string {
 	return new(strings.ToLower(strings.TrimPrefix(role, "ORG_ROLE_")))
+}
+
+// roleChanges reports each member who has another role than the last look saw. Somebody new is only remembered, since
+// memberships tells of their first role. The reports and what this look saw are stored together, or neither.
+func (s *Service) roleChanges(ctx context.Context) error {
+	return eachPage(ctx, "changed roles", func(afterKey string) ([]dbread.ListChangedRolesRow, error) {
+		return s.reads.ListChangedRoles(ctx, dbread.ListChangedRolesParams{ProjectID: s.projectID, AfterKey: afterKey, PageSize: pageSize})
+	}, func(m dbread.ListChangedRolesRow) string { return m.Key }, func(members []dbread.ListChangedRolesRow) error {
+		seen := dbwrite.SaveSelfAnalyticsRolesParams{ProjectID: s.projectID}
+		var reports []report
+		for _, m := range members {
+			seen.OrgIds = append(seen.OrgIds, m.OrgID)
+			seen.CustomerIds = append(seen.CustomerIds, m.CustomerID)
+			seen.Roles = append(seen.Roles, m.Role)
+			if !m.LastRole.Valid {
+				continue
+			}
+			reports = append(reports, report{
+				about: subject{customerID: m.CustomerID}, key: m.Key + "/" + m.SeenTime.Time.UTC().Format(time.RFC3339Nano), at: m.SeenTime.Time,
+				event: commoneventsv1.WorkspaceRoleChangedProperties_builder{
+					WorkspaceId: &m.OrgID, MemberId: &m.CustomerID, PreviousRole: roleName(m.LastRole.String), NewRole: roleName(m.Role),
+				}.Build(),
+			})
+		}
+		events, err := s.rows(ctx, reports)
+		if err != nil {
+			return err
+		}
+		if err := pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+			w := s.writes.WithTx(tx)
+			if err := w.CreateSelfAnalyticsEvents(ctx, events); err != nil {
+				return err
+			}
+			return w.SaveSelfAnalyticsRoles(ctx, seen)
+		}); err != nil {
+			return failed(ctx, "store changed roles", err)
+		}
+		return nil
+	})
 }
 
 // invitations reports each invitation, and again when it is accepted. The second time without the inviter: whoever is left out

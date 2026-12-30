@@ -71,6 +71,29 @@ func (q *Queries) MarkSelfAnalyticsEventsSent(ctx context.Context, arg MarkSelfA
 	return err
 }
 
+const saveSelfAnalyticsRoles = `-- name: SaveSelfAnalyticsRoles :exec
+insert into self_analytics_members (project_id, org_id, customer_id, role)
+select $1::text, unnest($2::text[]), unnest($3::text[]), unnest($4::text[])
+on conflict (org_id, customer_id, project_id) do update set role = excluded.role
+`
+
+type SaveSelfAnalyticsRolesParams struct {
+	ProjectID   string
+	OrgIds      []string
+	CustomerIds []string
+	Roles       []string
+}
+
+func (q *Queries) SaveSelfAnalyticsRoles(ctx context.Context, arg SaveSelfAnalyticsRolesParams) error {
+	_, err := q.db.Exec(ctx, saveSelfAnalyticsRoles,
+		arg.ProjectID,
+		arg.OrgIds,
+		arg.CustomerIds,
+		arg.Roles,
+	)
+	return err
+}
+
 const saveSelfAnalyticsSubscription = `-- name: SaveSelfAnalyticsSubscription :exec
 insert into self_analytics_subscriptions (project_id, subscription_id, status, plan_slug, current_period_start)
 values ($1, $2, $3, $4, $5)
