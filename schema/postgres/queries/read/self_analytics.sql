@@ -193,6 +193,12 @@ where u.org_id || '/' || to_char(u.period_start at time zone 'UTC', 'YYYY-MM-DD'
 order by key
 limit @page_size;
 
+-- name: GetSelfAnalyticsLook :one
+-- When a look begins that compares with the one before, and when the last of its kind did that went through, the epoch if none has:
+-- both by Postgres's clock, as an opt-in is.
+select now()::timestamptz as start_time,
+  coalesce((select last_run_at from cron_state where task = @task), 'epoch')::timestamptz as last_start_time;
+
 -- name: ListChangedSubscriptions :many
 -- Subscriptions that are new since the last look or not as it saw them, by id. The last_ columns are null for a new one.
 select s.id, s.org_id, s.create_time, s.status, s.plan_slug, s.current_period_start, s.price_cents, s.currency,
@@ -202,6 +208,17 @@ left join self_analytics_subscriptions l on l.project_id = @project_id and l.sub
 where s.id > @after_id::char(20)
   and (l.status, l.plan_slug, l.current_period_start) is distinct from (s.status, s.plan_slug, s.current_period_start)
 order by s.id
+limit @page_size;
+
+-- name: ListChangedRoles :many
+-- Members who are new since the last look or have another role than it saw, by key, the ids of their organization and their
+-- account. last_role is null for a new one. Nothing says when a role changed, so seen_time is now.
+select m.org_id, m.customer_id, m.create_time, m.role, l.role as last_role, now()::timestamptz as seen_time,
+  (m.org_id || '/' || m.customer_id)::text as key
+from org_members m
+left join self_analytics_members l on l.org_id = m.org_id and l.customer_id = m.customer_id and l.project_id = @project_id
+where m.org_id || '/' || m.customer_id > @after_key::text and l.role is distinct from m.role
+order by key
 limit @page_size;
 
 -- name: ListUnsentSelfAnalyticsEvents :many

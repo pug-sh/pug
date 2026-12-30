@@ -18,7 +18,7 @@ import (
 
 func TestChanges(t *testing.T) {
 	const id, org, usage = "s1", "o1", entitlement.SlugUsage
-	made, heard, nextMonth := day(1), day(20), day(31).Add(time.Hour)
+	made, last, heard, nextMonth := day(1), day(15), day(20), day(31).Add(time.Hour)
 	plan, ok := entitlement.PlanBySlug(usage)
 	if !ok {
 		t.Fatal("the test needs a plan")
@@ -45,9 +45,9 @@ func TestChanges(t *testing.T) {
 	started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName, Amount: new(19.99), Currency: new(billing.Currency)}
 	firstReport := report{key: id, at: made, event: started.Build()}
 	renewed := report{key: id + "/2026-12-31T01:00:00Z", at: nextMonth, event: commoneventsv1.SubscriptionRenewedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
-	resumed := report{key: atHeard, at: heard, event: commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
-	canceled := report{key: atHeard, at: heard, event: commoneventsv1.SubscriptionCanceledProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
-	startedLate := report{key: id, at: heard, event: started.Build()}
+	resumed := report{key: atHeard, at: heard, earliest: last, event: commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
+	canceled := report{key: atHeard, at: heard, earliest: last, event: commoneventsv1.SubscriptionCanceledProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build()}
+	startedLate := report{key: id, at: heard, earliest: last, event: started.Build()}
 	withoutPrice := started
 	withoutPrice.Amount, withoutPrice.Currency = nil, nil
 	custom := started
@@ -82,26 +82,26 @@ func TestChanges(t *testing.T) {
 		"over after its card failed":               {then("past_due", usage, made, now("expired", usage, made)), []report{canceled}},
 		"over in another word":                     {then("cancelled", usage, made, now("expired", usage, made)), nil},
 		"paused": {then("active", usage, made, now("paused", usage, made)), []report{{
-			key: atHeard, at: heard, event: commoneventsv1.SubscriptionPausedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build(),
+			key: atHeard, at: heard, earliest: last, event: commoneventsv1.SubscriptionPausedProperties_builder{SubscriptionId: new(id), PlanId: new(usage), PlanName: &plan.DisplayName}.Build(),
 		}}},
 		"resumed":                       {then("paused", usage, made, now("active", usage, made)), []report{resumed}},
 		"resumed with a new period":     {then("paused", usage, made, now("active", usage, nextMonth)), []report{resumed, renewed}},
 		"back after it was called over": {then("cancelled", usage, made, now("active", usage, made)), []report{resumed}},
 		"another plan and a new period": {then("active", usage, made, now("active", "custom", nextMonth)), []report{{
-			key: atHeard + "/custom", at: heard, event: commoneventsv1.SubscriptionChangedProperties_builder{
+			key: atHeard + "/custom", at: heard, earliest: last, event: commoneventsv1.SubscriptionChangedProperties_builder{
 				SubscriptionId: new(id), PreviousPlanId: new(usage), PreviousPlanName: &plan.DisplayName, NewPlanId: new("custom"), NewPlanName: new("Custom"),
 			}.Build(),
 		}}},
 	} {
-		got := changes(test.row)
+		got := changes(test.row, last)
 		if len(got) != len(test.want) {
 			t.Errorf("%s: got %v, want %v", name, got, test.want)
 			continue
 		}
 		for i, r := range got {
 			want := test.want[i]
-			if r.key != want.key || !r.at.Equal(want.at) || !proto.Equal(r.event, want.event) {
-				t.Errorf("%s: got %s at %s: %v, want %s at %s: %v", name, r.key, r.at, r.event, want.key, want.at, want.event)
+			if r.key != want.key || !r.at.Equal(want.at) || !r.earliest.Equal(want.earliest) || !proto.Equal(r.event, want.event) {
+				t.Errorf("%s: got %s at %s, after %s: %v, want %s at %s, after %s: %v", name, r.key, r.at, r.earliest, r.event, want.key, want.at, want.earliest, want.event)
 			}
 			if r.about != (subject{orgID: org}) || r.extra["workspaceId"].GetStringValue() != org {
 				t.Errorf("%s: it is about %v with %v, want the organization", name, r.about, r.extra)

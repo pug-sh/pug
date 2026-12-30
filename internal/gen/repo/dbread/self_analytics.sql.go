@@ -35,6 +35,81 @@ func (q *Queries) GetPaidSubscription(ctx context.Context, arg GetPaidSubscripti
 	return i, err
 }
 
+const getSelfAnalyticsLook = `-- name: GetSelfAnalyticsLook :one
+select now()::timestamptz as start_time,
+  coalesce((select last_run_at from cron_state where task = $1), 'epoch')::timestamptz as last_start_time
+`
+
+type GetSelfAnalyticsLookRow struct {
+	StartTime     pgtype.Timestamptz
+	LastStartTime pgtype.Timestamptz
+}
+
+// When a look begins that compares with the one before, and when the last of its kind did that went through, the epoch if none has:
+// both by Postgres's clock, as an opt-in is.
+func (q *Queries) GetSelfAnalyticsLook(ctx context.Context, task string) (GetSelfAnalyticsLookRow, error) {
+	row := q.db.QueryRow(ctx, getSelfAnalyticsLook, task)
+	var i GetSelfAnalyticsLookRow
+	err := row.Scan(&i.StartTime, &i.LastStartTime)
+	return i, err
+}
+
+const listChangedRoles = `-- name: ListChangedRoles :many
+select m.org_id, m.customer_id, m.create_time, m.role, l.role as last_role, now()::timestamptz as seen_time,
+  (m.org_id || '/' || m.customer_id)::text as key
+from org_members m
+left join self_analytics_members l on l.org_id = m.org_id and l.customer_id = m.customer_id and l.project_id = $1
+where m.org_id || '/' || m.customer_id > $2::text and l.role is distinct from m.role
+order by key
+limit $3
+`
+
+type ListChangedRolesParams struct {
+	ProjectID string
+	AfterKey  string
+	PageSize  int32
+}
+
+type ListChangedRolesRow struct {
+	OrgID      string
+	CustomerID string
+	CreateTime pgtype.Timestamptz
+	Role       string
+	LastRole   pgtype.Text
+	SeenTime   pgtype.Timestamptz
+	Key        string
+}
+
+// Members who are new since the last look or have another role than it saw, by key, the ids of their organization and their
+// account. last_role is null for a new one. Nothing says when a role changed, so seen_time is now.
+func (q *Queries) ListChangedRoles(ctx context.Context, arg ListChangedRolesParams) ([]ListChangedRolesRow, error) {
+	rows, err := q.db.Query(ctx, listChangedRoles, arg.ProjectID, arg.AfterKey, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChangedRolesRow
+	for rows.Next() {
+		var i ListChangedRolesRow
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.CustomerID,
+			&i.CreateTime,
+			&i.Role,
+			&i.LastRole,
+			&i.SeenTime,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChangedSubscriptions = `-- name: ListChangedSubscriptions :many
 select s.id, s.org_id, s.create_time, s.status, s.plan_slug, s.current_period_start, s.price_cents, s.currency,
   s.provider_updated_at, l.status as last_status, l.plan_slug as last_plan_slug, l.current_period_start as last_period_start

@@ -30,6 +30,7 @@ func TestPass(t *testing.T) {
 	second, others, period := f.newOrg(day(5)), f.newOrg(day(2)), time.Now().UTC()
 	f.join(second, ada, admin, day(5))
 	f.join(others, ada, member, day(6))
+	f.exec("insert into self_analytics_members (project_id, org_id, customer_id, role) values ($1, $2, $3, $4)", f.project, others, ada, viewer)
 	f.exec(`insert into org_invitations (id, org_id, email, inviter_id, status, token, expires_at, create_time)
 		values ($1, $2, 'ada@example.com', $3, 'INVITATION_STATUS_ACCEPTED', 'token', $4, $4)`, newID(), others, ada, day(5))
 	f.exec("insert into org_domains (id, org_id, domain, verification_token) values ($1, $2, 'corp.example', '')", newID(), org)
@@ -49,8 +50,8 @@ func TestPass(t *testing.T) {
 		if end, ok := ctx.Deadline(); !ok || time.Until(end) > 2*time.Minute {
 			t.Error("a slow ClickHouse can take up the job's 3 minutes, and nothing is sent")
 		}
-		if rows, _, _ := f.outbox(); rows != 14 {
-			t.Errorf("ClickHouse is asked when %d events are stored, want it to come last, after 14", rows)
+		if rows, _, _ := f.outbox(); rows != 15 {
+			t.Errorf("ClickHouse is asked when %d events are stored, want it to come last, after 15", rows)
 		}
 	}}
 	kinds := func() []string {
@@ -69,7 +70,8 @@ func TestPass(t *testing.T) {
 	}
 	want := []string{
 		"first_insight_created", "free_events_used_up", "integration_connected", "integration_disconnected", "invite_accepted", "invite_sent", "payment_succeeded",
-		"project_created", "project_went_quiet", "signup", "subscription_started", "workspace_created", "workspace_joined", "workspace_settings_updated",
+		"project_created", "project_went_quiet", "signup", "subscription_started", "workspace_created", "workspace_joined", "workspace_role_changed",
+		"workspace_settings_updated",
 	}
 	if got := kinds(); !slices.Equal(got, want) {
 		t.Errorf("after a pass with a step that failed, the queue has %v, want %v", got, want)
@@ -89,7 +91,7 @@ func TestPass(t *testing.T) {
 	if err := s.Pass(t.Context()); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("the project that gets the events was deleted, and the pass says %v", err)
 	}
-	if rows, _, _ := f.outbox(); rows != 15 {
-		t.Errorf("%d events are stored, want none for a deleted project", rows-15)
+	if rows, _, _ := f.outbox(); rows != 16 {
+		t.Errorf("%d events are stored, want none for a deleted project", rows-16)
 	}
 }

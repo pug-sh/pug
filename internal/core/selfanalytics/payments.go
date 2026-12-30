@@ -99,7 +99,7 @@ func (s *Service) freeEvents(ctx context.Context) error {
 				continue
 			}
 			reports = append(reports, report{
-				about: subject{orgID: p.OrgID}, kind: "free_events_used_up", key: p.Key, at: p.UsageComputedAt.Time,
+				about: subject{orgID: p.OrgID}, kind: "free_events_used_up", key: p.Key, at: p.UsageComputedAt.Time, earliest: p.PeriodStart.Time,
 				extra: props{"workspaceId": text(p.OrgID), "planId": text(ent.Slug)},
 			})
 		}

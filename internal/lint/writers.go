@@ -31,6 +31,7 @@ var tableOwners = map[string]string{
 	"releases":                     "internal/core/releases",
 	"retention_state":              "internal/core/retention",
 	"self_analytics_events":        "internal/core/selfanalytics",
+	"self_analytics_members":       "internal/core/selfanalytics",
 	"self_analytics_subscriptions": "internal/core/selfanalytics",
 	"week_summaries":               "internal/core/weeksummary",
 }

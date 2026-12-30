@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,19 @@ func (s *storing) Exec(ctx context.Context, sql string, args ...any) (pgconn.Com
 		}
 	}
 	return s.DBTX.Exec(ctx, sql, args...)
+}
+
+// looking is Postgres, where something happens once a step has read its list and before it stores anything.
+type looking struct {
+	dbread.DBTX
+	meanwhile func()
+}
+
+func (l looking) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.HasPrefix(sql, "-- name: ListToldPersons ") {
+		l.meanwhile()
+	}
+	return l.DBTX.Query(ctx, sql, args...)
 }
 
 // waiting returns the events that wait in the outbox, each by its kind and key.
@@ -204,4 +218,119 @@ func TestWorkspaceSettings(t *testing.T) {
 	got := f.tells(s, s.workspaceSettings, "workspace_settings_updated "+domain.ID, "workspace_settings_updated "+connection)
 	check(t, "a domain", got["workspace_settings_updated "+domain.ID], ada, day(3), props{"workspaceId": text(org), "setting": text("domain")})
 	check(t, "single sign-on", got["workspace_settings_updated "+connection], ada, day(4), props{"workspaceId": text(org), "setting": text("sso")})
+}
+
+func TestRoleChanges(t *testing.T) {
+	f := newFixture(t)
+	ada, bo, cy, demo := f.newCustomer("ada@example.com", day(1)), f.newCustomer("bo@example.com", day(1)), f.newCustomer("cy@example.com", day(1)),
+		f.newCustomer(coreauth.DemoUserEmail, day(1))
+	acme, other := f.newOrg(day(1)), f.newOrg(day(1))
+	f.join(acme, ada, admin, day(1))
+	f.join(acme, bo, member, day(2))
+	f.join(acme, demo, member, day(2))
+	f.join(other, bo, member, day(2))
+	orgs := coreorgs.NewService(f.pg, f.pg, nil)
+	give := func(customer string, role coreorgs.Role) {
+		t.Helper()
+		if _, err := orgs.UpdateMemberRole(t.Context(), acme, customer, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leave := func(customer string) {
+		t.Helper()
+		f.exec("delete from org_members where org_id = $1 and customer_id = $2", acme, customer)
+	}
+	var meanwhile func() // what happens during the next look, once it has read the roles
+	// changed looks at all roles and returns the changes that it tells of, each as the member's id and their old and new role.
+	changed := func() (told []string) {
+		t.Helper()
+		start, before, s := f.now(), f.waiting(), f.service()
+		if meanwhile != nil {
+			s.reads, meanwhile = dbread.New(looking{f.pg, meanwhile}), nil
+		}
+		if err := s.roleChanges(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for key, e := range f.waiting() {
+			if before[key] != nil {
+				continue
+			}
+			of := func(name string) string { return e.GetCustomProperties()[name].GetStringValue() }
+			if at := e.GetOccurTime().AsTime(); at.Before(start) || at.After(f.now()) {
+				t.Errorf("%s is from %s, want the time of the look", key, at)
+			}
+			if of("workspaceId") != acme || of("memberId") != e.GetDistinctId() {
+				t.Errorf("%s names another organization or member: %v", key, e)
+			}
+			told = append(told, e.GetDistinctId()+" "+of("previousRole")+" "+of("newRole"))
+		}
+		slices.Sort(told)
+		return told
+	}
+	want := func(when string, want ...string) {
+		t.Helper()
+		slices.Sort(want)
+		if got := changed(); !slices.Equal(got, want) {
+			t.Errorf("%s: told of %q, want %q", when, got, want)
+		}
+	}
+
+	want("the first look, which has nothing to compare with")
+	give(bo, coreorgs.RoleViewer)
+	give(demo, coreorgs.RoleViewer)
+	f.join(acme, cy, member, day(3))
+	want("a new role", bo+" member viewer")
+	want("the same roles")
+	give(bo, coreorgs.RoleAdmin)
+	give(cy, coreorgs.RoleAdmin)
+	want("two new roles, one of somebody who came since the first look", bo+" viewer admin", cy+" member admin")
+	give(bo, coreorgs.RoleViewer)
+	want("a role they had before", bo+" admin viewer")
+	give(bo, coreorgs.RoleMember)
+	give(bo, coreorgs.RoleViewer)
+	want("there and back between two looks")
+	leave(bo)
+	f.join(acme, bo, admin, day(4))
+	want("somebody who left and came back")
+	give(bo, coreorgs.RoleMember)
+	want("their next role", bo+" admin member")
+
+	f.optOut(bo)
+	give(cy, coreorgs.RoleViewer) // so that a look reads on after cy, whose id is later than bo's
+	meanwhile = func() {
+		give(bo, coreorgs.RoleViewer)
+		f.optIn(bo)
+	}
+	want("somebody gets another role and opts in while a look runs that is past them", cy+" admin viewer")
+	want("the look after that, the first to see it")
+	give(bo, coreorgs.RoleMember)
+	want("the next role of whoever opted in", bo+" viewer member")
+	give(bo, coreorgs.RoleAdmin)
+	meanwhile = func() {
+		leave(bo)
+		f.join(acme, bo, viewer, day(5))
+	}
+	want("somebody with a new role leaves and comes back while a look runs", bo+" member admin")
+	want("the look after they came back")
+	give(bo, coreorgs.RoleMember)
+	meanwhile = func() { leave(bo) }
+	want("somebody with a new role leaves while a look runs", bo+" viewer member")
+	f.join(acme, bo, member, day(6))
+	want("the same role as before they left")
+
+	f.exec("alter table self_analytics_members add constraint broken check (role <> 'ORG_ROLE_ADMIN') not valid")
+	give(bo, coreorgs.RoleAdmin)
+	told := len(f.waiting())
+	if err := f.service().roleChanges(t.Context()); err == nil || len(f.waiting()) != told {
+		t.Errorf("what a look saw can't be stored, and it says %v and tells of %d changes", err, len(f.waiting())-told)
+	}
+	f.exec("alter table self_analytics_members drop constraint broken")
+	want("the look after one that failed", bo+" member admin")
+
+	give(bo, coreorgs.RoleViewer)
+	project := f.project
+	f.project = f.newProject(other, day(1))
+	want("the first look for another project")
+	f.project = project
+	want("the same change for the first one", bo+" admin viewer")
 }

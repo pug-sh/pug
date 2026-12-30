@@ -71,6 +71,39 @@ func (q *Queries) MarkSelfAnalyticsEventsSent(ctx context.Context, arg MarkSelfA
 	return err
 }
 
+const saveSelfAnalyticsRoles = `-- name: SaveSelfAnalyticsRoles :exec
+insert into self_analytics_members (project_id, org_id, customer_id, role)
+select $1::text, m.org_id, m.customer_id, s.role
+from (
+  select unnest($2::char(20)[]) as org_id, unnest($3::char(20)[]) as customer_id,
+    unnest($4::timestamptz[]) as create_time, unnest($5::text[]) as role
+) s
+join org_members m on m.org_id = s.org_id and m.customer_id = s.customer_id and m.create_time = s.create_time
+for key share of m
+on conflict (org_id, customer_id, project_id) do update set role = excluded.role
+`
+
+type SaveSelfAnalyticsRolesParams struct {
+	ProjectID   string
+	OrgIds      []string
+	CustomerIds []string
+	CreateTimes []pgtype.Timestamptz
+	Roles       []string
+}
+
+// Keeps the role that a look saw of each member, but not of one who has left since. If they are back already, that is another
+// membership, with a create_time and a role of its own.
+func (q *Queries) SaveSelfAnalyticsRoles(ctx context.Context, arg SaveSelfAnalyticsRolesParams) error {
+	_, err := q.db.Exec(ctx, saveSelfAnalyticsRoles,
+		arg.ProjectID,
+		arg.OrgIds,
+		arg.CustomerIds,
+		arg.CreateTimes,
+		arg.Roles,
+	)
+	return err
+}
+
 const saveSelfAnalyticsSubscription = `-- name: SaveSelfAnalyticsSubscription :exec
 insert into self_analytics_subscriptions (project_id, subscription_id, status, plan_slug, current_period_start)
 values ($1, $2, $3, $4, $5)

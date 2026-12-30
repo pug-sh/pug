@@ -18,23 +18,25 @@ import (
 
 // subscriptions reports what happened to each subscription since the last look at it.
 func (s *Service) subscriptions(ctx context.Context) error {
-	return eachPage(ctx, "changed subscriptions", func(afterID string) ([]dbread.ListChangedSubscriptionsRow, error) {
-		return s.reads.ListChangedSubscriptions(ctx, dbread.ListChangedSubscriptionsParams{ProjectID: s.projectID, AfterID: afterID, PageSize: pageSize})
-	}, func(row dbread.ListChangedSubscriptionsRow) string { return row.ID }, func(rows []dbread.ListChangedSubscriptionsRow) error {
-		errs := make([]error, len(rows))
-		for i, row := range rows {
-			errs[i] = s.look(ctx, row)
-		}
-		return errors.Join(errs...)
+	return s.compare(ctx, "subscriptions", func(last time.Time) error {
+		return eachPage(ctx, "changed subscriptions", func(afterID string) ([]dbread.ListChangedSubscriptionsRow, error) {
+			return s.reads.ListChangedSubscriptions(ctx, dbread.ListChangedSubscriptionsParams{ProjectID: s.projectID, AfterID: afterID, PageSize: pageSize})
+		}, func(row dbread.ListChangedSubscriptionsRow) string { return row.ID }, func(rows []dbread.ListChangedSubscriptionsRow) error {
+			errs := make([]error, len(rows))
+			for i, row := range rows {
+				errs[i] = s.look(ctx, row, last)
+			}
+			return errors.Join(errs...)
+		})
 	})
 }
 
 // look stores what happened to a subscription together with what it saw, or neither while there is nobody to tell.
-func (s *Service) look(ctx context.Context, row dbread.ListChangedSubscriptionsRow) error {
+func (s *Service) look(ctx context.Context, row dbread.ListChangedSubscriptionsRow, last time.Time) error {
 	if stateOf(row.Status) == unpaid && stateOf(row.LastStatus.String) != unpaid {
 		return nil // pug has no word for what it is now, so the next look compares with what it was before
 	}
-	reports := changes(row)
+	reports := changes(row, last)
 	events, err := s.rows(ctx, reports)
 	if err != nil || len(events.Keys) < len(reports) {
 		return err
@@ -77,12 +79,12 @@ func stateOf(status string) state {
 	return unpaid
 }
 
-// changes returns what happened to a subscription since the last look, or since it was made when there was none.
+// changes returns what happened to a subscription since the last look, which began at last, or since it was made when there was none.
 //
 // Only two times come from the provider or from the making: the start, and that of a period. The rest has the time when pug
 // last heard of the subscription, which is right for a change that the last look didn't see yet, but not for an old one: the
 // reconcile job hears of each subscription anew on every run. So on the first look, one that is paused or over is only said to have started.
-func changes(row dbread.ListChangedSubscriptionsRow) []report {
+func changes(row dbread.ListChangedSubscriptionsRow, last time.Time) []report {
 	var (
 		was, is = unpaid, stateOf(row.Status)
 		heard   = row.ProviderUpdatedAt.Time
@@ -101,34 +103,41 @@ func changes(row dbread.ListChangedSubscriptionsRow) []report {
 	tell := func(key string, at time.Time, event proto.Message) {
 		reports = append(reports, report{about: subject{orgID: row.OrgID}, key: key, at: at, event: event, extra: props{"workspaceId": text(row.OrgID)}})
 	}
+	// notice tells what has no other time than when pug heard of it.
+	notice := func(key string, event proto.Message) {
+		tell(key, heard, event)
+		reports[len(reports)-1].earliest = last
+	}
 	at := func(t time.Time) string { return row.ID + "/" + t.UTC().Format(time.RFC3339Nano) }
 
 	switch {
 	case was == unpaid:
-		if row.LastStatus.Valid {
-			since = heard
-		}
 		started := commoneventsv1.SubscriptionStartedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}
 		if row.PriceCents > 0 && row.Currency == billing.Currency { // others needn't have hundredths, such as yen
 			started.Amount, started.Currency = new(float64(row.PriceCents)/100), &row.Currency
 		}
-		tell(row.ID, since, started.Build())
+		if row.LastStatus.Valid {
+			since = heard
+			notice(row.ID, started.Build())
+		} else {
+			tell(row.ID, since, started.Build())
+		}
 	case row.LastPeriodStart.Valid:
 		since = row.LastPeriodStart.Time
 	}
 	if was != unpaid && was != is {
 		switch is {
 		case live:
-			tell(at(heard), heard, commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
+			notice(at(heard), commoneventsv1.SubscriptionResumedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
 		case paused:
-			tell(at(heard), heard, commoneventsv1.SubscriptionPausedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
+			notice(at(heard), commoneventsv1.SubscriptionPausedProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
 		case over:
-			tell(at(heard), heard, commoneventsv1.SubscriptionCanceledProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
+			notice(at(heard), commoneventsv1.SubscriptionCanceledProperties_builder{SubscriptionId: id, PlanId: plan, PlanName: name}.Build())
 		case unpaid:
 		}
 	}
 	if was != unpaid && row.LastPlanSlug.String != row.PlanSlug {
-		tell(at(heard)+"/"+row.PlanSlug, heard, commoneventsv1.SubscriptionChangedProperties_builder{ // two changes can have one time
+		notice(at(heard)+"/"+row.PlanSlug, commoneventsv1.SubscriptionChangedProperties_builder{ // two changes can have one time
 			SubscriptionId: id, PreviousPlanId: &row.LastPlanSlug.String, PreviousPlanName: planName(row.LastPlanSlug.String), NewPlanId: plan, NewPlanName: name,
 		}.Build())
 		return reports // the period that starts with another plan is no renewal

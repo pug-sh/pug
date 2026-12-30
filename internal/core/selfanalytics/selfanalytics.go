@@ -75,9 +75,26 @@ func (s *Service) find(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, findTime)
 	defer cancel()
 	return errors.Join(
-		s.signups(ctx), s.memberships(ctx), s.invitations(ctx), s.workspaceSettings(ctx), s.newProjects(ctx), s.firstInsights(ctx),
-		s.quietProjects(ctx), s.assistants(ctx), s.subscriptions(ctx), s.payments(ctx), s.freeEvents(ctx), s.firstEvents(ctx),
+		s.signups(ctx), s.memberships(ctx), s.roleChanges(ctx), s.invitations(ctx), s.workspaceSettings(ctx), s.newProjects(ctx),
+		s.firstInsights(ctx), s.quietProjects(ctx), s.assistants(ctx), s.subscriptions(ctx), s.payments(ctx), s.freeEvents(ctx), s.firstEvents(ctx),
 	)
+}
+
+// compare runs a step that tells what is different now from what its last run saw. Nothing says when that changed, only that it was
+// after the last run that went through had begun. run gets that time, which is the epoch if none went through yet.
+func (s *Service) compare(ctx context.Context, step string, run func(last time.Time) error) error {
+	task := "self_analytics." + step + "." + s.projectID // named as cron.State names the job's
+	look, err := s.reads.GetSelfAnalyticsLook(ctx, task)
+	if err != nil {
+		return failed(ctx, "read when pug last looked at the "+step, err)
+	}
+	if err := run(look.LastStartTime.Time); err != nil {
+		return err
+	}
+	if err := s.writes.MarkCronRun(ctx, dbwrite.MarkCronRunParams{Task: task, LastRunAt: look.StartTime}); err != nil {
+		return failed(ctx, "save when pug looked at the "+step, err)
+	}
+	return nil
 }
 
 // failed wraps a step's error, then logs and records it.
