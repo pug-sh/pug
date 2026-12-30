@@ -11,6 +11,8 @@ func newMetricsExporter(ctx context.Context) (metric.Exporter, error) {
 	var opts []otlpmetricgrpc.Option
 	if insecureExporter() {
 		opts = append(opts, otlpmetricgrpc.WithInsecure())
+	} else if endpoint, ok := tlsEndpoint("METRICS"); ok {
+		opts = append(opts, otlpmetricgrpc.WithEndpointURL(endpoint))
 	}
 	return otlpmetricgrpc.New(ctx, opts...)
 }

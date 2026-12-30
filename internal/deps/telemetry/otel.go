@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -192,8 +194,34 @@ func NewOtelInterceptor(ctx context.Context) (*otelconnect.Interceptor, func(con
 // insecure for local development while allowing production deployments to enable
 // TLS by setting the env var to "false".
 func insecureExporter() bool {
-	v := os.Getenv("OTEL_EXPORTER_OTLP_INSECURE")
-	return v == "" || v == "true"
+	v := strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_INSECURE"))
+	return v == "" || strings.EqualFold(v, "true")
+}
+
+// tlsEndpoint returns the http:// endpoint of a signal ("TRACES", "METRICS" or
+// "LOGS") as an https:// one, for when insecureExporter is false. The exporters go
+// by the scheme before OTEL_EXPORTER_OTLP_INSECURE, so to an http:// endpoint they
+// would send plaintext although the operator asked for TLS. Passing them TLS
+// credentials instead would drop the certificates that the environment names.
+// A signal's own OTEL_EXPORTER_OTLP_<SIGNAL>_INSECURE=true still means plaintext.
+func tlsEndpoint(signal string) (string, bool) {
+	own := "OTEL_EXPORTER_OTLP_" + signal
+	if strings.EqualFold(strings.TrimSpace(os.Getenv(own+"_INSECURE")), "true") {
+		return "", false
+	}
+	for _, name := range []string{own + "_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"} {
+		endpoint := strings.TrimSpace(os.Getenv(name))
+		u, err := url.Parse(endpoint)
+		if endpoint == "" || err != nil {
+			continue // the exporters skip a blank or malformed one too
+		}
+		if u.Scheme != "http" {
+			return "", false
+		}
+		u.Scheme = "https"
+		return u.String(), true
+	}
+	return "", false
 }
 
 func newPropagator() propagation.TextMapPropagator {

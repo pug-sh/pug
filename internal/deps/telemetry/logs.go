@@ -13,6 +13,8 @@ func newLogExporter(ctx context.Context) (log.Exporter, error) {
 	var opts []otlploggrpc.Option
 	if insecureExporter() {
 		opts = append(opts, otlploggrpc.WithInsecure())
+	} else if endpoint, ok := tlsEndpoint("LOGS"); ok {
+		opts = append(opts, otlploggrpc.WithEndpointURL(endpoint))
 	}
 	return otlploggrpc.New(ctx, opts...)
 }
