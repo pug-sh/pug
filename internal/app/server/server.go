@@ -110,7 +110,6 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
 	"github.com/pug-sh/pug/internal/version"
@@ -297,7 +296,10 @@ func start(ctx context.Context, d *deps) error {
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 
 	// SDK
-	geoProvider := geo.CloudflareProvider{}
+	geoProvider, err := newGeoProvider(ctx)
+	if err != nil {
+		return err
+	}
 	uaParser, err := useragent.NewParser()
 	if err != nil {
 		return err
