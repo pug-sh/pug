@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,6 +165,63 @@ func TestDemoDashboardTileLayout(t *testing.T) {
 				}
 			}
 			rects = append(rects, rect{x: x, y: y, w: w, h: h, label: label})
+		}
+	}
+}
+
+// TestDemoTilesTakeChannelsFromTheLandingPage fails a tile that shows something else on many
+// websites than on the demo. There only the page that somebody landed on has the channel, the
+// referrer and the campaign that brought them, while every web event of the demo keeps them. So a
+// tile splits sessions by them, which have those of their first event, or a funnel from any page
+// view, which counts a person under their first event of any step. It filters nothing but page
+// views by them.
+func TestDemoTilesTakeChannelsFromTheLandingPage(t *testing.T) {
+	ofLanding := func(property string) bool {
+		return property == "$channel" || strings.HasPrefix(property, "$referrer") || strings.HasPrefix(property, "$utm")
+	}
+	for _, d := range demoDashboards() {
+		for _, tile := range d.tiles {
+			content, ok := tile.Payload.Content.(coredashboards.InsightTile)
+			if !ok {
+				continue
+			}
+			spec := content.Spec
+			name := d.displayName + " / " + tile.Payload.DisplayName
+
+			fromAnyPage := false
+			if spec.GetInsightType() == itFunnel {
+				first := spec.GetEvents()[0].GetEvent()
+				fromAnyPage = first.GetKind() == "page_view" && len(first.GetFilters()) == 0
+			}
+			for _, b := range spec.GetBreakdowns() {
+				if p := b.GetProperty(); ofLanding(p) && !spec.HasSession() && !fromAnyPage {
+					t.Errorf("%s: splits by %s neither sessions nor a funnel from any page view", name, p)
+				}
+			}
+			if p := spec.GetTopK().GetProperty(); ofLanding(p) {
+				t.Errorf("%s: ranks events by %s", name, p)
+			}
+
+			events := []*commonv1.EventFilter{spec.GetSession().GetScope(), spec.GetTopK().GetScope(), spec.GetMap().GetScope(), spec.GetUserFlow().GetScope()}
+			for _, q := range spec.GetEvents() {
+				events = append(events, q.GetEvent())
+			}
+			check := func(kind string, filters []*commonv1.PropertyFilter) {
+				for _, f := range filters {
+					if ofLanding(f.GetProperty()) {
+						t.Errorf("%s: filters %s by %s, not page views", name, kind, f.GetProperty())
+					}
+				}
+			}
+			for _, e := range events {
+				if e == nil || e.GetKind() == "page_view" {
+					continue
+				}
+				check(e.GetKind(), e.GetFilters())
+				for _, g := range spec.GetFilterGroups() {
+					check(e.GetKind(), g.GetFilters())
+				}
+			}
 		}
 	}
 }

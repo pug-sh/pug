@@ -22,8 +22,8 @@ it rebuilt. This page is about the new one, but for its section
    at least once.
 3. **A story you can read in five seconds.** A sale, an evening without the shop,
    an app update that crashes.
-4. **Legible at a glance.** At most 5 series per chart (4 plus Others). Money in
-   dollars. Only the cohort table scrolls.
+4. **Legible at a glance.** At most 5 series drawn per chart (4 plus Others). Money
+   in dollars. Only the cohort table scrolls.
 5. **Mixed colours across each board.** A single-series chart takes its event's
    colour, so each board mixes hues: blue visitors, teal newsletter, red rage
    clicks, violet searches, gold members, pink push. Heroes are split and draw
@@ -161,11 +161,11 @@ Each explainer's closing line teaches a different platform fact:
 "Where do customers come from, and which channels pay?" Last 90 days, daily.
 
 ```
-┌ explainer ─────┐┌ Visitors by channel ──────────────────────┐
+┌ explainer ─────┐┌ Visits by channel ────────────────────────┐
 │                ││ 5 lines, a bump at each sale              │
 └────────────────┘└───────────────────────────────────────────┘
 ┌ Which channels convert ───────────────────────────────────┐
-│ funnel split three ways: email, paid search, paid social  │
+│ funnel split by channel: four of them, and a list of all  │
 └───────────────────────────────────────────────────────────┘
 ┌ Where paid visitors come from┐┌ Newsletter signups ───────┐
 │ map                          ││ area, teal                │
@@ -180,8 +180,8 @@ Each explainer's closing line teaches a different platform fact:
 
 | Tile | Query | View |
 |---|---|---|
-| Visitors by channel | Trends: unique users of `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
-| Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, filtered with IN to Email, Paid Search and Paid Social | Funnel, split three ways |
+| Visits by channel | Trends: sessions with a `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
+| Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, limit 6 and Others | Funnel, split seven ways |
 | Where paid visitors come from | Map: unique users of `page_view` where `$channel` IN the paid channels | Map |
 | Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
 | Visits from paid channels | Trends: sessions with a `page_view` where `$channel` IN the paid channels | KPI, compare |
@@ -328,16 +328,18 @@ slate. A split funnel draws one colour per series from the breakdown palette. So
 
 1. **An unsplit funnel crosses at least three families.** An all-commerce one,
    such as the checkout, would draw four greens.
-2. **A split funnel has three series.** The palette's first three colours are
-   vivid, and the fourth is grey. The app lays split funnels out two to a row, so
-   the third starts a second row.
+2. **A funnel split by channel starts with any page view.** It counts a person
+   under their first event of any step. With a filter on the page view, that can be
+   an earlier purchase, which has no campaign on most websites. The app draws the
+   first four parts, two to a row, Others first and then by name, and lists them all
+   below.
 3. **No funnel ends near zero.**
-4. **Room for the series list.** A three-way split needs 51 rows, or its list is
-   cut off.
+4. **Room for the series list.** Six channels and Others need 60 rows, or the list
+   is cut off.
 
 | Funnel | Steps | Colours |
 |---|---|---|
-| Which channels convert (2) | split by `$channel`, three channels | indigo, yellow, fuchsia |
+| Which channels convert (2) | split by `$channel`, six channels and Others | indigo, yellow, fuchsia, grey |
 | Search to order (3) | `page_view`, `search`, `add_to_cart`, `purchase` | blue, violet, emerald, green |
 | From Club page to paid plan (4) | Club `page_view`, `trial_started`, `subscription_started`, `invoice_paid` | blue, yellow, gold, green |
 | Push to purchase (5) | `notification_received`, `notification_clicked`, `app_open`, `purchase` | pink, pink, indigo, green |
@@ -391,14 +393,14 @@ their sizes differ from one round to the next.
 
 | What | How often | Where it shows | Who notes it |
 |---|---|---|---|
-| A five-day sale, with 1.2 to 1.7 times the traffic and more than twice the orders | every round | Revenue by category, Visitors by channel, Visits from paid channels, Visits by channel and campaign | The owner the sale, pug a best day |
-| A website sends hundreds of people within three days: a dog blog, YouTube, a newsletter or Reddit | once or twice a round | Visitors by channel | Pug, with how many of them reached each goal |
+| A five-day sale, with 1.2 to 1.7 times the traffic and more than twice the orders | every round | Revenue by category, Visits by channel, Visits from paid channels, Visits by channel and campaign | The owner the sale, pug a best day |
+| A website sends hundreds of people within three days: a dog blog, YouTube, a newsletter or Reddit | once or twice a round | Visits by channel | Pug, with how many of them reached each goal |
 | A new product, for a week on the front page and on the app's first screen. A push tells the app's people about it | every round | Push opens, Push to purchase | Pug, as a new page and as new content in the app |
 | An app update, which people install over some days | every round | App version adoption | Pug |
 | An update that crashes, until the next one two days later | every third round | Crashes per day, Top errors | The owner |
 | Card payments fail on the website for most of a day | every third round | Orders by platform, Top errors | The owner |
 | The shop is down for about six hours | every third round | Visitors per day | The owner |
-| No ads for two days | every second round | Visitors by channel, Visits from paid channels | The owner |
+| No ads for two days | every second round | Visits by channel, Visits from paid channels | The owner |
 
 The shop is never down for longer, since whoever opened the demo just then would
 find it dead. Beside the calendar there is a week, whose Saturday has a seventh

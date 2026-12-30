@@ -215,7 +215,7 @@ const (
 	hSankey  = 32
 	hUsers   = 36 // ten users, each with a two-line profile
 	hCohort  = 40
-	hSplitFn = 51 // a three-way split funnel in the FE's two-wide grid, plus its series list
+	hSplitFn = 60 // a funnel split seven ways: four of them in the FE's two-wide grid, plus its series list
 )
 
 func cell(x, y, w, h int32) *dashboardsv1.GridPosition {
@@ -381,34 +381,31 @@ func marketingDashboard() dashDef {
 					"Pug works out attribution and tags bots at ingest, with no extra code.\n",
 				cell(0, 0, wThird, hLarge),
 			),
-			insightTile("Visitors by channel", "Unique visitors by the channel Pug assigns at ingest.",
+			insightTile("Visits by channel", "Visits by the channel Pug assigns at ingest.",
 				viewLine, cell(wThird, 0, wTwoThird, hLarge),
-				split(trend(evqAgg("page_view", aggUniqueUser, "")), "$channel", 4)),
+				split(visits(), "$channel", 4)),
 
 			insightTile("Which channels convert", "Visit, add to cart, purchase within a day, split by channel.",
 				viewBarGroup, cell(0, 26, wFull, hSplitFn),
-				where(
-					split(funnel(24*time.Hour, false, evq("page_view"), evq("add_to_cart"), evq("purchase")), "$channel", 0),
-					pfv("$channel", opIn, srcAuto, attribution.ChannelEmail, attribution.ChannelPaidSearch, attribution.ChannelPaidSocial),
-				)),
+				split(funnel(24*time.Hour, false, evq("page_view"), evq("add_to_cart"), evq("purchase")), "$channel", 6)),
 
 			insightTile("Where paid visitors come from", "Unique visitors from paid channels, by country.",
-				viewMap, cell(0, 77, wWide, hLarge),
+				viewMap, cell(0, 86, wWide, hLarge),
 				countryMap(efilter("page_view", pfv("$channel", opIn, srcAuto, paidChannels...)), aggUniqueUser, "")),
 			insightTile("Newsletter signups", "Submissions of the Pupdates form.",
-				viewArea, cell(wWide, 77, wNarrow, hLarge),
+				viewArea, cell(wWide, 86, wNarrow, hLarge),
 				trend(evq("form_submit", pf("formName", srcCustom, "pupdates")))),
 
 			insightTile("Visits from paid channels", "Visits that paid search or paid social led to.",
-				viewKPI, cell(0, 103, wThird, hLarge),
+				viewKPI, cell(0, 112, wThird, hLarge),
 				visits(pfv("$channel", opIn, srcAuto, paidChannels...)),
 				withCompare()),
 			insightTile("Visits by channel and campaign", "Each channel's visits, split by campaign.",
-				viewSunburst, cell(wThird, 103, wTwoThird, hLarge),
+				viewSunburst, cell(wThird, 112, wTwoThird, hLarge),
 				nest(visits(), "$channel", "$utmCampaign")),
 
 			insightTile("Crawler visits, by bot", "Page views Pug tagged as bots, shown with include bots on.",
-				viewBarStack, cell(0, 129, wFull, hLarge),
+				viewBarStack, cell(0, 138, wFull, hLarge),
 				withBots(where(split(trend(evq("page_view")), "$bot_reason", 4), pf("$bot", srcAuto, "true")))),
 		},
 	}
