@@ -1171,10 +1171,9 @@ type InsightQuerySpec_builder struct {
 	// bucket. Needs GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH, and doesn't go with
 	// CAME_BACK_ON_OR_AFTER. Only used for INSIGHT_TYPE_RETENTION.
 	RetentionDayRanges []*RetentionDayRange
-	// Splits the total by each breakdown within the one before it, such as revenue by channel
-	// and each channel's by campaign. TrendsResult then has nested_totals, over all of
-	// time_range, in place of series. Only for trends of one event with TOTAL or SUM and two or
-	// more breakdowns.
+	// Splits the total by each breakdown within the one before it, such as revenue by country
+	// and each country's by city. TrendsResult then has nested_totals, over all of time_range, in
+	// place of series. Only for trends of one event with TOTAL or SUM and two or more breakdowns.
 	NestBreakdowns *bool
 }
 
