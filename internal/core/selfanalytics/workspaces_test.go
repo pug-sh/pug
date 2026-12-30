@@ -295,22 +295,22 @@ func TestRoleChanges(t *testing.T) {
 	give(bo, coreorgs.RoleMember)
 	want("their next role", bo+" admin member")
 
-	f.optOut(cy)
-	give(bo, coreorgs.RoleViewer) // so that this look has something to store
+	f.optOut(bo)
+	give(cy, coreorgs.RoleViewer) // so that a look reads on after cy, whose id is later than bo's
 	meanwhile = func() {
-		give(cy, coreorgs.RoleViewer)
-		f.optIn(cy)
+		give(bo, coreorgs.RoleViewer)
+		f.optIn(bo)
 	}
-	want("somebody gets another role and opts in while a look runs", bo+" member viewer")
-	want("the look after that")
-	give(cy, coreorgs.RoleMember)
-	want("the next role of whoever opted in", cy+" viewer member")
+	want("somebody gets another role and opts in while a look runs that is past them", cy+" admin viewer")
+	want("the look after that, the first to see it")
+	give(bo, coreorgs.RoleMember)
+	want("the next role of whoever opted in", bo+" viewer member")
 	give(bo, coreorgs.RoleAdmin)
 	meanwhile = func() {
 		leave(bo)
 		f.join(acme, bo, viewer, day(5))
 	}
-	want("somebody with a new role leaves and comes back while a look runs", bo+" viewer admin")
+	want("somebody with a new role leaves and comes back while a look runs", bo+" member admin")
 	want("the look after they came back")
 	give(bo, coreorgs.RoleMember)
 	meanwhile = func() { leave(bo) }
