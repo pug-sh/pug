@@ -602,7 +602,7 @@ customer's name, email, billing address and any tax id: personal data pug does
 not otherwise store. Replay needs the bytes, so the controls are on the row
 rather than on the fields: no RPC or MCP tool reads this table, and the
 reconcile pass prunes rows **90 days** after `processed_at`, or after
-`received_at` for one that never processed -- the provider's retries are spent
+`received_at` for one that never processed: the provider's retries are spent
 long before that, so an undecodable body does not keep its payload for good.
 Retention is
 therefore the whole control today: `compliance` erases a data subject, not an
@@ -680,7 +680,7 @@ generic root stays free for the next subsystem that needs an inbox.
 the headers would mean trying each verifier in turn, which is both a signature
 oracle and unresolvable when two schemes share a header name. It also leaves
 room for a cutover to mount two routes and retire the first on its own schedule,
-with no flag day -- room, not today's wiring: only the constructed provider's
+with no flag day. That is room, not today's wiring: only the constructed provider's
 route mounts (section 13), so the second one is a code change rather than a config
 change.
 
@@ -725,9 +725,10 @@ one runs one apply path and the new state comes from the payload's `status`, not
 the name only selects side effects. That is also what makes the apply path
 portable: event-type vocabularies differ sharply between providers, subscription
 *states* barely do, so `Normalize` maps names to nothing and status to
-everything. `payment.*` and `refund.*` are stored and
-ignored in this slice; the ledger is a later one
-([`billing.md`](billing.md) section 11.4).
+everything. `payment.*` and `refund.*` are stored, and
+nothing in billing acts on them in this slice; the ledger is a later one
+([`billing.md`](billing.md) section 11.4). `pug cron self-analytics`, where it is
+switched on, reads how a payment went ([`self-analytics.md`](self-analytics.md)).
 
 Attribution is a `checkout_ref`: 32 crypto-random bytes pug mints and stores in
 `billing_checkout_sessions` (section 6) *before* it opens the checkout, then sets in the
@@ -1083,8 +1084,8 @@ this slice plus the next two. Where this design differs, it is on purpose:
 - **Custom deals are pug overrides, not `PRIVATE` plan rows.** The archive modelled
   a deal as a private plan; entitlement overrides already do this, and they
   shipped.
-- **No payment ledger in this slice.** `payment.*` deliveries are stored and
-  ignored until the third slice.
+- **No payment ledger in this slice.** `payment.*` deliveries are stored, and billing
+  ignores them until the third slice.
 
 The archive remains the reference for section 8's mechanics: its delivery-semantics
 table is reproduced here nearly verbatim because it was derived from Dodo's
