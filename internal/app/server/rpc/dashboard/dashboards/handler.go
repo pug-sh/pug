@@ -291,6 +291,7 @@ func (s *Server) QueryDashboard(
 		// Server-authoritative: the project's stored reporting_timezone aligns the
 		// resolved preset window and every tile's bucket boundaries; not a client knob.
 		Timezone: principal.Project.ReportingTimezone,
+		SignedIn: true,
 	}
 	rendered, err := coredashboards.RenderDashboard(ctx, s.insights, dashboard, overrides)
 	if err != nil {
