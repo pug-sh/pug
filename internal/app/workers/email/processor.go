@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
@@ -72,11 +73,12 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			}
 			return lookupErr
 		}
+		name, address := coreorgs.InviteSender(details.InviterDisplayName, details.InviterEmail, details.InviterEmailVerified)
 		err = p.mailer.SendOrgMemberInvite(
 			ctx,
 			job.GetOrgMemberInvite().GetEmail(),
 			details.OrgDisplayName,
-			details.InviterDisplayName,
+			coreemail.Inviter{Name: name, Email: address},
 			job.GetOrgMemberInvite().GetToken(),
 			job.GetOrgMemberInvite().GetLanguage(),
 			key,

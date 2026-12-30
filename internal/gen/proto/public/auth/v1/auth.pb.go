@@ -510,6 +510,368 @@ func (b0 RequestMagicLinkResponse_builder) Build() *RequestMagicLinkResponse {
 	return m0
 }
 
+type DescribeMagicLinkRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token       *string                `protobuf:"bytes,1,opt,name=token"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DescribeMagicLinkRequest) Reset() {
+	*x = DescribeMagicLinkRequest{}
+	mi := &file_public_auth_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeMagicLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeMagicLinkRequest) ProtoMessage() {}
+
+func (x *DescribeMagicLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_public_auth_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DescribeMagicLinkRequest) GetToken() string {
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DescribeMagicLinkRequest) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DescribeMagicLinkRequest) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DescribeMagicLinkRequest) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+type DescribeMagicLinkRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token *string
+}
+
+func (b0 DescribeMagicLinkRequest_builder) Build() *DescribeMagicLinkRequest {
+	m0 := &DescribeMagicLinkRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
+}
+
+type DescribeMagicLinkResponse struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_Invitation  *MagicLinkInvitation   `protobuf:"bytes,2,opt,name=invitation"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DescribeMagicLinkResponse) Reset() {
+	*x = DescribeMagicLinkResponse{}
+	mi := &file_public_auth_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeMagicLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeMagicLinkResponse) ProtoMessage() {}
+
+func (x *DescribeMagicLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_public_auth_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DescribeMagicLinkResponse) GetEmail() string {
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DescribeMagicLinkResponse) GetInvitation() *MagicLinkInvitation {
+	if x != nil {
+		return x.xxx_hidden_Invitation
+	}
+	return nil
+}
+
+func (x *DescribeMagicLinkResponse) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DescribeMagicLinkResponse) SetInvitation(v *MagicLinkInvitation) {
+	x.xxx_hidden_Invitation = v
+}
+
+func (x *DescribeMagicLinkResponse) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DescribeMagicLinkResponse) HasInvitation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Invitation != nil
+}
+
+func (x *DescribeMagicLinkResponse) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *DescribeMagicLinkResponse) ClearInvitation() {
+	x.xxx_hidden_Invitation = nil
+}
+
+type DescribeMagicLinkResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The address the link signs in. For an invite, the one it was sent to.
+	Email *string
+	// Set only for an invite.
+	Invitation *MagicLinkInvitation
+}
+
+func (b0 DescribeMagicLinkResponse_builder) Build() *DescribeMagicLinkResponse {
+	m0 := &DescribeMagicLinkResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Email = b.Email
+	}
+	x.xxx_hidden_Invitation = b.Invitation
+	return m0
+}
+
+type MagicLinkInvitation struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId              *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_OrgDisplayName     *string                `protobuf:"bytes,2,opt,name=org_display_name,json=orgDisplayName"`
+	xxx_hidden_InviterDisplayName *string                `protobuf:"bytes,3,opt,name=inviter_display_name,json=inviterDisplayName"`
+	xxx_hidden_InviterEmail       *string                `protobuf:"bytes,4,opt,name=inviter_email,json=inviterEmail"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *MagicLinkInvitation) Reset() {
+	*x = MagicLinkInvitation{}
+	mi := &file_public_auth_v1_auth_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MagicLinkInvitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MagicLinkInvitation) ProtoMessage() {}
+
+func (x *MagicLinkInvitation) ProtoReflect() protoreflect.Message {
+	mi := &file_public_auth_v1_auth_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *MagicLinkInvitation) GetOrgId() string {
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *MagicLinkInvitation) GetOrgDisplayName() string {
+	if x != nil {
+		if x.xxx_hidden_OrgDisplayName != nil {
+			return *x.xxx_hidden_OrgDisplayName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *MagicLinkInvitation) GetInviterDisplayName() string {
+	if x != nil {
+		if x.xxx_hidden_InviterDisplayName != nil {
+			return *x.xxx_hidden_InviterDisplayName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *MagicLinkInvitation) GetInviterEmail() string {
+	if x != nil {
+		if x.xxx_hidden_InviterEmail != nil {
+			return *x.xxx_hidden_InviterEmail
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *MagicLinkInvitation) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *MagicLinkInvitation) SetOrgDisplayName(v string) {
+	x.xxx_hidden_OrgDisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *MagicLinkInvitation) SetInviterDisplayName(v string) {
+	x.xxx_hidden_InviterDisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *MagicLinkInvitation) SetInviterEmail(v string) {
+	x.xxx_hidden_InviterEmail = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *MagicLinkInvitation) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *MagicLinkInvitation) HasOrgDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *MagicLinkInvitation) HasInviterDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *MagicLinkInvitation) HasInviterEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *MagicLinkInvitation) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *MagicLinkInvitation) ClearOrgDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgDisplayName = nil
+}
+
+func (x *MagicLinkInvitation) ClearInviterDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_InviterDisplayName = nil
+}
+
+func (x *MagicLinkInvitation) ClearInviterEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_InviterEmail = nil
+}
+
+type MagicLinkInvitation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId          *string
+	OrgDisplayName *string
+	// Who sent the invite. Both are empty when that account is gone or never proved its
+	// address. The name alone is empty when the account has none, or one that holds an @.
+	InviterDisplayName *string
+	InviterEmail       *string
+}
+
+func (b0 MagicLinkInvitation_builder) Build() *MagicLinkInvitation {
+	m0 := &MagicLinkInvitation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.OrgDisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_OrgDisplayName = b.OrgDisplayName
+	}
+	if b.InviterDisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_InviterDisplayName = b.InviterDisplayName
+	}
+	if b.InviterEmail != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_InviterEmail = b.InviterEmail
+	}
+	return m0
+}
+
 type CompleteMagicLinkRequest struct {
 	state                        protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Token             *string                `protobuf:"bytes,1,opt,name=token"`
@@ -523,7 +885,7 @@ type CompleteMagicLinkRequest struct {
 
 func (x *CompleteMagicLinkRequest) Reset() {
 	*x = CompleteMagicLinkRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[4]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -535,7 +897,7 @@ func (x *CompleteMagicLinkRequest) String() string {
 func (*CompleteMagicLinkRequest) ProtoMessage() {}
 
 func (x *CompleteMagicLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[4]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +1036,7 @@ type CompleteMagicLinkResponse struct {
 
 func (x *CompleteMagicLinkResponse) Reset() {
 	*x = CompleteMagicLinkResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[5]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +1048,7 @@ func (x *CompleteMagicLinkResponse) String() string {
 func (*CompleteMagicLinkResponse) ProtoMessage() {}
 
 func (x *CompleteMagicLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[5]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +1168,7 @@ type CompleteOIDCSignInRequest struct {
 
 func (x *CompleteOIDCSignInRequest) Reset() {
 	*x = CompleteOIDCSignInRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[6]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -818,7 +1180,7 @@ func (x *CompleteOIDCSignInRequest) String() string {
 func (*CompleteOIDCSignInRequest) ProtoMessage() {}
 
 func (x *CompleteOIDCSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[6]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1512,7 @@ type SSORequired struct {
 
 func (x *SSORequired) Reset() {
 	*x = SSORequired{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[7]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1524,7 @@ func (x *SSORequired) String() string {
 func (*SSORequired) ProtoMessage() {}
 
 func (x *SSORequired) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[7]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1639,7 @@ type CompleteOIDCSignInResponse struct {
 
 func (x *CompleteOIDCSignInResponse) Reset() {
 	*x = CompleteOIDCSignInResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[8]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1651,7 @@ func (x *CompleteOIDCSignInResponse) String() string {
 func (*CompleteOIDCSignInResponse) ProtoMessage() {}
 
 func (x *CompleteOIDCSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[8]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1399,7 +1761,7 @@ type GetAuthConfigRequest struct {
 
 func (x *GetAuthConfigRequest) Reset() {
 	*x = GetAuthConfigRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[9]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1773,7 @@ func (x *GetAuthConfigRequest) String() string {
 func (*GetAuthConfigRequest) ProtoMessage() {}
 
 func (x *GetAuthConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[9]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1451,7 +1813,7 @@ type AuthProviderConfig struct {
 
 func (x *AuthProviderConfig) Reset() {
 	*x = AuthProviderConfig{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[10]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1825,7 @@ func (x *AuthProviderConfig) String() string {
 func (*AuthProviderConfig) ProtoMessage() {}
 
 func (x *AuthProviderConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[10]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1705,7 +2067,7 @@ type GetAuthConfigResponse struct {
 
 func (x *GetAuthConfigResponse) Reset() {
 	*x = GetAuthConfigResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[11]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1717,7 +2079,7 @@ func (x *GetAuthConfigResponse) String() string {
 func (*GetAuthConfigResponse) ProtoMessage() {}
 
 func (x *GetAuthConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[11]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +2161,7 @@ type RefreshSessionRequest struct {
 
 func (x *RefreshSessionRequest) Reset() {
 	*x = RefreshSessionRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[12]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1811,7 +2173,7 @@ func (x *RefreshSessionRequest) String() string {
 func (*RefreshSessionRequest) ProtoMessage() {}
 
 func (x *RefreshSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[12]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +2240,7 @@ type RefreshSessionResponse struct {
 
 func (x *RefreshSessionResponse) Reset() {
 	*x = RefreshSessionResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[13]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1890,7 +2252,7 @@ func (x *RefreshSessionResponse) String() string {
 func (*RefreshSessionResponse) ProtoMessage() {}
 
 func (x *RefreshSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[13]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1988,7 +2350,7 @@ type SignOutRequest struct {
 
 func (x *SignOutRequest) Reset() {
 	*x = SignOutRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[14]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2000,7 +2362,7 @@ func (x *SignOutRequest) String() string {
 func (*SignOutRequest) ProtoMessage() {}
 
 func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[14]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2065,7 +2427,7 @@ type SignOutResponse struct {
 
 func (x *SignOutResponse) Reset() {
 	*x = SignOutResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[15]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2077,7 +2439,7 @@ func (x *SignOutResponse) String() string {
 func (*SignOutResponse) ProtoMessage() {}
 
 func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[15]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2108,7 +2470,7 @@ type DemoSignInRequest struct {
 
 func (x *DemoSignInRequest) Reset() {
 	*x = DemoSignInRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[16]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2120,7 +2482,7 @@ func (x *DemoSignInRequest) String() string {
 func (*DemoSignInRequest) ProtoMessage() {}
 
 func (x *DemoSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[16]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2156,7 +2518,7 @@ type DemoSignInResponse struct {
 
 func (x *DemoSignInResponse) Reset() {
 	*x = DemoSignInResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[17]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2168,7 +2530,7 @@ func (x *DemoSignInResponse) String() string {
 func (*DemoSignInResponse) ProtoMessage() {}
 
 func (x *DemoSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[17]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2300,7 +2662,7 @@ type DiscoverSignInRequest struct {
 
 func (x *DiscoverSignInRequest) Reset() {
 	*x = DiscoverSignInRequest{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[18]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2674,7 @@ func (x *DiscoverSignInRequest) String() string {
 func (*DiscoverSignInRequest) ProtoMessage() {}
 
 func (x *DiscoverSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[18]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2380,7 +2742,7 @@ type DiscoverSignInResponse struct {
 
 func (x *DiscoverSignInResponse) Reset() {
 	*x = DiscoverSignInResponse{}
-	mi := &file_public_auth_v1_auth_proto_msgTypes[19]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2392,7 +2754,7 @@ func (x *DiscoverSignInResponse) String() string {
 func (*DiscoverSignInResponse) ProtoMessage() {}
 
 func (x *DiscoverSignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_public_auth_v1_auth_proto_msgTypes[19]
+	mi := &file_public_auth_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2513,7 +2875,19 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x121\n" +
 	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileToken\x12#\n" +
 	"\blanguage\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\blanguageX\x02\"\x1c\n" +
-	"\x18RequestMagicLinkResponseX\x02\"\xab\x01\n" +
+	"\x18RequestMagicLinkResponseX\x02\":\n" +
+	"\x18DescribeMagicLinkRequest\x12\x1c\n" +
+	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"x\n" +
+	"\x19DescribeMagicLinkResponse\x12\x14\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email\x12C\n" +
+	"\n" +
+	"invitation\x18\x02 \x01(\v2#.public.auth.v1.MagicLinkInvitationR\n" +
+	"invitationX\x02\"\xaf\x01\n" +
+	"\x13MagicLinkInvitation\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12(\n" +
+	"\x10org_display_name\x18\x02 \x01(\tR\x0eorgDisplayName\x120\n" +
+	"\x14inviter_display_name\x18\x03 \x01(\tR\x12inviterDisplayName\x12#\n" +
+	"\rinviter_email\x18\x04 \x01(\tR\finviterEmailX\x02\"\xab\x01\n" +
 	"\x18CompleteMagicLinkRequest\x12\x1c\n" +
 	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x127\n" +
 	"\btimezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\btimezone\x126\n" +
@@ -2581,11 +2955,12 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"requireSsoX\x02*U\n" +
 	"\x10AuthProviderType\x12\"\n" +
 	"\x1eAUTH_PROVIDER_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17AUTH_PROVIDER_TYPE_OIDC\x10\x010\x022\x82\a\n" +
+	"\x17AUTH_PROVIDER_TYPE_OIDC\x10\x010\x022\xee\a\n" +
 	"\vAuthService\x12^\n" +
 	"\rGetAuthConfig\x12$.public.auth.v1.GetAuthConfigRequest\x1a%.public.auth.v1.GetAuthConfigResponse\"\x00\x12d\n" +
 	"\x0fSignInWithEmail\x12&.public.auth.v1.SignInWithEmailRequest\x1a'.public.auth.v1.SignInWithEmailResponse\"\x00\x12g\n" +
 	"\x10RequestMagicLink\x12'.public.auth.v1.RequestMagicLinkRequest\x1a(.public.auth.v1.RequestMagicLinkResponse\"\x00\x12j\n" +
+	"\x11DescribeMagicLink\x12(.public.auth.v1.DescribeMagicLinkRequest\x1a).public.auth.v1.DescribeMagicLinkResponse\"\x00\x12j\n" +
 	"\x11CompleteMagicLink\x12(.public.auth.v1.CompleteMagicLinkRequest\x1a).public.auth.v1.CompleteMagicLinkResponse\"\x00\x12m\n" +
 	"\x12CompleteOIDCSignIn\x12).public.auth.v1.CompleteOIDCSignInRequest\x1a*.public.auth.v1.CompleteOIDCSignInResponse\"\x00\x12a\n" +
 	"\x0eRefreshSession\x12%.public.auth.v1.RefreshSessionRequest\x1a&.public.auth.v1.RefreshSessionResponse\"\x00\x12L\n" +
@@ -2595,58 +2970,64 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\x0eDiscoverSignIn\x12%.public.auth.v1.DiscoverSignInRequest\x1a&.public.auth.v1.DiscoverSignInResponse\"\x00BJZ>github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_auth_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_public_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_public_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_public_auth_v1_auth_proto_goTypes = []any{
 	(AuthProviderType)(0),              // 0: public.auth.v1.AuthProviderType
 	(*SignInWithEmailRequest)(nil),     // 1: public.auth.v1.SignInWithEmailRequest
 	(*SignInWithEmailResponse)(nil),    // 2: public.auth.v1.SignInWithEmailResponse
 	(*RequestMagicLinkRequest)(nil),    // 3: public.auth.v1.RequestMagicLinkRequest
 	(*RequestMagicLinkResponse)(nil),   // 4: public.auth.v1.RequestMagicLinkResponse
-	(*CompleteMagicLinkRequest)(nil),   // 5: public.auth.v1.CompleteMagicLinkRequest
-	(*CompleteMagicLinkResponse)(nil),  // 6: public.auth.v1.CompleteMagicLinkResponse
-	(*CompleteOIDCSignInRequest)(nil),  // 7: public.auth.v1.CompleteOIDCSignInRequest
-	(*SSORequired)(nil),                // 8: public.auth.v1.SSORequired
-	(*CompleteOIDCSignInResponse)(nil), // 9: public.auth.v1.CompleteOIDCSignInResponse
-	(*GetAuthConfigRequest)(nil),       // 10: public.auth.v1.GetAuthConfigRequest
-	(*AuthProviderConfig)(nil),         // 11: public.auth.v1.AuthProviderConfig
-	(*GetAuthConfigResponse)(nil),      // 12: public.auth.v1.GetAuthConfigResponse
-	(*RefreshSessionRequest)(nil),      // 13: public.auth.v1.RefreshSessionRequest
-	(*RefreshSessionResponse)(nil),     // 14: public.auth.v1.RefreshSessionResponse
-	(*SignOutRequest)(nil),             // 15: public.auth.v1.SignOutRequest
-	(*SignOutResponse)(nil),            // 16: public.auth.v1.SignOutResponse
-	(*DemoSignInRequest)(nil),          // 17: public.auth.v1.DemoSignInRequest
-	(*DemoSignInResponse)(nil),         // 18: public.auth.v1.DemoSignInResponse
-	(*DiscoverSignInRequest)(nil),      // 19: public.auth.v1.DiscoverSignInRequest
-	(*DiscoverSignInResponse)(nil),     // 20: public.auth.v1.DiscoverSignInResponse
+	(*DescribeMagicLinkRequest)(nil),   // 5: public.auth.v1.DescribeMagicLinkRequest
+	(*DescribeMagicLinkResponse)(nil),  // 6: public.auth.v1.DescribeMagicLinkResponse
+	(*MagicLinkInvitation)(nil),        // 7: public.auth.v1.MagicLinkInvitation
+	(*CompleteMagicLinkRequest)(nil),   // 8: public.auth.v1.CompleteMagicLinkRequest
+	(*CompleteMagicLinkResponse)(nil),  // 9: public.auth.v1.CompleteMagicLinkResponse
+	(*CompleteOIDCSignInRequest)(nil),  // 10: public.auth.v1.CompleteOIDCSignInRequest
+	(*SSORequired)(nil),                // 11: public.auth.v1.SSORequired
+	(*CompleteOIDCSignInResponse)(nil), // 12: public.auth.v1.CompleteOIDCSignInResponse
+	(*GetAuthConfigRequest)(nil),       // 13: public.auth.v1.GetAuthConfigRequest
+	(*AuthProviderConfig)(nil),         // 14: public.auth.v1.AuthProviderConfig
+	(*GetAuthConfigResponse)(nil),      // 15: public.auth.v1.GetAuthConfigResponse
+	(*RefreshSessionRequest)(nil),      // 16: public.auth.v1.RefreshSessionRequest
+	(*RefreshSessionResponse)(nil),     // 17: public.auth.v1.RefreshSessionResponse
+	(*SignOutRequest)(nil),             // 18: public.auth.v1.SignOutRequest
+	(*SignOutResponse)(nil),            // 19: public.auth.v1.SignOutResponse
+	(*DemoSignInRequest)(nil),          // 20: public.auth.v1.DemoSignInRequest
+	(*DemoSignInResponse)(nil),         // 21: public.auth.v1.DemoSignInResponse
+	(*DiscoverSignInRequest)(nil),      // 22: public.auth.v1.DiscoverSignInRequest
+	(*DiscoverSignInResponse)(nil),     // 23: public.auth.v1.DiscoverSignInResponse
 }
 var file_public_auth_v1_auth_proto_depIdxs = []int32{
-	11, // 0: public.auth.v1.SSORequired.providers:type_name -> public.auth.v1.AuthProviderConfig
-	0,  // 1: public.auth.v1.AuthProviderConfig.type:type_name -> public.auth.v1.AuthProviderType
-	11, // 2: public.auth.v1.GetAuthConfigResponse.providers:type_name -> public.auth.v1.AuthProviderConfig
-	11, // 3: public.auth.v1.DiscoverSignInResponse.providers:type_name -> public.auth.v1.AuthProviderConfig
-	10, // 4: public.auth.v1.AuthService.GetAuthConfig:input_type -> public.auth.v1.GetAuthConfigRequest
-	1,  // 5: public.auth.v1.AuthService.SignInWithEmail:input_type -> public.auth.v1.SignInWithEmailRequest
-	3,  // 6: public.auth.v1.AuthService.RequestMagicLink:input_type -> public.auth.v1.RequestMagicLinkRequest
-	5,  // 7: public.auth.v1.AuthService.CompleteMagicLink:input_type -> public.auth.v1.CompleteMagicLinkRequest
-	7,  // 8: public.auth.v1.AuthService.CompleteOIDCSignIn:input_type -> public.auth.v1.CompleteOIDCSignInRequest
-	13, // 9: public.auth.v1.AuthService.RefreshSession:input_type -> public.auth.v1.RefreshSessionRequest
-	15, // 10: public.auth.v1.AuthService.SignOut:input_type -> public.auth.v1.SignOutRequest
-	17, // 11: public.auth.v1.AuthService.DemoSignIn:input_type -> public.auth.v1.DemoSignInRequest
-	19, // 12: public.auth.v1.AuthService.DiscoverSignIn:input_type -> public.auth.v1.DiscoverSignInRequest
-	12, // 13: public.auth.v1.AuthService.GetAuthConfig:output_type -> public.auth.v1.GetAuthConfigResponse
-	2,  // 14: public.auth.v1.AuthService.SignInWithEmail:output_type -> public.auth.v1.SignInWithEmailResponse
-	4,  // 15: public.auth.v1.AuthService.RequestMagicLink:output_type -> public.auth.v1.RequestMagicLinkResponse
-	6,  // 16: public.auth.v1.AuthService.CompleteMagicLink:output_type -> public.auth.v1.CompleteMagicLinkResponse
-	9,  // 17: public.auth.v1.AuthService.CompleteOIDCSignIn:output_type -> public.auth.v1.CompleteOIDCSignInResponse
-	14, // 18: public.auth.v1.AuthService.RefreshSession:output_type -> public.auth.v1.RefreshSessionResponse
-	16, // 19: public.auth.v1.AuthService.SignOut:output_type -> public.auth.v1.SignOutResponse
-	18, // 20: public.auth.v1.AuthService.DemoSignIn:output_type -> public.auth.v1.DemoSignInResponse
-	20, // 21: public.auth.v1.AuthService.DiscoverSignIn:output_type -> public.auth.v1.DiscoverSignInResponse
-	13, // [13:22] is the sub-list for method output_type
-	4,  // [4:13] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	7,  // 0: public.auth.v1.DescribeMagicLinkResponse.invitation:type_name -> public.auth.v1.MagicLinkInvitation
+	14, // 1: public.auth.v1.SSORequired.providers:type_name -> public.auth.v1.AuthProviderConfig
+	0,  // 2: public.auth.v1.AuthProviderConfig.type:type_name -> public.auth.v1.AuthProviderType
+	14, // 3: public.auth.v1.GetAuthConfigResponse.providers:type_name -> public.auth.v1.AuthProviderConfig
+	14, // 4: public.auth.v1.DiscoverSignInResponse.providers:type_name -> public.auth.v1.AuthProviderConfig
+	13, // 5: public.auth.v1.AuthService.GetAuthConfig:input_type -> public.auth.v1.GetAuthConfigRequest
+	1,  // 6: public.auth.v1.AuthService.SignInWithEmail:input_type -> public.auth.v1.SignInWithEmailRequest
+	3,  // 7: public.auth.v1.AuthService.RequestMagicLink:input_type -> public.auth.v1.RequestMagicLinkRequest
+	5,  // 8: public.auth.v1.AuthService.DescribeMagicLink:input_type -> public.auth.v1.DescribeMagicLinkRequest
+	8,  // 9: public.auth.v1.AuthService.CompleteMagicLink:input_type -> public.auth.v1.CompleteMagicLinkRequest
+	10, // 10: public.auth.v1.AuthService.CompleteOIDCSignIn:input_type -> public.auth.v1.CompleteOIDCSignInRequest
+	16, // 11: public.auth.v1.AuthService.RefreshSession:input_type -> public.auth.v1.RefreshSessionRequest
+	18, // 12: public.auth.v1.AuthService.SignOut:input_type -> public.auth.v1.SignOutRequest
+	20, // 13: public.auth.v1.AuthService.DemoSignIn:input_type -> public.auth.v1.DemoSignInRequest
+	22, // 14: public.auth.v1.AuthService.DiscoverSignIn:input_type -> public.auth.v1.DiscoverSignInRequest
+	15, // 15: public.auth.v1.AuthService.GetAuthConfig:output_type -> public.auth.v1.GetAuthConfigResponse
+	2,  // 16: public.auth.v1.AuthService.SignInWithEmail:output_type -> public.auth.v1.SignInWithEmailResponse
+	4,  // 17: public.auth.v1.AuthService.RequestMagicLink:output_type -> public.auth.v1.RequestMagicLinkResponse
+	6,  // 18: public.auth.v1.AuthService.DescribeMagicLink:output_type -> public.auth.v1.DescribeMagicLinkResponse
+	9,  // 19: public.auth.v1.AuthService.CompleteMagicLink:output_type -> public.auth.v1.CompleteMagicLinkResponse
+	12, // 20: public.auth.v1.AuthService.CompleteOIDCSignIn:output_type -> public.auth.v1.CompleteOIDCSignInResponse
+	17, // 21: public.auth.v1.AuthService.RefreshSession:output_type -> public.auth.v1.RefreshSessionResponse
+	19, // 22: public.auth.v1.AuthService.SignOut:output_type -> public.auth.v1.SignOutResponse
+	21, // 23: public.auth.v1.AuthService.DemoSignIn:output_type -> public.auth.v1.DemoSignInResponse
+	23, // 24: public.auth.v1.AuthService.DiscoverSignIn:output_type -> public.auth.v1.DiscoverSignInResponse
+	15, // [15:25] is the sub-list for method output_type
+	5,  // [5:15] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_public_auth_v1_auth_proto_init() }
@@ -2660,7 +3041,7 @@ func file_public_auth_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_public_auth_v1_auth_proto_rawDesc), len(file_public_auth_v1_auth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   20,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

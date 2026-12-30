@@ -524,6 +524,7 @@ exception. The company owns those addresses.
 |---|---|
 | `SignInWithEmail` (password) | Error `SSO_REQUIRED` |
 | `RequestMagicLink` | `SSO_REQUIRED`. No email is sent. |
+| `DescribeMagicLink` | Not checked. It says what a link is for and leaves it unused, so a page can ask before `CompleteMagicLink`. |
 | `CompleteMagicLink` (links sent earlier) | `SSO_REQUIRED`. The token is not used up. For an invite link the error says so, and the frontend passes the token on to the SSO sign-in (see "Invites through SSO"). |
 | `CompleteOIDCSignIn` | Allowed only if the sign-in proves D. Checked for the token's email and for the account the sign-in resolves to. |
 | `RefreshSession` | Renews only sessions whose SSO sign-in proved D. Refuses the rest with `Unauthenticated` and revokes their refresh token. |

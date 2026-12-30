@@ -26,11 +26,8 @@ func ApplyInviteAcceptanceInTx(ctx context.Context, w *dbwrite.Queries, invitati
 		telemetry.RecordError(ctx, err)
 		return "", err
 	}
-	if inv.Status != orgsv1.InvitationStatus_INVITATION_STATUS_PENDING.String() {
-		return "", ErrInviteNotPending
-	}
-	if time.Now().After(inv.ExpiresAt.Time) {
-		return "", ErrInviteExpired
+	if err := checkInviteOpen(inv.Status, inv.ExpiresAt.Time); err != nil {
+		return "", err
 	}
 	inviteRole, err := ParseRole(inv.Role)
 	if err != nil {
@@ -62,4 +59,14 @@ func ApplyInviteAcceptanceInTx(ctx context.Context, w *dbwrite.Queries, invitati
 		return inv.OrgID, ErrAlreadyMember
 	}
 	return inv.OrgID, nil
+}
+
+func checkInviteOpen(status string, expiresAt time.Time) error {
+	if status != orgsv1.InvitationStatus_INVITATION_STATUS_PENDING.String() {
+		return ErrInviteNotPending
+	}
+	if time.Now().After(expiresAt) {
+		return ErrInviteExpired
+	}
+	return nil
 }

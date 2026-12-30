@@ -35,6 +35,32 @@ func (q *Queries) CountRecentEmailActionTokensByInvitation(ctx context.Context, 
 	return count, err
 }
 
+const getValidEmailActionTokenByHash = `-- name: GetValidEmailActionTokenByHash :one
+select id, customer_id, email, purpose, token_hash, org_invitation_id, expires_at, consumed_at, create_time
+from email_action_tokens
+where token_hash = $1
+  and consumed_at is null
+  and expires_at > now()
+`
+
+// Purpose-agnostic, like GetValidEmailActionTokenByHashForUpdate, but takes no lock.
+func (q *Queries) GetValidEmailActionTokenByHash(ctx context.Context, tokenHash string) (EmailActionToken, error) {
+	row := q.db.QueryRow(ctx, getValidEmailActionTokenByHash, tokenHash)
+	var i EmailActionToken
+	err := row.Scan(
+		&i.ID,
+		&i.CustomerID,
+		&i.Email,
+		&i.Purpose,
+		&i.TokenHash,
+		&i.OrgInvitationID,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreateTime,
+	)
+	return i, err
+}
+
 const getValidEmailActionTokenByHashAndPurpose = `-- name: GetValidEmailActionTokenByHashAndPurpose :one
 select id, customer_id, email, purpose, token_hash, org_invitation_id, expires_at, consumed_at, create_time
 from email_action_tokens

@@ -17,6 +17,11 @@ service AuthService {
   rpc GetAuthConfig(GetAuthConfigRequest) returns (GetAuthConfigResponse) {}
   rpc SignInWithEmail(SignInWithEmailRequest) returns (SignInWithEmailResponse) {}
   rpc RequestMagicLink(RequestMagicLinkRequest) returns (RequestMagicLinkResponse) {}
+  // DescribeMagicLink says what a link from an email is for and uses nothing up, so a
+  // page can ask before it calls CompleteMagicLink. It refuses the same links, with the
+  // same reason, but never with SSO_REQUIRED: CompleteMagicLink says that, once the
+  // person has agreed to the link.
+  rpc DescribeMagicLink(DescribeMagicLinkRequest) returns (DescribeMagicLinkResponse) {}
   rpc CompleteMagicLink(CompleteMagicLinkRequest) returns (CompleteMagicLinkResponse) {}
   // CompleteOIDCSignIn exchanges a browser-supplied Authorization Code on the
   // server, keeping confidential-provider secrets out of the dashboard.
@@ -70,6 +75,26 @@ export message RequestMagicLinkRequest {
 }
 
 export message RequestMagicLinkResponse {}
+
+export message DescribeMagicLinkRequest {
+  string token = 1 [(buf.validate.field).required = true];
+}
+
+export message DescribeMagicLinkResponse {
+  // The address the link signs in. For an invite, the one it was sent to.
+  string email = 1;
+  // Set only for an invite.
+  MagicLinkInvitation invitation = 2;
+}
+
+export message MagicLinkInvitation {
+  string org_id = 1;
+  string org_display_name = 2;
+  // Who sent the invite. Both are empty when that account is gone or never proved its
+  // address. The name alone is empty when the account has none, or one that holds an @.
+  string inviter_display_name = 3;
+  string inviter_email = 4;
+}
 
 export message CompleteMagicLinkRequest {
   string token = 1 [(buf.validate.field).required = true];

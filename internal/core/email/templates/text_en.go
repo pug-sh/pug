@@ -16,12 +16,12 @@ var english = Texts{
 	SignInPlainFooter: "If you didn't request this, you can ignore this email.",
 
 	InviteSubject:     "{inviter} invited you to join {org}",
-	InvitePreview:     "{inviter} invited you to join {org}",
+	InvitePreview:     "{sender} invited you to join {org}",
 	InviteHeading:     "Join {org} on {product}",
-	InviteBody:        "{inviter} invited you to join {org} on {product}. Accept the invitation to get started.",
+	InviteBody:        "{sender} invited you to join {org} on {product}. Accept the invitation to get started.",
 	InviteButton:      "Accept invitation",
 	InviteFooter:      "This invitation expires in 7 days. If you weren't expecting it, you can ignore this email.",
-	InvitePlainBody:   "{inviter} invited you to join {org} on {product}.",
+	InvitePlainBody:   "{sender} invited you to join {org} on {product}.",
 	InvitePlainLink:   "Accept the invitation using the link below:",
 	InvitePlainFooter: "This invitation expires in 7 days.",
 

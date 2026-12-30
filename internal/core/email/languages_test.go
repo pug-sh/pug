@@ -47,16 +47,19 @@ func visibleText(body string) string {
 func TestEmailsSayOnlyWhatTextsHolds(t *testing.T) {
 	speakTestLanguage(t)
 	wide, plain := regexp.MustCompile(`[Ａ-ｚ]`), regexp.MustCompile(`[A-Za-z{}]+`)
-	names := strings.NewReplacer("Pug", "", "Acme", "", "Alice", "", "https://dashboard.example/magic-link?token=tok", "")
+	names := strings.NewReplacer("Pug", "", "Acme", "", "Alice", "", "alice@example.com", "", "https://dashboard.example/magic-link?token=tok", "")
 	for name, send := range map[string]func(*coreemail.Service) error{
 		"magic link": func(svc *coreemail.Service) error {
 			return svc.SendMagicLink(t.Context(), "to@example.com", "tok", "qaa", "key-1")
 		},
 		"invite": func(svc *coreemail.Service) error {
-			return svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", "Alice", "tok", "qaa", "key-2")
+			return svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", coreemail.Inviter{Name: "Alice", Email: "alice@example.com"}, "tok", "qaa", "key-2")
 		},
 		"invite with no inviter name": func(svc *coreemail.Service) error {
-			return svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", "", "tok", "qaa", "key-3")
+			return svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", coreemail.Inviter{Email: "alice@example.com"}, "tok", "qaa", "key-3")
+		},
+		"invite with no inviter": func(svc *coreemail.Service) error {
+			return svc.SendOrgMemberInvite(t.Context(), "to@example.com", "Acme", coreemail.Inviter{}, "tok", "qaa", "key-4")
 		},
 	} {
 		cap := &captureProvider{}

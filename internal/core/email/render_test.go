@@ -51,7 +51,7 @@ func TestRenderMagicLinkHTML(t *testing.T) {
 
 func TestRenderInviteWithInviter(t *testing.T) {
 	r := newTestRenderer()
-	_, html, text, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/magic-link?token=inv")
+	_, html, text, err := r.Invite(context.Background(), "", "Acme", coreemail.Inviter{Name: "Alice"}, "https://app.example/magic-link?token=inv")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -67,11 +67,32 @@ func TestRenderInviteWithInviter(t *testing.T) {
 }
 
 func TestRenderInviteNamesItsInviter(t *testing.T) {
-	for _, tc := range []struct{ org, inviter, subject, preview, body string }{
-		{"Acme", "Alice", "Alice invited you to join Acme", "Alice invited you to join Acme", "Alice invited you to join Acme on Pug."},
-		{"Acme", "", "Invitation to join Acme", "You've been invited to join Acme on Pug", "You've been invited to join Acme on Pug."},
+	for _, tc := range []struct {
+		org                    string
+		inviter                coreemail.Inviter
+		subject, preview, body string
+	}{
+		{
+			"Acme", coreemail.Inviter{Name: "Alice", Email: "alice@example.com"},
+			"Alice invited you to join Acme", "Alice (alice@example.com) invited you to join Acme", "Alice (alice@example.com) invited you to join Acme on Pug.",
+		},
+		{
+			"Acme", coreemail.Inviter{Name: "Alice"},
+			"Alice invited you to join Acme", "Alice invited you to join Acme", "Alice invited you to join Acme on Pug.",
+		},
+		{
+			"Acme", coreemail.Inviter{Email: "alice@example.com"},
+			"Invitation to join Acme", "alice@example.com invited you to join Acme", "alice@example.com invited you to join Acme on Pug.",
+		},
+		{
+			"Acme", coreemail.Inviter{},
+			"Invitation to join Acme", "You've been invited to join Acme on Pug", "You've been invited to join Acme on Pug.",
+		},
 		// A name that looks like a placeholder stays as it is.
-		{"{inviter}", "{org}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter}", "{org} invited you to join {inviter} on Pug."},
+		{
+			"{inviter}", coreemail.Inviter{Name: "{sender}"},
+			"{sender} invited you to join {inviter}", "{sender} invited you to join {inviter}", "{sender} invited you to join {inviter} on Pug.",
+		},
 	} {
 		subject, body, text, err := newTestRenderer().Invite(t.Context(), "", tc.org, tc.inviter, "https://app.example/x")
 		if err != nil {
@@ -102,7 +123,7 @@ func TestRenderInviteNamesItsInviter(t *testing.T) {
 func TestRenderInviteEscapesHTMLInjection(t *testing.T) {
 	r := newTestRenderer()
 	const payload = `<script>alert(1)</script>`
-	_, html, _, err := r.Invite(context.Background(), "", payload, payload, "https://app.example/x")
+	_, html, _, err := r.Invite(context.Background(), "", payload, coreemail.Inviter{Name: payload}, "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -125,7 +146,7 @@ func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	if !strings.Contains(mlText, "expires shortly") {
 		t.Fatalf("magic-link plaintext missing expiry hint: %q", mlText)
 	}
-	_, _, invText, err := r.Invite(context.Background(), "", "Acme", "Alice", "https://app.example/x")
+	_, _, invText, err := r.Invite(context.Background(), "", "Acme", coreemail.Inviter{Name: "Alice"}, "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
@@ -273,7 +294,7 @@ func renderAll(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("MagicLink: %v", err)
 	}
-	_, invite, _, err := r.Invite(t.Context(), "", "Acme", "Alice", "https://app.example/x")
+	_, invite, _, err := r.Invite(t.Context(), "", "Acme", coreemail.Inviter{Name: "Alice"}, "https://app.example/x")
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
