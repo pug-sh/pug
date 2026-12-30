@@ -34,11 +34,14 @@ func runPgType(pass *analysis.Pass) (any, error) {
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				fn := callee(pass, n)
-				if isPgx(fn) && fn.Signature().Variadic() {
-					if w.exempt(n) {
-						return true
-					}
+				switch {
+				case !isPgx(fn) || w.exempt(n):
+				case fn.Signature().Variadic():
 					checkPgxCall(pass, n, fn, literals)
+				case fn.Name() == "ForEachRow" && len(n.Args) > 1: // It scans each row into the slice after the rows.
+					if lit := resolveArgumentLiteral(pass.TypesInfo, n.Args[1], literals); lit != nil {
+						checkPgxDestinations(pass, sliceArguments(pass.TypesInfo, lit))
+					}
 				}
 			case *ast.Ident:
 				if isPgx(pass.TypesInfo.Uses[n]) && strings.HasPrefix(n.Name, "RowTo") && !w.exempt(n) {
@@ -78,16 +81,7 @@ func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, liter
 	}
 
 	if fn.Name() == "Scan" {
-		for _, arg := range args {
-			if arg == nil {
-				continue
-			}
-			// Scan takes the address of the destination, so only its element type
-			// represents the actual value read from Postgres.
-			if ptr, ok := info.TypeOf(arg).Underlying().(*types.Pointer); ok {
-				reportPgNull(pass, arg, ptr.Elem())
-			}
-		}
+		checkPgxDestinations(pass, args)
 		return
 	}
 
@@ -126,6 +120,20 @@ func checkPgxCall(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func, liter
 		}
 		options = false
 		reportPgNull(pass, arg, t)
+	}
+}
+
+// checkPgxDestinations checks what a row is scanned into. A scan takes the
+// address of each destination, so only its element type represents the actual
+// value read from Postgres.
+func checkPgxDestinations(pass *analysis.Pass, destinations []ast.Expr) {
+	for _, dest := range destinations {
+		if dest == nil {
+			continue
+		}
+		if ptr, ok := pass.TypesInfo.TypeOf(dest).Underlying().(*types.Pointer); ok {
+			reportPgNull(pass, dest, ptr.Elem())
+		}
 	}
 }
 
