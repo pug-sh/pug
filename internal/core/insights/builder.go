@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -1311,11 +1312,12 @@ func buildEventCondition(events []*insightsv1.EventQuery, projectID string) (chq
 	return buildEventConditionAliased(events, projectID, "")
 }
 
-// buildEventConditionAliased builds event conditions with column references prefixed by alias.
+// buildEventConditionAliased builds event conditions with column references prefixed by alias. An event
+// without a filter is one of any kind, as it is with an empty one.
 func buildEventConditionAliased(events []*insightsv1.EventQuery, projectID, alias string) (chq.Condition, error) {
 	filters := make([]*commonv1.EventFilter, len(events))
 	for i, ev := range events {
-		filters[i] = ev.GetEvent()
+		filters[i] = cmp.Or(ev.GetEvent(), &commonv1.EventFilter{})
 	}
 	return chq.EventConditionAliased(filters, projectID, alias)
 }

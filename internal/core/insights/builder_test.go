@@ -2053,7 +2053,7 @@ func TestMultiEventTrendsWithBreakdowns(t *testing.T) {
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 			Events: []*insightsv1.EventQuery{
 				insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
-				insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum()}.Build(),
+				insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(), AggregationProperty: proto.String("amount")}.Build(),
 			},
 			Breakdowns:     []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
 			BreakdownLimit: proto.Int32(5),
