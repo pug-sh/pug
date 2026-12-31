@@ -654,21 +654,21 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			t.Errorf("%s: by %q, the steps have %q events, want %q", about, result.GetSameProperties(), got, want)
 		}
 
-		at := insights.FunnelAt{Min: 1 + listed.IntN(len(picked))}
-		at.Max = at.Min + listed.IntN(len(picked)-at.Min+1)
+		asked := insights.FunnelAt{Min: 1 + listed.IntN(len(picked))}
+		asked.Max = asked.Min + listed.IntN(len(picked)-asked.Min+1)
 		var only string
 		if split != nil && listed.IntN(2) == 0 {
 			only = largest[listed.IntN(len(largest))]
-			at.Breakdown = map[string]string{}
+			asked.Breakdown = map[string]string{}
 			for i, value := range strings.Split(only, "\x00") {
-				at.Breakdown[split[i]] = value
+				asked.Breakdown[split[i]] = value
 			}
 		}
 		slices.SortFunc(runs, func(a, b run) int { return cmp.Or(a.began.Compare(b.began), cmp.Compare(a.attempt, b.attempt)) })
 		attempts := map[string][]string{}
 		var wantCounts profiles.FunnelCounts
 		for _, r := range runs {
-			if r.level >= at.Min && r.level <= at.Max && (at.Breakdown == nil || r.part == only) {
+			if r.level >= asked.Min && r.level <= asked.Max && (asked.Breakdown == nil || r.part == only) {
 				attempts[profileOf[r.person]] = append(attempts[profileOf[r.person]], r.attempt)
 				wantCounts.Count++
 			}
@@ -678,13 +678,13 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		for id, values := range attempts {
 			wantPeople = append(wantPeople, personLine(id, int64(len(values)), values, tries))
 		}
-		list, err := e.FunnelPeople("acme", req, at, now)
+		list, err := e.FunnelPeople("acme", req, asked, now)
 		if err != nil {
-			t.Fatalf("%s: people at %+v: %v", about, at, err)
+			t.Fatalf("%s: people at %+v: %v", about, asked, err)
 		}
 		page, err := people.List(t.Context(), profiles.ListParams{ProjectID: "acme", PageSize: 1000, Funnel: list})
 		if err != nil {
-			t.Fatalf("%s: list %+v: %v", about, at, err)
+			t.Fatalf("%s: list %+v: %v", about, asked, err)
 		}
 		for _, p := range page {
 			gotPeople = append(gotPeople, personLine(p.ID, p.Funnel.Count, p.Funnel.Values, tries))
@@ -692,10 +692,10 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		slices.Sort(gotPeople)
 		slices.Sort(wantPeople)
 		if !slices.Equal(gotPeople, wantPeople) {
-			t.Errorf("%s, people at %+v:\ngot  %q\nwant %q", about, at, gotPeople, wantPeople)
+			t.Errorf("%s, people at %+v:\ngot  %q\nwant %q", about, asked, gotPeople, wantPeople)
 		}
 		if got, err := people.CountFunnel(t.Context(), "acme", list, false); err != nil || got != wantCounts {
-			t.Errorf("%s, counts at %+v: got %+v, %v, want %+v", about, at, got, err, wantCounts)
+			t.Errorf("%s, counts at %+v: got %+v, %v, want %+v", about, asked, got, err, wantCounts)
 		}
 	}
 }
