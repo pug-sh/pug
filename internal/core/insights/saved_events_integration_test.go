@@ -257,11 +257,19 @@ func TestIntegration_FunnelWithASavedEvent(t *testing.T) {
 					t.Errorf("step %d lists %d people (%v), want the chart's %v", i, counts.People, err, step.GetTotal())
 				}
 			}
+			// Over time, the one day that has any people is the whole funnel.
+			day := fmt.Sprintf("Mar 4 %v of %v", steps[len(steps)-1].GetTotal(), steps[0].GetTotal())
+			if got := pointsText(askFunnel(t, e, "acme", overTime(proto.CloneOf(req))), "Jan 2", time.UTC); got != day {
+				t.Errorf("over time: got %s, want %s", got, day)
+			}
 			// Everybody has one visit, so a funnel that counts visits says the same.
 			req.GetSpec().SetIncludeStepTiming(true)
 			req.GetSpec().SetSameProperties([]string{"visit"})
 			if got := funnelText(askFunnel(t, e, "acme", req)); got != tc.want {
 				t.Errorf("by visit: got %s, want %s", got, tc.want)
+			}
+			if got := pointsText(askFunnel(t, e, "acme", overTime(proto.CloneOf(req))), "Jan 2", time.UTC); got != day {
+				t.Errorf("over time by visit: got %s, want %s", got, day)
 			}
 		})
 	}
