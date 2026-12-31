@@ -116,12 +116,9 @@ func (s funnelScan) selectBreakdowns(q *chq.Query, spec *insightsv1.InsightQuery
 // smaller ones count. The event's id wouldn't do: an event that arrived twice is there twice until ClickHouse merges the
 // two, under one id, and can have another country each time.
 func selectFirstStep(q *chq.Query, at string, values []string, begins chq.Condition) {
-	if len(values) == 0 {
-		return
-	}
-	q.SelectExpr(fmt.Sprintf("minIf((%s, %s), %s) AS first_step", at, strings.Join(values, ", "), begins.SQL()), begins.Args()...)
+	first := fmt.Sprintf("minIf((%s, %s), %s)", at, strings.Join(values, ", "), begins.SQL())
 	for i := range values {
-		q.Select(fmt.Sprintf("first_step.%d AS breakdown_%d", i+2, i))
+		q.SelectExpr(fmt.Sprintf("%s.%d AS breakdown_%d", first, i+2, i), begins.Args()...)
 	}
 }
 
