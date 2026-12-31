@@ -35,16 +35,16 @@ type upgrade struct {
 // what a person's latest event says.
 func before022(t *testing.T) upgrade {
 	t.Helper()
-	return databaseAt(t, 21)
+	return databaseAt(t, testutil.SetupClickHouse, 21)
 }
 
-// databaseAt is a database whose last migration was version.
-func databaseAt(t *testing.T, version int64) upgrade {
+// databaseAt is a database from setup whose last migration was version.
+func databaseAt(t *testing.T, setup func(*testing.T) *testutil.TestClickHouse, version int64) upgrade {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouse(t)
+	ch := setup(t)
 	db, err := sql.Open("clickhouse", ch.URL)
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -225,12 +225,32 @@ func TestBackfillRepairsPeopleTheOldViewWrote(t *testing.T) {
 	}
 }
 
+// TestBackfillInAnotherTimeZone runs on a server in Asia/Kolkata, where the last
+// hours of October in UTC are November already. The backfill goes by UTC months, so
+// it has to find October by the only events that are from it.
+func TestBackfillInAnotherTimeZone(t *testing.T) {
+	u := databaseAt(t, testutil.SetupClickHouseIST, 21)
+	october := time.Date(2026, 10, 31, 20, 0, 0, 0, time.UTC)
+	testutil.InsertEvents(t.Context(), t, u.Conn,
+		event("october", october, inIndia), event("october", october.Add(time.Hour), nil),
+		event("november", october.AddDate(0, 0, 9), inPeru),
+		// The end of November in UTC, which is December there.
+		event("december", october.AddDate(0, 1, -1), inIndia),
+	)
+	u.migrate(22)
+	u.migrate(23)
+	want := map[string]string{"october": "IN/Kerala/Kochi", "november": "PE//Lima", "december": "IN/Kerala/Kochi"}
+	if diff := cmp.Diff(want, place(u.people())); diff != "" {
+		t.Errorf("places after the upgrade (-want +got):\n%s", diff)
+	}
+}
+
 // TestBackfillRunsBesideAWaitingRewrite upgrades from before migration 020, which
 // queues a rewrite of every event for its two new columns. The backfill reads events
 // with the deletes that wait on them applied. The rewrite waits there too, and must
 // neither stop it nor hide a delete queued behind it.
 func TestBackfillRunsBesideAWaitingRewrite(t *testing.T) {
-	u := databaseAt(t, 19)
+	u := databaseAt(t, testutil.SetupClickHouse, 19)
 	at := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	testutil.InsertEvents(t.Context(), t, u.Conn,
 		event("visitor", at, inIndia), event("visitor", at.AddDate(0, 0, 1), nil),
