@@ -17,8 +17,9 @@ type Loss struct {
 	Counted, TooMany int64
 }
 
-// Losses lists the months of which Correct would take off more than half. Copies are seldom that many, unless a queue has delivered
-// a batch over and over. Events that somebody deleted look the same, and their counts may still be wanted.
+// Losses lists the months of which Correct would take off more than half. What it would add to them doesn't count, since that may
+// have to wait for a later repair. Copies are seldom that many, unless a queue has delivered a batch over and over. Events that
+// somebody deleted look the same, and their counts may still be wanted.
 func (r *Repairer) Losses(ctx context.Context, in Rollup, groups []Group) ([]Loss, error) {
 	if len(groups) == 0 {
 		return nil, nil
@@ -29,7 +30,7 @@ func (r *Repairer) Losses(ctx context.Context, in Rollup, groups []Group) ([]Los
 	}
 	tooMany := map[month]int64{}
 	for _, g := range groups {
-		tooMany[month{g.ProjectID, g.Month()}] += g.Counted - g.Stored
+		tooMany[month{g.ProjectID, g.Month()}] += max(0, g.Counted-g.Stored)
 	}
 	first, last := span(groups)
 	rows, _ := in.between(monthOf(first), monthOf(last).AddDate(0, 1, 0))
