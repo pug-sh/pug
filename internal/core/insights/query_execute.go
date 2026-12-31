@@ -306,10 +306,14 @@ func buildQueryError(ctx context.Context, projectID, insight string, usedRollup 
 // the generic message: the executor preserves its identity via %w, and callers
 // such as dashboards.renderInsightTile rely on errors.Is(err, context.Canceled)
 // to propagate it as a request-level failure instead of masking it as a per-tile
-// error. A *LimitError keeps its message, which is written for whoever asked.
+// error. A *LimitError keeps its message, which is written for whoever asked, and
+// a query that ClickHouse didn't answer stays errStalled too, for OnlyWarned.
 func queryFailed(err error) error {
 	if isContextError(err) {
 		return err
+	}
+	if errors.Is(err, errStalled) {
+		return errStalled
 	}
 	if limit, ok := errors.AsType[*LimitError](err); ok {
 		return limit

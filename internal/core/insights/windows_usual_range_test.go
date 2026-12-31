@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
@@ -60,7 +61,8 @@ func TestWhichWindowsHaveAUsualRange(t *testing.T) {
 	}
 }
 
-// Without the days before, a count goes out without a range. But a ClickHouse that fails would fail what is asked beside it too.
+// Without the days before, a count goes out without a range. But a ClickHouse that fails, or doesn't answer, would fail what is asked
+// beside it too.
 func TestUsualOfWindow_WhenTheDaysBeforeCannotBeRead(t *testing.T) {
 	broken := errors.New("broken")
 	events := usualTrend(t, byDay, "UTC", "Jan 1 00:00", "Jan 3 00:00")
@@ -82,6 +84,10 @@ func TestUsualOfWindow_WhenTheDaysBeforeCannotBeRead(t *testing.T) {
 			failing.ends <- heldResult{err: broken}
 			if _, _, ok, err := NewExecutor(failing).UsualOfWindow(t.Context(), "proj", c.req, nil, day, now); ok || err == nil || c.cause != nil && !errors.Is(err, c.cause) {
 				t.Errorf("a broken ClickHouse: %t, %v; want an error, %v", ok, err, c.cause)
+			}
+			silent := lateConn{err: clickhouse.ErrAcquireConnTimeout}
+			if _, _, ok, err := NewExecutor(silent).UsualOfWindow(t.Context(), "proj", c.req, nil, day, now); ok || !errors.Is(err, errStalled) || !isLimit(err) {
+				t.Errorf("no answer from ClickHouse: %t, %v; want an error, %v", ok, err, errStalled)
 			}
 			two := TimeWindow{day.From, day.To.AddDate(0, 0, 1)}
 			unread := heldConn{started: make(chan struct{}, 8)}

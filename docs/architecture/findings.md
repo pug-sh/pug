@@ -253,7 +253,8 @@ should say it first, since there may be nothing to explain.
 **An hour, a day or a week of a chart** goes by the range that the chart draws
 there with `include_usual_range`
 ([Usual Range of a Chart](insights.md#usual-range-of-a-chart)), switched on or not.
-So a number inside its band is never called unusual, here or beside a note (`Compare`).
+So a number inside its band is called unusual only where pug noted that visitors fell,
+here or beside a note (`Compare`).
 It has to be one whole bucket that is over. `UsualOfWindow` counts the 28 days or 9
 weeks before it, and for an hour the same hour of those days too, beside the finding's
 other counts and the way they are counted. Of sessions, which only `Compare` asks about,
