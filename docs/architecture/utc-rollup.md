@@ -247,6 +247,8 @@ also runs on demand:
    and goes out once on a connection of its own: `database/sql` would send it
    again after a broken connection or the driver's five minutes, on top of what
    ClickHouse has written by then. So a connection that breaks ends the build.
+   Over HTTP, the 6 hours need a `read_timeout` as long in `CLICKHOUSE_URL`, or
+   a month that takes more than five minutes ends the build too.
    Each runs with `max_memory_usage`, 4 GiB unless `--max-memory-usage` says
    otherwise, and with `do_not_merge_across_partitions_select_final`: an event's
    copies share its minute, and so its partition, and without the setting

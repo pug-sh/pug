@@ -211,14 +211,10 @@ func schema(ctx context.Context, t *testing.T, db *sql.DB) string {
 	return out
 }
 
-// All migrations go up, and the last one down and up again, which leaves the schema
-// as it was. If the context has no deadline, the driver gives up on a statement
-// after its read_timeout, five minutes unless set, and here a millisecond.
-func TestIntegration_MigrationsOutlastTheDriversTimeout(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-	ctx := t.Context()
+// newDatabase gives the runner an empty database, with params in its address too, and
+// opens it without them.
+func newDatabase(t *testing.T, params map[string]string) *sql.DB {
+	t.Helper()
 	u := emptyDatabase(t)
 	db, err := sql.Open("clickhouse", u.String())
 	if err != nil {
@@ -226,10 +222,25 @@ func TestIntegration_MigrationsOutlastTheDriversTimeout(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	q := u.Query()
-	q.Set("read_timeout", "1ms")
+	for name, value := range params {
+		q.Set(name, value)
+	}
 	u.RawQuery = q.Encode()
 	t.Setenv("CLICKHOUSE_URL", u.String())
 	t.Chdir(repoRoot(t))
+	return db
+}
+
+// All migrations go up, and the last one down and up again, which leaves the schema
+// as it was. If the context has no deadline, the driver gives up on a statement
+// after its read_timeout, five minutes unless set. It also refuses a connection that
+// is as old as its conn_max_lifetime, an hour unless set. Here both are a millisecond.
+func TestIntegration_MigrationsOutlastTheDriversTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ctx := t.Context()
+	db := newDatabase(t, map[string]string{"read_timeout": "1ms", "conn_max_lifetime": "1ms"})
 
 	if err := migrateclickhouse.Up(ctx, 0); err != nil {
 		t.Fatalf("Up: %v", err)
@@ -248,5 +259,32 @@ func TestIntegration_MigrationsOutlastTheDriversTimeout(t *testing.T) {
 	checkVersions(t, versions(ctx, t, db), last)
 	if after := schema(ctx, t, db); after != before {
 		t.Errorf("migration %d, down and up again, changed the schema:\nbefore %s\n after %s", last, before, after)
+	}
+}
+
+// Migration 023 waits for an insert that is under way, here for three seconds. ClickHouse
+// closes a connection that had nothing to do for its idle_connection_timeout, an hour
+// unless set and here a second, and goose's own has nothing to do meanwhile.
+func TestIntegration_UpGoesOnAfterALongMigration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ctx := t.Context()
+	db := newDatabase(t, map[string]string{"idle_connection_timeout": "1"})
+	if err := migrateclickhouse.Up(ctx, 22); err != nil {
+		t.Fatalf("Up to 22: %v", err)
+	}
+	checkVersions(t, versions(ctx, t, db), 22)
+
+	insert, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := insert.PrepareContext(ctx, "INSERT INTO events (project_id)"); err != nil {
+		t.Fatalf("start an insert: %v", err)
+	}
+	time.AfterFunc(3*time.Second, func() { _ = insert.Rollback() })
+	if err := migrateclickhouse.Up(ctx, 0); err != nil {
+		t.Errorf("Up: %v", err)
 	}
 }

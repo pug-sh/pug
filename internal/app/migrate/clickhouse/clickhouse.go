@@ -3,12 +3,13 @@ package clickhouse
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
+	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/pressly/goose/v3"
 	"github.com/sethvargo/go-envconfig"
 
@@ -29,24 +30,21 @@ func Up(ctx context.Context, num int) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	if num == 0 {
-		if _, err := provider.Up(ctx); err != nil {
+	// One by one. For all that it applies at once, goose keeps a single connection, which has
+	// nothing to do while a migration in Go works on others. ClickHouse closes it after an hour.
+	applied := 0
+	for num == 0 || applied < num {
+		_, err := provider.UpByOne(ctx)
+		if errors.Is(err, goose.ErrNoNextVersion) {
+			break
+		}
+		if err != nil {
 			return err
 		}
-		slog.InfoContext(ctx, "applied all clickhouse migrations")
-		return nil
+		applied++
 	}
 
-	current, err := provider.GetDBVersion(ctx)
-	if err != nil {
-		return err
-	}
-
-	if _, err := provider.UpTo(ctx, current+int64(num)); err != nil {
-		return err
-	}
-
-	slog.InfoContext(ctx, "applied clickhouse migrations", slog.Int("applied_migrations", num))
+	slog.InfoContext(ctx, "applied clickhouse migrations", slog.Int("applied_migrations", applied))
 	return nil
 }
 
@@ -117,10 +115,14 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 		return nil, nil, err
 	}
 
-	db, err := sql.Open("clickhouse", cfg.URL)
+	opts, err := ch.ParseDSN(cfg.URL)
 	if err != nil {
 		return nil, nil, err
 	}
+	// The driver refuses a connection that is an hour old, between two statements of a
+	// migration too.
+	opts.ConnMaxLifetime = maxTime
+	db := ch.OpenDB(opts)
 
 	wd, err := os.Getwd()
 	if err != nil {
