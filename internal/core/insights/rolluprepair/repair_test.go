@@ -265,11 +265,13 @@ func TestIntegration_RepairLeavesNothingOff(t *testing.T) {
 func TestIntegration_RepairWritesTheSameCorrectionTwice(t *testing.T) {
 	d := setup(t)
 	d.onBoth("ALTER TABLE %[1]s MODIFY SETTING non_replicated_deduplication_window = 100")
+	// By default only versions before 26.1 drop what a query inserts again, and later ones whose profile asks for such a version's defaults.
+	older := db{&testutil.TestClickHouse{Conn: d.with("compatibility", "25.12"), URL: d.URL}, t}
 	e := event("2026-12-09T10:05:00Z", "DE", long)
 	d.twice(e)
 	for round := range 2 {
 		for _, r := range both {
-			if got := d.repair(r, december); len(got) != 1 {
+			if got := older.repair(r, december); len(got) != 1 {
 				t.Errorf("round %d, %s: found %v, want one", round, r.Table, got)
 			}
 			d.checkRight(r)
