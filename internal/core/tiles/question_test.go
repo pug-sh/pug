@@ -218,6 +218,7 @@ func TestTheCronAsksWhatTheBoardDoes(t *testing.T) {
 	later := start.Add(27 * time.Hour)
 	ratio := trends("view")
 	ratio.SetBreakdowns(nil)
+	ratio.ClearBreakdownLimit()
 	ratio.SetEvents(append(ratio.GetEvents(), proto.CloneOf(ratio.GetEvents()[0])))
 	for _, event := range ratio.GetEvents() {
 		event.SetHidden(true)
