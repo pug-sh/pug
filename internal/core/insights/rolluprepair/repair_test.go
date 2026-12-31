@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -265,13 +266,13 @@ func TestIntegration_RepairLeavesNothingOff(t *testing.T) {
 func TestIntegration_RepairWritesTheSameCorrectionTwice(t *testing.T) {
 	d := setup(t)
 	d.onBoth("ALTER TABLE %[1]s MODIFY SETTING non_replicated_deduplication_window = 100")
-	// By default only versions before 26.1 drop what a query inserts again, and later ones whose profile asks for such a version's defaults.
-	older := db{&testutil.TestClickHouse{Conn: d.with("compatibility", "25.12"), URL: d.URL}, t}
+	// ClickHouse then drops what a query inserts again, as it did by default before 26.1.
+	dropping := db{&testutil.TestClickHouse{Conn: d.with("deduplicate_insert_select", "enable_even_for_bad_queries"), URL: d.URL}, t}
 	e := event("2026-12-09T10:05:00Z", "DE", long)
 	d.twice(e)
 	for round := range 2 {
 		for _, r := range both {
-			if got := older.repair(r, december); len(got) != 1 {
+			if got := dropping.repair(r, december); len(got) != 1 {
 				t.Errorf("round %d, %s: found %v, want one", round, r.Table, got)
 			}
 			d.checkRight(r)
@@ -305,6 +306,39 @@ func TestIntegration_CorrectWritesOnlyWhatIsOff(t *testing.T) {
 		if n := rows() - before; n != 21 {
 			t.Errorf("%s: a second correction wrote %d rows", r.Table, n-21)
 		}
+	}
+}
+
+// The driver gives up on a query after its read_timeout, five minutes unless set, if the context has no deadline.
+func TestIntegration_RepairOutlastsTheDriversTimeout(t *testing.T) {
+	d := setup(t)
+	d.twice(event("2026-12-09T10:05:00Z", "DE", long))
+	groups, err := rolluprepair.New(d.Conn).Find(t.Context(), rolluprepair.HalfHours, december)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow := rolluprepair.New(d.with("read_timeout", "1s", "sleep_after_receiving_query_ms", "1500"))
+	var wg sync.WaitGroup
+	for name, run := range map[string]func() error{
+		"Find": func() error {
+			_, err := slow.Find(t.Context(), rolluprepair.HalfHours, december)
+			return err
+		},
+		"Losses": func() error {
+			_, err := slow.Losses(t.Context(), rolluprepair.HalfHours, groups)
+			return err
+		},
+		"Correct": func() error { return slow.Correct(t.Context(), rolluprepair.HalfHours, groups) },
+	} {
+		wg.Go(func() {
+			if err := run(); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		})
+	}
+	wg.Wait()
+	if counts, _ := d.off(rolluprepair.HalfHours); counts != 0 {
+		t.Errorf("%d values are still off", counts)
 	}
 }
 
@@ -363,8 +397,8 @@ func TestIntegration_FindKeepsToItsScope(t *testing.T) {
 	signup := event("2026-12-09T10:05:00Z", "DE", long)
 	signup.Kind = "signup"
 	d.twice(signup)
-	d.twice(event("2026-12-09T18:30:00Z", "DE", long)) // the 10th begins in Kolkata
-	d.twice(event("2026-12-09T23:59:59.5Z", "DE", long))
+	d.twice(event("2026-12-09T18:30:00Z", "DE", long))        // the 10th begins in Kolkata
+	d.twice(event("2026-12-09T23:59:59.5Z", "DE", long))      // which ClickHouse 26.6 misses by a limit in whole seconds
 	d.twice(event("2026-12-10T00:00:00Z", "DE", long))        // and in UTC
 	d.twice(event("2026-12-12T10:05:00Z", "DE", 3*time.Hour)) // came long before the others
 
