@@ -140,9 +140,10 @@ export message PropertyFilter {
 // EventFilter selects events by kind with optional per-event property filters.
 // Used across activity feeds, event explorer, and insights queries.
 export message EventFilter {
-  // At most 255 characters, as long as an event's kind can be.
+  // At most 255 characters, as long as an event's kind can be. "@" and a saved event's id stand for any of its events,
+  // but only in the events of a chart: whatever else has an event refuses one.
   string kind = 1 [(buf.validate.field).string = {
-    pattern: "^[a-zA-Z0-9_.-]*$"
+    pattern: "^(@[0-9a-v]{20}|[a-zA-Z0-9_.-]*)$"
     max_len: 255
   }];
   repeated PropertyFilter filters = 2 [(buf.validate.field).repeated.max_items = 50];

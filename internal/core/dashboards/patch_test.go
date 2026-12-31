@@ -30,6 +30,7 @@ const (
 	viewMap    = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP
 	viewOften  = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN
 	viewWeek   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR
+	viewLost   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST
 	viewRings  = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST
 	viewNone   = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
 )
@@ -479,6 +480,7 @@ func TestSetViewOfATypeWithOne(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_MAP:          viewMap,
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    viewOften,
 		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: viewWeek,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST: viewLost,
 	} {
 		tile := patchTile{payload: TilePayload{Content: InsightTile{Spec: insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build()}}}
 		if err := tile.setView(viewNone, true); err != nil || tile.payload.ViewMode != view {

@@ -434,6 +434,9 @@ export enum ErrorReason {
   // The saved event's events can't be stored. The message says what to change.
   // Connect code is INVALID_ARGUMENT.
   ERROR_REASON_SAVED_EVENT_INVALID = 152;
+  // The query has a saved event that was deleted. The message has its name. Connect
+  // code is FAILED_PRECONDITION.
+  ERROR_REASON_SAVED_EVENT_DELETED = 153;
 
   // Ideas.
   // The project has no idea with that id. Connect code is NOT_FOUND.

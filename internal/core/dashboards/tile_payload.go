@@ -262,7 +262,8 @@ func normalizedTileViewModeProto(kind TileKind, viewMode dashboardsv1.DashboardT
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
 			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
-			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST:
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST,
+			dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST:
 			return viewMode
 		default:
 			return dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE

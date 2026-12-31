@@ -11,7 +11,7 @@ import (
 
 // FunnelAt says which of a funnel's people are asked for: those whose furthest step is from Min to Max. Steps count from
 // 1. A Min of 0 is the first step and a Max of 0 the last. Breakdown narrows it to one part of a split funnel, by the
-// value of each property.
+// value of each property, so to people who got to breakdown_step.
 type FunnelAt struct {
 	Min, Max  int
 	Breakdown map[string]string
@@ -31,6 +31,9 @@ func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, 
 	}
 	if at.Max == 0 {
 		at.Max = len(scan.steps)
+	}
+	if len(at.Breakdown) > 0 {
+		at.Min = max(at.Min, scan.split) // before that step, nobody has a value
 	}
 	people := chq.NewQuery().
 		With("funnel", funnel).
@@ -52,4 +55,9 @@ func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, 
 			GroupBy("person_id")
 	}
 	return &profiles.ListFunnel{People: people, SpillAt: insightsSpillThresholdBytes}, nil
+}
+
+// FunnelPeople is Executor.FunnelPeople. The saved events of req have to be filled in.
+func (s *Service) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListFunnel, error) {
+	return s.executor.FunnelPeople(projectID, req, at, now)
 }

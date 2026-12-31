@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -599,6 +600,11 @@ func TestE2E_InputSchemasRequireValidatedFields(t *testing.T) {
 	tile := read(read(input("upsert_dashboard").Properties["tiles"]).Items)
 	if spec := read(tile.Properties["spec"]).Required; !slices.Contains(spec, "insight_type") {
 		t.Errorf("upsert_dashboard tiles[].spec requires %v, want insight_type among them", spec)
+	}
+	// Only the server sets one_of, and a call that does is refused.
+	event := read(read(read(query["spec"]).Properties["events"]).Items).Properties
+	if event["event"] == nil || event["one_of"] != nil {
+		t.Errorf("query_insights takes %v in an event, want event among them and not one_of", slices.Sorted(maps.Keys(event)))
 	}
 }
 
@@ -1351,7 +1357,7 @@ func TestE2E_CheckTrackingHealth(t *testing.T) {
 	for _, c := range got.Checks {
 		said = append(said, strings.TrimPrefix(c.Kind, "TRACKING_CHECK_KIND_")+" "+strings.TrimPrefix(c.State, "TRACKING_CHECK_STATE_"))
 	}
-	if want := []string{"OLD_BROWSER_SDK OK", "EMAIL_ADDRESSES OK", "CLOCKS_AHEAD OK", "BEFORE_PROJECT OK", "STOPPED_EVENTS INFO", "NONSTANDARD_NAMES INFO"}; !slices.Equal(said, want) {
+	if want := []string{"OLD_BROWSER_SDK OK", "EMAIL_ADDRESSES OK", "CLOCKS_AHEAD OK", "BEFORE_PROJECT OK", "STOPPED_EVENTS INFO", "NONSTANDARD_NAMES INFO", "REPEATED_PAGE_VIEWS OK"}; !slices.Equal(said, want) {
 		t.Fatalf("checks = %q, want %q", said, want)
 	}
 	last := noon.AddDate(0, 0, -10).Format(time.RFC3339)
