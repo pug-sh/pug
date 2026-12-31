@@ -33,16 +33,38 @@ func TestPassDeletesABackfilledRowOnItsOwn(t *testing.T) {
 	// The backfill skips whoever has no row, so an empty one stands for the deleted.
 	f.exec(t, "INSERT INTO distinct_id_activity_states (project_id, distinct_id, bot) VALUES (?, 'gone', 0)", p)
 	f.backfill(t)
-	const rows = "SELECT distinct_id, count() FROM distinct_id_activity_states WHERE project_id = ? GROUP BY distinct_id"
-	if got := f.keyCounts(t, rows, p); !maps.Equal(got, map[string]uint64{"gone": 2, "recent": 2}) {
-		t.Fatalf("activity rows before the run = %v, want the backfill's beside each person's own", got)
+	if got, want := f.countries(t, p), map[string]string{"gone": "IN", "recent": "IN"}; !maps.Equal(got, want) {
+		t.Fatalf("countries before the run = %v, want %v", got, want)
 	}
 
 	pass(t, f.service(t, billing.Config{}, true), t0.Add(month))
 	waitForMutations(t, f)
-	if got := f.keyCounts(t, rows, p); !maps.Equal(got, map[string]uint64{"recent": 2}) {
-		t.Errorf("activity rows after the run = %v, want only recent's 2", got)
+	if got, want := f.countries(t, p), map[string]string{"recent": "IN"}; !maps.Equal(got, want) {
+		t.Errorf("countries after the run = %v, want %v", got, want)
 	}
+}
+
+// countries reads the last known country of everybody the project's activity table has.
+func (f *fixture) countries(t *testing.T, projectID string) map[string]string {
+	t.Helper()
+	rows, err := f.ch.Conn.Query(t.Context(), "SELECT distinct_id, argMaxMerge(last_place_state).1 FROM distinct_id_activity_states"+
+		" WHERE project_id = ? GROUP BY distinct_id", projectID)
+	if err != nil {
+		t.Fatalf("read the countries: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	countries := map[string]string{}
+	for rows.Next() {
+		var id, country string
+		if err := rows.Scan(&id, &country); err != nil {
+			t.Fatalf("scan a country: %v", err)
+		}
+		countries[id] = country
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the countries: %v", err)
+	}
+	return countries
 }
 
 // visit inserts an event that says where distinctID is.
@@ -78,6 +100,8 @@ func TestBackfillRunsBesideAWaitingDelete(t *testing.T) {
 	p := f.project(t, org)
 	f.visit(t, p, "recent", recent)
 	f.visit(t, p, "gone", old)
+	// As the view left them before migration 022.
+	f.exec(t, "ALTER TABLE distinct_id_activity_states UPDATE last_place_state = defaultValueOfArgumentType(last_place_state) WHERE 1 SETTINGS mutations_sync = 1")
 	f.exec(t, "SYSTEM STOP MERGES distinct_id_activity_states")
 	t.Cleanup(func() {
 		_ = f.ch.Conn.Exec(context.Background(), "SYSTEM START MERGES distinct_id_activity_states")
@@ -89,7 +113,7 @@ func TestBackfillRunsBesideAWaitingDelete(t *testing.T) {
 	}
 
 	f.backfill(t)
-	if n := f.count(t, "SELECT count() FROM distinct_id_activity_states WHERE project_id = ? AND distinct_id = 'recent'", p); n != 2 {
-		t.Errorf("recent has %d activity rows, want 2: the view's and the backfill's", n)
+	if got := f.countries(t, p)["recent"]; got != "IN" {
+		t.Errorf("recent's country = %q after the backfill, want IN", got)
 	}
 }
