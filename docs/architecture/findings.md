@@ -253,10 +253,11 @@ should say it first, since there may be nothing to explain.
 **An hour, a day or a week of a chart** goes by the range that the chart draws
 there with `include_usual_range`
 ([Usual Range of a Chart](insights.md#usual-range-of-a-chart)), switched on or not.
-So a number inside its band is never called unusual here. It has to be one whole
-bucket that is over. `UsualOfWindow` counts the 28 days or 9 weeks before it, and for
-an hour the same hour of those days too, beside the finding's other counts and the way
-they are counted.
+So a number inside its band is never called unusual, here or beside a note (`Compare`).
+It has to be one whole bucket that is over. `UsualOfWindow` counts the 28 days or 9
+weeks before it, and for an hour the same hour of those days too, beside the finding's
+other counts and the way they are counted. Of sessions, which only `Compare` asks about,
+it reads those days as the chart itself does.
 
 That range and `baseline` look at different days, so a count can be under its range
 and over its baseline, or the other way round. A client should say "fewer" or "more"
@@ -267,8 +268,8 @@ and the baseline disagree.
 **Any other window**, such as six hours or a week from Monday to Sunday, goes by the
 range of the weeks that count, widened at each end by a factor of 1.2 or by twice the
 square root, whichever is more. So does a bucket with too little before it, or with
-more before it than a count [may read](#how-much-it-may-read). `SummarizeWeek` and the
-figures beside a note (`Compare`) always go by it.
+more before it than a count [may read](#how-much-it-may-read). `SummarizeWeek` always
+goes by it.
 
 - The range alone would call two ordinary days in five unusual, because the day
   asked about is as likely as each of the four before it to be the highest, or
