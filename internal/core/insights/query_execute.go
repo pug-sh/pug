@@ -143,6 +143,14 @@ func ExecuteQuery(
 		resp.SetRetention(insightsv1.RetentionResult_builder{Series: retentionSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
+		if picksEvent(req.GetSpec().GetUserFlow()) {
+			result, err := executor.paths(ctx, projectID, req, now)
+			if err != nil {
+				return nil, err
+			}
+			resp.SetUserFlow(result)
+			break
+		}
 		q, err := BuildUserFlowQuery(req, projectID)
 		if err != nil {
 			slog.WarnContext(ctx, "failed to build user flow query", slogx.Error(err),
