@@ -268,20 +268,21 @@ func erasedBy(command string) (who string, ok bool) {
 // It is one change to ClickHouse, whose two parts both carry the marker of erasure's
 // delete. A request that still waits for that delete waits for this as well. Purge and
 // retention look for rows themselves each time they run.
+//
+// Each statement stands on its own, so an error doesn't stop the rest. It still fails the
+// migration, and the next run starts over.
 func takeBack(ctx context.Context, db *sql.DB, erased erasures) error {
-	if err := erased.note(ctx, db); err != nil {
-		return err
-	}
+	failed := erased.note(ctx, db)
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"max_query_size": takeBackLength}))
 	for who := range erased {
 		if _, err := db.ExecContext(ctx, takeBackQuery(who)); err != nil {
-			return fmt.Errorf("take back what was written for the erased: %w", err)
+			failed = errors.Join(failed, fmt.Errorf("take back what was written for the erased: %w", err))
 		}
 	}
-	if len(erased) > 0 {
+	if failed == nil && len(erased) > 0 {
 		slog.InfoContext(ctx, "took back what was written for the erased", slog.Int("deletes", len(erased)))
 	}
-	return nil
+	return failed
 }
 
 // takeBackQuery is the statement that takeBack sends for the people whom who names.

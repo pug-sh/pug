@@ -727,35 +727,60 @@ func TestBackfillTakesBackAfterAMonthThatFails(t *testing.T) {
 	}
 }
 
-// TestBackfillFailsUnlessItTakesBack refuses a statement that taking back needs. The
-// migration must not count as done then, so that the next run makes up for it.
+// TestBackfillFailsUnlessItTakesBack refuses statements that taking back needs, after two
+// erasures. Whatever isn't refused is taken back all the same. The migration must not
+// count as done, so that the next run makes up for the rest.
 func TestBackfillFailsUnlessItTakesBack(t *testing.T) {
-	u := before022(t)
-	testutil.InsertEvents(t.Context(), t, u.Conn, event("erased", inOctober, inIndia), event("stays", inOctober, inIndia))
-	u.migrate(22)
-	u.holdDeletes()
-	u.erase("erased")
+	for _, tc := range []struct {
+		name     string
+		refuse   func(query string, refused int) bool
+		refusals int // so many statements have to be tried and refused
+		left     int // of the two erased people
+	}{
+		{"the last look", func(query string, _ int) bool { return strings.Contains(query, "FROM system.mutations") }, 1, 0},
+		{"the first of two changes", func(query string, refused int) bool { return strings.HasPrefix(query, "ALTER TABLE") && refused == 0 }, 1, 1},
+		{"all of it", func(string, int) bool { return true }, 3, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := before022(t)
+			testutil.InsertEvents(t.Context(), t, u.Conn,
+				event("erased", inOctober, inIndia), event("erased-too", inOctober, inPeru), event("stays", inOctober, inIndia))
+			u.migrate(22)
+			u.holdDeletes()
+			u.erase("erased")
+			u.erase("erased-too")
 
-	refused := errors.New("not enough privileges")
-	for _, statement := range []string{"FROM system.mutations", "ALTER TABLE"} {
-		filled := false
-		db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
-			if filled && strings.Contains(query, statement) {
-				return nil, refused
+			filled := false
+			var refusals []error
+			err := lastknown.Backfill(t.Context(), u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+				if filled && tc.refuse(query, len(refusals)) {
+					refusals = append(refusals, fmt.Errorf("refusal %d", len(refusals)+1))
+					return nil, refusals[len(refusals)-1]
+				}
+				filled = filled || fills(query, "2026-10")
+				return ctx, nil
+			}))
+			if len(refusals) != tc.refusals {
+				t.Errorf("%d statements were refused, want %d", len(refusals), tc.refusals)
 			}
-			filled = filled || fills(query, "2026-10")
-			return ctx, nil
+			for _, refusal := range refusals {
+				if !errors.Is(err, refusal) {
+					t.Errorf("Backfill = %v, which leaves out %v", err, refusal)
+				}
+			}
+			u.settle()
+			if left := len(u.people()) - 1; left != tc.left {
+				t.Errorf("%d of the erased are left, want %d: %v", left, tc.left, place(u.people()))
+			}
+
+			if err := lastknown.Backfill(t.Context(), u.db); err != nil {
+				t.Fatalf("the next Backfill: %v", err)
+			}
+			u.settle()
+			if diff := cmp.Diff(map[string]string{"stays": "IN/Kerala/Kochi"}, place(u.people())); diff != "" {
+				t.Errorf("places after the next run (-want +got):\n%s", diff)
+			}
 		})
-		if err := lastknown.Backfill(t.Context(), db); !errors.Is(err, refused) {
-			t.Errorf("Backfill = %v without %s, want the refusal", err, statement)
-		}
-	}
-	if err := lastknown.Backfill(t.Context(), u.db); err != nil {
-		t.Fatalf("the next Backfill: %v", err)
-	}
-	u.settle()
-	if diff := cmp.Diff(map[string]string{"stays": "IN/Kerala/Kochi"}, place(u.people())); diff != "" {
-		t.Errorf("places after the next run (-want +got):\n%s", diff)
 	}
 }
 
