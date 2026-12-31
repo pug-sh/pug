@@ -292,7 +292,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 		if people {
 			read = byWindow(read, inTable).Select("uniq_state AS u")
 		} else {
-			read = splitBySelected(read, rollupCountIf, "greatest(sum("+rollupNet+") - sel, 0)", inTable).
+			read = splitBySelected(read, rollupCountIf, inTable).
 				GroupBy("dim_name", "dim_value").
 				Having("sel + base > 0") // rollupAny, of windows apart
 		}
@@ -311,7 +311,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 		if people {
 			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u").GroupBy("dim_name", "dim_value", "w")
 		} else {
-			read = splitBySelected(read, "countIf(%s)", "count() - sel", inEvents).GroupBy("dim_name", "dim_value")
+			read = splitBySelected(read, "countIf(%s)", inEvents).GroupBy("dim_name", "dim_value")
 		}
 		reads = append(reads, read.
 			From("events ARRAY JOIN "+rollup30m.DimTuples()+" AS dim").
@@ -406,16 +406,16 @@ func byWindow(q *chq.Query, windows []windowRows) *chq.Query {
 	return q.SelectExpr(fmt.Sprintf("multiIf(%s%d) AS w", expr.String(), windows[last].window), args...)
 }
 
-// splitBySelected counts a read's rows twice: sel, those of the selected window, by selectedIf
-// over its condition, and base, all the rest of them, by rest, which can name sel.
-func splitBySelected(q *chq.Query, selectedIf, rest string, windows []windowRows) *chq.Query {
+// splitBySelected counts a read's rows by countIf, which has a place for a condition: as sel those
+// of the selected window, and as base all the rest.
+func splitBySelected(q *chq.Query, countIf string, windows []windowRows) *chq.Query {
 	in := chq.RawCond("0") // the selected window is read from the other table
 	if windows[0].window == 0 {
 		in = windows[0].cond
 	}
 	return q.
-		SelectExpr(fmt.Sprintf(selectedIf, in.SQL())+" AS sel", in.Args()...).
-		Select(rest + " AS base")
+		SelectExpr(fmt.Sprintf(countIf, in.SQL())+" AS sel", in.Args()...).
+		SelectExpr(fmt.Sprintf(countIf, "NOT ("+in.SQL()+")")+" AS base", in.Args()...)
 }
 
 // windowIndex names the window a branch reads by its place in the request.
