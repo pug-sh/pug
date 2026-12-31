@@ -452,9 +452,13 @@ func start(ctx context.Context, d *deps) error {
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it
 	// would cap the body as tightly as the headers, and WithRequestLimits already
 	// bounds the body's size and time.
+	api, err := forProxies(ctx, mux)
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              ":" + d.port,
-		Handler:           pogrpc.WithCorrelationID(pogrpc.WithRequestLimits(mux)),
+		Handler:           pogrpc.WithCorrelationID(pogrpc.WithRequestLimits(api)),
 		ReadHeaderTimeout: 30 * time.Second,
 	}
 
