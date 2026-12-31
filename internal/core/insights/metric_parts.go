@@ -224,8 +224,8 @@ func sessionAverageParts(metric insightsv1.SessionMetric) (parts metricParts, ok
 		return metricParts{}, false
 	}
 	return metricParts{
-		partials:  []metricPartial{{expr: sum, col: "sum_num"}, {expr: "count()", col: "cnt"}},
-		rankExpr:  "cnt",
-		mergeExpr: "sum(sum_num) / sum(cnt)",
+		partials:  []metricPartial{{expr: sum, col: "sum_num"}, {expr: "count()", col: "session_count"}},
+		rankExpr:  "session_count",
+		mergeExpr: "sum(sum_num) / sum(session_count)",
 	}, true
 }
