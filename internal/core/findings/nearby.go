@@ -182,6 +182,19 @@ func markingNote(notes []*annotationsv1.Annotation, w insights.TimeWindow) strin
 	return best
 }
 
+// minFallWindow is the shortest window of which pug's note of a fall says that few came: a day, which has 23 hours when the
+// clocks go forward. While it lasts, a night hour with nobody can still be as usual.
+const minFallWindow = 23 * time.Hour
+
+// fallNoted reports whether pug noted that the project's visitors stayed far below usual in w. The note has to cover half of
+// it: it starts up to two hours before they fell, so one that starts later in w leaves most of its visitors before it.
+func fallNoted(notes []*annotationsv1.Annotation, w insights.TimeWindow) bool {
+	long := w.To.Sub(w.From)
+	return long >= minFallWindow && slices.ContainsFunc(notes, func(n *annotationsv1.Annotation) bool {
+		return n.GetOrigin() == annotationsv1.Origin_ORIGIN_TRAFFIC_GAP && 2*covered(n, w) >= long
+	})
+}
+
 // covered returns how much of w a note covers.
 func covered(n *annotationsv1.Annotation, w insights.TimeWindow) time.Duration {
 	from, to, open := noteSpan(n)

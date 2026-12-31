@@ -193,6 +193,12 @@ three times as long as in the table above.
 | | a day | 37 ms | 0.4 s | 191 MB |
 | | a week | 70 ms | 1 s | 286 MB |
 
+**The usual range** is one more `CountWindows`, which runs beside these. Its time
+follows the number of windows it counts, 9 for a week, 28 for a day and 56 for an
+hour: on three smaller projects about 0.1 s, 0.2 to 0.4 s and 0.3 to 0.6 s. Past the
+limit it fails alone, and the finding goes by the
+[weeks before](#whether-it-is-unusual-at-all) instead.
+
 ## Which weeks count
 
 The answer lists every earlier window with its count, and says why one is left
@@ -241,9 +247,28 @@ least 100 events at their median. At most one goes.
 
 ## Whether it is unusual at all
 
-`usual` is true when the count is within the range of the weeks that count,
-widened at each end by a factor of 1.2 or by twice the square root, whichever is
-more. A client should say it first, since there may be nothing to explain.
+`usual` is true when the count is from `usual_low` to `usual_high`. A client
+should say it first, since there may be nothing to explain.
+
+**An hour, a day or a week of a chart** goes by the range that the chart draws
+there with `include_usual_range`
+([Usual Range of a Chart](insights.md#usual-range-of-a-chart)), switched on or not.
+So a number inside its band is never called unusual here. It has to be one whole
+bucket that is over. `UsualOfWindow` counts the 28 days or 9 weeks before it, and for
+an hour the same hour of those days too, beside the finding's other counts and the way
+they are counted.
+
+That range and `baseline` look at different days, so a count can be under its range
+and over its baseline, or the other way round. A client should say "fewer" or "more"
+by the range, and "fewer" for a count that lies within it and isn't `usual`, since pug
+noted a fall there. [`hypotheses`](#what-might-explain-it) are empty where the range
+and the baseline disagree.
+
+**Any other window**, such as six hours or a week from Monday to Sunday, goes by the
+range of the weeks that count, widened at each end by a factor of 1.2 or by twice the
+square root, whichever is more. So does a bucket with too little before it, or with
+more before it than a count [may read](#how-much-it-may-read). `SummarizeWeek` and the
+figures beside a note (`Compare`) always go by it.
 
 - The range alone would call two ordinary days in five unusual, because the day
   asked about is as likely as each of the four before it to be the highest, or
@@ -255,6 +280,13 @@ more. A client should say it first, since there may be nothing to explain.
   noise it catches a 30% drop about half the time.
 - Below 100 events it leans towards `usual`, and at 10 it misses most halvings.
   At 30% noise it calls more than one ordinary day in ten unusual.
+
+**Where pug noted a fall**, fewer visitors aren't usual, whatever the range. The note
+([Traffic gaps](notes-pass.md#traffic-gaps)) judges two days together, so it sees a
+fall that one day alone can hide in its range. It has to cover at least half of the
+window, which has to be a day or longer, since an hour at night with nobody can be as
+usual, and it is about the project's visitors, so any other chart keeps its range.
+Pug's other notes change nothing: a new page can do well on an ordinary day.
 
 ## What stands out
 
@@ -334,7 +366,8 @@ campaign, incident or experiment notes, built from fixed templates over the
 finding's own numbers. They read every note near the window, not only the 20
 `nearby` shows, so each names its note and when it started. Traffic, data and audience notes describe a change rather
 than cause one, and other notes say too little. There are none when `usual` is
-true or unset.
+true or unset, or when the count is on one side of its usual range and on the other
+side of its baseline, which is neither a drop nor a rise.
 
 - When the lead's value moved the way the whole did, with from half to all of
   the change and at least 0.2 more of it than of the baseline: "iOS 2.4.0

@@ -108,6 +108,10 @@ func countQuestions(ch *testutil.TestClickHouse, project string, rollup30m bool)
 	}
 	for of, agg := range map[string]insightsv1.AggregationType{"": aggTotal, " of visitors": aggUnique} {
 		finding(of, agg, day, "")
+		questions["windows"+of+" and what is usual"] = func(ctx context.Context) (any, error) {
+			low, high, ok, err := executor.UsualOfWindow(ctx, project, trend(agg, ""), nil, day, now)
+			return fmt.Sprint(low, high, ok), err
+		}
 		if rollup30m { // the daily rollup serves none of these
 			finding(of, agg, split, fromTenPastTen)
 			chart("weekday and hour"+of, weekdayHourReq("page_view", "UTC", agg, from, to))

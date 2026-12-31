@@ -20,6 +20,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -38,6 +39,9 @@ type fakeCounter struct {
 	dimErr  error // CountDimensions'
 	daysErr error // DailyCounts'
 
+	low, high float64 // UsualOfWindow's; no range while both are 0
+	rangeErr  error
+
 	mu       sync.Mutex
 	req      *insightsv1.QueryRequest
 	windows  []insights.TimeWindow // CountWindows'
@@ -47,6 +51,8 @@ type fakeCounter struct {
 	moved    int                   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
 	kinds    []string              // DailyCounts'
+	ranged   insights.TimeWindow   // UsualOfWindow's
+	rangedOf *insights.SeriesValue // UsualOfWindow's
 }
 
 func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.QueryRequest, _ *insights.SeriesValue, windows []insights.TimeWindow, _ time.Time) ([]int64, error) {
@@ -77,6 +83,13 @@ func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1
 		}
 	}
 	return f.total, dims, f.dimErr
+}
+
+func (f *fakeCounter) UsualOfWindow(_ context.Context, _ string, _ *insightsv1.QueryRequest, series *insights.SeriesValue, window insights.TimeWindow, _ time.Time) (low, high float64, ok bool, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ranged, f.rangedOf = window, series
+	return f.low, f.high, f.high > 0, f.rangeErr
 }
 
 func (f *fakeCounter) DailyCounts(_ context.Context, _, kind string, span insights.TimeWindow) ([]insights.DayCount, error) {
@@ -153,6 +166,24 @@ func anHoursPeople() findingsv1.ExplainRequest_builder {
 	req := anHour()
 	req.Spec.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
 	return req
+}
+
+// visitorsOf is the chart of a project's visitors: who viewed a page, or a screen.
+func visitorsOf(kind string) *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: &kind}.Build(),
+			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
+		}.Build()},
+		IncludeCookieless: proto.Bool(true),
+	}.Build()
+}
+
+func onPage(path string) *commonv1.PropertyFilter {
+	return commonv1.PropertyFilter_builder{
+		Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: &path,
+	}.Build()
 }
 
 func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz string, now time.Time) *findingsv1.Finding {
@@ -512,6 +543,132 @@ func TestExplain_WithoutABaseline(t *testing.T) {
 	})
 }
 
+// A count is usual where its chart draws a range that holds it. Without one, the weeks it is compared with say what is.
+func TestExplain_WhatIsUsual(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		count     int64
+		low, high float64 // the chart's range
+		isNew     bool    // no week counts
+		want      string
+	}{
+		{"on the low end of its range", 1100, 1100, 1300, false, "usual, 1100 to 1300"},
+		{"on the high end", 1300, 1100, 1300, false, "usual, 1100 to 1300"},
+		{"under it, though like the weeks before", 1099, 1100, 1300, false, "not usual, 1100 to 1300"},
+		{"over it, though like the weeks before", 1050, 800, 1049, false, "not usual, 800 to 1049"},
+		{"within it, though far from the weeks before", 2000, 1900, 2100, false, "usual, 1900 to 2100"},
+		{"no range, like the weeks before", 834, 0, 0, false, "usual, 834 to 1200"},
+		{"no range, under the weeks before", 833, 0, 0, false, "not usual, 834 to 1200"},
+		{"no week that counts", 1000, 900, 1100, true, "nothing to go by"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeCounter{counts: []int64{c.count, 1000, 1000, 1000, 1000}, total: value("", c.count, 1000), low: c.low, high: c.high, isNew: c.isNew}
+			if c.isNew {
+				f.total.Baseline = 0
+			}
+			o := explain(t, f, anHour().Build(), "", longAgo).GetObserved()
+			if got := usualOrNot(o); got != c.want {
+				t.Errorf("%s, want %s", got, c.want)
+			}
+			if want := (insights.TimeWindow{From: noon, To: noon.Add(time.Hour)}); f.ranged != want {
+				t.Errorf("asked for the range of %v, want %v", f.ranged, want)
+			}
+		})
+	}
+}
+
+func usualOrNot(o *findingsv1.Observed) string {
+	if !o.HasUsual() && !o.HasUsualLow() && !o.HasUsualHigh() {
+		return "nothing to go by"
+	}
+	word := "not usual"
+	if o.GetUsual() {
+		word = "usual"
+	}
+	return fmt.Sprintf("%s, %d to %d", word, o.GetUsualLow(), o.GetUsualHigh())
+}
+
+// A small site can have had a day with 2 visitors in the four weeks before, so its range holds one. But where pug notes that the
+// visitors fell, that day isn't usual.
+func TestExplain_AFallThatPugNoted(t *testing.T) {
+	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	hours := func(from, to int) (time.Time, time.Time) {
+		return day.Add(time.Duration(from) * time.Hour), day.Add(time.Duration(to) * time.Hour)
+	}
+	note := func(origin annotationsv1.Origin, from, to int) *annotationsv1.Annotation {
+		start, end := hours(from, to)
+		return pugNote("fall", origin, start, end)
+	}
+	gap := note(annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, 1, 49)
+	const usual, not = "usual, 2 to 30", "not usual, 2 to 30"
+	for _, c := range []struct {
+		name  string
+		note  *annotationsv1.Annotation
+		count int64 // beside 20 on the four weeks before; 2 unless set
+		hours int   // the window's; 24 unless set
+		set   func(*findingsv1.ExplainRequest)
+		want  string
+	}{
+		{name: "a fall", note: gap, want: not},
+		{name: "one that goes on", note: func() *annotationsv1.Annotation {
+			n := proto.CloneOf(gap)
+			n.ClearEndTime()
+			n.SetOngoing(true)
+			return n
+		}(), want: not},
+		{name: "an app's visitors", note: gap, set: func(r *findingsv1.ExplainRequest) { r.GetSpec().GetEvents()[0].GetEvent().SetKind("screen_view") }, want: not},
+		{name: "a day on which the clocks went forward", note: gap, hours: 23, want: not},
+		{name: "no note", want: usual},
+		{name: "another note", note: note(annotationsv1.Origin_ORIGIN_RELEASE, 1, 49), want: usual},
+		{name: "half of the day", note: note(annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, 12, 60), want: not},
+		{name: "less of it", note: note(annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, 13, 61), want: usual},
+		{name: "half of the usual visitors came", note: gap, count: 10, want: not},
+		{name: "as many as in the weeks before", note: gap, count: 20, want: usual},
+		{name: "one hour of it", note: gap, hours: 1, set: func(r *findingsv1.ExplainRequest) {
+			from, to := hours(3, 4)
+			r.SetTimeRange(timeRange(insights.TimeWindow{From: from, To: to}))
+		}, want: usual},
+		{name: "another event", note: gap, set: func(r *findingsv1.ExplainRequest) { r.GetSpec().GetEvents()[0].GetEvent().SetKind("sign_up") }, want: usual},
+		{name: "pageviews", note: gap, set: func(r *findingsv1.ExplainRequest) {
+			r.GetSpec().GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
+		}, want: usual},
+		{name: "one page's visitors", note: gap, set: func(r *findingsv1.ExplainRequest) {
+			r.GetSpec().GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{onPage("/pricing")})
+		}, want: usual},
+		{name: "one page's visitors, by a filter on the chart", note: gap, set: func(r *findingsv1.ExplainRequest) {
+			r.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{onPage("/pricing")}}.Build()})
+		}, want: usual},
+		{name: "one country's visitors", note: gap, set: func(r *findingsv1.ExplainRequest) {
+			r.SetSeries(findingsv1.Series_builder{Property: proto.String("$country"), Value: proto.String("IN")}.Build())
+		}, want: usual},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.count == 0 {
+				c.count = 2
+			}
+			req := anHoursPeople().Build()
+			req.SetSpec(visitorsOf("page_view"))
+			req.SetGranularity(insightsv1.Granularity_GRANULARITY_DAY)
+			req.SetTimeRange(timeRange(insights.TimeWindow{From: day, To: day.Add(time.Duration(cmp.Or(c.hours, 24)) * time.Hour)}))
+			if c.set != nil {
+				c.set(req)
+			}
+			notes := &fakeNotes{}
+			if c.note != nil {
+				notes.notes = append(notes.notes, c.note)
+			}
+			f := &fakeCounter{counts: []int64{c.count, 20, 20, 20, 20}, total: value("", c.count, 20), low: 2, high: 30}
+			got, err := (&Service{counts: f, notes: notes}).Explain(t.Context(), "proj", "", req, longAgo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := usualOrNot(got.GetObserved()); got != c.want {
+				t.Errorf("%s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
 // A week left out is in the record with its reason, and in no number.
 func TestExplain_LeavesOutAnOddWeek(t *testing.T) {
 	f := &fakeCounter{
@@ -603,6 +760,9 @@ func TestExplain_ASeriesCountsAsItsBar(t *testing.T) {
 			if !proto.Equal(got.GetSeries(), series) {
 				t.Errorf("series = %v", got.GetSeries())
 			}
+			if want := (insights.SeriesValue{Property: "$os", Value: "iOS"}); f.rangedOf == nil || *f.rangedOf != want {
+				t.Errorf("asked for the usual range of %v, want that of %v", f.rangedOf, want)
+			}
 		})
 	}
 }
@@ -682,6 +842,7 @@ func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
 		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
 		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
 		"the days":       {counts: []int64{0, 0, 0, 0, 0}, daysErr: insights.ErrTooManyRows},
+		"the range":      {counts: []int64{0, 0, 0, 0, 0}, rangeErr: insights.ErrTooManyRows},
 	} {
 		got, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
 		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {
