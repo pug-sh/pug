@@ -56,37 +56,11 @@ func ExecuteQuery(
 
 	switch req.GetSpec().GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
-		if req.GetSpec().GetNestBreakdowns() {
-			result, err := executor.nestedTotals(ctx, projectID, req)
-			if err != nil {
-				return nil, err
-			}
-			resp.SetTrends(result)
-			break
-		}
-		q, usedRollup, err := trendsQueryForExecution(req, projectID, now, executor.rollup)
+		result, err := executor.trends(ctx, projectID, req, now)
 		if err != nil {
-			return nil, buildQueryError(ctx, projectID, "trends", usedRollup, err)
+			return nil, err
 		}
-		rows, err := executor.QueryTrends(ctx, projectID, q)
-		if err != nil {
-			return nil, queryFailed(err)
-		}
-		if usedRollup {
-			// fillMultiEventTrendZeros self-guards on len(kinds) <= 1, so single-
-			// event rollup queries pass through unchanged.
-			events := req.GetSpec().GetEvents()
-			kinds := make([]string, len(events))
-			for i, ev := range events {
-				kinds[i] = ev.GetEvent().GetKind()
-			}
-			rows = fillMultiEventTrendZeros(rows, kinds)
-		}
-		series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
-		if err != nil {
-			return nil, queryFailed(err)
-		}
-		resp.SetTrends(insightsv1.TrendsResult_builder{Series: series}.Build())
+		resp.SetTrends(result)
 
 	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
 		q, usedRollup, err := segmentationQueryForExecution(req, projectID, now, executor.rollup)
@@ -245,6 +219,48 @@ func ExecuteQuery(
 	}
 
 	return resp, nil
+}
+
+// trends answers a trend.
+func (e *Executor) trends(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.TrendsResult, error) {
+	switch {
+	case req.GetSpec().GetNestBreakdowns():
+		return e.nestedTotals(ctx, projectID, req)
+	case req.GetSpec().GetIncludeUsualRange():
+		return e.trendWithUsualRange(ctx, projectID, req, now)
+	}
+	series, err := e.trendSeries(ctx, projectID, req, now)
+	if err != nil {
+		return nil, err
+	}
+	return insightsv1.TrendsResult_builder{Series: series}.Build(), nil
+}
+
+// trendSeries returns the lines of a trend.
+func (e *Executor) trendSeries(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) ([]*insightsv1.TrendSeries, error) {
+	q, usedRollup, err := trendsQueryForExecution(req, projectID, now, e.rollup)
+	if err != nil {
+		return nil, buildQueryError(ctx, projectID, "trends", usedRollup, err)
+	}
+	rows, err := e.QueryTrends(ctx, projectID, q)
+	if err != nil {
+		return nil, queryFailed(err)
+	}
+	if usedRollup {
+		// fillMultiEventTrendZeros self-guards on len(kinds) <= 1, so single-
+		// event rollup queries pass through unchanged.
+		events := req.GetSpec().GetEvents()
+		kinds := make([]string, len(events))
+		for i, ev := range events {
+			kinds[i] = ev.GetEvent().GetKind()
+		}
+		rows = fillMultiEventTrendZeros(rows, kinds)
+	}
+	series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
+	if err != nil {
+		return nil, queryFailed(err)
+	}
+	return series, nil
 }
 
 // buildQueryError classifies a trends/segmentation build failure. usedRollup

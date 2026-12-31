@@ -46,6 +46,10 @@ func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, 
 		req.GetSpec().GetEvents()[0].SetAggregation(agg)
 		return req
 	}
+	withUsualRange := func(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
+		req.GetSpec().SetIncludeUsualRange(true)
+		return req
+	}
 	segmentation := func(agg insightsv1.AggregationType) *insightsv1.QueryRequest {
 		req := trend(agg, "")
 		req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
@@ -63,6 +67,8 @@ func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, 
 		"trend of visitors":            trend(aggUnique, ""),
 		"trend by country":             trend(aggTotal, "$country"),
 		"trend of visitors by country": trend(aggUnique, "$country"),
+		"trend and what is usual":      withUsualRange(trend(aggTotal, "")),
+		"trend of visitors and usual":  withUsualRange(trend(aggUnique, "")),
 		"segmentation":                 segmentation(aggTotal),
 		"segmentation of visitors":     segmentation(aggUnique),
 		"top countries": ranking(insightsv1.InsightQuerySpec_builder{
