@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/pressly/goose/v3"
@@ -15,7 +16,13 @@ import (
 	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
+// maxTime is for all of an Up or Down, and far off. Without a deadline the driver
+// gives up on a statement after five minutes.
+const maxTime = 24 * time.Hour
+
 func Up(ctx context.Context, num int) error {
+	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	defer cancel()
 	db, provider, err := setup(ctx)
 	if err != nil {
 		return err
@@ -44,6 +51,8 @@ func Up(ctx context.Context, num int) error {
 }
 
 func Down(ctx context.Context, num int) error {
+	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	defer cancel()
 	db, provider, err := setup(ctx)
 	if err != nil {
 		return err
