@@ -1,6 +1,6 @@
 // Package lint holds the pug conventions from CLAUDE.md that no off-the-shelf
-// linter covers. Anything an upstream linter already enforces — context-aware
-// slog variants, error wrapping, span hygiene, layering — belongs in
+// linter covers. Anything an upstream linter already enforces (context-aware
+// slog variants, error wrapping, span hygiene, layering) belongs in
 // .golangci.yml instead. Both halves are enforced by this package's tests, not
 // by a separate binary.
 package lint
@@ -29,7 +29,7 @@ type Check struct {
 // Analyzers is the registry the enforcement test iterates, so a new analyzer is
 // enforced the moment it is added here.
 func Analyzers() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SlogxErr, SentinelErr, Principal, RecordErr, ChqTenant, ChqBuilder, PgType, ExhaustiveIgnore, PanicCtx, GroupCtx}
+	return []*analysis.Analyzer{SlogxErr, SentinelErr, Principal, RecordErr, ChqTenant, ChqBuilder, RollupCount, PgType, ExhaustiveIgnore, PanicCtx, GroupCtx}
 }
 
 func Checks() []Check {
