@@ -36,6 +36,8 @@ func (s *Server) List(ctx context.Context, req *connect.Request[savedeventsv1.Li
 	events := make([]*savedeventsv1.SavedEvent, len(saved))
 	for i, e := range saved {
 		events[i] = savedEventToRPC(e)
+		events[i].SetTileCount(int32(e.Tiles))
+		events[i].SetLinkCount(int32(e.Links))
 	}
 	return connect.NewResponse(savedeventsv1.ListResponse_builder{SavedEvents: events}.Build()), nil
 }

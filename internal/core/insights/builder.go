@@ -389,8 +389,8 @@ func kindCond(ev *insightsv1.EventQuery) chq.Condition {
 
 // eventKindExpr projects the event_kind of ev's series.
 func eventKindExpr(ev *insightsv1.EventQuery) string {
-	if combinesKinds(ev) {
-		return "'' AS event_kind"
+	if kind := ev.GetEvent().GetKind(); combinesKinds(ev) || chq.IsSavedEvent(kind) {
+		return sqlStringLiteral(kind) + " AS event_kind"
 	}
 	return "kind AS event_kind"
 }
@@ -504,6 +504,12 @@ func newTrendsBranch(req *insightsv1.QueryRequest, projectID string, ev *insight
 		b.groupBy = append(b.groupBy, fmt.Sprintf("breakdown_%d", j))
 	}
 	b.selects = append(b.selects, aggExpr+" AS value")
+	if chq.IsSavedEvent(ev.GetEvent().GetKind()) {
+		if b.kind, err = savedEventCondition(ev, projectID, ""); err != nil {
+			return trendsBranch{}, fmt.Errorf("trends: events[%d]: %w", idx, err)
+		}
+		return b, nil
+	}
 	for _, f := range ev.GetEvent().GetFilters() {
 		cond, err := chq.PropertyCondition(f, projectID)
 		if err != nil {
@@ -1238,11 +1244,47 @@ func buildEventCondition(events []*insightsv1.EventQuery, projectID string) (chq
 // buildEventConditionAliased builds event conditions with column references prefixed by alias. An event
 // without a filter is one of any kind, as it is with an empty one.
 func buildEventConditionAliased(events []*insightsv1.EventQuery, projectID, alias string) (chq.Condition, error) {
-	filters := make([]*commonv1.EventFilter, len(events))
+	var filters []*commonv1.EventFilter
+	var saved []chq.Condition
 	for i, ev := range events {
-		filters[i] = cmp.Or(ev.GetEvent(), &commonv1.EventFilter{})
+		if !chq.IsSavedEvent(ev.GetEvent().GetKind()) {
+			filters = append(filters, cmp.Or(ev.GetEvent(), &commonv1.EventFilter{}))
+			continue
+		}
+		cond, err := savedEventCondition(ev, projectID, alias)
+		if err != nil {
+			return chq.Condition{}, fmt.Errorf("event[%d]: %w", i, err)
+		}
+		saved = append(saved, cond)
 	}
-	return chq.EventConditionAliased(filters, projectID, alias)
+	named, err := chq.EventConditionAliased(filters, projectID, alias)
+	if err != nil || len(saved) == 0 {
+		return named, err
+	}
+	if len(filters) > 0 && named.IsZero() {
+		return chq.Condition{}, nil // an event of any kind, and so any event
+	}
+	return chq.Or(append(saved, named)...), nil
+}
+
+// savedEventCondition matches an event that is one of those that the saved event ev stands for, and that passes the filters
+// which the chart adds to it.
+func savedEventCondition(ev *insightsv1.EventQuery, projectID, alias string) (chq.Condition, error) {
+	kind := ev.GetEvent().GetKind()
+	if len(ev.GetOneOf()) == 0 {
+		return chq.Condition{}, fmt.Errorf("the saved event %s isn't filled in", kind) // no condition would match every event
+	}
+	oneOf, err := chq.EventConditionAliased(ev.GetOneOf(), projectID, alias)
+	if err != nil {
+		return chq.Condition{}, fmt.Errorf("saved event %s: %w", kind, err)
+	}
+	added, err := chq.EventConditionAliased([]*commonv1.EventFilter{
+		commonv1.EventFilter_builder{Filters: ev.GetEvent().GetFilters()}.Build(),
+	}, projectID, alias)
+	if err != nil {
+		return chq.Condition{}, err
+	}
+	return chq.And(oneOf, added), nil
 }
 
 func buildFunnelStepCondition(step *insightsv1.EventQuery, projectID, alias string, idx int) (chq.Condition, error) {

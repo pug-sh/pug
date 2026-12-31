@@ -2801,7 +2801,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x14SummarizeWeekRequest\x12<\n" +
 	"\x04date\x18\x01 \x01(\tB(\xbaH%r#2!^$|^20[0-9]{2}-[0-9]{2}-[0-9]{2}$R\x04dateX\x02\"T\n" +
 	"\x15SummarizeWeekResponse\x129\n" +
-	"\asummary\x18\x01 \x01(\v2\x1f.shared.findings.v1.WeekSummaryR\asummaryX\x02\"\xe1\x14\n" +
+	"\asummary\x18\x01 \x01(\v2\x1f.shared.findings.v1.WeekSummaryR\asummaryX\x02\"\xb7\x16\n" +
 	"\x0eExplainRequest\x128\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x123\n" +
@@ -2810,12 +2810,13 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
 	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount\x12:\n" +
-	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xdf\x11\xbaH\xdb\x11\x1a\xc5\x01\n" +
+	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xb5\x13\xbaH\xb1\x13\x1a\xc5\x01\n" +
 	"\x1cexplain_request.time_or_note\x12tSend either time_range, the part of the chart to explain, or annotation_id, to explain what changed after that note.\x1a/has(this.time_range) != has(this.annotation_id)\x1a\x9c\x01\n" +
 	"\x1eexplain_request.chart_required\x124Send the chart's query as spec, and its granularity.\x1aDhas(this.annotation_id) || (has(this.spec) && has(this.granularity))\x1a\x93\x02\n" +
 	"\x1aexplain_request.chart_type\x127Findings explain event counts and unique users for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
 	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\xe5\x02\n" +
-	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1ae\n" +
+	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1a\xd3\x01\n" +
+	"\x1eexplain_request.no_saved_event\x12YFindings don't explain saved events yet. Pick one of the events that this one stands for.\x1aVthis.spec.events.size() > 50 || this.spec.events.all(e, !e.event.kind.startsWith('@'))\x1ae\n" +
 	"$explain_request.series_not_breakdown\x12\x1bPick one series to explain.\x1a this.spec.breakdowns.size() == 0\x1a\x97\x01\n" +
 	"!explain_request.series_not_others\x12=Pick one value: $others is the chart's other values together.\x1a3!has(this.series) || this.series.value != '$others'\x1a\xaa\x01\n" +
 	"\x1aexplain_request.min_window\x12!Pick a span of at least a minute.\x1aithis.time_range.to <= this.time_range.from|| this.time_range.to - this.time_range.from >= duration('60s')\x1a|\n" +

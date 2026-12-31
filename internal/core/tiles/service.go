@@ -32,9 +32,10 @@ type insightsService interface {
 }
 
 type Service struct {
-	read     *dbread.Queries
-	insights insightsService
-	store    *tilecache.Store
+	read        *dbread.Queries
+	insights    insightsService
+	savedEvents coreinsights.SavedEvents
+	store       *tilecache.Store
 
 	// A test brings its own clock.
 	now   func() time.Time
@@ -42,8 +43,8 @@ type Service struct {
 }
 
 // NewService reads through the writer pool, where a tile saved just now is sure to be.
-func NewService(pgW *pgxpool.Pool, insights insightsService, store *tilecache.Store) *Service {
-	return &Service{read: dbread.New(pgW), insights: insights, store: store, now: time.Now, sleep: sleep}
+func NewService(pgW *pgxpool.Pool, insights insightsService, savedEvents coreinsights.SavedEvents, store *tilecache.Store) *Service {
+	return &Service{read: dbread.New(pgW), insights: insights, savedEvents: savedEvents, store: store, now: time.Now, sleep: sleep}
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

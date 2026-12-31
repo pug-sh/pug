@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
@@ -55,8 +56,9 @@ func (r row) Scan(dest ...any) error {
 	return nil
 }
 
-// serve serves the API over HTTP for a project of its own, whose ClickHouse queries r answers. It returns the project's id.
-func serve(t *testing.T, r reader) (savedeventsv1connect.SavedEventsServiceClient, string) {
+// serve serves the API over HTTP for a project of its own, whose ClickHouse queries r answers. It returns the project's
+// database and id.
+func serve(t *testing.T, r reader) (savedeventsv1connect.SavedEventsServiceClient, *pgxpool.Pool, string) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("requires Postgres")
@@ -85,7 +87,7 @@ func serve(t *testing.T, r reader) (savedeventsv1connect.SavedEventsServiceClien
 	mux.Handle(path, auth.Wrap(handler))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return savedeventsv1connect.NewSavedEventsServiceClient(server.Client(), server.URL), project
+	return savedeventsv1connect.NewSavedEventsServiceClient(server.Client(), server.URL), pg, project
 }
 
 func signup() *commonv1.EventFilter {
@@ -123,7 +125,7 @@ func list(t *testing.T, client savedeventsv1connect.SavedEventsServiceClient, sh
 }
 
 func TestSavedEvents(t *testing.T) {
-	client, _ := serve(t, func() ([][]uint64, error) { return nil, errors.New("no ClickHouse here") })
+	client, pg, project := serve(t, func() ([][]uint64, error) { return nil, errors.New("no ClickHouse here") })
 	account := commonv1.EventFilter_builder{Kind: proto.String("account_created")}.Build()
 	created := create(t, client, "Signed up", signup(), account)
 	want := savedeventsv1.SavedEvent_builder{
@@ -145,6 +147,21 @@ func TestSavedEvents(t *testing.T) {
 	if !proto.Equal(changed, want) {
 		t.Errorf("Update of the events = %v, want %v", changed, want)
 	}
+	// Two tiles and a link have it.
+	chart := `{"events": [{"event": {"kind": "@` + created.GetId() + `"}}]}`
+	for sql, args := range map[string][]any{
+		`with board as (insert into dashboards (id, project_id, display_name) values (lpad('board', 20, '0'), $1, 'Board') returning id)
+			insert into dashboard_tiles (id, dashboard_id, kind, insight_query) select lpad(i::text, 20, '0'), id, 1, $2::text::jsonb
+			from board, generate_series(1, 2) i`: {project, chart},
+		`insert into insight_shares (id, project_id, share_token, display_name, insight_query, view_mode, granularity, rolling_range)
+			values (lpad('link', 20, '0'), $1, repeat('0', 64), 'Link', $2::text::jsonb, 'line', 'GRANULARITY_DAY', 'ROLLING_RANGE_LAST_30_DAYS')`: {project, chart},
+	} {
+		if _, err := pg.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want.SetTileCount(2)
+	want.SetLinkCount(1)
 	if got := list(t, client, false); len(got) != 48 || !proto.Equal(got[0], want) {
 		t.Errorf("List = %d, the first %v, want 48, the first %v", len(got), got[0], want)
 	}
@@ -169,7 +186,7 @@ func TestSavedEvents(t *testing.T) {
 
 func TestPreview(t *testing.T) {
 	answer, failure := [][]uint64{{2, 5, 4, 0}, {0, 9, 7, 3}}, error(nil)
-	client, _ := serve(t, func() ([][]uint64, error) { return answer, failure })
+	client, _, _ := serve(t, func() ([][]uint64, error) { return answer, failure })
 	preview := func() (*connect.Response[savedeventsv1.PreviewResponse], error) {
 		return client.Preview(t.Context(), connect.NewRequest(savedeventsv1.PreviewRequest_builder{Events: []*commonv1.EventFilter{signup(), signup()}}.Build()))
 	}
@@ -212,7 +229,7 @@ func wantRefusal(t *testing.T, call string, err error, code connect.Code, reason
 // An assistant decides from a refusal what to do next, so each says what would work.
 func TestRefusals(t *testing.T) {
 	// Every name that could be an event's is one here.
-	client, _ := serve(t, func() ([][]uint64, error) { return [][]uint64{{}}, nil })
+	client, _, _ := serve(t, func() ([][]uint64, error) { return [][]uint64{{}}, nil })
 	first := create(t, client, "Signed up", signup())
 	last := create(t, client, "Asked for a demo", signup())
 	create(t, client, "Opened pricing", signup())

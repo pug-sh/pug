@@ -20,6 +20,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -30,25 +31,45 @@ const (
 )
 
 type Service struct {
-	executor *Executor
-	redis    *redis.Client
-	tiles    *tilecache.Store
-	pace     pace
+	executor    *Executor
+	redis       *redis.Client
+	tiles       *tilecache.Store
+	savedEvents SavedEvents
+	pace        pace
 }
 
-func NewService(executor *Executor, redis *redis.Client) *Service {
+// SavedEvents is *savedevents.Service.
+type SavedEvents interface {
+	// Fill returns a copy of chart that holds the events which its saved events stand for, and what each of those is called,
+	// by its kind in the chart.
+	Fill(ctx context.Context, projectID string, chart *insightsv1.InsightQuerySpec) (*insightsv1.InsightQuerySpec, map[string]string, error)
+}
+
+// ServiceOption configures a Service.
+type ServiceOption func(*Service)
+
+// WithSavedEvents has the service answer charts of a project's saved events, which are an error without it.
+func WithSavedEvents(saved SavedEvents) ServiceOption {
+	return func(s *Service) { s.savedEvents = saved }
+}
+
+func NewService(executor *Executor, redis *redis.Client, opts ...ServiceOption) *Service {
 	if executor == nil {
 		panic("insights: executor is nil")
 	}
 	if redis == nil {
 		panic("insights: redis is nil")
 	}
-	return &Service{
+	s := &Service{
 		executor: executor,
 		redis:    redis,
 		tiles:    tilecache.NewStore(redis),
 		pace:     defaultPace,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func variantTypeToPropertyValueType(raw string) commonv1.PropertyValueType {

@@ -445,6 +445,23 @@ message InsightQuerySpec {
     expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.saved_event_only_in_charts"
+    message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+    expression:
+      "this.events.size() > 50"
+      "|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')"
+      "&& !this.user_flow.after.kind.startsWith('@') && !this.user_flow.before.kind.startsWith('@')"
+      "&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')"
+      "&& !this.retention_spend.event.kind.startsWith('@')"
+      "&& (this.insight_type in ["
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "] || this.events.all(e, !e.event.kind.startsWith('@'))))"
+  };
+
   // The parts of a value have to add up to it. Only counts and sums do.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.nest_breakdowns_one_total"
@@ -1040,6 +1057,9 @@ message QueryResponse {
   // SESSION_STATS and USUAL_RANGE, which Insights doesn't draw, and when the server has no
   // dashboard address.
   string chart_url = 13;
+  // What the request's saved events are called now. The key is the kind that stands for one in the request, and that
+  // event_kind has in the answer.
+  map<string, string> event_names = 15;
   reserved 1; // was: repeated Series series
 }
 
@@ -1048,6 +1068,13 @@ message SegmentUsersRequest {
   repeated EventQuery events = 2 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 50
+    items: {
+      cel: {
+        id: "saved_event_only_in_charts"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+        expression: "!this.event.kind.startsWith('@')"
+      }
+    }
   }];
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
@@ -1686,6 +1713,9 @@ message EventQuery {
   // Without it trends has one series per kind. Ignored for an event with a kind, and by the
   // other insight types, which count all kinds together.
   bool combine_kinds = 6;
+  // Only pug's server sets it, on its own copy of a request, to the events that the saved event in event.kind stands for. No
+  // request may have it, and it is in no answer.
+  repeated common.v1.EventFilter one_of = 7 [(buf.validate.field).repeated.max_items = 0];
 }
 
 // Formula is arithmetic between a trend's events, named by letter in order and

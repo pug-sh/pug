@@ -612,6 +612,10 @@ func operatorCondition(prop string, f *commonv1.PropertyFilter) (Condition, erro
 	return Condition{}, fmt.Errorf("unsupported filter operator: %v", f.GetOperator())
 }
 
+// IsSavedEvent reports whether kind stands for a saved event's events: "@" and its id. No event has such a kind, so a
+// condition on it would match nothing.
+func IsSavedEvent(kind string) bool { return strings.HasPrefix(kind, "@") }
+
 // EventCondition builds a typed query Condition from event filters.
 // Empty input returns a zero-value Condition (no-op).
 // projectID is required for profile-source property filters within event filters.
@@ -656,6 +660,9 @@ func singleEventCondition(ev *commonv1.EventFilter, projectID string, idx int, a
 	kindCol := "kind"
 	if alias != "" {
 		kindCol = alias + ".kind"
+	}
+	if IsSavedEvent(ev.GetKind()) {
+		return Condition{}, fmt.Errorf("the saved event %s isn't filled in", ev.GetKind())
 	}
 
 	var conds []Condition

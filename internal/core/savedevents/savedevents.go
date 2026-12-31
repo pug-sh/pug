@@ -48,6 +48,8 @@ var (
 	ErrNameTaken = errors.New("another saved event has the name")
 	// ErrEventName is a name that an event of the project has. In a list of both, nobody could tell them apart.
 	ErrEventName = errors.New("an event has the name")
+	// ErrUnreadable is a saved event that is stored in a way this server can't read.
+	ErrUnreadable = errors.New("saved event can't be read")
 )
 
 // InvalidError is a list of events that can't be stored. Message says what to change, for whoever sent it.
@@ -61,6 +63,7 @@ type SavedEvent struct {
 	Events          []*commonv1.EventFilter // an event that fits any of them counts, and counts once
 	Version         int64                   // counts the writes to it, from 1
 	DeleteTime      time.Time               // zero unless it is deleted
+	Tiles, Links    int                     // how many dashboard tiles and links to a chart have it, which only List counts
 }
 
 // Etag is the saved event's version as clients see it.
@@ -91,17 +94,27 @@ func NewService(pg database, ch reader) *Service {
 	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), ch: ch}
 }
 
-// List returns the project's saved events, by name, and with showDeleted the last deleted ones after them, without events.
+// List returns the project's saved events, by name, and with showDeleted the last deleted ones after them, without events. It
+// counts what each of them is used in.
 func (s *Service) List(ctx context.Context, projectID string, showDeleted bool) (_ []SavedEvent, err error) {
 	defer func() { recordFailure(ctx, "list", err) }()
 	rows, err := s.read.ListSavedEvents(ctx, dbread.ListSavedEventsParams{ProjectID: projectID, ShowDeleted: showDeleted})
 	if err != nil {
 		return nil, fmt.Errorf("list the saved events of project %s: %w", projectID, err)
 	}
+	uses, err := s.read.SavedEventUses(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("count the uses of project %s's saved events: %w", projectID, err)
+	}
 	saved := make([]SavedEvent, len(rows))
 	for i, row := range rows {
 		if saved[i], err = decode(row); err != nil {
 			return nil, err
+		}
+		for _, use := range uses {
+			if use.Kind == "@"+row.ID {
+				saved[i].Tiles, saved[i].Links = int(use.Tiles), int(use.Links)
+			}
 		}
 	}
 	return saved, nil
@@ -279,17 +292,17 @@ func encode(events []*commonv1.EventFilter) ([]byte, error) {
 }
 
 // decode drops the fields of an event that it doesn't know, so a server rolled back past a newer one still lists the newer
-// one's saved events.
+// one's saved events. It returns ErrUnreadable for anything else that it can't make out.
 func decode(row dbread.SavedEvent) (SavedEvent, error) {
 	var list []json.RawMessage
 	if err := json.Unmarshal(row.Events, &list); err != nil {
-		return SavedEvent{}, fmt.Errorf("decode the events of saved event %s: %w", row.ID, err)
+		return SavedEvent{}, fmt.Errorf("%w: the events of %s: %w", ErrUnreadable, row.ID, err)
 	}
 	events := make([]*commonv1.EventFilter, len(list))
 	for i, data := range list {
 		events[i] = &commonv1.EventFilter{}
 		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, events[i]); err != nil {
-			return SavedEvent{}, fmt.Errorf("decode event %d of saved event %s: %w", i, row.ID, err)
+			return SavedEvent{}, fmt.Errorf("%w: event %d of %s: %w", ErrUnreadable, i, row.ID, err)
 		}
 	}
 	return SavedEvent{ID: row.ID, DisplayName: row.DisplayName, Events: events, Version: row.Version, DeleteTime: row.DeleteTime.Time}, nil
