@@ -145,6 +145,43 @@ func fetchAliases(t *testing.T, ctx context.Context, js jetstream.JetStream, n i
 
 // --- tests ---
 
+func TestCheckWritable(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := t.Context()
+	pg := testutil.SetupPostgres(t)
+	// The setting reaches only sessions opened after it, so this one can take it back.
+	admin, err := pg.PgRO.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	defer admin.Release()
+	alter := func(change string) {
+		t.Helper()
+		db := pgx.Identifier{pg.PgW.Config().ConnConfig.Database}.Sanitize()
+		if _, err := admin.Exec(ctx, "alter database "+db+" "+change); err != nil {
+			t.Fatalf("alter database: %v", err)
+		}
+	}
+
+	if err := checkWritable(ctx, pg.PgW); err != nil {
+		t.Errorf("checkWritable = %v, want nil", err)
+	}
+
+	alter("set default_transaction_read_only = on")
+	pg.PgW.Reset()
+	if err := checkWritable(ctx, pg.PgW); err == nil {
+		t.Error("checkWritable = nil while Postgres is read-only, want an error")
+	}
+
+	alter("reset default_transaction_read_only")
+	if err := checkWritable(ctx, pg.PgW); err != nil {
+		t.Errorf("checkWritable = %v once Postgres takes writes again, want nil", err)
+	}
+}
+
 func TestHandleIdentify_UpsertOnly(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")

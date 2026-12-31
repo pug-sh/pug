@@ -108,7 +108,7 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 		case p.End == tilecache.EndNotStored:
 			return a.runAlone(ctx)
 		}
-		// The run was cut off or got no turn, its answer lacks names, or it was the cron's and failed.
+		// The run was cut off or got no turn, its answer lacks a part, or it was the cron's and failed.
 		// One of those who waited for it runs the question now, and the others wait again.
 		viewed, waited = time.Time{}, true
 	}
@@ -187,7 +187,7 @@ func (a *asked) run(ctx context.Context, before tilecache.State, lock tilecache.
 // record stores the answer of a viewer's run, and puts its question on the cron's list if it
 // took long enough. It returns how the run ended for those waiting, which is empty when its
 // answer is there for them, or when one of them has to run it: the viewer left or ran out of time,
-// the query got no turn on this server or stalled, or the answer lacks names.
+// the query got no turn on this server or stalled, or the answer lacks a part.
 func (a *asked) record(ctx context.Context, before tilecache.State, r ran, left bool) (tilecache.End, error) {
 	fast := r.took < a.svc.pace.slow
 	switch {
@@ -231,7 +231,7 @@ func (a *asked) list(ctx context.Context, took time.Duration) error {
 type ran struct {
 	resp    *insightsv1.QueryResponse
 	err     error
-	partial bool          // resp lacks names, so the next viewer should run the question again
+	partial bool          // resp lacks what a second query adds, such as names, so the next viewer should run the question again
 	took    time.Duration // without the wait for a turn
 	lock    tilecache.Run // zero when the run holds none
 }
@@ -306,7 +306,7 @@ const (
 	OutcomeBusy                  // nothing ran, because someone is running the question already
 	OutcomeFast                  // it took under a second, so its tile is live again
 	OutcomeTooBig                // its answer is too big to store, so its tile is live again
-	OutcomeFailed                // the query failed, or its answer lacks names
+	OutcomeFailed                // the query failed, or its answer lacks a part
 	OutcomeCutOff                // ctx ended first, or the query hit its memory limit
 	OutcomeErased                // an erasure came in between, so the new answer isn't stored
 )

@@ -72,6 +72,8 @@ func TestBatchWorkerIsolatesAPoisonMessage(t *testing.T) {
 		BatchSize:  10,
 		BatchWait:  200 * time.Millisecond,
 		DLQSubject: natsdeps.DLQEventsSubject,
+		// The store answers, so the poison's failures are its own.
+		CheckStore: func(context.Context, error) error { return nil },
 	}, process, client)
 	if err != nil {
 		t.Fatalf("NewBatchWorker: %v", err)

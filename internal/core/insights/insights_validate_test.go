@@ -2046,6 +2046,86 @@ func TestNestBreakdownsValidation(t *testing.T) {
 	}
 }
 
+func TestUsualRangeOfATrendValidation(t *testing.T) {
+	type spec = insightsv1.InsightQuerySpec
+	session := func(metric insightsv1.SessionMetric) func(*spec) {
+		return func(s *spec) {
+			s.SetEvents(nil)
+			s.SetSession(insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build())
+		}
+	}
+	// formulas gives s two events, both hidden, and formulas over them.
+	formulas := func(s *spec, expressions ...string) {
+		s.SetEvents(append(s.GetEvents(), proto.CloneOf(s.GetEvents()[0])))
+		for _, e := range s.GetEvents() {
+			e.SetHidden(true)
+		}
+		for _, expression := range expressions {
+			s.SetFormulas(append(s.GetFormulas(), insightsv1.Formula_builder{Expression: proto.String(expression)}.Build()))
+		}
+	}
+	const rule = "usual_range_one_line"
+	for _, c := range []struct {
+		name     string
+		mutate   func(*spec)
+		wantRule string
+	}{
+		{"an event", func(*spec) {}, ""},
+		{"visitors", func(s *spec) {
+			s.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+		}, ""},
+		{"an average", func(s *spec) {
+			s.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_AVG)
+			s.GetEvents()[0].SetAggregationProperty("price")
+		}, ""},
+		{"filters", func(s *spec) { s.SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()}) }, ""},
+		{"events of every kind in one line", func(s *spec) {
+			s.GetEvents()[0].ClearEvent()
+			s.GetEvents()[0].SetCombineKinds(true)
+		}, ""},
+		{"how many sessions", session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), ""},
+		{"the bounce rate", session(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE), ""},
+		{"a formula whose events are hidden", func(s *spec) { formulas(s, "B / A") }, ""},
+
+		{"a line for each kind", func(s *spec) { s.GetEvents()[0].ClearEvent() }, rule},
+		{"no event", func(s *spec) { s.SetEvents(nil) }, rule},
+		{"two events", func(s *spec) { s.SetEvents(append(s.GetEvents(), s.GetEvents()[0])) }, rule},
+		{"two formulas", func(s *spec) { formulas(s, "B / A", "A / B") }, rule},
+		{"a formula beside an event", func(s *spec) {
+			formulas(s, "B / A")
+			s.GetEvents()[0].ClearHidden()
+		}, rule},
+		{"a formula with a line for each kind in it", func(s *spec) {
+			formulas(s, "B / A")
+			s.GetEvents()[1].ClearEvent()
+		}, rule},
+		{"a breakdown", func(s *spec) { s.SetBreakdowns(splitBy("$channel")) }, rule},
+		{"sessions by a breakdown", func(s *spec) {
+			session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)(s)
+			s.SetBreakdowns(splitBy("$channel"))
+		}, rule},
+		{"one number", func(s *spec) { s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION) }, rule},
+		{"a funnel", func(s *spec) { s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL) }, rule},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetIncludeUsualRange(true)
+			c.mutate(req.GetSpec())
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+	// A board can switch a saved tile to any of them, and the tile has to go on.
+	for _, g := range []insightsv1.Granularity{insightsv1.Granularity_GRANULARITY_MINUTE, insightsv1.Granularity_GRANULARITY_MONTH} {
+		req := validQueryRequest()
+		req.GetSpec().SetIncludeUsualRange(true)
+		req.SetGranularity(g)
+		if g == insightsv1.Granularity_GRANULARITY_MINUTE {
+			req.GetTimeRange().SetTo(timestamppb.New(validQueryAnchor.Add(time.Hour)))
+		}
+		checkRule(t, protovalidate.Validate(req), "")
+	}
+}
+
 // splitBy makes breakdowns by each of properties.
 func splitBy(properties ...string) []*insightsv1.Breakdown {
 	breakdowns := make([]*insightsv1.Breakdown, len(properties))
