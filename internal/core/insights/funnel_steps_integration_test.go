@@ -64,6 +64,10 @@ func funnel(t *testing.T, e *insights.Executor, project string, req *insightsv1.
 	return funnelText(askFunnel(t, e, project, req))
 }
 
+// neverThere names the series of those who never got to the step whose values a split goes by. It sorts behind every
+// value, since that series is the last one.
+const neverThere = "~never there"
+
 func funnelText(result *insightsv1.FunnelResult) string {
 	var lines []string
 	for _, series := range result.GetSeries() {
@@ -78,6 +82,9 @@ func funnelText(result *insightsv1.FunnelResult) string {
 		line := strings.Join(steps, ", ")
 		for _, property := range slices.Sorted(maps.Keys(series.GetBreakdown())) {
 			line = series.GetBreakdown()[property] + ": " + line
+		}
+		if series.GetBeforeBreakdownStep() {
+			line = neverThere + ": " + line
 		}
 		lines = append(lines, line)
 	}
@@ -255,6 +262,79 @@ func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
 	}
 }
 
+// With breakdown_step, somebody is under what they had the first time they got to that step, after the ones before it.
+// Whoever never got there is in a series of their own, apart from those who had no value there.
+func TestIntegration_ASplitFunnelGoesByALaterStep(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	did := func(kind, method, user string, after time.Duration) action {
+		return action{kind: kind, user: user, at: utc(3, 4, 10, 0).Add(after), props: []string{"method", method, "order_id", "1"}}
+	}
+	order := func(id string, a action) action {
+		a.props[3] = id
+		return a
+	}
+	const minute, hour = time.Minute, time.Hour
+	cart, start, pay := funnelStep("cart"), funnelStep("start"), funnelStep("pay")
+	card := funnelStep("start", equals("method", "card"))
+	for i, tc := range []struct {
+		name   string
+		req    *insightsv1.QueryRequest
+		events []action
+		want   string
+	}{
+		{"twice there, with two values", funnelReq(0, cart, start, pay), []action{
+			did("cart", "", "ann", 0), did("start", "card", "ann", minute), did("start", "upi", "ann", 2*minute), did("pay", "", "ann", 3*minute),
+			did("cart", "", "bob", 0), did("start", "upi", "bob", minute), did("pay", "", "bob", 2*minute),
+			did("cart", "", "cat", 0), did("start", "upi", "cat", 3*minute),
+		}, "card: 1, 1 [60], 1 [120]; upi: 2, 2 [60 180], 1 [60]"},
+		{"there before they began", funnelReq(0, cart, start, pay), []action{
+			did("start", "card", "ann", 0), did("cart", "", "ann", minute), did("start", "upi", "ann", 2*minute), did("pay", "", "ann", 3*minute),
+		}, "upi: 1, 1 [60], 1 [60]"},
+		{"there, but not in the time it counts for", funnelReq(hour, cart, start, pay), []action{
+			did("cart", "", "ann", 0), did("start", "card", "ann", 2*hour),
+			did("cart", "", "ann", 3*hour), did("start", "upi", "ann", 3*hour+minute), did("pay", "", "ann", 3*hour+2*minute),
+		}, "card: 1, 1 [60], 1 [60]"},
+		{"never there, or without a value", funnelReq(0, cart, start, pay), []action{
+			did("cart", "upi", "ann", 0),
+			did("cart", "upi", "bob", 0), did("pay", "upi", "bob", minute),
+			did("cart", "upi", "cat", 0), did("start", "", "cat", minute),
+			did("start", "upi", "dan", 0), did("pay", "upi", "dan", minute),
+		}, ": 1, 1 [60], 0 []; ~never there: 2, 0 [], 0 []"},
+		{"nobody got there", funnelReq(0, cart, start, pay), []action{did("cart", "upi", "ann", 0)}, "~never there: 1, 0 [], 0 []"},
+		{"nobody began", funnelReq(0, cart, start, pay), []action{did("start", "upi", "ann", 0)}, ""},
+		// Steps of different kinds go by whole seconds, so ann started after she had something in the cart.
+		{"within one second", funnelReq(0, cart, start, pay), []action{
+			did("start", "card", "ann", 100*time.Millisecond), did("cart", "", "ann", 900*time.Millisecond), did("start", "upi", "ann", minute),
+		}, "card: 1, 1 [59.1], 0 []"},
+		{"an event that fits the step before it too", funnelReq(0, start, start, pay), []action{
+			did("start", "card", "ann", 0), did("start", "upi", "ann", minute), did("pay", "", "ann", 2*minute),
+			did("start", "card", "bob", 0),
+		}, "upi: 1, 1 [60], 1 [60]; ~never there: 1, 0 [], 0 []"},
+		{"the third of steps that can share an event", funnelReq(0, start, card, start, pay), []action{
+			did("start", "card", "ann", 0), did("start", "upi", "ann", minute), did("start", "card", "ann", 2*minute),
+			did("start", "cash", "ann", 3*minute), did("start", "upi", "ann", 4*minute),
+		}, "cash: 1, 1 [120], 1 [60], 0 []"},
+		{"by try", byTry(funnelReq(0, cart, start, pay), "order_id"), []action{
+			did("cart", "", "ann", 0), did("start", "card", "ann", minute), did("pay", "", "ann", 2*minute),
+			order("2", did("cart", "", "ann", 0)), order("2", did("start", "upi", "ann", 3*minute)), order("2", did("start", "card", "ann", 4*minute)),
+			order("3", did("cart", "", "ann", 5*minute)),
+			order("", did("cart", "", "ann", 0)), order("", did("start", "cash", "ann", minute)),
+		}, "card: 1, 1 [60], 1 [60]; upi: 1, 1 [180], 0 []; ~never there: 1, 0 [], 0 []"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("project-%d", i)
+			insertActions(t, ch.Conn, project, tc.events...)
+			splitFunnel(tc.req, 0, "method").GetSpec().SetBreakdownStep(int32(len(tc.req.GetSpec().GetEvents()) - 1))
+			if got := funnel(t, insights.NewExecutor(ch.Conn), project, tc.req); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // "$others" stands for the rest, whose times nobody works out. A value of that name is part of it, and has none either.
 func TestIntegration_TheRestOfASplitFunnelHasNoTimes(t *testing.T) {
 	if testing.Short() {
@@ -263,12 +343,20 @@ func TestIntegration_TheRestOfASplitFunnelHasNoTimes(t *testing.T) {
 	ch := testutil.SetupClickHouse(t)
 	var events []action
 	for user, via := range map[string]string{"ann": "ad", "bob": "ad", "cat": "ad", "dan": "email", "eve": "email", "fay": "$others"} {
-		for minute, kind := range []string{"page_view", "purchase"} {
+		for minute, kind := range []string{"visit", "page_view", "purchase"} {
 			events = append(events, action{kind: kind, user: user, at: utc(3, 4, 10, minute), props: []string{"via", via, "page", "home", "attempt_id", "1"}})
 		}
 	}
+	events = append(events, action{kind: "visit", user: "gus", at: utc(3, 4, 10, 0), props: []string{"via", "post", "attempt_id", "1"}})
 	insertActions(t, ch.Conn, "acme", events...)
 	ask := func() *insightsv1.QueryRequest { return funnelReq(0, funnelStep("page_view"), funnelStep("purchase")) }
+	// By the values of the second step, whoever never got to it isn't part of the rest.
+	bySecond := func(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
+		req.GetSpec().SetEvents(slices.Insert(req.GetSpec().GetEvents(), 0, funnelStep("visit")))
+		req.GetSpec().SetBreakdownStep(2)
+		return req
+	}
+	const bySecondWant = "$others: 3, 3 [], 3 []; ad: 3, 3 [60 60 60], 3 [60 60 60]; ~never there: 1, 0 [], 0 []"
 	for _, tc := range []struct {
 		name string
 		req  *insightsv1.QueryRequest
@@ -277,6 +365,8 @@ func TestIntegration_TheRestOfASplitFunnelHasNoTimes(t *testing.T) {
 		{"with others", splitFunnel(ask(), 1, "via"), "$others: 3, 3 []; ad: 3, 3 [60 60 60]"},
 		{"with others, by try", splitFunnel(byTry(ask(), "attempt_id"), 1, "via"), "$others: 3, 3 []; ad: 3, 3 [60 60 60]"},
 		{"alone", splitFunnel(ask(), 0, "via"), "$others: 1, 1 []; ad: 3, 3 [60 60 60]; email: 2, 2 [60 60]"},
+		{"with others, by a later step", bySecond(splitFunnel(ask(), 1, "via")), bySecondWant},
+		{"with others, by a later step and by try", bySecond(splitFunnel(byTry(ask(), "attempt_id"), 1, "via")), bySecondWant},
 		{"beside another value", splitFunnel(ask(), 0, "page", "via"), "$others: home: 1, 1 [60]; ad: home: 3, 3 [60 60 60]; email: home: 2, 2 [60 60]"},
 	} {
 		if got := funnel(t, insights.NewExecutor(ch.Conn), "acme", tc.req); got != tc.want {
@@ -433,8 +523,8 @@ func TestIntegration_AFunnelSaysUntilWhenItCanRise(t *testing.T) {
 }
 
 // Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
-// against a search that tries every start. The list of a funnel's people has to have exactly those the search finds
-// between two steps, of all values or of one.
+// against a search that tries every start. A split is by the values of any step but the last. The list of a funnel's
+// people has to have exactly those the search finds between two steps, of all values or of one.
 func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -443,7 +533,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 	people := profiles.NewService(nil, ch.Conn).WithLimitedReader(e)
 
-	random, listed := rand.New(rand.NewPCG(3, 4)), rand.New(rand.NewPCG(5, 6))
+	random, listed, steppedBy := rand.New(rand.NewPCG(3, 4)), rand.New(rand.NewPCG(5, 6)), rand.New(rand.NewPCG(7, 8))
 	seconds := func(n int) time.Duration { return time.Duration(n) * time.Second }
 	pick := func(values ...string) string { return values[random.IntN(len(values))] }
 	var events []action
@@ -506,8 +596,12 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		}
 		split := [][]string{nil, {"via"}, {"via", "plan"}}[round%3]
 		limit := 1 + random.IntN(8)
+		by := 1 // the step that the values come from
 		if split != nil {
 			splitFunnel(req, int32(limit), split...)
+			if by += steppedBy.IntN(len(picked) - 1); by > 1 || steppedBy.IntN(2) == 0 {
+				req.GetSpec().SetBreakdownStep(int32(by))
+			}
 		}
 
 		// The events that belong together, and how many each step has.
@@ -568,11 +662,21 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			if split != nil && best == nil {
 				continue // without a first step, it is under no value
 			}
-			var values []string
-			for _, property := range split {
-				values = append(values, prop(own[slices.IndexFunc(own, starts)], property))
+			name := ""
+			if split != nil && len(best) < by {
+				name = neverThere
+			} else if split != nil {
+				// The event that first got them there, after the steps before it and however long that took.
+				first := slices.IndexFunc(own, starts)
+				for _, s := range picked[1:by] {
+					first += 1 + slices.IndexFunc(own[first+1:], s.fits)
+				}
+				var values []string
+				for _, property := range split {
+					values = append(values, prop(own[first], property))
+				}
+				name = strings.Join(values, "\x00")
 			}
-			name := strings.Join(values, "\x00")
 			if best != nil {
 				runs = append(runs, run{of, len(best), name, own[slices.IndexFunc(own, picked[0].fits)].at})
 			}
@@ -587,10 +691,14 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			}
 		}
 
-		largest := slices.SortedFunc(maps.Keys(parts), func(a, b string) int {
-			return cmp.Or(cmp.Compare(parts[b].reached[0], parts[a].reached[0]), cmp.Compare(a, b))
-		})
 		want := map[string]string{}
+		if p := parts[neverThere]; p != nil {
+			want[neverThere] = strings.Trim(strings.ReplaceAll(fmt.Sprint(p.reached), " ", ", "), "[]")
+			delete(parts, neverThere)
+		}
+		largest := slices.SortedFunc(maps.Keys(parts), func(a, b string) int {
+			return cmp.Or(cmp.Compare(parts[b].reached[by-1], parts[a].reached[by-1]), cmp.Compare(a, b))
+		})
 		others := make([]int, len(picked)) // of the values beyond the limit, added up and without times
 		for i, name := range largest {
 			p := parts[name]
@@ -636,8 +744,12 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 				}
 				line = append(line, text)
 			}
-			names = append(names, strings.Join(values, "\x00"))
-			got[names[len(names)-1]] = strings.Join(line, ", ")
+			name := strings.Join(values, "\x00")
+			if series.GetBeforeBreakdownStep() && len(series.GetBreakdown()) == 0 {
+				name = neverThere
+			}
+			names = append(names, name)
+			got[name] = strings.Join(line, ", ")
 		}
 		var wantEvents []string
 		if tries {
@@ -645,10 +757,13 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 				wantEvents = append(wantEvents, fmt.Sprintf("%d without %d", all[i], skipped[i]))
 			}
 		}
-		about := fmt.Sprintf("%d: %v from %s to %s within %s, at %s, by try %v, the largest %d of %v", round, queries,
-			from.Format("04:05"), to.Format("04:05"), window, now.Format("04:05"), tries, limit, split)
+		about := fmt.Sprintf("%d: %v from %s to %s within %s, at %s, by try %v, the largest %d of %v at step %d", round, queries,
+			from.Format("04:05"), to.Format("04:05"), window, now.Format("04:05"), tries, limit, split, by)
 		if !maps.Equal(got, want) || len(got) != len(names) || !slices.IsSorted(names) {
 			t.Errorf("%s:\ngot  %q, in the order %q\nwant %q", about, got, names, want)
+		}
+		if spec := req.GetSpec(); result.HasBreakdownStep() != spec.HasBreakdownStep() || result.GetBreakdownStep() != spec.GetBreakdownStep() {
+			t.Errorf("%s: the answer goes by step %d", about, result.GetBreakdownStep())
 		}
 		if got, want := stepEvents(result), strings.Join(wantEvents, ", "); got != want || len(result.GetSameProperties()) != round%2 {
 			t.Errorf("%s: by %q, the steps have %q events, want %q", about, result.GetSameProperties(), got, want)
@@ -657,7 +772,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		asked := insights.FunnelAt{Min: 1 + listed.IntN(len(picked))}
 		asked.Max = asked.Min + listed.IntN(len(picked)-asked.Min+1)
 		var only string
-		if split != nil && listed.IntN(2) == 0 {
+		if len(largest) > 0 && split != nil && listed.IntN(2) == 0 {
 			only = largest[listed.IntN(len(largest))]
 			asked.Breakdown = map[string]string{}
 			for i, value := range strings.Split(only, "\x00") {

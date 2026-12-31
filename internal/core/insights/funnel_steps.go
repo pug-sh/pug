@@ -20,6 +20,7 @@ type funnelScan struct {
 	steps  []chq.Condition // each step's, in their order
 	where  []chq.Condition // the events that fit a step and the request's filters
 	named  chq.Condition   // those that belong to a try; no condition without same_properties
+	split  int             // splitStep
 }
 
 func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time) (funnelScan, error) {
@@ -31,7 +32,7 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 	if err != nil {
 		return funnelScan{}, fmt.Errorf("funnel: %w", err)
 	}
-	scan := funnelScan{person: profiles.IdentityUserKeyExpr(), key: profiles.IdentityUserKeyExpr()}
+	scan := funnelScan{person: profiles.IdentityUserKeyExpr(), key: profiles.IdentityUserKeyExpr(), split: splitStep(spec)}
 	for i, step := range spec.GetEvents() {
 		cond, err := buildFunnelStepCondition(step, projectID, "e", i)
 		if err != nil {
@@ -66,10 +67,18 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 	return scan, nil
 }
 
+// splitStep is the step that the values of a funnel's breakdowns come from, counted from 1. It is 0 without breakdowns.
+func splitStep(spec *insightsv1.InsightQuerySpec) int {
+	if len(spec.GetBreakdowns()) == 0 {
+		return 0
+	}
+	return max(1, int(spec.GetBreakdownStep()))
+}
+
 // funnelRows returns the query behind every number of a funnel, and behind the list of its people, with the scan it is
 // about. It has a row for each person, or with same_properties for each try: who it is, under that name, the furthest
-// step it got to as level, which is 0 for none, and the values of the breakdowns as breakdown_0, breakdown_1 and so on.
-// The events of no try are the one called 0, which is at no step. It reads identity_union.
+// step it got to as level, which is 0 for none, and the values of the breakdowns (see selectBreakdowns). The events of
+// no try are the one called 0, which is at no step. It reads identity_union.
 func funnelRows(req *insightsv1.QueryRequest, projectID, who string, now time.Time) (funnelScan, *chq.Query, error) {
 	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
@@ -85,9 +94,7 @@ func funnelRows(req *insightsv1.QueryRequest, projectID, who string, now time.Ti
 		key = fmt.Sprintf("if(%s, %s, 0)", scan.named.SQL(), scan.key)
 	}
 	q := chq.NewQuery().Select(key+" AS "+who).SelectExpr(level+" AS level", stepArgs...)
-	for i, bd := range req.GetSpec().GetBreakdowns() {
-		scan.selectBreakdown(q, bd.GetProperty(), i)
-	}
+	scan.selectBreakdowns(q, req.GetSpec())
 	return scan, q.From(profiles.IdentityJoinedEvents()).Where(scan.where...).GroupBy(who), nil
 }
 
@@ -99,11 +106,43 @@ func (s funnelScan) stepSQL() (exprs []string, args []any) {
 	return exprs, args
 }
 
-// selectBreakdown adds the i-th breakdown's value to q, which groups by the key: the one that the person's or the try's
-// first step had, the earliest event that fits step 1. What they did before it can have another value, or none.
-func (s funnelScan) selectBreakdown(q *chq.Query, property string, i int) {
-	q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", chq.PropertyExprAliased(property, "e"), s.steps[0].SQL(), i),
-		s.steps[0].Args()...)
+// selectBreakdowns adds the values of the breakdowns to q, which has a level for each person or try, as breakdown_0,
+// breakdown_1 and so on. They are those of their first step, the earliest event that fits step 1. What they did before
+// it can have another value, or none.
+//
+// With a later breakdown_step, they are those of the first event that got them there after the steps before it, however
+// long that took. Whoever never got there has none, and is before that step, which is what the column before says.
+func (s funnelScan) selectBreakdowns(q *chq.Query, spec *insightsv1.InsightQuerySpec) {
+	values := make([]string, len(spec.GetBreakdowns()))
+	for i, bd := range spec.GetBreakdowns() {
+		values[i] = chq.PropertyExprAliased(bd.GetProperty(), "e")
+	}
+	if s.split <= 1 {
+		for i, value := range values {
+			q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", value, s.steps[0].SQL(), i), s.steps[0].Args()...)
+		}
+		return
+	}
+
+	// Which event comes after which has to be as in funnelLevelExpr: by whole seconds, or by places.
+	moment := func(int) string { return "e.occur_time" }
+	after := func(reached string) string { return "toStartOfSecond(" + reached + ")" }
+	if stepsCanShareEvent(spec.GetEvents()) {
+		moment = func(step int) string { return fmt.Sprintf("arrayFirst(p -> p %% 32 = %d, places)", 31-step) }
+		after = func(reached string) string { return reached }
+	}
+	first, last := s.steps[0], s.split-1
+	q.SelectExpr(fmt.Sprintf("minIf(%s, %s) AS reached_1", moment(0), first.SQL()), first.Args()...)
+	for i := 1; i < last; i++ {
+		q.SelectExpr(fmt.Sprintf("arrayMin(arrayFilter(t -> t >= %s, groupArrayIf(%s, %s))) AS reached_%d",
+			after(fmt.Sprintf("reached_%d", i)), moment(i), s.steps[i].SQL(), i+1), s.steps[i].Args()...)
+	}
+	q.SelectExpr(fmt.Sprintf("arrayMin(arrayFilter(t -> t.1 >= %s, groupArrayIf((%s, %s), %s))) AS arrival",
+		after(fmt.Sprintf("reached_%d", last)), moment(last), strings.Join(values, ", "), s.steps[last].SQL()), s.steps[last].Args()...)
+	for i := range values {
+		q.Select(fmt.Sprintf("if(level >= %d, arrival.%d, '') AS breakdown_%d", s.split, i+2, i))
+	}
+	q.Select(fmt.Sprintf("toBool(level < %d) AS before", s.split))
 }
 
 // stepMatchExpr is SQL for the first step, counted from 0, that an event fits, or -1. It has each step's condition once,

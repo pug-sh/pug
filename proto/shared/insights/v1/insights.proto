@@ -174,6 +174,19 @@ message InsightQuerySpec {
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| this.same_properties.size() == 0"
   };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.breakdown_step_only_split_funnel"
+    message: "breakdown_step is only valid for funnel insight type with breakdowns"
+    expression:
+      "!has(this.breakdown_step)"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
+      "  && this.breakdowns.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.breakdown_step_before_last"
+    message: "breakdown_step must be a step before the last one, since no step comes after that one to compare"
+    expression: "this.breakdown_step <= 1 || this.breakdown_step < this.events.size()"
+  };
   // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_only_trends_segmentation"
@@ -638,9 +651,9 @@ message InsightQuerySpec {
   // Counts each try of a person instead of each person once. The events of one try are one
   // person's and have the same value of this property, such as attempt_id, order_id or
   // request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
-  // a try is under the breakdown values of its first step, as a person is without this field. An
-  // event without a value belongs to no try and isn't counted (see FunnelResult.step_events). At
-  // most one property. Only used for INSIGHT_TYPE_FUNNEL.
+  // a try is under the breakdown values of its first step, or of breakdown_step, as a person is
+  // without this field. An event without a value belongs to no try and isn't counted (see
+  // FunnelResult.step_events). At most one property. Only used for INSIGHT_TYPE_FUNNEL.
   repeated string same_properties = 22 [(buf.validate.field).repeated = {
     max_items: 1
     items: {
@@ -649,6 +662,17 @@ message InsightQuerySpec {
         max_len: 1024
       }
     }
+  }];
+
+  // Optional. The step that the values of the breakdowns come from, counted from 1. Step 1
+  // unless set. A person is then under the values they had the first time they got to this step,
+  // after the steps before it in order, and the series with the most people at this step keep
+  // their name. Whoever began and never got to it is in a series of their own (see
+  // FunnelSeries.before_breakdown_step). It can't be the last step, and all breakdowns have the
+  // same one. Only used for INSIGHT_TYPE_FUNNEL, with breakdowns.
+  int32 breakdown_step = 23 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 20
   }];
 
   option (buf.validate.message).cel = {
@@ -1767,9 +1791,10 @@ message WeekdayHour {
   int32 hour_count = 4;
 }
 
-// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
-// and none when nobody took the first step. When no breakdown is requested, there is one series
-// with an empty breakdown map, and none when nobody did anything that fits a step.
+// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had, or
+// the step of breakdown_step, and none when nobody took the first step. When no breakdown is
+// requested, there is one series with an empty breakdown map, and none when nobody did anything
+// that fits a step.
 message FunnelResult {
   repeated FunnelSeries series = 1;
   // spec.same_properties, if the funnel went by them and counted tries. Empty when it counted
@@ -1777,6 +1802,9 @@ message FunnelResult {
   repeated string same_properties = 2 [(buf.validate.field).repeated.items.string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // One for each step, in their order. Only with same_properties, and also when no try was found.
   repeated FunnelStepEvents step_events = 3;
+  // spec.breakdown_step, if the values come from that step. Unset when they come from step 1
+  // because the spec doesn't name one, or because the server is from before that field.
+  int32 breakdown_step = 4;
   // When the counts will be final. time_range is over, but conversion_window isn't yet for those
   // who took the first step at its end, so more of them can still get further. Absent once the
   // counts are final, and without a conversion_window. Also absent for a time_range that goes on
@@ -1797,10 +1825,15 @@ message FunnelStepEvents {
 // FunnelSeries groups funnel steps for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list. A person, or a try with
 // same_properties, is under the values that their first step had, which is the earliest event
-// in time_range that fits step 1. Whoever never took it is in no series.
+// in time_range that fits step 1, or with breakdown_step under those they had the first time
+// they got to that step. Whoever never took step 1 is in no series.
 message FunnelSeries {
   map<string, string> breakdown = 1;
   repeated FunnelStep steps = 2;
+  // Whoever began and never got to FunnelResult.breakdown_step, so they have no values and
+  // breakdown is empty. There is at most one such series, the last one. "$others" leaves these
+  // people out, and none of its steps has a timing.
+  bool before_breakdown_step = 3;
 }
 
 // DistributionBucket is a single histogram bucket for conversion time distribution.

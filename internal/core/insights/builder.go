@@ -106,6 +106,7 @@ type FunnelQuery struct {
 	sql        string
 	args       []any
 	properties []string
+	before     bool // whether a row's last column says that it is of those before breakdown_step
 }
 
 func (q FunnelQuery) SQL() string          { return q.sql }
@@ -277,7 +278,7 @@ func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string, now 
 	if err != nil {
 		return FunnelQuery{}, fmt.Errorf("funnel counts: %w", err)
 	}
-	return FunnelQuery{sql: sql, args: args, properties: breakdownProps(req.GetSpec().GetBreakdowns())}, nil
+	return FunnelQuery{sql: sql, args: args, properties: breakdownProps(req.GetSpec().GetBreakdowns()), before: splitStep(req.GetSpec()) > 1}, nil
 }
 
 // BuildFunnelTimingQuery returns SQL plus per-user event arrays + the kinds and conversion
@@ -892,9 +893,9 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 // same_properties doesn't come here (buildTries).
 //
 // Breakdown attribution: when breakdowns are requested, each user is assigned the
-// breakdown value of their first step (selectBreakdown). windowFunnel then runs over the
-// step-filtered events, and results are grouped by breakdown value, the largest under their
-// own name (largestParts).
+// breakdown value of their first step, or of breakdown_step (selectBreakdowns). windowFunnel then
+// runs over the step-filtered events, and results are grouped by breakdown value, the largest
+// under their own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
 	scan, funnelCTE, err := funnelRows(req, projectID, "user_key", now)
 	if err != nil {
@@ -914,7 +915,7 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now
 
 	q := profiles.WithIdentityUnion(chq.NewQuery(), projectID).With("funnel", funnelCTE)
 	if len(req.GetSpec().GetBreakdowns()) > 0 {
-		return largestParts(q, req, stepsExpr), nil
+		return largestParts(q, req, scan.split, stepsExpr), nil
 	}
 	return q.
 		Select("s.step_index", "s.event_kind", "toFloat64(countIf(f.level >= s.step_index + 1)) AS value").
@@ -925,14 +926,20 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now
 
 // largestParts completes q, which has the CTE funnel, to count each breakdown value's people at each step. The
 // largest values at the first step keep their name, and "$others" adds up the rest. ClickHouse does that, since a
-// property can have a value of its own for each of them, too many rows for a server's memory.
-func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) *chq.Query {
+// property can have a value of its own for each of them, too many rows for a server's memory. Whoever is before a later
+// breakdown_step is a part apart, which takes no place among the largest.
+func largestParts(q *chq.Query, req *insightsv1.QueryRequest, split int, stepsExpr string) *chq.Query {
+	keep := fmt.Sprintf("r.rn <= %d", effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()))
 	var names, order, shown []string
-	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
+	if split > 1 {
+		keep += " OR r.before"
+		names, order = append(names, "before"), append(order, "before ASC")
+	}
+	order = append(order, "totals[1] DESC") // a part has as many at breakdown_step
 	for i := range req.GetSpec().GetBreakdowns() {
 		name := fmt.Sprintf("breakdown_%d", i)
 		names, order = append(names, name), append(order, name+" ASC")
-		shown = append(shown, fmt.Sprintf("if(r.rn <= %d, r.%s, '%s') AS part_%d", limit, name, othersBucket, i))
+		shown = append(shown, fmt.Sprintf("if(%s, r.%s, '%s') AS part_%d", keep, name, othersBucket, i))
 	}
 	totals := make([]string, len(req.GetSpec().GetEvents()))
 	for i := range totals {
@@ -942,7 +949,7 @@ func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) 
 		Where(chq.RawCond("level > 0")). // the others have no first step, and so no value
 		GroupBy(names...)).
 		// The current-row frame changes no rn but lets ClickHouse free each block once numbered (insights.md, Spill guard).
-		With("ranked", chq.NewQuery().Select(names...).Select("totals", "row_number() OVER (ORDER BY totals[1] DESC, "+
+		With("ranked", chq.NewQuery().Select(names...).Select("totals", "row_number() OVER (ORDER BY "+
 			strings.Join(order, ", ")+" ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn").From("parts")).
 		Select("s.step_index", "s.event_kind").
 		Select(shown...).
@@ -950,8 +957,11 @@ func largestParts(q *chq.Query, req *insightsv1.QueryRequest, stepsExpr string) 
 		From(fmt.Sprintf("ranked r CROSS JOIN (%s) AS s", stepsExpr)).
 		GroupBy("s.step_index", "s.event_kind").
 		OrderBy("s.step_index ASC")
-	for i := range names {
+	for i := range shown {
 		q.GroupBy(fmt.Sprintf("part_%d", i)).OrderBy(fmt.Sprintf("part_%d ASC", i))
+	}
+	if split > 1 {
+		q.Select("r.before AS part_before").GroupBy("part_before")
 	}
 	return q
 }
@@ -963,7 +973,7 @@ func sqlStringLiteral(s string) string {
 
 // buildFunnelWithTiming generates a funnel query that returns per-user event arrays
 // for Go-side step matching and timing computation, of whoever has a time to contribute:
-// those who got to step 2.
+// those who got to step 2, or to a later breakdown_step.
 //
 // Who that is and which breakdown values they have comes from the query that counts them
 // (funnelRows). An event stands in the arrays once for each step it fits, the last one
@@ -986,7 +996,7 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string, now t
 	for i := range req.GetSpec().GetBreakdowns() {
 		q.Select(fmt.Sprintf("breakdown_%d", i))
 	}
-	return q.From("funnel").Where(chq.RawCond("level >= 2")), nil
+	return q.From("funnel").Where(chq.RawCond(fmt.Sprintf("level >= %d", max(2, scan.split)))), nil
 }
 
 func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {

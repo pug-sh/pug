@@ -48,20 +48,28 @@ func buildTries(req *insightsv1.QueryRequest, projectID string, now time.Time) (
 		From("ranked")
 
 	// As in largestParts, but a value that no try began with stays, for its events.
-	limit, order := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), []string{"totals[1] DESC"}
+	limit := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit())
+	keep, order := fmt.Sprintf("rn <= %d", limit), []string{"totals[1] DESC"}
+	if scan.split > 1 {
+		keep, order = keep+" OR before", slices.Insert(order, 0, "before")
+		parts.Select("before").GroupBy("before")
+		ranked.Select("before")
+		q.Select("before AS part_before").GroupBy("part_before").OrderBy("part_before")
+	}
 	for i := range req.GetSpec().GetBreakdowns() {
 		name, part := fmt.Sprintf("breakdown_%d", i), fmt.Sprintf("part_%d", i)
 		parts.Select(name).GroupBy(name)
 		ranked.Select(name)
 		order = append(order, name)
-		q.Select(fmt.Sprintf("if(rn <= %d, %s, '%s') AS %s", limit, name, othersBucket, part)).GroupBy(part).OrderBy(part)
+		q.Select(fmt.Sprintf("if(%s, %s, '%s') AS %s", keep, name, othersBucket, part)).GroupBy(part).OrderBy(part)
 	}
 	ranked.Select("row_number() OVER (ORDER BY " + strings.Join(order, ", ") + " ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn")
 
 	if req.GetSpec().GetIncludeStepTiming() {
 		scan.selectPath(tries, req)
-		tries.Select("row_number() OVER (ORDER BY level < 2, try ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS nth")
-		parts.Select(fmt.Sprintf("groupArrayIf(path, level >= 2 AND nth <= %d) AS timed", maxTimedTries))
+		least := max(2, scan.split) // whoever is before breakdown_step has no times
+		tries.Select(fmt.Sprintf("row_number() OVER (ORDER BY level < %d, try ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS nth", least))
+		parts.Select(fmt.Sprintf("groupArrayIf(path, level >= %d AND nth <= %d) AS timed", least, maxTimedTries))
 		ranked.Select("timed")
 		q.Select(fmt.Sprintf("groupArrayArrayIf(timed, rn <= %d)", limit))
 	}
@@ -83,8 +91,12 @@ func (e *Executor) funnelByTry(ctx context.Context, projectID string, req *insig
 	if err := e.ch.eachRow(ctx, "query funnel by try", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
 		var ofAll, ofSkipped []uint64
 		var paths [][]uint64
+		var before bool
 		totals, values := make([]uint64, len(q.Kinds())), make([]string, q.NumBreakdowns())
 		dest := []any{&totals, &ofAll, &ofSkipped}
+		if splitStep(req.GetSpec()) > 1 {
+			dest = append(dest, &before)
+		}
 		for i := range values {
 			dest = append(dest, &values[i])
 		}
@@ -104,7 +116,7 @@ func (e *Executor) funnelByTry(ctx context.Context, projectID string, req *insig
 			return nil // no try began with these values, or there is none at all
 		}
 		for i, kind := range q.Kinds() {
-			counts = append(counts, FunnelRow{StepIndex: int64(i), EventKind: kind, Breakdowns: values, Value: float64(totals[i])})
+			counts = append(counts, FunnelRow{StepIndex: int64(i), EventKind: kind, Breakdowns: values, Before: before, Value: float64(totals[i])})
 		}
 		if split && slices.Equal(values, others) {
 			return nil // the rest has no times, and a value called "$others" is part of it
@@ -142,11 +154,11 @@ func (e *Executor) funnelByTry(ctx context.Context, projectID string, req *insig
 			SkippedEventCount: proto.Int64(skipped[i]),
 		}.Build()
 	}
-	return insightsv1.FunnelResult_builder{
+	return funnelResult(req, insightsv1.FunnelResult_builder{
 		Series:         series,
 		SameProperties: req.GetSpec().GetSameProperties(),
 		StepEvents:     stepEvents,
-	}.Build(), nil
+	}), nil
 }
 
 // scaleToAll brings the distribution of each step's times up to all the tries that took it, since only a part of them
