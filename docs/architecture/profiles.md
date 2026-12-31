@@ -52,7 +52,10 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 - `activity` is omitted (`nil`) when the profile has no recorded events in ClickHouse (`total_events == 0`).
 - `first_seen`, `last_seen`, `total_events`, and `sessions` come from aggregate states over all events for the resolved identity set.
 - `pageviews` is derived as `sum(kind = 'page_view')` in the ClickHouse rollup.
-- `browser`, `browser_version`, `os`, `os_version`, `device`, `country`, `region`, and `city` come from the latest event per distinct ID via `argMaxState(..., occur_time)`, then are merged across aliases at the profile level.
+- `browser`, `browser_version`, `os`, `os_version` and `device` are the person's last known client, and `country`, `region` and `city` their last known place. Each of the two comes whole from the latest event that names any of its values, over all the person's distinct IDs. An event sent by a server usually names neither, so it changes neither, and what they show doesn't have to be from the event at `last_seen`.
+  - `internal/core/clickhouse/last_known.go` holds the rule. The person list and lookups read it from `last_place_state` and `last_client_state`, which the view keeps per distinct ID; `GetProfileStats` and the session list ask it of `events`. A session's `platform` goes with its client.
+  - Migration 022 added the two columns and changed the view, and migration 023 (`internal/core/profiles/lastknown`) filled them for everybody who was there before, from their events. It writes no row for an ID without one, which would list a person who did nothing, and it finds no place or client in visits that retention has deleted.
+  - The view still fills the eight `latest_*_state` columns, which say what the latest event of all does. Only a server of an older version reads them.
 - There is currently no `channel` field in the profile API. The stable channel derivation now exists (`internal/attribution/channel.go` is the single normative taxonomy, feeding the event-level `$channel` auto-property; see [ingestion.md](ingestion.md)), but exposing a profile-level channel still requires a deliberate proto field and an attribution-window decision; do not invent one ad hoc in handlers.
 
 **Session list.**
@@ -78,7 +81,7 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
   - **First seen** usually moves earlier, when an identify merges older anonymous history or an older event is backfilled. It moves later when an anonymous id is identified as another user: the alias worker inserts unconditionally and `latest_profile_aliases` keeps the newest mapping, so the first owner loses that history. A person's first event gives them a value, which moves them out of the people with no value.
   - **Last seen** moves later with every event: descending, a person active mid-pagination jumps above the cursor and is missed on that pass, then lists near the top of a fresh one; ascending, one already returned is listed again. It moves earlier when an anonymous id's history leaves the profile the same way.
   - **Counts** grow with activity, so a person active mid-pagination can be missed descending and listed again ascending, as with last seen. They shrink when history leaves the profile.
-  - **Properties:** an identify that changes a trait moves the person either way, and an auto property follows the person's latest event.
+  - **Properties:** an identify that changes a trait moves the person either way, and an auto property follows the person's latest event that names a place or a client.
   - **Event:** what a person did grows with each event that arrives in the condition's range, which for a range in the past only a backfill does. Whatever the range, an identify can bring an anonymous id's events or take them away, an erasure removes events, and an event stored twice counts twice until ClickHouse merges the copies.
   - All are bounded races, cleared by restarting from an empty token.
 

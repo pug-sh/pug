@@ -486,6 +486,15 @@ arbitrary SQL, so this is defence in depth, not an exposed surface.
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
 own.
 
+Migration 023 writes to it too, from `events`, while passes go on. It reads
+`events` with the waiting deletes applied, so it skips anybody whose delete there
+is queued. Somebody erased while it reads a month can still get a row after their
+delete on this table. So it ends by queuing erasure's recent deletes on the table
+once more, word for word. The copy carries the same marker, and a request is done
+with a statement only when every mutation with its marker is, so a request still
+open waits for the copy as well. A later migration that fills this table from
+`events` has to do the same.
+
 A filter that someone saved can name a person too: in a goal, an idea, an audience
 or a dashboard tile. Erasure doesn't look there. Somebody on the project's team has
 to take the name out. An idea can't be changed, so they delete it. A hash of its
