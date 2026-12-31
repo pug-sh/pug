@@ -14,11 +14,13 @@ Whether a count is normal for the time of day, such as today's visitors so far.
 - `usual_range.total` is the count over `time_range`, and `usual_total` the median of the same count
   over the same hours of up to 10 past days: Monday to Friday for a weekday, else Saturdays and
   Sundays, at most 28 days back.
-- `points` has the lowest (`low`) and highest (`high`) count of each hour on those days, without the
-  odd ones. The last hour is compared with the same part of it.
+- `points` says between which two counts, `low` and `high`, each hour usually lies, as a trend by the
+  hour with `include_usual_range` does. The last hour is compared with the same part of it.
 - With too little history or under about 500 visitors a day, `usual_total` and `points` are absent.
   Then say that nothing can be said, not that the count is normal.
 - It names no cause. If the count is far off, ask `explain_change` about it.
+- For finished days, or a project with fewer visitors, take `INSIGHT_TYPE_TRENDS` with
+  `include_usual_range`.
 - There is no `chart_url`.
 
 ## A request that works

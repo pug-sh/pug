@@ -113,20 +113,28 @@ export message Tile {
   string description = 3 [(buf.validate.field).string.max_len = 2000];
   // The dashboard page can't draw the insight types SEGMENTATION, SESSION_STATS and
   // USUAL_RANGE, or a trend of session entries or exits.
-  shared.insights.v1.InsightQuerySpec spec = 4 [(buf.validate.field).cel = {
-    id: "tile.spec_drawable"
-    message: "dashboards can't show the insight types SEGMENTATION, SESSION_STATS and USUAL_RANGE, or the session metrics ENTRY and EXIT"
-    expression:
-      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
-      "&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
-      "&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
-      "&& (!has(this.session) || this.session.metric in ["
-      "  shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS,"
-      "  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_DURATION,"
-      "  shared.insights.v1.SessionMetric.SESSION_METRIC_BOUNCE_RATE,"
-      "  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_EVENTS_PER_SESSION"
-      "])"
-  }];
+  shared.insights.v1.InsightQuerySpec spec = 4 [
+    (buf.validate.field).cel = {
+      id: "tile.spec_drawable"
+      message: "dashboards can't show the insight types SEGMENTATION, SESSION_STATS and USUAL_RANGE, or the session metrics ENTRY and EXIT"
+      expression:
+        "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+        "&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+        "&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+        "&& (!has(this.session) || this.session.metric in ["
+        "  shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS,"
+        "  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_DURATION,"
+        "  shared.insights.v1.SessionMetric.SESSION_METRIC_BOUNCE_RATE,"
+        "  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_EVENTS_PER_SESSION"
+        "])"
+    },
+    // The page would show it as a plain user flow, and save it as one.
+    (buf.validate.field).cel = {
+      id: "tile.user_flow_drawable"
+      message: "dashboards can't show a user flow with after or before yet"
+      expression: "!has(this.user_flow.after) && !has(this.user_flow.before)"
+    }
+  ];
   // An image would load as the dashboard opens, so its URL could carry data out.
   string markdown = 5 [
     (buf.validate.field).string = {

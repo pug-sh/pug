@@ -92,10 +92,8 @@ func (c chart) bars(ctx context.Context, t *testing.T, x *insights.Executor, pro
 	return out
 }
 
-// barsOf draws the chart over one window, a single bucket of it, broken down by property: how many
-// people each value has there, or with series each of that $os value's people.
-func (c chart) barsOf(ctx context.Context, t *testing.T, x *insights.Executor, project, property string, series *string, window *commonv1.TimeRange, now time.Time) map[string]int64 {
-	t.Helper()
+// of returns the trends chart over one window, a single bucket of it, and with series only of that $os value.
+func (c chart) of(series *string, window *commonv1.TimeRange) chart {
 	c.total, c.from, c.to = false, window.GetFrom().AsTime(), window.GetTo().AsTime()
 	if series != nil {
 		f := commonv1.PropertyFilter_builder{Property: proto.String("$os"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: series}
@@ -104,8 +102,33 @@ func (c chart) barsOf(ctx context.Context, t *testing.T, x *insights.Executor, p
 		}
 		c.filter = f.Build()
 	}
+	return c
+}
+
+// usual returns the ends of the usual range that the chart draws, one for each bucket.
+func (c chart) usual(ctx context.Context, t *testing.T, x *insights.Executor, project string, now time.Time) (ranges [][2]int64) {
+	t.Helper()
+	spec := c.spec("")
+	spec.SetIncludeUsualRange(true)
+	resp, err := insights.ExecuteQuery(ctx, x, project, insightsv1.QueryRequest_builder{
+		Spec: spec, Granularity: c.granularity.Enum(), Timezone: &c.tz,
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(c.from), To: timestamppb.New(c.to)}.Build(),
+	}.Build(), now)
+	if err != nil || resp.GetTrends().GetUsualRange().GetFailed() {
+		t.Fatalf("draw the chart's usual range: %v, %v", resp.GetTrends().GetUsualRange(), err)
+	}
+	for _, p := range resp.GetTrends().GetUsualRange().GetPoints() {
+		ranges = append(ranges, [2]int64{int64(p.GetLow()), int64(p.GetHigh())})
+	}
+	return ranges
+}
+
+// barsOf draws the chart over one window, a single bucket of it, broken down by property: how many
+// people each value has there, or with series each of that $os value's people.
+func (c chart) barsOf(ctx context.Context, t *testing.T, x *insights.Executor, project, property string, series *string, window *commonv1.TimeRange, now time.Time) map[string]int64 {
+	t.Helper()
 	out := map[string]int64{}
-	for value, points := range c.bars(ctx, t, x, project, property, now) {
+	for value, points := range c.of(series, window).bars(ctx, t, x, project, property, now) {
 		if len(points) != 1 {
 			t.Fatalf("%s by %s has %d buckets, want 1", value, property, len(points))
 		}
@@ -132,9 +155,10 @@ func (c chart) explain(ctx context.Context, t *testing.T, x *insights.Executor, 
 	return got
 }
 
-// A finding's count is the bar it explains, and its windows are the bars of the weeks before, of
-// events and of people, whatever the zone, the rollups, the settings and the filters. Every
-// property's values make up the same count of events, and each value's people are its bar.
+// A finding's count is the bar it explains, its windows are the bars of the weeks before, and its usual
+// range is the one the chart draws there, of events and of people, whatever the zone, the rollups, the
+// settings and the filters. Every property's values make up the same count of events, and each value's
+// people are its bar.
 func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -272,6 +296,14 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 				}
 				if math.Abs(o.GetBaseline()-sum/kept) > 1e-9 {
 					t.Errorf("baseline %v, want the windows' mean %v", o.GetBaseline(), sum/kept)
+				}
+				low, high := o.GetUsualLow(), o.GetUsualHigh()
+				drawn := c.of(tc.series, got.GetTimeRange()).usual(ctx, t, x, "proj", now)
+				if over := !tc.to.After(now); over && !slices.Equal(drawn, [][2]int64{{low, high}}) || !over && len(drawn) > 0 {
+					t.Errorf("usual from %d to %d, and the chart draws %v", low, high, drawn)
+				}
+				if o.GetUsual() != (low <= count && count <= high) || !o.HasUsual() || high == 0 {
+					t.Errorf("%d is usual: %v, going by %d to %d", count, o.GetUsual(), low, high)
 				}
 				if len(o.GetDimensions()) < 3 {
 					t.Errorf("%d dimensions: %v", len(o.GetDimensions()), o.GetDimensions())

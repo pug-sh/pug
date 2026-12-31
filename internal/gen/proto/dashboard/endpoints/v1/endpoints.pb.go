@@ -95,7 +95,7 @@ const (
 	EndpointProblem_ENDPOINT_PROBLEM_OTHER_ANSWER EndpointProblem = 3
 	// It leads to another Pug.
 	EndpointProblem_ENDPOINT_PROBLEM_OTHER_PUG EndpointProblem = 4
-	// It doesn't tell Pug who the visitor is, so everybody who comes through it looks like one.
+	// It doesn't tell Pug who the visitor is, so Pug takes the proxy for the visitor, as after Delete.
 	EndpointProblem_ENDPOINT_PROBLEM_NO_VISITOR EndpointProblem = 5
 )
 
@@ -260,8 +260,8 @@ type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Endpoints []*Endpoint
-	// Whether the project has no endpoint, but got events through a proxy in the last day. Pug takes everybody who comes
-	// through it for one visitor until it is entered. This doesn't say where the proxy runs, since anybody could make that up.
+	// Whether the project has no endpoint, but got events through a proxy in the last day. Until it is entered, Pug takes the
+	// proxy for the visitor, as after Delete. This doesn't say where the proxy runs, since anybody could make that up.
 	UnlistedProxy *bool
 }
 

@@ -84,7 +84,7 @@ func compare(col, op string, val any, roundUp bool) Condition {
 
 // In returns a condition: col IN (?, ...). No vals matches nothing: a zero
 // Condition would be dropped by And and match everything.
-func In(col string, vals []string) Condition {
+func In[T any](col string, vals []T) Condition {
 	if len(vals) == 0 {
 		return Condition{sql: "0"}
 	}
@@ -350,6 +350,29 @@ func (q *Query) WithStandardGrouping() *Query {
 // clickhouse-go refuses to scan into a JSON destination.
 func (q *Query) WithJoinDefaults() *Query {
 	q.settings = upsertSetting(q.settings, intSetting("join_use_nulls", 0))
+	return q
+}
+
+// WithJoinsAsWritten pins query_plan_join_swap_table = 'false', under which a
+// join keeps its right side in memory and reads through its left one. By default
+// ClickHouse picks the side, also by what it counted in an earlier run, so a
+// query with a far larger left side can take many times the memory the second
+// time. Apply only to the outermost query, same SETTINGS placement rule as
+// WithQueryCache.
+func (q *Query) WithJoinsAsWritten() *Query {
+	q.settings = upsertSetting(q.settings, settingKV{key: "query_plan_join_swap_table", value: "'false'"})
+	return q
+}
+
+// WithEagerBranches pins short_circuit_function_evaluation = 'disable'. By
+// default ClickHouse works out what stands inside if, multiIf, AND and OR only
+// for the rows that need it, but again for each place that uses it. Where the
+// stages of a query build on each other, that multiplies its time and memory.
+// With it every branch is worked out for every row, so none may count on its
+// condition to keep it from failing. Apply only to the outermost query, same
+// SETTINGS placement rule as WithQueryCache.
+func (q *Query) WithEagerBranches() *Query {
+	q.settings = upsertSetting(q.settings, settingKV{key: "short_circuit_function_evaluation", value: "'disable'"})
 	return q
 }
 

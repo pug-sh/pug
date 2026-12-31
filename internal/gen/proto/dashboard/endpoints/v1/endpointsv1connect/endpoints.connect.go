@@ -48,7 +48,8 @@ type EndpointsServiceClient interface {
 	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
 	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Delete removes an endpoint. After the last one, Pug takes everybody who still comes through a proxy for one visitor.
+	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
+	// it gets its place and network, and those without a cookie count as one if they use the same browser.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 
@@ -114,7 +115,8 @@ type EndpointsServiceHandler interface {
 	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
 	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Delete removes an endpoint. After the last one, Pug takes everybody who still comes through a proxy for one visitor.
+	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
+	// it gets its place and network, and those without a cookie count as one if they use the same browser.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 

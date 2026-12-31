@@ -1280,7 +1280,12 @@ message SessionQuery {
   }];
 }
 
-// UserFlowQuery configures a user-flow (Sankey) graph insight.
+// UserFlowQuery configures a user-flow (Sankey) graph insight. It counts sessions, from the start of
+// each. With after or before it counts people instead, each of them once:
+//   - after: what people did from that event on
+//   - before: what people did up to that event
+//   - both: what people did between the two, for those who got from one to the other or, with
+//     did_not_arrive, for those who didn't
 message UserFlowQuery {
   // Which attribute names each node.
   enum NodeKind {
@@ -1296,9 +1301,8 @@ message UserFlowQuery {
     max_len: 1024
   }];
 
-  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder.
-  // Per-user (cross-session) grouping is not in the API yet; add a new enum
-  // value when semantics are defined.
+  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder. Not with after or before, which
+  // count people.
   enum GroupBy {
     GROUP_BY_UNSPECIFIED = 0;
     GROUP_BY_SESSION = 1;
@@ -1311,16 +1315,96 @@ message UserFlowQuery {
 
   // Maximum transitions (edges) per session/user, i.e. the number of Sankey
   // steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
-  // Default 5 in builder. CEL max: 10.
+  // Default 5 in builder, 4 with after or before. CEL max: 10.
   int32 max_hops = 5;
 
   // Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-  // step into its $others bucket. Default 20. CEL min 2, max 50 when set.
+  // step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
   int32 max_nodes = 6;
 
   // Maximum links in response after the per-step $others collapse (lowest-value
   // links dropped). Default 250. CEL max 500 when set.
   int32 max_links = 7;
+
+  // The event that paths start at, the first like it in time_range. filter_groups are about this
+  // event alone. scope, leave_out and node_property never take it out.
+  common.v1.EventFilter after = 8;
+
+  // The event that paths end at. Without after it is the first like it in time_range, and
+  // filter_groups are about it. With after, a path starts at the first after event that led to a
+  // before event in time, as in a funnel of the two, or at the first of all if none did. So a before
+  // event can come after time_range, but not an after event. One event is never both.
+  common.v1.EventFilter before = 9;
+
+  // How far paths go from the event they start at, or with before alone, back from the event they
+  // end at. Also outside of time_range. A pause of more than 30 minutes is then a step of its own
+  // (see UserFlowNode.ROLE_CAME_BACK_LATER). Absent means the same visit, which such a pause ends,
+  // and 24 hours at the latest. All of somebody's events count for a pause, also those that scope or
+  // leave_out takes out of the paths.
+  google.protobuf.Duration within = 10 [
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 2592000}
+    },
+    (buf.validate.field).cel = {
+      id: "within.whole_seconds"
+      message: "within must be a whole-second value"
+      expression: "this == duration(string(this.getSeconds()) + 's')"
+    }
+  ];
+
+  // Names of steps to leave out: event kinds, or values of node_property. The steps around one are
+  // then next to each other. It changes neither who counts nor where a visit ends.
+  repeated string leave_out = 11 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 1024
+      }
+    }
+  }];
+
+  // Only with both after and before. The answer then has the paths of those who didn't get from one
+  // to the other in time, from their first after event on.
+  bool did_not_arrive = 12;
+
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_named"
+    message: "after and before need a kind or a filter"
+    expression:
+      "(!has(this.after) || this.after.kind != '' || this.after.filters.size() > 0)"
+      "&& (!has(this.before) || this.before.kind != '' || this.before.filters.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_counts_people"
+    message: "a user flow with after or before counts people, so it takes no group_by"
+    expression:
+      "(!has(this.after) && !has(this.before))"
+      "|| this.group_by == shared.insights.v1.UserFlowQuery.GroupBy.GROUP_BY_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.within_with_event"
+    message: "within goes with after or before"
+    expression: "!has(this.within) || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.leave_out_with_event"
+    message: "leave_out goes with after or before"
+    expression: "this.leave_out.size() == 0 || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.did_not_arrive_with_both"
+    message: "did_not_arrive goes with both after and before"
+    expression: "!this.did_not_arrive || (has(this.after) && has(this.before))"
+  };
+  // The first and the last column are the two events, so one move has no room for what is between.
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.between_max_hops"
+    message: "max_hops must be at least 2 with both after and before"
+    expression: "this.max_hops != 1 || !has(this.after) || !has(this.before)"
+  };
 }
 
 // TopKQuery configures a "top K" ranking insight: the top K values of a
@@ -1488,11 +1572,38 @@ message UserFlowNode {
   // depth is the 0-based step index (the Sankey column). It is the node's
   // position in each session's time-ordered event sequence. Every link connects
   // a node at depth d to a node at depth d+1, so the graph is a layered DAG.
+  // With after, that event is at depth 0. With before, that one is at max_hops, and the
+  // paths before it alone end there, so a short one starts further on than 0.
   int32 depth = 3;
   // label is the display name: the event kind (NODE_KIND_EVENT_KIND) or property
   // value (NODE_KIND_PROPERTY). The overflow bucket carries "$others" but must be
-  // rendered from is_others, not by matching this string.
+  // rendered from is_others, not by matching this string. The same goes for role: a picked event
+  // has its kind here, if the query names one, and the others say "$came_back_later",
+  // "$more_steps" and "$arrived".
   string label = 4;
+
+  // What a node stands for if it isn't a step like any other. Only with after or before.
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    // The after or the before event, in the first or the last column.
+    ROLE_PICKED = 1;
+    // More than 30 minutes went by between the steps around it.
+    ROLE_CAME_BACK_LATER = 2;
+    // People who took more steps between the two events than there are columns. It stands in for
+    // the steps from here on.
+    ROLE_MORE_STEPS = 3;
+    // People who are at the before event already, having needed fewer steps than there are columns.
+    ROLE_ARRIVED = 4;
+  }
+  Role role = 5;
+
+  // How many people go through the node. Its links can add up to less: some paths end or start
+  // here, some go on past the last column, and max_links can drop links. Only with after or before.
+  int64 value = 6;
+
+  // How many of value did nothing after this, or with before alone, nothing before it, within reach
+  // of the query. 0 for paths from after to before. Only with after or before.
+  int64 ended = 7;
 }
 
 message UserFlowLink {
@@ -1504,6 +1615,22 @@ message UserFlowLink {
 message UserFlowResult {
   repeated UserFlowNode nodes = 1;
   repeated UserFlowLink links = 2;
+
+  // How many people did the event that the query names, or the first of its two. Set whenever the
+  // query has after or before, also to 0, and never without them.
+  int64 total = 3;
+
+  // How many of total got from after to before in time, whichever of them the paths are about. Set
+  // with both events.
+  int64 arrived = 4;
+
+  // How many of total can still change the answer, since their time isn't over: they can get to the
+  // before event or, with after alone, take a further step that would be in the answer. Set with
+  // after.
+  int64 pending = 5;
+
+  // When the numbers will be final, as FunnelResult.final_time. Only with after and within.
+  google.protobuf.Timestamp final_time = 6;
 }
 
 message FilterGroup {
@@ -1670,27 +1797,26 @@ message SessionMetricStats {
 }
 
 // UsualRangeResult is a count over time_range, and what is usual over the same clock
-// times in the project's timezone. Usual goes by the 10 most recent past days of the
-// same kind, Monday to Friday or Saturday and Sunday, at most 28 days back. A past
-// day doesn't count when it was nearly empty, with under 50 visitors in the 24 hours
-// from time_range's start, or when one of time_range's hours had nobody on it though
-// that hour's median is 10 or more: tracking was probably off. The request's filters
-// apply to all of these counts. A session query goes by sessions instead of visitors.
+// times in the project's timezone, by the 28 days before. The request's filters apply
+// to all of these counts. A session query goes by sessions instead of visitors.
 message UsualRangeResult {
   // The count over time_range: the number a SEGMENTATION query returns.
   double total = 1;
-  // The median of the same count on the past days. When time_range touches two
-  // days, both have to be of the same kind as the days they stand for. Absent with
-  // fewer than 3 such past days, or when the middle one of them has under 500
-  // visitors in the 24 hours from time_range's start.
+  // The median of the same count on the 10 most recent past days of the same kind,
+  // Monday to Friday or Saturday and Sunday. When time_range touches two days, both
+  // have to be of the same kind as the days they stand for. A past day doesn't count
+  // when it was nearly empty, with under 50 visitors in the 24 hours from time_range's
+  // start, or when one of time_range's hours had nobody on it though that hour's
+  // median is 10 or more: tracking was probably off. Absent with fewer than 3 past
+  // days that count, or when the middle one of them has under 500 visitors in the 24
+  // hours from time_range's start.
   double usual_total = 2;
-  // What is usual for each hour of time_range so far, by the past days of the same
-  // kind as the hour's own day: the lowest and the highest count of that clock hour on
-  // them, but for the days that were odd in it, with over 1.5 times its median count or
-  // under two thirds of it. Those stay in when fewer than 5 days would be left, or when
-  // the median is 0. The hour time_range ends in is compared with the same part of it.
-  // An hour with fewer than 5 past days, or with under 500 visitors on the middle one,
-  // is left out.
+  // What is usual for each hour of time_range so far: the range that a trend by the
+  // hour with include_usual_range has there. The hour time_range ends in is compared
+  // with the same part of it on the days before, and so is one that its start cuts. An
+  // hour with fewer than 14 days before it is left out, and so is one whose own kind of
+  // day has too few past days that count, or too few visitors on them, for a
+  // usual_total.
   repeated UsualRangePoint points = 3;
 }
 
