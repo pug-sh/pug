@@ -172,7 +172,8 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
 	insightsExecutor := newInsightsExecutor(ctx, d)
-	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
+	savedEventsSvc := coresavedevents.NewService(d.pgW, insightsExecutor)
+	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap(), coreinsights.WithSavedEvents(savedEventsSvc))
 	shareGate, err := sharelinks.NewGate(d.jwtKey, d.redis.Unwrap(), time.Now)
 	if err != nil {
 		return err
@@ -287,7 +288,7 @@ func start(ctx context.Context, d *deps) error {
 	goalsPath, goalsHandler := goalsv1connect.NewGoalsServiceHandler(
 		goalsrpc.NewServer(goalsSvc), handlerOpts)
 	savedEventsPath, savedEventsHandler := savedeventsv1connect.NewSavedEventsServiceHandler(
-		savedeventsrpc.NewServer(coresavedevents.NewService(d.pgW, insightsExecutor)), handlerOpts)
+		savedeventsrpc.NewServer(savedEventsSvc), handlerOpts)
 	sharedIdeasPath, sharedIdeasHandler := sharedideasv1connect.NewIdeasServiceHandler(
 		sharedideasrpc.NewServer(ideasSvc), handlerOpts)
 	sharedTrackingHealthPath, sharedTrackingHealthHandler := sharedtrackinghealthv1connect.NewTrackingHealthServiceHandler(

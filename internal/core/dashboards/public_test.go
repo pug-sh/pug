@@ -307,6 +307,36 @@ func TestRenderedDashboardToRPC_WithoutLinesNobodySees(t *testing.T) {
 	}
 }
 
+// A saved event's name is what a customer typed, so the page gets only those of the lines it draws.
+func TestRenderedDashboardToRPC_NamesOnlyTheSavedEventsInView(t *testing.T) {
+	const signedUp, demo = "@d5l0a1b2c3d4e5f6g7h8", "@d5l0a1b2c3d4e5f6g7h9"
+	names := map[string]string{signedUp: "Signed up", demo: "Asked for a demo"}
+	for name, c := range map[string]struct {
+		kinds, formulas []string
+		want            map[string]string
+	}{
+		"both in view":                  {[]string{signedUp, demo}, nil, names},
+		"one is hidden":                 {[]string{signedUp, "-" + demo}, []string{"A"}, map[string]string{signedUp: "Signed up"}},
+		"one is hidden and in view":     {[]string{signedUp, "-" + signedUp, "-" + demo}, []string{"A"}, map[string]string{signedUp: "Signed up"}},
+		"a formula reads the hidden":    {[]string{"-" + signedUp, "-" + demo}, []string{"A / B"}, names},
+		"both hidden behind an event's": {[]string{"visit", "-" + signedUp, "-" + demo}, []string{"A"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec, result := trendOf(c.kinds, c.formulas...)
+			result.SetEventNames(maps.Clone(names))
+			if got := answered(t, spec, RenderedTile{Result: result}, true).GetResult().GetEventNames(); !maps.Equal(got, names) {
+				t.Errorf("signed in: %v, want %v", got, names)
+			}
+			if got := answered(t, spec, RenderedTile{Result: result}, false).GetResult().GetEventNames(); !maps.Equal(got, c.want) {
+				t.Errorf("names = %v, want %v", got, c.want)
+			}
+			if !maps.Equal(result.GetEventNames(), names) {
+				t.Error("it took them from the answer that others read too")
+			}
+		})
+	}
+}
+
 // A refusal can quote the query. A limit's words are pug's own.
 func TestRenderedDashboardToRPC_SaysNothingOfTheQueryItRefused(t *testing.T) {
 	const said = "said of the query"
