@@ -76,6 +76,7 @@ func StartWorker(ctx context.Context, pgW *pgxpool.Pool, natsClient *natsworker.
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
 		DLQSubject:        natsworker.DLQProfilesIdentifySubject,
+		CheckStore:        func(ctx context.Context, _ error) error { return checkWritable(ctx, pgW) },
 	}
 
 	worker, err := natsworker.NewWorker(config, messageProcessor, natsClient)
@@ -84,6 +85,18 @@ func StartWorker(ctx context.Context, pgW *pgxpool.Pool, natsClient *natsworker.
 	}
 
 	return worker.Start(ctx)
+}
+
+func checkWritable(ctx context.Context, pgW *pgxpool.Pool) error {
+	var readOnly string
+	if err := pgW.QueryRow(ctx, "show transaction_read_only").Scan(&readOnly); err != nil {
+		return err
+	}
+	if readOnly == "on" {
+		pgW.Reset() // a connection can stay read-only after Postgres takes writes again
+		return errors.New("postgres is read-only")
+	}
+	return nil
 }
 
 func handleIdentify(ctx context.Context, w *profiles.Worker, natsClient *natsworker.NATSClient, data []byte) error {
