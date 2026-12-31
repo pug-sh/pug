@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/apperr"
@@ -208,6 +209,48 @@ func TestList_FunnelEndsWithItsChart(t *testing.T) {
 				t.Errorf("the list counts %v and the chart %v", got, began)
 			}
 		})
+	}
+}
+
+// Whoever starts within the dates has the whole time limit to finish, in the list as in the chart. Whoever finishes later
+// than that dropped off, and whoever starts after the dates isn't in the funnel.
+func TestList_FunnelHasWhoFinishesAfterTheDates(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	ch := testutil.SetupClickHouse(t)
+	projectID := xid.New().String()
+	end := eventDay.AddDate(0, 0, 1)
+	var events []testutil.Event
+	buys := func(distinctID string, checkout time.Time, after time.Duration) {
+		for kind, at := range map[string]time.Time{"checkout": checkout, "purchase": checkout.Add(after)} {
+			events = append(events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: projectID, DistinctID: distinctID, Kind: kind, SessionID: uuid.NewString(), OccurTime: at,
+			})
+		}
+	}
+	buys("anon-in-time", end.Add(-30*time.Minute), 59*time.Minute)
+	buys("anon-too-late", end.Add(-30*time.Minute), 61*time.Minute)
+	buys("anon-next-day", end, time.Minute)
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	executor := insights.NewExecutor(ch.Conn)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor), executor), projectID)
+
+	withinAnHour := func(spec *insightsv1.InsightQuerySpec) { spec.SetConversionWindow(durationpb.New(time.Hour)) }
+	for _, tc := range []struct {
+		name string
+		at   *profilesv1.ProfileListFunnelCondition
+		want string
+	}{
+		{"who completed it", inFunnelOn(2, 0, withinAnHour), "1 by 1 without 0 0 0, anon-in-time"},
+		{"who dropped off", inFunnelOn(1, 1, withinAnHour), "1 by 1 without 0 0 0, anon-too-late"},
+	} {
+		pages := receiveListPages(t, ctx, client, profilesv1.ListRequest_builder{FunnelCondition: tc.at}.Build())
+		if got := funnelMessages(pages); !slices.Equal(got, []string{tc.want}) {
+			t.Errorf("%s: sent %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
