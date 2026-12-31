@@ -110,13 +110,16 @@ func TestRoomQueryFailsOnAFullDisk(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	tc := testutil.SetupClickHouse(t)
-	query := chq.WritableQueries[notEnoughSpace]
+	query, args, err := chq.WritableQuery(notEnoughSpace).Build()
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
 	full := strings.Replace(query, "134217728", "18446744073709551615", 1)
 	if full == query {
 		t.Fatalf("no threshold in %s", query)
 	}
 	var zero uint8
-	err := tc.Conn.QueryRow(t.Context(), full).Scan(&zero)
+	err = tc.Conn.QueryRow(t.Context(), full, args...).Scan(&zero)
 	if err == nil || !strings.Contains(err.Error(), "under 128 MiB of disk left") {
 		t.Errorf("room query = %v, want it to say that the disk is full", err)
 	}

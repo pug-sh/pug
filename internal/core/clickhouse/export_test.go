@@ -5,5 +5,5 @@ package clickhouse
 var (
 	CopiedPropertyColumns = copiedPropertyColumns
 	MapPropertyExpr       = mapPropertyExpr
-	WritableQueries       = writableQueries
+	WritableQuery         = writableQuery
 )

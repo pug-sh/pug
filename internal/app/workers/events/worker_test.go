@@ -11,6 +11,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -152,9 +153,19 @@ func TestStartWorker_WaitsForClickHouse(t *testing.T) {
 		}
 	}
 	var stored, counted uint64
-	if err := tc.Conn.QueryRow(ctx, `
-SELECT (SELECT count() FROM events), (SELECT sum(cnt) FROM dashboard_event_rollup_daily WHERE dim_name = '$__total__')`).Scan(&stored, &counted); err != nil {
-		t.Fatalf("count: %v", err)
+	inProject := chq.Eq("project_id", "proj-outage")
+	for n, q := range map[*uint64]*chq.Query{
+		&stored: chq.NewQuery().Select("count()").From("events").Where(inProject),
+		&counted: chq.NewQuery().Select("sum(cnt)").From("dashboard_event_rollup_daily").
+			Where(inProject, chq.Eq("dim_name", "$__total__")),
+	} {
+		query, args, err := q.Build()
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		if err := tc.Conn.QueryRow(ctx, query, args...).Scan(n); err != nil {
+			t.Fatalf("count: %v", err)
+		}
 	}
 	if stored != messages || counted != messages {
 		t.Errorf("%d events stored, %d counted by the rollup; want %d each", stored, counted, messages)
