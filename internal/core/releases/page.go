@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/publicsuffix"
+
+	"github.com/pug-sh/pug/internal/attribution"
 )
 
 // maxFiles is how many of a page's files count. Pug stores a name for each, and the page can be anyone's.
@@ -87,6 +89,12 @@ func attr(tag html.Token, name string) string {
 func sameSite(a, b string) bool {
 	site := siteOf(a)
 	return site != "" && site == siteOf(b)
+}
+
+// OnPublicWeb reports whether host, which an event can make up, can be the name of a site on the public web: a DNS name,
+// without a port, under a domain that someone can register.
+func OnPublicWeb(host string) bool {
+	return !strings.Contains(host, ":") && attribution.ValidHostname(host) && siteOf(host) != ""
 }
 
 // siteOf is the domain someone registered that host is part of, such as example.co.uk. It is "" for an address, and for a
