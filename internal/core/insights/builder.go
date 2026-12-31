@@ -778,9 +778,9 @@ const sessionWindowMargin = 24 * time.Hour
 // entry/exit page, and bounce classification. See
 // docs/architecture/insights.md (Session insights).
 //
-// `scope` (kind + optional filters) and any top-level filter_groups stay as
-// row-level WHERE conditions: they decide which events PARTICIPATE in the session
-// measurement. Only the time window moves to HAVING.
+// `scope` (kind + optional filters) stays a row-level WHERE condition: it decides
+// which events PARTICIPATE in the session measurement. The time window and the
+// top-level filter_groups choose sessions, so they are in HAVING (sessionFilters).
 func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
 	spec := req.GetSpec()
 	session := spec.GetSession()
@@ -810,7 +810,7 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 // end, event count) and keeps the sessions whose start satisfies started.
 // Filters, scope and the bot rule apply as buildSessionRowsCTE describes.
 func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readFrom, readTo time.Time, started chq.Condition) (*chq.Query, error) {
-	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	sites, chosen, err := sessionFilters(spec, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -819,6 +819,7 @@ func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readF
 		return nil, err
 	}
 
+	having := chq.And(started, chosen)
 	q := chq.NewQuery().
 		Select(
 			"session_id",
@@ -831,11 +832,11 @@ func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readF
 			chq.Eq("project_id", projectID),
 			chq.Gte("occur_time", readFrom.Add(-sessionWindowMargin)),
 			chq.Lt("occur_time", readTo.Add(sessionWindowMargin)),
-			topLevelFilterCond,
+			sites,
 			scopeCond,
 		).
 		GroupBy("session_id").
-		HavingExpr(started.SQL(), started.Args()...)
+		HavingExpr(having.SQL(), having.Args()...)
 	botSessionHaving(q, excludeBots(spec))
 	return q, nil
 }
@@ -1338,43 +1339,43 @@ func buildTopLevelFilterCondition(
 	groupsOp commonv1.LogicalOperator,
 	projectID, alias string,
 ) (chq.Condition, error) {
-	if len(groups) == 0 {
-		return chq.Condition{}, nil
-	}
-
-	groupConds := make([]chq.Condition, 0, len(groups))
-	for i, g := range groups {
-		cond, err := buildSingleFilterGroupCondition(g, projectID, alias)
-		if err != nil {
-			return chq.Condition{}, fmt.Errorf("filter_groups[%d]: %w", i, err)
-		}
-		groupConds = append(groupConds, cond)
-	}
-
-	if groupsOp == commonv1.LogicalOperator_LOGICAL_OPERATOR_OR {
-		return chq.Or(groupConds...), nil
-	}
-	return chq.And(groupConds...), nil
+	return joinFilterGroups(groups, groupsOp, func(f *commonv1.PropertyFilter) (chq.Condition, error) {
+		return chq.PropertyConditionAliased(f, projectID, alias)
+	})
 }
 
-func buildSingleFilterGroupCondition(group *insightsv1.FilterGroup, projectID, alias string) (chq.Condition, error) {
-	if len(group.GetFilters()) == 0 {
-		return chq.Condition{}, errors.New("group must contain at least one filter")
-	}
-
-	conds := make([]chq.Condition, 0, len(group.GetFilters()))
-	for j, f := range group.GetFilters() {
-		cond, err := chq.PropertyConditionAliased(f, projectID, alias)
-		if err != nil {
-			return chq.Condition{}, fmt.Errorf("filters[%d]: %w", j, err)
+// joinFilterGroups joins what condition makes of each filter, by the operators of the groups and groupsOp between them.
+func joinFilterGroups(
+	groups []*insightsv1.FilterGroup,
+	groupsOp commonv1.LogicalOperator,
+	condition func(*commonv1.PropertyFilter) (chq.Condition, error),
+) (chq.Condition, error) {
+	groupConds := make([]chq.Condition, len(groups))
+	for i, g := range groups {
+		if len(g.GetFilters()) == 0 {
+			return chq.Condition{}, fmt.Errorf("filter_groups[%d]: group must contain at least one filter", i)
 		}
-		conds = append(conds, cond)
+		conds := make([]chq.Condition, len(g.GetFilters()))
+		for j, f := range g.GetFilters() {
+			var err error
+			if conds[j], err = condition(f); err != nil {
+				return chq.Condition{}, fmt.Errorf("filter_groups[%d]: filters[%d]: %w", i, j, err)
+			}
+		}
+		groupConds[i] = joinConditions(g.GetOperator(), conds)
 	}
+	return joinConditions(groupsOp, groupConds), nil
+}
 
-	if group.GetOperator() == commonv1.LogicalOperator_LOGICAL_OPERATOR_OR {
-		return chq.Or(conds...), nil
+// joinConditions joins conds by op. An empty one always holds, and so does an "or" with it.
+func joinConditions(op commonv1.LogicalOperator, conds []chq.Condition) chq.Condition {
+	if op != commonv1.LogicalOperator_LOGICAL_OPERATOR_OR {
+		return chq.And(conds...)
 	}
-	return chq.And(conds...), nil
+	if slices.ContainsFunc(conds, chq.Condition.IsZero) {
+		return chq.Condition{}
+	}
+	return chq.Or(conds...)
 }
 
 // BuildEventNamesQuery returns a query against event_names for event names with count and last_seen.
