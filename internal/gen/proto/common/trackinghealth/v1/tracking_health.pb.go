@@ -543,6 +543,401 @@ func (b0 NonstandardPropertyName_builder) Build() *NonstandardPropertyName {
 	return m0
 }
 
+// What TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS found.
+type RepeatedPageViewDetails struct {
+	state                        protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Sites             *[]*RepeatedPageViewSite `protobuf:"bytes,1,rep,name=sites"`
+	xxx_hidden_JudgedSiteCount   int64                    `protobuf:"varint,2,opt,name=judged_site_count,json=judgedSiteCount"`
+	xxx_hidden_PageViewCount     int64                    `protobuf:"varint,3,opt,name=page_view_count,json=pageViewCount"`
+	xxx_hidden_FirstFixedVersion *string                  `protobuf:"bytes,4,opt,name=first_fixed_version,json=firstFixedVersion"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
+}
+
+func (x *RepeatedPageViewDetails) Reset() {
+	*x = RepeatedPageViewDetails{}
+	mi := &file_common_trackinghealth_v1_tracking_health_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepeatedPageViewDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepeatedPageViewDetails) ProtoMessage() {}
+
+func (x *RepeatedPageViewDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_common_trackinghealth_v1_tracking_health_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RepeatedPageViewDetails) GetSites() []*RepeatedPageViewSite {
+	if x != nil {
+		if x.xxx_hidden_Sites != nil {
+			return *x.xxx_hidden_Sites
+		}
+	}
+	return nil
+}
+
+func (x *RepeatedPageViewDetails) GetJudgedSiteCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_JudgedSiteCount
+	}
+	return 0
+}
+
+func (x *RepeatedPageViewDetails) GetPageViewCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PageViewCount
+	}
+	return 0
+}
+
+func (x *RepeatedPageViewDetails) GetFirstFixedVersion() string {
+	if x != nil {
+		if x.xxx_hidden_FirstFixedVersion != nil {
+			return *x.xxx_hidden_FirstFixedVersion
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RepeatedPageViewDetails) SetSites(v []*RepeatedPageViewSite) {
+	x.xxx_hidden_Sites = &v
+}
+
+func (x *RepeatedPageViewDetails) SetJudgedSiteCount(v int64) {
+	x.xxx_hidden_JudgedSiteCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RepeatedPageViewDetails) SetPageViewCount(v int64) {
+	x.xxx_hidden_PageViewCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RepeatedPageViewDetails) SetFirstFixedVersion(v string) {
+	x.xxx_hidden_FirstFixedVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RepeatedPageViewDetails) HasJudgedSiteCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RepeatedPageViewDetails) HasPageViewCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RepeatedPageViewDetails) HasFirstFixedVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RepeatedPageViewDetails) ClearJudgedSiteCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_JudgedSiteCount = 0
+}
+
+func (x *RepeatedPageViewDetails) ClearPageViewCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PageViewCount = 0
+}
+
+func (x *RepeatedPageViewDetails) ClearFirstFixedVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_FirstFixedVersion = nil
+}
+
+type RepeatedPageViewDetails_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The sites where one page view in ten or more repeats the one before it, at most 20: the largest share first.
+	Sites []*RepeatedPageViewSite
+	// How many sites had enough page views to be judged, among the 100 with the most. Zero while page_view_count isn't
+	// means that Pug can't tell yet, and OK then says nothing about the project's sites.
+	JudgedSiteCount *int64
+	// How many page views people sent from sites in the window. Zero for a project that sends none, such as an app's.
+	PageViewCount *int64
+	// The first browser SDK release that sends a page view only when the page changed.
+	FirstFixedVersion *string
+}
+
+func (b0 RepeatedPageViewDetails_builder) Build() *RepeatedPageViewDetails {
+	m0 := &RepeatedPageViewDetails{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Sites = &b.Sites
+	if b.JudgedSiteCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_JudgedSiteCount = *b.JudgedSiteCount
+	}
+	if b.PageViewCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_PageViewCount = *b.PageViewCount
+	}
+	if b.FirstFixedVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_FirstFixedVersion = b.FirstFixedVersion
+	}
+	return m0
+}
+
+// A site whose page views repeat.
+type RepeatedPageViewSite struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Hostname           *string                `protobuf:"bytes,1,opt,name=hostname"`
+	xxx_hidden_PageViewCount      int64                  `protobuf:"varint,2,opt,name=page_view_count,json=pageViewCount"`
+	xxx_hidden_RepeatCount        int64                  `protobuf:"varint,3,opt,name=repeat_count,json=repeatCount"`
+	xxx_hidden_StartTime          *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime"`
+	xxx_hidden_BrowserSdkVersion  *string                `protobuf:"bytes,5,opt,name=browser_sdk_version,json=browserSdkVersion"`
+	xxx_hidden_BeforeFixedVersion bool                   `protobuf:"varint,6,opt,name=before_fixed_version,json=beforeFixedVersion"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *RepeatedPageViewSite) Reset() {
+	*x = RepeatedPageViewSite{}
+	mi := &file_common_trackinghealth_v1_tracking_health_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepeatedPageViewSite) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepeatedPageViewSite) ProtoMessage() {}
+
+func (x *RepeatedPageViewSite) ProtoReflect() protoreflect.Message {
+	mi := &file_common_trackinghealth_v1_tracking_health_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RepeatedPageViewSite) GetHostname() string {
+	if x != nil {
+		if x.xxx_hidden_Hostname != nil {
+			return *x.xxx_hidden_Hostname
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RepeatedPageViewSite) GetPageViewCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PageViewCount
+	}
+	return 0
+}
+
+func (x *RepeatedPageViewSite) GetRepeatCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_RepeatCount
+	}
+	return 0
+}
+
+func (x *RepeatedPageViewSite) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_StartTime
+	}
+	return nil
+}
+
+func (x *RepeatedPageViewSite) GetBrowserSdkVersion() string {
+	if x != nil {
+		if x.xxx_hidden_BrowserSdkVersion != nil {
+			return *x.xxx_hidden_BrowserSdkVersion
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RepeatedPageViewSite) GetBeforeFixedVersion() bool {
+	if x != nil {
+		return x.xxx_hidden_BeforeFixedVersion
+	}
+	return false
+}
+
+func (x *RepeatedPageViewSite) SetHostname(v string) {
+	x.xxx_hidden_Hostname = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *RepeatedPageViewSite) SetPageViewCount(v int64) {
+	x.xxx_hidden_PageViewCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *RepeatedPageViewSite) SetRepeatCount(v int64) {
+	x.xxx_hidden_RepeatCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *RepeatedPageViewSite) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *RepeatedPageViewSite) SetBrowserSdkVersion(v string) {
+	x.xxx_hidden_BrowserSdkVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *RepeatedPageViewSite) SetBeforeFixedVersion(v bool) {
+	x.xxx_hidden_BeforeFixedVersion = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *RepeatedPageViewSite) HasHostname() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RepeatedPageViewSite) HasPageViewCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RepeatedPageViewSite) HasRepeatCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RepeatedPageViewSite) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *RepeatedPageViewSite) HasBrowserSdkVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RepeatedPageViewSite) HasBeforeFixedVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *RepeatedPageViewSite) ClearHostname() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Hostname = nil
+}
+
+func (x *RepeatedPageViewSite) ClearPageViewCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PageViewCount = 0
+}
+
+func (x *RepeatedPageViewSite) ClearRepeatCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_RepeatCount = 0
+}
+
+func (x *RepeatedPageViewSite) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *RepeatedPageViewSite) ClearBrowserSdkVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_BrowserSdkVersion = nil
+}
+
+func (x *RepeatedPageViewSite) ClearBeforeFixedVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_BeforeFixedVersion = false
+}
+
+type RepeatedPageViewSite_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The host of its pages, such as shop.example.com.
+	Hostname *string
+	// How many of its page views were judged, and how many of those repeat the one before.
+	PageViewCount *int64
+	RepeatCount   *int64
+	// When the first day that was judged started.
+	StartTime *timestamppb.Timestamp
+	// The browser SDK's release behind the repeats. If before_fixed_version is true, it is the one from before
+	// first_fixed_version that sent the most of them. If that is false, it never is one of those, however many they sent: it
+	// is what sent the most of the other repeats, and empty when that was no browser SDK.
+	BrowserSdkVersion *string
+	// Whether at least half of the repeats come from releases before first_fixed_version, which repeat page views by
+	// themselves.
+	BeforeFixedVersion *bool
+}
+
+func (b0 RepeatedPageViewSite_builder) Build() *RepeatedPageViewSite {
+	m0 := &RepeatedPageViewSite{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Hostname != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Hostname = b.Hostname
+	}
+	if b.PageViewCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_PageViewCount = *b.PageViewCount
+	}
+	if b.RepeatCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_RepeatCount = *b.RepeatCount
+	}
+	x.xxx_hidden_StartTime = b.StartTime
+	if b.BrowserSdkVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_BrowserSdkVersion = b.BrowserSdkVersion
+	}
+	if b.BeforeFixedVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_BeforeFixedVersion = *b.BeforeFixedVersion
+	}
+	return m0
+}
+
 var File_common_trackinghealth_v1_tracking_health_proto protoreflect.FileDescriptor
 
 const file_common_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
@@ -568,25 +963,42 @@ const file_common_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"event_kind\x18\x01 \x01(\tR\teventKind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12&\n" +
 	"\x0fwell_known_name\x18\x03 \x01(\tR\rwellKnownName\x12B\n" +
-	"\x0flast_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTimeX\x02BdZXgithub.com/pug-sh/pug/internal/gen/proto/common/trackinghealth/v1;commontrackinghealthv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x0flast_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTimeX\x02\"\xe5\x01\n" +
+	"\x17RepeatedPageViewDetails\x12D\n" +
+	"\x05sites\x18\x01 \x03(\v2..common.trackinghealth.v1.RepeatedPageViewSiteR\x05sites\x12*\n" +
+	"\x11judged_site_count\x18\x02 \x01(\x03R\x0fjudgedSiteCount\x12&\n" +
+	"\x0fpage_view_count\x18\x03 \x01(\x03R\rpageViewCount\x12.\n" +
+	"\x13first_fixed_version\x18\x04 \x01(\tR\x11firstFixedVersionX\x02\"\x9c\x02\n" +
+	"\x14RepeatedPageViewSite\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12&\n" +
+	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x12!\n" +
+	"\frepeat_count\x18\x03 \x01(\x03R\vrepeatCount\x129\n" +
+	"\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12.\n" +
+	"\x13browser_sdk_version\x18\x05 \x01(\tR\x11browserSdkVersion\x120\n" +
+	"\x14before_fixed_version\x18\x06 \x01(\bR\x12beforeFixedVersionX\x02BdZXgithub.com/pug-sh/pug/internal/gen/proto/common/trackinghealth/v1;commontrackinghealthv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_common_trackinghealth_v1_tracking_health_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_common_trackinghealth_v1_tracking_health_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_common_trackinghealth_v1_tracking_health_proto_goTypes = []any{
 	(*NonstandardNameDetails)(nil),  // 0: common.trackinghealth.v1.NonstandardNameDetails
 	(*NonstandardEventName)(nil),    // 1: common.trackinghealth.v1.NonstandardEventName
 	(*NonstandardPropertyName)(nil), // 2: common.trackinghealth.v1.NonstandardPropertyName
-	(*timestamppb.Timestamp)(nil),   // 3: google.protobuf.Timestamp
+	(*RepeatedPageViewDetails)(nil), // 3: common.trackinghealth.v1.RepeatedPageViewDetails
+	(*RepeatedPageViewSite)(nil),    // 4: common.trackinghealth.v1.RepeatedPageViewSite
+	(*timestamppb.Timestamp)(nil),   // 5: google.protobuf.Timestamp
 }
 var file_common_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	1, // 0: common.trackinghealth.v1.NonstandardNameDetails.events:type_name -> common.trackinghealth.v1.NonstandardEventName
 	2, // 1: common.trackinghealth.v1.NonstandardNameDetails.properties:type_name -> common.trackinghealth.v1.NonstandardPropertyName
-	3, // 2: common.trackinghealth.v1.NonstandardEventName.last_event_time:type_name -> google.protobuf.Timestamp
-	3, // 3: common.trackinghealth.v1.NonstandardPropertyName.last_event_time:type_name -> google.protobuf.Timestamp
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5, // 2: common.trackinghealth.v1.NonstandardEventName.last_event_time:type_name -> google.protobuf.Timestamp
+	5, // 3: common.trackinghealth.v1.NonstandardPropertyName.last_event_time:type_name -> google.protobuf.Timestamp
+	4, // 4: common.trackinghealth.v1.RepeatedPageViewDetails.sites:type_name -> common.trackinghealth.v1.RepeatedPageViewSite
+	5, // 5: common.trackinghealth.v1.RepeatedPageViewSite.start_time:type_name -> google.protobuf.Timestamp
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_common_trackinghealth_v1_tracking_health_proto_init() }
@@ -600,7 +1012,7 @@ func file_common_trackinghealth_v1_tracking_health_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_trackinghealth_v1_tracking_health_proto_rawDesc), len(file_common_trackinghealth_v1_tracking_health_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
