@@ -51,7 +51,7 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS, insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
-		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:
+		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
 	}
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/dashboards"
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
+	"github.com/pug-sh/pug/internal/core/savedevents"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -82,7 +83,7 @@ func newEnv(t *testing.T) *env {
 		store: tilecache.NewStore(testutil.SetupRedis(t).Client), orgID: xid.New().String(), at: start,
 	}
 	e.insights = &fakeInsights{env: e}
-	e.svc = NewService(pg.PgW, e.insights, e.store)
+	e.svc = NewService(pg.PgW, e.insights, savedevents.NewService(pg.PgW, nil), e.store)
 	e.svc.now, e.svc.sleep = func() time.Time { return e.at }, e.sleep
 	e.exec("insert into orgs (id, display_name) values ($1, 'Org')", e.orgID)
 	return e
@@ -349,6 +350,82 @@ func TestOnlySavedTilesAreKeptWarm(t *testing.T) {
 	}
 }
 
+// The cron asks for a saved event by what it stands for now, as the server does.
+func TestATileOfASavedEventIsKeptWarm(t *testing.T) {
+	e := newEnv(t)
+	savedEvents := savedevents.NewService(e.pg.PgW, nil) // no name here is one that an event can have, so it reads no events
+	event := func(kind string) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()
+	}
+	projectID := e.project()
+	signedUp, err := savedEvents.Create(t.Context(), projectID, "Signed up", []*commonv1.EventFilter{event("signup")})
+	e.must(err)
+	_, specs := e.board(projectID, last30, 0, trends("@"+signedUp.ID), trends("view"))
+	// asked is what the server asks for a tile on a view of the board.
+	asked := func(spec *insightsv1.InsightQuerySpec) tilecache.Question {
+		t.Helper()
+		filled, _, err := savedEvents.Fill(t.Context(), projectID, spec)
+		e.must(err)
+		from, to := appWindow(30, day, start)
+		window := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build()
+		q, ok := tilecache.NewQuestion(projectID, dashboards.TileQuery(filled, window, day, zone), start)
+		if !ok {
+			t.Fatal("it is never stored")
+		}
+		return q
+	}
+	check := func(onList int, want ...tilecache.Question) {
+		t.Helper()
+		warm, err := e.svc.warm(t.Context(), start)
+		e.must(err)
+		var got, ids []string
+		for _, q := range warm[projectID] {
+			got = append(got, q.stored(start).ID())
+		}
+		for _, q := range want {
+			ids = append(ids, q.ID())
+		}
+		slices.Sort(got)
+		slices.Sort(ids)
+		if listed := len(e.list(projectID)); !slices.Equal(got, ids) || listed != onList {
+			t.Errorf("kept warm: %v, with %d on the list, want %v, with %d", got, listed, ids, onList)
+		}
+	}
+
+	first, other := asked(specs[0]), asked(specs[1])
+	e.view(first, start)
+	e.view(other, start)
+	check(2, first, other)
+
+	// One that can't be read costs no other tile anything, and its own keep their place on the list until it can be. What reads
+	// it records it.
+	logs := captureLogs(t)
+	e.exec("update saved_events set events = '[1]' where id = $1", signedUp.ID)
+	check(2, other)
+	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), signedUp.ID) {
+		t.Errorf("logged %s, want the saved event it can't read, once", logs)
+	}
+
+	signedUp, err = savedEvents.Update(t.Context(), projectID, signedUp.ID, signedUp.Version, "", []*commonv1.EventFilter{event("signup"), event("account_created")})
+	e.must(err)
+	check(1, other) // the first one's answer is of other events
+	second := asked(specs[0])
+	e.view(second, start)
+	check(2, second, other)
+
+	e.must(savedEvents.Delete(t.Context(), projectID, signedUp.ID, signedUp.Version))
+	check(1, other)
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
 func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
 	e := newEnv(t)
 	projectID, _ := e.warmBoard("broken", "fine")
@@ -364,11 +441,7 @@ func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
 // again once the server can read it. Another project's list is cleaned meanwhile.
 func TestATileItCantReadKeepsItsPlace(t *testing.T) {
 	e := newEnv(t)
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
+	logs := captureLogs(t)
 	projectID, _ := e.warmBoard("later", "fine")
 	other, _ := e.warmBoard("kept")
 	unsaved, _ := e.app(other, trends("unsaved"), 30, day, start)
@@ -386,7 +459,7 @@ func TestATileItCantReadKeepsItsPlace(t *testing.T) {
 		}
 	}
 	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), kind) {
-		t.Errorf("logged %s, want the kind it doesn't know, once", logs.String())
+		t.Errorf("logged %s, want the kind it doesn't know, once", logs)
 	}
 
 	e.exec(change, "INSIGHT_TYPE_TRENDS", projectID)

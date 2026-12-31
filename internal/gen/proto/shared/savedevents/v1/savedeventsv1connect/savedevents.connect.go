@@ -52,7 +52,9 @@ const (
 // SavedEventsServiceClient is a client for the shared.savedevents.v1.SavedEventsService service.
 type SavedEventsServiceClient interface {
 	// List returns the project's saved events, by name. A saved event is one name for up to 10 events that mean the same,
-	// such as "Signed up" for a view of /welcome or an account_created. An event that fits several of them counts once.
+	// such as "Signed up" for a view of /welcome or an account_created. To count one, give "@" and its id as an event's kind
+	// in a trends, segmentation, funnel, or weekday and hour insight of query_insights, or in a tile of upsert_dashboard.
+	// An event that fits several of its events counts once. The answer's event_names has its name: use that, not the id.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
 	// create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
@@ -64,11 +66,13 @@ type SavedEventsServiceClient interface {
 	// and "/welcome/". For a button, use kind click with its text. For anything else, use the event's own kind. Name it for
 	// what the person did: "Signed up", "Asked for a demo".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Update changes a saved event's name, its events or both, for everyone. Send the id and etag from list_saved_events or
-	// your last call, and only what changes. Do it only when the person asks for it or agrees to it.
+	// Update changes a saved event's name, its events or both, for everyone. Other events change every tile and link that has
+	// it, the past too. Send the id and etag from list_saved_events or your last call, and only what changes. Do it only when
+	// the person asks for it or agrees to it.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Delete removes a saved event from the project, for everyone. Do it only when the person asks for it. Send the id and
-	// etag from list_saved_events or your last call.
+	// Delete removes a saved event from the project, for everyone. The tiles and links that have it then show an error in
+	// place of numbers, so tell the person first how many there are: tile_count and link_count of list_saved_events. Do it only
+	// when the person asks for it. Send the id and etag from there or your last call.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 
@@ -154,7 +158,9 @@ func (c *savedEventsServiceClient) Delete(ctx context.Context, req *connect.Requ
 // service.
 type SavedEventsServiceHandler interface {
 	// List returns the project's saved events, by name. A saved event is one name for up to 10 events that mean the same,
-	// such as "Signed up" for a view of /welcome or an account_created. An event that fits several of them counts once.
+	// such as "Signed up" for a view of /welcome or an account_created. To count one, give "@" and its id as an event's kind
+	// in a trends, segmentation, funnel, or weekday and hour insight of query_insights, or in a tile of upsert_dashboard.
+	// An event that fits several of its events counts once. The answer's event_names has its name: use that, not the id.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
 	// create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
@@ -166,11 +172,13 @@ type SavedEventsServiceHandler interface {
 	// and "/welcome/". For a button, use kind click with its text. For anything else, use the event's own kind. Name it for
 	// what the person did: "Signed up", "Asked for a demo".
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Update changes a saved event's name, its events or both, for everyone. Send the id and etag from list_saved_events or
-	// your last call, and only what changes. Do it only when the person asks for it or agrees to it.
+	// Update changes a saved event's name, its events or both, for everyone. Other events change every tile and link that has
+	// it, the past too. Send the id and etag from list_saved_events or your last call, and only what changes. Do it only when
+	// the person asks for it or agrees to it.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Delete removes a saved event from the project, for everyone. Do it only when the person asks for it. Send the id and
-	// etag from list_saved_events or your last call.
+	// Delete removes a saved event from the project, for everyone. The tiles and links that have it then show an error in
+	// place of numbers, so tell the person first how many there are: tile_count and link_count of list_saved_events. Do it only
+	// when the person asks for it. Send the id and etag from there or your last call.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 

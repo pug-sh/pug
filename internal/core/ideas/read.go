@@ -183,7 +183,7 @@ func (q question) newcomers() *chq.Query {
 	return chq.NewQuery().
 		Select(profiles.IdentityUserKeyExpr()+" AS person").
 		SelectExpr("toInt64(toDate(minMerge(e.first_seen_state), ?)) AS first_day", q.zone().String()).
-		From("distinct_id_activity_states e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id").
+		From(profiles.IdentityJoined("distinct_id_activity_states")).
 		Where(chq.Eq("e.project_id", q.projectID), chq.Eq("e.bot", 0)).
 		GroupBy("person").
 		HavingExpr(first.SQL(), first.Args()...)

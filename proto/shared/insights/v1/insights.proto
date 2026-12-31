@@ -30,6 +30,8 @@ service InsightsService {
   //   stop.
   // - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
   //   lifetime value (LTV) and return on ad spend (ROAS).
+  // - INSIGHT_TYPE_NEW_AND_LOST: how many people are new, came back, stayed or were lost
+  //   in each day, week or month.
   // - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
   // - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
   //   most, or the most active people.
@@ -128,6 +130,19 @@ message InsightQuerySpec {
     expression:
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| this.same_properties.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.breakdown_step_only_split_funnel"
+    message: "breakdown_step is only valid for funnel insight type with breakdowns"
+    expression:
+      "!has(this.breakdown_step)"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
+      "  && this.breakdowns.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.breakdown_step_before_last"
+    message: "breakdown_step must be a step before the last one, since no step comes after that one to compare"
+    expression: "this.breakdown_step <= 1 || this.breakdown_step < this.events.size()"
   };
   // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
@@ -238,6 +253,27 @@ message InsightQuerySpec {
     expression:
       "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
       "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_one_event"
+    message: "new and lost insight type requires one event; without a kind it is any event"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.events.size() == 1"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_no_breakdowns"
+    message: "breakdowns are not supported for new and lost insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_no_cookieless"
+    message: "include_cookieless is not supported for new and lost insight type: cookieless visitors get a new id every day, so all of them would be new"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| !this.include_cookieless"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_page_metrics_require_trends_breakdown"
@@ -445,6 +481,23 @@ message InsightQuerySpec {
     expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.saved_event_only_in_charts"
+    message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+    expression:
+      "this.events.size() > 50"
+      "|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')"
+      "&& !this.user_flow.after.kind.startsWith('@') && !this.user_flow.before.kind.startsWith('@')"
+      "&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')"
+      "&& !this.retention_spend.event.kind.startsWith('@')"
+      "&& (this.insight_type in ["
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "] || this.events.all(e, !e.event.kind.startsWith('@'))))"
+  };
+
   // The parts of a value have to add up to it. Only counts and sums do.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.nest_breakdowns_one_total"
@@ -553,6 +606,7 @@ message InsightQuerySpec {
   // person-based insights (funnel, retention, user flow, how often, and
   // USER-dimension top K; these resolve people rather than events, so they
   // exclude regardless of which metric is selected). Set true to include them.
+  // New and lost always leaves them out and refuses true, since all of them would be new.
   // Event totals, aggregations of a property, and all session metrics always
   // count all traffic regardless of this flag.
   bool include_cookieless = 12;
@@ -608,9 +662,9 @@ message InsightQuerySpec {
   // Counts each try of a person instead of each person once. The events of one try are one
   // person's and have the same value of this property, such as attempt_id, order_id or
   // request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
-  // a try is under the breakdown values of its first step, as a person is without this field. An
-  // event without a value belongs to no try and isn't counted (see FunnelResult.step_events). At
-  // most one property. Only used for INSIGHT_TYPE_FUNNEL.
+  // a try is under the breakdown values of its first step, or of breakdown_step, as a person is
+  // without this field. An event without a value belongs to no try and isn't counted (see
+  // FunnelResult.step_events). At most one property. Only used for INSIGHT_TYPE_FUNNEL.
   repeated string same_properties = 22 [(buf.validate.field).repeated = {
     max_items: 1
     items: {
@@ -619,6 +673,17 @@ message InsightQuerySpec {
         max_len: 1024
       }
     }
+  }];
+
+  // Optional. The step that the values of the breakdowns come from, counted from 1. Step 1
+  // unless set. A person is then under the values they had the first time they got to this step,
+  // after the steps before it in order, and the series with the most people at this step keep
+  // their name. Whoever began and never got to it is in a series of their own (see
+  // FunnelSeries.before_breakdown_step). It can't be the last step, and all breakdowns have the
+  // same one. Only used for INSIGHT_TYPE_FUNNEL, with breakdowns.
+  int32 breakdown_step = 23 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 20
   }];
 
   // Adds where each number of a trend usually lies, going by the days or weeks before it, as
@@ -921,6 +986,17 @@ message QueryRequest {
       "|| this.time_range.to - this.time_range.from <= duration('8760h')"
   };
   option (buf.validate.message).cel = {
+    id: "query_request.new_and_lost_granularity"
+    message: "new and lost insight type requires GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.granularity in ["
+      "  shared.insights.v1.Granularity.GRANULARITY_DAY,"
+      "  shared.insights.v1.Granularity.GRANULARITY_WEEK,"
+      "  shared.insights.v1.Granularity.GRANULARITY_MONTH"
+      "]"
+  };
+  option (buf.validate.message).cel = {
     id: "query_request.retention_adds_up_not_by_minute"
     message: "a retention_measure other than CAME_BACK requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
     expression:
@@ -1033,13 +1109,18 @@ message QueryResponse {
     HowOftenResult how_often = 11;
     // WEEKDAY_HOUR.
     WeekdayHourResult weekday_hour = 12;
+    // NEW_AND_LOST.
+    NewAndLostResult new_and_lost = 14;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
   // The same chart in Pug, for a private key or an assistant. Absent for SEGMENTATION,
-  // SESSION_STATS and USUAL_RANGE, which Insights doesn't draw, and when the server has no
-  // dashboard address.
+  // SESSION_STATS, USUAL_RANGE and NEW_AND_LOST, which Insights doesn't draw, and when the server
+  // has no dashboard address.
   string chart_url = 13;
+  // What the request's saved events are called now. The key is the kind that stands for one in the request, and that
+  // event_kind has in the answer.
+  map<string, string> event_names = 15;
   reserved 1; // was: repeated Series series
 }
 
@@ -1048,6 +1129,13 @@ message SegmentUsersRequest {
   repeated EventQuery events = 2 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 50
+    items: {
+      cel: {
+        id: "saved_event_only_in_charts"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+        expression: "!this.event.kind.startsWith('@')"
+      }
+    }
   }];
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
@@ -1093,6 +1181,10 @@ enum InsightType {
   // The average of one event's TOTAL or UNIQUE_USERS for each hour of the week. It
   // goes by time_range alone, and not by the granularity. The answer is weekday_hour.
   INSIGHT_TYPE_WEEKDAY_HOUR = 11;
+  // Who did one event in each day, week or month: for the first time ever, again after a
+  // break, or as in the period before, and how many of that one were lost. Takes
+  // GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH. The answer is new_and_lost.
+  INSIGHT_TYPE_NEW_AND_LOST = 12;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -1664,8 +1756,8 @@ message EventQuery {
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
   // Used for trends, segmentation, usual range, how often, weekday and hour, and the second
-  // event of retention that adds up (see RetentionMeasure); ignored for funnel and other
-  // retention.
+  // event of retention that adds up (see RetentionMeasure); ignored for funnel, new and lost
+  // and other retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. TOTAL, UNIQUE_USERS and PER_USER_AVG ignore it, and every other
   // type requires it.
@@ -1686,6 +1778,9 @@ message EventQuery {
   // Without it trends has one series per kind. Ignored for an event with a kind, and by the
   // other insight types, which count all kinds together.
   bool combine_kinds = 6;
+  // Only pug's server sets it, on its own copy of a request, to the events that the saved event in event.kind stands for. No
+  // request may have it, and it is in no answer.
+  repeated common.v1.EventFilter one_of = 7 [(buf.validate.field).repeated.max_items = 0];
 }
 
 // Formula is arithmetic between a trend's events, named by letter in order and
@@ -1885,9 +1980,43 @@ message WeekdayHour {
   int32 hour_count = 4;
 }
 
-// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
-// and none when nobody took the first step. When no breakdown is requested, there is one series
-// with an empty breakdown map, and none when nobody did anything that fits a step.
+// NewAndLostResult says for each day, week or month who came to the event, who came back to it,
+// who stayed and who was lost. Whoever signs in is one person on all of their devices.
+message NewAndLostResult {
+  // One for each day, week or month that time_range touches, in order, also when nobody did the
+  // event. Each counts as a whole, so the first and the last can reach beyond time_range. One
+  // that hasn't begun is left out.
+  repeated NewAndLostPeriod periods = 1;
+  // What one period is: the request's granularity, or a day on a dashboard by the hour or minute.
+  Granularity granularity = 2;
+  // About when pug's record of the event begins. Somebody whose earlier events pug doesn't have
+  // looks new, so the first periods after it have too many new people. The first of every 200
+  // people don't count for it, since a device with a wrong clock can be years off. Absent when
+  // nobody did the event.
+  google.protobuf.Timestamp history_start_time = 3;
+}
+
+// NewAndLostPeriod is one day, week or month. Everybody is in one of its groups, so new_count,
+// back_count and stayed_count add up to all who did the event in it.
+message NewAndLostPeriod {
+  // When it starts, in the project's timezone.
+  google.protobuf.Timestamp time = 1;
+  // People who did the event for the first time ever. filter_groups don't decide that: whoever
+  // did it in an earlier period without passing them is in back_count.
+  int64 new_count = 2;
+  // People who did it before, but not in the period before this one.
+  int64 back_count = 3;
+  // People who did it in the period before, too.
+  int64 stayed_count = 4;
+  // People who did it in the period before and not in this one. Absent while this one isn't
+  // over, since they can still come.
+  int64 lost_count = 5;
+}
+
+// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had, or
+// the step of breakdown_step, and none when nobody took the first step. When no breakdown is
+// requested, there is one series with an empty breakdown map, and none when nobody did anything
+// that fits a step.
 message FunnelResult {
   repeated FunnelSeries series = 1;
   // spec.same_properties, if the funnel went by them and counted tries. Empty when it counted
@@ -1895,6 +2024,9 @@ message FunnelResult {
   repeated string same_properties = 2 [(buf.validate.field).repeated.items.string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // One for each step, in their order. Only with same_properties, and also when no try was found.
   repeated FunnelStepEvents step_events = 3;
+  // spec.breakdown_step, if the values come from that step. Unset when they come from step 1
+  // because the spec doesn't name one, or because the server is from before that field.
+  int32 breakdown_step = 4;
   // When the counts will be final. time_range is over, but conversion_window isn't yet for those
   // who took the first step at its end, so more of them can still get further. Absent once the
   // counts are final, and without a conversion_window. Also absent for a time_range that goes on
@@ -1915,10 +2047,15 @@ message FunnelStepEvents {
 // FunnelSeries groups funnel steps for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list. A person, or a try with
 // same_properties, is under the values that their first step had, which is the earliest event
-// in time_range that fits step 1. Whoever never took it is in no series.
+// in time_range that fits step 1, or with breakdown_step under those they had the first time
+// they got to that step. Whoever never took step 1 is in no series.
 message FunnelSeries {
   map<string, string> breakdown = 1;
   repeated FunnelStep steps = 2;
+  // Whoever began and never got to FunnelResult.breakdown_step, so they have no values and
+  // breakdown is empty. There is at most one such series, the last one. "$others" leaves these
+  // people out, and none of its steps has a timing.
+  bool before_breakdown_step = 3;
 }
 
 // DistributionBucket is a single histogram bucket for conversion time distribution.

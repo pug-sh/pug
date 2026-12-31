@@ -167,6 +167,9 @@ func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 		if ev.GetEvent().GetKind() == "" && (!trends || hasSeriesPerKind(ev)) {
 			return false
 		}
+		if chq.IsSavedEvent(ev.GetEvent().GetKind()) {
+			return false
+		}
 		if len(ev.GetEvent().GetFilters()) != 0 {
 			return false
 		}
@@ -661,7 +664,7 @@ func canUseTopKRollup(spec *insightsv1.InsightQuerySpec) bool {
 	if len(spec.GetFilterGroups()) != 0 {
 		return false
 	}
-	if len(tk.GetScope().GetFilters()) != 0 {
+	if len(tk.GetScope().GetFilters()) != 0 || chq.IsSavedEvent(tk.GetScope().GetKind()) {
 		return false
 	}
 	// A dimension the rollup cannot serve falls back to the raw builder.

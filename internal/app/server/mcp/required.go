@@ -28,10 +28,11 @@ func requestMessages() map[string]protoreflect.MessageDescriptor {
 }
 
 // requireValidated adds to an input schema, at every depth, the fields protovalidate
-// requires of md. The generator requires a field only for google.api.field_behavior,
-// which pug never sets, and of protovalidate's rules reads only
-// (buf.validate.oneof).required. Output schemas are left alone, since clients check
-// results against them and a response may leave out a field its request had to set.
+// requires of md, and takes out those it lets no request set. The generator requires a
+// field only for google.api.field_behavior, which pug never sets, and of protovalidate's
+// rules reads only (buf.validate.oneof).required. Output schemas are left alone, since
+// clients check results against them and a response may leave out a field its request had
+// to set.
 func requireValidated(schema json.RawMessage, md protoreflect.MessageDescriptor) (json.RawMessage, error) {
 	var root map[string]any
 	if err := json.Unmarshal(schema, &root); err != nil {
@@ -60,6 +61,10 @@ func requireFields(schema map[string]any, md protoreflect.MessageDescriptor) {
 		if _, ok := props[name]; !ok {
 			continue
 		}
+		if validatedEmpty(fd) {
+			delete(props, name)
+			continue
+		}
 		if validatedRequired(fd) && !slices.Contains(required, any(name)) {
 			required = append(required, name)
 		}
@@ -84,6 +89,12 @@ func requireNested(fieldSchema any, fd protoreflect.FieldDescriptor) {
 	case fd.Message() != nil:
 		requireFields(s, fd.Message())
 	}
+}
+
+// validatedEmpty reports whether fd is the server's own, a list that may hold nothing in a request.
+func validatedEmpty(fd protoreflect.FieldDescriptor) bool {
+	rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
+	return rules.GetRepeated().HasMaxItems() && rules.GetRepeated().GetMaxItems() == 0
 }
 
 func validatedRequired(fd protoreflect.FieldDescriptor) bool {

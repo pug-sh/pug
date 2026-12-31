@@ -2625,9 +2625,10 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\vListRequestX\x02\"\x88\x01\n" +
 	"\fListResponse\x12.\n" +
 	"\x05ideas\x18\x01 \x03(\v2\x18.dashboard.ideas.v1.IdeaR\x05ideas\x12F\n" +
-	"\x11nightly_test_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fnightlyTestTimeX\x02\"\xb2\x03\n" +
-	"\rCreateRequest\x12\xdf\x02\n" +
-	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xb0\x02\xbaH\xac\x02\xba\x01?\n" +
+	"\x11nightly_test_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fnightlyTestTimeX\x02\"\xd5\x04\n" +
+	"\rCreateRequest\x12\x82\x04\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xd3\x03\xbaH\xcf\x03\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01?\n" +
 	"\x0fidea_event_kind\x12\x1ban idea needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xe3\x01\n" +
 	"\x16idea_event_not_profile\x12Zan idea is about something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05event\x12=\n" +
 	"\aoutcome\x18\x02 \x01(\v2\x1b.dashboard.ideas.v1.OutcomeB\x06\xbaH\x03\xc8\x01\x01R\aoutcomeX\x02\"@\n" +
@@ -2660,9 +2661,10 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x12second_week_return\x18\x01 \x01(\v2$.dashboard.ideas.v1.SecondWeekReturnH\x00R\x10secondWeekReturn\x12H\n" +
 	"\x0esame_day_event\x18\x02 \x01(\v2 .dashboard.ideas.v1.SameDayEventH\x00R\fsameDayEventB\r\n" +
 	"\x04kind\x12\x05\xbaH\x02\b\x01X\x02\"\x14\n" +
-	"\x10SecondWeekReturnX\x02\"\x82\x03\n" +
-	"\fSameDayEvent\x12\xef\x02\n" +
-	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xc0\x02\xbaH\xbc\x02\xba\x01J\n" +
+	"\x10SecondWeekReturnX\x02\"\xa5\x04\n" +
+	"\fSameDayEvent\x12\x92\x04\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xe3\x03\xbaH\xdf\x03\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01J\n" +
 	"\x17idea_outcome_event_kind\x12\x1ean outcome needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xe8\x01\n" +
 	"\x1eidea_outcome_event_not_profile\x12Wan outcome is something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"\xde\x05\n" +
 	"\bIdeaTest\x127\n" +

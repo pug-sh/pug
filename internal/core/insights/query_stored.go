@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
@@ -48,8 +49,50 @@ func (a *asked) time() time.Time {
 // Query answers req, as it stands at now. With max_age, a stored answer that is young enough
 // comes back at once, and the answer of a slow query is stored for whoever asks next.
 // Without it, the query runs and Redis isn't touched.
+//
+// It counts req's saved events by the events they stand for now, and says what each is called.
+// A change of one makes another question, so no answer from before it comes back. req stays as it
+// is, and a stored answer has no names. It fails with a *savedevents.MissingError for a saved
+// event that the project doesn't have.
 func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.QueryResponse, error) {
 	ctx = StopInTime(ctx)
+	req, names, err := s.fillIn(ctx, projectID, req)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.query(ctx, projectID, req, now)
+	if err != nil || len(names) == 0 {
+		return resp, err
+	}
+	resp.SetEventNames(names)
+	return resp, nil
+}
+
+// FillIn returns a copy of spec that holds the events which its saved events stand for now, and what each of those is called,
+// by its kind in spec. It fails as Query does for a saved event that the project doesn't have.
+func (s *Service) FillIn(ctx context.Context, projectID string, spec *insightsv1.InsightQuerySpec) (*insightsv1.InsightQuerySpec, map[string]string, error) {
+	if s.savedEvents == nil {
+		return spec, nil, nil
+	}
+	return s.savedEvents.Fill(ctx, projectID, spec)
+}
+
+// fillIn is FillIn for a whole request.
+func (s *Service) fillIn(ctx context.Context, projectID string, req *insightsv1.QueryRequest) (*insightsv1.QueryRequest, map[string]string, error) {
+	spec, names, err := s.FillIn(ctx, projectID, req.GetSpec())
+	if err != nil || len(names) == 0 {
+		return req, nil, err
+	}
+	if err := CheckSpecSize(spec); err != nil {
+		return nil, nil, err
+	}
+	req = proto.CloneOf(req)
+	req.SetSpec(spec)
+	return req, names, nil
+}
+
+// query is Query for a request whose saved events are filled in.
+func (s *Service) query(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.QueryResponse, error) {
 	if !req.HasMaxAge() {
 		return ExecuteQuery(ctx, s.executor, projectID, req, now)
 	}
@@ -311,10 +354,10 @@ const (
 	OutcomeErased                // an erasure came in between, so the new answer isn't stored
 )
 
-// Refresh runs req for pug cron tiles, as it stands at now, and stores its answer. ClickHouse
-// runs its queries one after the other, each on at most threads threads, and without its query
-// cache, so took is what the tile really costs. The error is Redis's: a failed query is an
-// Outcome.
+// Refresh runs req for pug cron tiles, as it stands at now, and stores its answer. Its saved
+// events are filled in already. ClickHouse runs its queries one after the other, each on at most
+// threads threads, and without its query cache, so took is what the tile really costs. The error
+// is Redis's: a failed query is an Outcome.
 func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1.QueryRequest, threads int, now time.Time) (outcome Outcome, took time.Duration, err error) {
 	question, ok := tilecache.NewQuestion(projectID, req, now)
 	if !ok {
