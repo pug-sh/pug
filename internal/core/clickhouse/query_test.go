@@ -640,6 +640,20 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithJoinsAsWritten and WithEagerBranches pin how much a query keeps in memory", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x").
+				From("a INNER JOIN b ON a.x = b.x").
+				WithJoinsAsWritten().
+				WithEagerBranches(),
+		)
+		want := "SELECT a.x\nFROM a INNER JOIN b ON a.x = b.x\nSETTINGS query_plan_join_swap_table = 'false', short_circuit_function_evaluation = 'disable'"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("WithAnalyzer pins the analyzer on", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().

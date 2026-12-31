@@ -32,10 +32,16 @@ type pathMove struct {
 	people   uint64
 }
 
+// withPathSettings is what a query over the walks runs under. Everybody's events are on the left of a join there, and the
+// stages use each other many times.
+func withPathSettings(q *chq.Query) *chq.Query {
+	return q.WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().WithJoinsAsWritten().WithEagerBranches()
+}
+
 // paths answers a user flow with after or before.
 func (e *Executor) paths(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.UserFlowResult, error) {
 	ask := func(q *chq.Query, scan func(driver.Rows) error) error {
-		sql, args, err := q.WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().Build()
+		sql, args, err := withPathSettings(q.WithQueryCache(analyticsCacheTTL)).Build()
 		if err != nil {
 			slog.WarnContext(ctx, "failed to build paths query", slogx.Error(err), slog.String("project_id", projectID))
 			return &InvalidQueryError{Message: err.Error(), err: err}

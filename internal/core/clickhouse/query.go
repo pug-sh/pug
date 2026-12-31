@@ -356,6 +356,29 @@ func (q *Query) WithJoinDefaults() *Query {
 	return q
 }
 
+// WithJoinsAsWritten pins query_plan_join_swap_table = 'false', under which a
+// join keeps its right side in memory and reads through its left one. By default
+// ClickHouse picks the side, also by what it counted in an earlier run, so a
+// query with a far larger left side can take many times the memory the second
+// time. Apply only to the outermost query, same SETTINGS placement rule as
+// WithQueryCache.
+func (q *Query) WithJoinsAsWritten() *Query {
+	q.settings = upsertSetting(q.settings, settingKV{key: "query_plan_join_swap_table", value: "'false'"})
+	return q
+}
+
+// WithEagerBranches pins short_circuit_function_evaluation = 'disable'. By
+// default ClickHouse works out what stands inside if, multiIf, AND and OR only
+// for the rows that need it, but again for each place that uses it. Where the
+// stages of a query build on each other, that multiplies its time and memory.
+// With it every branch is worked out for every row, so none may count on its
+// condition to keep it from failing. Apply only to the outermost query, same
+// SETTINGS placement rule as WithQueryCache.
+func (q *Query) WithEagerBranches() *Query {
+	q.settings = upsertSetting(q.settings, settingKV{key: "short_circuit_function_evaluation", value: "'disable'"})
+	return q
+}
+
 // WithAnalyzer pins enable_analyzer = 1. That is ClickHouse's default; pinning
 // it keeps a server profile that turns the analyzer off from running the query
 // on the old planner, which runs a LEFT JOIN on a constant condition as a cross
