@@ -129,7 +129,7 @@ func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.
 	}
 	counted := chq.NewQuery().
 		Select("entry.1 AS bucket", "entry.2 AS part", "["+strings.Join(totals, ", ")+"] AS totals").
-		From("followed ARRAY JOIN "+entries+" AS entry").
+		From(fmt.Sprintf("followed ARRAY JOIN %s AS entry", entries)).
 		GroupBy("bucket", "part")
 
 	// As in largestParts, and last the values that nobody's very first start had, the ones with the most starts first.
