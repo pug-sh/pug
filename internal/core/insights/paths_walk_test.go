@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -24,6 +25,39 @@ import (
 type walker struct {
 	flow          *insightsv1.UserFlowQuery
 	from, to, now time.Time
+	hashes        map[string]uint64 // see clickHouseHashes
+}
+
+// clickHouseHashes has a number for each event's id and for each name. The rules leave open which of two events of one
+// millisecond comes first, and which of two names with as many people is among a column's most common ones. The query
+// goes by these numbers there, so the walk has to as well.
+func clickHouseHashes(t *testing.T, conn driver.Conn, people map[string][]action) map[string]uint64 {
+	t.Helper()
+	var names []string
+	for _, events := range people {
+		for _, a := range events {
+			names = append(names, a.kind, pageOf(a))
+		}
+	}
+	slices.Sort(names)
+	rows, err := conn.Query(t.Context(), `SELECT toString(event_id), cityHash64(event_id) % 4194304 FROM events
+		UNION ALL SELECT arrayJoin(?) AS name, cityHash64(name)`, slices.Compact(names))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes := map[string]uint64{}
+	for rows.Next() {
+		var of string
+		var hash uint64
+		if err := rows.Scan(&of, &hash); err != nil {
+			t.Fatal(err)
+		}
+		hashes[of] = hash
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return hashes
 }
 
 const pause = 30 * time.Minute
@@ -126,7 +160,7 @@ type walk struct {
 
 // walk is one person's, or false if they didn't do the event.
 func (w walker) walk(events []action) (walk, bool) {
-	slices.SortFunc(events, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.id, b.id)) })
+	slices.SortFunc(events, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(w.hashes[a.id], w.hashes[b.id])) })
 	columns := int(cmp.Or(w.flow.GetMaxHops(), 5)) + 1
 	last := events[len(events)-1].at
 	open := func(i int) bool { // for whom time runs from event i
@@ -233,11 +267,14 @@ func (w walker) answer(people map[string][]action) string {
 		}
 	}
 
-	// The most common names of each column, by name where there are as many.
+	// The most common names of each column.
 	kept := map[string]bool{}
 	for column := range 11 {
-		names := slices.DeleteFunc(slices.Collect(maps.Keys(through)), func(node string) bool { return !strings.HasPrefix(node, fmt.Sprint(column, " 0 ")) })
-		slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(through[b], through[a]), cmp.Compare(a, b)) })
+		step := fmt.Sprint(column, " 0 ")
+		names := slices.DeleteFunc(slices.Collect(maps.Keys(through)), func(node string) bool { return !strings.HasPrefix(node, step) })
+		slices.SortFunc(names, func(a, b string) int {
+			return cmp.Or(cmp.Compare(through[b], through[a]), cmp.Compare(w.hashes[a[len(step):]], w.hashes[b[len(step):]]))
+		})
 		for _, name := range names[:min(len(names), int(cmp.Or(w.flow.GetMaxNodes(), 20)))] {
 			kept[name] = true
 		}
@@ -383,6 +420,7 @@ func TestIntegration_PathsAreWhatAWalkThroughTheEventsGives(t *testing.T) {
 	random := rand.New(rand.NewPCG(2026, 3))
 	people := madeUpPeople(random, 300)
 	insertActions(t, ch.Conn, "acme", slices.Concat(slices.Collect(maps.Values(people))...)...)
+	hashes := clickHouseHashes(t, ch.Conn, people)
 	differ := 0
 	for range 60 {
 		flow := madeUpFlow(random)
@@ -390,7 +428,7 @@ func TestIntegration_PathsAreWhatAWalkThroughTheEventsGives(t *testing.T) {
 		now := start([]time.Duration{278 * time.Hour, 278*time.Hour + 20*time.Minute, 300 * time.Hour, 500 * time.Hour}[random.IntN(4)])
 		req := pathsReq(flowQuery{})
 		req.GetSpec().SetUserFlow(flow)
-		w := walker{flow: flow, from: req.GetTimeRange().GetFrom().AsTime(), to: req.GetTimeRange().GetTo().AsTime(), now: now}
+		w := walker{flow: flow, from: req.GetTimeRange().GetFrom().AsTime(), to: req.GetTimeRange().GetTo().AsTime(), now: now, hashes: hashes}
 		if got, want := answerText(askPaths(t, e, "acme", req, now)), w.answer(people); got != want {
 			if differ++; differ <= 3 {
 				t.Errorf("asked %v at %v\ngot\n%s\n\nwant\n%s", flow, now, got, want)

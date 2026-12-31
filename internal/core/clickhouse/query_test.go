@@ -122,7 +122,7 @@ func TestConditionConstructors(t *testing.T) {
 	})
 
 	t.Run("In with no values matches nothing", func(t *testing.T) {
-		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In("kind", nil), chq.Eq("x", 1))))
+		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In[string]("kind", nil), chq.Eq("x", 1))))
 		if want := "SELECT 1\nFROM e\nWHERE (0 AND x = ?)"; sql != want {
 			t.Errorf("sql: got %q want %q", sql, want)
 		}

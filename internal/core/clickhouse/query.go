@@ -83,7 +83,7 @@ func compare(col, op string, val any, roundUp bool) Condition {
 
 // In returns a condition: col IN (?, ...). No vals matches nothing: a zero
 // Condition would be dropped by And and match everything.
-func In(col string, vals []string) Condition {
+func In[T any](col string, vals []T) Condition {
 	if len(vals) == 0 {
 		return Condition{sql: "0"}
 	}

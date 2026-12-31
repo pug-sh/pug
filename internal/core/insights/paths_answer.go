@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
@@ -24,38 +25,77 @@ type pathNode struct {
 }
 
 // pathMove is how many people go from a node to the next one, away from the picked event. The picked event is in column 1.
-// The move in column 0 is none: it has how many arrived in from's role and how many are pending in to's, as 0 or 1.
+// The move in column 0 is none: people are as many as arrived or not, by from, and are pending or not, by to, as 1 or 0.
 type pathMove struct {
 	column   uint32
-	from, to pathNode
+	from, to uint64
 	people   uint64
 }
 
 // paths answers a user flow with after or before.
 func (e *Executor) paths(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.UserFlowResult, error) {
+	ask := func(q *chq.Query, scan func(driver.Rows) error) error {
+		sql, args, err := q.WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().Build()
+		if err != nil {
+			slog.WarnContext(ctx, "failed to build paths query", slogx.Error(err), slog.String("project_id", projectID))
+			return &InvalidQueryError{Message: err.Error(), err: err}
+		}
+		if err := e.ch.eachRow(ctx, "query paths", projectID, sql, args, scan); err != nil {
+			return queryFailed(fmt.Errorf("paths: %w", err))
+		}
+		return nil
+	}
 	s := newPathScan(req, projectID, now)
 	q, err := s.moves()
 	if err != nil {
 		slog.WarnContext(ctx, "failed to build paths query", slogx.Error(err), slog.String("project_id", projectID))
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
 	}
-	sql, args, err := q.WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().Build()
-	if err != nil {
-		slog.WarnContext(ctx, "failed to build paths query", slogx.Error(err), slog.String("project_id", projectID))
-		return nil, &InvalidQueryError{Message: err.Error(), err: err}
-	}
 	var moves []pathMove
-	if err := e.ch.eachRow(ctx, "query paths", projectID, sql, args, func(rows driver.Rows) error {
+	steps := map[uint64]bool{}
+	if err := ask(q, func(rows driver.Rows) error {
 		var m pathMove
-		if err := rows.Scan(&m.column, (*uint8)(&m.from.role), &m.from.name, (*uint8)(&m.to.role), &m.to.name, &m.people); err != nil {
+		if err := rows.Scan(&m.column, &m.from, &m.to, &m.people); err != nil {
 			return err
 		}
 		moves = append(moves, m)
+		for _, number := range []uint64{m.from, m.to} {
+			if number >= firstName {
+				steps[number] = true
+			}
+		}
 		return nil
 	}); err != nil {
-		return nil, queryFailed(fmt.Errorf("paths: %w", err))
+		return nil, err
 	}
-	return s.answer(moves), nil
+	names := map[uint64]string{}
+	if len(steps) > 0 {
+		if err := ask(s.names(slices.Sorted(maps.Keys(steps))), func(rows driver.Rows) error {
+			var number uint64
+			var name string
+			if err := rows.Scan(&number, &name); err != nil {
+				return err
+			}
+			names[number] = name
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return s.answer(moves, names), nil
+}
+
+// names asks what the steps with these numbers are called. ClickHouse is done once it has met each of them, which takes far
+// less than to have every name in walks.
+func (s pathScan) names(steps []uint64) *chq.Query {
+	return chq.NewQuery().
+		Select(numberOf(s.name())+" AS number", "toString("+s.name()+")").
+		From("events e").
+		Where(chq.Eq("e.project_id", s.projectID)).
+		Where(s.span()...).
+		Where(chq.In("number", steps)).
+		LimitBy(1, "number").
+		Limit(int64(len(steps)))
 }
 
 // moves counts the walks: a row for each pathMove. ClickHouse ranks the names of each column, since pages with an id in
@@ -65,7 +105,7 @@ func (s pathScan) moves() (*chq.Query, error) {
 	if err != nil {
 		return nil, err
 	}
-	steps := fmt.Sprintf("arrayZip(arrayEnumerate(nodes), nodes, arrayPushBack(arrayPopFront(nodes), (if(ended, %d, %d), '')))", pathEnd, pathGoesOn)
+	steps := fmt.Sprintf("arrayZip(arrayEnumerate(nodes), nodes, arrayPushBack(arrayPopFront(nodes), if(ended, %d, %d)))", pathEnd.number(), pathGoesOn.number())
 	if s.target != nil {
 		drawn := "arrived"
 		if s.spec.GetUserFlow().GetDidNotArrive() {
@@ -74,15 +114,15 @@ func (s pathScan) moves() (*chq.Query, error) {
 		steps = "if(" + drawn + ", " + steps + ", [])"
 	}
 	// As many people move on to a name as then go through it, so it has the same rank in both.
-	rank := func(node, people string) string {
-		return fmt.Sprintf("dense_rank() OVER (PARTITION BY column, %[1]s.1 = %[2]d ORDER BY %[3]s DESC, %[1]s.2)", node, pathStep, people)
+	rank := func(node string) string {
+		return fmt.Sprintf("dense_rank() OVER (PARTITION BY column, %[1]s >= %[2]d ORDER BY %[1]s_people DESC, %[1]s) AS %[1]s_rank", node, firstName)
 	}
 	kept := func(node string) string {
-		return fmt.Sprintf("if(%[1]s.1 = %[2]d AND %[1]s_rank > %[3]d, (%[4]d, ''), %[1]s)", node, pathStep, s.flow.maxNodes, pathOthers)
+		return fmt.Sprintf("if(%[1]s >= %[2]d AND %[1]s_rank > %[3]d, %[4]d, %[1]s)", node, firstName, s.flow.maxNodes, pathOthers.number())
 	}
 	return q.
 		With("moved", chq.NewQuery().
-			Select("arrayConcat([(0, (toUInt8(arrived), ''), (toUInt8(pending), ''))], "+steps+") AS moves").
+			Select("arrayConcat([(0, if(arrived, 1, 0), if(pending, 1, 0))], "+steps+") AS moves").
 			From("walks")).
 		With("counted", chq.NewQuery().
 			Select("move.1 AS column", "move.2 AS source", "move.3 AS target", "count() AS people").
@@ -93,13 +133,10 @@ func (s pathScan) moves() (*chq.Query, error) {
 			Select("*", "sum(people) OVER (PARTITION BY column, source) AS source_people", "sum(people) OVER (PARTITION BY column, target) AS target_people").
 			From("counted")).
 		With("ranked", chq.NewQuery().
-			Select("*", rank("source", "source_people")+" AS source_rank", rank("target", "target_people")+" AS target_rank").
+			Select("column", "source", "target", "people", rank("source"), rank("target")).
 			From("summed")).
-		With("named", chq.NewQuery().
-			Select("column", kept("source")+" AS a", kept("target")+" AS b", "people").
-			From("ranked")).
-		Select("toUInt32(column)", "a.1", "a.2", "b.1", "b.2", "sum(people)").
-		From("named").
+		Select("toUInt32(column)", kept("source")+" AS a", kept("target")+" AS b", "sum(people)").
+		From("ranked").
 		GroupBy("column", "a", "b"), nil
 }
 
@@ -115,33 +152,38 @@ func comparePlaces(a, b pathPlace) int {
 }
 
 // answer makes nodes and links of the moves.
-func (s pathScan) answer(moves []pathMove) *insightsv1.UserFlowResult {
-	type link struct {
-		from, to pathPlace
-		people   int64
+func (s pathScan) answer(moves []pathMove, names map[uint64]string) *insightsv1.UserFlowResult {
+	node := func(number uint64) pathNode {
+		if number < firstName {
+			return pathNode{role: pathRole(number >> flagBits)}
+		}
+		if name, ok := names[number]; ok {
+			return pathNode{name: name}
+		}
+		return pathNode{role: pathOthers} // its events are gone since they were counted
 	}
+	type band struct{ from, to pathPlace }
 	var total, arrived, pending int64
-	var links []link
-	through, ended := map[pathPlace]int64{}, map[pathPlace]int64{}
+	through, ended, bands := map[pathPlace]int64{}, map[pathPlace]int64{}, map[band]int64{}
 	for _, m := range moves {
 		people := int64(m.people)
 		if m.column == 0 {
 			total += people
-			arrived += int64(m.from.role) * people
-			pending += int64(m.to.role) * people
+			arrived += int64(m.from) * people
+			pending += int64(m.to) * people
 			continue
 		}
-		from := pathPlace{m.column - 1, m.from}
+		from, to := pathPlace{m.column - 1, node(m.from)}, pathPlace{m.column, node(m.to)}
 		through[from] += people
 		switch {
-		case m.to.role == pathEnd:
+		case to.role == pathEnd:
 			ended[from] += people
-		case m.to.role != pathGoesOn:
-			links = append(links, link{from, pathPlace{m.column, m.to}, people})
+		case to.role != pathGoesOn:
+			bands[band{from, to}] += people
 		}
 	}
-	slices.SortFunc(links, func(a, b link) int {
-		return cmp.Or(cmp.Compare(b.people, a.people), comparePlaces(a.from, b.from), comparePlaces(a.to, b.to))
+	links := slices.SortedFunc(maps.Keys(bands), func(a, b band) int {
+		return cmp.Or(cmp.Compare(bands[b], bands[a]), comparePlaces(a.from, b.from), comparePlaces(a.to, b.to))
 	})
 	links = links[:min(len(links), int(s.flow.maxLinks))]
 
@@ -182,7 +224,7 @@ func (s pathScan) answer(moves []pathMove) *insightsv1.UserFlowResult {
 			source, target = target, source
 		}
 		protoLinks[i] = insightsv1.UserFlowLink_builder{
-			Source: proto.String(ids[source]), Target: proto.String(ids[target]), Value: proto.Int64(l.people),
+			Source: proto.String(ids[source]), Target: proto.String(ids[target]), Value: proto.Int64(bands[l]),
 		}.Build()
 	}
 	result.SetLinks(protoLinks)

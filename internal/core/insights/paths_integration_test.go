@@ -44,8 +44,7 @@ func askPaths(t *testing.T, e *insights.Executor, project string, req *insightsv
 }
 
 // story reads what somebody did from a line such as "signed_up 0, viewed@home 5m, bought 1h10m", each with its time. What
-// follows the @ is the event's page. Events of the same time have ids in the order of the line: ClickHouse sorts them by
-// their second half.
+// follows the @ is the event's page.
 func story(user, line string) []action {
 	var events []action
 	id := uuid.NewSHA1(uuid.Nil, []byte(user+line))
@@ -186,7 +185,6 @@ func TestIntegration_PathsAfterAndBefore(t *testing.T) {
 		{"a moment too late", flowQuery{After: signedUp}, "signed_up 278h, viewed 278h10m", "nobody"},
 		{"as many steps as there are columns", flowQuery{After: signedUp, MaxHops: proto.Int32(2)}, "signed_up 0, viewed 1m, bought 2m", "signed_up > viewed > bought."},
 		{"more than that", flowQuery{After: signedUp, MaxHops: proto.Int32(2)}, "signed_up 0, viewed 1m, bought 2m, viewed 3m", "signed_up > viewed > bought..."},
-		{"at the same moment", flowQuery{After: signedUp}, "viewed 0, signed_up 0, bought 0", "signed_up > bought."},
 		{"an event with a filter", flowQuery{After: kindIs("viewed", equals("page", "pricing"))}, "viewed@home 0, viewed@pricing 1m, bought 2m", "viewed > bought."},
 		{"an event of any kind", flowQuery{After: kindIs("", equals("page", "pricing"))}, "viewed@home 0, clicked@pricing 1m, bought 2m", " > bought."},
 
@@ -356,6 +354,7 @@ func TestIntegration_PathsBetween(t *testing.T) {
 		{"on another visit", buying, "signed_up 0, viewed 20m, bought 50m0.001s", false, "signed_up > viewed."},
 		{"left out in between", flowQuery{After: signedUp, Before: bought, LeaveOut: []string{"viewed", "bought"}}, "signed_up 0, viewed 1m, asked 2m, bought 3m", true, "signed_up > asked > $arrived > bought"},
 		{"like the last one", flowQuery{After: signedUp, Before: kindIs("bought", equals("page", "app"))}, "signed_up 0, viewed 1m, bought@web 2m, bought@app 3m", true, "signed_up > viewed > $arrived > bought"},
+		{"a number that some don't have", flowQuery{After: kindIs("viewed", moreThan("page", "10")), Before: kindIs("bought", moreThan("page", "10"))}, "viewed@home 0, viewed@12 1m, bought@home 2m, bought@11 3m", true, "viewed > $arrived > $arrived > bought"},
 
 		{"one and the next", flowQuery{After: bought, Before: bought}, "bought 0, viewed 1m, bought 2m, asked 3m", true, "bought > viewed > $arrived > bought"},
 		{"one isn't two", flowQuery{After: bought, Before: bought}, "bought 0, viewed 1m", false, "bought > viewed."},
@@ -526,7 +525,7 @@ func TestIntegration_PathsHaveTheMostCommonSteps(t *testing.T) {
 	each(4, "signed_up 0, viewed 1m, bought 2m")
 	each(3, "signed_up 0, $others 1m, bought 2m") // a name like any other
 	each(2, "signed_up 0, asked 1m, bought 2m")
-	each(2, "signed_up 0, called 1m, viewed 2m")
+	each(1, "signed_up 0, called 1m, viewed 2m")
 	each(1, "signed_up 0, bought 2h")
 	insertActions(t, ch.Conn, "acme", events...)
 
@@ -536,34 +535,34 @@ func TestIntegration_PathsHaveTheMostCommonSteps(t *testing.T) {
 		want string
 	}{
 		{"two of each column", flowQuery{MaxNodes: proto.Int32(2)}, `
-0: signed_up 12
-1: viewed 4, $others 3, (others) 4, $came_back_later 1
-2: bought 10 (10), viewed 2 (2)
+0: signed_up 11
+1: viewed 4, $others 3, (others) 3, $came_back_later 1
+2: bought 10 (10), viewed 1 (1)
 0 signed_up > 1 viewed: 4
-0 signed_up > 1 (others): 4
 1 viewed > 2 bought: 4
 0 signed_up > 1 $others: 3
+0 signed_up > 1 (others): 3
 1 $others > 2 bought: 3
 1 (others) > 2 bought: 2
-1 (others) > 2 viewed: 2
 0 signed_up > 1 $came_back_later: 1
+1 (others) > 2 viewed: 1
 1 $came_back_later > 2 bought: 1`},
-		{"three, by name where there are as many", flowQuery{MaxNodes: proto.Int32(3)}, `
-0: signed_up 12
-1: viewed 4, $others 3, asked 2, (others) 2, $came_back_later 1
-2: bought 10 (10), viewed 2 (2)
+		{"three", flowQuery{MaxNodes: proto.Int32(3)}, `
+0: signed_up 11
+1: viewed 4, $others 3, asked 2, (others) 1, $came_back_later 1
+2: bought 10 (10), viewed 1 (1)
 0 signed_up > 1 viewed: 4
 1 viewed > 2 bought: 4
 0 signed_up > 1 $others: 3
 1 $others > 2 bought: 3
 0 signed_up > 1 asked: 2
-0 signed_up > 1 (others): 2
 1 asked > 2 bought: 2
-1 (others) > 2 viewed: 2
+0 signed_up > 1 (others): 1
 0 signed_up > 1 $came_back_later: 1
+1 (others) > 2 viewed: 1
 1 $came_back_later > 2 bought: 1`},
 		{"three bands", flowQuery{MaxLinks: proto.Int32(3)}, `
-0: signed_up 12
+0: signed_up 11
 1: viewed 4, $others 3
 2: bought 10 (10)
 0 signed_up > 1 viewed: 4

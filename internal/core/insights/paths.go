@@ -2,6 +2,9 @@ package insights
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
@@ -34,6 +37,37 @@ const (
 	pathEnd                      // no node: the path ends before it
 	pathGoesOn                   // no node: the path goes on, but the columns don't
 )
+
+// The queries go by numbers, since of a large project's events nothing else fits into memory: ClickHouse keeps an array of
+// numbers in one piece, but one of strings or tuples in a piece for each element.
+//
+// An event is a number of 128 bits. Its upper half is a stamp, the time in milliseconds and then stampBits of a hash of its
+// id, so events of one time have an order too. Its lower half is a mark, a hash of its name whose last bits are the flags
+// below. A node is a mark without flags, or for what isn't a step, the number of its role.
+const (
+	stampBits = 22
+	flagBits  = 5
+	nameMask  = ^uint64(1<<flagBits - 1)
+)
+
+const (
+	isShown    = 1 << iota // the event is a step
+	isStart                // a path can begin with it
+	isTarget               // a path can end with it
+	likePicked             // it has the kind of the picked event
+	likeTarget             // it has the kind of the target
+)
+
+// number is what a role is among the nodes. No name has a hash that small: they start at firstName.
+func (r pathRole) number() uint64 { return uint64(r) << flagBits }
+
+const firstName = uint64(8) << flagBits
+
+// numberOf is SQL for what a name is among the nodes.
+func numberOf(name string) string { return fmt.Sprintf("bitAnd(cityHash64(%s), %d)", name, nameMask) }
+
+// has is SQL for whether a mark x has a flag.
+func has(flag int) string { return fmt.Sprintf("bitAnd(x, %d) > 0", flag) }
 
 // pathScan is what a user flow with after or before asks.
 type pathScan struct {
@@ -76,7 +110,7 @@ func (s pathScan) columns() int { return int(s.flow.maxHops) + 1 }
 // walks is a query with the CTE walks, one row for each person who did the picked event in the dates:
 //
 //	user_key  who
-//	nodes     their path from the picked event on, away from it, as (role, name). It has at most a node for each column.
+//	nodes     their path from the picked event on, away from it, as numbers. It has at most a node for each column.
 //	ended     whether nothing comes after the last node, rather than more than there are columns
 //	arrived   whether they got to the target in time
 //	pending   whether that, or their path, can still change
@@ -98,9 +132,8 @@ func (s pathScan) walks() (*chq.Query, error) {
 		With("timelines", s.timelines()).
 		With("reaches", s.reaches()).
 		With("ways", s.ways()).
-		With("marks", s.marks()).
-		With("trimmed", s.trimmed()).
 		With("trails", s.trails()).
+		With("trimmed", s.trimmed()).
 		With("walks", s.nodes()), nil
 }
 
@@ -129,30 +162,42 @@ func (s pathScan) isPicked() (chq.Condition, error) {
 
 const eventMillis = "toUnixTimestamp64Milli(e.occur_time)"
 
-// pickedEvents has each person's first picked event in the dates. Events of one millisecond go by their ids.
+var eventStamp = fmt.Sprintf("bitShiftLeft(toUInt64(%s), %d) + cityHash64(e.event_id) %% %d", eventMillis, stampBits, 1<<stampBits)
+
+// pickedEvents has the stamp of each person's first picked event in the dates, its time, and the time of their last one.
 func (s pathScan) pickedEvents() (*chq.Query, error) {
 	is, err := s.isPicked()
 	if err != nil {
 		return nil, err
 	}
 	return chq.NewQuery().
-		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "min(("+eventMillis+", e.event_id)) AS first").
+		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "min("+eventStamp+") AS stamp", "min("+eventMillis+") AS first", "max("+eventMillis+") AS last").
 		From(profiles.IdentityJoinedEvents()).
 		Where(s.ofPeople()...).
 		Where(is, chq.Gte("e.occur_time", s.from), chq.Lt("e.occur_time", s.to)).
 		GroupBy("user_key"), nil
 }
 
-// eventsAround has every event that can be on a path or say where one ends, also those that aren't shown.
-func (s pathScan) eventsAround() (*chq.Query, error) {
+// span is the time that paths can go through, which is more than the dates.
+func (s pathScan) span() []chq.Condition {
 	from, to := s.from, conversionEnd(s.to, s.limit, s.now)
 	if s.backward {
 		from, to = s.from.Add(-s.limit), s.to
 	}
-	name := "CAST(e.kind AS String)"
+	return []chq.Condition{chq.Gte("e.occur_time", from), chq.Lt("e.occur_time", to)}
+}
+
+// name is SQL for what an event e is called as a step. Without a name it can't be one.
+func (s pathScan) name() string {
 	if s.flow.nodeKind == insightsv1.UserFlowQuery_NODE_KIND_PROPERTY {
-		name = chq.PropertyExprAliased(s.flow.nodeProperty, "e")
+		return chq.PropertyExprAliased(s.flow.nodeProperty, "e")
 	}
+	return "e.kind"
+}
+
+// eventsAround has every event that can be on a path or say where one ends, also those that aren't shown.
+func (s pathScan) eventsAround() (*chq.Query, error) {
+	name := s.name()
 	shown := chq.RawCond(name + " != ''")
 	if scope := s.spec.GetUserFlow().GetScope(); scope != nil {
 		in, err := chq.EventConditionAliased([]*commonv1.EventFilter{scope}, s.projectID, "e")
@@ -165,30 +210,29 @@ func (s pathScan) eventsAround() (*chq.Query, error) {
 		named := chq.In(name, out)
 		shown = chq.And(shown, chq.RawCond("NOT ("+named.SQL()+")", named.Args()...))
 	}
-	starts, arrives := chq.RawCond("0"), chq.RawCond("0")
+	flags := map[int]chq.Condition{isShown: shown, likePicked: isKindOf(s.picked)}
 	if s.target != nil {
-		is, err := s.isPicked()
+		starts, err := s.isPicked()
 		if err != nil {
 			return nil, err
 		}
-		starts = chq.And(is, chq.Lt("e.occur_time", s.to))
-		if arrives, err = chq.EventConditionAliased([]*commonv1.EventFilter{s.target}, s.projectID, "e"); err != nil {
+		flags[isStart] = chq.And(starts, chq.Lt("e.occur_time", s.to))
+		if flags[isTarget], err = chq.EventConditionAliased([]*commonv1.EventFilter{s.target}, s.projectID, "e"); err != nil {
 			return nil, fmt.Errorf("user flow: %w", err)
 		}
+		flags[likeTarget] = isKindOf(s.target)
 	}
-	q := chq.NewQuery().Select(profiles.IdentityUserKeyExpr()+" AS user_key", eventMillis+" AS ms", "e.event_id AS id", name+" AS name")
-	for _, column := range []struct {
-		name string
-		is   chq.Condition
-	}{
-		{"shown", shown}, {"starts", starts}, {"arrives", arrives}, {"picked_kind", isKindOf(s.picked)}, {"target_kind", isKindOf(s.target)},
-	} {
-		q.SelectExpr("toBool("+column.is.SQL()+") AS "+column.name, column.is.Args()...)
+	mark, args := []string{numberOf(name)}, []any(nil)
+	for _, flag := range slices.Sorted(maps.Keys(flags)) {
+		mark = append(mark, fmt.Sprintf("if(%s, %d, 0)", flags[flag].SQL(), flag))
+		args = append(args, flags[flag].Args()...)
 	}
-	return q.
+	return chq.NewQuery().
+		Select(profiles.IdentityUserKeyExpr()+" AS user_key", eventMillis+" AS ms", eventStamp+" AS stamp").
+		SelectExpr("bitOr(bitShiftLeft(toUInt128(stamp), 64), "+strings.Join(mark, " + ")+") AS event", args...).
 		From(profiles.IdentityJoinedEvents()).
 		Where(s.ofPeople()...).
-		Where(chq.Gte("e.occur_time", from), chq.Lt("e.occur_time", to)), nil
+		Where(s.span()...), nil
 }
 
 // isKindOf holds for the events e of the kind that filter names, or for all if it names none.
@@ -209,75 +253,73 @@ func (s pathScan) timeUnit() int64 {
 	return 1
 }
 
-// people has each person's events in the order that their path is walked, each as (ms, id, name, shown, starts, arrives,
-// picked_kind, target_kind). An event that was delivered twice is in there once.
+// people has each person's events in the order that their path is walked. One that was delivered twice is in there once.
 func (s pathScan) people() *chq.Query {
-	limit, sorted := s.limit.Milliseconds(), "arraySort"
-	near := fmt.Sprintf("(e.ms, e.id) >= p.first AND e.ms <= tupleElement(p.first, 1) + %d", limit)
+	limit, unit, sorted := s.limit.Milliseconds(), s.timeUnit(), "arraySort"
+	near := fmt.Sprintf("e.stamp >= p.stamp AND e.ms <= p.first + %d", limit)
 	switch {
 	case s.backward:
 		sorted = "arrayReverseSort"
-		near = fmt.Sprintf("(e.ms, e.id) <= p.first AND e.ms >= tupleElement(p.first, 1) - %d", limit)
+		near = fmt.Sprintf("e.stamp <= p.stamp AND e.ms >= p.first - %d", limit)
 	case s.target != nil: // a later one can be what led to the target, and that can come first in its unit of time
-		near = fmt.Sprintf("intDiv(e.ms, %[1]d) >= intDiv(tupleElement(p.first, 1), %[1]d)", s.timeUnit())
+		near = fmt.Sprintf("intDiv(e.ms, %[1]d) BETWEEN intDiv(p.first, %[1]d) AND intDiv(p.last, %[1]d) + %[2]d", unit, limit/unit)
 	}
 	return chq.NewQuery().
-		Select("e.user_key AS user_key", "arrayCompact(x -> x.2, "+sorted+"(x -> (x.1, x.2), "+
-			"groupArray((e.ms, e.id, e.name, e.shown, e.starts, e.arrives, e.picked_kind, e.target_kind)))) AS events").
+		Select("e.user_key AS user_key", "arrayCompact(x -> bitShiftRight(x, 64), "+sorted+"(groupArray(e.event))) AS events").
 		From("events_around AS e INNER JOIN picked AS p ON p.user_key = e.user_key").
 		Where(chq.RawCond(near)).
 		GroupBy("user_key")
 }
 
-// timelines adds to people what says where a path can go. Each is an array beside events: the lambdas get them as
-// arguments, since one that looked into an array from outside would copy it for each of its elements.
+// timelines takes the events of people apart, and adds what says where a path can go. Each is an array beside marks: the
+// lambdas get them as arguments, since one that looked into an array from outside would copy it for each of its elements.
 func (s pathScan) timelines() *chq.Query {
 	q := chq.NewQuery().
-		Select("user_key", "events", "arrayMap(x -> x.1, events) AS ms").
+		Select("user_key", "arrayMap(x -> toUInt64(x), events) AS marks", fmt.Sprintf("arrayMap(x -> toInt64(bitShiftRight(x, %d)), events) AS ms", 64+stampBits)).
 		Select(fmt.Sprintf("arrayMap(d -> abs(d) > %d, arrayDifference(ms)) AS pauses", visitPause.Milliseconds()), "arrayCumSum(pauses) AS visits").
 		From("people")
 	if s.target == nil {
 		return q
 	}
-	// A value of the next event that arrives, after each, or -1.
-	next := func(of string) string {
-		return fmt.Sprintf("arrayPushBack(arrayPopFront(arrayReverseFill(v -> v >= 0, arrayMap((x, v) -> if(x.6, toInt64(v), -1), events, %s))), -1)", of)
+	clock := fmt.Sprintf("intDiv(m, %d)", s.timeUnit())
+	if s.visit {
+		clock += " + bitShiftLeft(toInt64(visit), 42)" // so no limit reaches into another visit
 	}
+	targets := "arrayMap((x, time) -> if(" + has(isTarget) + ", time, -1), marks, times)"
 	return q.Select(
-		fmt.Sprintf("arrayMap(m -> intDiv(m, %d), ms) AS times", s.timeUnit()),
-		next("arrayEnumerate(events)")+" AS next_places",
-		next("times")+" AS next_times",
-		next("visits")+" AS next_visits",
-		// And the time of the last one before each.
-		"arrayPushFront(arrayPopBack(arrayFill(v -> v >= 0, arrayMap((x, v) -> if(x.6, toInt64(v), -1), events, times))), -1) AS last_times",
+		"arrayMap((m, visit) -> "+clock+", ms, visits) AS times",
+		// The time of the next target after each event, and that of the last one before it, or -1.
+		"arrayPushBack(arrayPopFront(arrayReverseFill(time -> time >= 0, "+targets+")), -1) AS next_times",
+		"arrayPushFront(arrayPopBack(arrayFill(time -> time >= 0, "+targets+")), -1) AS last_times",
 	)
 }
 
-// reaches adds to timelines from which place in events a path begins, at which it ends, whether that is the target, and
+// reaches adds to timelines from which place in marks a path begins, at which it ends, whether that is the target, and
 // whether there is time left.
 func (s pathScan) reaches() *chq.Query {
-	q := chq.NewQuery().Select("user_key", "events", "pauses").From("timelines")
+	q := chq.NewQuery().Select("user_key", "marks", "pauses").From("timelines")
 	if s.target == nil {
-		ends := "length(events)" // people has none that is further away
+		ends := "length(marks)" // people has none that is further away
 		if s.visit {
-			ends = "arrayLastIndex(v -> v = 0, visits)"
+			ends = "arrayLastIndex(visit -> visit = 0, visits)"
 		}
 		return q.Select("1 AS begins", ends+" AS ends", "false AS arrived", s.timeLeft("1")+" AS time_left")
 	}
-	inTime := fmt.Sprintf("next_time >= 0 AND next_time - time <= %d", s.limit.Milliseconds()/s.timeUnit())
+	inTime := func(next, start string) string {
+		return fmt.Sprintf("%[1]s >= 0 AND %[1]s - %[2]s <= %[3]d", next, start, s.limit.Milliseconds()/s.timeUnit())
+	}
 	reachable := fmt.Sprintf("m <= ms[begins] + %d", s.limit.Milliseconds())
 	if s.visit {
-		inTime += " AND next_visit = visit"
 		reachable += " AND visit = visits[begins]"
 	}
 	return q.Select(
-		"arrayMap((time, next_time, visit, next_visit) -> "+inTime+", times, next_times, visits, next_visits) AS leads",
 		// The first that led there, as in a funnel. In the same unit of time it doesn't matter which of the two was first.
-		"arrayFirstIndex((x, lead, time, last_time) -> x.5 AND (lead OR last_time = time), events, leads, times, last_times) AS led",
+		"arrayFirstIndex((x, time, next, last) -> "+has(isStart)+" AND ("+inTime("next", "time")+" OR last = time), marks, times, next_times, last_times) AS led",
 		"led > 0 AS arrived",
-		"if(arrived, led, arrayFirstIndex(x -> x.5, events)) AS begins",
-		"multiIf(arrived AND leads[led], next_places[led], arrived, led, arrayLastIndex((m, visit) -> "+reachable+", ms, visits)) AS ends",
-		s.timeLeft("arrayLastIndex(x -> x.5, events)")+" AS time_left",
+		"if(arrived, led, arrayFirstIndex(x -> "+has(isStart)+", marks)) AS begins",
+		"multiIf(NOT arrived, arrayLastIndex((m, visit) -> "+reachable+", ms, visits), "+inTime("next_times[led]", "times[led]")+
+			", arrayFirstIndex((x, place) -> "+has(isTarget)+" AND place > led, marks, arrayEnumerate(marks)), led) AS ends",
+		s.timeLeft("arrayLastIndex(x -> "+has(isStart)+", marks)")+" AS time_left",
 	)
 }
 
@@ -293,62 +335,54 @@ func (s pathScan) timeLeft(place string) string {
 	return left
 }
 
-// ways takes from reaches the events that a path has after the picked one, and what its steps are compared with.
+// ways takes from reaches the events that a path has after the picked one, and the names of its two ends.
 func (s pathScan) ways() *chq.Query {
 	return chq.NewQuery().
 		Select("user_key", "arrived", "time_left", "ends - begins AS away",
-			"arraySlice(events, begins + 1, away) AS further", "arraySlice(pauses, begins + 1, away) AS breaks",
-			"tupleElement(events[begins], 3) AS first_name", "tupleElement(events[ends], 3) AS last_name").
+			"arraySlice(marks, begins + 1, away) AS further", "arraySlice(pauses, begins + 1, away) AS breaks",
+			fmt.Sprintf("bitAnd(marks[begins], %d) AS first_name", nameMask), fmt.Sprintf("bitAnd(marks[ends], %d) AS last_name", nameMask)).
 		From("reaches")
 }
 
-// The rest makes walks of ways, in several CTEs: a name in a SELECT stands for its whole expression wherever it is used, so
-// with all of this in one, ClickHouse took most of a small question's time to analyse it.
-
-// marks has what somebody did after the picked event, each as (role, name, whether it is like the picked event, whether it
-// is like the target). The target itself isn't one of them, but a pause before it is.
-func (s pathScan) marks() *chq.Query {
+// trails has the marks of what somebody did after the picked event, without the target but with a pause before it.
+func (s pathScan) trails() *chq.Query {
 	return chq.NewQuery().
-		Select("user_key", "arrived", "time_left",
-			fmt.Sprintf("arrayFlatten(arrayMap((x, pause, place) -> arrayConcat(if(pause, [(%d, '', 0, 0)], []), "+
-				"if(x.4 AND NOT (arrived AND place = away), [(%d, x.3, x.7 AND x.3 = first_name, x.8 AND x.3 = last_name)], [])), "+
-				"further, breaks, arrayEnumerate(further))) AS named", pathCameBack, pathStep)).
+		Select("user_key", "arrived", "time_left", "first_name", "last_name",
+			fmt.Sprintf("arrayFilter(x -> x > 0, arrayFlatten(arrayMap((x, pause, place) -> "+
+				"[if(pause, %d, 0), if(%s AND NOT (arrived AND place = away), x, 0)], further, breaks, arrayEnumerate(further)))) AS trail",
+				pathCameBack.number(), has(isShown))).
 		From("ways")
 }
 
-// trimmed takes from marks the first ones that are like the picked event, which swallows them, and says how many are left
-// before the last ones that the target swallows.
+// trimmed makes steps of trails: without the first marks that are like the picked event, which swallows them, or the last
+// ones that the target swallows. Of neighbours with the same name one is left.
 func (s pathScan) trimmed() *chq.Query {
+	like := func(flag uint64, name string) string {
+		return fmt.Sprintf("bitAnd(x, %d) = %s + %d", nameMask|flag, name, flag)
+	}
 	return chq.NewQuery().
 		Select("user_key", "arrived", "time_left",
-			"arrayFilter((x, others) -> others > 0, named, arrayCumSum(x -> NOT x.3, named)) AS beyond",
-			"if(arrived, arrayLastIndex(x -> NOT x.4, beyond), length(beyond)) AS kept").
-		From("marks")
-}
-
-// trails has the steps, where neighbours with the same name are one.
-func (s pathScan) trails() *chq.Query {
-	return chq.NewQuery().
-		Select("user_key", "arrived", "time_left", "arrayCompact(arrayMap(x -> (x.1, x.2), arraySlice(beyond, 1, kept))) AS steps").
-		From("trimmed")
+			"arrayFirstIndex(x -> NOT "+like(likePicked, "first_name")+", arrayPushBack(trail, 0)) AS from_place",
+			"if(arrived, arrayLastIndex(x -> NOT "+like(likeTarget, "last_name")+", trail), length(trail)) AS to_place",
+			fmt.Sprintf("arrayCompact(arrayMap(x -> bitAnd(x, %d), arraySlice(trail, from_place, greatest(to_place - from_place + 1, 0)))) AS steps", nameMask)).
+		From("trails")
 }
 
 // nodes fits the steps into the columns.
 func (s pathScan) nodes() *chq.Query {
 	columns := s.columns()
-	node := func(role pathRole) string { return fmt.Sprintf("(%d, '')", role) }
-	drawn := fmt.Sprintf("arraySlice(arrayPushFront(steps, %s), 1, %d)", node(pathPicked), columns)
+	drawn := fmt.Sprintf("arraySlice(arrayPushFront(steps, %d), 1, %d)", pathPicked.number(), columns)
 	// Who can still change the answer: without a target, whoever's path has room for more.
 	pending := "time_left AND ended"
 	if s.target != nil {
 		pending = "time_left AND NOT arrived"
 		// Whoever arrived is in the last column, however many steps it took.
 		between := columns - 2
-		drawn = fmt.Sprintf("if(arrived, arrayConcat([%[1]s], arrayResize("+
-			"if(length(steps) > %[2]d, arrayPushBack(arraySlice(steps, 1, %[3]d), %[4]s), steps), %[2]d, %[5]s), [%[1]s]), %[6]s)",
-			node(pathPicked), between, between-1, node(pathMore), node(pathArrived), drawn)
+		drawn = fmt.Sprintf("if(arrived, arrayConcat([%[1]d], arrayResize("+
+			"if(length(steps) > %[2]d, arrayPushBack(arraySlice(steps, 1, %[3]d), %[4]d), steps), %[2]d, %[5]d), [%[1]d]), %[6]s)",
+			pathPicked.number(), between, between-1, pathMore.number(), pathArrived.number(), drawn)
 	}
 	return chq.NewQuery().
 		Select("user_key", "arrived", fmt.Sprintf("NOT arrived AND length(steps) < %d AS ended", columns), drawn+" AS nodes", pending+" AS pending").
-		From("trails")
+		From("trimmed")
 }
