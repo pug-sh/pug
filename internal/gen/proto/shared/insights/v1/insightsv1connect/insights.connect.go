@@ -59,8 +59,8 @@ type InsightsServiceClient interface {
 	// - INSIGHT_TYPE_TRENDS: how often something happens, how many people do it, what a
 	//   property of it adds up to, or a session metric, over time and by property values.
 	// - INSIGHT_TYPE_SEGMENTATION: any of these as one number for all of time_range.
-	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, and where they
-	//   stop.
+	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, where they stop,
+	//   and how that conversion rate changes over time.
 	// - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
 	//   lifetime value (LTV) and return on ad spend (ROAS).
 	// - INSIGHT_TYPE_NEW_AND_LOST: how many people are new, came back, stayed or were lost
@@ -218,8 +218,8 @@ type InsightsServiceHandler interface {
 	// - INSIGHT_TYPE_TRENDS: how often something happens, how many people do it, what a
 	//   property of it adds up to, or a session metric, over time and by property values.
 	// - INSIGHT_TYPE_SEGMENTATION: any of these as one number for all of time_range.
-	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, and where they
-	//   stop.
+	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, where they stop,
+	//   and how that conversion rate changes over time.
 	// - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
 	//   lifetime value (LTV) and return on ad spend (ROAS).
 	// - INSIGHT_TYPE_NEW_AND_LOST: how many people are new, came back, stayed or were lost
