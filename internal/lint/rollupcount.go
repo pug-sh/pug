@@ -17,7 +17,7 @@ var RollupCount = &analysis.Analyzer{
 }
 
 var (
-	cntName        = regexp.MustCompile(`\bcnt\b`)
+	cntName        = regexp.MustCompile(`\bcnt\b`)          // puglint:exempt (the name itself)
 	cntDefinition  = regexp.MustCompile(`(?i)\bas\s+cnt\b`) // a result called cnt, of whatever table
 	correctionName = regexp.MustCompile(`\bcorrection\b`)
 )
@@ -27,6 +27,9 @@ func runRollupCount(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	eachFile(pass, func(w *fileWalk, file *ast.File) {
+		if ast.IsGenerated(file) { // sqlc's queries, whose cnt is a count of Postgres rows
+			return
+		}
 		for _, decl := range file.Decls {
 			name := "declaration"
 			switch d := decl.(type) {
