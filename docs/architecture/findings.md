@@ -260,7 +260,9 @@ they are counted.
 
 That range and `baseline` look at different days, so a count can be under its range
 and over its baseline, or the other way round. A client should say "fewer" or "more"
-by the range, and [`hypotheses`](#what-might-explain-it) are empty there.
+by the range, and "fewer" for a count that lies within it and isn't `usual`, since pug
+noted a fall there. [`hypotheses`](#what-might-explain-it) are empty where the range
+and the baseline disagree.
 
 **Any other window**, such as six hours or a week from Monday to Sunday, goes by the
 range of the weeks that count, widened at each end by a factor of 1.2 or by twice the
