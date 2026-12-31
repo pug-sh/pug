@@ -41,7 +41,7 @@ func TestList_PageSize(t *testing.T) {
 	seedCHProfiles(t, ctx, ch, projectID, people)
 
 	conn := &countingConn{Conn: ch.Conn}
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, conn), nil), projectID)
 
 	var everyone []string
 	for _, page := range receiveListPages(t, ctx, client, &profilesv1.ListRequest{}) {
@@ -118,7 +118,7 @@ func TestList_NoOneSendsNoMessage(t *testing.T) {
 
 	ctx := context.Background()
 	ch := testutil.SetupClickHouse(t)
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), xid.New().String())
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), xid.New().String())
 
 	for name, size := range map[string]*int32{"unset": nil, "page_size 40": proto.Int32(40)} {
 		t.Run(name, func(t *testing.T) {
