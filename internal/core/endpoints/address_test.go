@@ -7,20 +7,22 @@ import (
 )
 
 func TestParseAddress(t *testing.T) {
-	long := strings.Repeat("x", 99)
+	long, zeros := strings.Repeat("x", 99), strings.Repeat("0", 400)
 	for raw, want := range map[string]string{
-		"www.example.com/data":             "www.example.com/data",
-		"https://www.example.com/data":     "www.example.com/data",
-		"HTTPS://WWW.Example.com/Data/":    "www.example.com/Data",
-		" example.com/data\n":              "example.com/data",
-		"example.com./data":                "example.com/data",
-		"example.com:443/data":             "example.com/data",
-		"https://example.com:8443/data":    "example.com:8443/data",
-		"example.com/a/b-c_d.e~f":          "example.com/a/b-c_d.e~f",
-		"https://Bücher.example/daten":     "xn--bcher-kva.example/daten",
-		"qa--shop.example.com/data":        "qa--shop.example.com/data",
-		"example.com/" + long:              "example.com/" + long,
-		"https://example.com/data.v2/pug/": "example.com/data.v2/pug",
+		"www.example.com/data":               "www.example.com/data",
+		"https://www.example.com/data":       "www.example.com/data",
+		"HTTPS://WWW.Example.com/Data/":      "www.example.com/Data",
+		" example.com/data\n":                "example.com/data",
+		"example.com./data":                  "example.com/data",
+		"example.com:443/data":               "example.com/data",
+		"https://example.com:8443/data":      "example.com:8443/data",
+		"example.com:0443/data":              "example.com/data",
+		"example.com:" + zeros + "8443/data": "example.com:8443/data", // or it wouldn't fit into the table
+		"example.com/a/b-c_d.e~f":            "example.com/a/b-c_d.e~f",
+		"https://Bücher.example/daten":       "xn--bcher-kva.example/daten",
+		"qa--shop.example.com/data":          "qa--shop.example.com/data",
+		"example.com/" + long:                "example.com/" + long,
+		"https://example.com/data.v2/pug/":   "example.com/data.v2/pug",
 	} {
 		if got, err := ParseAddress(raw); got != want || err != nil {
 			t.Errorf("ParseAddress(%q) = %q, %v; want %q", raw, got, err, want)

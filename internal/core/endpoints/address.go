@@ -30,9 +30,10 @@ func ParseAddress(raw string) (string, error) {
 	if err != nil || u.Scheme != "https" || u.User != nil || strings.ContainsAny(raw, "?#") {
 		return "", ErrAddress
 	}
-	host, port, hasPort := strings.Cut(u.Host, ":")
+	host, digits, hasPort := strings.Cut(u.Host, ":")
+	port := uint64(443)
 	if hasPort {
-		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		if port, err = strconv.ParseUint(digits, 10, 16); err != nil || port == 0 {
 			return "", ErrAddress
 		}
 	}
@@ -45,8 +46,8 @@ func ParseAddress(raw string) (string, error) {
 	if host, err = domainname.Normalize(host); err != nil {
 		return "", ErrAddress
 	}
-	if hasPort && port != "443" {
-		host += ":" + port
+	if port != 443 {
+		host += ":" + strconv.FormatUint(port, 10) // without the zeros that it may start with
 	}
 	at := strings.TrimSuffix(u.EscapedPath(), "/")
 	if len(at) > maxPathBytes || !plainPath.MatchString(at) || path.Clean(at) != at {
