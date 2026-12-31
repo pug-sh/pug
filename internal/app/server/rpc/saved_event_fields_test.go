@@ -18,6 +18,7 @@ import (
 // query with one runs only after the server has filled it in, so whoever adds such a field decides here.
 var chartsInRequests = map[string]string{
 	"shared.insights.v1.QueryRequest.spec":                "filled in",
+	"shared.profiles.v1.ProfileListFunnelCondition.spec":  "filled in",
 	"dashboard.annotations.v1.CreateRequest.chart_query":  "kept",
 	"dashboard.annotations.v1.UpdateRequest.chart_query":  "kept",
 	"dashboard.dashboards.v1.InsightTileContent.spec":     "kept",

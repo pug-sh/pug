@@ -13,6 +13,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -197,13 +198,14 @@ func TestIntegration_FunnelWithASavedEvent(t *testing.T) {
 	}
 	ch := testutil.SetupClickHouse(t)
 	e := insights.NewExecutor(ch.Conn)
+	people := profiles.NewService(nil, ch.Conn).WithLimitedReader(e)
 
 	at := utc(3, 4, 10, 0)
 	saw := func(user, page string, after time.Duration, props ...string) action {
-		return action{kind: "page_view", user: user, at: at.Add(after), props: append([]string{"$pathname", page}, props...)}
+		return action{kind: "page_view", user: user, at: at.Add(after), props: append([]string{"$pathname", page, "visit", user}, props...)}
 	}
 	did := func(user, kind string, after time.Duration) action {
-		return action{kind: kind, user: user, at: at.Add(after)}
+		return action{kind: kind, user: user, at: at.Add(after), props: []string{"visit", user}}
 	}
 	insertActions(t, ch.Conn, "acme",
 		// One view, which is any page view and a sign-up, but stands for one step.
@@ -247,6 +249,19 @@ func TestIntegration_FunnelWithASavedEvent(t *testing.T) {
 				if want := tc.steps[i].GetEvent().GetKind(); step.GetEventKind() != want {
 					t.Errorf("step %d is of %q, want %q", i, step.GetEventKind(), want)
 				}
+				list, err := e.FunnelPeople("acme", req, insights.FunnelAt{Min: i + 1}, utc(3, 20, 0, 0))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if counts, err := people.CountFunnel(t.Context(), "acme", list, false); err != nil || float64(counts.People) != step.GetTotal() {
+					t.Errorf("step %d lists %d people (%v), want the chart's %v", i, counts.People, err, step.GetTotal())
+				}
+			}
+			// Everybody has one visit, so a funnel that counts visits says the same.
+			req.GetSpec().SetIncludeStepTiming(true)
+			req.GetSpec().SetSameProperties([]string{"visit"})
+			if got := funnelText(askFunnel(t, e, "acme", req)); got != tc.want {
+				t.Errorf("by visit: got %s, want %s", got, tc.want)
 			}
 		})
 	}

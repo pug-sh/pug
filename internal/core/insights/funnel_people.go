@@ -53,3 +53,8 @@ func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, 
 	}
 	return &profiles.ListFunnel{People: people, SpillAt: insightsSpillThresholdBytes}, nil
 }
+
+// FunnelPeople is Executor.FunnelPeople. The saved events of req have to be filled in.
+func (s *Service) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListFunnel, error) {
+	return s.executor.FunnelPeople(projectID, req, at, now)
+}

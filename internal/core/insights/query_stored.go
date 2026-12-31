@@ -68,12 +68,18 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 	return resp, nil
 }
 
-// fillIn returns req with the events that its saved events stand for, and what those are called.
-func (s *Service) fillIn(ctx context.Context, projectID string, req *insightsv1.QueryRequest) (*insightsv1.QueryRequest, map[string]string, error) {
+// FillIn returns a copy of spec that holds the events which its saved events stand for now, and what each of those is called,
+// by its kind in spec. It fails as Query does for a saved event that the project doesn't have.
+func (s *Service) FillIn(ctx context.Context, projectID string, spec *insightsv1.InsightQuerySpec) (*insightsv1.InsightQuerySpec, map[string]string, error) {
 	if s.savedEvents == nil {
-		return req, nil, nil
+		return spec, nil, nil
 	}
-	spec, names, err := s.savedEvents.Fill(ctx, projectID, req.GetSpec())
+	return s.savedEvents.Fill(ctx, projectID, spec)
+}
+
+// fillIn is FillIn for a whole request.
+func (s *Service) fillIn(ctx context.Context, projectID string, req *insightsv1.QueryRequest) (*insightsv1.QueryRequest, map[string]string, error) {
+	spec, names, err := s.FillIn(ctx, projectID, req.GetSpec())
 	if err != nil || len(names) == 0 {
 		return req, nil, err
 	}
