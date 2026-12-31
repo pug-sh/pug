@@ -3,6 +3,7 @@ package insights_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -119,7 +120,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 			}.Build(),
 			TimeRange: timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 		}.Build()
-		q, err := insights.BuildFunnelCountsQuery(req, "p1")
+		q, err := insights.BuildFunnelCountsQuery(req, "p1", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +129,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 		}
 
 		req.GetSpec().SetIncludeCookieless(true)
-		q, err = insights.BuildFunnelCountsQuery(req, "p1")
+		q, err = insights.BuildFunnelCountsQuery(req, "p1", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +164,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 			}.Build(),
 			TimeRange: timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 		}.Build()
-		q, err := insights.BuildFunnelTimingQuery(req, "p1")
+		q, err := insights.BuildFunnelTimingQuery(req, "p1", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +173,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 		}
 
 		req.GetSpec().SetIncludeCookieless(true)
-		q, err = insights.BuildFunnelTimingQuery(req, "p1")
+		q, err = insights.BuildFunnelTimingQuery(req, "p1", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

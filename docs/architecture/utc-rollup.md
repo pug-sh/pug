@@ -296,7 +296,7 @@ All in `internal/core/insights`:
     `to` rounded up to the next boundary.
   - A live `to` is the browser's clock, which the server's `now` has passed by
     the request's flight time. A `to` at or after `now` minus 2 minutes
-    (`rollup30mLiveSlack`) counts as live. The rollup then also counts what lies
+    (`liveSlack`) counts as live. The rollup then also counts what lies
     between `to` and the next boundary: the flight time's events, and any dated
     ahead of the clock by device clock skew. Raw stops at `to`.
   - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
