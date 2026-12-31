@@ -102,7 +102,7 @@ func (r *valueRows) Scan(dest ...any) error {
 
 // Everybody can have a value of their own, and a chart shows a few of them.
 func TestFunnelTimingHoldsTheValuesShown(t *testing.T) {
-	q, err := insights.BuildFunnelTimingQuery(splitFunnel(funnelReq(0, funnelStep("sign_up"), funnelStep("purchase")), 2, "via"), "p")
+	q, err := insights.BuildFunnelTimingQuery(splitFunnel(funnelReq(0, funnelStep("sign_up"), funnelStep("purchase")), 2, "via"), "p", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

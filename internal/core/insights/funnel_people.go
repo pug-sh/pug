@@ -2,6 +2,7 @@ package insights
 
 import (
 	"fmt"
+	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/profiles"
@@ -22,9 +23,9 @@ const listedTries = 10
 // FunnelPeople returns the people whom the funnel req counts at some of its steps, for profiles to list and count. The
 // request goes the way it does in ExecuteQuery, and the rows are the ones the chart adds up, so the list and the chart
 // can't disagree about anybody.
-func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt) (*profiles.ListFunnel, error) {
+func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListFunnel, error) {
 	req = e.rollup.queryWindow(req)
-	scan, err := newFunnelScan(req, projectID)
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
 		return nil, err
 	}

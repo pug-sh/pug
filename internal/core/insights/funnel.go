@@ -14,26 +14,26 @@ import (
 
 // funnel answers a funnel: how many people or tries took each step, with include_step_timing also how long they took,
 // and with same_properties how many events belong to no try.
-func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1.QueryRequest) (*insightsv1.FunnelResult, error) {
+func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.FunnelResult, error) {
 	invalid := func(err error) error {
 		slog.WarnContext(ctx, "failed to build funnel query", slogx.Error(err), slog.String("project_id", projectID))
 		return &InvalidQueryError{Message: err.Error(), err: err}
 	}
 	if len(req.GetSpec().GetSameProperties()) > 0 {
-		q, err := BuildFunnelTimingQuery(req, projectID)
+		q, err := BuildFunnelTimingQuery(req, projectID, now)
 		if err != nil {
 			return nil, invalid(err)
 		}
 		return e.funnelByTry(ctx, projectID, req, q)
 	}
-	countsQ, err := BuildFunnelCountsQuery(req, projectID)
+	countsQ, err := BuildFunnelCountsQuery(req, projectID, now)
 	if err != nil {
 		return nil, invalid(err)
 	}
 	var timingQ FunnelTimingQuery
 	timed, split := req.GetSpec().GetIncludeStepTiming(), countsQ.NumBreakdowns() > 0
 	if timed {
-		if timingQ, err = BuildFunnelTimingQuery(req, projectID); err != nil {
+		if timingQ, err = BuildFunnelTimingQuery(req, projectID, now); err != nil {
 			return nil, invalid(err)
 		}
 	}

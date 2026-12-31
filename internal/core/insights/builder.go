@@ -268,8 +268,8 @@ func BuildSessionSegmentationQuery(req *insightsv1.QueryRequest, projectID strin
 	return ScalarQuery{sql: sql, args: args}, nil
 }
 
-func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string) (FunnelQuery, error) {
-	q, err := buildFunnelWindowFunnel(req, projectID)
+func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string, now time.Time) (FunnelQuery, error) {
+	q, err := buildFunnelWindowFunnel(req, projectID, now)
 	if err != nil {
 		return FunnelQuery{}, err
 	}
@@ -282,8 +282,8 @@ func BuildFunnelCountsQuery(req *insightsv1.QueryRequest, projectID string) (Fun
 
 // BuildFunnelTimingQuery returns SQL plus per-user event arrays + the kinds and conversion
 // window needed by funnelTiming downstream. With same_properties it is the funnel's one query (buildTries).
-func BuildFunnelTimingQuery(req *insightsv1.QueryRequest, projectID string) (FunnelTimingQuery, error) {
-	q, err := buildFunnelWithTiming(req, projectID)
+func BuildFunnelTimingQuery(req *insightsv1.QueryRequest, projectID string, now time.Time) (FunnelTimingQuery, error) {
+	q, err := buildFunnelWithTiming(req, projectID, now)
 	if err != nil {
 		return FunnelTimingQuery{}, err
 	}
@@ -895,8 +895,8 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 // breakdown value of their first step (selectBreakdown). windowFunnel then runs over the
 // step-filtered events, and results are grouped by breakdown value, the largest under their
 // own name (largestParts).
-func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
-	scan, err := newFunnelScan(req, projectID)
+func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -985,11 +985,11 @@ func sqlStringLiteral(s string) string {
 // of their first step, as in the counts (selectBreakdown).
 //
 // With same_properties, buildTries reads the times of the tries with all else.
-func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
+func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
 	if len(req.GetSpec().GetSameProperties()) > 0 {
-		return buildTries(req, projectID)
+		return buildTries(req, projectID, now)
 	}
-	scan, err := newFunnelScan(req, projectID)
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"errors"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
@@ -23,7 +24,7 @@ func (s *Server) buildListFunnel(c *profilesv1.ProfileListFunnelCondition, proje
 	}
 	return s.insights.FunnelPeople(projectID,
 		insightsv1.QueryRequest_builder{Spec: c.GetSpec(), TimeRange: c.GetTimeRange()}.Build(),
-		coreinsights.FunnelAt{Min: int(c.GetMinStep()), Max: int(c.GetMaxStep()), Breakdown: c.GetBreakdown()})
+		coreinsights.FunnelAt{Min: int(c.GetMinStep()), Max: int(c.GetMaxStep()), Breakdown: c.GetBreakdown()}, time.Now())
 }
 
 // readPage reads a page of the list. Beside the first one of a list by funnel it reads what the funnel counts, and returns

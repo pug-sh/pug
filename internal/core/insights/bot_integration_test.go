@@ -193,7 +193,7 @@ func TestIntegrationBotTagging(t *testing.T) {
 				}.Build(),
 				TimeRange: botWindow(),
 			}.Build()
-			q, err := insights.BuildFunnelCountsQuery(funnel, projectID)
+			q, err := insights.BuildFunnelCountsQuery(funnel, projectID, time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}

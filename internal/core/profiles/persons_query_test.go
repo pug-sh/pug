@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
@@ -87,7 +88,7 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 		{
 			name: "List by funnel",
 			read: func(s *profiles.Service) error {
-				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{})
+				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{}, time.Now())
 				if err != nil {
 					return err
 				}
@@ -105,7 +106,7 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 		{
 			name: "CountFunnel",
 			read: func(s *profiles.Service) error {
-				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{})
+				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{}, time.Now())
 				if err != nil {
 					return err
 				}

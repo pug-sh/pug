@@ -44,7 +44,7 @@ func funnelOf(kinds ...string) *insightsv1.QueryRequest {
 // tries, and returns its counts too.
 func inFunnel(ctx context.Context, t *testing.T, conn driver.Conn, projectID string, req *insightsv1.QueryRequest, at insights.FunnelAt, params profiles.ListParams) ([]string, profiles.FunnelCounts) {
 	t.Helper()
-	people, err := insights.NewExecutor(conn).FunnelPeople(projectID, req, at)
+	people, err := insights.NewExecutor(conn).FunnelPeople(projectID, req, at, time.Now())
 	if err != nil {
 		t.Fatalf("FunnelPeople: %v", err)
 	}
