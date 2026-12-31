@@ -450,6 +450,7 @@ var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
 	insightsv1.InsightType_INSIGHT_TYPE_MAP:          dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 	insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
 	insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
+	insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST,
 }
 
 // setView applies the call's chart, or gives a new or retyped insight tile its
@@ -511,6 +512,7 @@ func defaultSize(p TilePayload) (w, h int32) {
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
 		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST,
 		// These two never reach here: tile.spec_drawable, insight_tile.no_session_stats
 		// and insight_tile.no_usual_range refuse them.
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
@@ -531,7 +533,8 @@ func defaultSize(p TilePayload) (w, h int32) {
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SANKEY,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_MAP,
 		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN,
-		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR:
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR,
+		dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST:
 	}
 	return 6 * UnitsPerColumn, 22
 }

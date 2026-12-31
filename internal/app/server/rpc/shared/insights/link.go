@@ -59,7 +59,8 @@ func drawn(insight insightsv1.InsightType) bool {
 		return true
 	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
-		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
 	}
 	return false
 }

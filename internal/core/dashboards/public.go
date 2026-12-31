@@ -37,7 +37,8 @@ func ListsPeople(spec *insightsv1.InsightQuerySpec) bool {
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
-		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
 		return false
 	}
 	return true

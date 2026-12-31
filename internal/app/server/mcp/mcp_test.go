@@ -1537,6 +1537,18 @@ func TestInstructionsMatchToolPolicy(t *testing.T) {
 	}
 }
 
+// An assistant learns what query_insights can answer from these two texts.
+func TestEveryReportIsNamed(t *testing.T) {
+	plain := strings.NewReplacer("-", " ", " and ", " ")
+	texts := plain.Replace(strings.ToLower(instructions + insightsv1mcp.InsightsService_QueryTool.Description))
+	for number, name := range insightsv1.InsightType_name {
+		report := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(name, "INSIGHT_TYPE_"), "_", " "))
+		if number != 0 && !strings.Contains(texts, plain.Replace(report)) {
+			t.Errorf("neither text says what %s is", report)
+		}
+	}
+}
+
 func TestWithCredentialPassthrough(t *testing.T) {
 	token := "Bearer " + testAccessToken
 	cases := []struct {

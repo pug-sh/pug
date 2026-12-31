@@ -233,6 +233,7 @@ func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_MAP:          {{Map: &insightsv1.MapQuery{}}},
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN:    {{Events: one}},
 		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: {{Events: one}},
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST: {{Events: one}},
 		// No tile can hold these, so the rules of CreateRequest refuse them.
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: nil,
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:   nil,
