@@ -44,8 +44,9 @@ From the start of a session:
 
 - Each session has one path. It begins with the first event in `time_range` that can be a step. The
   same page twice in a row is two steps.
-- What comes into a node and doesn't go on ended there. That can't be said of the last step, or once
-  links are left out.
+- What comes into a node and doesn't go on ended there, or was still going on when `time_range`
+  ended, since later events don't count. Neither can be said of the last step, or once links are
+  left out.
 - With `node_property`, it can only be said if every event in `scope` has the property. One without
   it takes up a step but is no node, so the path has a gap: for A, B, nothing, C there is a link
   from A to B and none from B.
