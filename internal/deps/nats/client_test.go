@@ -115,6 +115,13 @@ func TestNewMarksClosed(t *testing.T) {
 	}
 }
 
+func TestNew_KeepsThePasswordOutOfItsError(t *testing.T) {
+	t.Setenv("NATS_URL", "nats://127.0.0.1:1,nats://pug:hunter2#@127.0.0.1:1")
+	if _, err := New(t.Context()); err == nil || !strings.Contains(err.Error(), "NATS_URL") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("err = %v, want one that names NATS_URL and not the password", err)
+	}
+}
+
 // TestShippedStreamConfig covers the real file: every other test reads only its streams list.
 func TestShippedStreamConfig(t *testing.T) {
 	client := &NATSClient{config: &Config{StreamsConfig: "../../../schema/nats/streams.yaml"}}

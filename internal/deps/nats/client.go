@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"sync/atomic"
@@ -109,6 +110,10 @@ func New(ctx context.Context) (*NATSClient, error) {
 	}
 
 	conn, err := nats.Connect(cfg.NATSUrl, opts...)
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		// It quotes the address, and so the password.
+		return nil, errors.New("NATS_URL is not a valid address. Its user and password must be URL-encoded")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to NATS: %w", err)
 	}
