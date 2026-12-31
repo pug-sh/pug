@@ -10,6 +10,23 @@ import (
 // rule it is whatever the client sent.
 const HeaderASN = "X-Pug-ASN"
 
+// Cloudflare's own two marks of a bot.
+const (
+	HeaderBotScore    = "CF-Bot-Score"
+	HeaderVerifiedBot = "CF-Verified-Bot"
+)
+
+// Describe makes h say that the client is in network asn, or nothing about its network when asn is "", and takes out what
+// Cloudflare thought of whoever sent the request.
+func Describe(h http.Header, asn string) {
+	h.Del(HeaderBotScore)
+	h.Del(HeaderVerifiedBot)
+	h.Del(HeaderASN)
+	if asn != "" {
+		h.Set(HeaderASN, asn)
+	}
+}
+
 // ASNFromHeader reads HeaderASN. ok is false when the header is absent, and err is
 // a value that isn't an ASN.
 func ASNFromHeader(h http.Header) (asn uint64, ok bool, err error) {

@@ -104,6 +104,30 @@ func TestSameSite(t *testing.T) {
 	}
 }
 
+func TestOnPublicWeb(t *testing.T) {
+	for host, want := range map[string]bool{
+		"shop.example.com":      true,
+		"SHOP.example.co.uk":    true,
+		"shop.example.com.":     true, // as a DNS name may end
+		"xn--mnchen-3ya.de":     true,
+		"":                      false,
+		"localhost":             false,
+		"shop.internal":         false,
+		"shop.internal.":        false,
+		"com":                   false,
+		"192.0.2.1":             false,
+		"::1":                   false,
+		"shop.example.com:8443": false,
+		"ana@example.com":       false,
+		"a b.example.com":       false,
+		"shop\x00.example.com":  false,
+	} {
+		if got := OnPublicWeb(host); got != want {
+			t.Errorf("OnPublicWeb(%q) = %t, want %t", host, got, want)
+		}
+	}
+}
+
 func TestDigest(t *testing.T) {
 	a, b := digest("/a.js", "/b.js"), digest("/a.js", "/c.js")
 	if len(a) != 16 || a == b || a != digest("/a.js", "/b.js") {

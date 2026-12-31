@@ -7,10 +7,10 @@ Status: built. `internal/core/trackinghealth`, served to the app by
 A project's events can be wrong in ways no chart shows. An old browser SDK leaves its bots counted
 as people, a device clock running ahead puts a day's events on a later day, a site that sends
 people's email addresses in its events keeps data it never meant to, a release can break the
-tracking of one event while all the others keep coming, and page views sent as `pageview` are
-missing from everything pug counts by `page_view`. Tracking health checks the events a project
-already stored for these problems and says what it found, so the project's owner can fix what sends
-them.
+tracking of one event while all the others keep coming, page views sent as `pageview` are missing
+from everything pug counts by `page_view`, and a site that sends each page view twice looks twice as
+busy as it is. Tracking health checks the events a project already stored for these problems and
+says what it found, so the project's owner can fix what sends them.
 
 ## The call
 
@@ -20,7 +20,7 @@ that found nothing included, in the order of `TrackingCheckKind`. Each check has
 - `OK`: nothing to report.
 - `INFO`: worth knowing. It needs no fix, or only the project's owner can tell whether it does.
 - `WARN`: something to fix.
-- `UNKNOWN`: the check could not run, because a read failed or it took longer than 9 seconds. The
+- `UNKNOWN`: the check could not run, because a read failed or it took longer than 8 seconds. The
   others still answer, and the call fails only when none could run.
 
 A check that ran gives the events it found: how many, and when the earliest and the latest were
@@ -220,14 +220,44 @@ A name leaves the list once pug's own was last sent 2 days or more after it, and
 after it last came. The stored events keep the name they came under, so charts, dashboards and goals
 that use the old name then need pug's as well.
 
+**Repeated page views.** Sites where one page view in ten or more repeats the one before it: the
+same page again, by the same visitor in the same visit, less than 10 seconds later. Each repeat is
+an event like any other. So the site's page views and the project's usage are too high, and a visit
+to a single page no longer counts as a bounce. The browser SDK's releases before 0.1.16 cause this
+by themselves: they send a page view whenever a site writes its address again, as many routers do
+right after they changed it.
+
+A page is its path, its query and its hash route, as in `#/about` or `#!/about`. A slash at the end
+or an anchor makes no other page. The query counts here, though the SDK sends no page view when only
+that changes: a site can load a page for each query, and its page views would otherwise look like
+repeats that nobody can fix. A copy of an event that hasn't merged away yet is neither a page view
+nor a repeat here. Only the project's total, `page_view_count`, has it, as every raw count.
+
+A site is a host, with or without the dot that a DNS name may end in, and each is judged by itself. A
+host that isn't on the public web, such as `localhost`, is left out, and so are page views without
+one, as an app's. The check judges a site by the last 7 days of the project's reporting zone, today
+included. If those hold fewer than 50 page views or 10 visitors, it takes as many more of the window's
+days as it needs. A site with too few in all of them isn't judged, and the details say how many were,
+so that `OK` for a site that nobody can judge yet doesn't read as a clean one. Of a project's sites it
+judges the 100 with the most page views, and lists 20 at most, the largest share of repeats first. At
+least 5 visitors have to have sent them, since fewer can be one team's habit.
+
+After an update of the SDK, a site's older page views would keep it on the list for days. So once
+more than half of its latest 20 page views come from a release that counts each page once, those of
+the releases before no longer count.
+
+`WARN` when at least half of a listed site's repeats come from those releases, since an update fixes
+them, and `INFO` when something else sends them: a `page_view` sent by hand beside the SDK's own, or
+the tracking code twice on a page. Only the project's owner can find that.
+
 Two more were considered and left out, because events rarely carry them: property names a filter
 can't name (the filter's name pattern is stricter than what ingest stores), and a property that
 holds numbers in some events and text in others.
 
 ## Cost
 
-The checks read the project's events one after the other, each check for at most 9 seconds and each
-read under `max_memory_usage` of 2 GiB:
+The checks read the project's events one after the other, each check for at most 8 seconds, so that
+all of them fit in the minute a client waits, and each read under `max_memory_usage` of 2 GiB:
 
 - the old SDK read: the window's events without a platform, and the `$sdkVersion` and `$lib` of
   those;
@@ -251,7 +281,13 @@ read under `max_memory_usage` of 2 GiB:
 - the names reads: the window's events under pug's own names and under others for them, and the
   project's property names, which have a table of their own and hold bots' too. Only once an event
   came under another name than pug's does a second read of the window's events count both names, for
-  each visitor and day.
+  each visitor and day;
+- the repeated page views reads: how many page views and visitors each host had on each day of the
+  window, which says which days to judge it by. For that it counts them by their IDs, without
+  copies, and only up to the 50 that a site needs. Only for the hosts that had enough does a second
+  read compare each page view of those days with the one before it in the same visit. It compares
+  hashes, since whole URLs would take over a kilobyte of memory for each page view, and it alone
+  reads which release sent them, from the properties, the costliest column.
 
 Distinct addresses and visitors are counted with `uniq`, whose memory has a limit where
 `uniqExact`'s grows with every address: a project can send one in every event. It is exact for the
