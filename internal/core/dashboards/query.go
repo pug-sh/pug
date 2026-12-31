@@ -236,8 +236,13 @@ func renderInsightTile(
 	return RenderedTile{Tile: tile, Result: result}, nil
 }
 
-// TileQuery is the request an insight tile runs as on its dashboard.
+// TileQuery is the request an insight tile runs as on its dashboard. New and lost needs whole days, so on a dashboard by the
+// hour or minute it runs by day.
 func TileQuery(spec *insightsv1.InsightQuerySpec, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string) *insightsv1.QueryRequest {
+	if spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST &&
+		(granularity == insightsv1.Granularity_GRANULARITY_HOUR || granularity == insightsv1.Granularity_GRANULARITY_MINUTE) {
+		granularity = insightsv1.Granularity_GRANULARITY_DAY
+	}
 	return insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   timeRange,

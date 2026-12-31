@@ -140,6 +140,18 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			return []botScan{{"raw", sql, botNeedleAliased, 1}}
 		},
 
+		// Any event reads everybody's first time from another table.
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST: func(t *testing.T, include bool) []botScan {
+			scan := func(name, kind string) botScan {
+				spec := insightsv1.InsightQuerySpec_builder{Events: eventQueries(kind), IncludeBots: proto.Bool(include)}.Build()
+				from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+				sql, _, err := newAndLostQuery(rollupDayReq(spec), "p1", from, from.AddDate(0, 0, 8))
+				must(t, err)
+				return botScan{name, sql, botNeedleAliased, 2}
+			}
+			return []botScan{scan("one event", "page_view"), scan("any event", "")}
+		},
+
 		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR: func(t *testing.T, include bool) []botScan {
 			spec := rollupSegSpec(uu, "page_view")
 			spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR)

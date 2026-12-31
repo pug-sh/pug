@@ -64,7 +64,12 @@ func WithIdentityUnion(q *chq.Query, projectID string) *chq.Query {
 // does: identity_union is registered by name, so the predicate is what keeps
 // resolution inside one tenant.
 func IdentityJoinedEvents() string {
-	return "events e " + identityJoin
+	return IdentityJoined("events")
+}
+
+// IdentityJoined is IdentityJoinedEvents for another table with a project_id and a distinct_id.
+func IdentityJoined(table string) string {
+	return table + " e " + identityJoin
 }
 
 // IdentityJoinedNewestEvents is IdentityJoinedEvents with only the newest copy of

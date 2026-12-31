@@ -166,7 +166,7 @@ func (d dates) fitted(spec *insightsv1.InsightQuerySpec, picked insightsv1.Granu
 		return rollingrange.Fit(day, d.from, d.to)
 	}
 	picked = rollingrange.Fit(picked, d.from, d.to)
-	if !goesWithColumns(spec, picked) && rollingrange.Fits(day, d.from, d.to) {
+	if !goesBy(spec, picked) && rollingrange.Fits(day, d.from, d.to) {
 		return day
 	}
 	return picked
@@ -195,17 +195,17 @@ func hasNoBars(spec *insightsv1.InsightQuerySpec) bool {
 // atMost365Days reports whether a chart can't have a longer range by any granularity, as QueryRequest has it.
 func atMost365Days(spec *insightsv1.InsightQuerySpec) bool {
 	return spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR ||
-		!goesWithColumns(spec, insightsv1.Granularity_GRANULARITY_WEEK)
+		!goesBy(spec, insightsv1.Granularity_GRANULARITY_WEEK)
 }
 
-// goesWithColumns reports whether the columns of a retention, if they are 24-hour days or ranges of days, go with rows of
-// that size, as QueryRequest has it.
-func goesWithColumns(spec *insightsv1.InsightQuerySpec, rows insightsv1.Granularity) bool {
+// goesBy reports whether QueryRequest takes a chart by granularity. New and lost needs whole days, and so do the columns of a
+// retention, if they are 24-hour days or ranges of days.
+func goesBy(spec *insightsv1.InsightQuerySpec, granularity insightsv1.Granularity) bool {
 	switch {
-	case rows == insightsv1.Granularity_GRANULARITY_DAY:
+	case granularity == insightsv1.Granularity_GRANULARITY_DAY:
 		return true
-	case len(spec.GetRetentionDayRanges()) > 0:
-		return rows == insightsv1.Granularity_GRANULARITY_WEEK || rows == insightsv1.Granularity_GRANULARITY_MONTH
+	case len(spec.GetRetentionDayRanges()) > 0, spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
+		return granularity == insightsv1.Granularity_GRANULARITY_WEEK || granularity == insightsv1.Granularity_GRANULARITY_MONTH
 	default:
 		return !spec.GetRetentionRollingDays()
 	}
