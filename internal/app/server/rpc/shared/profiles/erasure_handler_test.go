@@ -17,7 +17,7 @@ import (
 )
 
 func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	_, err := s.DeleteDataSubject(context.Background(),
 		connect.NewRequest(profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String("ext-1")}.Build()))
 	var ae *apperr.Error
@@ -27,7 +27,7 @@ func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
 }
 
 func TestGetDeletionRequest_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	_, err := s.GetDeletionRequest(context.Background(),
 		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("req-1")}.Build()))
 	var ae *apperr.Error
@@ -119,7 +119,7 @@ func TestDeleteDataSubject_RecordsRequestAndIsReadable(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 
 	projectID := seedProject(t, ctx, pg)
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil), nil)
 
 	// Erase by external_id with no profile row: must still record the request.
 	const externalID = "ghost@example.com"
@@ -158,7 +158,7 @@ func TestGetDeletionRequest_NotFound(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 
 	projectID := seedProject(t, ctx, pg)
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil), nil)
 
 	_, err := s.GetDeletionRequest(authCtx(projectID),
 		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("does-not-exist")}.Build()))
