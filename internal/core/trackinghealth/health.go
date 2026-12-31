@@ -31,7 +31,7 @@ const (
 	// checkTimeout is the longest one check may take. A slower one answers
 	// UNKNOWN, and the others still run, all with time to spare in the minute a
 	// client waits.
-	checkTimeout = 9 * time.Second
+	checkTimeout = 8 * time.Second
 	// readMaxMemory is the max_memory_usage, in bytes, of each check's read.
 	readMaxMemory = 2 << 30
 
@@ -145,6 +145,7 @@ func (s *Service) check(ctx context.Context, p Project, now time.Time) (*healthv
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT, r.beforeProject},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS, r.stoppedEvents},
 		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES, r.nonstandardNames},
+		{healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS, r.repeatedPageViews},
 	})
 	if err != nil {
 		return nil, err

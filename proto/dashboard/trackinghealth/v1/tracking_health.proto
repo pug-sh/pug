@@ -87,6 +87,20 @@ export enum TrackingCheckKind {
   // does a property. INFO when it found any, never WARN: pug knows what its own
   // names mean and can only guess at others.
   TRACKING_CHECK_KIND_NONSTANDARD_NAMES = 6;
+  // Sites where one page view in ten or more repeats the one before it: the
+  // same page again, by the same visitor in the same visit, less than 10
+  // seconds later. The query and a hash route are part of the page, and an
+  // anchor isn't. It judges a site by the last 7 days of the project's
+  // reporting zone, today included, or by as many more of the window's as it
+  // takes to hold 50 page views from 10 visitors, and lists it when 5 visitors
+  // or more sent the repeats. Once most of a site's latest 20 page views come
+  // from a browser SDK release that counts each page once, those of the
+  // releases before it no longer count, so an update soon shows. Bots don't
+  // count, and neither do hosts that aren't on the public web. WARN when a
+  // site's repeats come from a release that repeats page views by itself, and
+  // INFO when something else causes them, which only the project's owner can
+  // find.
+  TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS = 7;
 }
 
 // What a check found.
@@ -107,11 +121,13 @@ export enum TrackingCheckState {
 export message TrackingCheck {
   TrackingCheckKind kind = 1;
   TrackingCheckState state = 2;
-  // How many events the check found, over what its kind counts: the window, or
-  // all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on
-  // UNKNOWN. Always unset on TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about
-  // events that no longer come, and on TRACKING_CHECK_KIND_NONSTANDARD_NAMES,
-  // which counts the events under each name.
+  // How many events the check found, over what its kind counts: the window, all
+  // time for TRACKING_CHECK_KIND_BEFORE_PROJECT, or the days each listed site
+  // was judged by for TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS, which counts the
+  // repeats. Zero on OK, and unset on UNKNOWN. Always unset on
+  // TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer
+  // come, and on TRACKING_CHECK_KIND_NONSTANDARD_NAMES, which counts the events
+  // under each name.
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK
   // and UNKNOWN, and wherever event_count always is.
@@ -125,6 +141,7 @@ export message TrackingCheck {
     BeforeProjectDetails before_project = 9;
     StoppedEventDetails stopped_events = 10;
     common.trackinghealth.v1.NonstandardNameDetails nonstandard_names = 11;
+    common.trackinghealth.v1.RepeatedPageViewDetails repeated_page_views = 12;
   }
 }
 

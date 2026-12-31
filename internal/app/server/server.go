@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/authn"
+	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/app/server/mcp"
@@ -23,6 +24,7 @@ import (
 	billingrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/billing"
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/customers"
 	dashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/dashboards"
+	endpointsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/endpoints"
 	ideasrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/ideas"
 	insightsharesrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/insightshares"
 	mcpgrantsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/mcpgrants"
@@ -61,6 +63,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/billing/subscription"
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreendpoints "github.com/pug-sh/pug/internal/core/endpoints"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
@@ -86,6 +89,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1/customersv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/endpoints/v1/endpointsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1/ideasv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/insightshares/v1/insightsharesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
@@ -204,6 +208,9 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc)
+	endpointsPath, endpointsHandler := endpointsv1connect.NewEndpointsServiceHandler(
+		endpointsrpc.NewServer(endpointsSvc), handlerOpts)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
 	insightSharesPath, insightSharesHandler := insightsharesv1connect.NewInsightSharesServiceHandler(
 		insightsharesrpc.NewServer(insightSharesSvc), handlerOpts)
@@ -307,6 +314,7 @@ func start(ctx context.Context, d *deps) error {
 		sharedprofilesrpc.NewServer(profilesSvc, insightsSvc), handlerOpts)
 
 	// SDK
+	fromVisitor := connect.WithInterceptors(pogrpc.ProxiedInterceptor(endpointsSvc))
 	geoProvider, err := newGeoProvider(ctx)
 	if err != nil {
 		return err
@@ -318,7 +326,7 @@ func start(ctx context.Context, d *deps) error {
 	crawlerIPs := crawlerips.New(ctx, d.crawlerRanges, crawler.RangeURLs())
 	eventsPath, eventsHandler := eventsv1connect.NewEventsServiceHandler(
 		eventsrpc.NewServer(d.nats.GetJetStream(), geoProvider, uaParser,
-			cookieless.New(d.redis.Unwrap()), crawlerIPs), handlerOpts)
+			cookieless.New(d.redis.Unwrap()), crawlerIPs), handlerOpts, fromVisitor)
 
 	mux := http.NewServeMux()
 
@@ -350,6 +358,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(alertsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(alertsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
 	handle(ideasPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(ideasHandler)))
+	handle(endpointsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(endpointsHandler)))
 	handle(insightSharesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(insightSharesHandler)))
 	handle(trackingHealthPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(trackingHealthHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))
@@ -380,12 +389,12 @@ func start(ctx context.Context, d *deps) error {
 	// What a server isn't set up for stays unmounted, and CheckCompatibility says disabled.
 	if d.profiles.Enabled {
 		path, handler := sdkprofilesv1connect.NewProfilesSDKServiceHandler(
-			sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts)
+			sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts, fromVisitor)
 		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
 	}
 	if d.recordings != nil {
 		path, handler := sdkrecordingsv1connect.NewRecordingsServiceHandler(
-			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts)
+			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts, fromVisitor)
 		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
 	}
 
