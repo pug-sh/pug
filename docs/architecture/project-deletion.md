@@ -282,7 +282,8 @@ Three things cover this, with no change to the ingest path.
 3. **The 30-day watch.** 30 days is the streams' `max_age`. Until then, a worker
    coming back from a long outage, or a consumer recreated with
    `deliver_policy: all`, could replay the project's messages. After it, no copy
-   exists anywhere in NATS.
+   exists anywhere in NATS. Only a worker that has waited for its database since
+   before then can still hold one.
 
 ## Usage and billing
 

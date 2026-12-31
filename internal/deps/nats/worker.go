@@ -213,9 +213,10 @@ func NewBatchWorker(config WorkerConfig, processor BatchProcessor, client *NATSC
 	if config.BatchSize <= 0 || config.BatchBytes <= 0 || config.BatchWait <= 0 {
 		return nil, errors.New("nats: a batch worker needs a positive BatchSize, BatchBytes and BatchWait")
 	}
-	// A batch's first message waits out the fetch before its processing starts.
-	if config.BatchWait+config.ProcessingTimeout >= config.AckWait {
-		return nil, fmt.Errorf("nats: BatchWait %s plus ProcessingTimeout %s must stay under AckWait %s",
+	// A batch's first message waits out the fetch before its processing starts, and before
+	// hold's first tick.
+	if config.BatchWait+max(config.ProcessingTimeout, config.AckWait/3) >= config.AckWait {
+		return nil, fmt.Errorf("nats: BatchWait %s plus the longer of ProcessingTimeout %s and a third of AckWait must stay under AckWait %s",
 			config.BatchWait, config.ProcessingTimeout, config.AckWait)
 	}
 	return &natsWorker{

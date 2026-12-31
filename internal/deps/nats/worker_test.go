@@ -684,6 +684,7 @@ func TestNewBatchWorkerValidatesBatchConfig(t *testing.T) {
 		"no batch bytes":              func(c *WorkerConfig) { c.BatchBytes = 0 },
 		"no batch wait":               func(c *WorkerConfig) { c.BatchWait = 0 },
 		"fetch and process past ack":  func(c *WorkerConfig) { c.BatchWait = 10 * time.Second },
+		"fetch and hold past ack":     func(c *WorkerConfig) { c.BatchWait, c.ProcessingTimeout = 20*time.Second, time.Second },
 		"default timeouts past ack":   func(c *WorkerConfig) { c.ProcessingTimeout, c.AckWait = 0, 0 },
 		"missing required base field": func(c *WorkerConfig) { c.DLQSubject = "" },
 	} {
