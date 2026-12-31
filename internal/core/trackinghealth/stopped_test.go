@@ -783,7 +783,8 @@ func TestStoppedInFails(t *testing.T) {
 // No read of an empty project reaches these: only an overdue event makes the check
 // count visitors, and what came under pug's own name if it has another, and only one
 // that stopped makes StoppedIn look for it later. Only an event under another name
-// than pug's makes the names check count it.
+// than pug's makes the names check count it, and only a site with enough page views
+// makes the last check look for repeats.
 func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
 	for name, read := range map[string]func(context.Context, reader) error{
 		"visitorsByDay": func(ctx context.Context, r reader) error {
@@ -799,6 +800,9 @@ func TestLaterReadsAreLimitedAndCanFail(t *testing.T) {
 		},
 		"countNames": func(ctx context.Context, r reader) error {
 			return r.countNames(ctx, []otherName{{kind: "pageview"}})
+		},
+		"countRepeats": func(ctx context.Context, r reader) error {
+			return r.countRepeats(ctx, []viewedSite{{host: "shop.example.com", start: on(4, 0)}})
 		},
 		"stillSilent": func(ctx context.Context, r reader) error {
 			_, err := r.stillSilent(ctx, []sentKind{{kind: "signup"}})
