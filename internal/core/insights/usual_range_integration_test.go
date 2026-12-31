@@ -3,6 +3,7 @@ package insights_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -366,6 +367,88 @@ func TestIntegration_UsualRangeFloor(t *testing.T) {
 			if got.HasUsualTotal() != tc.want || (len(got.GetPoints()) == 2) != tc.want {
 				t.Errorf("%s of %s (30-minute rollup: %v): usual total %v and %d bands, want them: %v",
 					tc.name, tc.project, rollup, got.HasUsualTotal(), len(got.GetPoints()), tc.want)
+			}
+		}
+	}
+}
+
+// An hour's band goes by the days of the calendar since the first one with something, as on the chart, also when the range starts
+// later on the day than the first visitor came or the last one left.
+func TestIntegration_UsualRangeBeginsWithADay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	exec := func(query string) {
+		t.Helper()
+		if err := ch.Conn.Exec(ctx, query); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	// Every minute of the 16th of February, and of every other day from then on, somebody new views a page. On the days between
+	// it is every other minute, so half of the lowest day is the low end of a band, and a day with nobody shows there.
+	seed := func(project, when string) {
+		exec(fmt.Sprintf(`
+			INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, country, bot)
+			SELECT generateUUIDv4(), '%s', concat('u', toString(number)), 'page_view', generateUUIDv4(),
+				toDateTime64('2026-02-16 00:00:00', 3, 'UTC') + toIntervalMinute(number) AS at, 'DE', 0
+			FROM numbers(33 * 1440)
+			WHERE (intDiv(number, 1440) %% 2 = 0 OR number %% 2 = 0) AND %s`, project, when))
+	}
+	const sinceTheMorningOfTheFifth = "at >= '2026-03-05 09:00:00'"
+	seed("new", sinceTheMorningOfTheFifth)
+	seed("new, after one without a cookie", sinceTheMorningOfTheFifth)
+	seed("new, after one taken back", sinceTheMorningOfTheFifth)
+	seed("quiet evening", "NOT (at >= '2026-02-18 15:00:00' AND at < '2026-02-19 00:00:00')")
+	cookieless := windowEvent("new, after one without a cookie", "page_view", utc(3, 4, 9, 5), nil)
+	cookieless.DistinctID = "cookieless-1"
+	testutil.InsertEvents(ctx, t, ch.Conn, cookieless, windowEvent("new, after one taken back", "page_view", utc(3, 4, 9, 5), nil))
+	exec(`INSERT INTO dashboard_event_rollup_30m (project_id, bucket, kind, dim_name, dim_value, cookieless, bot, correction)
+		SELECT project_id, bucket, kind, dim_name, dim_value, cookieless, bot, -1
+		FROM dashboard_event_rollup_30m
+		WHERE project_id = 'new, after one taken back' AND toDate(bucket, 'UTC') = '2026-03-04'`)
+
+	lines := map[string]*insightsv1.InsightQuerySpec{
+		"visitors":  parityTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, "", false, false),
+		"pageviews": parityTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "", false, false),
+		"sessions": insightsv1.InsightQuerySpec_builder{
+			Session: insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
+		}.Build(),
+	}
+	for _, tc := range []struct {
+		project, line string
+		day           int // of March
+		bands         int
+	}{
+		{"new", "visitors", 18, 0},
+		{"new", "visitors", 19, 1},
+		{"new", "sessions", 18, 0},
+		{"new", "sessions", 19, 1},
+		{"new, after one without a cookie", "visitors", 18, 0},
+		{"new, after one without a cookie", "pageviews", 18, 1},
+		{"new, after one taken back", "pageviews", 18, 0},
+		{"quiet evening", "visitors", 18, 1},
+		{"quiet evening", "sessions", 18, 1},
+	} {
+		for _, rollup := range []bool{false, true} {
+			if !rollup && tc.project == "new, after one taken back" {
+				continue // only the rollup has corrections
+			}
+			e := insights.NewExecutor(ch.Conn, insights.WithRollup30m(rollup))
+			from, to := utc(3, tc.day, 15, 0), utc(3, tc.day, 16, 0)
+			req := usualRangeReq(lines[tc.line], "UTC", from, to)
+			resp, err := insights.ExecuteQuery(ctx, e, tc.project, req, to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[time.Time]hourBand{}
+			for _, p := range resp.GetUsualRange().GetPoints() {
+				got[p.GetTime().AsTime()] = hourBand{p.GetLow(), p.GetHigh()}
+			}
+			if want := chartDraws(ctx, t, e, tc.project, req, from, to, to); !maps.Equal(got, want) || len(want) != tc.bands {
+				t.Errorf("%s of %q on %d March (30-minute rollup: %v): bands %v, the chart draws %v, want %d",
+					tc.line, tc.project, tc.day, rollup, got, want, tc.bands)
 			}
 		}
 	}

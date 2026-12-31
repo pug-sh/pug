@@ -45,6 +45,7 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 	days := pastDays(from, to)
 
 	var total float64
+	var happened []int // the days of the calendar on which the chart has a number other than 0
 	eg, egCtx := e.group(ctx)
 	if len(days) > 0 {
 		sql, args, err := e.pastDaysQuery(projectID, req, days)
@@ -53,11 +54,17 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 		}
 		eg.Go(func() error {
 			return e.ch.eachRow(egCtx, "count past days", projectID, sql, args, func(rows driver.Rows) error {
-				var day, isTotal uint8
+				var day, isTotal, some uint8
 				var hour time.Time
 				var count, visitors, size float64
-				if err := rows.Scan(&day, &hour, &isTotal, &count, &visitors, &size); err != nil {
+				if err := rows.Scan(&day, &hour, &isTotal, &count, &visitors, &size, &some); err != nil {
 					return err
+				}
+				if isTotal == 0 && some == 1 {
+					happened = append(happened, dayOf(hour.In(loc)))
+				}
+				if int(day) == len(days) {
+					return nil
 				}
 				if isTotal == 1 {
 					days[day].total, days[day].size = count, size
@@ -75,7 +82,8 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 	if err := eg.Wait(); err != nil {
 		return nil, queryFailed(err)
 	}
-	result := usualOf(req.GetSpec(), chartHours(from, to), days)
+	slices.Sort(happened)
+	result := usualOf(req.GetSpec(), chartHours(from, to), days, slices.Compact(happened))
 	result.SetTotal(total)
 	return result, nil
 }
@@ -129,7 +137,10 @@ func sameHour(hour time.Time, days int) (time.Time, bool) {
 }
 
 // pastDaysQuery counts days, all in one read. Its rows are (day, hour, is_total, count, visitors,
-// size), day being an index into days. is_total marks a day's own row, whose hour means nothing.
+// size, happened), day being an index into days. is_total marks a day's own row, whose hour means
+// nothing. happened is whether the chart's number isn't 0 in that hour, past the day's to as well. The
+// index after the last one is only there for that: it is the oldest day of the calendar up to where the
+// range starts on it.
 //
 // The read comes in pieces, cut at every instant where a day's from, to or next lies, so that each
 // piece is in a day's range or out of it as a whole. A piece can be in several days' ranges, since a
@@ -140,10 +151,14 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 	for _, d := range days {
 		froms, tos, nexts = append(froms, d.from), append(tos, d.to), append(nexts, d.next)
 	}
+	oldest := days[len(days)-1].from
+	y, m, d := oldest.Date()
+	midnight := tzx.DayStart(oldest.Location(), y, m, d)
+	froms, tos, nexts = append(froms, midnight), append(tos, midnight), append(nexts, oldest)
 	cuts := slices.SortedFunc(slices.Values(slices.Concat(froms, tos, nexts)), time.Time.Compare)
 
 	q := chq.NewQuery()
-	count, size := "sumIf(n, at < ends)", "sumIf(n, at < next)"
+	count, size, all := "sumIf(n, at < ends)", "sumIf(n, at < next)", "sum(n)"
 	visitors := count
 	if req.GetSpec().GetSession() != nil {
 		if err := pastSessions(q, projectID, req, cuts); err != nil {
@@ -153,15 +168,14 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 		if err := e.pastEvents(q, projectID, req, cuts); err != nil {
 			return "", nil, err
 		}
-		users := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
-		ends, next := "at < ends", "at < next"
-		count = eventsOf(ends)
+		users, people := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, "1"
 		if excludeCookielessForAgg(req.GetSpec(), users) {
-			ends, next = ends+" AND cookieless = 0", next+" AND cookieless = 0"
+			people = "cookieless = 0"
 		}
-		visitors, size = visitorsOf(ends), visitorsOf(next)
+		visitors, size = visitorsOf("at < ends AND "+people), visitorsOf("at < next AND "+people)
+		count, all = eventsOf("at < ends"), eventsOf("1")
 		if aggregationType(req) == users {
-			count = visitors
+			count, all = visitors, visitorsOf(people)
 		}
 	}
 	return q.
@@ -171,9 +185,10 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS ends", millis(tos)).
 			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS next", millis(nexts)).
 			// puglint:exempt (it reads no table)
-			From(fmt.Sprintf("numbers(%d)", len(days)))).
+			From(fmt.Sprintf("numbers(%d)", len(froms)))).
 		Select("day", "hour", "toUInt8(grouping(hour)) AS is_total").
 		Select("toFloat64("+count+") AS count", "toFloat64("+visitors+") AS visitors", "toFloat64("+size+") AS size").
+		Select("toUInt8(" + all + " > 0) AS happened").
 		From("pieces CROSS JOIN days").
 		Where(chq.RawCond("at >= starts AND at < greatest(ends, next)")).
 		GroupBy("GROUPING SETS ((day), (day, hour))").
@@ -309,8 +324,9 @@ func isWeekend(t time.Time) bool {
 }
 
 // usualOf returns a usual range's answer but for its own total. spec is the request's, hours are the chart's hours that its
-// time_range touches, and days its past days, from the most recent back.
-func usualOf(spec *insightsv1.InsightQuerySpec, hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
+// time_range touches, and days its past days, from the most recent back. happened are the days of the calendar before it on
+// which the chart has a number other than 0, in order.
+func usualOf(spec *insightsv1.InsightQuerySpec, hours []time.Time, days []pastDay, happened []int) *insightsv1.UsualRangeResult {
 	result := &insightsv1.UsualRangeResult{}
 	if len(hours) == 0 { // time_range starts after now
 		return result
@@ -385,7 +401,6 @@ func usualOf(spec *insightsv1.InsightQuerySpec, hours []time.Time, days []pastDa
 	chart := &trendUsual{
 		spec: spec, by: insightsv1.Granularity_GRANULARITY_HOUR, rule: usual.Days, days: usual.Days.Back, loc: hours[0].Location(),
 	}
-	happened := daysWithAny(days)
 	for h, hour := range hours {
 		if len(enough(func(d int) bool { return !past[d][h].missing && past[d][h].weekend == isWeekend(hour) })) == 0 {
 			continue
@@ -402,23 +417,4 @@ func usualOf(spec *insightsv1.InsightQuerySpec, hours []time.Time, days []pastDa
 		}
 	}
 	return result
-}
-
-// daysWithAny returns the days of the calendar on which days have something, in order, as trendUsual.happened does for a chart.
-// A past day whose own hours have nothing, though somebody came later, stands for the day that it starts on.
-func daysWithAny(days []pastDay) []int {
-	var found []int
-	for _, day := range days {
-		some := false
-		for at, n := range day.hours {
-			if n != 0 {
-				found, some = append(found, dayOf(time.Unix(at, 0).In(day.from.Location()))), true
-			}
-		}
-		if !some && day.size > 0 {
-			found = append(found, dayOf(day.from))
-		}
-	}
-	slices.Sort(found)
-	return slices.Compact(found)
 }

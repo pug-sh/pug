@@ -491,7 +491,7 @@ A dashboard tile can't hold this type, as no tile view draws it. The app's dashb
 - It takes at least 3 days that are alike on every day the window touches. A window from Sunday to Monday therefore goes by the same two days of earlier weeks.
 - The middle one of the days needs 500 visitors in the 24 hours from the window's start.
 
-**Which hours have a range.** An hour needs 14 days before it, as on a chart, and besides them what a usual total needs on days of its own kind: 3 that count, and 500 visitors on the middle one. The hours of a smaller site vary so much that a band would say little. The rule itself leaves no day out: its medians take one without tracking, or one with a campaign, for what it is.
+**Which hours have a range.** An hour needs 14 days before it, as on a chart. They are days of the calendar, from the first one on which the chart has a number other than 0, wherever the window starts. So `pastDaysQuery` reads the oldest day from its midnight on, and says for each hour whether it has such a number. Besides them, an hour needs what a usual total does on days of its own kind: 3 that count, and 500 visitors on the middle one. The hours of a smaller site vary so much that a band would say little. The rule itself leaves no day out: its medians take one without tracking, or one with a campaign, for what it is.
 
 An hour that starts at a time no other day has gets no range. That happens where the clocks move by half an hour, as on Lord Howe Island: the chart counts a day's hours from its midnight, so after such a change they start at half past.
 

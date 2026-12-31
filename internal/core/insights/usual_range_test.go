@@ -69,10 +69,17 @@ func (s madeUpSite) usual(from, to time.Time) usualAnswer {
 			}
 		}
 	}
+	var happened []int
+	y, m, d := from.Date()
+	for h := time.Date(y, m, d-usual.Days.Back, 0, 0, 0, 0, from.Location()); h.Before(from); h = h.Add(time.Hour) {
+		if s(h) > 0 {
+			happened = append(happened, dayOf(h))
+		}
+	}
 	visitors := insightsv1.InsightQuerySpec_builder{Events: []*insightsv1.EventQuery{
 		insightsv1.EventQuery_builder{Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum()}.Build(),
 	}}.Build()
-	result := usualOf(visitors, chartHours(from, to), days)
+	result := usualOf(visitors, chartHours(from, to), days, slices.Compact(happened))
 	got := usualAnswer{hasTotal: result.HasUsualTotal(), total: result.GetUsualTotal()}
 	for _, p := range result.GetPoints() {
 		got.hours = append(got.hours, p.GetTime().AsTime().In(from.Location()).Format("Mon 15:04"))
@@ -338,6 +345,19 @@ func TestUsualRangeOfANewSite(t *testing.T) {
 	got.check(t, 10*100, 10)
 	got.checkBand(t, "Wed 09:00", 99, 101)
 
+	// They came on the morning of the 5th. From 15:00 on, the past day that starts on the 4th has them too, but the 4th still
+	// isn't a day of the site.
+	atThree := func(day int) usualAnswer {
+		return steady(100).on(time.March, 5, func(hour int) float64 {
+			if hour < 9 {
+				return 0
+			}
+			return 100
+		}).since(time.March, 5).usual(march(day, 15, 0), march(day, 16, 0))
+	}
+	atThree(18).check(t, 100, 0)
+	atThree(19).check(t, 100, 1)
+
 	// Nor do the days with nobody since then make it begin anew: they are days like any other.
 	got = steady(100).on(time.March, 5, func(int) float64 { return 0 }).since(time.March, 4).usual(march(18, 0, 0), march(18, 9, 20))
 	got.check(t, 10*100, 10)
@@ -346,18 +366,6 @@ func TestUsualRangeOfANewSite(t *testing.T) {
 	midnight := time.Date(2026, 3, 18, 0, 0, 0, 0, zone(t, "Asia/Kolkata"))
 	steady(100).since(time.March, 4).usual(midnight, midnight.Add(9*time.Hour)).check(t, 9*100, 9)
 	steady(100).since(time.March, 5).usual(midnight, midnight.Add(9*time.Hour)).check(t, 9*100, 0)
-}
-
-// An hour whose events were all taken back comes with 0, and a site doesn't begin with it.
-func TestDaysWithAny(t *testing.T) {
-	days := pastDays(march(18, 0, 0), march(18, 15, 20))
-	for i := range days {
-		days[i].hours[days[i].from.Unix()] = 0
-	}
-	days[1].hours[march(16, 9, 0).Unix()] = 3
-	if got, want := daysWithAny(days), []int{dayOf(march(16, 0, 0))}; !slices.Equal(got, want) {
-		t.Errorf("days %v, want %v", got, want)
-	}
 }
 
 // New York's clocks skipped 2:00 on Sunday 8 March 2026. That day has nothing to say about 2:00, and nobody ever comes at
