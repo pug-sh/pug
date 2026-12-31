@@ -158,7 +158,7 @@ arrayMap((p, step) -> (p, multiIf(p = first_period, 'new', step = 1, 'stayed', '
 arrayMap(p -> (p + 1, 'lost'), arrayFilter((p, step) -> step != 1, active, arrayRotateLeft(steps, 1)))
 ) AS entry`).
 		GroupBy("number").
-		WithPrewhereIfFinal().WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
+		WithJoinDefaults().WithPrewhereIfFinal().WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 }
 
 // periodNumberExpr returns how ClickHouse numbers the day, week or month that a column's time is in by tz's calendar. The

@@ -1,6 +1,7 @@
 package insights_test
 
 import (
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
@@ -240,6 +243,14 @@ func TestIntegration_NewAndLost(t *testing.T) {
 	}
 }
 
+// nullsConn runs every query with join_use_nulls on, as a server's settings can have it. What a join doesn't find is then NULL,
+// such as the profile of somebody who never signed in.
+type nullsConn struct{ driver.Conn }
+
+func (c nullsConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	return c.Conn.Query(clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"join_use_nulls": 1})), query, args...)
+}
+
 // Whoever signs in is one person on all of their devices, also in the weeks before they did. mia looks around on her phone
 // in the first week and on her laptop in the second, and signs up in the third. noa has long been a customer when she opens
 // the app on a new tablet.
@@ -267,7 +278,7 @@ func TestIntegration_NewAndLostOnSeveralDevices(t *testing.T) {
 		}
 	}
 
-	e := insights.NewExecutor(ch.Conn)
+	e, withNulls := insights.NewExecutor(ch.Conn), insights.NewExecutor(nullsConn{ch.Conn})
 	for _, c := range []struct{ project, want string }{
 		{strangers, "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 0 back, 0 stayed, 1 lost\n15 Mar: 2 new, 0 back, 0 stayed, 1 lost"},
 		{known, "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 1 stayed, 0 lost\n15 Mar: 0 new, 1 back, 1 stayed, 0 lost"},
@@ -276,8 +287,12 @@ func TestIntegration_NewAndLostOnSeveralDevices(t *testing.T) {
 		for _, kind := range []string{"open", ""} {
 			req := newAndLostReq(kind)
 			req.SetTimeRange(statsRange(utc(3, 1, 0, 0), utc(3, 22, 0, 0)))
-			if got, want := newAndLost(t, e, c.project, req, utc(4, 1, 12, 0)), c.want+"\nsince 5 Jan 2026 12:00"; got != want {
+			want := c.want + "\nsince 5 Jan 2026 12:00"
+			if got := newAndLost(t, e, c.project, req, utc(4, 1, 12, 0)); got != want {
 				t.Errorf("%s, event %q: got\n%s\nwant\n%s", c.project, kind, got, want)
+			}
+			if got := newAndLost(t, withNulls, c.project, req, utc(4, 1, 12, 0)); got != want {
+				t.Errorf("%s, event %q, where joins give NULL: got\n%s\nwant\n%s", c.project, kind, got, want)
 			}
 		}
 	}
