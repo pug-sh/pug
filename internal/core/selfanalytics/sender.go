@@ -196,7 +196,7 @@ func (s *Sender) send(ctx context.Context, batch []call) {
 	if len(events) == 0 {
 		return
 	}
-	if err := s.publisher.Publish(ctx, s.projectID, events); err != nil { // which has logged it
+	if _, err := s.publisher.Publish(ctx, s.projectID, events); err != nil { // which has logged it
 		drop(ctx, "queue", len(events))
 	}
 }

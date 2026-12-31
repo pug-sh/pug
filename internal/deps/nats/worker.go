@@ -567,6 +567,7 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery) {
 		slog.ErrorContext(ctx, "terminating poison message",
 			slog.String("stream", w.config.StreamName),
 			slog.String("consumer", w.config.ConsumerName),
+			streamSequence(d.meta),
 			slogx.Error(err)) // puglint:exempt — disposition log; the processor recorded the cause
 		dlqCtx, dlqCancel := dlqContext(ctx)
 		published := w.publishToDLQ(dlqCtx, msg, d.meta, err)
@@ -576,7 +577,8 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery) {
 			slog.ErrorContext(ctx, "DLQ publish failed for permanent error, terminating to avoid wasting retries",
 				slog.String("stream", w.config.StreamName),
 				slog.String("consumer", w.config.ConsumerName),
-				slog.String("subject", msg.Subject()))
+				slog.String("subject", msg.Subject()),
+				streamSequence(d.meta))
 		}
 		if termErr := msg.Term(); termErr != nil {
 			slog.ErrorContext(ctx, "failed to terminate message",
@@ -588,6 +590,7 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery) {
 		slog.ErrorContext(ctx, "message processing failed",
 			slog.String("stream", w.config.StreamName),
 			slog.String("consumer", w.config.ConsumerName),
+			streamSequence(d.meta),
 			slogx.Error(err)) // puglint:exempt — disposition log; the processor recorded the cause
 
 		if w.isLastDelivery(d.numDelivered, d.metaOK) {
@@ -607,7 +610,8 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery) {
 				slog.ErrorContext(ctx, "DLQ publish failed on last delivery, terminating to avoid silent message loss",
 					slog.String("stream", w.config.StreamName),
 					slog.String("consumer", w.config.ConsumerName),
-					slog.String("subject", msg.Subject()))
+					slog.String("subject", msg.Subject()),
+					streamSequence(d.meta))
 			}
 			if termErr := msg.Term(); termErr != nil {
 				slog.ErrorContext(ctx, "failed to terminate message",
@@ -860,23 +864,24 @@ const (
 // DLQ outcome labels for the nats.dlq_messages_total metric.
 const (
 	outcomePublished = "published" // dead-letter landed safely
-	outcomeDropped   = "dropped"   // DLQ publish failed; the message was lost (Term'd)
+	outcomeDropped   = "dropped"   // DLQ publish failed; the message is Term'd and only in its own stream
 )
 
 // dlqMessageCounter counts every attempt to route a message to a DLQ.
 // outcome="published" is a dead-letter that safely landed; outcome="dropped" is
-// a message LOST because the DLQ publish itself failed (it is Term'd afterward).
-// Operators should alert on any outcome="dropped" — it is unrecoverable data loss.
+// one whose DLQ publish itself failed (it is Term'd afterward). Operators should
+// alert on any outcome="dropped": the message is only in its own stream then, and
+// lost once that drops it.
 var dlqMessageCounter metric.Int64Counter
 
 func init() {
 	meter := otel.Meter("github.com/pug-sh/pug/internal/deps/nats")
 	// Defensive: instrument creation on the global meter does not error in
 	// practice, but should it ever, panic rather than run on with a nil counter —
-	// this counter is the only machine signal for dropped (lost) dead-letters.
+	// this counter is the only machine signal for dropped dead-letters.
 	c, err := meter.Int64Counter(
 		"nats.dlq_messages_total",
-		metric.WithDescription("Messages routed to a DLQ; outcome=dropped means the DLQ publish failed and the message was lost."),
+		metric.WithDescription("Messages routed to a DLQ; outcome=dropped means the DLQ publish failed, so the message is only in its own stream, for as long as that keeps it."),
 	)
 	if err != nil {
 		panic("nats: failed to register nats.dlq_messages_total counter: " + err.Error())
@@ -885,9 +890,9 @@ func init() {
 }
 
 // outcomeLabel maps a DLQ publish result to its nats.dlq_messages_total outcome
-// label. A published dead-letter landed safely; a failed publish means the
-// message was lost (and is Term'd afterward) — the value operators alert on.
-// Inverting this mapping would make the data-loss alert fire on every success.
+// label. A published dead-letter landed safely; a failed publish means the DLQ has
+// no copy of the message (which is Term'd afterward), the value operators alert on.
+// Inverting this mapping would make that alert fire on every success.
 func outcomeLabel(published bool) string {
 	if published {
 		return outcomePublished
@@ -955,6 +960,7 @@ func (w *natsWorker) publishToDLQ(ctx context.Context, msg jetstream.Msg, meta *
 		slog.ErrorContext(ctx, "failed to publish message to DLQ",
 			slog.String("stream", w.config.StreamName),
 			slog.String("dlq_subject", w.config.DLQSubject),
+			streamSequence(meta),
 			slogx.Error(err))
 		telemetry.RecordError(ctx, err)
 		return false
@@ -963,8 +969,19 @@ func (w *natsWorker) publishToDLQ(ctx context.Context, msg jetstream.Msg, meta *
 	slog.WarnContext(ctx, "message sent to DLQ",
 		slog.String("stream", w.config.StreamName),
 		slog.String("subject", msg.Subject()),
-		slog.String("dlq_subject", w.config.DLQSubject))
+		slog.String("dlq_subject", w.config.DLQSubject),
+		streamSequence(meta))
 	return true
+}
+
+// streamSequence is the message's number in its own stream, which finds it there. It is 0
+// when the metadata could not be read.
+func streamSequence(meta *jetstream.MsgMetadata) slog.Attr {
+	var seq uint64
+	if meta != nil {
+		seq = meta.Sequence.Stream
+	}
+	return slog.Uint64("stream_sequence", seq)
 }
 
 func (w *natsWorker) HealthCheck() (bool, error) {

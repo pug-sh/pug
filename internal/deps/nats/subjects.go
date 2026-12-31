@@ -16,8 +16,12 @@ const (
 	// Delivery subjects
 	DeliveryEventsSubject = "deliveries.events"
 
-	// Events subjects
+	// Events, stored by the events worker's consumer. A batch it gave up on is in the DLQ
+	// stream too.
+	EventsStream        = "events"
+	EventsConsumer      = "events-writer-durable"
 	EventsIngestSubject = "events.ingest"
+	DLQEventsStream     = "dlq-events"
 
 	// Session replay. Each uploaded chunk waits here, whole, for `pug cron recordings`.
 	// Publishers add the chunk's group: recordings.chunks.<group>.

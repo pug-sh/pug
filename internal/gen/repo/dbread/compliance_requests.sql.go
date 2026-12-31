@@ -164,3 +164,53 @@ func (q *Queries) ListErasuresCoveringChunks(ctx context.Context, arg ListErasur
 	}
 	return items, nil
 }
+
+const listErasuresOfPeople = `-- name: ListErasuresOfPeople :many
+select c.project_id::text as project_id, p.person::text as person, (c.status <> 'completed')::boolean as open, c.completed_at
+from compliance_requests c
+cross join lateral unnest(coalesce(c.distinct_ids, '{}') || array[c.profile_id, c.external_id]) as p(person)
+where c.project_id = any($1::char(20)[])
+  and c.kind = 'erase'
+  and c.status in ('pending', 'processing', 'completed')
+  and p.person = any($2::text[])
+`
+
+type ListErasuresOfPeopleParams struct {
+	ProjectIds []string
+	People     []string
+}
+
+type ListErasuresOfPeopleRow struct {
+	ProjectID   string
+	Person      string
+	Open        bool
+	CompletedAt pgtype.Timestamptz
+}
+
+// The erasures that name one of these people, open or completed. One that isn't frozen yet
+// (distinct_ids null) names its person only by the ids it was made with. A failed request
+// covers nothing, as above.
+func (q *Queries) ListErasuresOfPeople(ctx context.Context, arg ListErasuresOfPeopleParams) ([]ListErasuresOfPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listErasuresOfPeople, arg.ProjectIds, arg.People)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListErasuresOfPeopleRow
+	for rows.Next() {
+		var i ListErasuresOfPeopleRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Person,
+			&i.Open,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
