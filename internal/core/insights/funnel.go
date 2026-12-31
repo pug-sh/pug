@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -70,7 +72,9 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		// Only the counts say which values of the breakdowns the chart shows.
 		shown := map[string]bool{}
 		for _, row := range counts {
-			shown[breakdownKey(row.Breakdowns)] = true
+			if !row.Before {
+				shown[breakdownKey(row.Breakdowns)] = true
+			}
 		}
 		// The rest has no times, and a value called "$others" is part of it.
 		delete(shown, breakdownKey(slices.Repeat([]string{othersBucket}, countsQ.NumBreakdowns())))
@@ -100,7 +104,15 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 	if points {
 		series = addPoints(series, parts, req.GetSpec())
 	}
-	return insightsv1.FunnelResult_builder{Series: series}.Build(), nil
+	return funnelResult(req, insightsv1.FunnelResult_builder{Series: series}), nil
+}
+
+// funnelResult builds the answer to req, which says which step its series have their values from.
+func funnelResult(req *insightsv1.QueryRequest, result insightsv1.FunnelResult_builder) *insightsv1.FunnelResult {
+	if spec := req.GetSpec(); spec.HasBreakdownStep() {
+		result.BreakdownStep = proto.Int32(spec.GetBreakdownStep())
+	}
+	return result.Build()
 }
 
 // FunnelUserEvents holds per-user event data from the array-based funnel query.
@@ -303,9 +315,10 @@ func firstBestTry(u FunnelUserEvents, numSteps int, window time.Duration) time.T
 // MergeFunnelCountsAndTiming combines step counts from a windowFunnel query with
 // timing statistics from QueryFunnelTiming. Counts (Value) come from countRows
 // (accurate, from all users). Timing comes from timingRows (computed from the
-// pre-filtered set of users who actually progressed).
+// users who actually progressed).
 //
-// Matching is by (step_index, breakdown_key). Count rows without timing keep nil Timing.
+// Matching is by (step_index, breakdown_key). Count rows without timing keep nil Timing, and
+// so do those before breakdown_step, who aren't among the timed.
 // Timing rows without a corresponding count row are dropped (shouldn't happen in practice).
 func MergeFunnelCountsAndTiming(countRows, timingRows []FunnelRow) []FunnelRow {
 	type key struct {
@@ -323,7 +336,7 @@ func MergeFunnelCountsAndTiming(countRows, timingRows []FunnelRow) []FunnelRow {
 	merged := make([]FunnelRow, len(countRows))
 	for i, cr := range countRows {
 		merged[i] = cr
-		if t, ok := timingByKey[key{cr.StepIndex, breakdownKey(cr.Breakdowns)}]; ok {
+		if t, ok := timingByKey[key{cr.StepIndex, breakdownKey(cr.Breakdowns)}]; ok && !cr.Before {
 			merged[i].Timing = t
 		}
 	}

@@ -1106,6 +1106,61 @@ func TestFunnelIncludePoints(t *testing.T) {
 	}
 }
 
+// TestFunnelBreakdownStep covers which insights take breakdown_step, and which of their steps it can be.
+func TestFunnelBreakdownStep(t *testing.T) {
+	const (
+		funnel    = insightsv1.InsightType_INSIGHT_TYPE_FUNNEL
+		retention = insightsv1.InsightType_INSIGHT_TYPE_RETENTION
+		trends    = insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+
+		onlySplitFunnel = "insight_query_spec.breakdown_step_only_split_funnel"
+		beforeLast      = "insight_query_spec.breakdown_step_before_last"
+	)
+	for _, tt := range []struct {
+		name        string
+		insightType insightsv1.InsightType
+		steps       int
+		split       bool
+		step        *int32
+		wantRules   []string
+	}{
+		{"a step between the first and the last", funnel, 3, true, proto.Int32(2), nil},
+		{"the first step, by its number", funnel, 3, true, proto.Int32(1), nil},
+		{"the first step, which is also the last", funnel, 1, true, proto.Int32(1), nil},
+		{"no step", funnel, 3, true, nil, nil},
+		{"trends without it", trends, 1, true, nil, nil},
+		{"the 19th of 20 steps", funnel, 20, true, proto.Int32(19), nil},
+		{"the last step", funnel, 3, true, proto.Int32(3), []string{beforeLast}},
+		{"a step it doesn't have", funnel, 3, true, proto.Int32(4), []string{beforeLast}},
+		{"step 0", funnel, 3, true, proto.Int32(0), []string{"int32.gte_lte"}},
+		{"a step beyond the 20th", funnel, 3, true, proto.Int32(21), []string{"int32.gte_lte", beforeLast}},
+		{"a funnel without breakdowns", funnel, 3, false, proto.Int32(2), []string{onlySplitFunnel}},
+		{"trends", trends, 3, true, proto.Int32(2), []string{onlySplitFunnel}},
+		{"retention", retention, 3, true, proto.Int32(1), []string{onlySplitFunnel}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents(slices.Repeat(req.GetSpec().GetEvents()[:1], tt.steps))
+			if tt.split {
+				req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("plan")}.Build()})
+			}
+			if tt.step != nil {
+				req.GetSpec().SetBreakdownStep(*tt.step)
+			}
+			err := protovalidate.Validate(req)
+			if len(tt.wantRules) == 0 && err != nil {
+				t.Errorf("expected valid, got error: %v", err)
+			}
+			for _, rule := range tt.wantRules {
+				if !hasRule(err, rule) {
+					t.Errorf("got %v, want rule %s", err, rule)
+				}
+			}
+		})
+	}
+}
+
 // TestConversionWindowMinimum verifies the field-level duration.gte = {seconds: 1}
 // constraint: sub-second windows must be rejected at the boundary, since windowFunnel
 // only accepts whole-second windows.

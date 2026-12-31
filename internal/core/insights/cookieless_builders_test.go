@@ -138,11 +138,10 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 	})
 
 	// buildFunnelWithTiming is a SEPARATE entry point from the counts builder,
-	// taken whenever include_step_timing is set, and it scans events TWICE: the
-	// windowFunnel pre-filter (built only when len(steps) >= 2) and the tagged CTE.
-	// Both need the predicate, so this asserts the count rather than mere presence:
-	// covering one scan and not the other leaves cookieless events in the arrays
-	// the timing percentiles are computed from.
+	// taken whenever include_step_timing is set. It scans events once, and this
+	// asserts the count rather than mere presence: a second scan would need the
+	// predicate too, or leave cookieless events in the arrays the timing
+	// percentiles are computed from.
 	//
 	// Untested until round 3: deleting BOTH predicates left the whole insights
 	// suite green. The shipping bug was that one consent-rejecting visitor who
@@ -151,7 +150,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 	// skewing p50/p90 toward zero and inflating step counts, while the SAME funnel
 	// with the timing checkbox off returned the correct population. One toggle,
 	// two answers.
-	t.Run("funnel_timing_excludes_both_scans", func(t *testing.T) {
+	t.Run("funnel_timing_excludes", func(t *testing.T) {
 		req := insightsv1.QueryRequest_builder{
 			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
@@ -167,8 +166,8 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Count(q.SQL(), cookielessNeedleAliased); got != 2 {
-			t.Errorf("funnel timing must exclude cookieless in BOTH scans (pre-filter + tagged CTE), got %d:\n%s", got, q.SQL())
+		if got := strings.Count(q.SQL(), cookielessNeedleAliased); got != 1 || strings.Count(q.SQL(), "events e ") != 1 {
+			t.Errorf("funnel timing must exclude cookieless in its one scan, got %d:\n%s", got, q.SQL())
 		}
 
 		req.GetSpec().SetIncludeCookieless(true)
@@ -177,7 +176,7 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(q.SQL(), cookielessNeedleAliased) {
-			t.Errorf("toggle must lift funnel timing exclusion in both scans:\n%s", q.SQL())
+			t.Errorf("toggle must lift funnel timing exclusion:\n%s", q.SQL())
 		}
 	})
 

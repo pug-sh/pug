@@ -5,12 +5,12 @@
 "shared.activity.v1": {"minor": 3, "status": "served", "digest": "sha256:3d35b3986d133949c3c543d062b7d7b4a6754acebff120f128605ab0c4cfd2dc"},
 "shared.alerts.v1": {"minor": 1, "status": "served", "digest": "sha256:55fbdbb39349bc7a5ccd5fea89c9dc96a9248abd2bee6239d81cffb1671bed95"},
 "shared.annotations.v1": {"minor": 6, "status": "served", "digest": "sha256:ad55cdc045299dd8d93e51c7f167806fb2deea338b4fe483124ce197f5d297e2"},
-"shared.dashboards.v1": {"minor": 19, "status": "served", "digest": "sha256:4d4b40cc39fce3760222d9ea33d2644af24d8b3ac68b5b61b44a22965388fe26"},
-"shared.findings.v1": {"minor": 25, "status": "served", "digest": "sha256:90fede5236c3a3db9c91adfe3d9ab183a2a9e0c16b09779a44c5a9018e4cceff"},
+"shared.dashboards.v1": {"minor": 19, "status": "served", "digest": "sha256:1bd1713c24fc8f7c4fc7012f04a9d01586fdb7864762acddc27873d964c246e6"},
+"shared.findings.v1": {"minor": 25, "status": "served", "digest": "sha256:2d8a56915c4ab01c5b9c95d0522d78040bcf7a0581a65b00dad1cf7d6d88d8a8"},
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},
 "shared.ideas.v1": {"minor": 1, "status": "served", "digest": "sha256:bbbf753f98bc0e2d64f7b006627fafcb4b44259f7500e7d871ce378312809ffa"},
-"shared.insights.v1": {"minor": 18, "status": "served", "digest": "sha256:54635e45c6cd4da543f4b32103296b27d5ef309b2f456fc75365a05d7d6f37af"},
-"shared.profiles.v1": {"minor": 4, "status": "served", "digest": "sha256:85ed179a7dbe74ce86a95e2a1e22b67652551c3fc765caa80dd380f421925715"},
+"shared.insights.v1": {"minor": 18, "status": "served", "digest": "sha256:8dbe7eab368250f2216fe3ded1677016556e1d3eeec190f216887bcd1c1529d3"},
+"shared.profiles.v1": {"minor": 5, "status": "served", "digest": "sha256:96744f80719a3c0b4af51a29461a70dfd41ffb032fd30cba927d129c4c6bda67"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
 "shared.trackinghealth.v1": {"minor": 3, "status": "served", "digest": "sha256:0491e0a78500f156b3ed98d3a38a90324624a6ca4615c876bc691d44d7236cb8"}
 }}

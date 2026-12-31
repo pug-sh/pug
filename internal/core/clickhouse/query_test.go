@@ -3,6 +3,7 @@ package clickhouse_test
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -314,6 +315,28 @@ func TestQueryBuild(t *testing.T) {
 }
 
 // --- SelectExpr ---
+
+// Two goroutines can build one query at the same time: a list of people and the counts beside it start from the same one.
+// So Build can't write into the query, nor And and Or into the conditions they are given. The race detector sees the first.
+func TestBuildLeavesConditionsAlone(t *testing.T) {
+	q := chq.NewQuery().Select("1").From("events").Where(chq.Eq("kind", "a"), chq.Neq("kind", "b"))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if sql, args, err := q.Build(); err != nil || len(args) != 2 {
+				t.Errorf("Build() = %q with %v, %v", sql, args, err)
+			}
+		})
+	}
+	wg.Wait()
+
+	for name, join := range map[string]func(...chq.Condition) chq.Condition{"And": chq.And, "Or": chq.Or} {
+		conds := []chq.Condition{{}, chq.Eq("kind", "a"), chq.Neq("kind", "b")}
+		if first, again := join(conds...).SQL(), join(conds...).SQL(); first != again {
+			t.Errorf("%s of the same conditions:\ngot  %q\nwant %q", name, again, first)
+		}
+	}
+}
 
 func TestSelectExpr(t *testing.T) {
 	t.Run("args emitted between CTE and WHERE", func(t *testing.T) {

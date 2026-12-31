@@ -334,6 +334,46 @@ func TestIntegration_FunnelPointsInABreakdown(t *testing.T) {
 	}
 }
 
+// With a later breakdown_step, a day has whoever started on it and then got to that step, under the values they had there.
+func TestIntegration_FunnelPointsByALaterStep(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	did := func(kind, user, pays string, at time.Time) action {
+		return action{kind: kind, user: user, at: at, props: []string{"pays_by", pays}}
+	}
+	insertActions(t, ch.Conn, "acme",
+		did("app_open", "ann", "", utc(3, 3, 10, 0)), did("checkout", "ann", "card", utc(3, 4, 10, 0)), did("purchase", "ann", "", utc(3, 5, 10, 0)),
+		did("app_open", "bob", "", utc(3, 3, 10, 0)), did("checkout", "bob", "cash", utc(3, 3, 11, 0)),
+		// The second time, by card. The purchase is in time for both.
+		did("app_open", "cat", "", utc(3, 3, 10, 0)), did("checkout", "cat", "cash", utc(3, 3, 11, 0)),
+		did("app_open", "cat", "", utc(3, 6, 10, 0)), did("checkout", "cat", "card", utc(3, 6, 11, 0)), did("purchase", "cat", "", utc(3, 6, 12, 0)),
+		// There too late the first time, and in time the second.
+		did("app_open", "dan", "", utc(3, 3, 10, 0)), did("checkout", "dan", "transfer", utc(3, 11, 10, 0)),
+		did("app_open", "dan", "", utc(3, 12, 10, 0)), did("checkout", "dan", "card", utc(3, 12, 11, 0)),
+		did("app_open", "eve", "", utc(3, 3, 10, 0)), did("purchase", "eve", "card", utc(3, 3, 11, 0)),
+	)
+	e := insights.NewExecutor(ch.Conn)
+	for _, tc := range []struct {
+		limit         int32
+		steps, points string
+	}{
+		{0, "card: 1, 1, 1; cash: 2, 2, 1; transfer: 1, 1, 0; 1, 0, 0", "card: Mar 3 1 of 1, Mar 6 1 of 1, Mar 12 0 of 1; cash: Mar 3 1 of 2; transfer: ; "},
+		{1, "$others: 2, 2, 1; cash: 2, 2, 1; 1, 0, 0", "$others: Mar 3 1 of 1, Mar 6 1 of 1, Mar 12 0 of 1; cash: Mar 3 1 of 2; "},
+	} {
+		req := splitFunnel(overTime(funnelReq(7*24*time.Hour, funnelStep("app_open"), funnelStep("checkout"), funnelStep("purchase"))), tc.limit, "pays_by")
+		req.GetSpec().SetBreakdownStep(2)
+		result := askFunnel(t, e, "acme", req)
+		if got := stepsText(result); got != tc.steps {
+			t.Errorf("with %d values, the steps are\n     %s\nwant %s", tc.limit, got, tc.steps)
+		}
+		if got := pointsText(result, "Jan 2", time.UTC); got != tc.points {
+			t.Errorf("with %d values, the points are\n     %s\nwant %s", tc.limit, got, tc.points)
+		}
+	}
+}
+
 // By try, a day has the tries that began on it, and events of no try count nowhere.
 func TestIntegration_FunnelPointsByTry(t *testing.T) {
 	if testing.Short() {
@@ -371,7 +411,8 @@ func TestIntegration_FunnelPointsByTry(t *testing.T) {
 }
 
 // Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
-// against a search that tries every start. The steps are those of the funnel without points.
+// by the values of any step but the last, against a search that tries every start. The steps are those of the funnel
+// without points, and a bucket's numbers those of the funnel over its dates alone.
 func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -379,7 +420,7 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 	ch := testutil.SetupClickHouse(t)
 	e := insights.NewExecutor(ch.Conn)
 
-	random := rand.New(rand.NewPCG(5, 6))
+	random, later := rand.New(rand.NewPCG(5, 6)), rand.New(rand.NewPCG(7, 8))
 	pick := func(values ...string) string { return values[random.IntN(len(values))] }
 	var events []action
 	for i := range 200 {
@@ -437,8 +478,13 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 		}
 		split := [][]string{nil, {"via"}, {"via", "plan"}}[round%3]
 		shown := 1 + random.IntN(12)
+		by := 1 // the step that the values come from
 		if split != nil {
 			splitFunnel(req, int32(shown), split...)
+			if len(picked) > 1 {
+				by += later.IntN(len(picked) - 1)
+				req.GetSpec().SetBreakdownStep(int32(by))
+			}
 		}
 		from, to := req.GetTimeRange().GetFrom().AsTime(), req.GetTimeRange().GetTo().AsTime()
 		buckets := insights.ChartBuckets(req.GetGranularity(), from.In(loc), to)
@@ -466,38 +512,30 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 		type part struct {
 			first   int // how many had their very first start under it
 			started int
-			points  map[int]*count
+			points  map[int]count
 		}
 		parts := map[string]*part{}
-		under := func(a action) *part {
+		under := func(own []action, start int) *part { // the values are those of the event that got them to that step
+			for _, s := range picked[1:by] {
+				start += 1 + slices.IndexFunc(own[start+1:], s.fits)
+			}
 			var values []string
 			for _, property := range split {
-				values = append(values, prop(a, property))
+				values = append(values, prop(own[start], property))
 			}
 			name := strings.Join(values, "\x00")
 			if parts[name] == nil {
-				parts[name] = &part{points: map[int]*count{}}
+				parts[name] = &part{points: map[int]count{}}
 			}
 			return parts[name]
 		}
 		for _, own := range units {
-			in := map[int]*count{} // where each bucket's first start put them
-			made := map[int]bool{}
+			type starts struct{ first, reached int } // the first of them, and the furthest step of any
+			var all starts
+			in := map[int]*starts{}
 			for i, start := range own {
 				if !picked[0].fits(start) || !start.at.Before(to) {
 					continue
-				}
-				p, bucket := under(start), bucketOf(start.at)
-				if len(in) == 0 {
-					p.first++
-				}
-				if in[bucket] == nil {
-					if p.points[bucket] == nil {
-						p.points[bucket] = &count{}
-					}
-					in[bucket] = p.points[bucket]
-					in[bucket].started++
-					p.started++
 				}
 				reached := 1
 				for _, a := range own[i+1:] {
@@ -505,15 +543,29 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 						reached++
 					}
 				}
-				if reached == len(picked) && !made[bucket] {
-					made[bucket] = true
-					in[bucket].converted++
+				bucket := bucketOf(start.at)
+				if in[bucket] == nil {
+					in[bucket] = &starts{first: i}
 				}
+				if all.reached == 0 {
+					all.first = i
+				}
+				in[bucket].reached, all.reached = max(in[bucket].reached, reached), max(all.reached, reached)
 			}
-		}
-		for name, p := range parts {
-			if p.started == 0 {
-				delete(parts, name) // only later starts of a bucket had it
+			if all.reached >= by {
+				under(own, all.first).first++
+			}
+			for bucket, s := range in {
+				if s.reached < by {
+					continue
+				}
+				p := under(own, s.first)
+				c := count{p.points[bucket].started + 1, p.points[bucket].converted}
+				if s.reached == len(picked) {
+					c.converted++
+				}
+				p.points[bucket] = c
+				p.started++
 			}
 		}
 		largest := slices.SortedFunc(maps.Keys(parts), func(a, b string) int {
@@ -544,12 +596,21 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		result, got := resp.GetFunnel(), map[string]map[int]count{}
-		for _, series := range result.GetSeries() {
+		nameOf := func(series *insightsv1.FunnelSeries) string {
 			var values []string
 			for _, property := range split {
 				values = append(values, series.GetBreakdown()[property])
 			}
-			name, last := strings.Join(values, "\x00"), -1
+			return strings.Join(values, "\x00")
+		}
+		for i, series := range result.GetSeries() {
+			if series.GetBeforeBreakdownStep() {
+				if len(series.GetPoints()) > 0 || i < len(result.GetSeries())-1 {
+					t.Errorf("%d: those who never got to step %d are series %d, with the points %v", round, by, i, series.GetPoints())
+				}
+				continue
+			}
+			name, last := nameOf(series), -1
 			if got[name] != nil {
 				t.Errorf("%d: two series for %q", round, name)
 			}
@@ -570,13 +631,46 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 				}
 			}
 		}
-		about := fmt.Sprintf("%d: %v within %s, by try %v, the largest %d of %v, by %s in %q", round, queries, limit, tries, shown, split, req.GetGranularity(), zone)
+		about := fmt.Sprintf("%d: %v within %s, by try %v, the largest %d of %v at step %d, by %s in %q",
+			round, queries, limit, tries, shown, split, by, req.GetGranularity(), zone)
 		if !maps.EqualFunc(got, want, func(a, b map[int]count) bool { return maps.Equal(a, b) }) {
 			t.Errorf("%s:\ngot  %v\nwant %v", about, got, want)
 		}
 
-		// Without the values that only later starts have, the steps are those of the funnel without points.
 		req.GetSpec().SetIncludePoints(false)
+		if split == nil || len(parts) <= shown {
+			alone, bucket := map[string]count{}, later.IntN(len(buckets))
+			its := map[string]count{}
+			for name, points := range got {
+				if c, ok := points[bucket]; ok {
+					its[name] = c
+				}
+			}
+			start, end := buckets[bucket], to
+			if start.Before(from) {
+				start = from
+			}
+			if bucket+1 < len(buckets) {
+				end = buckets[bucket+1]
+			}
+			only := proto.CloneOf(req)
+			only.SetTimeRange(statsRange(start, end))
+			resp, err := insights.ExecuteQuery(t.Context(), e, "acme", only, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, series := range resp.GetFunnel().GetSeries() {
+				steps := series.GetSteps()
+				if started := int(steps[0].GetTotal()); started > 0 && !series.GetBeforeBreakdownStep() {
+					alone[nameOf(series)] = count{started, int(steps[len(steps)-1].GetTotal())}
+				}
+			}
+			if !maps.Equal(its, alone) {
+				t.Errorf("%s:\nbucket %d has %v\nand the funnel over its dates %v", about, bucket, its, alone)
+			}
+		}
+
+		// Without the values that only later starts have, the steps are those of the funnel without points.
 		without, err := insights.ExecuteQuery(t.Context(), e, "acme", req, now)
 		if err != nil {
 			t.Fatal(err)

@@ -611,6 +611,7 @@ type InsightQuerySpec struct {
 	xxx_hidden_RetentionDayRanges   *[]*RetentionDayRange  `protobuf:"bytes,20,rep,name=retention_day_ranges,json=retentionDayRanges"`
 	xxx_hidden_NestBreakdowns       bool                   `protobuf:"varint,21,opt,name=nest_breakdowns,json=nestBreakdowns"`
 	xxx_hidden_SameProperties       []string               `protobuf:"bytes,22,rep,name=same_properties,json=sameProperties"`
+	xxx_hidden_BreakdownStep        int32                  `protobuf:"varint,23,opt,name=breakdown_step,json=breakdownStep"`
 	xxx_hidden_IncludePoints        bool                   `protobuf:"varint,24,opt,name=include_points,json=includePoints"`
 	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
 	XXX_presence                    [1]uint32
@@ -815,6 +816,13 @@ func (x *InsightQuerySpec) GetSameProperties() []string {
 	return nil
 }
 
+func (x *InsightQuerySpec) GetBreakdownStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_BreakdownStep
+	}
+	return 0
+}
+
 func (x *InsightQuerySpec) GetIncludePoints() bool {
 	if x != nil {
 		return x.xxx_hidden_IncludePoints
@@ -824,7 +832,7 @@ func (x *InsightQuerySpec) GetIncludePoints() bool {
 
 func (x *InsightQuerySpec) SetInsightType(v InsightType) {
 	x.xxx_hidden_InsightType = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 24)
 }
 
 func (x *InsightQuerySpec) SetEvents(v []*EventQuery) {
@@ -837,7 +845,7 @@ func (x *InsightQuerySpec) SetBreakdowns(v []*Breakdown) {
 
 func (x *InsightQuerySpec) SetBreakdownLimit(v int32) {
 	x.xxx_hidden_BreakdownLimit = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 24)
 }
 
 func (x *InsightQuerySpec) SetFilterGroups(v []*FilterGroup) {
@@ -846,7 +854,7 @@ func (x *InsightQuerySpec) SetFilterGroups(v []*FilterGroup) {
 
 func (x *InsightQuerySpec) SetFilterGroupsOperator(v v1.LogicalOperator) {
 	x.xxx_hidden_FilterGroupsOperator = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 24)
 }
 
 func (x *InsightQuerySpec) SetConversionWindow(v *durationpb.Duration) {
@@ -855,7 +863,7 @@ func (x *InsightQuerySpec) SetConversionWindow(v *durationpb.Duration) {
 
 func (x *InsightQuerySpec) SetIncludeStepTiming(v bool) {
 	x.xxx_hidden_IncludeStepTiming = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 24)
 }
 
 func (x *InsightQuerySpec) SetSession(v *SessionQuery) {
@@ -872,7 +880,7 @@ func (x *InsightQuerySpec) SetTopK(v *TopKQuery) {
 
 func (x *InsightQuerySpec) SetIncludeCookieless(v bool) {
 	x.xxx_hidden_IncludeCookieless = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 24)
 }
 
 func (x *InsightQuerySpec) SetMap(v *MapQuery) {
@@ -881,7 +889,7 @@ func (x *InsightQuerySpec) SetMap(v *MapQuery) {
 
 func (x *InsightQuerySpec) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 24)
 }
 
 func (x *InsightQuerySpec) SetFormulas(v []*Formula) {
@@ -890,7 +898,7 @@ func (x *InsightQuerySpec) SetFormulas(v []*Formula) {
 
 func (x *InsightQuerySpec) SetRetentionMeasure(v RetentionMeasure) {
 	x.xxx_hidden_RetentionMeasure = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionSpend(v *RetentionSpend) {
@@ -899,12 +907,12 @@ func (x *InsightQuerySpec) SetRetentionSpend(v *RetentionSpend) {
 
 func (x *InsightQuerySpec) SetRetentionJoin(v RetentionJoin) {
 	x.xxx_hidden_RetentionJoin = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionRollingDays(v bool) {
 	x.xxx_hidden_RetentionRollingDays = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionDayRanges(v []*RetentionDayRange) {
@@ -913,16 +921,21 @@ func (x *InsightQuerySpec) SetRetentionDayRanges(v []*RetentionDayRange) {
 
 func (x *InsightQuerySpec) SetNestBreakdowns(v bool) {
 	x.xxx_hidden_NestBreakdowns = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 20, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 20, 24)
 }
 
 func (x *InsightQuerySpec) SetSameProperties(v []string) {
 	x.xxx_hidden_SameProperties = v
 }
 
+func (x *InsightQuerySpec) SetBreakdownStep(v int32) {
+	x.xxx_hidden_BreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 22, 24)
+}
+
 func (x *InsightQuerySpec) SetIncludePoints(v bool) {
 	x.xxx_hidden_IncludePoints = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 22, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 23, 24)
 }
 
 func (x *InsightQuerySpec) HasInsightType() bool {
@@ -1037,11 +1050,18 @@ func (x *InsightQuerySpec) HasNestBreakdowns() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 20)
 }
 
-func (x *InsightQuerySpec) HasIncludePoints() bool {
+func (x *InsightQuerySpec) HasBreakdownStep() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 22)
+}
+
+func (x *InsightQuerySpec) HasIncludePoints() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 23)
 }
 
 func (x *InsightQuerySpec) ClearInsightType() {
@@ -1118,8 +1138,13 @@ func (x *InsightQuerySpec) ClearNestBreakdowns() {
 	x.xxx_hidden_NestBreakdowns = false
 }
 
-func (x *InsightQuerySpec) ClearIncludePoints() {
+func (x *InsightQuerySpec) ClearBreakdownStep() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 22)
+	x.xxx_hidden_BreakdownStep = 0
+}
+
+func (x *InsightQuerySpec) ClearIncludePoints() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 23)
 	x.xxx_hidden_IncludePoints = false
 }
 
@@ -1219,17 +1244,25 @@ type InsightQuerySpec_builder struct {
 	// Counts each try of a person instead of each person once. The events of one try are one
 	// person's and have the same value of this property, such as attempt_id, order_id or
 	// request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
-	// a try is under the breakdown values of its first step, as a person is without this field. An
-	// event without a value belongs to no try and isn't counted (see FunnelResult.step_events). At
-	// most one property. Only used for INSIGHT_TYPE_FUNNEL.
+	// a try is under the breakdown values of its first step, or of breakdown_step, as a person is
+	// without this field. An event without a value belongs to no try and isn't counted (see
+	// FunnelResult.step_events). At most one property. Only used for INSIGHT_TYPE_FUNNEL.
 	SameProperties []string
+	// Optional. The step that the values of the breakdowns come from, counted from 1. Step 1
+	// unless set. A person is then under the values they had the first time they got to this step,
+	// after the steps before it in order, and the series with the most people at this step keep
+	// their name. Whoever began and never got to it is in a series of their own (see
+	// FunnelSeries.before_breakdown_step). It can't be the last step, and all breakdowns have the
+	// same one. Only used for INSIGHT_TYPE_FUNNEL, with breakdowns.
+	BreakdownStep *int32
 	// Adds the conversion rate over time, to see whether it gets better: FunnelSeries.points says for
 	// each bucket of granularity how many people took the first step in it, and how many of them took
 	// the last one within conversion_window, even after the bucket was over. Somebody who takes the
 	// first step in several buckets counts in each of them, once, but only once in the steps, so the
-	// points don't add up to the steps. Without conversion_window, the whole answer goes by a limit
-	// that fits time_range: an hour for up to 2 days, a day for less than 14 days, and else 7 days
-	// (see FunnelResult.conversion_window). Only used for INSIGHT_TYPE_FUNNEL.
+	// points don't add up to the steps. With breakdown_step, the points only have those who then got
+	// to that step, so their rate goes from there. Without conversion_window, the whole answer goes
+	// by a limit that fits time_range: an hour for up to 2 days, a day for less than 14 days, and
+	// else 7 days (see FunnelResult.conversion_window). Only used for INSIGHT_TYPE_FUNNEL.
 	IncludePoints *bool
 }
 
@@ -1238,59 +1271,63 @@ func (b0 InsightQuerySpec_builder) Build() *InsightQuerySpec {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.InsightType != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 24)
 		x.xxx_hidden_InsightType = *b.InsightType
 	}
 	x.xxx_hidden_Events = &b.Events
 	x.xxx_hidden_Breakdowns = &b.Breakdowns
 	if b.BreakdownLimit != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 24)
 		x.xxx_hidden_BreakdownLimit = *b.BreakdownLimit
 	}
 	x.xxx_hidden_FilterGroups = &b.FilterGroups
 	if b.FilterGroupsOperator != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 24)
 		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
 	}
 	x.xxx_hidden_ConversionWindow = b.ConversionWindow
 	if b.IncludeStepTiming != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 24)
 		x.xxx_hidden_IncludeStepTiming = *b.IncludeStepTiming
 	}
 	x.xxx_hidden_Session = b.Session
 	x.xxx_hidden_UserFlow = b.UserFlow
 	x.xxx_hidden_TopK = b.TopK
 	if b.IncludeCookieless != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 24)
 		x.xxx_hidden_IncludeCookieless = *b.IncludeCookieless
 	}
 	x.xxx_hidden_Map = b.Map
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 24)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
 	x.xxx_hidden_Formulas = &b.Formulas
 	if b.RetentionMeasure != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 24)
 		x.xxx_hidden_RetentionMeasure = *b.RetentionMeasure
 	}
 	x.xxx_hidden_RetentionSpend = b.RetentionSpend
 	if b.RetentionJoin != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 24)
 		x.xxx_hidden_RetentionJoin = *b.RetentionJoin
 	}
 	if b.RetentionRollingDays != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 24)
 		x.xxx_hidden_RetentionRollingDays = *b.RetentionRollingDays
 	}
 	x.xxx_hidden_RetentionDayRanges = &b.RetentionDayRanges
 	if b.NestBreakdowns != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 20, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 20, 24)
 		x.xxx_hidden_NestBreakdowns = *b.NestBreakdowns
 	}
 	x.xxx_hidden_SameProperties = b.SameProperties
+	if b.BreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 22, 24)
+		x.xxx_hidden_BreakdownStep = *b.BreakdownStep
+	}
 	if b.IncludePoints != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 22, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 23, 24)
 		x.xxx_hidden_IncludePoints = *b.IncludePoints
 	}
 	return m0
@@ -6300,16 +6337,20 @@ func (b0 WeekdayHour_builder) Build() *WeekdayHour {
 	return m0
 }
 
-// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
-// and none when nobody took the first step. When no breakdown is requested, there is one series
-// with an empty breakdown map, and none when nobody did anything that fits a step.
+// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had, or
+// the step of breakdown_step, and none when nobody took the first step. When no breakdown is
+// requested, there is one series with an empty breakdown map, and none when nobody did anything
+// that fits a step.
 type FunnelResult struct {
 	state                       protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Series           *[]*FunnelSeries       `protobuf:"bytes,1,rep,name=series"`
 	xxx_hidden_SameProperties   []string               `protobuf:"bytes,2,rep,name=same_properties,json=sameProperties"`
 	xxx_hidden_StepEvents       *[]*FunnelStepEvents   `protobuf:"bytes,3,rep,name=step_events,json=stepEvents"`
+	xxx_hidden_BreakdownStep    int32                  `protobuf:"varint,4,opt,name=breakdown_step,json=breakdownStep"`
 	xxx_hidden_ConversionWindow *durationpb.Duration   `protobuf:"bytes,5,opt,name=conversion_window,json=conversionWindow"`
 	xxx_hidden_FinalTime        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=final_time,json=finalTime"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
 	unknownFields               protoimpl.UnknownFields
 	sizeCache                   protoimpl.SizeCache
 }
@@ -6364,6 +6405,13 @@ func (x *FunnelResult) GetStepEvents() []*FunnelStepEvents {
 	return nil
 }
 
+func (x *FunnelResult) GetBreakdownStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_BreakdownStep
+	}
+	return 0
+}
+
 func (x *FunnelResult) GetConversionWindow() *durationpb.Duration {
 	if x != nil {
 		return x.xxx_hidden_ConversionWindow
@@ -6390,12 +6438,24 @@ func (x *FunnelResult) SetStepEvents(v []*FunnelStepEvents) {
 	x.xxx_hidden_StepEvents = &v
 }
 
+func (x *FunnelResult) SetBreakdownStep(v int32) {
+	x.xxx_hidden_BreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
 func (x *FunnelResult) SetConversionWindow(v *durationpb.Duration) {
 	x.xxx_hidden_ConversionWindow = v
 }
 
 func (x *FunnelResult) SetFinalTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_FinalTime = v
+}
+
+func (x *FunnelResult) HasBreakdownStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
 func (x *FunnelResult) HasConversionWindow() bool {
@@ -6410,6 +6470,11 @@ func (x *FunnelResult) HasFinalTime() bool {
 		return false
 	}
 	return x.xxx_hidden_FinalTime != nil
+}
+
+func (x *FunnelResult) ClearBreakdownStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_BreakdownStep = 0
 }
 
 func (x *FunnelResult) ClearConversionWindow() {
@@ -6429,6 +6494,9 @@ type FunnelResult_builder struct {
 	SameProperties []string
 	// One for each step, in their order. Only with same_properties, and also when no try was found.
 	StepEvents []*FunnelStepEvents
+	// spec.breakdown_step, if the values come from that step. Unset when they come from step 1
+	// because the spec doesn't name one, or because the server is from before that field.
+	BreakdownStep *int32
 	// The time from the first step to the last that this answer allowed: spec.conversion_window, or
 	// what the server took for it. Set whenever include_points is, and by no server from before it.
 	ConversionWindow *durationpb.Duration
@@ -6446,6 +6514,10 @@ func (b0 FunnelResult_builder) Build() *FunnelResult {
 	x.xxx_hidden_Series = &b.Series
 	x.xxx_hidden_SameProperties = b.SameProperties
 	x.xxx_hidden_StepEvents = &b.StepEvents
+	if b.BreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_BreakdownStep = *b.BreakdownStep
+	}
 	x.xxx_hidden_ConversionWindow = b.ConversionWindow
 	x.xxx_hidden_FinalTime = b.FinalTime
 	return m0
@@ -6564,14 +6636,18 @@ func (b0 FunnelStepEvents_builder) Build() *FunnelStepEvents {
 // FunnelSeries groups funnel steps for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list. A person, or a try with
 // same_properties, is under the values that their first step had, which is the earliest event
-// in time_range that fits step 1. Whoever never took it is in no series.
+// in time_range that fits step 1, or with breakdown_step under those they had the first time
+// they got to that step. Whoever never took step 1 is in no series.
 type FunnelSeries struct {
-	state                protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	xxx_hidden_Steps     *[]*FunnelStep         `protobuf:"bytes,2,rep,name=steps"`
-	xxx_hidden_Points    *[]*FunnelPoint        `protobuf:"bytes,4,rep,name=points"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Breakdown           map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Steps               *[]*FunnelStep         `protobuf:"bytes,2,rep,name=steps"`
+	xxx_hidden_BeforeBreakdownStep bool                   `protobuf:"varint,3,opt,name=before_breakdown_step,json=beforeBreakdownStep"`
+	xxx_hidden_Points              *[]*FunnelPoint        `protobuf:"bytes,4,rep,name=points"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *FunnelSeries) Reset() {
@@ -6615,6 +6691,13 @@ func (x *FunnelSeries) GetSteps() []*FunnelStep {
 	return nil
 }
 
+func (x *FunnelSeries) GetBeforeBreakdownStep() bool {
+	if x != nil {
+		return x.xxx_hidden_BeforeBreakdownStep
+	}
+	return false
+}
+
 func (x *FunnelSeries) GetPoints() []*FunnelPoint {
 	if x != nil {
 		if x.xxx_hidden_Points != nil {
@@ -6632,8 +6715,25 @@ func (x *FunnelSeries) SetSteps(v []*FunnelStep) {
 	x.xxx_hidden_Steps = &v
 }
 
+func (x *FunnelSeries) SetBeforeBreakdownStep(v bool) {
+	x.xxx_hidden_BeforeBreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
 func (x *FunnelSeries) SetPoints(v []*FunnelPoint) {
 	x.xxx_hidden_Points = &v
+}
+
+func (x *FunnelSeries) HasBeforeBreakdownStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FunnelSeries) ClearBeforeBreakdownStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_BeforeBreakdownStep = false
 }
 
 type FunnelSeries_builder struct {
@@ -6641,10 +6741,15 @@ type FunnelSeries_builder struct {
 
 	Breakdown map[string]string
 	Steps     []*FunnelStep
+	// Whoever began and never got to FunnelResult.breakdown_step, so they have no values and
+	// breakdown is empty. There is at most one such series, the last one. "$others" leaves these
+	// people out, and none of its steps has a timing.
+	BeforeBreakdownStep *bool
 	// Only with include_points, in order of time. A bucket nobody took the first step in has no
 	// point, so place a point by its time. In a bucket, a person or a try is under the values that
-	// their first event for step 1 in that bucket had. So a series can have points and nobody at its
-	// steps.
+	// their first event for step 1 in that bucket had, or with breakdown_step the ones they had when
+	// they then got to that step. So a series can have points and nobody at its steps. The one with
+	// before_breakdown_step has no points.
 	Points []*FunnelPoint
 }
 
@@ -6654,6 +6759,10 @@ func (b0 FunnelSeries_builder) Build() *FunnelSeries {
 	_, _ = b, x
 	x.xxx_hidden_Breakdown = b.Breakdown
 	x.xxx_hidden_Steps = &b.Steps
+	if b.BeforeBreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_BeforeBreakdownStep = *b.BeforeBreakdownStep
+	}
 	x.xxx_hidden_Points = &b.Points
 	return m0
 }
@@ -6796,12 +6905,14 @@ type FunnelPoint_builder struct {
 
 	// When the bucket starts.
 	Time *timestamppb.Timestamp
-	// How many people, or tries with same_properties, took the first step in this bucket.
+	// How many people, or tries with same_properties, took the first step in this bucket. With
+	// breakdown_step, only those of them who then got to that step within
+	// FunnelResult.conversion_window.
 	StartedCount *int64
 	// How many of them then took every other step, within FunnelResult.conversion_window.
 	ConvertedCount *int64
-	// Whether converted_count can still rise, since that time isn't over yet for everybody who
-	// started in this bucket. Such a point looks worse than it will be: leave it out when you compare
+	// Whether the counts can still rise, since that time isn't over yet for everybody who started in
+	// this bucket. Such a point mostly looks worse than it will be: leave it out when you compare
 	// points.
 	StillCounting *bool
 }
@@ -8229,7 +8340,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x89\xb2\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9a\xb6\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -8259,13 +8370,16 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
 	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges\x12'\n" +
 	"\x0fnest_breakdowns\x18\x15 \x01(\bR\x0enestBreakdowns\x12N\n" +
-	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x12%\n" +
-	"\x0einclude_points\x18\x18 \x01(\bR\rincludePoints:\u03a2\x01\xbaHɢ\x01\x1a\xa5\x02\n" +
+	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x120\n" +
+	"\x0ebreakdown_step\x18\x17 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x01R\rbreakdownStep\x12%\n" +
+	"\x0einclude_points\x18\x18 \x01(\bR\rincludePoints:\xad\xa6\x01\xbaH\xa8\xa6\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xd3\x01\n" +
 	".insight_query_spec.funnel_only_same_properties\x125same_properties is only valid for funnel insight type\x1ajthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.same_properties.size() == 0\x1a\xbd\x01\n" +
-	"%insight_query_spec.funnel_only_points\x124include_points is only valid for funnel insight type\x1a^this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_points\x1a\xa7\x03\n" +
+	"%insight_query_spec.funnel_only_points\x124include_points is only valid for funnel insight type\x1a^this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_points\x1a\x82\x02\n" +
+	"3insight_query_spec.breakdown_step_only_split_funnel\x12Dbreakdown_step is only valid for funnel insight type with breakdowns\x1a\x84\x01!has(this.breakdown_step)|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL  && this.breakdowns.size() > 0)\x1a\xd7\x01\n" +
+	"-insight_query_spec.breakdown_step_before_last\x12`breakdown_step must be a step before the last one, since no step comes after that one to compare\x1aDthis.breakdown_step <= 1 || this.breakdown_step < this.events.size()\x1a\xa7\x03\n" +
 	"3insight_query_spec.session_only_trends_segmentation\x12[session is only valid for trends, segmentation, session stats and usual range insight types\x1a\x92\x02!has(this.session) || this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS,  shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE]\x1a\x82\x01\n" +
 	"$insight_query_spec.session_no_events\x12+session insights cannot also specify events\x1a-!has(this.session) || this.events.size() == 0\x1a\xfb\x01\n" +
 	"*insight_query_spec.session_metric_required\x12Ltrends, segmentation and usual range session insights require session.metric\x1a\x7f!has(this.session) || has(this.session.metric)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\x1a\xf2\x01\n" +
@@ -8539,22 +8653,24 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x04hour\x18\x02 \x01(\x05R\x04hour\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\x01R\x05value\x12\x1d\n" +
 	"\n" +
-	"hour_count\x18\x04 \x01(\x05R\thourCount\"\xdd\x02\n" +
+	"hour_count\x18\x04 \x01(\x05R\thourCount\"\x84\x03\n" +
 	"\fFunnelResult\x128\n" +
 	"\x06series\x18\x01 \x03(\v2 .shared.insights.v1.FunnelSeriesR\x06series\x12I\n" +
 	"\x0fsame_properties\x18\x02 \x03(\tB \xbaH\x1d\x92\x01\x1a\"\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x12E\n" +
 	"\vstep_events\x18\x03 \x03(\v2$.shared.insights.v1.FunnelStepEventsR\n" +
-	"stepEvents\x12F\n" +
+	"stepEvents\x12%\n" +
+	"\x0ebreakdown_step\x18\x04 \x01(\x05R\rbreakdownStep\x12F\n" +
 	"\x11conversion_window\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x10conversionWindow\x129\n" +
 	"\n" +
 	"final_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tfinalTime\"c\n" +
 	"\x10FunnelStepEvents\x12\x1f\n" +
 	"\vevent_count\x18\x01 \x01(\x03R\n" +
 	"eventCount\x12.\n" +
-	"\x13skipped_event_count\x18\x02 \x01(\x03R\x11skippedEventCount\"\x8a\x02\n" +
+	"\x13skipped_event_count\x18\x02 \x01(\x03R\x11skippedEventCount\"\xbe\x02\n" +
 	"\fFunnelSeries\x12M\n" +
 	"\tbreakdown\x18\x01 \x03(\v2/.shared.insights.v1.FunnelSeries.BreakdownEntryR\tbreakdown\x124\n" +
-	"\x05steps\x18\x02 \x03(\v2\x1e.shared.insights.v1.FunnelStepR\x05steps\x127\n" +
+	"\x05steps\x18\x02 \x03(\v2\x1e.shared.insights.v1.FunnelStepR\x05steps\x122\n" +
+	"\x15before_breakdown_step\x18\x03 \x01(\bR\x13beforeBreakdownStep\x127\n" +
 	"\x06points\x18\x04 \x03(\v2\x1f.shared.insights.v1.FunnelPointR\x06points\x1a<\n" +
 	"\x0eBreakdownEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

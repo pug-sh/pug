@@ -58,8 +58,11 @@ func BuildFunnelPointsQuery(req *insightsv1.QueryRequest, projectID string, now 
 //
 // Somebody can start in several buckets, and windowFunnel only says how far their best start got. So this goes through
 // their events once, from the last to the first, and notes for each when the steps that follow it are done.
+//
+// With a later breakdown_step, a bucket has whoever started in it and then got to that step. Whoever never got there is
+// only in the bucket 0, with an empty array for the values.
 func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
-	scan, err := newFunnelScan(req, projectID, now)
+	scan, people, err := funnelRows(req, projectID, "user_key", now)
 	if err != nil {
 		return nil, err
 	}
@@ -67,58 +70,64 @@ func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.
 	if err != nil {
 		return nil, fmt.Errorf("funnel: %w", err)
 	}
-	stepExprs, stepArgs := scan.stepSQL()
-	levelExpr, err := funnelLevelExpr(req, stepExprs, chq.Condition{}) // the scan leaves out the events of no try
-	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
-	}
 
-	steps, breakdowns := len(stepExprs), req.GetSpec().GetBreakdowns()
-	places, placeArgs := "groupArrayArray(places)", []any(nil) // the places in levelExpr
+	places, placeArgs := "places", []any(nil) // the ones that level goes by
 	if !stepsCanShareEvent(req.GetSpec().GetEvents()) {
 		// Whole seconds, since windowFunnel goes by them too.
-		places, placeArgs = "groupArray("+placeExpr(stepExprs, req.GetTimeRange().GetFrom().AsTime(), time.Second)+")", stepArgs
+		stepExprs, stepArgs := scan.stepSQL()
+		places, placeArgs = "["+placeExpr(stepExprs, req.GetTimeRange().GetFrom().AsTime(), time.Second)+"]", stepArgs
 	}
-	part := "emptyArrayString()"
-	if len(breakdowns) > 0 {
-		values := make([]string, len(breakdowns))
-		for i, bd := range breakdowns {
-			values[i] = "toString(" + chq.PropertyExprAliased(bd.GetProperty(), "e") + ")"
+	var values, own []string // of an event, and of the person's very first start
+	for i, bd := range req.GetSpec().GetBreakdowns() {
+		values = append(values, "toString("+chq.PropertyExprAliased(bd.GetProperty(), "e")+")")
+		own = append(own, fmt.Sprintf("toString(breakdown_%d)", i))
+	}
+	if scan.split > 0 {
+		// The events of the step that the values come from take them along. Of two in one second, the earlier one counts.
+		places = fmt.Sprintf("arrayMap(p -> (p, e.occur_time, if(p %% 32 = %d, [%s], emptyArrayString())), %s)",
+			32-scan.split, strings.Join(values, ", "), places)
+	}
+	people.
+		SelectExpr("arraySort(groupArrayArray("+places+")) AS path", placeArgs...).
+		SelectExpr("arraySort(groupArrayIf(toUnixTimestamp("+bucket+"), "+scan.steps[0].SQL()+")) AS buckets", scan.steps[0].Args()...).
+		Where(scan.named) // or the events of no try would be one more
+
+	// following is SQL for what the array of, with something for each place, has where a start gets to step, for each of
+	// them. It looks for the last step after each place, then for the one before it, and so on.
+	following := func(of string, step int) string {
+		for i := step - 1; i > 0; i-- {
+			of = fmt.Sprintf("arrayReverseFill((v, p) -> p %% 32 IN (0, %d), %s, places)", 31-i, of)
 		}
-		part = "[" + strings.Join(values, ", ") + "]"
+		return fmt.Sprintf("arrayFilter((v, p) -> p %% 32 = 31, %s, places)", of)
 	}
-	people := chq.NewQuery().
-		Select(scan.key+" AS user_key").
-		SelectExpr(levelExpr+" AS level", stepArgs...).
-		SelectExpr(fmt.Sprintf("arrayPushBack(arraySort(%s), %d) AS path", places, afterLastPlace), placeArgs...).
-		SelectExpr(fmt.Sprintf("arraySort(groupArrayIf((e.occur_time, toUnixTimestamp(%s), %s), %s)) AS starts", bucket, part, stepExprs[0]),
-			scan.steps[0].Args()...).
-		From(profiles.IdentityJoinedEvents()).
-		Where(scan.where...).
-		Where(scan.named).
-		GroupBy("user_key")
-
-	// When the last step is done after each place, then when that is so for the step before it, and so on.
-	done := "path"
-	for i := steps - 1; i > 0; i-- {
-		done = fmt.Sprintf("arrayReverseFill((d, p) -> p %% 32 IN (0, %d), %s, path)", 31-i, done)
+	// inTime is SQL for the bucket of the next start, from each one on, that gets to step within the limit. Any start of a
+	// bucket will do, and if there is one, it is the next one from the bucket's first on.
+	inTime := func(step int) string {
+		return fmt.Sprintf("arrayReverseFill(b -> b != 0, arrayMap((b, p, d) -> if(d < %d AND d - p <= %d, b, 0), buckets, starts, %s))",
+			afterLastPlace, conversionPlaces(req), following("places", step))
 	}
-	made := fmt.Sprintf("arrayMap((d, p) -> d < %d AND d - p <= %d, %s, path)", afterLastPlace, conversionPlaces(req), done)
+	path, parts, part, there := "path", "arrayMap(b -> emptyArrayString(), buckets)", "emptyArrayString()", "buckets"
+	if scan.split > 0 {
+		path, parts, part = "path.1", following("arrayPushBack(path.3, emptyArrayString())", scan.split), "["+strings.Join(own, ", ")+"]"
+	}
+	if scan.split > 1 {
+		part, there = "if(before, emptyArrayString(), "+part+")", inTime(scan.split)
+	}
+	steps := len(scan.steps)
 	followed := chq.NewQuery().
-		Select("level", "starts", fmt.Sprintf("arrayFilter((m, p) -> p %% 32 = 31, %s, path) AS made", made)).
+		Select("level", part+" AS first_part", "buckets", fmt.Sprintf("arrayPushBack(%s, %d) AS places", path, afterLastPlace)).
+		Select(following("places", 1)+" AS starts", parts+" AS parts", inTime(steps)+" AS made", there+" AS there").
 		From("people").
-		Where(chq.When(len(breakdowns) > 0, chq.RawCond("level > 0"))) // the others have no first step, and so no value
+		Where(chq.When(scan.split > 0, chq.RawCond("level > 0"))) // the others have no first step, and so no value
 
-	// In a bucket somebody is under the value of their first start, and any start of it that makes it will do: the next
-	// one that does, from the first on, is in the same bucket.
-	next := "arrayReverseFill(b -> b != 0, arrayMap((b, m) -> b * m, starts.2, made))"
-	entries := fmt.Sprintf("arrayConcat([(toUInt32(0), starts[1].3, level)], arrayFilter((s, before) -> s.1 != before, "+
-		"arrayMap((s, next) -> (s.2, s.3, if(next = s.2, %d, 1)), starts, %s), arrayShiftRight(starts.2, 1)))", steps, next)
+	// In a bucket, somebody is under the values of their first start.
+	entries := fmt.Sprintf("arrayConcat([(toUInt32(0), first_part, level)], arrayFilter((s, last, t) -> s.1 != last AND s.1 = t, "+
+		"arrayMap((b, v, m) -> (b, v, if(m = b, %d, 1)), buckets, parts, made), arrayShiftRight(buckets, 1), there))", steps)
 	totals := make([]string, steps)
 	for i := range totals {
 		totals[i] = fmt.Sprintf("countIf(entry.3 >= %d)", i+1)
 	}
-	parts := chq.NewQuery().
+	counted := chq.NewQuery().
 		Select("entry.1 AS bucket", "entry.2 AS part", "["+strings.Join(totals, ", ")+"] AS totals").
 		From("followed ARRAY JOIN "+entries+" AS entry").
 		GroupBy("bucket", "part")
@@ -127,11 +136,11 @@ func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.
 	const first = "sumIf(totals[1], bucket = 0)"
 	ranked := chq.NewQuery().
 		Select("part", "groupArray((bucket, totals)) AS buckets",
-			"row_number() OVER (ORDER BY "+first+" DESC, if("+first+" = 0, sum(totals[1]), 0) DESC, part ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn").
-		From("parts").
+			"row_number() OVER (ORDER BY empty(part), "+first+" DESC, if("+first+" = 0, sum(totals[1]), 0) DESC, part ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn").
+		From("counted").
 		GroupBy("part")
 	return profiles.WithIdentityUnion(chq.NewQuery(), projectID).
-		With("people", people).With("followed", followed).With("parts", parts).With("ranked", ranked).
+		With("people", people).With("followed", followed).With("counted", counted).With("ranked", ranked).
 		Select("b.1 AS bucket",
 			fmt.Sprintf("if(rn <= %d, part, arrayMap(v -> '%s', part)) AS shown", effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), othersBucket),
 			"sumForEach(b.2)").
@@ -170,9 +179,14 @@ func (e *Executor) queryFunnelPoints(ctx context.Context, projectID string, req 
 			return err
 		}
 		if bucket == 0 {
+			breakdowns := q.NumBreakdowns()
+			before := len(values) < breakdowns
+			if before {
+				values = make([]string, breakdowns)
+			}
 			for i, total := range totals {
 				kind := req.GetSpec().GetEvents()[i].GetEvent().GetKind()
-				counts = append(counts, FunnelRow{StepIndex: int64(i), EventKind: kind, Breakdowns: values, Value: float64(total)})
+				counts = append(counts, FunnelRow{StepIndex: int64(i), EventKind: kind, Breakdowns: values, Before: before, Value: float64(total)})
 			}
 			return nil
 		}
@@ -230,7 +244,9 @@ func addPoints(series []*insightsv1.FunnelSeries, parts []funnelPart, spec *insi
 	}
 	byValues := make(map[string]*insightsv1.FunnelSeries, len(series))
 	for _, s := range series {
-		byValues[breakdownKey(valuesOf(s))] = s
+		if !s.GetBeforeBreakdownStep() {
+			byValues[breakdownKey(valuesOf(s))] = s
+		}
 	}
 	for _, part := range parts {
 		s := byValues[breakdownKey(part.values)]
@@ -250,6 +266,14 @@ func addPoints(series []*insightsv1.FunnelSeries, parts []funnelPart, spec *insi
 		}
 		s.SetPoints(part.points)
 	}
-	slices.SortStableFunc(series, func(a, b *insightsv1.FunnelSeries) int { return slices.Compare(valuesOf(a), valuesOf(b)) })
+	slices.SortStableFunc(series, func(a, b *insightsv1.FunnelSeries) int {
+		if a.GetBeforeBreakdownStep() != b.GetBeforeBreakdownStep() { // it stays the last one
+			if a.GetBeforeBreakdownStep() {
+				return 1
+			}
+			return -1
+		}
+		return slices.Compare(valuesOf(a), valuesOf(b))
+	})
 	return series
 }

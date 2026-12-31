@@ -43,6 +43,7 @@ type FunnelRow struct {
 	StepIndex  int64
 	EventKind  string
 	Breakdowns []string
+	Before     bool // of those who never got to breakdown_step, so Breakdowns has no values
 	Value      float64
 	Timing     *StepTiming
 }
@@ -319,6 +320,9 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 			dest = append(dest, &row.Breakdowns[i])
 		}
 		dest = append(dest, &row.Value)
+		if q.before {
+			dest = append(dest, &row.Before)
+		}
 		if err := rows.Scan(dest...); err != nil {
 			return err
 		}
@@ -329,8 +333,14 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 	}
 	// GroupFunnelSeries adds each row's step to its series in row order: sort by
 	// breakdown, then step, so each series' steps are in order whatever order the
-	// statement returns its rows in.
+	// statement returns its rows in. Whoever is before breakdown_step comes last.
 	slices.SortFunc(result, func(a, b FunnelRow) int {
+		if a.Before != b.Before {
+			if b.Before {
+				return -1
+			}
+			return 1
+		}
 		for i := range a.Breakdowns {
 			if i >= len(b.Breakdowns) {
 				return 1
@@ -734,13 +744,17 @@ func mergeTrendPoints(dst *trendSeriesEntry, points []*insightsv1.DataPoint) {
 //
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
 func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []string) ([]*insightsv1.FunnelSeries, error) {
+	type seriesKey struct {
+		before     bool
+		breakdowns string
+	}
 	type seriesEntry struct {
 		breakdown map[string]string
 		steps     []*insightsv1.FunnelStep
 	}
 
-	var orderedKeys []string
-	entriesByKey := map[string]*seriesEntry{}
+	var orderedKeys []seriesKey
+	entriesByKey := map[seriesKey]*seriesEntry{}
 
 	for _, r := range rows {
 		if len(r.Breakdowns) != len(properties) {
@@ -749,12 +763,14 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 			telemetry.RecordError(ctx, err)
 			return nil, err
 		}
-		key := breakdownKey(r.Breakdowns)
+		key := seriesKey{r.Before, breakdownKey(r.Breakdowns)}
 		if _, ok := entriesByKey[key]; !ok {
 			orderedKeys = append(orderedKeys, key)
 			bd := make(map[string]string, len(properties))
 			for i, prop := range properties {
-				bd[prop] = r.Breakdowns[i]
+				if !r.Before {
+					bd[prop] = r.Breakdowns[i]
+				}
 			}
 			entriesByKey[key] = &seriesEntry{breakdown: bd}
 		}
@@ -791,6 +807,9 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 		s := insightsv1.FunnelSeries_builder{Steps: e.steps}.Build()
 		if len(e.breakdown) > 0 {
 			s.SetBreakdown(e.breakdown)
+		}
+		if k.before {
+			s.SetBeforeBreakdownStep(true)
 		}
 		series = append(series, s)
 	}
