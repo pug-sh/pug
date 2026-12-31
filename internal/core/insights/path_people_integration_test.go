@@ -53,8 +53,16 @@ func (w walker) places(people map[string][]action) map[insights.PathAt][]string 
 	return places
 }
 
-func kindOfPlace(at insights.PathAt) string {
+// kindOfPlace says what a question about at has to tell apart.
+func (w walker) kindOfPlace(places map[insights.PathAt][]string, at insights.PathAt) string {
+	last := cmp.Or(w.flow.GetMaxHops(), 4)
+	if !w.flow.HasAfter() {
+		last = 0
+	}
 	switch {
+	// Those who go on have as many nodes there as those who don't.
+	case at.Ended && at.Node.Depth == last && len(places[at]) < len(places[insights.PathAt{Node: at.Node}]):
+		return "ended in the last column, where others go on"
 	case at.Ended:
 		return "ended"
 	case at.Next != insights.PathNode{}:
@@ -87,11 +95,12 @@ func TestIntegration_PathPeopleAreWhoseWalkGoesThere(t *testing.T) {
 		places := w.places(people)
 		all := slices.SortedFunc(maps.Keys(places), func(a, b insights.PathAt) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 		random.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+		kindOf := func(at insights.PathAt) string { return w.kindOfPlace(places, at) }
 		for range min(len(all), 6) {
 			// Of the kind that was asked for least, so that none is left out.
-			at := slices.MinFunc(all, func(a, b insights.PathAt) int { return cmp.Compare(kinds[kindOfPlace(a)], kinds[kindOfPlace(b)]) })
+			at := slices.MinFunc(all, func(a, b insights.PathAt) int { return cmp.Compare(kinds[kindOf(a)], kinds[kindOf(b)]) })
 			all = slices.DeleteFunc(all, func(other insights.PathAt) bool { return other == at })
-			kinds[kindOfPlace(at)]++
+			kinds[kindOf(at)]++
 			list, err := e.PathPeople("acme", req, at, now)
 			if err != nil {
 				t.Fatalf("%v at %+v: %v", flow, at, err)
@@ -115,7 +124,10 @@ func TestIntegration_PathPeopleAreWhoseWalkGoesThere(t *testing.T) {
 			}
 		}
 	}
-	for _, kind := range []string{"ended", "band", "ROLE_UNSPECIFIED", "ROLE_PICKED", "ROLE_CAME_BACK_LATER", "ROLE_MORE_STEPS", "ROLE_ARRIVED"} {
+	for _, kind := range []string{
+		"ended", "ended in the last column, where others go on", "band",
+		"ROLE_UNSPECIFIED", "ROLE_PICKED", "ROLE_CAME_BACK_LATER", "ROLE_MORE_STEPS", "ROLE_ARRIVED",
+	} {
 		if kinds[kind] == 0 {
 			t.Errorf("no place of the kind %s was asked for: take another seed (%v)", kind, kinds)
 		}

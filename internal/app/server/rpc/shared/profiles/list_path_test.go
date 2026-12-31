@@ -107,6 +107,9 @@ func TestList_ByPath(t *testing.T) {
 			var got []string
 			for {
 				pages := receiveListPages(t, ctx, client, tc.req)
+				if len(pages) == 0 {
+					t.Fatalf("sent %q and then nothing, want %q", got, tc.want)
+				}
 				for _, page := range pages {
 					says := []string{"-"}
 					if c := page.GetPathCounts(); c != nil {
