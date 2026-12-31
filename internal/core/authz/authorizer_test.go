@@ -114,6 +114,11 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"viewer endpoint create", roleViewer, ResourceEndpoint, ActionCreate, false},
 		{"viewer usage update", roleViewer, ResourceUsage, ActionUpdate, false},
 
+		// endpoints: admins alone enter one, have pug call it, and remove it.
+		{"admin endpoint update", roleAdmin, ResourceEndpoint, ActionUpdate, true},
+		{"member endpoint create", roleMember, ResourceEndpoint, ActionCreate, false},
+		{"member endpoint update", roleMember, ResourceEndpoint, ActionUpdate, false},
+
 		// tracking health only reads: no role writes it.
 		{"admin tracking_health read", roleAdmin, ResourceTrackingHealth, ActionRead, true},
 		{"member tracking_health update", roleMember, ResourceTrackingHealth, ActionUpdate, false},

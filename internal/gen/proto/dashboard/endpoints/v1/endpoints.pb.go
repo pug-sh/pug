@@ -425,6 +425,152 @@ func (b0 CreateResponse_builder) Build() *CreateResponse {
 	return m0
 }
 
+type CheckRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CheckRequest) Reset() {
+	*x = CheckRequest{}
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckRequest) ProtoMessage() {}
+
+func (x *CheckRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CheckRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CheckRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *CheckRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CheckRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type CheckRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 CheckRequest_builder) Build() *CheckRequest {
+	m0 := &CheckRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
+type CheckResponse struct {
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Endpoint *Endpoint              `protobuf:"bytes,1,opt,name=endpoint"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *CheckResponse) Reset() {
+	*x = CheckResponse{}
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckResponse) ProtoMessage() {}
+
+func (x *CheckResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CheckResponse) GetEndpoint() *Endpoint {
+	if x != nil {
+		return x.xxx_hidden_Endpoint
+	}
+	return nil
+}
+
+func (x *CheckResponse) SetEndpoint(v *Endpoint) {
+	x.xxx_hidden_Endpoint = v
+}
+
+func (x *CheckResponse) HasEndpoint() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Endpoint != nil
+}
+
+func (x *CheckResponse) ClearEndpoint() {
+	x.xxx_hidden_Endpoint = nil
+}
+
+type CheckResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Endpoint *Endpoint
+}
+
+func (b0 CheckResponse_builder) Build() *CheckResponse {
+	m0 := &CheckResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Endpoint = b.Endpoint
+	return m0
+}
+
 type DeleteRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
@@ -436,7 +582,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[4]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +594,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[4]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -511,7 +657,7 @@ type DeleteResponse struct {
 
 func (x *DeleteResponse) Reset() {
 	*x = DeleteResponse{}
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[5]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -523,7 +669,7 @@ func (x *DeleteResponse) String() string {
 func (*DeleteResponse) ProtoMessage() {}
 
 func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[5]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -565,7 +711,7 @@ type Endpoint struct {
 
 func (x *Endpoint) Reset() {
 	*x = Endpoint{}
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[6]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -577,7 +723,7 @@ func (x *Endpoint) String() string {
 func (*Endpoint) ProtoMessage() {}
 
 func (x *Endpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[6]
+	mi := &file_dashboard_endpoints_v1_endpoints_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,6 +993,10 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\rCreateRequest\x12%\n" +
 	"\aaddress\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xf4\x03R\aaddressX\x02\"P\n" +
 	"\x0eCreateResponse\x12<\n" +
+	"\bendpoint\x18\x01 \x01(\v2 .dashboard.endpoints.v1.EndpointR\bendpointX\x02\":\n" +
+	"\fCheckRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"O\n" +
+	"\rCheckResponse\x12<\n" +
 	"\bendpoint\x18\x01 \x01(\v2 .dashboard.endpoints.v1.EndpointR\bendpointX\x02\";\n" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"\x12\n" +
@@ -875,14 +1025,15 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\x18ENDPOINT_PROBLEM_REFUSED\x10\x02\x12!\n" +
 	"\x1dENDPOINT_PROBLEM_OTHER_ANSWER\x10\x03\x12\x1e\n" +
 	"\x1aENDPOINT_PROBLEM_OTHER_PUG\x10\x04\x12\x1f\n" +
-	"\x1bENDPOINT_PROBLEM_NO_VISITOR\x10\x050\x022\x97\x02\n" +
+	"\x1bENDPOINT_PROBLEM_NO_VISITOR\x10\x050\x022\xed\x02\n" +
 	"\x10EndpointsService\x12Q\n" +
 	"\x04List\x12#.dashboard.endpoints.v1.ListRequest\x1a$.dashboard.endpoints.v1.ListResponse\x12W\n" +
-	"\x06Create\x12%.dashboard.endpoints.v1.CreateRequest\x1a&.dashboard.endpoints.v1.CreateResponse\x12W\n" +
+	"\x06Create\x12%.dashboard.endpoints.v1.CreateRequest\x1a&.dashboard.endpoints.v1.CreateResponse\x12T\n" +
+	"\x05Check\x12$.dashboard.endpoints.v1.CheckRequest\x1a%.dashboard.endpoints.v1.CheckResponse\x12W\n" +
 	"\x06Delete\x12%.dashboard.endpoints.v1.DeleteRequest\x1a&.dashboard.endpoints.v1.DeleteResponseBWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/endpoints/v1;endpointsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_endpoints_v1_endpoints_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_dashboard_endpoints_v1_endpoints_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_dashboard_endpoints_v1_endpoints_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_dashboard_endpoints_v1_endpoints_proto_goTypes = []any{
 	(EndpointState)(0),            // 0: dashboard.endpoints.v1.EndpointState
 	(EndpointProblem)(0),          // 1: dashboard.endpoints.v1.EndpointProblem
@@ -890,30 +1041,35 @@ var file_dashboard_endpoints_v1_endpoints_proto_goTypes = []any{
 	(*ListResponse)(nil),          // 3: dashboard.endpoints.v1.ListResponse
 	(*CreateRequest)(nil),         // 4: dashboard.endpoints.v1.CreateRequest
 	(*CreateResponse)(nil),        // 5: dashboard.endpoints.v1.CreateResponse
-	(*DeleteRequest)(nil),         // 6: dashboard.endpoints.v1.DeleteRequest
-	(*DeleteResponse)(nil),        // 7: dashboard.endpoints.v1.DeleteResponse
-	(*Endpoint)(nil),              // 8: dashboard.endpoints.v1.Endpoint
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*CheckRequest)(nil),          // 6: dashboard.endpoints.v1.CheckRequest
+	(*CheckResponse)(nil),         // 7: dashboard.endpoints.v1.CheckResponse
+	(*DeleteRequest)(nil),         // 8: dashboard.endpoints.v1.DeleteRequest
+	(*DeleteResponse)(nil),        // 9: dashboard.endpoints.v1.DeleteResponse
+	(*Endpoint)(nil),              // 10: dashboard.endpoints.v1.Endpoint
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_dashboard_endpoints_v1_endpoints_proto_depIdxs = []int32{
-	8,  // 0: dashboard.endpoints.v1.ListResponse.endpoints:type_name -> dashboard.endpoints.v1.Endpoint
-	8,  // 1: dashboard.endpoints.v1.CreateResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
-	0,  // 2: dashboard.endpoints.v1.Endpoint.state:type_name -> dashboard.endpoints.v1.EndpointState
-	1,  // 3: dashboard.endpoints.v1.Endpoint.problem:type_name -> dashboard.endpoints.v1.EndpointProblem
-	9,  // 4: dashboard.endpoints.v1.Endpoint.problem_time:type_name -> google.protobuf.Timestamp
-	9,  // 5: dashboard.endpoints.v1.Endpoint.event_time:type_name -> google.protobuf.Timestamp
-	9,  // 6: dashboard.endpoints.v1.Endpoint.create_time:type_name -> google.protobuf.Timestamp
-	2,  // 7: dashboard.endpoints.v1.EndpointsService.List:input_type -> dashboard.endpoints.v1.ListRequest
-	4,  // 8: dashboard.endpoints.v1.EndpointsService.Create:input_type -> dashboard.endpoints.v1.CreateRequest
-	6,  // 9: dashboard.endpoints.v1.EndpointsService.Delete:input_type -> dashboard.endpoints.v1.DeleteRequest
-	3,  // 10: dashboard.endpoints.v1.EndpointsService.List:output_type -> dashboard.endpoints.v1.ListResponse
-	5,  // 11: dashboard.endpoints.v1.EndpointsService.Create:output_type -> dashboard.endpoints.v1.CreateResponse
-	7,  // 12: dashboard.endpoints.v1.EndpointsService.Delete:output_type -> dashboard.endpoints.v1.DeleteResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	10, // 0: dashboard.endpoints.v1.ListResponse.endpoints:type_name -> dashboard.endpoints.v1.Endpoint
+	10, // 1: dashboard.endpoints.v1.CreateResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
+	10, // 2: dashboard.endpoints.v1.CheckResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
+	0,  // 3: dashboard.endpoints.v1.Endpoint.state:type_name -> dashboard.endpoints.v1.EndpointState
+	1,  // 4: dashboard.endpoints.v1.Endpoint.problem:type_name -> dashboard.endpoints.v1.EndpointProblem
+	11, // 5: dashboard.endpoints.v1.Endpoint.problem_time:type_name -> google.protobuf.Timestamp
+	11, // 6: dashboard.endpoints.v1.Endpoint.event_time:type_name -> google.protobuf.Timestamp
+	11, // 7: dashboard.endpoints.v1.Endpoint.create_time:type_name -> google.protobuf.Timestamp
+	2,  // 8: dashboard.endpoints.v1.EndpointsService.List:input_type -> dashboard.endpoints.v1.ListRequest
+	4,  // 9: dashboard.endpoints.v1.EndpointsService.Create:input_type -> dashboard.endpoints.v1.CreateRequest
+	6,  // 10: dashboard.endpoints.v1.EndpointsService.Check:input_type -> dashboard.endpoints.v1.CheckRequest
+	8,  // 11: dashboard.endpoints.v1.EndpointsService.Delete:input_type -> dashboard.endpoints.v1.DeleteRequest
+	3,  // 12: dashboard.endpoints.v1.EndpointsService.List:output_type -> dashboard.endpoints.v1.ListResponse
+	5,  // 13: dashboard.endpoints.v1.EndpointsService.Create:output_type -> dashboard.endpoints.v1.CreateResponse
+	7,  // 14: dashboard.endpoints.v1.EndpointsService.Check:output_type -> dashboard.endpoints.v1.CheckResponse
+	9,  // 15: dashboard.endpoints.v1.EndpointsService.Delete:output_type -> dashboard.endpoints.v1.DeleteResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_endpoints_v1_endpoints_proto_init() }
@@ -927,7 +1083,7 @@ func file_dashboard_endpoints_v1_endpoints_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_endpoints_v1_endpoints_proto_rawDesc), len(file_dashboard_endpoints_v1_endpoints_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

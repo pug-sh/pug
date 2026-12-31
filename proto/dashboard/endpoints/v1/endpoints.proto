@@ -22,6 +22,9 @@ service EndpointsService {
   // Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
   // ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
   rpc Create(CreateRequest) returns (CreateResponse);
+  // Check has Pug call an endpoint, and returns how it is doing since. It takes up to 10 seconds. Within 5 seconds of the last
+  // call Pug makes no other, and this returns what that one found.
+  rpc Check(CheckRequest) returns (CheckResponse);
   // Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
   // it gets its place and network, and those without a cookie count as one if they use the same browser.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
@@ -46,6 +49,17 @@ export message CreateRequest {
 }
 
 export message CreateResponse {
+  Endpoint endpoint = 1;
+}
+
+export message CheckRequest {
+  string id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.pattern = "^[0-9a-v]{20}$"
+  ];
+}
+
+export message CheckResponse {
   Endpoint endpoint = 1;
 }
 

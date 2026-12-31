@@ -58,6 +58,18 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[endpointsv1.Cr
 	return connect.NewResponse(endpointsv1.CreateResponse_builder{Endpoint: encode(created, time.Now())}.Build()), nil
 }
 
+func (s *Server) Check(ctx context.Context, req *connect.Request[endpointsv1.CheckRequest]) (*connect.Response[endpointsv1.CheckResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := s.service.Check(ctx, principal.Project.ID, req.Msg.GetId())
+	if err != nil {
+		return nil, endpointError(err)
+	}
+	return connect.NewResponse(endpointsv1.CheckResponse_builder{Endpoint: encode(checked, time.Now())}.Build()), nil
+}
+
 func (s *Server) Delete(ctx context.Context, req *connect.Request[endpointsv1.DeleteRequest]) (*connect.Response[endpointsv1.DeleteResponse], error) {
 	principal, err := rpc.MustGetPrincipalWithProject(ctx)
 	if err != nil {
