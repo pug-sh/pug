@@ -61,21 +61,43 @@ func isMaterializedDim(prop string) bool {
 	return slices.Contains(materializedDims, prop)
 }
 
+// A row of an event rollup stands for cnt events, as its view counted them coming in, plus
+// correction, what a repair adds or takes off (docs/architecture/clickhouse.md). Read a count through
+// these, never cnt alone, which the rollupcount lint fails. A correction can outlive the rows it is
+// about, so no count goes below 0. Where they leave no events, there are no visitors either, whatever
+// uniq_state holds.
+const (
+	rollupNet     = "toInt64(cnt) + correction"
+	rollupCount   = "toUInt64(greatest(sum(" + rollupNet + "), 0))"
+	rollupCountIf = "toUInt64(greatest(sumIf(" + rollupNet + ", %s), 0))"
+	// rollupAny keeps the groups with events left, since raw events have no others. The rows of a value
+	// that only an older copy of an event had add up to none.
+	rollupAny = "sum(" + rollupNet + ") > 0"
+
+	// mixedCount and mixedAny are the same where some rows were counted from events, as a window's edges
+	// are. No correction is about those, so no count goes below in_events, how many events they are. They
+	// read a rollup's row by rollupColumns, and a group of events by eventColumns.
+	mixedCount    = "toUInt64(greatest(sum(" + rollupNet + "), sum(in_events)))"
+	mixedAny      = "greatest(sum(" + rollupNet + "), sum(in_events)) > 0"
+	rollupColumns = "cnt, correction, toInt64(0) AS in_events"
+	eventColumns  = "count() AS cnt, toInt64(0) AS correction, toInt64(count()) AS in_events"
+)
+
 // rollupAggExpr returns the rollup value expression for an aggregation, mirroring
 // aggregationExpr's raw forms (count(*) / uniq(distinct_id) / per-user avg). ok is
 // false for the aggregations of a property, which need raw per-event values the
-// rollup does not store.
-func rollupAggExpr(agg insightsv1.AggregationType) (string, bool) {
+// rollup does not store. count is rollupCount, or mixedCount.
+func rollupAggExpr(agg insightsv1.AggregationType, count string) (string, bool) {
 	// A metric the rollup cannot serve falls back to the raw builder.
 	//exhaustive:ignore
 	switch agg {
 	case insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED:
-		return "toFloat64(sum(cnt))", true
+		return "toFloat64(" + count + ")", true
 	case insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS:
 		return "toFloat64(uniqMerge(uniq_state))", true
 	case insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG:
-		return "if(uniqMerge(uniq_state) = 0, 0, toFloat64(sum(cnt)) / toFloat64(uniqMerge(uniq_state)))", true
+		return "if(uniqMerge(uniq_state) = 0, 0, toFloat64(" + count + ") / toFloat64(uniqMerge(uniq_state)))", true
 	default: // an aggregation of a property
 		return "", false
 	}
@@ -148,7 +170,7 @@ func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 		if len(ev.GetEvent().GetFilters()) != 0 {
 			return false
 		}
-		if _, ok := rollupAggExpr(ev.GetAggregation()); !ok {
+		if _, ok := rollupAggExpr(ev.GetAggregation(), rollupCount); !ok {
 			return false
 		}
 	}
@@ -213,7 +235,8 @@ type rollupSource struct {
 // table and its window, or, when the window has edges, a CTE to declare as
 // name that unions the table's window with the edges read from events, and
 // needs no window of its own. An edge row comes from rollup30m.DimColumns, the
-// expressions the view runs, so it has the table's columns and values.
+// expressions the view runs, so it has the table's columns and values. Its
+// correction is 0: a repair corrects the table to what events holds.
 func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, name string) (string, chq.Condition, *chq.UnionQuery, error) {
 	if len(s.edges) == 0 {
 		return s.table, s.window(req), nil, nil
@@ -223,15 +246,31 @@ func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, nam
 		return "", chq.Condition{}, nil, fmt.Errorf("rollup edges: %s is not a rollup dimension", dimName)
 	}
 	body := chq.NewQuery().
-		Select(rollup30m.Columns).
+		Select(rollup30m.Columns, "correction", "toInt64(0) AS in_events").
 		From(s.table).
 		Where(chq.Eq("project_id", projectID), chq.Eq("dim_name", dimName), s.window(req))
 	edges := chq.NewQuery().
-		Select(cols).
+		Select(cols, "toInt64(0) AS correction", "toInt64(count()) AS in_events").
 		From("events").
 		Where(chq.Eq("project_id", projectID), edgeSpans(s.edges)).
 		GroupBy(rollup30m.Keys)
 	return name, chq.Condition{}, chq.UnionAll(body, edges), nil
+}
+
+// count is how many events a group of what rows returns stands for.
+func (s rollupSource) count() string {
+	if len(s.edges) > 0 {
+		return mixedCount
+	}
+	return rollupCount
+}
+
+// hasEvents keeps the groups of it that have events left.
+func (s rollupSource) hasEvents() string {
+	if len(s.edges) > 0 {
+		return mixedAny
+	}
+	return rollupAny
 }
 
 // edgeSpans keeps the events of a window's partial buckets, edges.
@@ -342,7 +381,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 	// aggregation is rejected before any branch's ranking CTEs read events[0]'s.
 	aggExprs := make([]string, len(events))
 	for i, ev := range events {
-		expr, ok := rollupAggExpr(ev.GetAggregation())
+		expr, ok := rollupAggExpr(ev.GetAggregation(), src.count())
 		if !ok {
 			return TrendsQuery{}, fmt.Errorf("trends rollup: events[%d]: unsupported aggregation %s", i, ev.GetAggregation())
 		}
@@ -374,7 +413,8 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 					chq.When(excludeCookielessForAgg(spec, first.GetAggregation()), chq.Eq("cookieless", uint8(0))),
 					botExclusionCond(excludeBots(spec), ""),
 				).
-				GroupBy("dim_value", "t")
+				GroupBy("dim_value", "t").
+				Having(src.hasEvents())
 
 			topValNames[i] = "top_vals_" + strconv.Itoa(i)
 			topVals[i] = chq.NewQuery().
@@ -419,7 +459,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		if len(bds) == 1 {
 			groupBy = append(groupBy, "breakdown_0")
 		}
-		q.GroupBy(groupBy...)
+		q.GroupBy(groupBy...).Having(src.hasEvents())
 
 		if srcCTEs[i] != nil {
 			// First: top_grain reads it too.
@@ -523,7 +563,7 @@ func buildSegmentationFromRollupSource(src rollupSource, req *insightsv1.QueryRe
 	if len(events) == 0 {
 		return ScalarQuery{}, errors.New("segmentation rollup: no events")
 	}
-	aggExpr, ok := rollupAggExpr(aggregationType(req))
+	aggExpr, ok := rollupAggExpr(aggregationType(req), src.count())
 	if !ok {
 		return ScalarQuery{}, fmt.Errorf("segmentation rollup: unsupported aggregation %s", aggregationType(req))
 	}
@@ -551,6 +591,7 @@ func buildSegmentationFromRollupSource(src rollupSource, req *insightsv1.QueryRe
 			botExclusionCond(excludeBots(req.GetSpec()), ""),
 			chq.Or(kindConds...),
 		).
+		Having(src.hasEvents()). // or it would count visitors who did nothing
 		WithQueryCache(analyticsCacheTTL).
 		Build()
 	if err != nil {
@@ -634,7 +675,7 @@ func canUseTopKRollup(spec *insightsv1.InsightQuerySpec) bool {
 	default:
 		return false
 	}
-	_, ok := rollupAggExpr(tk.GetMetric())
+	_, ok := rollupAggExpr(tk.GetMetric(), rollupCount)
 	return ok
 }
 
@@ -664,7 +705,7 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 		limit = defaultTopKLimit
 	}
 
-	aggExpr, ok := rollupAggExpr(tk.GetMetric())
+	aggExpr, ok := rollupAggExpr(tk.GetMetric(), src.count())
 	if !ok {
 		return TopKQuery{}, fmt.Errorf("top k rollup: unsupported metric %s", tk.GetMetric())
 	}
@@ -723,6 +764,7 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 			From(from).
 			Where(conds...).
 			GroupBy("dim_bucket").
+			Having(src.hasEvents()).
 			OrderBy("value DESC", "dim_bucket ASC").
 			Limit(int64(limit)).
 			WithQueryCache(analyticsCacheTTL).
@@ -743,6 +785,7 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 		From(from).
 		Where(conds...).
 		GroupBy("top_dim").
+		Having(src.hasEvents()).
 		// Tie-break matches the raw builders: value DESC, dimension ASC.
 		OrderBy(aggExpr+" DESC", "top_dim ASC").
 		Limit(int64(limit))
@@ -758,6 +801,7 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 		From(from).
 		Where(conds...).
 		GroupBy("dim_bucket", "is_others").
+		Having(src.hasEvents()).
 		OrderBy("is_others ASC", "value DESC", "dim_bucket ASC").
 		WithQueryCache(analyticsCacheTTL).
 		Build()
