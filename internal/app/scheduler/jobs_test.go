@@ -50,7 +50,7 @@ func TestEveryJobHasOneRow(t *testing.T) {
 }
 
 func TestSettingsTurnJobsOnAndOff(t *testing.T) {
-	byDefault := []string{"purge", "erasure", "expired-tokens", "tiles", "usage", "ideas"}
+	byDefault := []string{"purge", "erasure", "expired-tokens", "tiles", "usage", "ideas", "endpoints"}
 	storage := map[string]string{
 		"PUG_RECORDINGS_S3_ENDPOINT":          "http://localhost:9100",
 		"PUG_RECORDINGS_S3_BUCKET":            "pug-recordings",

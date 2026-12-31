@@ -14,6 +14,7 @@ import (
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
 	alertscron "github.com/pug-sh/pug/internal/app/cron/alerts"
 	burstscron "github.com/pug-sh/pug/internal/app/cron/bursts"
+	endpointscron "github.com/pug-sh/pug/internal/app/cron/endpoints"
 	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	ideascron "github.com/pug-sh/pug/internal/app/cron/ideas"
@@ -341,6 +342,13 @@ var cronSelfAnalyticsCmd = &cobra.Command{
 	Run:   run(selfanalyticscron.Run),
 }
 
+var cronEndpointsCmd = &cobra.Command{
+	Use:   "endpoints",
+	Short: "Call the proxies on customers' own sites, and have people emailed when one begins to work, stops or works again",
+	Args:  cobra.NoArgs,
+	Run:   run(endpointscron.Run),
+}
+
 var cronRecordingsCmd = &cobra.Command{
 	Use:   "recordings",
 	Short: "Run a pass saving uploaded session replay chunks; without file storage it does nothing",
@@ -644,6 +652,7 @@ func init() {
 	cronCmd.AddCommand(cronIdeasCmd)
 	cronCmd.AddCommand(cronRecordingsCmd)
 	cronCmd.AddCommand(cronSelfAnalyticsCmd)
+	cronCmd.AddCommand(cronEndpointsCmd)
 	rootCmd.AddCommand(cronCmd)
 	rootCmd.AddCommand(schedulerCmd)
 
