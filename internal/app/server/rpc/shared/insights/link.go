@@ -27,6 +27,10 @@ func (s *server) chartURL(ctx context.Context, principal *rpc.Principal, req *in
 	if s.baseURL == "" || principal.AuthType == rpc.AuthTypeJWT || !drawn(req.GetSpec().GetInsightType()) {
 		return ""
 	}
+	// Insights can't draw these yet.
+	if flow := req.GetSpec().GetUserFlow(); flow.HasAfter() || flow.HasBefore() {
+		return ""
+	}
 	question, err := proto.MarshalOptions{Deterministic: true}.Marshal(insightsv1.QueryRequest_builder{
 		Spec:        req.GetSpec(),
 		TimeRange:   req.GetTimeRange(),

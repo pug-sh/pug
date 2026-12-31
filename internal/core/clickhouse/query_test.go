@@ -123,7 +123,7 @@ func TestConditionConstructors(t *testing.T) {
 	})
 
 	t.Run("In with no values matches nothing", func(t *testing.T) {
-		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In("kind", nil), chq.Eq("x", 1))))
+		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In[string]("kind", nil), chq.Eq("x", 1))))
 		if want := "SELECT 1\nFROM e\nWHERE (0 AND x = ?)"; sql != want {
 			t.Errorf("sql: got %q want %q", sql, want)
 		}
@@ -658,6 +658,20 @@ func TestSettingsHelpers(t *testing.T) {
 				WithJoinDefaults(),
 		)
 		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithJoinsAsWritten and WithEagerBranches pin how much a query keeps in memory", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x").
+				From("a INNER JOIN b ON a.x = b.x").
+				WithJoinsAsWritten().
+				WithEagerBranches(),
+		)
+		want := "SELECT a.x\nFROM a INNER JOIN b ON a.x = b.x\nSETTINGS query_plan_join_swap_table = 'false', short_circuit_function_evaluation = 'disable'"
 		if sql != want {
 			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
 		}
