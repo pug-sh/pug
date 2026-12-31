@@ -397,9 +397,14 @@ func TestATileOfASavedEventIsKeptWarm(t *testing.T) {
 	e.view(other, start)
 	check(2, first, other)
 
-	// One that can't be read costs no other tile anything, and its own keep their place on the list until it can be.
+	// One that can't be read costs no other tile anything, and its own keep their place on the list until it can be. What reads
+	// it records it.
+	logs := captureLogs(t)
 	e.exec("update saved_events set events = '[1]' where id = $1", signedUp.ID)
 	check(2, other)
+	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), signedUp.ID) {
+		t.Errorf("logged %s, want the saved event it can't read, once", logs)
+	}
 
 	signedUp, err = savedEvents.Update(t.Context(), projectID, signedUp.ID, signedUp.Version, "", []*commonv1.EventFilter{event("signup"), event("account_created")})
 	e.must(err)
@@ -410,6 +415,15 @@ func TestATileOfASavedEventIsKeptWarm(t *testing.T) {
 
 	e.must(savedEvents.Delete(t.Context(), projectID, signedUp.ID, signedUp.Version))
 	check(1, other)
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
 }
 
 func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
@@ -427,11 +441,7 @@ func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
 // again once the server can read it. Another project's list is cleaned meanwhile.
 func TestATileItCantReadKeepsItsPlace(t *testing.T) {
 	e := newEnv(t)
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
+	logs := captureLogs(t)
 	projectID, _ := e.warmBoard("later", "fine")
 	other, _ := e.warmBoard("kept")
 	unsaved, _ := e.app(other, trends("unsaved"), 30, day, start)
@@ -449,7 +459,7 @@ func TestATileItCantReadKeepsItsPlace(t *testing.T) {
 		}
 	}
 	if got := strings.Count(logs.String(), "\n"); got != 1 || !strings.Contains(logs.String(), kind) {
-		t.Errorf("logged %s, want the kind it doesn't know, once", logs.String())
+		t.Errorf("logged %s, want the kind it doesn't know, once", logs)
 	}
 
 	e.exec(change, "INSIGHT_TYPE_TRENDS", projectID)
