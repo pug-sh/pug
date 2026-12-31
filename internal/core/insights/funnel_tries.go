@@ -31,23 +31,16 @@ func buildTries(req *insightsv1.QueryRequest, projectID string) (*chq.Query, err
 		return nil, err
 	}
 	stepExprs, stepArgs := scan.stepSQL()
-	levelExpr, err := funnelLevelExpr(req, stepExprs, scan.named)
+	tries, err := scan.rows(req, "try")
 	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
+		return nil, err
 	}
+	tries.SelectExpr("[countIf("+strings.Join(stepExprs, "), countIf(")+")] AS events", stepArgs...)
 	totals := make([]string, len(stepExprs))
 	for i := range totals {
 		totals[i] = fmt.Sprintf("countIf(level >= %d)", i+1)
 	}
 
-	// The events of no try are the group 0, which is at no step.
-	tries := chq.NewQuery().
-		Select(fmt.Sprintf("if(%s, %s, 0) AS try", scan.named.SQL(), scan.key)).
-		SelectExpr(levelExpr+" AS level", stepArgs...).
-		SelectExpr("[countIf("+strings.Join(stepExprs, "), countIf(")+")] AS events", stepArgs...).
-		From(profiles.IdentityJoinedEvents()).
-		Where(scan.where...).
-		GroupBy("try")
 	parts := chq.NewQuery().
 		Select("["+strings.Join(totals, ", ")+"] AS totals", "sumForEach(events) AS all_events", "sumForEachIf(events, try = 0) AS skipped_events").
 		From("tries")
@@ -59,8 +52,7 @@ func buildTries(req *insightsv1.QueryRequest, projectID string) (*chq.Query, err
 
 	// As in largestParts, but a value that no try began with stays, for its events.
 	limit, order := effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()), []string{"totals[1] DESC"}
-	for i, bd := range req.GetSpec().GetBreakdowns() {
-		scan.selectBreakdown(tries, bd.GetProperty(), i)
+	for i := range req.GetSpec().GetBreakdowns() {
 		name, part := fmt.Sprintf("breakdown_%d", i), fmt.Sprintf("part_%d", i)
 		parts.Select(name).GroupBy(name)
 		ranked.Select(name)
@@ -71,7 +63,7 @@ func buildTries(req *insightsv1.QueryRequest, projectID string) (*chq.Query, err
 
 	if req.GetSpec().GetIncludeStepTiming() {
 		if stepsCanShareEvent(req.GetSpec().GetEvents()) {
-			tries.Select(fmt.Sprintf("groupArrayArrayIf(places, %s) AS path", scan.named.SQL())) // the places in levelExpr
+			tries.Select(fmt.Sprintf("groupArrayArrayIf(places, %s) AS path", scan.named.SQL())) // the places that level goes by
 		} else {
 			place := placeExpr(stepExprs, req.GetTimeRange().GetFrom().AsTime())
 			tries.SelectExpr(fmt.Sprintf("groupArrayIf(%s, %s) AS path", place, scan.named.SQL()), stepArgs...)

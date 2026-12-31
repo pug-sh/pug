@@ -14,10 +14,12 @@ import (
 
 // funnelScan is which events e the queries of a funnel read, and whose each of them is.
 type funnelScan struct {
-	key   string          // SQL for the person, or with same_properties for their try, a hash of the person and the values
-	steps []chq.Condition // each step's, in their order
-	where []chq.Condition // the events that fit a step and the request's filters
-	named chq.Condition   // those that belong to a try; no condition without same_properties
+	person string          // SQL for the person
+	key    string          // the same, or with same_properties SQL for their try, a hash of the person and the values
+	value  string          // SQL for what a try goes by; empty without same_properties
+	steps  []chq.Condition // each step's, in their order
+	where  []chq.Condition // the events that fit a step and the request's filters
+	named  chq.Condition   // those that belong to a try; no condition without same_properties
 }
 
 func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, error) {
@@ -29,7 +31,7 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, 
 	if err != nil {
 		return funnelScan{}, fmt.Errorf("funnel: %w", err)
 	}
-	scan := funnelScan{key: profiles.IdentityUserKeyExpr()}
+	scan := funnelScan{person: profiles.IdentityUserKeyExpr(), key: profiles.IdentityUserKeyExpr()}
 	for i, step := range spec.GetEvents() {
 		cond, err := buildFunnelStepCondition(step, projectID, "e", i)
 		if err != nil {
@@ -47,16 +49,37 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, 
 		filters,
 	}
 	if properties := spec.GetSameProperties(); len(properties) > 0 {
-		named := make([]chq.Condition, len(properties))
+		values, named := make([]string, len(properties)), make([]chq.Condition, len(properties))
 		for i, property := range properties {
-			value := chq.PropertyExprAliased(property, "e")
-			scan.key += ", " + value
-			named[i] = chq.RawCond(value + " != ''")
+			values[i] = chq.PropertyExprAliased(property, "e")
+			named[i] = chq.RawCond(values[i] + " != ''")
 		}
-		scan.key = "cityHash64(" + scan.key + ")"
+		scan.key = "cityHash64(" + scan.person + ", " + strings.Join(values, ", ") + ")"
+		scan.value = strings.Join(values, " || ', ' || ")
 		scan.named = chq.And(named...)
 	}
 	return scan, nil
+}
+
+// rows is the query behind every number of a funnel, and behind the list of its people. It has a row for each person, or
+// with same_properties for each try: who it is, under that name, the furthest step it got to as level, which is 0 for
+// none, and the values of the breakdowns as breakdown_0, breakdown_1 and so on. The events of no try are the one called
+// 0, which is at no step. It reads identity_union.
+func (s funnelScan) rows(req *insightsv1.QueryRequest, who string) (*chq.Query, error) {
+	stepExprs, stepArgs := s.stepSQL()
+	level, err := funnelLevelExpr(req, stepExprs, s.named)
+	if err != nil {
+		return nil, fmt.Errorf("funnel: %w", err)
+	}
+	key := s.key
+	if !s.named.IsZero() {
+		key = fmt.Sprintf("if(%s, %s, 0)", s.named.SQL(), s.key)
+	}
+	q := chq.NewQuery().Select(key+" AS "+who).SelectExpr(level+" AS level", stepArgs...)
+	for i, bd := range req.GetSpec().GetBreakdowns() {
+		s.selectBreakdown(q, bd.GetProperty(), i)
+	}
+	return q.From(profiles.IdentityJoinedEvents()).Where(s.where...).GroupBy(who), nil
 }
 
 // stepSQL returns each step's condition as SQL, and the arguments of all of them in that order.

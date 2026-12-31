@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -311,24 +312,29 @@ func TestIntegration_FunnelTakesACopyForTheSameEvent(t *testing.T) {
 }
 
 // Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
-// against a search that tries every start.
+// against a search that tries every start. The list of a funnel's people has to have exactly those the search finds
+// between two steps, of all values or of one.
 func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	ch := testutil.SetupClickHouse(t)
 	e := insights.NewExecutor(ch.Conn)
+	people := profiles.NewService(nil, ch.Conn).WithLimitedReader(e)
 
-	random := rand.New(rand.NewPCG(3, 4))
+	random, listed := rand.New(rand.NewPCG(3, 4)), rand.New(rand.NewPCG(5, 6))
 	seconds := func(n int) time.Duration { return time.Duration(n) * time.Second }
 	pick := func(values ...string) string { return values[random.IntN(len(values))] }
 	var events []action
+	profileOf := map[string]string{}
 	for i := range 300 {
 		person := fmt.Sprintf("person-%d", i)
 		ids := []string{person}
+		profileOf[person] = person
 		if i%5 == 0 {
 			ids = append(ids, "visitor-"+person)
 			knowAs(t, ch, "acme", person, ids[1])
+			profileOf[person] = "profile-" + person
 		}
 		for _, n := range random.Perm(90)[:1+random.IntN(10)] { // no two in the same second
 			events = append(events, action{
@@ -403,7 +409,14 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			took    [][]float64
 		}
 		parts := map[string]*part{}
-		for _, own := range units {
+		type run struct {
+			unit
+			level int
+			part  string
+			began time.Time
+		}
+		var runs []run
+		for of, own := range units {
 			var best []time.Time
 			for i, start := range own {
 				if !picked[0].fits(start) {
@@ -427,6 +440,9 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 				values = append(values, prop(own[slices.IndexFunc(own, picked[0].fits)], property))
 			}
 			name := strings.Join(values, "\x00")
+			if best != nil {
+				runs = append(runs, run{of, len(best), name, own[slices.IndexFunc(own, picked[0].fits)].at})
+			}
 			if parts[name] == nil {
 				parts[name] = &part{make([]int, len(picked)), make([][]float64, len(picked))}
 			}
@@ -500,7 +516,59 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		if got, want := stepEvents(result), strings.Join(wantEvents, ", "); got != want || len(result.GetSameProperties()) != round%2 {
 			t.Errorf("%s: by %q, the steps have %q events, want %q", about, result.GetSameProperties(), got, want)
 		}
+
+		at := insights.FunnelAt{Min: 1 + listed.IntN(len(picked))}
+		at.Max = at.Min + listed.IntN(len(picked)-at.Min+1)
+		var only string
+		if split != nil && listed.IntN(2) == 0 {
+			only = largest[listed.IntN(len(largest))]
+			at.Breakdown = map[string]string{}
+			for i, value := range strings.Split(only, "\x00") {
+				at.Breakdown[split[i]] = value
+			}
+		}
+		slices.SortFunc(runs, func(a, b run) int { return cmp.Or(a.began.Compare(b.began), cmp.Compare(a.attempt, b.attempt)) })
+		attempts := map[string][]string{}
+		var wantCounts profiles.FunnelCounts
+		for _, r := range runs {
+			if r.level >= at.Min && r.level <= at.Max && (at.Breakdown == nil || r.part == only) {
+				attempts[profileOf[r.person]] = append(attempts[profileOf[r.person]], r.attempt)
+				wantCounts.Count++
+			}
+		}
+		wantCounts.People = int64(len(attempts))
+		var wantPeople, gotPeople []string
+		for id, values := range attempts {
+			wantPeople = append(wantPeople, personLine(id, int64(len(values)), values, tries))
+		}
+		list, err := e.FunnelPeople("acme", req, at)
+		if err != nil {
+			t.Fatalf("%s: people at %+v: %v", about, at, err)
+		}
+		page, err := people.List(t.Context(), profiles.ListParams{ProjectID: "acme", PageSize: 1000, Funnel: list})
+		if err != nil {
+			t.Fatalf("%s: list %+v: %v", about, at, err)
+		}
+		for _, p := range page {
+			gotPeople = append(gotPeople, personLine(p.ID, p.Funnel.Count, p.Funnel.Values, tries))
+		}
+		slices.Sort(gotPeople)
+		slices.Sort(wantPeople)
+		if !slices.Equal(gotPeople, wantPeople) {
+			t.Errorf("%s, people at %+v:\ngot  %q\nwant %q", about, at, gotPeople, wantPeople)
+		}
+		if got, err := people.CountFunnel(t.Context(), "acme", list, false); err != nil || got != wantCounts {
+			t.Errorf("%s, counts at %+v: got %+v, %v, want %+v", about, at, got, err, wantCounts)
+		}
 	}
+}
+
+// personLine names a listed person, and in a funnel that counts tries how many of theirs are there and what these go by.
+func personLine(id string, count int64, values []string, tries bool) string {
+	if !tries {
+		return id
+	}
+	return fmt.Sprintf("%s %d %v", id, count, values)
 }
 
 func average(values []float64) float64 {

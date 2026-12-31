@@ -900,22 +900,10 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 	if err != nil {
 		return nil, err
 	}
-	stepExprs, stepArgs := scan.stepSQL()
-	levelExpr, err := funnelLevelExpr(req, stepExprs, scan.named)
+	funnelCTE, err := scan.rows(req, "user_key")
 	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
+		return nil, err
 	}
-
-	breakdowns := req.GetSpec().GetBreakdowns()
-	funnelCTE := chq.NewQuery().Select(scan.key + " AS user_key")
-	for i, bd := range breakdowns {
-		scan.selectBreakdown(funnelCTE, bd.GetProperty(), i)
-	}
-	funnelCTE.
-		SelectExpr(levelExpr+" AS level", stepArgs...).
-		From(profiles.IdentityJoinedEvents()).
-		Where(scan.where...).
-		GroupBy("user_key")
 
 	// Build a compact steps table: SELECT 0,'page_view' UNION ALL SELECT 1,'click' ...
 	// Event kinds are embedded as escaped SQL literals (validated by proto regex).
@@ -929,7 +917,7 @@ func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string) (*c
 	stepsExpr := strings.Join(stepParts, " UNION ALL ")
 
 	q := profiles.WithIdentityUnion(chq.NewQuery(), projectID).With("funnel", funnelCTE)
-	if len(breakdowns) > 0 {
+	if len(req.GetSpec().GetBreakdowns()) > 0 {
 		return largestParts(q, req, stepsExpr), nil
 	}
 	return q.
