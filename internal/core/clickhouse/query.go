@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -137,14 +138,10 @@ func When(ok bool, c Condition) Condition {
 	return Condition{}
 }
 
+// filterZero returns the conditions that aren't empty, in a slice of its own: conds can be those of a query that is being
+// built twice at the same time.
 func filterZero(conds []Condition) []Condition {
-	out := conds[:0:len(conds)]
-	for _, c := range conds {
-		if !c.IsZero() {
-			out = append(out, c)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(conds), Condition.IsZero)
 }
 
 func join(op string, conds []Condition) Condition {
