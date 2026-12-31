@@ -276,7 +276,7 @@ Three things cover this, with no change to the ingest path.
 
 1. **The hour's wait.** Keys are dead by then. Workers retry for under a minute
    before a message goes to the DLQ. So queues have drained, unless a worker was
-   down.
+   down, or waited because its database was.
 2. **Done means empty after every delete finished.** Rows that land mid-way get
    another round.
 3. **The 30-day watch.** 30 days is the streams' `max_age`. Until then, a worker

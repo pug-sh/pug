@@ -76,6 +76,7 @@ func StartWorker(ctx context.Context, pgW *pgxpool.Pool, natsClient *natsworker.
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
 		DLQSubject:        natsworker.DLQProfilesIdentifySubject,
+		CheckStore:        func(ctx context.Context, _ error) error { return pgW.Ping(ctx) },
 	}
 
 	worker, err := natsworker.NewWorker(config, messageProcessor, natsClient)

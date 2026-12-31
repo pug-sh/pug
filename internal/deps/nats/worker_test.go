@@ -1,11 +1,16 @@
 package nats
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -29,6 +34,7 @@ type fakeMsg struct {
 	nakCalls  int
 	nakDelays []time.Duration
 	termCalls int
+	holds     atomic.Int32 // counted from the goroutine that holds the message
 }
 
 func (m *fakeMsg) Data() []byte                              { return m.data }
@@ -42,7 +48,8 @@ func (m *fakeMsg) NakWithDelay(d time.Duration) error {
 	m.nakDelays = append(m.nakDelays, d)
 	return nil
 }
-func (m *fakeMsg) Term() error { m.termCalls++; return nil }
+func (m *fakeMsg) Term() error       { m.termCalls++; return nil }
+func (m *fakeMsg) InProgress() error { m.holds.Add(1); return nil }
 
 // fakeJetStream implements jetstream.JetStream for DLQ tests. publishToDLQ only
 // calls PublishMsg, so the embedded nil interface covers everything else.
@@ -63,9 +70,9 @@ func (f *fakeJetStream) PublishMsg(ctx context.Context, msg *nats.Msg, _ ...jets
 	}
 	// Context-aware so tests can observe whether the DLQ publish ran on a LIVE
 	// context. A publish attempted on an already-cancelled context records nothing
-	// in published and fails — exactly the failure that occurs if dlqContext stops
-	// shedding the expired per-message processing deadline (the headline DLQ-loss
-	// bug). Existing callers pass a live context, so their behavior is unchanged.
+	// in published and fails: exactly the failure that occurs if dlqContext stops
+	// shedding a shutdown's cancellation (the headline DLQ-loss bug). Existing
+	// callers pass a live context, so their behavior is unchanged.
 	if err := ctx.Err(); err != nil {
 		f.publishCtxErr = err
 		return nil, err
@@ -250,8 +257,8 @@ func TestHealthSnapshot(t *testing.T) {
 	}
 }
 
-// dlqContext must shed an already-expired processing deadline so the DLQ publish
-// for a timed-out message is not dead on arrival.
+// dlqContext must shed a context that is already done, as during a shutdown, so the
+// DLQ publish is not dead on arrival.
 func TestDLQContextShedsDeadline(t *testing.T) {
 	procCtx, cancel := context.WithTimeout(context.Background(), -time.Second) // already expired
 	defer cancel()
@@ -393,24 +400,201 @@ func TestHandleMessageAcksOnSuccess(t *testing.T) {
 	}
 }
 
+func TestHandleMessageWaitsForItsStore(t *testing.T) {
+	refused := errors.New("connection refused")
+	for name, tc := range map[string]struct {
+		tries      []error // what each try returns
+		downChecks int     // how many checks find the store down before one finds it up
+		delivery   uint64
+		wantChecks int
+		wantAck    int
+		wantNak    int
+		wantDLQ    int
+	}{
+		"down, on the last delivery":  {tries: []error{refused, nil}, downChecks: 3, delivery: 3, wantChecks: 4, wantAck: 1},
+		"up":                          {tries: []error{refused}, delivery: 1, wantChecks: 1, wantNak: 1},
+		"fails again once it is back": {tries: []error{refused, refused}, downChecks: 1, delivery: 1, wantChecks: 2, wantNak: 1},
+		"can never be stored":         {tries: []error{NewPermanentError(refused)}, downChecks: 1, delivery: 1, wantDLQ: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := &fakeMsg{subject: "s.sub", meta: delivered(tc.delivery)}
+			js := &fakeJetStream{}
+			tries, checks := 0, 0
+			w := newTestWorker(func(context.Context, jetstream.Msg) error {
+				tries++
+				return tc.tries[min(tries, len(tc.tries))-1]
+			}, js)
+			w.storePoll = time.Millisecond
+			w.config.AckWait = time.Minute
+			w.config.CheckStore = func(_ context.Context, err error) error {
+				if checks++; !errors.Is(err, refused) {
+					t.Errorf("asked about %v, want the try's error", err)
+				}
+				if checks <= tc.downChecks {
+					return errors.New("no answer")
+				}
+				return nil
+			}
+
+			w.handleMessage(t.Context(), m)
+
+			if tries != len(tc.tries) || checks != tc.wantChecks {
+				t.Errorf("tries = %d, checks = %d; want %d and %d", tries, checks, len(tc.tries), tc.wantChecks)
+			}
+			if m.ackCalls != tc.wantAck || m.nakCalls != tc.wantNak || m.termCalls != tc.wantDLQ || len(js.published) != tc.wantDLQ {
+				t.Errorf("ack=%d nak=%d term=%d dlq=%d; want %d, %d, %d, %d", m.ackCalls, m.nakCalls, m.termCalls,
+					len(js.published), tc.wantAck, tc.wantNak, tc.wantDLQ, tc.wantDLQ)
+			}
+		})
+	}
+}
+
+// Shutdown ends a wait at once, even during a check that ignores its context, and a last
+// delivery still reaches the DLQ.
+func TestHandleMessageStopsWaitingOnShutdown(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	js := &fakeJetStream{}
+	w := newTestWorker(failProc, js)
+	w.config.AckWait = time.Minute
+	asked, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	w.config.CheckStore = func(context.Context, error) error {
+		close(asked)
+		<-release
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		w.handleMessage(ctx, m)
+		close(done)
+	}()
+
+	<-asked
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(storeCheckTimeout / 2):
+		t.Fatal("still waiting after shutdown")
+	}
+	if len(js.published) != 1 || js.published[0].Header.Get("error_reason") != "boom" || m.termCalls != 1 {
+		t.Errorf("dlq = %v, term = %d; want the message with its try's error, terminated", js.published, m.termCalls)
+	}
+}
+
+// NATS keeps hearing that a waiting message is in progress.
+func TestHandleMessageHoldsAWaitingMessage(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	w := newTestWorker(failProc, nil)
+	w.storePoll = time.Millisecond
+	w.config.AckWait = 30 * time.Millisecond
+	giveUp := time.Now().Add(5 * time.Second)
+	w.config.CheckStore = func(context.Context, error) error {
+		if m.holds.Load() < 3 && time.Now().Before(giveUp) {
+			return errors.New("no answer")
+		}
+		return nil
+	}
+
+	w.handleMessage(t.Context(), m)
+
+	if n := m.holds.Load(); n < 3 {
+		t.Errorf("told NATS %d times that the message is in progress, want 3", n)
+	}
+}
+
+// The first question gets no answer, as from a host that is off, and the next ones are refused
+// for two minutes.
+func TestWorkersWaitForASilentStore(t *testing.T) {
+	for name, batches := range map[string]bool{"one at a time": false, "in batches": true} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			before := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(before) })
+
+			synctest.Test(t, func(t *testing.T) {
+				start, tries := time.Now(), 0
+				try := func(ctx context.Context) error {
+					if tries++; tries > 1 {
+						return ctx.Err()
+					}
+					select {
+					case <-ctx.Done():
+					case <-time.After(time.Hour):
+					}
+					return errors.New("timed out")
+				}
+				var asks atomic.Int32
+				config := WorkerConfig{
+					StreamName: "s", ConsumerName: "c", DurableName: "c", DLQSubject: "dlq.s",
+					ProcessingTimeout: 20 * time.Second, AckWait: 30 * time.Second,
+					BatchSize: 1, BatchBytes: 1, BatchWait: time.Second,
+					CheckStore: func(context.Context, error) error {
+						n := asks.Add(1)
+						if n == 1 {
+							time.Sleep(30 * time.Second)
+							return nil
+						}
+						// n is bounded for a wait that never pauses.
+						if n < 100 && time.Since(start) < 141*time.Second {
+							return errors.New("connection refused")
+						}
+						return nil
+					},
+				}
+				msg := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+				if batches {
+					w, err := NewBatchWorker(config, func(ctx context.Context, _ []jetstream.Msg) []error {
+						return []error{try(ctx)}
+					}, &NATSClient{})
+					if err != nil {
+						t.Fatalf("NewBatchWorker: %v", err)
+					}
+					w.(*natsWorker).handleBatch(t.Context(), []jetstream.Msg{msg})
+				} else {
+					w, err := NewWorker(config, func(ctx context.Context, _ jetstream.Msg) error { return try(ctx) }, &NATSClient{})
+					if err != nil {
+						t.Fatalf("NewWorker: %v", err)
+					}
+					w.(*natsWorker).handleMessage(t.Context(), msg)
+				}
+
+				// Asked at 0:20, then every 5s from 0:30 to 2:25. NATS is told every 10s.
+				if tries != 2 || msg.ackCalls != 1 || asks.Load() != 25 || msg.holds.Load() != 14 {
+					t.Errorf("tries = %d, acks = %d, asks = %d, holds = %d; want 2, 1, 25, 14",
+						tries, msg.ackCalls, asks.Load(), msg.holds.Load())
+				}
+				time.Sleep(time.Minute) // the first question may still be open
+			})
+
+			for line, want := range map[string]int{"store is down": 2, "store is back": 1, "no answer in 5s": 1} {
+				if got := strings.Count(logs.String(), line); got != want {
+					t.Errorf("logged %q %d times, want %d", line, got, want)
+				}
+			}
+		})
+	}
+}
+
 // The headline DLQ-loss fix, tested end to end: a message that fails on its LAST
-// delivery while its processing context is ALREADY cancelled (e.g. it blew its
-// ProcessingTimeout) must still reach the DLQ. dlqContext sheds the dead deadline
-// before publishing. If that regresses (publishing on the cancelled procCtx), the
-// context-aware fake records no publish and this test fails — which neither the
-// isolated dlqContext unit test nor the live-context disposition tests would catch.
+// delivery while its context is ALREADY cancelled, as during a shutdown, must still
+// reach the DLQ. dlqContext sheds the cancellation before publishing. If that
+// regresses, the context-aware fake records no publish and this test fails, which
+// neither the isolated dlqContext unit test nor the live-context disposition tests
+// would catch.
 func TestHandleMessageReachesDLQOnAlreadyCancelledContext(t *testing.T) {
 	m := &fakeMsg{subject: "s.sub", meta: &jetstream.MsgMetadata{NumDelivered: 3}} // == MaxDeliver → last
 	js := &fakeJetStream{}
 	w := newTestWorker(failProc, js)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // already cancelled — mimics a message that exhausted ProcessingTimeout
+	cancel() // already cancelled, as during a shutdown
 
 	w.handleMessage(ctx, m)
 
 	if len(js.published) != 1 {
-		t.Fatalf("DLQ published = %d, want 1 (dlqContext must shed the cancelled deadline); publishCtxErr=%v",
+		t.Fatalf("DLQ published = %d, want 1 (dlqContext must shed the cancellation); publishCtxErr=%v",
 			len(js.published), js.publishCtxErr)
 	}
 	if m.termCalls != 1 {
@@ -747,6 +931,73 @@ func TestFetchByteLimitOnlyRises(t *testing.T) {
 	}
 	if want := 8<<20 + fetchFraming; w.config.BatchBytes != want {
 		t.Errorf("BatchBytes = %d, want %d", w.config.BatchBytes, want)
+	}
+}
+
+// While the store is down, what was stored is acked and what never can be is dead-lettered;
+// only the rest waits, and is tried again together.
+func TestHandleBatchOnlyFailedMessagesWait(t *testing.T) {
+	stored := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	poison := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	a := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	b := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	refused := errors.New("connection refused")
+	var calls [][]jetstream.Msg
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		if calls = append(calls, msgs); len(calls) == 1 {
+			return []error{nil, refused, NewPermanentError(errors.New("bad")), refused}
+		}
+		return make([]error, len(msgs))
+	}, &fakeJetStream{})
+	w.storePoll = time.Millisecond
+	w.config.AckWait = time.Minute
+	down := true
+	w.config.CheckStore = func(context.Context, error) error {
+		if !down {
+			return nil
+		}
+		down = false
+		if stored.ackCalls != 1 || poison.termCalls != 1 {
+			t.Errorf("before the wait: stored acked %d times, poison terminated %d; want 1 and 1", stored.ackCalls, poison.termCalls)
+		}
+		return errors.New("no answer")
+	}
+
+	w.handleBatch(t.Context(), []jetstream.Msg{stored, a, poison, b})
+
+	if len(calls) != 2 || !slices.Equal(calls[1], []jetstream.Msg{a, b}) {
+		t.Fatalf("processor calls = %v, want a second one with a and b", calls)
+	}
+	for _, m := range []*fakeMsg{stored, a, b} {
+		if m.ackCalls != 1 || m.nakCalls != 0 {
+			t.Errorf("ack=%d nak=%d, want acked once", m.ackCalls, m.nakCalls)
+		}
+	}
+}
+
+// A batch that takes its store down each time still uses up its tries.
+func TestHandleBatchWaitsOncePerDelivery(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	tries, checks := 0, 0
+	w := newTestBatchWorker(func(context.Context, []jetstream.Msg) []error {
+		if tries++; tries > 2 {
+			return []error{nil}
+		}
+		return []error{errors.New("connection reset")}
+	}, nil)
+	w.storePoll = time.Millisecond
+	w.config.AckWait = time.Minute
+	w.config.CheckStore = func(context.Context, error) error {
+		if checks++; checks%2 == 1 {
+			return errors.New("no answer")
+		}
+		return nil
+	}
+
+	w.handleBatch(t.Context(), []jetstream.Msg{m})
+
+	if tries != 2 || m.nakCalls != 1 || m.ackCalls != 0 {
+		t.Errorf("tries = %d, nak = %d, ack = %d; want 2, 1, 0", tries, m.nakCalls, m.ackCalls)
 	}
 }
 
