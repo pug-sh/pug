@@ -232,13 +232,14 @@ func TestCheck(t *testing.T) {
 	shop := newSite(t, pug(t, "secret", true, "cloudflare/1"))
 	s.checker = shop.checker(t)
 	const id = "00000000000000000001"
-	s.exec(t, "insert into endpoints (id, project_id, kind, address) values ($1, $2, 'proxy', $3)", id, s.project, shop.address)
+	s.exec(t, "insert into endpoints (id, project_id, kind, address, created_by) values ($1, $2, 'proxy', $3, $4)", id, s.project, shop.address, s.customer)
+	caller := s.customer
 	check := func(answer http.HandlerFunc, wait string) Endpoint {
 		t.Helper()
 		shop.handler.Store(&answer)
 		s.exec(t, "update endpoints set check_time = check_time - $1::interval", wait)
 		calls := shop.calls.Load()
-		e, err := s.Check(t.Context(), s.project, id)
+		e, err := s.Check(t.Context(), s.project, caller, id)
 		if err != nil {
 			t.Fatalf("check: %v", err)
 		}
@@ -276,7 +277,7 @@ func TestCheck(t *testing.T) {
 
 	calls := shop.calls.Load()
 	s.exec(t, "update endpoints set check_time = null")
-	if _, err := s.Check(t.Context(), s.other, id); !errors.Is(err, ErrNotFound) || shop.calls.Load() != calls {
+	if _, err := s.Check(t.Context(), s.other, caller, id); !errors.Is(err, ErrNotFound) || shop.calls.Load() != calls {
 		t.Errorf("another project's: %v and %d calls, want ErrNotFound and none", err, shop.calls.Load()-calls)
 	}
 	deleting := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -286,7 +287,7 @@ func TestCheck(t *testing.T) {
 		pug(t, "secret", true, "")(w, r)
 	})
 	shop.handler.Store(&deleting)
-	if _, err := s.Check(t.Context(), s.project, id); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Check(t.Context(), s.project, caller, id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleted during the call: %v, want ErrNotFound", err)
 	}
 }

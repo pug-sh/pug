@@ -10,7 +10,7 @@ import (
 )
 
 const getEndpoint = `-- name: GetEndpoint :one
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time from endpoints
 where project_id = $1 and id = $2
 `
 
@@ -36,12 +36,104 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpo
 		&i.EventTime,
 		&i.CreatedBy,
 		&i.CreateTime,
+		&i.Told,
+		&i.StopToldTime,
 	)
 	return i, err
 }
 
+const listDueEndpoints = `-- name: ListDueEndpoints :many
+select e.id, e.project_id, p.org_id
+from endpoints e
+join projects p on p.id = e.project_id
+where e.kind = 'proxy' and p.deletion_time is null
+  and (e.check_time is null or e.check_time < now() - case
+    when e.problem_time is null or e.problem_time > now() - interval '1 day' then interval '4 minutes'
+    when e.problem_time > now() - interval '30 days' then interval '59 minutes'
+    else interval '1 day' end)
+order by e.check_time nulls first, e.id
+`
+
+type ListDueEndpointsRow struct {
+	ID        string
+	ProjectID string
+	OrgID     string
+}
+
+// The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
+// since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30
+// days once a day.
+func (q *Queries) ListDueEndpoints(ctx context.Context) ([]ListDueEndpointsRow, error) {
+	rows, err := q.db.Query(ctx, listDueEndpoints)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDueEndpointsRow
+	for rows.Next() {
+		var i ListDueEndpointsRow
+		if err := rows.Scan(&i.ID, &i.ProjectID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEndpointRecipients = `-- name: ListEndpointRecipients :many
+select c.id as customer_id, c.email, (m.role = 'ORG_ROLE_ADMIN')::boolean as is_admin,
+  coalesce(c.id = e.created_by, false)::boolean as entered_it, p.display_name as project_name, p.reporting_timezone
+from endpoints e
+join projects p on p.id = e.project_id
+join org_members m on m.org_id = p.org_id
+join customers c on c.id = m.customer_id
+where e.id = $1 and p.deletion_time is null and c.email_verified_at is not null
+  and (m.role = 'ORG_ROLE_ADMIN' or c.id = e.created_by)
+order by c.id
+`
+
+type ListEndpointRecipientsRow struct {
+	CustomerID        string
+	Email             string
+	IsAdmin           bool
+	EnteredIt         bool
+	ProjectName       string
+	ReportingTimezone string
+}
+
+// The people who can get an email about an endpoint: its project's admins, and whoever entered it while they are in the org.
+func (q *Queries) ListEndpointRecipients(ctx context.Context, id string) ([]ListEndpointRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listEndpointRecipients, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEndpointRecipientsRow
+	for rows.Next() {
+		var i ListEndpointRecipientsRow
+		if err := rows.Scan(
+			&i.CustomerID,
+			&i.Email,
+			&i.IsAdmin,
+			&i.EnteredIt,
+			&i.ProjectName,
+			&i.ReportingTimezone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndpoints = `-- name: ListEndpoints :many
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time from endpoints
 where project_id = $1
 order by address, id
 `
@@ -69,6 +161,8 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 			&i.EventTime,
 			&i.CreatedBy,
 			&i.CreateTime,
+			&i.Told,
+			&i.StopToldTime,
 		); err != nil {
 			return nil, err
 		}

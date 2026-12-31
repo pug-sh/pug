@@ -32,6 +32,12 @@ const (
 	maxAnswerBytes = 4 << 10
 )
 
+// Config is what the server and the job that calls the proxies have to agree on.
+type Config struct {
+	// For a self-hosted server whose customers' proxies are on an internal network.
+	AllowPrivate bool `env:"PUG_PROXY_ALLOW_PRIVATE"`
+}
+
 // Prover signs a challenge, so that pug knows its own answer from another pug's.
 type Prover struct{ key []byte }
 
@@ -55,6 +61,7 @@ func (p Prover) Prove(challenge []byte) []byte {
 type Checker struct {
 	prover Prover
 	client *http.Client
+	own    *http.Client // for pug's own address, which an operator chose
 }
 
 // NewChecker returns a Checker that reaches private addresses only with allowPrivate: an address is whatever an admin of
@@ -63,26 +70,30 @@ func NewChecker(prover Prover, allowPrivate bool) Checker {
 	client := httpx.NewGuardedClient(checkTimeout, allowPrivate)
 	// A site that sends the call elsewhere has no proxy at this address.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return Checker{prover: prover, client: client}
+	return Checker{prover: prover, client: client, own: httpx.NewClient(checkTimeout)}
 }
 
 // call asks the proxy at address which pug it leads to, and returns what is wrong with it and what kind it is. It returns an
 // error only when the call itself couldn't be made or was given up, which says nothing about the proxy.
 func (c Checker) call(ctx context.Context, address string) (problem Problem, proxy string, err error) {
+	return c.ask(ctx, c.client, "https://"+address)
+}
+
+func (c Checker) ask(ctx context.Context, client *http.Client, url string) (problem Problem, proxy string, err error) {
 	challenge := make([]byte, 32)
 	_, _ = rand.Read(challenge) // it never fails
 	body, err := proto.Marshal(endpointv1.CheckRequest_builder{Challenge: challenge}.Build())
 	if err != nil {
 		return "", "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+address+checkPath, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+checkPath, bytes.NewReader(body))
 	if err != nil {
 		return "", "", err
 	}
 	req.Header.Set("Content-Type", "application/proto")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	req.Header.Set("User-Agent", httpx.UserAgent)
-	resp, err := c.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return ProblemUnreachable, "", ctx.Err()
 	}
@@ -127,9 +138,9 @@ func judge(resp *http.Response) Problem {
 }
 
 // Check calls a proxy now, and returns how it is doing since. Within a few seconds of the last call it returns only what
-// that one found, so that nobody can make pug call a site many times. It returns ErrNotFound when the project has no such
-// endpoint.
-func (s *Service) Check(ctx context.Context, projectID, id string) (_ Endpoint, err error) {
+// that one found, so that nobody can make pug call a site many times. Whoever entered the proxy needs no email once
+// customerID, who asked, is that person and sees that it works. It returns ErrNotFound when the project has no such endpoint.
+func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (_ Endpoint, err error) {
 	defer func() { recordFailure(ctx, "check", err) }()
 	due, err := s.write.StartEndpointCheck(ctx, dbwrite.StartEndpointCheckParams{ProjectID: projectID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -149,7 +160,9 @@ func (s *Service) Check(ctx context.Context, projectID, id string) (_ Endpoint, 
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("call endpoint %s: %w", id, err)
 	}
-	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{Problem: string(problem), Proxy: proxy, ProjectID: projectID, ID: id})
+	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
+		Problem: string(problem), Proxy: proxy, SeenBy: customerID, ProjectID: projectID, ID: id,
+	})
 	if errors.Is(err, pgx.ErrNoRows) { // deleted in the meantime
 		return Endpoint{}, ErrNotFound
 	}

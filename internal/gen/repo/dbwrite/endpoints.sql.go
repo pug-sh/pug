@@ -14,7 +14,7 @@ import (
 const createEndpoint = `-- name: CreateEndpoint :one
 insert into endpoints (id, project_id, kind, address, created_by)
 values ($1, $2, $3, $4, $5)
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
 `
 
 type CreateEndpointParams struct {
@@ -48,6 +48,8 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.EventTime,
 		&i.CreatedBy,
 		&i.CreateTime,
+		&i.Told,
+		&i.StopToldTime,
 	)
 	return i, err
 }
@@ -89,22 +91,26 @@ set problem = $1::text,
   problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
   problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
   answer_time = case when $1::text <> '' then answer_time else now() end,
-  proxy = coalesce(nullif($2::text, ''), proxy)
-where project_id = $3 and id = $4
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time
+  told = case when told = '' and $1::text = '' and created_by = $2::text then 'works' else told end,
+  proxy = coalesce(nullif($3::text, ''), proxy)
+where project_id = $4 and id = $5
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
 `
 
 type SetEndpointCheckParams struct {
 	Problem   string
+	SeenBy    string
 	Proxy     string
 	ProjectID string
 	ID        string
 }
 
-// Notes what the call found: a problem, or ” for the right answer.
+// Notes what the call found: a problem, or ” for the right answer. seen_by is who sees it in Settings, and ” for a call that
+// nobody asked for.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
+		arg.SeenBy,
 		arg.Proxy,
 		arg.ProjectID,
 		arg.ID,
@@ -124,6 +130,8 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 		&i.EventTime,
 		&i.CreatedBy,
 		&i.CreateTime,
+		&i.Told,
+		&i.StopToldTime,
 	)
 	return i, err
 }
@@ -147,6 +155,24 @@ func (q *Queries) SetEndpointEvent(ctx context.Context, arg SetEndpointEventPara
 	return err
 }
 
+const setEndpointTold = `-- name: SetEndpointTold :exec
+update endpoints
+set told = $1, stop_told_time = $2
+where id = $3
+`
+
+type SetEndpointToldParams struct {
+	Told         string
+	StopToldTime pgtype.Timestamptz
+	ID           string
+}
+
+// Notes what people last heard about the endpoint, and when they last heard that it had stopped.
+func (q *Queries) SetEndpointTold(ctx context.Context, arg SetEndpointToldParams) error {
+	_, err := q.db.Exec(ctx, setEndpointTold, arg.Told, arg.StopToldTime, arg.ID)
+	return err
+}
+
 const setProjectProxies = `-- name: SetProjectProxies :exec
 update projects
 set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address)
@@ -162,7 +188,7 @@ const startEndpointCheck = `-- name: StartEndpointCheck :one
 update endpoints
 set check_time = now()
 where project_id = $1 and id = $2 and (check_time is null or check_time < now() - interval '5 seconds')
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
 `
 
 type StartEndpointCheckParams struct {
@@ -188,6 +214,8 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 		&i.EventTime,
 		&i.CreatedBy,
 		&i.CreateTime,
+		&i.Told,
+		&i.StopToldTime,
 	)
 	return i, err
 }

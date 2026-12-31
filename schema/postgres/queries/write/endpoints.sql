@@ -27,15 +27,23 @@ where project_id = @project_id and id = @id and (check_time is null or check_tim
 returning *;
 
 -- name: SetEndpointCheck :one
--- Notes what the call found: a problem, or '' for the right answer.
+-- Notes what the call found: a problem, or '' for the right answer. seen_by is who sees it in Settings, and '' for a call that
+-- nobody asked for.
 update endpoints
 set problem = @problem::text,
   problem_time = case when @problem::text <> '' then coalesce(problem_time, now()) end,
   problem_count = case when @problem::text <> '' then problem_count + 1 else 0 end,
   answer_time = case when @problem::text <> '' then answer_time else now() end,
+  told = case when told = '' and @problem::text = '' and created_by = @seen_by::text then 'works' else told end,
   proxy = coalesce(nullif(@proxy::text, ''), proxy)
 where project_id = @project_id and id = @id
 returning *;
+
+-- name: SetEndpointTold :exec
+-- Notes what people last heard about the endpoint, and when they last heard that it had stopped.
+update endpoints
+set told = @told, stop_told_time = @stop_told_time
+where id = @id;
 
 -- name: SetEndpointEvent :exec
 -- Writes at most once a minute, however many servers see its events.

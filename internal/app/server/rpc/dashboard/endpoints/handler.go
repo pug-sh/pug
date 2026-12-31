@@ -63,7 +63,11 @@ func (s *Server) Check(ctx context.Context, req *connect.Request[endpointsv1.Che
 	if err != nil {
 		return nil, err
 	}
-	checked, err := s.service.Check(ctx, principal.Project.ID, req.Msg.GetId())
+	caller, err := rpc.MustGetPrincipalWithCustomer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := s.service.Check(ctx, principal.Project.ID, caller.Customer.ID, req.Msg.GetId())
 	if err != nil {
 		return nil, endpointError(err)
 	}
