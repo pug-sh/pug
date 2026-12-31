@@ -586,6 +586,8 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	})
 	// Unless steps can share an event and a later one splits them, since which of the two came first goes by their ids then
 	// (placesExpr). Every funnel here that a later step splits has such steps.
+	// Two of one moment whose ids have the same number are one event to such a funnel, and two to the search below. None of
+	// this seed's matters, but another seed or other events can put a funnel off by one.
 	var places map[string]uint8
 	if err := ch.Conn.QueryRow(t.Context(), "SELECT mapFromArrays(groupArray(toString(event_id)), groupArray(toUInt8(cityHash64(event_id) % 256))) FROM events").Scan(&places); err != nil {
 		t.Fatal(err)
