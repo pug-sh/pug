@@ -50,6 +50,11 @@ const (
 	// of Pug's own events that came spelled another way, though a proto spelling such as product_id for productId is
 	// right too. INFO when it found any, never WARN: Pug knows what its own names mean and can only guess at others.
 	TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES TrackingCheckKind = 6
+	// Sites where one page view in ten or more repeats the one before it: the same page again, by the same visitor in the
+	// same visit, less than 10 seconds later. It judges a site by its last 7 days or more, once it has 50 page views from
+	// 10 visitors. WARN when a site's repeats come from a browser SDK release that repeats page views by itself, and INFO
+	// when something else causes them, which only the project's owner can find.
+	TrackingCheckKind_TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS TrackingCheckKind = 7
 )
 
 // Enum value maps for TrackingCheckKind.
@@ -62,15 +67,17 @@ var (
 		4: "TRACKING_CHECK_KIND_BEFORE_PROJECT",
 		5: "TRACKING_CHECK_KIND_STOPPED_EVENTS",
 		6: "TRACKING_CHECK_KIND_NONSTANDARD_NAMES",
+		7: "TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS",
 	}
 	TrackingCheckKind_value = map[string]int32{
-		"TRACKING_CHECK_KIND_UNSPECIFIED":       0,
-		"TRACKING_CHECK_KIND_OLD_BROWSER_SDK":   1,
-		"TRACKING_CHECK_KIND_EMAIL_ADDRESSES":   2,
-		"TRACKING_CHECK_KIND_CLOCKS_AHEAD":      3,
-		"TRACKING_CHECK_KIND_BEFORE_PROJECT":    4,
-		"TRACKING_CHECK_KIND_STOPPED_EVENTS":    5,
-		"TRACKING_CHECK_KIND_NONSTANDARD_NAMES": 6,
+		"TRACKING_CHECK_KIND_UNSPECIFIED":         0,
+		"TRACKING_CHECK_KIND_OLD_BROWSER_SDK":     1,
+		"TRACKING_CHECK_KIND_EMAIL_ADDRESSES":     2,
+		"TRACKING_CHECK_KIND_CLOCKS_AHEAD":        3,
+		"TRACKING_CHECK_KIND_BEFORE_PROJECT":      4,
+		"TRACKING_CHECK_KIND_STOPPED_EVENTS":      5,
+		"TRACKING_CHECK_KIND_NONSTANDARD_NAMES":   6,
+		"TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS": 7,
 	}
 )
 
@@ -488,6 +495,15 @@ func (x *TrackingCheck) GetNonstandardNames() *v1.NonstandardNameDetails {
 	return nil
 }
 
+func (x *TrackingCheck) GetRepeatedPageViews() *v1.RepeatedPageViewDetails {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Details.(*trackingCheck_RepeatedPageViews); ok {
+			return x.RepeatedPageViews
+		}
+	}
+	return nil
+}
+
 func (x *TrackingCheck) SetKind(v TrackingCheckKind) {
 	x.xxx_hidden_Kind = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
@@ -557,6 +573,14 @@ func (x *TrackingCheck) SetNonstandardNames(v *v1.NonstandardNameDetails) {
 		return
 	}
 	x.xxx_hidden_Details = &trackingCheck_NonstandardNames{v}
+}
+
+func (x *TrackingCheck) SetRepeatedPageViews(v *v1.RepeatedPageViewDetails) {
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &trackingCheck_RepeatedPageViews{v}
 }
 
 func (x *TrackingCheck) HasKind() bool {
@@ -649,6 +673,14 @@ func (x *TrackingCheck) HasNonstandardNames() bool {
 	return ok
 }
 
+func (x *TrackingCheck) HasRepeatedPageViews() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Details.(*trackingCheck_RepeatedPageViews)
+	return ok
+}
+
 func (x *TrackingCheck) ClearKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Kind = TrackingCheckKind_TRACKING_CHECK_KIND_UNSPECIFIED
@@ -712,6 +744,12 @@ func (x *TrackingCheck) ClearNonstandardNames() {
 	}
 }
 
+func (x *TrackingCheck) ClearRepeatedPageViews() {
+	if _, ok := x.xxx_hidden_Details.(*trackingCheck_RepeatedPageViews); ok {
+		x.xxx_hidden_Details = nil
+	}
+}
+
 const TrackingCheck_Details_not_set_case case_TrackingCheck_Details = 0
 const TrackingCheck_OldBrowserSdk_case case_TrackingCheck_Details = 6
 const TrackingCheck_EmailAddresses_case case_TrackingCheck_Details = 7
@@ -719,6 +757,7 @@ const TrackingCheck_ClocksAhead_case case_TrackingCheck_Details = 8
 const TrackingCheck_BeforeProject_case case_TrackingCheck_Details = 9
 const TrackingCheck_StoppedEvents_case case_TrackingCheck_Details = 10
 const TrackingCheck_NonstandardNames_case case_TrackingCheck_Details = 11
+const TrackingCheck_RepeatedPageViews_case case_TrackingCheck_Details = 12
 
 func (x *TrackingCheck) WhichDetails() case_TrackingCheck_Details {
 	if x == nil {
@@ -737,6 +776,8 @@ func (x *TrackingCheck) WhichDetails() case_TrackingCheck_Details {
 		return TrackingCheck_StoppedEvents_case
 	case *trackingCheck_NonstandardNames:
 		return TrackingCheck_NonstandardNames_case
+	case *trackingCheck_RepeatedPageViews:
+		return TrackingCheck_RepeatedPageViews_case
 	default:
 		return TrackingCheck_Details_not_set_case
 	}
@@ -747,9 +788,10 @@ type TrackingCheck_builder struct {
 
 	Kind  *TrackingCheckKind
 	State *TrackingCheckState
-	// How many events the check found, over what its kind counts: the window, or all time for
-	// TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on UNKNOWN. Always unset on
-	// TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come, and on
+	// How many events the check found, over what its kind counts: the window, all time for
+	// TRACKING_CHECK_KIND_BEFORE_PROJECT, or the days each listed site was judged by for
+	// TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS, which counts the repeats. Zero on OK, and unset on UNKNOWN. Always unset
+	// on TRACKING_CHECK_KIND_STOPPED_EVENTS, which is about events that no longer come, and on
 	// TRACKING_CHECK_KIND_NONSTANDARD_NAMES, which counts the events under each name.
 	EventCount *int64
 	// When the earliest and the latest of those events were dated. Unset on OK and UNKNOWN, and wherever event_count
@@ -759,12 +801,13 @@ type TrackingCheck_builder struct {
 	// What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
 
 	// Fields of oneof xxx_hidden_Details:
-	OldBrowserSdk    *OldBrowserSdkDetails
-	EmailAddresses   *EmailAddressDetails
-	ClocksAhead      *ClocksAheadDetails
-	BeforeProject    *BeforeProjectDetails
-	StoppedEvents    *StoppedEventDetails
-	NonstandardNames *v1.NonstandardNameDetails
+	OldBrowserSdk     *OldBrowserSdkDetails
+	EmailAddresses    *EmailAddressDetails
+	ClocksAhead       *ClocksAheadDetails
+	BeforeProject     *BeforeProjectDetails
+	StoppedEvents     *StoppedEventDetails
+	NonstandardNames  *v1.NonstandardNameDetails
+	RepeatedPageViews *v1.RepeatedPageViewDetails
 	// -- end of xxx_hidden_Details
 }
 
@@ -803,6 +846,9 @@ func (b0 TrackingCheck_builder) Build() *TrackingCheck {
 	}
 	if b.NonstandardNames != nil {
 		x.xxx_hidden_Details = &trackingCheck_NonstandardNames{b.NonstandardNames}
+	}
+	if b.RepeatedPageViews != nil {
+		x.xxx_hidden_Details = &trackingCheck_RepeatedPageViews{b.RepeatedPageViews}
 	}
 	return m0
 }
@@ -845,6 +891,10 @@ type trackingCheck_NonstandardNames struct {
 	NonstandardNames *v1.NonstandardNameDetails `protobuf:"bytes,11,opt,name=nonstandard_names,json=nonstandardNames,oneof"`
 }
 
+type trackingCheck_RepeatedPageViews struct {
+	RepeatedPageViews *v1.RepeatedPageViewDetails `protobuf:"bytes,12,opt,name=repeated_page_views,json=repeatedPageViews,oneof"`
+}
+
 func (*trackingCheck_OldBrowserSdk) isTrackingCheck_Details() {}
 
 func (*trackingCheck_EmailAddresses) isTrackingCheck_Details() {}
@@ -856,6 +906,8 @@ func (*trackingCheck_BeforeProject) isTrackingCheck_Details() {}
 func (*trackingCheck_StoppedEvents) isTrackingCheck_Details() {}
 
 func (*trackingCheck_NonstandardNames) isTrackingCheck_Details() {}
+
+func (*trackingCheck_RepeatedPageViews) isTrackingCheck_Details() {}
 
 type OldBrowserSdkDetails struct {
 	state                        protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1924,7 +1976,7 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12?\n" +
-	"\x06checks\x18\x03 \x03(\v2'.shared.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\xeb\x06\n" +
+	"\x06checks\x18\x03 \x03(\v2'.shared.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\xd0\a\n" +
 	"\rTrackingCheck\x12?\n" +
 	"\x04kind\x18\x01 \x01(\x0e2+.shared.trackinghealth.v1.TrackingCheckKindR\x04kind\x12B\n" +
 	"\x05state\x18\x02 \x01(\x0e2,.shared.trackinghealth.v1.TrackingCheckStateR\x05state\x12\x1f\n" +
@@ -1938,7 +1990,8 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\x0ebefore_project\x18\t \x01(\v2..shared.trackinghealth.v1.BeforeProjectDetailsH\x00R\rbeforeProject\x12V\n" +
 	"\x0estopped_events\x18\n" +
 	" \x01(\v2-.shared.trackinghealth.v1.StoppedEventDetailsH\x00R\rstoppedEvents\x12_\n" +
-	"\x11nonstandard_names\x18\v \x01(\v20.common.trackinghealth.v1.NonstandardNameDetailsH\x00R\x10nonstandardNamesB\t\n" +
+	"\x11nonstandard_names\x18\v \x01(\v20.common.trackinghealth.v1.NonstandardNameDetailsH\x00R\x10nonstandardNames\x12c\n" +
+	"\x13repeated_page_views\x18\f \x01(\v21.common.trackinghealth.v1.RepeatedPageViewDetailsH\x00R\x11repeatedPageViewsB\t\n" +
 	"\adetailsX\x02\"\x8f\x01\n" +
 	"\x14OldBrowserSdkDetails\x12E\n" +
 	"\bversions\x18\x01 \x03(\v2).shared.trackinghealth.v1.SdkVersionCountR\bversions\x12.\n" +
@@ -1974,7 +2027,7 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\rvisitor_count\x18\x02 \x01(\x03R\fvisitorCount\x12B\n" +
 	"\x0flast_event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTime\x12#\n" +
 	"\rauto_captured\x18\x04 \x01(\bR\fautoCaptured\x12>\n" +
-	"\flast_release\x18\x05 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02*\xad\x02\n" +
+	"\flast_release\x18\x05 \x01(\v2\x1b.common.releases.v1.ReleaseR\vlastReleaseX\x02*\xda\x02\n" +
 	"\x11TrackingCheckKind\x12#\n" +
 	"\x1fTRACKING_CHECK_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#TRACKING_CHECK_KIND_OLD_BROWSER_SDK\x10\x01\x12'\n" +
@@ -1982,7 +2035,8 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	" TRACKING_CHECK_KIND_CLOCKS_AHEAD\x10\x03\x12&\n" +
 	"\"TRACKING_CHECK_KIND_BEFORE_PROJECT\x10\x04\x12&\n" +
 	"\"TRACKING_CHECK_KIND_STOPPED_EVENTS\x10\x05\x12)\n" +
-	"%TRACKING_CHECK_KIND_NONSTANDARD_NAMES\x10\x060\x02*\xb9\x01\n" +
+	"%TRACKING_CHECK_KIND_NONSTANDARD_NAMES\x10\x06\x12+\n" +
+	"'TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS\x10\a0\x02*\xb9\x01\n" +
 	"\x12TrackingCheckState\x12$\n" +
 	" TRACKING_CHECK_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17TRACKING_CHECK_STATE_OK\x10\x01\x12\x1d\n" +
@@ -2000,23 +2054,24 @@ const file_shared_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 var file_shared_trackinghealth_v1_tracking_health_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_shared_trackinghealth_v1_tracking_health_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_shared_trackinghealth_v1_tracking_health_proto_goTypes = []any{
-	(TrackingCheckKind)(0),            // 0: shared.trackinghealth.v1.TrackingCheckKind
-	(TrackingCheckState)(0),           // 1: shared.trackinghealth.v1.TrackingCheckState
-	(EmailAddressPlaceKind)(0),        // 2: shared.trackinghealth.v1.EmailAddressPlaceKind
-	(*GetTrackingHealthRequest)(nil),  // 3: shared.trackinghealth.v1.GetTrackingHealthRequest
-	(*GetTrackingHealthResponse)(nil), // 4: shared.trackinghealth.v1.GetTrackingHealthResponse
-	(*TrackingCheck)(nil),             // 5: shared.trackinghealth.v1.TrackingCheck
-	(*OldBrowserSdkDetails)(nil),      // 6: shared.trackinghealth.v1.OldBrowserSdkDetails
-	(*SdkVersionCount)(nil),           // 7: shared.trackinghealth.v1.SdkVersionCount
-	(*EmailAddressDetails)(nil),       // 8: shared.trackinghealth.v1.EmailAddressDetails
-	(*EmailAddressPlace)(nil),         // 9: shared.trackinghealth.v1.EmailAddressPlace
-	(*ClocksAheadDetails)(nil),        // 10: shared.trackinghealth.v1.ClocksAheadDetails
-	(*BeforeProjectDetails)(nil),      // 11: shared.trackinghealth.v1.BeforeProjectDetails
-	(*StoppedEventDetails)(nil),       // 12: shared.trackinghealth.v1.StoppedEventDetails
-	(*StoppedEvent)(nil),              // 13: shared.trackinghealth.v1.StoppedEvent
-	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
-	(*v1.NonstandardNameDetails)(nil), // 15: common.trackinghealth.v1.NonstandardNameDetails
-	(*v11.Release)(nil),               // 16: common.releases.v1.Release
+	(TrackingCheckKind)(0),             // 0: shared.trackinghealth.v1.TrackingCheckKind
+	(TrackingCheckState)(0),            // 1: shared.trackinghealth.v1.TrackingCheckState
+	(EmailAddressPlaceKind)(0),         // 2: shared.trackinghealth.v1.EmailAddressPlaceKind
+	(*GetTrackingHealthRequest)(nil),   // 3: shared.trackinghealth.v1.GetTrackingHealthRequest
+	(*GetTrackingHealthResponse)(nil),  // 4: shared.trackinghealth.v1.GetTrackingHealthResponse
+	(*TrackingCheck)(nil),              // 5: shared.trackinghealth.v1.TrackingCheck
+	(*OldBrowserSdkDetails)(nil),       // 6: shared.trackinghealth.v1.OldBrowserSdkDetails
+	(*SdkVersionCount)(nil),            // 7: shared.trackinghealth.v1.SdkVersionCount
+	(*EmailAddressDetails)(nil),        // 8: shared.trackinghealth.v1.EmailAddressDetails
+	(*EmailAddressPlace)(nil),          // 9: shared.trackinghealth.v1.EmailAddressPlace
+	(*ClocksAheadDetails)(nil),         // 10: shared.trackinghealth.v1.ClocksAheadDetails
+	(*BeforeProjectDetails)(nil),       // 11: shared.trackinghealth.v1.BeforeProjectDetails
+	(*StoppedEventDetails)(nil),        // 12: shared.trackinghealth.v1.StoppedEventDetails
+	(*StoppedEvent)(nil),               // 13: shared.trackinghealth.v1.StoppedEvent
+	(*timestamppb.Timestamp)(nil),      // 14: google.protobuf.Timestamp
+	(*v1.NonstandardNameDetails)(nil),  // 15: common.trackinghealth.v1.NonstandardNameDetails
+	(*v1.RepeatedPageViewDetails)(nil), // 16: common.trackinghealth.v1.RepeatedPageViewDetails
+	(*v11.Release)(nil),                // 17: common.releases.v1.Release
 }
 var file_shared_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	14, // 0: shared.trackinghealth.v1.GetTrackingHealthResponse.start_time:type_name -> google.protobuf.Timestamp
@@ -2032,22 +2087,23 @@ var file_shared_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	11, // 10: shared.trackinghealth.v1.TrackingCheck.before_project:type_name -> shared.trackinghealth.v1.BeforeProjectDetails
 	12, // 11: shared.trackinghealth.v1.TrackingCheck.stopped_events:type_name -> shared.trackinghealth.v1.StoppedEventDetails
 	15, // 12: shared.trackinghealth.v1.TrackingCheck.nonstandard_names:type_name -> common.trackinghealth.v1.NonstandardNameDetails
-	7,  // 13: shared.trackinghealth.v1.OldBrowserSdkDetails.versions:type_name -> shared.trackinghealth.v1.SdkVersionCount
-	9,  // 14: shared.trackinghealth.v1.EmailAddressDetails.places:type_name -> shared.trackinghealth.v1.EmailAddressPlace
-	2,  // 15: shared.trackinghealth.v1.EmailAddressPlace.kind:type_name -> shared.trackinghealth.v1.EmailAddressPlaceKind
-	14, // 16: shared.trackinghealth.v1.EmailAddressPlace.newest_external_address_time:type_name -> google.protobuf.Timestamp
-	14, // 17: shared.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
-	14, // 18: shared.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
-	13, // 19: shared.trackinghealth.v1.StoppedEventDetails.events:type_name -> shared.trackinghealth.v1.StoppedEvent
-	14, // 20: shared.trackinghealth.v1.StoppedEvent.last_event_time:type_name -> google.protobuf.Timestamp
-	16, // 21: shared.trackinghealth.v1.StoppedEvent.last_release:type_name -> common.releases.v1.Release
-	3,  // 22: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> shared.trackinghealth.v1.GetTrackingHealthRequest
-	4,  // 23: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> shared.trackinghealth.v1.GetTrackingHealthResponse
-	23, // [23:24] is the sub-list for method output_type
-	22, // [22:23] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	16, // 13: shared.trackinghealth.v1.TrackingCheck.repeated_page_views:type_name -> common.trackinghealth.v1.RepeatedPageViewDetails
+	7,  // 14: shared.trackinghealth.v1.OldBrowserSdkDetails.versions:type_name -> shared.trackinghealth.v1.SdkVersionCount
+	9,  // 15: shared.trackinghealth.v1.EmailAddressDetails.places:type_name -> shared.trackinghealth.v1.EmailAddressPlace
+	2,  // 16: shared.trackinghealth.v1.EmailAddressPlace.kind:type_name -> shared.trackinghealth.v1.EmailAddressPlaceKind
+	14, // 17: shared.trackinghealth.v1.EmailAddressPlace.newest_external_address_time:type_name -> google.protobuf.Timestamp
+	14, // 18: shared.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
+	14, // 19: shared.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
+	13, // 20: shared.trackinghealth.v1.StoppedEventDetails.events:type_name -> shared.trackinghealth.v1.StoppedEvent
+	14, // 21: shared.trackinghealth.v1.StoppedEvent.last_event_time:type_name -> google.protobuf.Timestamp
+	17, // 22: shared.trackinghealth.v1.StoppedEvent.last_release:type_name -> common.releases.v1.Release
+	3,  // 23: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> shared.trackinghealth.v1.GetTrackingHealthRequest
+	4,  // 24: shared.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> shared.trackinghealth.v1.GetTrackingHealthResponse
+	24, // [24:25] is the sub-list for method output_type
+	23, // [23:24] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_shared_trackinghealth_v1_tracking_health_proto_init() }
@@ -2062,6 +2118,7 @@ func file_shared_trackinghealth_v1_tracking_health_proto_init() {
 		(*trackingCheck_BeforeProject)(nil),
 		(*trackingCheck_StoppedEvents)(nil),
 		(*trackingCheck_NonstandardNames)(nil),
+		(*trackingCheck_RepeatedPageViews)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
