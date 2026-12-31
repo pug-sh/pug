@@ -37,8 +37,9 @@ property of it adds up to, or a session metric. Also split by the values of prop
   without the property.
 - `points` are by when an hour, day, week or month starts. One that is missing had no such event or
   session. The last one is low as long as it isn't over.
-- Points of events and sessions can be added up, those of `UNIQUE_USERS` can't: somebody who came on
-  two days is in both. Ask `INSIGHT_TYPE_SEGMENTATION` for the people in all of `time_range`.
+- Only points of `TOTAL`, `SUM` and a number of sessions can be added up. With `UNIQUE_USERS`,
+  somebody who came on two days is in both, and `PER_USER_AVG`, `AVG`, `MIN` and `MAX` don't add up
+  either. Ask `INSIGHT_TYPE_SEGMENTATION` for their number over all of `time_range`.
 - With `PERCENTILE`, `TRIMMED_AVG`, `MODE`, `DISTINCT`, `STDDEV`, and an average or a rate of
   sessions, each series has `total`, the number over all of `time_range`. Take it from there: it
   can't be made from the points, since a median of medians is no median.

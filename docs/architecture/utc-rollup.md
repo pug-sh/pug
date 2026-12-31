@@ -142,6 +142,9 @@ ORDER BY (project_id, kind, dim_name, bucket, dim_value, cookieless, bot);
 
 - `bucket` carries its zone, so `toYYYYMM(bucket)` is a UTC month and any
   zone-less read of it still means UTC.
+- Migration 024 adds `correction` to this table and the daily one: what a repair
+  adds to `cnt` or takes off it (**Corrections** in
+  [clickhouse.md](clickhouse.md)).
 - The sorting key is the daily table's with `bucket` for `day`. A query reads
   one project, kind and dim_name, over a bucket range.
 - Monthly UTC partitions match retention's cut, the first of a UTC month
@@ -238,15 +241,20 @@ also runs on demand:
    running the build moves neither. The cutover needs no bucket alignment: a
    bucket it splits gets one part from the backfill and one from the MV, which
    the AggregatingMergeTree merges like any two inserts.
-4. For each UTC month of `occur_time`, oldest first, it inserts the month's events
-   with `insert_time < cutover`, through the MV's SELECT over `events FINAL`. One
-   INSERT per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise, and with
-   `do_not_merge_across_partitions_select_final`: an event's copies share its
-   minute, and so its partition, and without the setting `FINAL` would read every
-   partition for each month. The month bounds compare as
-   `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
-   `occur_time` as if it were a second earlier, which would drop a part whose
+4. For each UTC month of `occur_time`, oldest first, it inserts the month's
+   events with `insert_time < cutover`, through the MV's SELECT over `events
+   FINAL`. One INSERT per month keeps each statement small. Each has 6 hours,
+   and goes out once on a connection of its own: `database/sql` would send it
+   again after a broken connection or the driver's five minutes, on top of what
+   ClickHouse has written by then. So a connection that breaks ends the build.
+   Over HTTP, the 6 hours need a `read_timeout` as long in `CLICKHOUSE_URL`, or
+   a month that takes more than five minutes ends the build too.
+   Each runs with `max_memory_usage`, 4 GiB unless `--max-memory-usage` says
+   otherwise, and with `do_not_merge_across_partitions_select_final`: an event's
+   copies share its minute, and so its partition, and without the setting
+   `FINAL` would read every partition for each month. The month bounds compare
+   as `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound
+   on `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
    finished build: the check a server makes at start and `pug cron tiles` and
@@ -321,9 +329,11 @@ All in `internal/core/insights`:
     the edge's instants through `rollup30m.DimColumns`: the MV's expressions
     for the request's one dimension, built from the same list as the MV's
     `ARRAY JOIN` (`TestDimColumnsMatchSelect`). An edge row then has the
-    table's columns and values by construction. It reads no `ARRAY JOIN`:
-    ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when a query
-    tests them with `IN` over a CTE, which a breakdown's top N does.
+    table's columns and values by construction, and a `correction` of 0, since
+    a repair corrects the table to what `events` holds. Its `in_events` says how
+    many events it is, and no correction takes a count below that. It reads no
+    `ARRAY JOIN`: ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when
+    a query tests them with `IN` over a CTE, which a breakdown's top N does.
   - The builders read a CTE that unions the two where they would read the
     table: `rollup_src` in segmentation and top K, and in trends
     `rollup_src_<i>` on each event's `UNION ALL` branch, which keeps the
@@ -405,22 +415,29 @@ All in `internal/core/insights`:
   `$others`, each first checked to be served by the 30-minute route. In one
   more, an edge alone decides the top value of a top K and of a breakdown's
   top N.
+- **Corrections.** For a project whose events were sent twice, every read of a
+  count, from either rollup, equals that of a project whose events were sent once
+  as soon as the corrections are in: in rows of their own, and merged into the rows
+  they are about. Corrections with no such rows count nothing, and take nothing off
+  another week of a finding or off the events of an edge. Where corrections leave no
+  events, a chart or finding counts no visitors either.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
   including a late event whose `occur_time` is before the cutover but whose
   `insert_time` is after it, are counted exactly once, and a rerun without
-  `--truncate` is refused. An event that was sent twice before the cutover, or on
-  both sides of it, counts once, as its newest copy has it. Each month's backfill
-  reads that month's events alone. With no stand-in for the wait, the cutover and the
+  `--truncate` is refused. An event that was sent twice before the cutover, or
+  on both sides of it, counts once, as its newest copy has it. Each month's
+  backfill reads that month's events alone, and inserts them once however late
+  ClickHouse's answer comes. With no stand-in for the wait, the cutover and the
   wait follow ClickHouse's clock. An empty `events` table gets an MV with no
   cutover and no wait, unless an insert or an async insert's flush is under way,
   which a cutover's backfill then counts, or `system.processes` can't be read. A
-  build cut off part way leaves the rollup unbuilt, and the next build starts it
-  over. An event in a month's last millisecond, in a part of its own, is
-  backfilled. An insert stamps its rows when it picks its views: at its start,
-  or at an async insert's flush. A build whose MV appears only after its cutover
-  tries a new one, and gives up after three.
+  build cut off part way, as by a broken connection, leaves the rollup unbuilt,
+  and the next build starts it over. An event in a month's last millisecond, in
+  a part of its own, is backfilled. An insert stamps its rows when it picks its
+  views: at its start, or at an async insert's flush. A build whose MV appears
+  only after its cutover tries a new one, and gives up after three.
 - **Migration 019.** It keeps a rollup that is already built and starts over an
   unfinished one, and its down empties the table. The harness migrates every
   test database through it, over an empty `events` table, so every event a test

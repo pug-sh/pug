@@ -21,6 +21,7 @@ import (
 	goalsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
+	savedeventsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1"
 )
 
 func equalsFilter(property, value string) *commonv1.PropertyFilter {
@@ -96,6 +97,15 @@ func profileGroups(groups, filters int) []*profilesv1.FilterGroup {
 	return out
 }
 
+// flowWithout asks what people did after a page view, without the steps of these names.
+func flowWithout(names ...string) *insightsv1.QueryRequest {
+	return trendsQuery(func(s *insightsv1.InsightQuerySpec) {
+		s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW)
+		s.SetEvents(nil)
+		s.SetUserFlow(insightsv1.UserFlowQuery_builder{After: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), LeaveOut: names}.Build())
+	})
+}
+
 // peopleWho lists the people who did event on a day, with the sum of property.
 func peopleWho(event *commonv1.EventFilter, property string) *profilesv1.ListRequest {
 	return profilesv1.ListRequest_builder{EventCondition: profilesv1.ProfileListEventCondition_builder{
@@ -164,6 +174,12 @@ func TestSpecLimits(t *testing.T) {
 		}},
 		{name: "an event kind", limit: 255, want: "spec.events.event.kind: string.max_len", build: func(n int) proto.Message {
 			return trendsQuery(func(s *insightsv1.InsightQuerySpec) { s.SetEvents([]*insightsv1.EventQuery{eventOn(long(n))}) })
+		}},
+		{name: "steps left out of a user flow", limit: 50, want: "spec.user_flow.leave_out: repeated.max_items", build: func(n int) proto.Message {
+			return flowWithout(valuesN(n)...)
+		}},
+		{name: "a step left out of a user flow", limit: 1024, want: "spec.user_flow.leave_out: string.max_len", build: func(n int) proto.Message {
+			return flowWithout(long(n))
 		}},
 		{name: "a breakdown's property", limit: 1024, want: "spec.breakdowns.property: string.max_len", build: func(n int) proto.Message {
 			return trendsQuery(func(s *insightsv1.InsightQuerySpec) { s.SetBreakdowns(breakdownsOf(long(n))) })
@@ -334,6 +350,23 @@ func TestSpecLimits(t *testing.T) {
 			return goalsv1.CreateRequest_builder{
 				DisplayName: proto.String(long(n)), Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			}.Build()
+		}},
+		{name: "a saved event's filters", limit: 50, want: "events.filters: repeated.max_items", build: func(n int) proto.Message {
+			return savedeventsv1.PreviewRequest_builder{Events: []*commonv1.EventFilter{
+				commonv1.EventFilter_builder{Kind: proto.String("signup"), Filters: filtersN(n)}.Build(),
+			}}.Build()
+		}},
+		{name: "a saved event's name", limit: 40, want: "display_name: string.max_len", build: func(n int) proto.Message {
+			return savedeventsv1.CreateRequest_builder{
+				DisplayName: proto.String(long(n)), Events: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()},
+			}.Build()
+		}},
+		{name: "a saved event's events", limit: 10, want: "events: repeated.max_items", build: func(n int) proto.Message {
+			events := make([]*commonv1.EventFilter, n)
+			for i := range events {
+				events[i] = commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()
+			}
+			return savedeventsv1.PreviewRequest_builder{Events: events}.Build()
 		}},
 		{name: "a profile list sort property", limit: 1024, want: "sort_property.property: string.max_len", build: func(n int) proto.Message {
 			return profilesv1.ListRequest_builder{

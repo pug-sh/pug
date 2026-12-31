@@ -487,6 +487,21 @@ message InsightQuerySpec {
       "  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)"
   };
 
+  // Several ranges in one chart would cover each other.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.usual_range_one_line"
+    message: "include_usual_range requires trends of one line: one event with a kind or combine_kinds, one session metric, or one formula with every event hidden, and no breakdowns"
+    expression:
+      "this.events.size() > 50 || !this.include_usual_range"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS"
+      "  && this.breakdowns.size() == 0"
+      "  && (has(this.session)"
+      "    || (this.events.all(e, e.event.kind != '' || e.combine_kinds)"
+      "      && (this.formulas.size() == 0"
+      "        ? this.events.size() == 1"
+      "        : this.formulas.size() == 1 && this.events.all(e, e.hidden)))))"
+  };
+
   InsightType insight_type = 1 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
@@ -578,8 +593,8 @@ message InsightQuerySpec {
   bool include_bots = 14;
 
   // Arithmetic between the events, which the chart draws for each bucket and
-  // breakdown value. Query ignores them and hidden: it returns every event's
-  // series, not a formula's result.
+  // breakdown value. Query returns every event's series, hidden or not, and never
+  // a formula's result. It reads a formula only for include_usual_range.
   repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
 
   // What retention says about each cohort. Only used for INSIGHT_TYPE_RETENTION.
@@ -629,6 +644,12 @@ message InsightQuerySpec {
       }
     }
   }];
+
+  // Adds where each number of a trend usually lies, going by the days or weeks before it, as
+  // TrendsResult.usual_range: whether 23 sign-ups are few for a Tuesday. By hour, day or week. Only
+  // for trends of one line and without breakdowns: one event with a kind or combine_kinds, one
+  // session metric, or one formula with every event hidden, whose results the range is then for.
+  bool include_usual_range = 25;
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -1300,7 +1321,12 @@ message SessionQuery {
   }];
 }
 
-// UserFlowQuery configures a user-flow (Sankey) graph insight.
+// UserFlowQuery configures a user-flow (Sankey) graph insight. It counts sessions, from the start of
+// each. With after or before it counts people instead, each of them once:
+//   - after: what people did from that event on
+//   - before: what people did up to that event
+//   - both: what people did between the two, for those who got from one to the other or, with
+//     did_not_arrive, for those who didn't
 message UserFlowQuery {
   // Which attribute names each node.
   enum NodeKind {
@@ -1316,9 +1342,8 @@ message UserFlowQuery {
     max_len: 1024
   }];
 
-  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder.
-  // Per-user (cross-session) grouping is not in the API yet; add a new enum
-  // value when semantics are defined.
+  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder. Not with after or before, which
+  // count people.
   enum GroupBy {
     GROUP_BY_UNSPECIFIED = 0;
     GROUP_BY_SESSION = 1;
@@ -1331,16 +1356,96 @@ message UserFlowQuery {
 
   // Maximum transitions (edges) per session/user, i.e. the number of Sankey
   // steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
-  // Default 5 in builder. CEL max: 10.
+  // Default 5 in builder, 4 with after or before. CEL max: 10.
   int32 max_hops = 5;
 
   // Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-  // step into its $others bucket. Default 20. CEL min 2, max 50 when set.
+  // step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
   int32 max_nodes = 6;
 
   // Maximum links in response after the per-step $others collapse (lowest-value
   // links dropped). Default 250. CEL max 500 when set.
   int32 max_links = 7;
+
+  // The event that paths start at, the first like it in time_range. filter_groups are about this
+  // event alone. scope, leave_out and node_property never take it out.
+  common.v1.EventFilter after = 8;
+
+  // The event that paths end at. Without after it is the first like it in time_range, and
+  // filter_groups are about it. With after, a path starts at the first after event that led to a
+  // before event in time, as in a funnel of the two, or at the first of all if none did. So a before
+  // event can come after time_range, but not an after event. One event is never both.
+  common.v1.EventFilter before = 9;
+
+  // How far paths go from the event they start at, or with before alone, back from the event they
+  // end at. Also outside of time_range. A pause of more than 30 minutes is then a step of its own
+  // (see UserFlowNode.ROLE_CAME_BACK_LATER). Absent means the same visit, which such a pause ends,
+  // and 24 hours at the latest. All of somebody's events count for a pause, also those that scope or
+  // leave_out takes out of the paths.
+  google.protobuf.Duration within = 10 [
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 2592000}
+    },
+    (buf.validate.field).cel = {
+      id: "within.whole_seconds"
+      message: "within must be a whole-second value"
+      expression: "this == duration(string(this.getSeconds()) + 's')"
+    }
+  ];
+
+  // Names of steps to leave out: event kinds, or values of node_property. The steps around one are
+  // then next to each other. It changes neither who counts nor where a visit ends.
+  repeated string leave_out = 11 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 1024
+      }
+    }
+  }];
+
+  // Only with both after and before. The answer then has the paths of those who didn't get from one
+  // to the other in time, from their first after event on.
+  bool did_not_arrive = 12;
+
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_named"
+    message: "after and before need a kind or a filter"
+    expression:
+      "(!has(this.after) || this.after.kind != '' || this.after.filters.size() > 0)"
+      "&& (!has(this.before) || this.before.kind != '' || this.before.filters.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_counts_people"
+    message: "a user flow with after or before counts people, so it takes no group_by"
+    expression:
+      "(!has(this.after) && !has(this.before))"
+      "|| this.group_by == shared.insights.v1.UserFlowQuery.GroupBy.GROUP_BY_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.within_with_event"
+    message: "within goes with after or before"
+    expression: "!has(this.within) || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.leave_out_with_event"
+    message: "leave_out goes with after or before"
+    expression: "this.leave_out.size() == 0 || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.did_not_arrive_with_both"
+    message: "did_not_arrive goes with both after and before"
+    expression: "!this.did_not_arrive || (has(this.after) && has(this.before))"
+  };
+  // The first and the last column are the two events, so one move has no room for what is between.
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.between_max_hops"
+    message: "max_hops must be at least 2 with both after and before"
+    expression: "this.max_hops != 1 || !has(this.after) || !has(this.before)"
+  };
 }
 
 // TopKQuery configures a "top K" ranking insight: the top K values of a
@@ -1508,11 +1613,38 @@ message UserFlowNode {
   // depth is the 0-based step index (the Sankey column). It is the node's
   // position in each session's time-ordered event sequence. Every link connects
   // a node at depth d to a node at depth d+1, so the graph is a layered DAG.
+  // With after, that event is at depth 0. With before, that one is at max_hops, and the
+  // paths before it alone end there, so a short one starts further on than 0.
   int32 depth = 3;
   // label is the display name: the event kind (NODE_KIND_EVENT_KIND) or property
   // value (NODE_KIND_PROPERTY). The overflow bucket carries "$others" but must be
-  // rendered from is_others, not by matching this string.
+  // rendered from is_others, not by matching this string. The same goes for role: a picked event
+  // has its kind here, if the query names one, and the others say "$came_back_later",
+  // "$more_steps" and "$arrived".
   string label = 4;
+
+  // What a node stands for if it isn't a step like any other. Only with after or before.
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    // The after or the before event, in the first or the last column.
+    ROLE_PICKED = 1;
+    // More than 30 minutes went by between the steps around it.
+    ROLE_CAME_BACK_LATER = 2;
+    // People who took more steps between the two events than there are columns. It stands in for
+    // the steps from here on.
+    ROLE_MORE_STEPS = 3;
+    // People who are at the before event already, having needed fewer steps than there are columns.
+    ROLE_ARRIVED = 4;
+  }
+  Role role = 5;
+
+  // How many people go through the node. Its links can add up to less: some paths end or start
+  // here, some go on past the last column, and max_links can drop links. Only with after or before.
+  int64 value = 6;
+
+  // How many of value did nothing after this, or with before alone, nothing before it, within reach
+  // of the query. 0 for paths from after to before. Only with after or before.
+  int64 ended = 7;
 }
 
 message UserFlowLink {
@@ -1524,6 +1656,22 @@ message UserFlowLink {
 message UserFlowResult {
   repeated UserFlowNode nodes = 1;
   repeated UserFlowLink links = 2;
+
+  // How many people did the event that the query names, or the first of its two. Set whenever the
+  // query has after or before, also to 0, and never without them.
+  int64 total = 3;
+
+  // How many of total got from after to before in time, whichever of them the paths are about. Set
+  // with both events.
+  int64 arrived = 4;
+
+  // How many of total can still change the answer, since their time isn't over: they can get to the
+  // before event or, with after alone, take a further step that would be in the answer. Set with
+  // after.
+  int64 pending = 5;
+
+  // When the numbers will be final, as FunnelResult.final_time. Only with after and within.
+  google.protobuf.Timestamp final_time = 6;
 }
 
 message FilterGroup {
@@ -1614,6 +1762,22 @@ message TrendsResult {
   // comes before its parts, which follow largest first, the is_others one last. Empty when
   // nothing was counted.
   repeated NestedTotal nested_totals = 2;
+  // Only with include_usual_range. A server from before that field leaves it out.
+  TrendsUsualRange usual_range = 3;
+}
+
+// TrendsUsualRange is where the numbers of a trend's line usually lie. Each goes by the ones before
+// it: a weekday by weekdays, a weekend day by weekend days, an hour by the same hour of such days,
+// a week by the weeks before. About 1 in 10 ordinary numbers lies outside too, so one outside is
+// worth a look and no finding by itself, and the range names no cause. Small counts have wide ranges.
+message TrendsUsualRange {
+  // One for each bucket that is over and that lies whole in time_range. A bucket has none while too
+  // little came before it: it takes 14 days, or 6 weeks for a week, from the first event on, of the
+  // 28 days or 8 weeks before. Nor does one where an average, a percentage or a formula has no
+  // number. By minute and by month there are none.
+  repeated UsualRangePoint points = 1;
+  // The usual range couldn't be worked out this time, so there are no points. The series are whole.
+  bool failed = 2;
 }
 
 // NestedTotal is the total of one value of a breakdown, within the values of the breakdowns before it.
@@ -1689,18 +1853,18 @@ message UsualRangeResult {
   // visitors in the 24 hours from time_range's start.
   double usual_total = 2;
   // What is usual for each hour of time_range so far, by the past days of the same
-  // kind as the hour's own day. An hour with fewer than 5 of them, or with under 500
-  // visitors on the middle one, is left out.
+  // kind as the hour's own day: the lowest and the highest count of that clock hour on
+  // them, but for the days that were odd in it, with over 1.5 times its median count or
+  // under two thirds of it. Those stay in when fewer than 5 days would be left, or when
+  // the median is 0. The hour time_range ends in is compared with the same part of it.
+  // An hour with fewer than 5 past days, or with under 500 visitors on the middle one,
+  // is left out.
   repeated UsualRangePoint points = 3;
 }
 
-// UsualRangePoint holds the lowest and the highest count of one clock hour on the
-// past days, but for the days that were odd in that hour: those with over 1.5 times
-// its median count, or under two thirds of it. They stay in when fewer than 5 days
-// would be left, or when the median is 0. The hour time_range ends in is compared
-// with the same part of it.
+// UsualRangePoint is where the number of one bucket usually lies, from low to high.
 message UsualRangePoint {
-  // The start of the hour, as in TrendsResult.
+  // The start of the bucket, as in TrendsResult.
   google.protobuf.Timestamp time = 1;
   double low = 2;
   double high = 3;

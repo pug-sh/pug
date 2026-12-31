@@ -111,7 +111,7 @@ type Executor struct {
 	rollup rollupChoice
 	// serial runs a request's queries one after the other, not side by side.
 	serial bool
-	// partial is set when a result goes out without the names a second query should have added.
+	// partial is set when a result goes out without what a second query should have added, and the next run may get it.
 	partial *atomic.Bool
 }
 
@@ -649,7 +649,7 @@ func applyTrendsTopN(
 					return c
 				}
 				// Tie-break on breakdown value ascending: matches rollup SQL
-				// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
+				// (sum(v) DESC, dim_value ASC) so $others bucketing is identical.
 				return cmp.Compare(a.breakdown, b.breakdown)
 			})
 			topKeys, restKeys = keys[:min(limit, len(keys))], keys[min(limit, len(keys)):]

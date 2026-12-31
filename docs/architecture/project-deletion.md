@@ -52,6 +52,7 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `dashboards`, `dashboard_tiles` | dashboards | job, last step | cascade from `projects` |
 | `annotations` | chart notes | job, last step | cascade from `projects` |
 | `goals` | what the project wants visitors to do | job, last step | cascade from `projects` |
+| `saved_events` | names for events that mean the same | job, last step | cascade from `projects` |
 | `ideas` | why the project's people think visitors do it, and what the tests found | job, last step | cascade from `projects` |
 | `week_summaries` | how its weeks went, with copies of its notes | job, last step | cascade from `projects` |
 | `alert_emails` | alert emails about its notes and weeks, sent or waiting | job, last step | cascade from `annotations` or `week_summaries` |
@@ -276,13 +277,15 @@ Three things cover this, with no change to the ingest path.
 
 1. **The hour's wait.** Keys are dead by then. Workers retry for under a minute
    before a message goes to the DLQ. So queues have drained, unless a worker was
-   down.
+   down, or waited because its database was.
 2. **Done means empty after every delete finished.** Rows that land mid-way get
    another round.
 3. **The 30-day watch.** 30 days is the streams' `max_age`. Until then, a worker
    coming back from a long outage, or a consumer recreated with
-   `deliver_policy: all`, could replay the project's messages. After it, no copy
-   exists anywhere in NATS.
+   `deliver_policy: all`, could replay the project's messages. After it, none is
+   left for a worker to read, and only a worker that has waited for its database
+   since before then can still hold one. A dead letter is kept for 30 days of its
+   own, so whatever sends one back to its stream must skip deleted projects.
 
 ## Usage and billing
 

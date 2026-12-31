@@ -125,8 +125,10 @@ func filteredEverywhere() *insightsv1.InsightQuerySpec {
 		FilterGroups: []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{
 			filter("city", "secret two", "secret three", "secret two"), filter("plan", ""), filter("city"),
 		}}.Build()},
-		Session:        insightsv1.SessionQuery_builder{Scope: scope("a", "secret four")}.Build(),
-		UserFlow:       insightsv1.UserFlowQuery_builder{Scope: scope("b", "secret five")}.Build(),
+		Session: insightsv1.SessionQuery_builder{Scope: scope("a", "secret four")}.Build(),
+		UserFlow: insightsv1.UserFlowQuery_builder{
+			Scope: scope("b", "secret five"), After: scope("f", "secret eight"), Before: scope("g", "secret two"), LeaveOut: []string{"secret nine", "secret four"},
+		}.Build(),
 		TopK:           insightsv1.TopKQuery_builder{Scope: scope("c", "secret six")}.Build(),
 		Map:            insightsv1.MapQuery_builder{Scope: scope("d", "secret seven")}.Build(),
 		RetentionSpend: insightsv1.RetentionSpend_builder{Event: scope("e", "secret one")}.Build(),
@@ -156,9 +158,12 @@ func TestRenderedDashboardToRPC_WithoutWhatAFilterLooksFor(t *testing.T) {
 			}
 			want.GetFilterGroups()[0].GetFilters()[0].SetValues([]string{"2", "3", "2"})
 			want.GetSession().GetScope().GetFilters()[0].SetValue("4")
-			want.GetUserFlow().GetScope().GetFilters()[0].SetValue("5")
-			want.GetTopK().GetScope().GetFilters()[0].SetValue("6")
-			want.GetMap().GetScope().GetFilters()[0].SetValue("7")
+			want.GetUserFlow().SetLeaveOut([]string{"5", "4"})
+			want.GetUserFlow().GetScope().GetFilters()[0].SetValue("6")
+			want.GetUserFlow().GetAfter().GetFilters()[0].SetValue("7")
+			want.GetUserFlow().GetBefore().GetFilters()[0].SetValue("2")
+			want.GetTopK().GetScope().GetFilters()[0].SetValue("8")
+			want.GetMap().GetScope().GetFilters()[0].SetValue("9")
 			want.GetRetentionSpend().GetEvent().GetFilters()[0].SetValue("1")
 			if got := got.GetTile().GetInsight().GetSpec(); !proto.Equal(got, want) {
 				t.Errorf("got  %v\nwant %v", got, want)
@@ -180,6 +185,7 @@ func TestEveryTextOfAQueryIsDecided(t *testing.T) {
 		"shared.insights.v1.Breakdown.property":                  drawn,
 		"shared.insights.v1.InsightQuerySpec.same_properties":    drawn,
 		"shared.insights.v1.UserFlowQuery.node_property":         drawn,
+		"shared.insights.v1.UserFlowQuery.leave_out":             masked, // what was left out isn't on the chart
 		"shared.insights.v1.TopKQuery.property":                  drawn,
 		"shared.insights.v1.TopKQuery.metric_property":           drawn,
 		"shared.insights.v1.MapQuery.metric_property":            drawn,

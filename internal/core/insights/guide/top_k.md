@@ -20,8 +20,9 @@ The most common values of a property, the events that happen most, or the most a
 
 - `top_k.rows` come largest first, each with its `value`. `dimension_value` is empty for events
   without the property.
-- The last one has `is_others` and holds all other values together, unless `omit_others` left it
-  out.
+- If there are more values than `limit`, one more row comes last, with `is_others`, and holds all
+  others together, unless `omit_others` left it out. A last row without `is_others` is a value like
+  the rest.
 - Somebody can be in several rows of `UNIQUE_USERS`, so they don't add up to the number of people.
 - For people, `dimension_value` is an id to look up with `get_profile`, and `profile` is there if
   pug knows who it is.

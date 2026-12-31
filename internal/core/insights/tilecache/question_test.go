@@ -66,12 +66,31 @@ func TestQuestionIsEverythingButTheAgeAndTheMinute(t *testing.T) {
 		"combine_kinds": func(r *insightsv1.QueryRequest) { r.GetSpec().GetEvents()[0].SetCombineKinds(true) },
 		"nesting":       func(r *insightsv1.QueryRequest) { r.GetSpec().SetNestBreakdowns(true) },
 		"try":           func(r *insightsv1.QueryRequest) { r.GetSpec().SetSameProperties([]string{"attempt_id"}) },
+		"usual range":   func(r *insightsv1.QueryRequest) { r.GetSpec().SetIncludeUsualRange(true) },
 	} {
 		other := trends("view")
 		change(other)
 		if got := question(t, other); got.ID() == q.ID() {
 			t.Errorf("another %s is the same question", name)
 		}
+	}
+}
+
+// The usual range in an answer is that of the formula's line, whatever the line is called.
+func TestAUsualRangeMakesTheFormulaPartOfTheQuestion(t *testing.T) {
+	ask := func(expression, name string, hidden bool) string {
+		req := trends("view")
+		req.GetSpec().SetIncludeUsualRange(true)
+		req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String(expression), Name: proto.String(name)}.Build()})
+		req.GetSpec().GetEvents()[0].SetHidden(hidden)
+		return question(t, req).ID()
+	}
+	twice := ask("A * 2", "", true)
+	if ask("A * 3", "", true) == twice {
+		t.Error("another formula is the same question")
+	}
+	if ask("A * 2", "Twice the views", false) != twice {
+		t.Error("the same formula under a name is another question")
 	}
 }
 

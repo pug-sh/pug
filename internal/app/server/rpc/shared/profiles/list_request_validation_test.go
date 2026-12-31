@@ -8,6 +8,7 @@ import (
 
 	"buf.build/go/protovalidate"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -21,7 +22,9 @@ import (
 // the cap is refused rather than cut to it, and 0 passes, since it means unset.
 // An event condition needs its event and its dates, while the event may have no
 // kind, which means any. A measure needs both its parts, and its property goes
-// into the query as text, so a name with a quote is refused.
+// into the query as text, so a name with a quote is refused. A funnel condition
+// needs a funnel and its dates, steps that the funnel has, and a value for each
+// of its breakdowns or none. "$others" is no value, so nobody can be found by it.
 func TestListRequest_Validation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
 		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
@@ -41,6 +44,18 @@ func TestListRequest_Validation(t *testing.T) {
 	measured := func(m profilesv1.ProfileListEventMeasure_builder) *profilesv1.ListRequest {
 		return who(profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week, Measure: m.Build()})
 	}
+
+	// inFunnel asks for the people of c. Its funnel has three steps and the breakdowns "via" and "plan", unless c brings another.
+	inFunnel := func(c profilesv1.ProfileListFunnelCondition_builder) *profilesv1.ListRequest {
+		if c.Spec == nil {
+			c.Spec = threeSteps(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+		}
+		if c.TimeRange == nil {
+			c.TimeRange = week
+		}
+		return profilesv1.ListRequest_builder{FunnelCondition: c.Build()}.Build()
+	}
+	elevenYears := commonv1.TimeRange_builder{From: week.GetFrom(), To: timestamppb.New(from.AddDate(11, 0, 0))}.Build()
 
 	for _, tc := range []struct {
 		name string
@@ -96,6 +111,35 @@ func TestListRequest_Validation(t *testing.T) {
 			Aggregation: profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED.Enum(), Property: proto.String("amount"),
 		}), "event_condition.measure.aggregation"},
 		{"measured property with a quote", measured(profilesv1.ProfileListEventMeasure_builder{Aggregation: sum, Property: proto.String("a'b")}), "event_condition.measure.property"},
+		{"funnel", inFunnel(profilesv1.ProfileListFunnelCondition_builder{}), ""},
+		{"who completed the last step", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(3)}), ""},
+		{"who dropped off before it", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(2), MaxStep: proto.Int32(2)}), ""},
+		{"who never got to it", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MaxStep: proto.Int32(2)}), ""},
+		{"a part of a split", inFunnel(profilesv1.ProfileListFunnelCondition_builder{Breakdown: map[string]string{"via": "ad", "plan": ""}}), ""},
+		{"funnel without a spec", profilesv1.ListRequest_builder{
+			FunnelCondition: profilesv1.ProfileListFunnelCondition_builder{TimeRange: week}.Build(),
+		}.Build(), "funnel_condition.spec"},
+		{"funnel without dates", profilesv1.ListRequest_builder{
+			FunnelCondition: profilesv1.ProfileListFunnelCondition_builder{Spec: threeSteps(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)}.Build(),
+		}.Build(), "funnel_condition.time_range"},
+		{"funnel with the dates the wrong way round", inFunnel(profilesv1.ProfileListFunnelCondition_builder{TimeRange: backwards}), "time_range.from_before_to"},
+		{"funnel over eleven years", inFunnel(profilesv1.ProfileListFunnelCondition_builder{TimeRange: elevenYears}), "funnel_condition.max_range"},
+		{"trends", inFunnel(profilesv1.ProfileListFunnelCondition_builder{Spec: threeSteps(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)}), "funnel_condition.funnel_only"},
+		{"step 0", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(0)}), "funnel_condition.min_step"},
+		{"up to step 0", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MaxStep: proto.Int32(0)}), "funnel_condition.max_step"},
+		{"steps the wrong way round", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(3), MaxStep: proto.Int32(2)}), "funnel_condition.steps"},
+		{"from a step the funnel doesn't have", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(4)}), "funnel_condition.steps"},
+		{"up to a step the funnel doesn't have", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MaxStep: proto.Int32(4)}), "funnel_condition.steps"},
+		{"a part by another property", inFunnel(profilesv1.ProfileListFunnelCondition_builder{Breakdown: map[string]string{"via": "ad", "browser": ""}}), "funnel_condition.breakdown"},
+		{"half a part", inFunnel(profilesv1.ProfileListFunnelCondition_builder{Breakdown: map[string]string{"via": "ad"}}), "funnel_condition.breakdown"},
+		{"the others", inFunnel(profilesv1.ProfileListFunnelCondition_builder{Breakdown: map[string]string{"via": "$others", "plan": "$others"}}), "string.not_in"},
+		{"an event and a funnel", profilesv1.ListRequest_builder{
+			EventCondition:  profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week}.Build(),
+			FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),
+		}.Build(), "list_request.one_condition"},
+		{"a funnel sorted by an event", profilesv1.ListRequest_builder{
+			Sort: eventSort, FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),
+		}.Build(), "list_request.event_sort"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.req)
@@ -116,4 +160,18 @@ func TestListRequest_Validation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// threeSteps asks for page_view, add_to_cart and purchase, split by "via" and "plan".
+func threeSteps(insight insightsv1.InsightType) *insightsv1.InsightQuerySpec {
+	spec := insightsv1.InsightQuerySpec_builder{InsightType: insight.Enum()}.Build()
+	for _, kind := range []string{"page_view", "add_to_cart", "purchase"} {
+		spec.SetEvents(append(spec.GetEvents(), insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
+		}.Build()))
+	}
+	for _, property := range []string{"via", "plan"} {
+		spec.SetBreakdowns(append(spec.GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String(property)}.Build()))
+	}
+	return spec
 }
