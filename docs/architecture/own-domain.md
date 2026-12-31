@@ -1,9 +1,10 @@
 # Events through the customer's own site
 
-Status: the header and a project's list of proxies are built. `internal/visitor`,
-`internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`, and `ProxiedInterceptor` in
-`internal/app/server/rpc`. Not yet: pug's own calls to a proxy, so none is `READY` or `BROKEN`, and
-the proxies themselves (`pug-sh/proxy`).
+Status: the header, a project's list of proxies and the check are built. `internal/visitor`,
+`internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
+`public.endpoint.v1.EndpointService`, `internal/app/server/sdkfiles`, and `ProxiedInterceptor` in
+`internal/app/server/rpc`. Not yet: a job that calls every proxy now and then, and the proxies
+themselves (`pug-sh/proxy`).
 
 A shop at www.example.com can run a small proxy at `www.example.com/data` that passes the browser
 SDK's calls on to pug. For a browser and an ad blocker, the site then only talks to itself.
@@ -79,6 +80,52 @@ If a project without a proxy gets events with the header, `ListResponse.unlisted
 day. It doesn't say which address the proxy gave, because anybody can make one up, and an owner might
 paste it into their site.
 
+## The check
+
+`EndpointsService.Check` has pug call `/public.endpoint.v1.EndpointService/Check` below the proxy's
+address, with random bytes. Whichever pug is at the other end signs them with a key that only its own
+servers have, and says whether the visitor's address came along. So pug knows whether it reached
+itself, and nobody has to keep a secret.
+
+| What comes back | Problem |
+| --- | --- |
+| the right signature, with a visitor | none |
+| the right signature, without one | `NO_VISITOR` |
+| another signature | `OTHER_PUG` |
+| a refusal: 401, 403, 429, or Cloudflare's bot protection | `REFUSED` |
+| no answer within 10 seconds, or an error of the site: 500 and above | `UNREACHABLE` |
+| anything else, a redirect too | `OTHER_ANSWER` |
+
+A visitor's address must not be the one that the connection comes from: that is a proxy which names
+itself. It must also be a public one, because a proxy behind a load balancer often sees only that
+one's private address. `PUG_PROXY_ALLOW_PRIVATE` allows private ones, for a pug on an internal
+network.
+
+The address is whatever an admin typed. So pug's call follows no redirect, never reaches a private
+address unless that setting allows it, and is made at most once in 5 seconds. What the site said goes
+into no answer and no log, only which problem it was.
+
+Anybody can make the call, a person in a browser too:
+`https://www.example.com/data/public.endpoint.v1.EndpointService/Check?encoding=json&message=%7B%7D`.
+It says only what came with that same call.
+
+## The SDK's files
+
+With `PUG_SDK_CDN_URL` set, the API's address also has the browser SDK's files, so a proxy has one place
+to go to. `/v0.1.16/main.js` is `pug.min.js` under a name that says nothing. A file is fetched from the
+CDN when it is first asked for and stays in memory, 32 of them at most. Anybody can ask for versions
+that don't exist, so at most 4 are fetched at once, and nothing remembers that a file is missing.
+
+## What a proxy can reach
+
+A customer's nginx or load balancer may pass every path on, not only the SDK's. To a browser, pug's
+sign-in and its own pages would then be a part of the customer's site. So a request with the header
+gets an answer only for the SDKs' calls, `CheckCompatibility`, the check and the SDK's files, and a 404
+for anything else.
+
+`/d/` and all below it gets through too, though nothing is there. If a block list ever names the SDK's
+calls, a release can give them other names there, and no customer has to change their proxy.
+
 ## How a proxy is doing
 
 An event says more than a call of pug's, since a site's bot protection can refuse the call and still
@@ -90,7 +137,11 @@ let every visitor through. So `Endpoint.State` goes by events first:
 | `READY` | a call came through, and no event has |
 | `WORKING` | an event came through in the last 24 hours |
 | `QUIET` | events came through, but none in the last 24 hours |
-| `BROKEN` | it worked once. Now three calls in a row failed and no event came since the first of them, or pug itself answered that the proxy leads to another pug or doesn't say who the visitor is |
+| `BROKEN` | it worked once. Now at least three calls in a row failed, over 8 minutes or more, and no event came since the first of them, or pug itself answered that the proxy leads to another pug or doesn't say who the visitor is |
+
+When a site moves, some visitors still find it at the old place for a while. So events in the first day
+after the calls began to fail only put `BROKEN` off until none has come for a day. Events after that
+show that only the calls don't get through, and a quiet weekend stays `QUIET`.
 
 The time of the last event is written once a minute for each proxy. Each server remembers when it last
 did, and for which `update_time` of the project: a proxy that is deleted and entered again is a new
