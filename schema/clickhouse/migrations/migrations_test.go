@@ -312,3 +312,46 @@ func TestIntegration_Migration020(t *testing.T) {
 	settle(t)
 	check(t)
 }
+
+// TestMigration022KeepsTheRestOfTheView compares the activity view of migration 022,
+// and the one its Down restores, with migration 013's. MODIFY QUERY states the whole
+// query again, and a line lost on the way leaves its column empty from then on, with
+// no error anywhere.
+func TestMigration022KeepsTheRestOfTheView(t *testing.T) {
+	// view returns the query that half of a migration gives the view, on one line.
+	view := func(half string) string {
+		t.Helper()
+		_, query, found := strings.Cut(half, "ALTER TABLE distinct_id_activity_states_mv MODIFY QUERY")
+		query, _, ended := strings.Cut(query, ";")
+		if !found || !ended {
+			t.Fatal("a half of the migration doesn't change the view")
+		}
+		return strings.Join(strings.Fields(query), " ")
+	}
+	halves := func(file string) (up, down string) {
+		t.Helper()
+		text, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		up, down, found := strings.Cut(string(text), "-- +goose Down")
+		if !found {
+			t.Fatalf("%s has no goose Down marker", file)
+		}
+		return up, down
+	}
+	before, _ := halves("013_activity_states_bot.sql")
+	want := view(before)
+	up, down := halves("022_last_known_place_and_client.sql")
+	if got := view(down); got != want {
+		t.Errorf("Down restores\n  %s\nwant migration 013's\n  %s", got, want)
+	}
+	got := view(up)
+	_, added := chq.LastKnownStates()
+	for _, column := range added {
+		got = strings.Replace(got, column+", ", "", 1)
+	}
+	if got != want {
+		t.Errorf("without its two new columns, the view is\n  %s\nwant migration 013's\n  %s", got, want)
+	}
+}

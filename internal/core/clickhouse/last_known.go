@@ -13,7 +13,7 @@ import (
 // stands beside another event's country.
 type lastKnown struct {
 	// state is the group's column in distinct_id_activity_states, which the
-	// table's view fills with stateFromEvents.
+	// table's view fills as LastKnownStates has it.
 	state string
 	// columns are in the order of the tuple that state stores.
 	columns []string
