@@ -115,6 +115,8 @@ func TestProfilesList_Funnel(t *testing.T) {
 	byVia := shop(func(spec *insightsv1.InsightQuerySpec) {
 		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("via")}.Build()})
 	})
+	byViaAtTheCart := proto.CloneOf(byVia)
+	byViaAtTheCart.GetSpec().SetBreakdownStep(2)
 	everybody := shop(func(spec *insightsv1.InsightQuerySpec) {
 		spec.SetIncludeCookieless(true)
 		spec.SetIncludeBots(true)
@@ -149,6 +151,11 @@ func TestProfilesList_Funnel(t *testing.T) {
 			want: []string{"p-b"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
 		{name: "a part with a quote", req: byVia, at: insights.FunnelAt{Breakdown: map[string]string{"via": "Bob's"}},
 			want: []string{"anon-quote"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
+		// Whoever never got to the step that the values come from has none either.
+		{name: "a part of a later step without a value", req: byViaAtTheCart, at: insights.FunnelAt{Breakdown: map[string]string{"via": ""}},
+			want: []string{"p-b"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
+		{name: "who never got to that step", req: byViaAtTheCart, at: insights.FunnelAt{Max: 1},
+			want: []string{"anon-looked", "anon-wrong-way"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "every part", req: byVia, at: insights.FunnelAt{Min: 2, Max: 2},
 			want: []string{"anon-quote", "p-b"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "with bots and cookieless visitors", req: everybody, at: insights.FunnelAt{Min: 2, Max: 2}, params: profiles.ListParams{IncludeBots: true},
