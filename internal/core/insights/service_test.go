@@ -180,7 +180,7 @@ func TestServiceGetFilterSchema(t *testing.T) {
 		if country.GetValueType() != commonv1.PropertyValueType_PROPERTY_VALUE_TYPE_STRING {
 			t.Errorf("$country value_type = %v, want STRING", country.GetValueType())
 		}
-		// Seeded with US, US, GB — three non-empty country events.
+		// Seeded with US, US, GB: three non-empty country events.
 		if country.GetCount() != 3 {
 			t.Errorf("$country count = %d, want 3", country.GetCount())
 		}
@@ -268,7 +268,7 @@ func TestServiceGetFilterSchema(t *testing.T) {
 
 // TestServiceGetFilterSchemaRollupDegraded pins the rollup-failure degradation
 // contract. When the dashboard_event_rollup_daily fast-path table is unavailable
-// (here simulated by dropping it — modelling migration 006 not applied, or a
+// (here simulated by dropping it, modelling migration 006 not applied, or a
 // transient ClickHouse failure), GetFilterSchema must:
 //   - still succeed (a rollup failure must NOT fail the whole schema),
 //   - keep the foundational sibling fetches populated (the rollup error must not
@@ -332,6 +332,110 @@ func TestServiceGetFilterSchemaRollupDegraded(t *testing.T) {
 		t.Fatalf("redis exists: %v", err)
 	} else if n != 0 {
 		t.Errorf("degraded schema must not be cached, but cache key %q is present", cacheKey)
+	}
+}
+
+// Someone who waits for an event asks for it once a minute, so an answer without it is out of date sooner than the others.
+func TestServiceGetFilterSchemaKeepsAnAbsentEventBriefly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	rd := testutil.SetupRedis(t)
+	svc := insights.NewService(insights.NewExecutor(ch.Conn), rd.Client)
+
+	for _, tt := range []struct {
+		name, kind string
+		kept       time.Duration
+	}{
+		{"an event that isn't in yet", "signup", 30 * time.Second},
+		{"an event that is in", "page_view", 5 * time.Minute},
+		{"the list of events", "", 5 * time.Minute},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			projectID := xid.New().String()
+			sendEvent(t, ch, projectID, "page_view", "free")
+			checkKept(t, rd, tt.kept, func() { sendEvent(t, ch, projectID, "signup", "free") }, func() bool {
+				resp, err := svc.GetFilterSchema(t.Context(), projectID, tt.kind, nil)
+				if err != nil {
+					t.Fatalf("GetFilterSchema: %v", err)
+				}
+				return slices.ContainsFunc(resp.GetEvents(), func(e *commonv1.EventNameMeta) bool { return e.GetName() == "signup" })
+			})
+		})
+	}
+}
+
+// A filter can be set on an event before it comes in, so a list with no values may only be early.
+func TestServiceGetPropertyValuesKeepsAnEmptyListBriefly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	rd := testutil.SetupRedis(t)
+	svc := insights.NewService(insights.NewExecutor(ch.Conn), rd.Client)
+
+	for _, tt := range []struct {
+		name, first string // the event that is in when the list is first asked for
+		kept        time.Duration
+	}{
+		{"no values", "page_view", 5 * time.Minute},
+		{"one value", "signup", time.Hour},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			projectID := xid.New().String()
+			sendEvent(t, ch, projectID, tt.first, "free")
+			checkKept(t, rd, tt.kept, func() { sendEvent(t, ch, projectID, "signup", "pro") }, func() bool {
+				values, err := svc.GetPropertyValues(t.Context(), projectID, "plan", "signup", commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM)
+				if err != nil {
+					t.Fatalf("GetPropertyValues: %v", err)
+				}
+				return slices.Contains(values, "pro")
+			})
+		})
+	}
+}
+
+func sendEvent(t *testing.T, ch *testutil.TestClickHouse, projectID, kind, plan string) {
+	t.Helper()
+	if err := ch.Conn.Exec(t.Context(),
+		`INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, custom_properties) VALUES (generateUUIDv4(), ?, 'u1', ?, generateUUIDv4(), now64(3), map('plan', ?))`,
+		projectID, kind, plan,
+	); err != nil {
+		t.Fatalf("insert %s: %v", kind, err)
+	}
+}
+
+// checkKept checks how long an answer is kept. What comes in after it is still missing 10 seconds before that is over, and
+// there a second after it. Nothing waits: every key in Redis loses that much of the time it has left.
+func checkKept(t *testing.T, rd *testutil.TestRedis, kept time.Duration, comesIn func(), isThere func() bool) {
+	t.Helper()
+	pass := func(d time.Duration) {
+		t.Helper()
+		keys, err := rd.Client.Keys(t.Context(), "*").Result()
+		if err != nil {
+			t.Fatalf("redis keys: %v", err)
+		}
+		for _, key := range keys {
+			if err := rd.Client.PExpire(t.Context(), key, rd.Client.PTTL(t.Context(), key).Val()-d).Err(); err != nil {
+				t.Fatalf("redis pexpire: %v", err)
+			}
+		}
+	}
+
+	if isThere() {
+		t.Fatal("there before it came in")
+	}
+	comesIn()
+	pass(kept - 10*time.Second)
+	if isThere() {
+		t.Errorf("a new answer after %v, want the kept one", kept-10*time.Second)
+	}
+	pass(11 * time.Second)
+	if !isThere() {
+		t.Errorf("still the kept answer after %v, want a new one", kept+time.Second)
 	}
 }
 
@@ -590,7 +694,7 @@ func TestProfilePropertyKeysMV_TypeInference(t *testing.T) {
 		"ltv":      "Int64",
 		"score":    "Float64",
 		"verified": "Bool",
-		// Array(Nullable(String)) is structured — surfaces verbatim and the Go
+		// Array(Nullable(String)) is structured: it surfaces verbatim and the Go
 		// switch falls it through to OTHER. Pinned here so a refactor that
 		// changes the CH type name updates both sides together.
 		"tags": "Array(Nullable(String))",
