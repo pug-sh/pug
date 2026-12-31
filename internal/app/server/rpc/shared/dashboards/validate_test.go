@@ -192,10 +192,12 @@ func TestEveryChartIsReadBack(t *testing.T) {
 	}
 }
 
-func refusedAsUndrawable(err error) bool {
+func refusedAsUndrawable(err error) bool { return refusedBy(err, "tile.spec_drawable") }
+
+func refusedBy(err error, rule string) bool {
 	var ve *protovalidate.ValidationError
 	return errors.As(err, &ve) && slices.ContainsFunc(ve.Violations, func(v *protovalidate.Violation) bool {
-		return v.Proto.GetRuleId() == "tile.spec_drawable"
+		return v.Proto.GetRuleId() == rule
 	})
 }
 
@@ -213,6 +215,29 @@ func TestTileSpecDrawableRefusesByType(t *testing.T) {
 			}.Build()
 			if err := protovalidate.Validate(tile); !refusedAsUndrawable(err) {
 				t.Fatalf("tile.spec_drawable did not refuse the spec: %v", err)
+			}
+		})
+	}
+}
+
+// A page that doesn't know after and before drops them as it reads a tile, and saves the board without them.
+func TestATileTakesNoUserFlowAtAnEvent(t *testing.T) {
+	bought := commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()
+	for name, tc := range map[string]struct {
+		flow    *insightsv1.UserFlowQuery
+		refused bool
+	}{
+		"from the start of a session": {&insightsv1.UserFlowQuery{}, false},
+		"after an event":              {insightsv1.UserFlowQuery_builder{After: bought}.Build(), true},
+		"before an event":             {insightsv1.UserFlowQuery_builder{Before: bought}.Build(), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := protovalidate.Validate(shareddashboardsv1.Tile_builder{
+				DisplayName: proto.String("Paths"),
+				Spec:        insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(), UserFlow: tc.flow}.Build(),
+			}.Build())
+			if (err != nil) != tc.refused || err != nil && !refusedBy(err, "tile.user_flow_drawable") {
+				t.Errorf("got %v, want it refused: %v", err, tc.refused)
 			}
 		})
 	}
