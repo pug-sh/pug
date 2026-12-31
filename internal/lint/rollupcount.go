@@ -20,6 +20,7 @@ var (
 	cntName        = regexp.MustCompile(`\bcnt\b`)
 	cntDefinition  = regexp.MustCompile(`(?i)\bas\s+cnt\b`) // puglint:exempt (a result called cnt, of whatever table)
 	correctionName = regexp.MustCompile(`\bcorrection\b`)
+	columnNames    = regexp.MustCompile(`^[\w\s,.]*$`)
 )
 
 func runRollupCount(pass *analysis.Pass) (any, error) {
@@ -38,19 +39,27 @@ func runRollupCount(pass *analysis.Pass) (any, error) {
 			case *ast.GenDecl:
 				name = declName(d)
 			}
-			// check reports those of exprs that read cnt, unless one of them all reads correction.
-			// It marks them, and the parts of a concatenation, as checked.
+			// check reports those of exprs that read cnt without correction. A query that only passes the
+			// two on may name them apart. It marks exprs, and the parts of a concatenation, as checked.
 			checked := map[ast.Expr]bool{}
 			check := func(exprs ...ast.Expr) {
 				texts := make([]string, len(exprs))
+				var passedOn strings.Builder // the names of all columns that no expression works on
 				for i, e := range exprs {
 					texts[i] = literalText(pass, e)
 					markParts(checked, e)
-				}
-				if correctionName.MatchString(strings.Join(texts, " ")) {
-					return
+					if columnNames.MatchString(texts[i]) {
+						passedOn.WriteString(texts[i] + " ")
+					}
 				}
 				for i, e := range exprs {
+					reads := texts[i]
+					if columnNames.MatchString(reads) {
+						reads = passedOn.String()
+					}
+					if correctionName.MatchString(reads) {
+						continue
+					}
 					if cntName.MatchString(cntDefinition.ReplaceAllString(texts[i], "")) && !w.exempt(e) {
 						pass.Reportf(e.Pos(), "%s reads an event rollup's cnt without its correction; use rollupNet, rollupCount or rollupCountIf of internal/core/insights", name)
 					}
