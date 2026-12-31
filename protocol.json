@@ -12,5 +12,6 @@
 "shared.insights.v1": {"minor": 18, "status": "served", "digest": "sha256:181e678c2175a1dfdc0fb08a0dea19bc9bc91f4146db0fb8268f0154eb42bb8f"},
 "shared.profiles.v1": {"minor": 4, "status": "served", "digest": "sha256:85ed179a7dbe74ce86a95e2a1e22b67652551c3fc765caa80dd380f421925715"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
+"shared.savedevents.v1": {"minor": 1, "status": "served", "digest": "sha256:79e01d4e240f2767c6c15dd917c85f1bc484a93fbeebc08a7c4fcd3035ca24a3"},
 "shared.trackinghealth.v1": {"minor": 3, "status": "served", "digest": "sha256:0491e0a78500f156b3ed98d3a38a90324624a6ca4615c876bc691d44d7236cb8"}
 }}

@@ -588,6 +588,17 @@ type RetentionState struct {
 	RecordingPendingSince pgtype.Timestamptz
 }
 
+type SavedEvent struct {
+	ID          string
+	ProjectID   string
+	DisplayName string
+	Events      []byte
+	Version     int64
+	CreateTime  pgtype.Timestamptz
+	UpdateTime  pgtype.Timestamptz
+	DeleteTime  pgtype.Timestamptz
+}
+
 type SelfAnalyticsEvent struct {
 	ProjectID  string
 	Kind       string
