@@ -439,13 +439,19 @@ func TestRepeatedPageViewsNamesTheRelease(t *testing.T) {
 		}
 	}
 	// During an update, most of the repeats still come from the old releases, and most of those from one. Later most come
-	// from the others, though not as many from any of them.
-	const updating, mostlyUpdated = "https://updating.example.com/", "https://mostly-updated.example.com/"
+	// from the others, though not as many from any of them. The site's own code can be one of those.
+	const updating, mostlyUpdated, ownCode = "https://updating.example.com/", "https://mostly-updated.example.com/", "https://own-code.example.com/"
+	byHand := twice(18, on(18, 1), ownCode, "")
+	for i := range byHand {
+		sentBy("", "")(&byHand[i])
+	}
 	f.insert(slices.Concat(events,
 		twice(5, on(18, 0), updating, "0.1.9"), twice(20, on(18, 1), updating, "0.1.15"), twice(10, on(18, 2), updating, "0.1.3"), twice(24, on(18, 3), updating, firstVersionWithoutRepeats),
 		crowd(10, on(19, 0), updating, "0.1.15"),
 		twice(20, on(18, 0), mostlyUpdated, "0.1.15"), twice(13, on(18, 1), mostlyUpdated, "0.3.2"), twice(12, on(18, 2), mostlyUpdated, "0.4.0"),
-		crowd(10, on(19, 0), mostlyUpdated, "0.1.15"))...)
+		crowd(10, on(19, 0), mostlyUpdated, "0.1.15"),
+		twice(20, on(18, 0), ownCode, "0.1.15"), byHand, twice(12, on(18, 2), ownCode, firstVersionWithoutRepeats),
+		crowd(10, on(19, 0), ownCode, "0.1.15"))...)
 	got := map[string]listedSite{}
 	c := f.check(Project{}, now, repeatedPageViews)
 	for _, s := range sitesIn(c) {
@@ -461,6 +467,9 @@ func TestRepeatedPageViewsNamesTheRelease(t *testing.T) {
 	}
 	if s := got["mostly-updated.example.com"]; s.Repeats != 45 || s.Version != "0.3.2" || s.Before {
 		t.Errorf("mostly updated = %+v, want 45 repeats, most of them from releases with the fix, and of those from 0.3.2", s)
+	}
+	if s := got["own-code.example.com"]; s.Repeats != 50 || s.Version != "" || s.Before {
+		t.Errorf("own code = %+v, want 50 repeats, fewer than half of them from 0.1.15, and most of the others from no browser SDK", s)
 	}
 }
 

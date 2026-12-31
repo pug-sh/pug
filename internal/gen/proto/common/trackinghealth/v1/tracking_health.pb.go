@@ -901,10 +901,12 @@ type RepeatedPageViewSite_builder struct {
 	RepeatCount   *int64
 	// When the first day that was judged started.
 	StartTime *timestamppb.Timestamp
-	// The browser SDK's release that sent the most of the repeats. Empty when something else sent them.
+	// The browser SDK's release behind the repeats. If before_fixed_version is true, it is the one from before
+	// first_fixed_version that sent the most of them. If that is false, it never is one of those, however many they sent: it
+	// is what sent the most of the other repeats, and empty when that was no browser SDK.
 	BrowserSdkVersion *string
 	// Whether at least half of the repeats come from releases before first_fixed_version, which repeat page views by
-	// themselves. browser_sdk_version is then one of those.
+	// themselves.
 	BeforeFixedVersion *bool
 }
 
