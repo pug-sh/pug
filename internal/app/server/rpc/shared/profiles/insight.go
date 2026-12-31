@@ -14,7 +14,22 @@ import (
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 )
 
-// chartOf returns the chart that a request's funnel or path condition is about, as it was asked, and nil without one.
+// fillIn returns req with the events that the saved events in its funnel stand for now. What the list goes by is then all in
+// it, for its size and for its page tokens. A path has no saved events.
+func (s *Server) fillIn(ctx context.Context, projectID string, req *profilesv1.ListRequest) (*profilesv1.ListRequest, error) {
+	if s.insights == nil {
+		return req, nil
+	}
+	spec, names, err := s.insights.FillIn(ctx, projectID, req.GetFunnelCondition().GetSpec())
+	if err != nil || len(names) == 0 {
+		return req, err
+	}
+	req = proto.CloneOf(req)
+	req.GetFunnelCondition().SetSpec(spec)
+	return req, nil
+}
+
+// chartOf returns the chart that a request's funnel or path condition is about, and nil without one.
 func chartOf(req *profilesv1.ListRequest) *insightsv1.QueryRequest {
 	switch {
 	case req.HasFunnelCondition():
@@ -32,7 +47,7 @@ func (s *Server) buildListInsight(req *profilesv1.ListRequest, projectID string)
 		return nil, nil
 	}
 	if s.insights == nil {
-		return nil, errors.New("no insights executor")
+		return nil, errors.New("no insights service")
 	}
 	if c := req.GetPathCondition(); c != nil {
 		return s.insights.PathPeople(projectID, chart,

@@ -25,12 +25,12 @@ import (
 type Server struct {
 	profilesv1connect.UnimplementedProfilesServiceHandler
 	service  *coreprofiles.Service
-	insights *coreinsights.Executor
+	insights *coreinsights.Service
 }
 
 // NewServer returns the handler over service. A list by funnel or by path asks
 // insights whom the chart counts, and is refused without it.
-func NewServer(service *coreprofiles.Service, insights *coreinsights.Executor) *Server {
+func NewServer(service *coreprofiles.Service, insights *coreinsights.Service) *Server {
 	if service == nil {
 		panic("profiles: service is nil")
 	}
@@ -283,14 +283,18 @@ func (s *Server) List(
 		return err
 	}
 
-	order, err := profileListOrder(req.Msg)
+	msg, err := s.fillIn(ctx, principal.Project.ID, req.Msg)
+	if err != nil {
+		return rpc.InsightErr(err)
+	}
+	order, err := profileListOrder(msg)
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileSort, "unsupported sort property")
 	}
-	if err := checkConditionSize(req.Msg); err != nil {
+	if err := checkConditionSize(msg); err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, err.Error())
 	}
-	condition, err := conditionDigest(req.Msg)
+	condition, err := conditionDigest(msg)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed digesting a list's condition", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
@@ -298,7 +302,7 @@ func (s *Server) List(
 	}
 	var after *coreprofiles.ListKey
 
-	if token := req.Msg.GetPageToken(); token != "" {
+	if token := msg.GetPageToken(); token != "" {
 		cursor, err := decodeProfileListCursor(token)
 		if err != nil {
 			return apperr.Invalid(apperr.ReasonInvalidPageToken, "invalid page token")
@@ -316,17 +320,17 @@ func (s *Server) List(
 		after = &cursor.Key
 	}
 
-	chFilterCond, err := buildProfileFilterCondition(req.Msg.GetFilterGroups(), req.Msg.GetFilterGroupsOperator())
+	chFilterCond, err := buildProfileFilterCondition(msg.GetFilterGroups(), msg.GetFilterGroupsOperator())
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid filters")
 	}
-	listEvent, err := buildListEvent(req.Msg.GetEventCondition(), principal.Project.ID)
+	listEvent, err := buildListEvent(msg.GetEventCondition(), principal.Project.ID)
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid event_condition")
 	}
-	listInsight, err := s.buildListInsight(req.Msg, principal.Project.ID)
+	listInsight, err := s.buildListInsight(msg, principal.Project.ID)
 	if err != nil {
-		if req.Msg.HasPathCondition() {
+		if msg.HasPathCondition() {
 			return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid path_condition")
 		}
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid funnel_condition")
@@ -338,9 +342,9 @@ func (s *Server) List(
 	// A page_size asks for one page: List sends it and ends the stream, so no
 	// query runs for a page nobody reads. Its cap is the proto rule's.
 	size := int32(pageSize)
-	onePage := req.Msg.GetPageSize() > 0
+	onePage := msg.GetPageSize() > 0
 	if onePage {
-		size = req.Msg.GetPageSize()
+		size = msg.GetPageSize()
 	}
 
 	for {
@@ -354,7 +358,7 @@ func (s *Server) List(
 			Filter:      chFilterCond,
 			Event:       listEvent,
 			Insight:     listInsight,
-			IncludeBots: req.Msg.GetIncludeBots() || chartOf(req.Msg).GetSpec().GetIncludeBots(),
+			IncludeBots: msg.GetIncludeBots() || chartOf(msg).GetSpec().GetIncludeBots(),
 			Order:       order,
 			After:       after,
 		})
@@ -403,7 +407,7 @@ func (s *Server) List(
 		}
 
 		listResp := profilesv1.ListResponse_builder{Profiles: page.profiles}.Build()
-		setCounts(listResp, req.Msg, counts)
+		setCounts(listResp, msg, counts)
 		if nextPageToken != "" {
 			listResp.SetNextPageToken(nextPageToken)
 		}

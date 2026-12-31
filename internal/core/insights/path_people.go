@@ -49,6 +49,11 @@ func (e *Executor) PathPeople(projectID string, req *insightsv1.QueryRequest, at
 	return &profiles.ListInsight{Of: "path", People: people, Settings: withPathSettings}, nil
 }
 
+// PathPeople is Executor.PathPeople.
+func (s *Service) PathPeople(projectID string, req *insightsv1.QueryRequest, at PathAt, now time.Time) (*profiles.ListInsight, error) {
+	return s.executor.PathPeople(projectID, req, at, now)
+}
+
 // goesThrough keeps the walks with a node in q, and returns the node's place in them, which counts from 1.
 func (s pathScan) goesThrough(q *chq.Query, node PathNode) (int32, error) {
 	// ClickHouse takes a place below 1 for one from the end.

@@ -52,6 +52,8 @@ const (
 	// view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
 	// other view turns it off.
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_SUNBURST DashboardTileViewMode = 12
+	// The only view a new and lost insight can take. A dashboard by the hour shows it by day.
+	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST DashboardTileViewMode = 13
 )
 
 // Enum value maps for DashboardTileViewMode.
@@ -70,6 +72,7 @@ var (
 		10: "DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN",
 		11: "DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR",
 		12: "DASHBOARD_TILE_VIEW_MODE_SUNBURST",
+		13: "DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST",
 	}
 	DashboardTileViewMode_value = map[string]int32{
 		"DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED":  0,
@@ -85,6 +88,7 @@ var (
 		"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN":    10,
 		"DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR": 11,
 		"DASHBOARD_TILE_VIEW_MODE_SUNBURST":     12,
+		"DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST": 13,
 	}
 )
 
@@ -5489,7 +5493,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"updateTime\x12;\n" +
 	"\x05tiles\x18\b \x03(\v2%.dashboard.dashboards.v1.RenderedTileR\x05tiles\"s\n" +
 	"'DashboardsServiceQueryDashboardResponse\x12H\n" +
-	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\x84\x04\n" +
+	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard*\xaf\x04\n" +
 	"\x15DashboardTileViewMode\x12(\n" +
 	"$DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDASHBOARD_TILE_VIEW_MODE_LINE\x10\x01\x12!\n" +
@@ -5504,7 +5508,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\"DASHBOARD_TILE_VIEW_MODE_HOW_OFTEN\x10\n" +
 	"\x12)\n" +
 	"%DASHBOARD_TILE_VIEW_MODE_WEEKDAY_HOUR\x10\v\x12%\n" +
-	"!DASHBOARD_TILE_VIEW_MODE_SUNBURST\x10\f*I\n" +
+	"!DASHBOARD_TILE_VIEW_MODE_SUNBURST\x10\f\x12)\n" +
+	"%DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST\x10\r*I\n" +
 	"\rComparePeriod\x12\x1e\n" +
 	"\x1aCOMPARE_PERIOD_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14COMPARE_PERIOD_PRIOR\x10\x012\x9c\b\n" +

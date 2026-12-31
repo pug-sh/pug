@@ -1495,27 +1495,30 @@ const file_shared_goals_v1_goals_proto_rawDesc = "" +
 	"\x05goals\x18\x01 \x03(\v2\x15.shared.goals.v1.GoalR\x05goalsX\x02\"\x12\n" +
 	"\x0eSuggestRequestX\x02\"V\n" +
 	"\x0fSuggestResponse\x12A\n" +
-	"\vsuggestions\x18\x01 \x03(\v2\x1f.shared.goals.v1.GoalSuggestionR\vsuggestionsX\x02\"\xee\x02\n" +
-	"\x0ePreviewRequest\x12\xd9\x02\n" +
-	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xaa\x02\xbaH\xa6\x02\xba\x01>\n" +
+	"\vsuggestions\x18\x01 \x03(\v2\x1f.shared.goals.v1.GoalSuggestionR\vsuggestionsX\x02\"\x91\x04\n" +
+	"\x0ePreviewRequest\x12\xfc\x03\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xcd\x03\xbaH\xc9\x03\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01>\n" +
 	"\x0fgoal_event_kind\x12\x1aa goal needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xde\x01\n" +
 	"\x16goal_event_not_profile\x12Ua goal is something visitors do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"H\n" +
 	"\x0fPreviewResponse\x123\n" +
-	"\x06counts\x18\x01 \x01(\v2\x1b.shared.goals.v1.GoalCountsR\x06countsX\x02\"\xcf\x04\n" +
+	"\x06counts\x18\x01 \x01(\v2\x1b.shared.goals.v1.GoalCountsR\x06countsX\x02\"\xf2\x05\n" +
 	"\rCreateRequest\x12\xdf\x01\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\xbb\x01\xbaH\xb7\x01\xba\x01\xac\x01\n" +
-	"\x11goal_display_name\x12Aa goal's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')\xc8\x01\x01r\x02\x18(R\vdisplayName\x12\xd9\x02\n" +
-	"\x05event\x18\x02 \x01(\v2\x16.common.v1.EventFilterB\xaa\x02\xbaH\xa6\x02\xba\x01>\n" +
+	"\x11goal_display_name\x12Aa goal's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')\xc8\x01\x01r\x02\x18(R\vdisplayName\x12\xfc\x03\n" +
+	"\x05event\x18\x02 \x01(\v2\x16.common.v1.EventFilterB\xcd\x03\xbaH\xc9\x03\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01>\n" +
 	"\x0fgoal_event_kind\x12\x1aa goal needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xde\x01\n" +
 	"\x16goal_event_not_profile\x12Ua goal is something visitors do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"=\n" +
 	"\x0eCreateResponse\x12)\n" +
-	"\x04goal\x18\x01 \x01(\v2\x15.shared.goals.v1.GoalR\x04goalX\x02\"\x8c\x06\n" +
+	"\x04goal\x18\x01 \x01(\v2\x15.shared.goals.v1.GoalR\x04goalX\x02\"\xaf\a\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
 	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,18}$R\x04etag\x12\xdc\x01\n" +
 	"\fdisplay_name\x18\x03 \x01(\tB\xb8\x01\xbaH\xb4\x01\xba\x01\xac\x01\n" +
-	"\x11goal_display_name\x12Aa goal's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')r\x02\x18(R\vdisplayName\x12\xd6\x02\n" +
-	"\x05event\x18\x04 \x01(\v2\x16.common.v1.EventFilterB\xa7\x02\xbaH\xa3\x02\xba\x01>\n" +
+	"\x11goal_display_name\x12Aa goal's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')r\x02\x18(R\vdisplayName\x12\xf9\x03\n" +
+	"\x05event\x18\x04 \x01(\v2\x16.common.v1.EventFilterB\xca\x03\xbaH\xc6\x03\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01>\n" +
 	"\x0fgoal_event_kind\x12\x1aa goal needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xde\x01\n" +
 	"\x16goal_event_not_profile\x12Ua goal is something visitors do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)R\x05event:j\xbaHg\x1ae\n" +
 	"\x11goal_update_empty\x12%send a display_name, an event or both\x1a)has(this.display_name) || has(this.event)X\x02\"=\n" +

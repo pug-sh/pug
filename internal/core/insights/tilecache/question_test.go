@@ -147,6 +147,7 @@ func TestPersonalAnswers(t *testing.T) {
 	for _, typ := range []insightsv1.InsightType{
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST,
 	} {
 		req.GetSpec().SetInsightType(typ)
 		if question(t, req).personal {

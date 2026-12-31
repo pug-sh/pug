@@ -12,7 +12,6 @@ import (
 	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
-	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -268,16 +267,6 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE.Enum()}.Build(),
 	}.Build()
-	visitors := func(kind string) *insightsv1.InsightQuerySpec {
-		return insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
-				Event:       commonv1.EventFilter_builder{Kind: &kind}.Build(),
-				Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-			}.Build()},
-			IncludeCookieless: proto.Bool(true),
-		}.Build()
-	}
 	web := map[string]int64{"page_view": 900, "screen_view": 3, "sign_up": 5000}
 	tests := []struct {
 		name  string
@@ -289,12 +278,12 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 		{"sign-ups by country", byCountry, web, signUps, nil},
 		{"sign-ups by country, and by system within each", nested, web, signUps, nil},
 		{"sign-ups with their usual range", ranged, web, signUps, nil},
-		{"two events", two, web, visitors("page_view"), two},
-		{"an average by country", average, web, visitors("page_view"), average},
-		{"a bounce rate", bounces, web, visitors("page_view"), bounces},
-		{"no chart", nil, web, visitors("page_view"), nil},
-		{"no chart, on a mobile app", nil, map[string]int64{"page_view": 3, "screen_view": 900}, visitors("screen_view"), nil},
-		{"no chart, as many of both", nil, map[string]int64{"page_view": 3, "screen_view": 3}, visitors("page_view"), nil},
+		{"two events", two, web, visitorsOf("page_view"), two},
+		{"an average by country", average, web, visitorsOf("page_view"), average},
+		{"a bounce rate", bounces, web, visitorsOf("page_view"), bounces},
+		{"no chart", nil, web, visitorsOf("page_view"), nil},
+		{"no chart, on a mobile app", nil, map[string]int64{"page_view": 3, "screen_view": 900}, visitorsOf("screen_view"), nil},
+		{"no chart, as many of both", nil, map[string]int64{"page_view": 3, "screen_view": 3}, visitorsOf("page_view"), nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

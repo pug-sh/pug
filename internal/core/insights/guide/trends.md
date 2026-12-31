@@ -45,6 +45,20 @@ property of it adds up to, or a session metric. Also split by the values of prop
   can't be made from the points, since a median of medians is no median.
 - `formulas` only tell a chart what to draw. Work their result out from the events' series.
 
+## Whether a number is unusual
+
+Set `include_usual_range`, and `trends.usual_range.points` says for each finished hour, day or week
+between which two numbers, `low` and `high`, it usually lies. Look there before you call one good or
+bad: 23 sign-ups can be few for a Tuesday and many for a Sunday.
+
+- It takes a single line without breakdowns: an event, a session metric, or a formula with every
+  event `hidden`. Then the range is that of the formula's results.
+- It goes by the numbers before: four weeks for an hour or a day, with weekends apart, and eight for
+  a week. About 1 in 10 ordinary numbers lies outside, too, so one that does proves nothing. Ask
+  `explain_change` about it.
+- A number without a point isn't over, is cut by `time_range`, or has too little before it: 14 days,
+  or 6 weeks by week. Say that, not that it is normal. With `failed`, try again later.
+
 ## Parts of parts
 
 To split a total by one property and each part by the next, such as revenue by `$country` and each

@@ -71,7 +71,8 @@ func TestList_ByPath(t *testing.T) {
 	did("anon-bot", map[string]string{"$bot": "true"}, "checkout", "coupon")
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	executor := insights.NewExecutor(ch.Conn)
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor), executor), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor),
+		insights.NewService(executor, insightstest.NoRedis())), projectID)
 
 	kind := func(name string) *commonv1.EventFilter {
 		return commonv1.EventFilter_builder{Kind: proto.String(name)}.Build()
@@ -201,7 +202,8 @@ func TestList_PathRefused(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			service := coreprofiles.NewService(nil, &countingConn{}).WithLimitedReader(failingReader{tooSlow})
 			req := onPathOf(tc.spec, profilesv1.ProfileListPathCondition_builder{Node: stepAt(tc.depth, "refund")})
-			err := NewServer(service, insights.NewExecutor(&countingConn{})).List(authCtx("proj_1"), connect.NewRequest(req), nil)
+			server := NewServer(service, insights.NewService(insights.NewExecutor(&countingConn{}), insightstest.NoRedis()))
+			err := server.List(authCtx("proj_1"), connect.NewRequest(req), nil)
 			if got := wantRefused(t, err, tc.code, tc.reason); !strings.Contains(got, tc.says) {
 				t.Errorf("message = %q, want %q in it", got, tc.says)
 			}
