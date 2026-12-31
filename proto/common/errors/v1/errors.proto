@@ -419,6 +419,22 @@ export enum ErrorReason {
   // code is INVALID_ARGUMENT.
   ERROR_REASON_GOAL_EVENT_INVALID = 130;
 
+  // Saved events.
+  // The project has no saved event with that id. Connect code is NOT_FOUND.
+  ERROR_REASON_SAVED_EVENT_NOT_FOUND = 148;
+  // The saved event changed since the caller read it: the etag sent is stale, and
+  // nothing changed. Connect code is ABORTED.
+  ERROR_REASON_SAVED_EVENT_CHANGED = 149;
+  // The project has as many saved events as it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_SAVED_EVENT_LIMIT_REACHED = 150;
+  // Another of the project's saved events has the name, or an event that has come
+  // in. The message says which. Connect code is ALREADY_EXISTS.
+  ERROR_REASON_SAVED_EVENT_NAME_TAKEN = 151;
+  // The saved event's events can't be stored. The message says what to change.
+  // Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_SAVED_EVENT_INVALID = 152;
+
   // Ideas.
   // The project has no idea with that id. Connect code is NOT_FOUND.
   ERROR_REASON_IDEA_NOT_FOUND = 133;

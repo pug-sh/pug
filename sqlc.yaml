@@ -42,6 +42,9 @@ sql:
           - column: "ideas.outcome"
             go_type:
               type: "[]byte"
+          - column: "saved_events.events"
+            go_type:
+              type: "[]byte"
           - column: "ideas.test"
             go_type:
               type: "[]byte"
@@ -101,6 +104,9 @@ sql:
             go_type:
               type: "[]byte"
           - column: "ideas.outcome"
+            go_type:
+              type: "[]byte"
+          - column: "saved_events.events"
             go_type:
               type: "[]byte"
           - column: "ideas.test"
