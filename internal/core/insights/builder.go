@@ -1453,7 +1453,7 @@ func BuildPromotedAutoPropertyKeysQuery(projectID, eventKind string) (string, []
 	return chq.NewQuery().
 		Select(
 			"dim_name AS key",
-			"sum(cnt) AS count",
+			rollupCount+" AS count",
 			"toDateTime64(max(day), 3) AS last_seen",
 		).
 		From(rollupTable).
@@ -1464,6 +1464,7 @@ func BuildPromotedAutoPropertyKeysQuery(projectID, eventKind string) (string, []
 			chq.RawCond("dim_value != ''"),
 		).
 		GroupBy("dim_name").
+		Having(rollupAny).
 		OrderBy("count DESC").
 		Build()
 }

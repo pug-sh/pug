@@ -424,6 +424,65 @@ func TestChqBuilderSkipsTheBuilderItself(t *testing.T) {
 	assertDiagnostics(t, analyze(t, lint.ChqBuilder, nil, "github.com/pug-sh/pug/internal/core/clickhouse"), nil)
 }
 
+const fixtureRollupCount = `package fixtures
+
+import (
+	"fmt"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+)
+
+const net = "toInt64(cnt) + correction"
+
+const declared = "toFloat64(sum(cnt))"
+
+func inAQuery(q *chq.Query) *chq.Query { return q.Select("day", "sum(cnt) AS n") }
+
+func theColumnAlone(q *chq.Query) *chq.Query { return q.Select("cnt") }
+
+func theTablesColumns(q *chq.Query) *chq.Query { return q.Select(rollup30m.Columns) }
+
+func formatted(cond string) string { return fmt.Sprintf("sumIf(cnt, %s)", cond) }
+
+func concatenated(cond string) string { return "sumIf(cnt, " + cond + ")" }
+
+func inACallsArgument(cond string) string { return "toFloat64(" + concatenated("cnt > 0") + ")" }
+
+func theTablesColumnsCorrected(q *chq.Query) *chq.Query { return q.Select(rollup30m.Columns, "correction") }
+
+func corrected() string { return "sum(" + net + ")" }
+
+func correctedBesideACondition(cond string) string { return "sumIf(toInt64(cnt) + correction, " + cond + ")" }
+
+func namesAResult(q *chq.Query) *chq.Query { return q.Select("count() AS cnt") }
+
+func namesAResultElsewhere() string { return "cnt" }
+
+func anotherColumn() string { return "sum(cnt_num)" }
+
+func exempted() string { return "sum(cnt)" } // puglint:exempt
+`
+
+func TestRollupCount(t *testing.T) {
+	const why = " reads an event rollup's cnt without its correction; use rollupNet, rollupCount or rollupCountIf of internal/core/insights"
+	got := analyzeFixture(t, lint.RollupCount, "internal/lint/fixtures", fixtureRollupCount)
+	want := []string{
+		"12: declared" + why,
+		"14: inAQuery" + why,
+		"16: theColumnAlone" + why,
+		"18: theTablesColumns" + why,
+		"20: formatted" + why,
+		"22: concatenated" + why,
+		"24: inACallsArgument" + why,
+	}
+	assertDiagnostics(t, got, want)
+}
+
+func TestRollupCountSkipsWhatFillsIt(t *testing.T) {
+	assertDiagnostics(t, analyze(t, lint.RollupCount, nil, "github.com/pug-sh/pug/internal/core/insights/rollup30m"), nil)
+}
+
 const fixturePgType = `package fixtures
 
 import (

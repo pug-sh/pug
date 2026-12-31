@@ -141,6 +141,9 @@ ORDER BY (project_id, kind, dim_name, bucket, dim_value, cookieless, bot);
 
 - `bucket` carries its zone, so `toYYYYMM(bucket)` is a UTC month and any
   zone-less read of it still means UTC.
+- Migration 024 adds `correction` to this table and the daily one: what a repair
+  adds to `cnt` or takes off it (**Corrections** in
+  [clickhouse.md](clickhouse.md)).
 - The sorting key is the daily table's with `bucket` for `day`. A query reads
   one project, kind and dim_name, over a bucket range.
 - Monthly UTC partitions match retention's cut, the first of a UTC month
@@ -312,7 +315,8 @@ All in `internal/core/insights`:
     the edge's instants through `rollup30m.DimColumns`: the MV's expressions
     for the request's one dimension, built from the same list as the MV's
     `ARRAY JOIN` (`TestDimColumnsMatchSelect`). An edge row then has the
-    table's columns and values by construction. It reads no `ARRAY JOIN`:
+    table's columns and values by construction, and a `correction` of 0, since
+    a repair corrects the table to what `events` holds. It reads no `ARRAY JOIN`:
     ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when a query
     tests them with `IN` over a CTE, which a breakdown's top N does.
   - The builders read a CTE that unions the two where they would read the
@@ -396,6 +400,10 @@ All in `internal/core/insights`:
   `$others`, each first checked to be served by the 30-minute route. In one
   more, an edge alone decides the top value of a top K and of a breakdown's
   top N.
+- **Corrections.** For a project whose events were sent twice, every read of a
+  count, from either rollup, equals that of a project whose events were sent once
+  as soon as the corrections are in: in rows of their own, and merged into the rows
+  they are about. Corrections with no such rows count nothing.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,

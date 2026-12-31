@@ -166,7 +166,8 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 			// puglint:exempt (it reads no table)
 			From(fmt.Sprintf("numbers(%d)", len(days)))).
 		Select("day", "hour", "toUInt8(grouping(hour)) AS is_total").
-		Select("toFloat64("+count+") AS count", "toFloat64("+visitors+") AS visitors", "toFloat64("+size+") AS size").
+		// greatest, as in rollupCount: a piece of the rollup can hold a correction alone.
+		Select("toFloat64(greatest("+count+", 0)) AS count", "toFloat64("+visitors+") AS visitors", "toFloat64("+size+") AS size").
 		From("pieces CROSS JOIN days").
 		Where(chq.RawCond("at >= starts AND at < greatest(ends, next)")).
 		GroupBy("GROUPING SETS ((day), (day, hour))").
@@ -192,7 +193,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 	events := chq.NewQuery().
 		Select(hour+" AS hour").
 		SelectExpr(lastCut("occur_time"), millis(cuts)).
-		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "count() AS n", "uniqState(distinct_id) AS u").
+		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "toInt64(count()) AS n", "uniqState(distinct_id) AS u").
 		From("events").
 		Where(chq.Eq("project_id", projectID), chq.Gte("occur_time", from), chq.Lt("occur_time", to)).
 		Where(conds...).
@@ -215,7 +216,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 		}
 	}
 	reads := []*chq.Query{chq.NewQuery().
-		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", "cnt AS n", "uniq_state AS u").
+		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", rollupNet+" AS n", "uniq_state AS u").
 		From(rollup30mTable).
 		Where(
 			chq.Eq("project_id", projectID),

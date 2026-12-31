@@ -140,7 +140,7 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	if err != nil {
 		return "", nil, err
 	}
-	inRollup, inEvents, all := "sum(cnt) AS c", "count() AS c", "sum(c)"
+	inRollup, inEvents, all := rollupCount+" AS c", "count() AS c", "sum(c)"
 	filtered := []string{"occur_time"}
 	if countsPeople(req) {
 		// States merge, so someone in a window's rollup and in its partial buckets counts once.
@@ -292,7 +292,9 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 		if people {
 			read = byWindow(read, inTable).Select("uniq_state AS u")
 		} else {
-			read = splitBySelected(read, "sumIf(cnt, %s)", "sum(cnt)", inTable).GroupBy("dim_name", "dim_value")
+			read = splitBySelected(read, rollupCountIf, "greatest(sum("+rollupNet+") - sel, 0)", inTable).
+				GroupBy("dim_name", "dim_value").
+				Having("sel + base > 0") // rollupAny, of windows apart
 		}
 		reads = append(reads, read.
 			From(table).
@@ -309,7 +311,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 		if people {
 			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u").GroupBy("dim_name", "dim_value", "w")
 		} else {
-			read = splitBySelected(read, "countIf(%s)", "count()", inEvents).GroupBy("dim_name", "dim_value")
+			read = splitBySelected(read, "countIf(%s)", "count() - sel", inEvents).GroupBy("dim_name", "dim_value")
 		}
 		reads = append(reads, read.
 			From("events ARRAY JOIN "+rollup30m.DimTuples()+" AS dim").
@@ -405,15 +407,15 @@ func byWindow(q *chq.Query, windows []windowRows) *chq.Query {
 }
 
 // splitBySelected counts a read's rows twice: sel, those of the selected window, by selectedIf
-// over its condition, and base, all the rest of them.
-func splitBySelected(q *chq.Query, selectedIf, all string, windows []windowRows) *chq.Query {
+// over its condition, and base, all the rest of them, by rest, which can name sel.
+func splitBySelected(q *chq.Query, selectedIf, rest string, windows []windowRows) *chq.Query {
 	in := chq.RawCond("0") // the selected window is read from the other table
 	if windows[0].window == 0 {
 		in = windows[0].cond
 	}
 	return q.
 		SelectExpr(fmt.Sprintf(selectedIf, in.SQL())+" AS sel", in.Args()...).
-		Select(all + " - sel AS base")
+		Select(rest + " AS base")
 }
 
 // windowIndex names the window a branch reads by its place in the request.
@@ -527,7 +529,7 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 // included. An empty kind counts every event.
 func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span TimeWindow) ([]DayCount, error) {
 	sql, args, err := chq.NewQuery().
-		Select("toDateTime(day) AS starts", "toDateTime(day + 1) AS ends", "toInt64(sum(cnt)) AS n").
+		Select("toDateTime(day) AS starts", "toDateTime(day + 1) AS ends", "toInt64("+rollupCount+") AS n").
 		From(rollupTable).
 		Where(
 			chq.Eq("project_id", projectID),
@@ -537,6 +539,7 @@ func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span
 			chq.Lt("toDateTime(day)", span.To), // not the day that starts as span ends
 		).
 		GroupBy("day").
+		Having(rollupAny).
 		OrderBy("day ASC").
 		WithQueryCache(analyticsCacheTTL).
 		Build()

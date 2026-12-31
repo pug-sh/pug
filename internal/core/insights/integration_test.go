@@ -1455,7 +1455,7 @@ func TestIntegration(t *testing.T) {
 	})
 
 	t.Run("rollup_parity_segmentation_per_user_avg", func(t *testing.T) {
-		// PER_USER_AVG = sum(cnt)/uniqMerge(uniq_state): the numerator and
+		// PER_USER_AVG is the count over uniqMerge(uniq_state): the numerator and
 		// denominator come from different aggregate states, so verify the ratio
 		// matches the raw count(*)/uniq(distinct_id) over the same window.
 		req := insightsv1.QueryRequest_builder{
