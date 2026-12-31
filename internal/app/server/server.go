@@ -303,7 +303,7 @@ func start(ctx context.Context, d *deps) error {
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
 	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
-		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
+		sharedprofilesrpc.NewServer(profilesSvc, insightsExecutor), handlerOpts)
 
 	// SDK
 	geoProvider, err := newGeoProvider(ctx)

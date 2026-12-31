@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	"github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/profiles"
 )
 
@@ -78,6 +80,41 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 				"events": 1,
 				// As in List, and the identity union again: the people who did
 				// the event are found by their ids.
+				"distinct_id_activity_states": 2,
+				"profiles":                    5,
+				"profile_aliases":             3,
+			},
+		},
+		{
+			name: "List by funnel",
+			read: func(s *profiles.Service) error {
+				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{}, time.Now())
+				if err != nil {
+					return err
+				}
+				_, err = s.List(context.Background(), profiles.ListParams{ProjectID: "p_scans", PageSize: 50, Funnel: people})
+				return err
+			},
+			want: map[string]int{
+				"events": 1,
+				// As in a list by event.
+				"distinct_id_activity_states": 2,
+				"profiles":                    5,
+				"profile_aliases":             3,
+			},
+		},
+		{
+			name: "CountFunnel",
+			read: func(s *profiles.Service) error {
+				people, err := insights.NewExecutor(&recordingConn{}).FunnelPeople("p_scans", funnelOf("page_view", "purchase"), insights.FunnelAt{}, time.Now())
+				if err != nil {
+					return err
+				}
+				_, err = s.CountFunnel(context.Background(), "p_scans", people, false)
+				return err
+			},
+			want: map[string]int{
+				"events":                      1,
 				"distinct_id_activity_states": 2,
 				"profiles":                    5,
 				"profile_aliases":             3,

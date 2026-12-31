@@ -73,6 +73,8 @@ const (
 	defaultSettle = 2 * time.Minute
 	// DefaultMaxMemory caps each month's backfill INSERT.
 	DefaultMaxMemory uint64 = 4 << 30
+	// monthTimeout is how long each month's backfill INSERT may take.
+	monthTimeout = 6 * time.Hour
 )
 
 // ErrInUse refuses a build without Truncate over a rollup that holds rows or has
@@ -343,13 +345,29 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 	}
 	for _, from := range months {
 		start := time.Now()
-		if _, err := db.ExecContext(ctx, backfillQuery, cutover, from, from.AddDate(0, 1, 0), maxMemory); err != nil {
+		if err := backfill(ctx, db, cutover, from, maxMemory); err != nil {
 			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
 		}
 		slog.InfoContext(ctx, "backfilled a month of the 30-minute rollup",
 			slog.String("month", from.Format("2006-01")), slog.Duration("took", time.Since(start).Round(time.Millisecond)))
 	}
 	return finish(ctx, db)
+}
+
+// backfill inserts the month that starts at from, and sends its INSERT once. A
+// *sql.DB sends a statement again when its connection breaks, or when the driver
+// gives up on the answer, after five minutes unless there is a deadline. But
+// ClickHouse keeps what the first one wrote, so the month would count twice.
+func backfill(ctx context.Context, db *sql.DB, cutover, from time.Time, maxMemory uint64) error {
+	ctx, cancel := context.WithTimeout(ctx, monthTimeout)
+	defer cancel()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	_, err = conn.ExecContext(ctx, backfillQuery, cutover, from, from.AddDate(0, 1, 0), maxMemory)
+	return err
 }
 
 // viewAttempts is how many cutovers a build tries before it gives up on creating
