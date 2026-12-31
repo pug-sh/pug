@@ -222,12 +222,8 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 			TimeRange:   timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
-		q, err := insights.BuildUserFlowQuery(req, "p1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(q.SQL(), cookielessNeedle) {
-			t.Errorf("user flow must exclude cookieless by default:\n%s", q.SQL())
+		if sql, _ := askedFor(t, "p1", req); !strings.Contains(sql, cookielessNeedleAliased) {
+			t.Errorf("user flow must exclude cookieless by default:\n%s", sql)
 		}
 	})
 

@@ -233,9 +233,8 @@ func TestIntegrationBotTagging(t *testing.T) {
 			t.Errorf("BOUNCE_RATE default = %v, want 100", got)
 		}
 
-		// The straddler is the only multi-event session, so the only source of
-		// links; judged whole, the default graph is empty.
-		for _, include := range []bool{false, true} {
+		// Judged whole here too.
+		for include, want := range map[bool]int64{false: 2, true: 4} {
 			req := insightsv1.QueryRequest_builder{
 				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
@@ -248,12 +247,8 @@ func TestIntegrationBotTagging(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			links := resp.GetUserFlow().GetLinks()
-			if !include && len(links) != 0 {
-				t.Errorf("default user flow links = %v, want none (the straddling session is excluded whole)", links)
-			}
-			if include && (len(links) != 2 || links[0].GetValue() != 1 || links[1].GetValue() != 1) {
-				t.Errorf("include_bots user flow links = %v, want the straddler's two page_view to page_view hops of 1", links)
+			if got := resp.GetUserFlow().GetTotal(); got != want {
+				t.Errorf("user flow with include_bots %t has %d sessions, want %d", include, got, want)
 			}
 		}
 	})

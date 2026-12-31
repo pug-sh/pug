@@ -302,10 +302,11 @@ func TestIntegration_PathsAreWorkedOutOnce(t *testing.T) {
 		return commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()
 	}
 	for name, flow := range map[string]*insightsv1.UserFlowQuery{
-		"after":         insightsv1.UserFlowQuery_builder{After: event("view")}.Build(),
-		"before":        insightsv1.UserFlowQuery_builder{Before: event("buy")}.Build(),
-		"between":       insightsv1.UserFlowQuery_builder{After: event("view"), Before: event("buy")}.Build(),
-		"never arrived": insightsv1.UserFlowQuery_builder{After: event("buy"), Before: event("cart"), DidNotArrive: proto.Bool(true)}.Build(),
+		"from the start": insightsv1.UserFlowQuery_builder{}.Build(),
+		"after":          insightsv1.UserFlowQuery_builder{After: event("view")}.Build(),
+		"before":         insightsv1.UserFlowQuery_builder{Before: event("buy")}.Build(),
+		"between":        insightsv1.UserFlowQuery_builder{After: event("view"), Before: event("buy")}.Build(),
+		"never arrived":  insightsv1.UserFlowQuery_builder{After: event("buy"), Before: event("cart"), DidNotArrive: proto.Bool(true)}.Build(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			// How many functions ClickHouse ran for an answer. A query's own settings win over these.

@@ -254,11 +254,13 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 				UserFlow:    &insightsv1.UserFlowQuery{},
 				IncludeBots: proto.Bool(include),
 			}.Build())
-			q, err := BuildUserFlowQuery(req, "p1")
+			q, err := newPathScan(req, "p1", time.Now()).moves()
+			must(t, err)
+			sql, _, err := q.Build()
 			must(t, err)
 			// Groups by session, so the predicate is session-level; a row-level
 			// one would leave a straddling session as a truncated path.
-			return []botScan{{"raw", q.SQL(), botSessionNeedle, 1}}
+			return []botScan{{"raw", sql, botSessionNeedle, 1}}
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K: func(t *testing.T, include bool) []botScan {

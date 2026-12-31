@@ -20,8 +20,8 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// walker works out the answer to a user flow with after or before from everybody's events, one after the other and by
-// the rules in the contract. It has nothing from the query, so the two are only wrong together if the rules are.
+// walker works out the answer to a user flow from everybody's events, one after the other and by the rules in the
+// contract. It has nothing from the query, so the two are only wrong together if the rules are.
 type walker struct {
 	flow          *insightsv1.UserFlowQuery
 	from, to, now time.Time
@@ -87,6 +87,10 @@ func (w walker) shown(a action) bool {
 }
 
 func (w walker) inDates(a action) bool { return !a.at.Before(w.from) && a.at.Before(w.to) }
+
+func (w walker) bySession() bool { return !w.flow.HasAfter() && !w.flow.HasBefore() }
+
+func (w walker) backward() bool { return w.flow.HasBefore() && !w.flow.HasAfter() }
 
 func (w walker) limit() time.Duration {
 	if w.flow.HasWithin() {
@@ -161,7 +165,7 @@ type walk struct {
 	ended, arrived, open bool
 }
 
-// walk is one person's, or false if they didn't do the event.
+// walk is one person's or one session's, or false if it doesn't count.
 func (w walker) walk(events []action) (walk, bool) {
 	slices.SortFunc(events, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(w.hashes[a.id], w.hashes[b.id])) })
 	columns := int(cmp.Or(w.flow.GetMaxHops(), 4)) + 1
@@ -176,7 +180,17 @@ func (w walker) walk(events []action) (walk, bool) {
 	}
 	after, before := w.flow.GetAfter(), w.flow.GetBefore()
 
-	if !w.flow.HasAfter() {
+	if w.bySession() {
+		var steps []string
+		for _, a := range events {
+			if w.shown(a) && w.inDates(a) {
+				steps = append(steps, "0 "+w.name(a))
+			}
+		}
+		steps = slices.Compact(steps)
+		return walk{nodes: steps[:min(len(steps), columns)], ended: len(steps) <= columns}, len(steps) > 0
+	}
+	if w.backward() {
 		j := slices.IndexFunc(events, func(a action) bool { return fits(before, a) && w.inDates(a) })
 		if j < 0 {
 			return walk{}, false
@@ -239,8 +253,22 @@ func (w walker) walk(events []action) (walk, bool) {
 	return way, true
 }
 
-// walks has the walk of everybody who did the event.
+// bySessions has everybody's events again, by session.
+func bySessions(people map[string][]action) map[string][]action {
+	sessions := map[string][]action{}
+	for _, events := range people {
+		for _, a := range events {
+			sessions[a.session] = append(sessions[a.session], a)
+		}
+	}
+	return sessions
+}
+
+// walks has the walk of everybody who did the event, or of each session.
 func (w walker) walks(people map[string][]action) map[string]walk {
+	if w.bySession() {
+		people = bySessions(people)
+	}
 	walks := map[string]walk{}
 	for user, events := range people {
 		// What the clock hasn't reached yet can't have happened, unless the dates go on past it.
@@ -324,7 +352,7 @@ func (w walker) answer(people map[string][]action) string {
 		if role > 0 {
 			name = []string{"(others)", filter.GetKind(), "$came_back_later", "$more_steps", "$arrived"}[role-1]
 		}
-		if !w.flow.HasAfter() {
+		if w.backward() {
 			column = int(cmp.Or(w.flow.GetMaxHops(), 4)) - column
 		}
 		return column, name
@@ -335,7 +363,7 @@ func (w walker) answer(people map[string][]action) string {
 		lines = append(lines, fmt.Sprintf("%d %s: %d (%d)", column, name, people, ended[place]))
 	}
 	for band, people := range bands {
-		if !w.flow.HasAfter() {
+		if w.backward() {
 			band[0], band[1] = band[1], band[0]
 		}
 		a, from := text(band[0])
@@ -361,7 +389,7 @@ func answerText(result *insightsv1.UserFlowResult) string {
 }
 
 // madeUpPeople did things at random from two days before the dates until two days after them, often within a second or
-// around half an hour of each other.
+// around half an hour of each other. A session has five events of somebody, however long they took.
 func madeUpPeople(random *rand.Rand, n int) map[string][]action {
 	kinds, pages := []string{"signed_up", "viewed", "asked", "bought", "ping"}, []string{"", "home", "pricing", "faq"}
 	gaps := []func() time.Duration{
@@ -378,7 +406,10 @@ func madeUpPeople(random *rand.Rand, n int) map[string][]action {
 		at := start(-106 * time.Hour).Add(time.Duration(random.IntN(18*24*3600)) * time.Second)
 		for j := range 1 + random.IntN(14) {
 			at = at.Add(gaps[random.IntN(len(gaps))]())
-			event := action{user: user, kind: kinds[random.IntN(len(kinds))], at: at, id: fmt.Sprintf("00000000-0000-0000-0000-%06d%06d", i, j)}
+			event := action{
+				user: user, kind: kinds[random.IntN(len(kinds))], at: at,
+				id: fmt.Sprintf("00000000-0000-0000-0000-%06d%06d", i, j), session: fmt.Sprintf("%s, session %d", user, j/5),
+			}
 			if page := pages[random.IntN(len(pages))]; page != "" {
 				event.props = []string{"page", page}
 			}
@@ -437,8 +468,14 @@ func TestIntegration_PathsAreWhatAWalkThroughTheEventsGives(t *testing.T) {
 	insertActions(t, ch.Conn, "acme", slices.Concat(slices.Collect(maps.Values(people))...)...)
 	hashes := clickHouseHashes(t, ch.Conn, people)
 	differ := 0
-	for range 60 {
+	for i := range 80 {
 		flow := madeUpFlow(random)
+		if i >= 60 {
+			flow.ClearAfter()
+			flow.ClearBefore()
+			flow.ClearWithin()
+			flow.ClearDidNotArrive()
+		}
 		// The dates end at 278h: until now, or some time ago.
 		now := start([]time.Duration{278 * time.Hour, 278*time.Hour + 20*time.Minute, 300 * time.Hour, 500 * time.Hour}[random.IntN(4)])
 		req := pathsReq(flowQuery{})
@@ -451,7 +488,7 @@ func TestIntegration_PathsAreWhatAWalkThroughTheEventsGives(t *testing.T) {
 		}
 	}
 	if differ > 0 {
-		t.Errorf("%d of 60 answers differ", differ)
+		t.Errorf("%d of 80 answers differ", differ)
 	}
 }
 

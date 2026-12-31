@@ -1077,16 +1077,16 @@ func TestIntegration(t *testing.T) {
 
 		t.Run("others_bucket_collapses_pruned_nodes", func(t *testing.T) {
 			const fanProjectID = "proj_user_flow_fan"
-			// Four sessions each start at "hub" then branch to a distinct leaf.
+			// Seven sessions each start at "hub" then branch to a leaf.
 			seedUserFlowKindSequences(t, ctx, ch, fanProjectID, map[string][]string{
-				"A": {"hub", "a"},
-				"B": {"hub", "b"},
-				"C": {"hub", "c"},
-				"D": {"hub", "d"},
+				"A": {"hub", "a"}, "B": {"hub", "a"}, "C": {"hub", "a"},
+				"D": {"hub", "b"}, "E": {"hub", "b"},
+				"F": {"hub", "c"},
+				"G": {"hub", "d"},
 			})
-			// max_nodes=2 is PER STEP. Depth 1 holds a, b, c, d (each weight 1); the
-			// top 2 by weight then label survive (a, b) and c, d collapse into depth
-			// 1's $others bucket. (hub is the lone depth-0 node and is never pruned.)
+			// max_nodes=2 is PER STEP. Depth 1 holds a, b, c, d; the two with the most
+			// sessions survive (a, b) and c, d collapse into depth 1's $others bucket.
+			// (hub is the lone depth-0 node and is never pruned.)
 			resp, err := insights.ExecuteQuery(ctx, executor, fanProjectID, userFlowReq(insightsv1.UserFlowQuery_builder{
 				MaxNodes: proto.Int32(2),
 			}.Build()), time.Now())
@@ -1095,11 +1095,11 @@ func TestIntegration(t *testing.T) {
 			}
 			result := resp.GetUserFlow()
 			linkMap := userFlowLinkMap(result)
-			if got := linkMap[[2]string{"hub", "a"}]; got != 1 {
-				t.Errorf("hub to a: got %d want 1", got)
+			if got := linkMap[[2]string{"hub", "a"}]; got != 3 {
+				t.Errorf("hub to a: got %d want 3", got)
 			}
-			if got := linkMap[[2]string{"hub", "b"}]; got != 1 {
-				t.Errorf("hub to b: got %d want 1 (b survives per-step top-2)", got)
+			if got := linkMap[[2]string{"hub", "b"}]; got != 2 {
+				t.Errorf("hub to b: got %d want 2 (b survives per-step top-2)", got)
 			}
 			if got := linkMap[[2]string{"hub", "$others"}]; got != 2 {
 				t.Errorf("hub to $others: got %d want 2 (c+d collapsed and summed)", got)
@@ -3517,16 +3517,11 @@ func seedUserFlowURLEvents(t *testing.T, ctx context.Context, ch *testutil.TestC
 func seedUserFlowKindSequences(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string, sequences map[string][]string) {
 	t.Helper()
 	base := time.Date(2024, 3, 1, 10, 0, 0, 0, time.UTC)
-	sessionIDs := map[string]string{
-		"A": "00000000-0000-0000-0000-0000000000a1",
-		"B": "00000000-0000-0000-0000-0000000000b2",
-		"C": "00000000-0000-0000-0000-0000000000c3",
-		"D": "00000000-0000-0000-0000-0000000000d4",
-	}
 	for label, kinds := range sequences {
+		session := uuid.NewSHA1(uuid.Nil, []byte(label)).String()
 		for i, kind := range kinds {
 			if err := insertSessionEvent(ctx, ch.Conn, projectID, uuid.New().String(),
-				kind, "user_"+label, sessionIDs[label],
+				kind, "user_"+label, session,
 				base.Add(time.Duration(i)*time.Minute), "", ""); err != nil {
 				t.Fatalf("seed user flow event: %v", err)
 			}
