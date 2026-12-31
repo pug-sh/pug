@@ -50,7 +50,7 @@ func hide(reason string) toolDisposition { return toolDisposition{reason: reason
 
 func (d toolDisposition) exposed() bool { return d.curated != "" }
 
-const noSavedEvents = "no insight takes a saved event yet, so an assistant could do nothing with one"
+const noSavedEvents = "the app can't show a saved event yet, so nobody could see or undo what an assistant made"
 
 // toolPolicy is the single source of truth for the MCP tool surface: one row per
 // generated tool, either naming it or explaining why it is withheld. Naming and

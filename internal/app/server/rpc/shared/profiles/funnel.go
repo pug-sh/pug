@@ -14,13 +14,28 @@ import (
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 )
 
+// fillIn returns req with the events that the saved events in its funnel stand for now. What the list goes by is then all in
+// it, for its size and for its page tokens.
+func (s *Server) fillIn(ctx context.Context, projectID string, req *profilesv1.ListRequest) (*profilesv1.ListRequest, error) {
+	if s.insights == nil {
+		return req, nil
+	}
+	spec, names, err := s.insights.FillIn(ctx, projectID, req.GetFunnelCondition().GetSpec())
+	if err != nil || len(names) == 0 {
+		return req, err
+	}
+	req = proto.CloneOf(req)
+	req.GetFunnelCondition().SetSpec(spec)
+	return req, nil
+}
+
 // buildListFunnel maps a request's funnel condition onto the reader's, and returns nil without one.
 func (s *Server) buildListFunnel(c *profilesv1.ProfileListFunnelCondition, projectID string) (*coreprofiles.ListFunnel, error) {
 	if c == nil {
 		return nil, nil
 	}
 	if s.insights == nil {
-		return nil, errors.New("no insights executor")
+		return nil, errors.New("no insights service")
 	}
 	return s.insights.FunnelPeople(projectID,
 		insightsv1.QueryRequest_builder{Spec: c.GetSpec(), TimeRange: c.GetTimeRange()}.Build(),

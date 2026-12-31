@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
@@ -117,6 +118,7 @@ func dropUnseenLines(tile *dashboardsv1.RenderedTile, spec *insightsv1.InsightQu
 		result.GetTrends().SetSeries(slices.DeleteFunc(result.GetTrends().GetSeries(), func(series *insightsv1.TrendSeries) bool {
 			return unseen[int(series.GetEventIndex())]
 		}))
+		maps.DeleteFunc(result.GetEventNames(), func(kind, _ string) bool { return !drawn[kind] })
 		tile.SetResult(result)
 	}
 }

@@ -214,8 +214,7 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			must(t, err)
 			return []botScan{
 				{"counts", counts.SQL(), botNeedleAliased, 1},
-				// windowFunnel pre-filter + tagged CTE.
-				{"timing", timing.SQL(), botNeedleAliased, 2},
+				{"timing", timing.SQL(), botNeedleAliased, 1},
 				{"timing by try", timingByTry.SQL(), botNeedleAliased, 1},
 				{"step events", stepEvents, botNeedleAliased, 1},
 			}

@@ -672,6 +672,7 @@ type InsightQuerySpec struct {
 	xxx_hidden_RetentionDayRanges   *[]*RetentionDayRange  `protobuf:"bytes,20,rep,name=retention_day_ranges,json=retentionDayRanges"`
 	xxx_hidden_NestBreakdowns       bool                   `protobuf:"varint,21,opt,name=nest_breakdowns,json=nestBreakdowns"`
 	xxx_hidden_SameProperties       []string               `protobuf:"bytes,22,rep,name=same_properties,json=sameProperties"`
+	xxx_hidden_BreakdownStep        int32                  `protobuf:"varint,23,opt,name=breakdown_step,json=breakdownStep"`
 	xxx_hidden_IncludeUsualRange    bool                   `protobuf:"varint,25,opt,name=include_usual_range,json=includeUsualRange"`
 	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
 	XXX_presence                    [1]uint32
@@ -876,6 +877,13 @@ func (x *InsightQuerySpec) GetSameProperties() []string {
 	return nil
 }
 
+func (x *InsightQuerySpec) GetBreakdownStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_BreakdownStep
+	}
+	return 0
+}
+
 func (x *InsightQuerySpec) GetIncludeUsualRange() bool {
 	if x != nil {
 		return x.xxx_hidden_IncludeUsualRange
@@ -885,7 +893,7 @@ func (x *InsightQuerySpec) GetIncludeUsualRange() bool {
 
 func (x *InsightQuerySpec) SetInsightType(v InsightType) {
 	x.xxx_hidden_InsightType = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 24)
 }
 
 func (x *InsightQuerySpec) SetEvents(v []*EventQuery) {
@@ -898,7 +906,7 @@ func (x *InsightQuerySpec) SetBreakdowns(v []*Breakdown) {
 
 func (x *InsightQuerySpec) SetBreakdownLimit(v int32) {
 	x.xxx_hidden_BreakdownLimit = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 24)
 }
 
 func (x *InsightQuerySpec) SetFilterGroups(v []*FilterGroup) {
@@ -907,7 +915,7 @@ func (x *InsightQuerySpec) SetFilterGroups(v []*FilterGroup) {
 
 func (x *InsightQuerySpec) SetFilterGroupsOperator(v v1.LogicalOperator) {
 	x.xxx_hidden_FilterGroupsOperator = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 24)
 }
 
 func (x *InsightQuerySpec) SetConversionWindow(v *durationpb.Duration) {
@@ -916,7 +924,7 @@ func (x *InsightQuerySpec) SetConversionWindow(v *durationpb.Duration) {
 
 func (x *InsightQuerySpec) SetIncludeStepTiming(v bool) {
 	x.xxx_hidden_IncludeStepTiming = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 24)
 }
 
 func (x *InsightQuerySpec) SetSession(v *SessionQuery) {
@@ -933,7 +941,7 @@ func (x *InsightQuerySpec) SetTopK(v *TopKQuery) {
 
 func (x *InsightQuerySpec) SetIncludeCookieless(v bool) {
 	x.xxx_hidden_IncludeCookieless = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 24)
 }
 
 func (x *InsightQuerySpec) SetMap(v *MapQuery) {
@@ -942,7 +950,7 @@ func (x *InsightQuerySpec) SetMap(v *MapQuery) {
 
 func (x *InsightQuerySpec) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 24)
 }
 
 func (x *InsightQuerySpec) SetFormulas(v []*Formula) {
@@ -951,7 +959,7 @@ func (x *InsightQuerySpec) SetFormulas(v []*Formula) {
 
 func (x *InsightQuerySpec) SetRetentionMeasure(v RetentionMeasure) {
 	x.xxx_hidden_RetentionMeasure = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionSpend(v *RetentionSpend) {
@@ -960,12 +968,12 @@ func (x *InsightQuerySpec) SetRetentionSpend(v *RetentionSpend) {
 
 func (x *InsightQuerySpec) SetRetentionJoin(v RetentionJoin) {
 	x.xxx_hidden_RetentionJoin = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionRollingDays(v bool) {
 	x.xxx_hidden_RetentionRollingDays = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 24)
 }
 
 func (x *InsightQuerySpec) SetRetentionDayRanges(v []*RetentionDayRange) {
@@ -974,16 +982,21 @@ func (x *InsightQuerySpec) SetRetentionDayRanges(v []*RetentionDayRange) {
 
 func (x *InsightQuerySpec) SetNestBreakdowns(v bool) {
 	x.xxx_hidden_NestBreakdowns = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 20, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 20, 24)
 }
 
 func (x *InsightQuerySpec) SetSameProperties(v []string) {
 	x.xxx_hidden_SameProperties = v
 }
 
+func (x *InsightQuerySpec) SetBreakdownStep(v int32) {
+	x.xxx_hidden_BreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 22, 24)
+}
+
 func (x *InsightQuerySpec) SetIncludeUsualRange(v bool) {
 	x.xxx_hidden_IncludeUsualRange = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 22, 23)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 23, 24)
 }
 
 func (x *InsightQuerySpec) HasInsightType() bool {
@@ -1098,11 +1111,18 @@ func (x *InsightQuerySpec) HasNestBreakdowns() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 20)
 }
 
-func (x *InsightQuerySpec) HasIncludeUsualRange() bool {
+func (x *InsightQuerySpec) HasBreakdownStep() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 22)
+}
+
+func (x *InsightQuerySpec) HasIncludeUsualRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 23)
 }
 
 func (x *InsightQuerySpec) ClearInsightType() {
@@ -1179,8 +1199,13 @@ func (x *InsightQuerySpec) ClearNestBreakdowns() {
 	x.xxx_hidden_NestBreakdowns = false
 }
 
-func (x *InsightQuerySpec) ClearIncludeUsualRange() {
+func (x *InsightQuerySpec) ClearBreakdownStep() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 22)
+	x.xxx_hidden_BreakdownStep = 0
+}
+
+func (x *InsightQuerySpec) ClearIncludeUsualRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 23)
 	x.xxx_hidden_IncludeUsualRange = false
 }
 
@@ -1281,10 +1306,17 @@ type InsightQuerySpec_builder struct {
 	// Counts each try of a person instead of each person once. The events of one try are one
 	// person's and have the same value of this property, such as attempt_id, order_id or
 	// request_id. The steps, conversion_window, the step times and breakdowns then go by try, and
-	// a try is under the breakdown values of its first step, as a person is without this field. An
-	// event without a value belongs to no try and isn't counted (see FunnelResult.step_events). At
-	// most one property. Only used for INSIGHT_TYPE_FUNNEL.
+	// a try is under the breakdown values of its first step, or of breakdown_step, as a person is
+	// without this field. An event without a value belongs to no try and isn't counted (see
+	// FunnelResult.step_events). At most one property. Only used for INSIGHT_TYPE_FUNNEL.
 	SameProperties []string
+	// Optional. The step that the values of the breakdowns come from, counted from 1. Step 1
+	// unless set. A person is then under the values they had the first time they got to this step,
+	// after the steps before it in order, and the series with the most people at this step keep
+	// their name. Whoever began and never got to it is in a series of their own (see
+	// FunnelSeries.before_breakdown_step). It can't be the last step, and all breakdowns have the
+	// same one. Only used for INSIGHT_TYPE_FUNNEL, with breakdowns.
+	BreakdownStep *int32
 	// Adds where each number of a trend usually lies, going by the days or weeks before it, as
 	// TrendsResult.usual_range: whether 23 sign-ups are few for a Tuesday. By hour, day or week. Only
 	// for trends of one line and without breakdowns: one event with a kind or combine_kinds, one
@@ -1297,59 +1329,63 @@ func (b0 InsightQuerySpec_builder) Build() *InsightQuerySpec {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.InsightType != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 24)
 		x.xxx_hidden_InsightType = *b.InsightType
 	}
 	x.xxx_hidden_Events = &b.Events
 	x.xxx_hidden_Breakdowns = &b.Breakdowns
 	if b.BreakdownLimit != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 24)
 		x.xxx_hidden_BreakdownLimit = *b.BreakdownLimit
 	}
 	x.xxx_hidden_FilterGroups = &b.FilterGroups
 	if b.FilterGroupsOperator != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 24)
 		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
 	}
 	x.xxx_hidden_ConversionWindow = b.ConversionWindow
 	if b.IncludeStepTiming != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 24)
 		x.xxx_hidden_IncludeStepTiming = *b.IncludeStepTiming
 	}
 	x.xxx_hidden_Session = b.Session
 	x.xxx_hidden_UserFlow = b.UserFlow
 	x.xxx_hidden_TopK = b.TopK
 	if b.IncludeCookieless != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 24)
 		x.xxx_hidden_IncludeCookieless = *b.IncludeCookieless
 	}
 	x.xxx_hidden_Map = b.Map
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 24)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
 	x.xxx_hidden_Formulas = &b.Formulas
 	if b.RetentionMeasure != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 24)
 		x.xxx_hidden_RetentionMeasure = *b.RetentionMeasure
 	}
 	x.xxx_hidden_RetentionSpend = b.RetentionSpend
 	if b.RetentionJoin != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 24)
 		x.xxx_hidden_RetentionJoin = *b.RetentionJoin
 	}
 	if b.RetentionRollingDays != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 24)
 		x.xxx_hidden_RetentionRollingDays = *b.RetentionRollingDays
 	}
 	x.xxx_hidden_RetentionDayRanges = &b.RetentionDayRanges
 	if b.NestBreakdowns != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 20, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 20, 24)
 		x.xxx_hidden_NestBreakdowns = *b.NestBreakdowns
 	}
 	x.xxx_hidden_SameProperties = b.SameProperties
+	if b.BreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 22, 24)
+		x.xxx_hidden_BreakdownStep = *b.BreakdownStep
+	}
 	if b.IncludeUsualRange != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 22, 23)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 23, 24)
 		x.xxx_hidden_IncludeUsualRange = *b.IncludeUsualRange
 	}
 	return m0
@@ -1596,6 +1632,7 @@ type QueryResponse struct {
 	xxx_hidden_Result      isQueryResponse_Result `protobuf_oneof:"result"`
 	xxx_hidden_ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=computed_at,json=computedAt"`
 	xxx_hidden_ChartUrl    *string                `protobuf:"bytes,13,opt,name=chart_url,json=chartUrl"`
+	xxx_hidden_EventNames  map[string]string      `protobuf:"bytes,15,rep,name=event_names,json=eventNames" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1743,6 +1780,13 @@ func (x *QueryResponse) GetChartUrl() string {
 	return ""
 }
 
+func (x *QueryResponse) GetEventNames() map[string]string {
+	if x != nil {
+		return x.xxx_hidden_EventNames
+	}
+	return nil
+}
+
 func (x *QueryResponse) SetTrends(v *TrendsResult) {
 	if v == nil {
 		x.xxx_hidden_Result = nil
@@ -1837,7 +1881,11 @@ func (x *QueryResponse) SetComputedAt(v *timestamppb.Timestamp) {
 
 func (x *QueryResponse) SetChartUrl(v string) {
 	x.xxx_hidden_ChartUrl = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *QueryResponse) SetEventNames(v map[string]string) {
+	x.xxx_hidden_EventNames = v
 }
 
 func (x *QueryResponse) HasResult() bool {
@@ -2100,6 +2148,9 @@ type QueryResponse_builder struct {
 	// SESSION_STATS, USUAL_RANGE and NEW_AND_LOST, which Insights doesn't draw, and when the server
 	// has no dashboard address.
 	ChartUrl *string
+	// What the request's saved events are called now. The key is the kind that stands for one in the request, and that
+	// event_kind has in the answer.
+	EventNames map[string]string
 }
 
 func (b0 QueryResponse_builder) Build() *QueryResponse {
@@ -2141,9 +2192,10 @@ func (b0 QueryResponse_builder) Build() *QueryResponse {
 	}
 	x.xxx_hidden_ComputedAt = b.ComputedAt
 	if b.ChartUrl != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_ChartUrl = b.ChartUrl
 	}
+	x.xxx_hidden_EventNames = b.EventNames
 	return m0
 }
 
@@ -4820,6 +4872,7 @@ type EventQuery struct {
 	xxx_hidden_Hidden              bool                   `protobuf:"varint,4,opt,name=hidden"`
 	xxx_hidden_Percentile          float64                `protobuf:"fixed64,5,opt,name=percentile"`
 	xxx_hidden_CombineKinds        bool                   `protobuf:"varint,6,opt,name=combine_kinds,json=combineKinds"`
+	xxx_hidden_OneOf               *[]*v1.EventFilter     `protobuf:"bytes,7,rep,name=one_of,json=oneOf"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -4898,33 +4951,46 @@ func (x *EventQuery) GetCombineKinds() bool {
 	return false
 }
 
+func (x *EventQuery) GetOneOf() []*v1.EventFilter {
+	if x != nil {
+		if x.xxx_hidden_OneOf != nil {
+			return *x.xxx_hidden_OneOf
+		}
+	}
+	return nil
+}
+
 func (x *EventQuery) SetEvent(v *v1.EventFilter) {
 	x.xxx_hidden_Event = v
 }
 
 func (x *EventQuery) SetAggregation(v AggregationType) {
 	x.xxx_hidden_Aggregation = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *EventQuery) SetAggregationProperty(v string) {
 	x.xxx_hidden_AggregationProperty = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *EventQuery) SetHidden(v bool) {
 	x.xxx_hidden_Hidden = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *EventQuery) SetPercentile(v float64) {
 	x.xxx_hidden_Percentile = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
 }
 
 func (x *EventQuery) SetCombineKinds(v bool) {
 	x.xxx_hidden_CombineKinds = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *EventQuery) SetOneOf(v []*v1.EventFilter) {
+	x.xxx_hidden_OneOf = &v
 }
 
 func (x *EventQuery) HasEvent() bool {
@@ -5020,6 +5086,9 @@ type EventQuery_builder struct {
 	// Without it trends has one series per kind. Ignored for an event with a kind, and by the
 	// other insight types, which count all kinds together.
 	CombineKinds *bool
+	// Only pug's server sets it, on its own copy of a request, to the events that the saved event in event.kind stands for. No
+	// request may have it, and it is in no answer.
+	OneOf []*v1.EventFilter
 }
 
 func (b0 EventQuery_builder) Build() *EventQuery {
@@ -5028,25 +5097,26 @@ func (b0 EventQuery_builder) Build() *EventQuery {
 	_, _ = b, x
 	x.xxx_hidden_Event = b.Event
 	if b.Aggregation != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_Aggregation = *b.Aggregation
 	}
 	if b.AggregationProperty != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_AggregationProperty = b.AggregationProperty
 	}
 	if b.Hidden != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_Hidden = *b.Hidden
 	}
 	if b.Percentile != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
 		x.xxx_hidden_Percentile = *b.Percentile
 	}
 	if b.CombineKinds != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
 		x.xxx_hidden_CombineKinds = *b.CombineKinds
 	}
+	x.xxx_hidden_OneOf = &b.OneOf
 	return m0
 }
 
@@ -6052,12 +6122,8 @@ func (b0 SessionMetricStats_builder) Build() *SessionMetricStats {
 }
 
 // UsualRangeResult is a count over time_range, and what is usual over the same clock
-// times in the project's timezone. Usual goes by the 10 most recent past days of the
-// same kind, Monday to Friday or Saturday and Sunday, at most 28 days back. A past
-// day doesn't count when it was nearly empty, with under 50 visitors in the 24 hours
-// from time_range's start, or when one of time_range's hours had nobody on it though
-// that hour's median is 10 or more: tracking was probably off. The request's filters
-// apply to all of these counts. A session query goes by sessions instead of visitors.
+// times in the project's timezone, by the 28 days before. The request's filters apply
+// to all of these counts. A session query goes by sessions instead of visitors.
 type UsualRangeResult struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Total       float64                `protobuf:"fixed64,1,opt,name=total"`
@@ -6160,18 +6226,21 @@ type UsualRangeResult_builder struct {
 
 	// The count over time_range: the number a SEGMENTATION query returns.
 	Total *float64
-	// The median of the same count on the past days. When time_range touches two
-	// days, both have to be of the same kind as the days they stand for. Absent with
-	// fewer than 3 such past days, or when the middle one of them has under 500
-	// visitors in the 24 hours from time_range's start.
+	// The median of the same count on the 10 most recent past days of the same kind,
+	// Monday to Friday or Saturday and Sunday. When time_range touches two days, both
+	// have to be of the same kind as the days they stand for. A past day doesn't count
+	// when it was nearly empty, with under 50 visitors in the 24 hours from time_range's
+	// start, or when one of time_range's hours had nobody on it though that hour's
+	// median is 10 or more: tracking was probably off. Absent with fewer than 3 past
+	// days that count, or when the middle one of them has under 500 visitors in the 24
+	// hours from time_range's start.
 	UsualTotal *float64
-	// What is usual for each hour of time_range so far, by the past days of the same
-	// kind as the hour's own day: the lowest and the highest count of that clock hour on
-	// them, but for the days that were odd in it, with over 1.5 times its median count or
-	// under two thirds of it. Those stay in when fewer than 5 days would be left, or when
-	// the median is 0. The hour time_range ends in is compared with the same part of it.
-	// An hour with fewer than 5 past days, or with under 500 visitors on the middle one,
-	// is left out.
+	// What is usual for each hour of time_range so far: the range that a trend by the
+	// hour with include_usual_range has there. The hour time_range ends in is compared
+	// with the same part of it on the days before, and so is one that its start cuts. An
+	// hour with fewer than 14 days before it is left out, and so is one whose own kind of
+	// day has too few past days that count, or too few visitors on them, for a
+	// usual_total.
 	Points []*UsualRangePoint
 }
 
@@ -7222,15 +7291,19 @@ func (b0 NewAndLostPeriod_builder) Build() *NewAndLostPeriod {
 	return m0
 }
 
-// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
-// and none when nobody took the first step. When no breakdown is requested, there is one series
-// with an empty breakdown map, and none when nobody did anything that fits a step.
+// FunnelResult contains one FunnelSeries for each breakdown combination that a first step had, or
+// the step of breakdown_step, and none when nobody took the first step. When no breakdown is
+// requested, there is one series with an empty breakdown map, and none when nobody did anything
+// that fits a step.
 type FunnelResult struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Series         *[]*FunnelSeries       `protobuf:"bytes,1,rep,name=series"`
 	xxx_hidden_SameProperties []string               `protobuf:"bytes,2,rep,name=same_properties,json=sameProperties"`
 	xxx_hidden_StepEvents     *[]*FunnelStepEvents   `protobuf:"bytes,3,rep,name=step_events,json=stepEvents"`
+	xxx_hidden_BreakdownStep  int32                  `protobuf:"varint,4,opt,name=breakdown_step,json=breakdownStep"`
 	xxx_hidden_FinalTime      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=final_time,json=finalTime"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -7285,6 +7358,13 @@ func (x *FunnelResult) GetStepEvents() []*FunnelStepEvents {
 	return nil
 }
 
+func (x *FunnelResult) GetBreakdownStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_BreakdownStep
+	}
+	return 0
+}
+
 func (x *FunnelResult) GetFinalTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_FinalTime
@@ -7304,8 +7384,20 @@ func (x *FunnelResult) SetStepEvents(v []*FunnelStepEvents) {
 	x.xxx_hidden_StepEvents = &v
 }
 
+func (x *FunnelResult) SetBreakdownStep(v int32) {
+	x.xxx_hidden_BreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
 func (x *FunnelResult) SetFinalTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_FinalTime = v
+}
+
+func (x *FunnelResult) HasBreakdownStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
 func (x *FunnelResult) HasFinalTime() bool {
@@ -7313,6 +7405,11 @@ func (x *FunnelResult) HasFinalTime() bool {
 		return false
 	}
 	return x.xxx_hidden_FinalTime != nil
+}
+
+func (x *FunnelResult) ClearBreakdownStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_BreakdownStep = 0
 }
 
 func (x *FunnelResult) ClearFinalTime() {
@@ -7328,6 +7425,9 @@ type FunnelResult_builder struct {
 	SameProperties []string
 	// One for each step, in their order. Only with same_properties, and also when no try was found.
 	StepEvents []*FunnelStepEvents
+	// spec.breakdown_step, if the values come from that step. Unset when they come from step 1
+	// because the spec doesn't name one, or because the server is from before that field.
+	BreakdownStep *int32
 	// When the counts will be final. time_range is over, but conversion_window isn't yet for those
 	// who took the first step at its end, so more of them can still get further. Absent once the
 	// counts are final, and without a conversion_window. Also absent for a time_range that goes on
@@ -7342,6 +7442,10 @@ func (b0 FunnelResult_builder) Build() *FunnelResult {
 	x.xxx_hidden_Series = &b.Series
 	x.xxx_hidden_SameProperties = b.SameProperties
 	x.xxx_hidden_StepEvents = &b.StepEvents
+	if b.BreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_BreakdownStep = *b.BreakdownStep
+	}
 	x.xxx_hidden_FinalTime = b.FinalTime
 	return m0
 }
@@ -7459,13 +7563,17 @@ func (b0 FunnelStepEvents_builder) Build() *FunnelStepEvents {
 // FunnelSeries groups funnel steps for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list. A person, or a try with
 // same_properties, is under the values that their first step had, which is the earliest event
-// in time_range that fits step 1. Whoever never took it is in no series.
+// in time_range that fits step 1, or with breakdown_step under those they had the first time
+// they got to that step. Whoever never took step 1 is in no series.
 type FunnelSeries struct {
-	state                protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	xxx_hidden_Steps     *[]*FunnelStep         `protobuf:"bytes,2,rep,name=steps"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Breakdown           map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Steps               *[]*FunnelStep         `protobuf:"bytes,2,rep,name=steps"`
+	xxx_hidden_BeforeBreakdownStep bool                   `protobuf:"varint,3,opt,name=before_breakdown_step,json=beforeBreakdownStep"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *FunnelSeries) Reset() {
@@ -7509,6 +7617,13 @@ func (x *FunnelSeries) GetSteps() []*FunnelStep {
 	return nil
 }
 
+func (x *FunnelSeries) GetBeforeBreakdownStep() bool {
+	if x != nil {
+		return x.xxx_hidden_BeforeBreakdownStep
+	}
+	return false
+}
+
 func (x *FunnelSeries) SetBreakdown(v map[string]string) {
 	x.xxx_hidden_Breakdown = v
 }
@@ -7517,11 +7632,32 @@ func (x *FunnelSeries) SetSteps(v []*FunnelStep) {
 	x.xxx_hidden_Steps = &v
 }
 
+func (x *FunnelSeries) SetBeforeBreakdownStep(v bool) {
+	x.xxx_hidden_BeforeBreakdownStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *FunnelSeries) HasBeforeBreakdownStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FunnelSeries) ClearBeforeBreakdownStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_BeforeBreakdownStep = false
+}
+
 type FunnelSeries_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Breakdown map[string]string
 	Steps     []*FunnelStep
+	// Whoever began and never got to FunnelResult.breakdown_step, so they have no values and
+	// breakdown is empty. There is at most one such series, the last one. "$others" leaves these
+	// people out, and none of its steps has a timing.
+	BeforeBreakdownStep *bool
 }
 
 func (b0 FunnelSeries_builder) Build() *FunnelSeries {
@@ -7530,6 +7666,10 @@ func (b0 FunnelSeries_builder) Build() *FunnelSeries {
 	_, _ = b, x
 	x.xxx_hidden_Breakdown = b.Breakdown
 	x.xxx_hidden_Steps = &b.Steps
+	if b.BeforeBreakdownStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_BeforeBreakdownStep = *b.BeforeBreakdownStep
+	}
 	return m0
 }
 
@@ -9092,7 +9232,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb2\xbb\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe1\xc5\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -9122,12 +9262,15 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
 	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges\x12'\n" +
 	"\x0fnest_breakdowns\x18\x15 \x01(\bR\x0enestBreakdowns\x12N\n" +
-	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x12.\n" +
-	"\x13include_usual_range\x18\x19 \x01(\bR\x11includeUsualRange:\xee\xab\x01\xbaH\xe9\xab\x01\x1a\xa5\x02\n" +
+	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x120\n" +
+	"\x0ebreakdown_step\x18\x17 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x01R\rbreakdownStep\x12.\n" +
+	"\x13include_usual_range\x18\x19 \x01(\bR\x11includeUsualRange:\xeb\xb5\x01\xbaH\xe6\xb5\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xd3\x01\n" +
-	".insight_query_spec.funnel_only_same_properties\x125same_properties is only valid for funnel insight type\x1ajthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.same_properties.size() == 0\x1a\xa7\x03\n" +
+	".insight_query_spec.funnel_only_same_properties\x125same_properties is only valid for funnel insight type\x1ajthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.same_properties.size() == 0\x1a\x82\x02\n" +
+	"3insight_query_spec.breakdown_step_only_split_funnel\x12Dbreakdown_step is only valid for funnel insight type with breakdowns\x1a\x84\x01!has(this.breakdown_step)|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL  && this.breakdowns.size() > 0)\x1a\xd7\x01\n" +
+	"-insight_query_spec.breakdown_step_before_last\x12`breakdown_step must be a step before the last one, since no step comes after that one to compare\x1aDthis.breakdown_step <= 1 || this.breakdown_step < this.events.size()\x1a\xa7\x03\n" +
 	"3insight_query_spec.session_only_trends_segmentation\x12[session is only valid for trends, segmentation, session stats and usual range insight types\x1a\x92\x02!has(this.session) || this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS,  shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE]\x1a\x82\x01\n" +
 	"$insight_query_spec.session_no_events\x12+session insights cannot also specify events\x1a-!has(this.session) || this.events.size() == 0\x1a\xfb\x01\n" +
 	"*insight_query_spec.session_metric_required\x12Ltrends, segmentation and usual range session insights require session.metric\x1a\x7f!has(this.session) || has(this.session.metric)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\x1a\xf2\x01\n" +
@@ -9163,7 +9306,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xf2\t\n" +
 	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12\xac\x01aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for how often and for the second event of retention\x1a\x87\bthis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN] || this.events.all(e, e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
-	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xd9\x06\n" +
+	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\x9b\x06\n" +
+	"-insight_query_spec.saved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x82\x05this.events.size() > 50|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')&& !this.user_flow.after.kind.startsWith('@') && !this.user_flow.before.kind.startsWith('@')&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')&& !this.retention_spend.event.kind.startsWith('@')&& (this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR] || this.events.all(e, !e.event.kind.startsWith('@'))))\x1a\xd9\x06\n" +
 	",insight_query_spec.nest_breakdowns_one_total\x12\xb3\x01nest_breakdowns requires trends of one event, with a kind or combine_kinds and aggregation TOTAL or SUM, or of session.metric SESSIONS, with two or more breakdowns and no formulas\x1a\xf2\x04!this.nest_breakdowns|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS  && (has(this.session)    ? this.session.metric == shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS    : this.events.size() == 1      && (this.events[0].event.kind != '' || this.events[0].combine_kinds)      && this.events[0].aggregation in [          shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM        ])  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)\x1a\xd7\x04\n" +
 	"'insight_query_spec.usual_range_one_line\x12\xa6\x01include_usual_range requires trends of one line: one event with a kind or combine_kinds, one session metric, or one formula with every event hidden, and no breakdowns\x1a\x82\x03this.events.size() > 50 || !this.include_usual_range|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS  && this.breakdowns.size() == 0  && (has(this.session)    || (this.events.all(e, e.event.kind != '' || e.combine_kinds)      && (this.formulas.size() == 0        ? this.events.size() == 1        : this.formulas.size() == 1 && this.events.all(e, e.hidden)))))\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
@@ -9219,7 +9363,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"&query_request.comparison_within_a_year\x12>comparison_time_range must start within 370 days of time_range\x1ao!has(this.comparison_time_range) || this.comparison_time_range.from >= this.time_range.from - duration('8880h')J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fR\finsight_typeR\x06eventsR\n" +
-	"breakdownsR\x0fbreakdown_limitR\rfilter_groupsR\x16filter_groups_operatorR\x11conversion_windowR\x13include_step_timing\"\xef\x06\n" +
+	"breakdownsR\x0fbreakdown_limitR\rfilter_groupsR\x16filter_groups_operatorR\x11conversion_windowR\x13include_step_timing\"\x82\b\n" +
 	"\rQueryResponse\x12:\n" +
 	"\x06trends\x18\x02 \x01(\v2 .shared.insights.v1.TrendsResultH\x00R\x06trends\x12L\n" +
 	"\fsegmentation\x18\x03 \x01(\v2&.shared.insights.v1.SegmentationResultH\x00R\fsegmentation\x12:\n" +
@@ -9237,13 +9381,18 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"newAndLost\x12;\n" +
 	"\vcomputed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"computedAt\x12\x1b\n" +
-	"\tchart_url\x18\r \x01(\tR\bchartUrlB\b\n" +
-	"\x06resultJ\x04\b\x01\x10\x02\"\x90\x03\n" +
+	"\tchart_url\x18\r \x01(\tR\bchartUrl\x12R\n" +
+	"\vevent_names\x18\x0f \x03(\v21.shared.insights.v1.QueryResponse.EventNamesEntryR\n" +
+	"eventNames\x1a=\n" +
+	"\x0fEventNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
+	"\x06resultJ\x04\b\x01\x10\x02\"\xc0\x04\n" +
 	"\x13SegmentUsersRequest\x12;\n" +
 	"\n" +
-	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12B\n" +
-	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x102R\x06events\x12'\n" +
+	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12\xf1\x01\n" +
+	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\xb8\x01\xbaH\xb4\x01\x92\x01\xb0\x01\b\x01\x102\"\xa9\x01\xba\x01\xa5\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a !this.event.kind.startsWith('@')R\x06events\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12'\n" +
 	"\n" +
@@ -9362,7 +9511,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\vFilterGroup\x12?\n" +
 	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x102R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\x9d\b\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xd6\b\n" +
 	"\n" +
 	"EventQuery\x12,\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05event\x12O\n" +
@@ -9372,7 +9521,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
 	"percentile\x18\x05 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x9a\x99\x99\x99\x99\xf9X@)\x00\x00\x00\x00\x00\x00\xf0?R\n" +
 	"percentile\x12#\n" +
-	"\rcombine_kinds\x18\x06 \x01(\bR\fcombineKinds:\xc6\x05\xbaH\xc2\x05\x1a\xd4\x03\n" +
+	"\rcombine_kinds\x18\x06 \x01(\bR\fcombineKinds\x127\n" +
+	"\x06one_of\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x10\x00R\x05oneOf:\xc6\x05\xbaH\xc2\x05\x1a\xd4\x03\n" +
 	"-event_query.property_required_for_numeric_agg\x12daggregation_property is required for every aggregation type but TOTAL, UNIQUE_USERS and PER_USER_AVG\x1a\xbc\x02this.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG] || this.aggregation_property != ''\x1a\xe8\x01\n" +
 	"&event_query.percentile_with_percentile\x12Qpercentile is required for the aggregation type PERCENTILE, and no other takes it\x1akhas(this.percentile)== (this.aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_PERCENTILE)\"m\n" +
 	"\aFormula\x12E\n" +
@@ -9452,21 +9602,23 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"back_count\x18\x03 \x01(\x03R\tbackCount\x12!\n" +
 	"\fstayed_count\x18\x04 \x01(\x03R\vstayedCount\x12\x1d\n" +
 	"\n" +
-	"lost_count\x18\x05 \x01(\x03R\tlostCount\"\x95\x02\n" +
+	"lost_count\x18\x05 \x01(\x03R\tlostCount\"\xbc\x02\n" +
 	"\fFunnelResult\x128\n" +
 	"\x06series\x18\x01 \x03(\v2 .shared.insights.v1.FunnelSeriesR\x06series\x12I\n" +
 	"\x0fsame_properties\x18\x02 \x03(\tB \xbaH\x1d\x92\x01\x1a\"\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties\x12E\n" +
 	"\vstep_events\x18\x03 \x03(\v2$.shared.insights.v1.FunnelStepEventsR\n" +
-	"stepEvents\x129\n" +
+	"stepEvents\x12%\n" +
+	"\x0ebreakdown_step\x18\x04 \x01(\x05R\rbreakdownStep\x129\n" +
 	"\n" +
 	"final_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tfinalTime\"c\n" +
 	"\x10FunnelStepEvents\x12\x1f\n" +
 	"\vevent_count\x18\x01 \x01(\x03R\n" +
 	"eventCount\x12.\n" +
-	"\x13skipped_event_count\x18\x02 \x01(\x03R\x11skippedEventCount\"\xd1\x01\n" +
+	"\x13skipped_event_count\x18\x02 \x01(\x03R\x11skippedEventCount\"\x85\x02\n" +
 	"\fFunnelSeries\x12M\n" +
 	"\tbreakdown\x18\x01 \x03(\v2/.shared.insights.v1.FunnelSeries.BreakdownEntryR\tbreakdown\x124\n" +
-	"\x05steps\x18\x02 \x03(\v2\x1e.shared.insights.v1.FunnelStepR\x05steps\x1a<\n" +
+	"\x05steps\x18\x02 \x03(\v2\x1e.shared.insights.v1.FunnelStepR\x05steps\x122\n" +
+	"\x15before_breakdown_step\x18\x03 \x01(\bR\x13beforeBreakdownStep\x1a<\n" +
 	"\x0eBreakdownEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x98\x01\n" +
@@ -9600,7 +9752,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\bGetGuide\x12#.shared.insights.v1.GetGuideRequest\x1a$.shared.insights.v1.GetGuideResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_insights_v1_insights_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_shared_insights_v1_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_shared_insights_v1_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_shared_insights_v1_insights_proto_goTypes = []any{
 	(InsightType)(0),                   // 0: shared.insights.v1.InsightType
 	(Granularity)(0),                   // 1: shared.insights.v1.Granularity
@@ -9663,27 +9815,28 @@ var file_shared_insights_v1_insights_proto_goTypes = []any{
 	(*GetPropertyValuesResponse)(nil),  // 58: shared.insights.v1.GetPropertyValuesResponse
 	(*GetGuideRequest)(nil),            // 59: shared.insights.v1.GetGuideRequest
 	(*GetGuideResponse)(nil),           // 60: shared.insights.v1.GetGuideResponse
-	nil,                                // 61: shared.insights.v1.TrendSeries.BreakdownEntry
-	nil,                                // 62: shared.insights.v1.FunnelSeries.BreakdownEntry
-	nil,                                // 63: shared.insights.v1.RetentionSeries.BreakdownEntry
-	(v1.LogicalOperator)(0),            // 64: common.v1.LogicalOperator
-	(*durationpb.Duration)(nil),        // 65: google.protobuf.Duration
-	(*v1.TimeRange)(nil),               // 66: common.v1.TimeRange
-	(*timestamppb.Timestamp)(nil),      // 67: google.protobuf.Timestamp
-	(*v1.EventFilter)(nil),             // 68: common.v1.EventFilter
-	(*structpb.Struct)(nil),            // 69: google.protobuf.Struct
-	(*v1.PropertyFilter)(nil),          // 70: common.v1.PropertyFilter
-	(v1.PropertySource)(0),             // 71: common.v1.PropertySource
-	(*v1.GetFilterSchemaRequest)(nil),  // 72: common.v1.GetFilterSchemaRequest
-	(*v1.GetFilterSchemaResponse)(nil), // 73: common.v1.GetFilterSchemaResponse
+	nil,                                // 61: shared.insights.v1.QueryResponse.EventNamesEntry
+	nil,                                // 62: shared.insights.v1.TrendSeries.BreakdownEntry
+	nil,                                // 63: shared.insights.v1.FunnelSeries.BreakdownEntry
+	nil,                                // 64: shared.insights.v1.RetentionSeries.BreakdownEntry
+	(v1.LogicalOperator)(0),            // 65: common.v1.LogicalOperator
+	(*durationpb.Duration)(nil),        // 66: google.protobuf.Duration
+	(*v1.TimeRange)(nil),               // 67: common.v1.TimeRange
+	(*timestamppb.Timestamp)(nil),      // 68: google.protobuf.Timestamp
+	(*v1.EventFilter)(nil),             // 69: common.v1.EventFilter
+	(*structpb.Struct)(nil),            // 70: google.protobuf.Struct
+	(*v1.PropertyFilter)(nil),          // 71: common.v1.PropertyFilter
+	(v1.PropertySource)(0),             // 72: common.v1.PropertySource
+	(*v1.GetFilterSchemaRequest)(nil),  // 73: common.v1.GetFilterSchemaRequest
+	(*v1.GetFilterSchemaResponse)(nil), // 74: common.v1.GetFilterSchemaResponse
 }
 var file_shared_insights_v1_insights_proto_depIdxs = []int32{
 	0,   // 0: shared.insights.v1.InsightQuerySpec.insight_type:type_name -> shared.insights.v1.InsightType
 	28,  // 1: shared.insights.v1.InsightQuerySpec.events:type_name -> shared.insights.v1.EventQuery
 	30,  // 2: shared.insights.v1.InsightQuerySpec.breakdowns:type_name -> shared.insights.v1.Breakdown
 	27,  // 3: shared.insights.v1.InsightQuerySpec.filter_groups:type_name -> shared.insights.v1.FilterGroup
-	64,  // 4: shared.insights.v1.InsightQuerySpec.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	65,  // 5: shared.insights.v1.InsightQuerySpec.conversion_window:type_name -> google.protobuf.Duration
+	65,  // 4: shared.insights.v1.InsightQuerySpec.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	66,  // 5: shared.insights.v1.InsightQuerySpec.conversion_window:type_name -> google.protobuf.Duration
 	17,  // 6: shared.insights.v1.InsightQuerySpec.session:type_name -> shared.insights.v1.SessionQuery
 	18,  // 7: shared.insights.v1.InsightQuerySpec.user_flow:type_name -> shared.insights.v1.UserFlowQuery
 	19,  // 8: shared.insights.v1.InsightQuerySpec.top_k:type_name -> shared.insights.v1.TopKQuery
@@ -9694,10 +9847,10 @@ var file_shared_insights_v1_insights_proto_depIdxs = []int32{
 	4,   // 13: shared.insights.v1.InsightQuerySpec.retention_join:type_name -> shared.insights.v1.RetentionJoin
 	15,  // 14: shared.insights.v1.InsightQuerySpec.retention_day_ranges:type_name -> shared.insights.v1.RetentionDayRange
 	10,  // 15: shared.insights.v1.QueryRequest.spec:type_name -> shared.insights.v1.InsightQuerySpec
-	66,  // 16: shared.insights.v1.QueryRequest.time_range:type_name -> common.v1.TimeRange
+	67,  // 16: shared.insights.v1.QueryRequest.time_range:type_name -> common.v1.TimeRange
 	1,   // 17: shared.insights.v1.QueryRequest.granularity:type_name -> shared.insights.v1.Granularity
-	66,  // 18: shared.insights.v1.QueryRequest.comparison_time_range:type_name -> common.v1.TimeRange
-	65,  // 19: shared.insights.v1.QueryRequest.max_age:type_name -> google.protobuf.Duration
+	67,  // 18: shared.insights.v1.QueryRequest.comparison_time_range:type_name -> common.v1.TimeRange
+	66,  // 19: shared.insights.v1.QueryRequest.max_age:type_name -> google.protobuf.Duration
 	31,  // 20: shared.insights.v1.QueryResponse.trends:type_name -> shared.insights.v1.TrendsResult
 	35,  // 21: shared.insights.v1.QueryResponse.segmentation:type_name -> shared.insights.v1.SegmentationResult
 	46,  // 22: shared.insights.v1.QueryResponse.funnel:type_name -> shared.insights.v1.FunnelResult
@@ -9709,89 +9862,91 @@ var file_shared_insights_v1_insights_proto_depIdxs = []int32{
 	40,  // 28: shared.insights.v1.QueryResponse.how_often:type_name -> shared.insights.v1.HowOftenResult
 	42,  // 29: shared.insights.v1.QueryResponse.weekday_hour:type_name -> shared.insights.v1.WeekdayHourResult
 	44,  // 30: shared.insights.v1.QueryResponse.new_and_lost:type_name -> shared.insights.v1.NewAndLostResult
-	67,  // 31: shared.insights.v1.QueryResponse.computed_at:type_name -> google.protobuf.Timestamp
-	66,  // 32: shared.insights.v1.SegmentUsersRequest.time_range:type_name -> common.v1.TimeRange
-	28,  // 33: shared.insights.v1.SegmentUsersRequest.events:type_name -> shared.insights.v1.EventQuery
-	27,  // 34: shared.insights.v1.SegmentUsersRequest.filter_groups:type_name -> shared.insights.v1.FilterGroup
-	64,  // 35: shared.insights.v1.SegmentUsersRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	68,  // 36: shared.insights.v1.RetentionSpend.event:type_name -> common.v1.EventFilter
-	5,   // 37: shared.insights.v1.SessionQuery.metric:type_name -> shared.insights.v1.SessionMetric
-	68,  // 38: shared.insights.v1.SessionQuery.scope:type_name -> common.v1.EventFilter
-	5,   // 39: shared.insights.v1.SessionQuery.metrics:type_name -> shared.insights.v1.SessionMetric
-	6,   // 40: shared.insights.v1.UserFlowQuery.node_kind:type_name -> shared.insights.v1.UserFlowQuery.NodeKind
-	7,   // 41: shared.insights.v1.UserFlowQuery.group_by:type_name -> shared.insights.v1.UserFlowQuery.GroupBy
-	68,  // 42: shared.insights.v1.UserFlowQuery.scope:type_name -> common.v1.EventFilter
-	68,  // 43: shared.insights.v1.UserFlowQuery.after:type_name -> common.v1.EventFilter
-	68,  // 44: shared.insights.v1.UserFlowQuery.before:type_name -> common.v1.EventFilter
-	65,  // 45: shared.insights.v1.UserFlowQuery.within:type_name -> google.protobuf.Duration
-	8,   // 46: shared.insights.v1.TopKQuery.dimension:type_name -> shared.insights.v1.TopKQuery.Dimension
-	68,  // 47: shared.insights.v1.TopKQuery.scope:type_name -> common.v1.EventFilter
-	2,   // 48: shared.insights.v1.TopKQuery.metric:type_name -> shared.insights.v1.AggregationType
-	21,  // 49: shared.insights.v1.TopKResult.rows:type_name -> shared.insights.v1.TopKRow
-	23,  // 50: shared.insights.v1.TopKRow.profile:type_name -> shared.insights.v1.TopKProfile
-	68,  // 51: shared.insights.v1.MapQuery.scope:type_name -> common.v1.EventFilter
-	2,   // 52: shared.insights.v1.MapQuery.metric:type_name -> shared.insights.v1.AggregationType
-	69,  // 53: shared.insights.v1.TopKProfile.properties:type_name -> google.protobuf.Struct
-	9,   // 54: shared.insights.v1.UserFlowNode.role:type_name -> shared.insights.v1.UserFlowNode.Role
-	24,  // 55: shared.insights.v1.UserFlowResult.nodes:type_name -> shared.insights.v1.UserFlowNode
-	25,  // 56: shared.insights.v1.UserFlowResult.links:type_name -> shared.insights.v1.UserFlowLink
-	67,  // 57: shared.insights.v1.UserFlowResult.final_time:type_name -> google.protobuf.Timestamp
-	70,  // 58: shared.insights.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
-	64,  // 59: shared.insights.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
-	68,  // 60: shared.insights.v1.EventQuery.event:type_name -> common.v1.EventFilter
-	2,   // 61: shared.insights.v1.EventQuery.aggregation:type_name -> shared.insights.v1.AggregationType
-	34,  // 62: shared.insights.v1.TrendsResult.series:type_name -> shared.insights.v1.TrendSeries
-	33,  // 63: shared.insights.v1.TrendsResult.nested_totals:type_name -> shared.insights.v1.NestedTotal
-	32,  // 64: shared.insights.v1.TrendsResult.usual_range:type_name -> shared.insights.v1.TrendsUsualRange
-	39,  // 65: shared.insights.v1.TrendsUsualRange.points:type_name -> shared.insights.v1.UsualRangePoint
-	61,  // 66: shared.insights.v1.TrendSeries.breakdown:type_name -> shared.insights.v1.TrendSeries.BreakdownEntry
-	56,  // 67: shared.insights.v1.TrendSeries.points:type_name -> shared.insights.v1.DataPoint
-	37,  // 68: shared.insights.v1.SessionStatsResult.metrics:type_name -> shared.insights.v1.SessionMetricStats
-	5,   // 69: shared.insights.v1.SessionMetricStats.metric:type_name -> shared.insights.v1.SessionMetric
-	56,  // 70: shared.insights.v1.SessionMetricStats.points:type_name -> shared.insights.v1.DataPoint
-	39,  // 71: shared.insights.v1.UsualRangeResult.points:type_name -> shared.insights.v1.UsualRangePoint
-	67,  // 72: shared.insights.v1.UsualRangePoint.time:type_name -> google.protobuf.Timestamp
-	41,  // 73: shared.insights.v1.HowOftenResult.ranges:type_name -> shared.insights.v1.HowOftenRange
-	43,  // 74: shared.insights.v1.WeekdayHourResult.hours:type_name -> shared.insights.v1.WeekdayHour
-	45,  // 75: shared.insights.v1.NewAndLostResult.periods:type_name -> shared.insights.v1.NewAndLostPeriod
-	1,   // 76: shared.insights.v1.NewAndLostResult.granularity:type_name -> shared.insights.v1.Granularity
-	67,  // 77: shared.insights.v1.NewAndLostResult.history_start_time:type_name -> google.protobuf.Timestamp
-	67,  // 78: shared.insights.v1.NewAndLostPeriod.time:type_name -> google.protobuf.Timestamp
-	48,  // 79: shared.insights.v1.FunnelResult.series:type_name -> shared.insights.v1.FunnelSeries
-	47,  // 80: shared.insights.v1.FunnelResult.step_events:type_name -> shared.insights.v1.FunnelStepEvents
-	67,  // 81: shared.insights.v1.FunnelResult.final_time:type_name -> google.protobuf.Timestamp
-	62,  // 82: shared.insights.v1.FunnelSeries.breakdown:type_name -> shared.insights.v1.FunnelSeries.BreakdownEntry
-	51,  // 83: shared.insights.v1.FunnelSeries.steps:type_name -> shared.insights.v1.FunnelStep
-	65,  // 84: shared.insights.v1.DistributionBucket.upper_bound:type_name -> google.protobuf.Duration
-	65,  // 85: shared.insights.v1.StepTiming.avg:type_name -> google.protobuf.Duration
-	65,  // 86: shared.insights.v1.StepTiming.median:type_name -> google.protobuf.Duration
-	65,  // 87: shared.insights.v1.StepTiming.p95:type_name -> google.protobuf.Duration
-	49,  // 88: shared.insights.v1.StepTiming.distribution:type_name -> shared.insights.v1.DistributionBucket
-	50,  // 89: shared.insights.v1.FunnelStep.timing:type_name -> shared.insights.v1.StepTiming
-	53,  // 90: shared.insights.v1.RetentionResult.series:type_name -> shared.insights.v1.RetentionSeries
-	55,  // 91: shared.insights.v1.RetentionResult.overall:type_name -> shared.insights.v1.RetentionOverall
-	63,  // 92: shared.insights.v1.RetentionSeries.breakdown:type_name -> shared.insights.v1.RetentionSeries.BreakdownEntry
-	54,  // 93: shared.insights.v1.RetentionSeries.cohorts:type_name -> shared.insights.v1.RetentionCohort
-	55,  // 94: shared.insights.v1.RetentionSeries.overall:type_name -> shared.insights.v1.RetentionOverall
-	56,  // 95: shared.insights.v1.RetentionCohort.points:type_name -> shared.insights.v1.DataPoint
-	67,  // 96: shared.insights.v1.DataPoint.time:type_name -> google.protobuf.Timestamp
-	71,  // 97: shared.insights.v1.GetPropertyValuesRequest.source:type_name -> common.v1.PropertySource
-	0,   // 98: shared.insights.v1.GetGuideRequest.insight_type:type_name -> shared.insights.v1.InsightType
-	11,  // 99: shared.insights.v1.InsightsService.Query:input_type -> shared.insights.v1.QueryRequest
-	13,  // 100: shared.insights.v1.InsightsService.SegmentUsers:input_type -> shared.insights.v1.SegmentUsersRequest
-	72,  // 101: shared.insights.v1.InsightsService.GetFilterSchema:input_type -> common.v1.GetFilterSchemaRequest
-	57,  // 102: shared.insights.v1.InsightsService.GetPropertyValues:input_type -> shared.insights.v1.GetPropertyValuesRequest
-	59,  // 103: shared.insights.v1.InsightsService.GetGuide:input_type -> shared.insights.v1.GetGuideRequest
-	12,  // 104: shared.insights.v1.InsightsService.Query:output_type -> shared.insights.v1.QueryResponse
-	14,  // 105: shared.insights.v1.InsightsService.SegmentUsers:output_type -> shared.insights.v1.SegmentUsersResponse
-	73,  // 106: shared.insights.v1.InsightsService.GetFilterSchema:output_type -> common.v1.GetFilterSchemaResponse
-	58,  // 107: shared.insights.v1.InsightsService.GetPropertyValues:output_type -> shared.insights.v1.GetPropertyValuesResponse
-	60,  // 108: shared.insights.v1.InsightsService.GetGuide:output_type -> shared.insights.v1.GetGuideResponse
-	104, // [104:109] is the sub-list for method output_type
-	99,  // [99:104] is the sub-list for method input_type
-	99,  // [99:99] is the sub-list for extension type_name
-	99,  // [99:99] is the sub-list for extension extendee
-	0,   // [0:99] is the sub-list for field type_name
+	68,  // 31: shared.insights.v1.QueryResponse.computed_at:type_name -> google.protobuf.Timestamp
+	61,  // 32: shared.insights.v1.QueryResponse.event_names:type_name -> shared.insights.v1.QueryResponse.EventNamesEntry
+	67,  // 33: shared.insights.v1.SegmentUsersRequest.time_range:type_name -> common.v1.TimeRange
+	28,  // 34: shared.insights.v1.SegmentUsersRequest.events:type_name -> shared.insights.v1.EventQuery
+	27,  // 35: shared.insights.v1.SegmentUsersRequest.filter_groups:type_name -> shared.insights.v1.FilterGroup
+	65,  // 36: shared.insights.v1.SegmentUsersRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	69,  // 37: shared.insights.v1.RetentionSpend.event:type_name -> common.v1.EventFilter
+	5,   // 38: shared.insights.v1.SessionQuery.metric:type_name -> shared.insights.v1.SessionMetric
+	69,  // 39: shared.insights.v1.SessionQuery.scope:type_name -> common.v1.EventFilter
+	5,   // 40: shared.insights.v1.SessionQuery.metrics:type_name -> shared.insights.v1.SessionMetric
+	6,   // 41: shared.insights.v1.UserFlowQuery.node_kind:type_name -> shared.insights.v1.UserFlowQuery.NodeKind
+	7,   // 42: shared.insights.v1.UserFlowQuery.group_by:type_name -> shared.insights.v1.UserFlowQuery.GroupBy
+	69,  // 43: shared.insights.v1.UserFlowQuery.scope:type_name -> common.v1.EventFilter
+	69,  // 44: shared.insights.v1.UserFlowQuery.after:type_name -> common.v1.EventFilter
+	69,  // 45: shared.insights.v1.UserFlowQuery.before:type_name -> common.v1.EventFilter
+	66,  // 46: shared.insights.v1.UserFlowQuery.within:type_name -> google.protobuf.Duration
+	8,   // 47: shared.insights.v1.TopKQuery.dimension:type_name -> shared.insights.v1.TopKQuery.Dimension
+	69,  // 48: shared.insights.v1.TopKQuery.scope:type_name -> common.v1.EventFilter
+	2,   // 49: shared.insights.v1.TopKQuery.metric:type_name -> shared.insights.v1.AggregationType
+	21,  // 50: shared.insights.v1.TopKResult.rows:type_name -> shared.insights.v1.TopKRow
+	23,  // 51: shared.insights.v1.TopKRow.profile:type_name -> shared.insights.v1.TopKProfile
+	69,  // 52: shared.insights.v1.MapQuery.scope:type_name -> common.v1.EventFilter
+	2,   // 53: shared.insights.v1.MapQuery.metric:type_name -> shared.insights.v1.AggregationType
+	70,  // 54: shared.insights.v1.TopKProfile.properties:type_name -> google.protobuf.Struct
+	9,   // 55: shared.insights.v1.UserFlowNode.role:type_name -> shared.insights.v1.UserFlowNode.Role
+	24,  // 56: shared.insights.v1.UserFlowResult.nodes:type_name -> shared.insights.v1.UserFlowNode
+	25,  // 57: shared.insights.v1.UserFlowResult.links:type_name -> shared.insights.v1.UserFlowLink
+	68,  // 58: shared.insights.v1.UserFlowResult.final_time:type_name -> google.protobuf.Timestamp
+	71,  // 59: shared.insights.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
+	65,  // 60: shared.insights.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
+	69,  // 61: shared.insights.v1.EventQuery.event:type_name -> common.v1.EventFilter
+	2,   // 62: shared.insights.v1.EventQuery.aggregation:type_name -> shared.insights.v1.AggregationType
+	69,  // 63: shared.insights.v1.EventQuery.one_of:type_name -> common.v1.EventFilter
+	34,  // 64: shared.insights.v1.TrendsResult.series:type_name -> shared.insights.v1.TrendSeries
+	33,  // 65: shared.insights.v1.TrendsResult.nested_totals:type_name -> shared.insights.v1.NestedTotal
+	32,  // 66: shared.insights.v1.TrendsResult.usual_range:type_name -> shared.insights.v1.TrendsUsualRange
+	39,  // 67: shared.insights.v1.TrendsUsualRange.points:type_name -> shared.insights.v1.UsualRangePoint
+	62,  // 68: shared.insights.v1.TrendSeries.breakdown:type_name -> shared.insights.v1.TrendSeries.BreakdownEntry
+	56,  // 69: shared.insights.v1.TrendSeries.points:type_name -> shared.insights.v1.DataPoint
+	37,  // 70: shared.insights.v1.SessionStatsResult.metrics:type_name -> shared.insights.v1.SessionMetricStats
+	5,   // 71: shared.insights.v1.SessionMetricStats.metric:type_name -> shared.insights.v1.SessionMetric
+	56,  // 72: shared.insights.v1.SessionMetricStats.points:type_name -> shared.insights.v1.DataPoint
+	39,  // 73: shared.insights.v1.UsualRangeResult.points:type_name -> shared.insights.v1.UsualRangePoint
+	68,  // 74: shared.insights.v1.UsualRangePoint.time:type_name -> google.protobuf.Timestamp
+	41,  // 75: shared.insights.v1.HowOftenResult.ranges:type_name -> shared.insights.v1.HowOftenRange
+	43,  // 76: shared.insights.v1.WeekdayHourResult.hours:type_name -> shared.insights.v1.WeekdayHour
+	45,  // 77: shared.insights.v1.NewAndLostResult.periods:type_name -> shared.insights.v1.NewAndLostPeriod
+	1,   // 78: shared.insights.v1.NewAndLostResult.granularity:type_name -> shared.insights.v1.Granularity
+	68,  // 79: shared.insights.v1.NewAndLostResult.history_start_time:type_name -> google.protobuf.Timestamp
+	68,  // 80: shared.insights.v1.NewAndLostPeriod.time:type_name -> google.protobuf.Timestamp
+	48,  // 81: shared.insights.v1.FunnelResult.series:type_name -> shared.insights.v1.FunnelSeries
+	47,  // 82: shared.insights.v1.FunnelResult.step_events:type_name -> shared.insights.v1.FunnelStepEvents
+	68,  // 83: shared.insights.v1.FunnelResult.final_time:type_name -> google.protobuf.Timestamp
+	63,  // 84: shared.insights.v1.FunnelSeries.breakdown:type_name -> shared.insights.v1.FunnelSeries.BreakdownEntry
+	51,  // 85: shared.insights.v1.FunnelSeries.steps:type_name -> shared.insights.v1.FunnelStep
+	66,  // 86: shared.insights.v1.DistributionBucket.upper_bound:type_name -> google.protobuf.Duration
+	66,  // 87: shared.insights.v1.StepTiming.avg:type_name -> google.protobuf.Duration
+	66,  // 88: shared.insights.v1.StepTiming.median:type_name -> google.protobuf.Duration
+	66,  // 89: shared.insights.v1.StepTiming.p95:type_name -> google.protobuf.Duration
+	49,  // 90: shared.insights.v1.StepTiming.distribution:type_name -> shared.insights.v1.DistributionBucket
+	50,  // 91: shared.insights.v1.FunnelStep.timing:type_name -> shared.insights.v1.StepTiming
+	53,  // 92: shared.insights.v1.RetentionResult.series:type_name -> shared.insights.v1.RetentionSeries
+	55,  // 93: shared.insights.v1.RetentionResult.overall:type_name -> shared.insights.v1.RetentionOverall
+	64,  // 94: shared.insights.v1.RetentionSeries.breakdown:type_name -> shared.insights.v1.RetentionSeries.BreakdownEntry
+	54,  // 95: shared.insights.v1.RetentionSeries.cohorts:type_name -> shared.insights.v1.RetentionCohort
+	55,  // 96: shared.insights.v1.RetentionSeries.overall:type_name -> shared.insights.v1.RetentionOverall
+	56,  // 97: shared.insights.v1.RetentionCohort.points:type_name -> shared.insights.v1.DataPoint
+	68,  // 98: shared.insights.v1.DataPoint.time:type_name -> google.protobuf.Timestamp
+	72,  // 99: shared.insights.v1.GetPropertyValuesRequest.source:type_name -> common.v1.PropertySource
+	0,   // 100: shared.insights.v1.GetGuideRequest.insight_type:type_name -> shared.insights.v1.InsightType
+	11,  // 101: shared.insights.v1.InsightsService.Query:input_type -> shared.insights.v1.QueryRequest
+	13,  // 102: shared.insights.v1.InsightsService.SegmentUsers:input_type -> shared.insights.v1.SegmentUsersRequest
+	73,  // 103: shared.insights.v1.InsightsService.GetFilterSchema:input_type -> common.v1.GetFilterSchemaRequest
+	57,  // 104: shared.insights.v1.InsightsService.GetPropertyValues:input_type -> shared.insights.v1.GetPropertyValuesRequest
+	59,  // 105: shared.insights.v1.InsightsService.GetGuide:input_type -> shared.insights.v1.GetGuideRequest
+	12,  // 106: shared.insights.v1.InsightsService.Query:output_type -> shared.insights.v1.QueryResponse
+	14,  // 107: shared.insights.v1.InsightsService.SegmentUsers:output_type -> shared.insights.v1.SegmentUsersResponse
+	74,  // 108: shared.insights.v1.InsightsService.GetFilterSchema:output_type -> common.v1.GetFilterSchemaResponse
+	58,  // 109: shared.insights.v1.InsightsService.GetPropertyValues:output_type -> shared.insights.v1.GetPropertyValuesResponse
+	60,  // 110: shared.insights.v1.InsightsService.GetGuide:output_type -> shared.insights.v1.GetGuideResponse
+	106, // [106:111] is the sub-list for method output_type
+	101, // [101:106] is the sub-list for method input_type
+	101, // [101:101] is the sub-list for extension type_name
+	101, // [101:101] is the sub-list for extension extendee
+	0,   // [0:101] is the sub-list for field type_name
 }
 
 func init() { file_shared_insights_v1_insights_proto_init() }
@@ -9818,7 +9973,7 @@ func file_shared_insights_v1_insights_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_insights_v1_insights_proto_rawDesc), len(file_shared_insights_v1_insights_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   54,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

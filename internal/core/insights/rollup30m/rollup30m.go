@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"strings"
 	"time"
@@ -125,6 +126,17 @@ var dims = []struct{ name, value string }{
 	{"$utmContent", "coalesce(utm_content, '')"},
 	{"$browserVersion", "coalesce(browser_version, '')"},
 	{"$osVersion", "coalesce(os_version, '')"},
+}
+
+// Dims yields Select's dimensions in its order: the name of each, and the value it takes from events.
+func Dims() iter.Seq2[string, string] {
+	return func(yield func(name, value string) bool) {
+		for _, d := range dims {
+			if !yield(d.name, d.value) {
+				return
+			}
+		}
+	}
 }
 
 // DimColumns returns Select's expressions for one dimension, over events with

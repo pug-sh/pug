@@ -2105,9 +2105,10 @@ const file_dashboard_audiences_v1_audiences_proto_rawDesc = "" +
 	"\rprofile_trait\x18\x01 \x01(\v2\x19.common.v1.PropertyFilterH\x00R\fprofileTrait\x12I\n" +
 	"\vevent_count\x18\x02 \x01(\v2&.dashboard.audiences.v1.EventCountRuleH\x00R\n" +
 	"eventCountB\x12\n" +
-	"\tcondition\x12\x05\xbaH\x02\b\x01X\x02\"\x9c\x02\n" +
-	"\x0eEventCountRule\x124\n" +
-	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\x06\xbaH\x03\xc8\x01\x01R\x05event\x129\n" +
+	"\tcondition\x12\x05\xbaH\x02\b\x01X\x02\"\xc2\x03\n" +
+	"\x0eEventCountRule\x12\xd9\x01\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xaa\x01\xbaH\xa6\x01\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xc8\x01\x01R\x05event\x129\n" +
 	"\x10lookback_seconds\x18\x02 \x01(\rB\f\xbaH\t*\a\x18\x80\xe7\x84\x0f(\x01H\x00R\x0flookbackSeconds\x125\n" +
 	"\n" +
 	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeH\x00R\ttimeRange\x12$\n" +

@@ -23,8 +23,10 @@ service FindingsService {
   // same window compared with up to 4 earlier weeks, and how much of the change each country, city,
   // OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
   // accounts for.
-  // If observed.usual is true, say first that the count is within its usual range: there may be
-  // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
+  // If observed.usual is true, say first that the count is within its usual range, from usual_low to
+  // usual_high: there may be nothing to explain. When it is false, that range says whether the count
+  // is high or low, not the baseline. A count inside it is low then: pug wrote a note that visitors
+  // stayed far below usual. If filling is true, events can still arrive late, so the count may rise.
   // The numbers show where a change is, not why: start from them to find the cause. nearby lists
   // the notes near the window, releases the new versions of the project's websites and apps that went
   // out near it, and hypotheses are guesses built from the notes near it, past the ones nearby shows
@@ -125,6 +127,11 @@ export message ExplainRequest {
       "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
       "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
       "])"
+  };
+  option (buf.validate.message).cel = {
+    id: "explain_request.no_saved_event"
+    message: "Findings don't explain saved events yet. Pick one of the events that this one stands for."
+    expression: "this.spec.events.size() > 50 || this.spec.events.all(e, !e.event.kind.startsWith('@'))"
   };
   option (buf.validate.message).cel = {
     id: "explain_request.series_not_breakdown"
@@ -360,13 +367,23 @@ export message Observed {
   // out and says little. Unset without a baseline, with one of 0, or when every value of the other
   // properties moved as the whole did.
   Lead lead = 6;
-  // Whether event_count, or user_count, is within the range of the baseline windows that count,
-  // widened for ordinary noise. Unset without one. When it is true, there may be nothing to explain.
+  // Whether event_count, or user_count, is usual: from usual_low to usual_high. When it is true,
+  // there may be nothing to explain. Unset without a baseline window that counts. On a chart of the
+  // project's visitors it is false whatever the range where pug wrote a note that they stayed far
+  // below usual, for a day or longer of which it covers at least half, if they are fewer than
+  // baseline.
   bool usual = 7;
   // The people who did the event in the window, each once, on a chart of
   // AGGREGATION_TYPE_UNIQUE_USERS. For one bucket it is the number the chart shows. Over several,
   // someone who came in two of them still counts once, so it can be less than their sum.
   int64 user_count = 8;
+  // The lowest and the highest count that would be usual, set when usual is. For one hour, day or
+  // week that is over, as a chart shows it, they are the range that include_usual_range draws there:
+  // what the 28 days, or 8 weeks, before it lead to expect. Where a chart has none, and for any
+  // other window, they are the range of the baseline windows that count, widened for ordinary noise.
+  // A count can be under its range and over baseline, or the other way round. Go by the range.
+  int64 usual_low = 9;
+  int64 usual_high = 10;
 }
 
 // DimensionChange is the change by one property, such as $os.

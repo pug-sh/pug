@@ -1,7 +1,8 @@
 # Saved events
 
-Status: the table and its service are built. `shared.savedevents.v1.SavedEventsService`,
-`internal/core/savedevents`. No insight takes one yet, so the MCP server hides their tools.
+Status: built. `shared.savedevents.v1.SavedEventsService`, `internal/core/savedevents`, and
+`EventQuery` in `shared.insights.v1`. The MCP server hides the service's tools until its guidance says
+how a query names a saved event.
 
 A saved event is one name for several events that mean the same. A shop's website shows `/welcome`
 after a sign-up, and its app sends `account_created`: "Signed up" is either. Somebody on the team
@@ -29,6 +30,54 @@ changes nothing: both stay, and the saved event can still change.
 
 The rule about capitals is Postgres's own `lower()`, in the unique index and in the check before it,
 so the two never disagree about a letter.
+
+## In a chart
+
+A chart has one as the kind of an event: `@` and the id, like `@d5l0a1b2c3d4e5f6g7h8`. No event can
+come in under such a kind. A server from before saved events refuses it by its rule for kinds, so it
+never answers with a 0 that looks like a number.
+
+- **Trends, segmentations, funnels, and weekday and hour take one,** wherever they take an event. The
+  chart can add filters: an event then has to fit one of the saved event's events and all of those
+  filters.
+- **Everything else that takes an event refuses it** by the rule `saved_event_only_in_charts`, or it
+  would look for an event called `@d5l0…`, find none, and say 0. `TestSavedEventsOnlyInCharts` looks
+  through every request for a field with an event, and fails on a new one until somebody decides.
+- **"Why did this move?" and a note's before and after refuse one too.** Both count a single event
+  by the rollups' dimensions. A note can still be written on such a chart.
+- **It reads raw events.** The rollups know an event by its kind alone, and can't tell who did two of
+  them.
+
+### Who fills it in
+
+`insights.Service.Query` reads the chart's saved events from Postgres, and writes their events into
+`EventQuery.one_of` on a copy of the request. The builders read that field and nothing else, and
+refuse a saved event without it. The request itself stays as it came, and three things rest on that:
+
+- **What is saved follows a change.** Tiles, links and notes keep the `@` and the id, also when they
+  are made from a chart that has just been counted.
+- **What it stands for never leaves the server.** Its filters can hold what somebody typed. An answer,
+  its `chart_url` and a shared page have the `@` and the id. No request may set `one_of`, and the
+  tools of the MCP server don't show it.
+- **A change asks every chart again.** The key of a stored answer (`tilecache.NewQuestion`) is made
+  from the copy.
+
+The answer says what each saved event is called in `event_names`. That is set once a stored answer
+has been read, so a new name shows at once and asks nothing again. A shared page gets the names of
+the lines it draws, and no others.
+
+`pug cron tiles` fills in a tile's saved events before it looks for the tile among the slow ones, or
+it would look for another question than the dashboard asks. A saved event that can't be read costs
+only the tiles that have it, and they keep their places on its list.
+
+### When it is gone
+
+A chart of a deleted one is refused with `SAVED_EVENT_DELETED` and its name, and one of an id that
+the project never had with `SAVED_EVENT_NOT_FOUND`. On a dashboard only that tile says so. A shared
+page gets the reason with a general message. A dashboard with such a tile can still be saved, or
+nobody could change its other tiles.
+
+`List` counts the tiles and links that have each saved event, for whoever is about to delete one.
 
 ## The preview
 

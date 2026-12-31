@@ -1007,6 +1007,8 @@ type SavedEvent struct {
 	xxx_hidden_Events      *[]*v1.EventFilter     `protobuf:"bytes,3,rep,name=events"`
 	xxx_hidden_Etag        *string                `protobuf:"bytes,4,opt,name=etag"`
 	xxx_hidden_DeleteTime  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=delete_time,json=deleteTime"`
+	xxx_hidden_TileCount   int32                  `protobuf:"varint,6,opt,name=tile_count,json=tileCount"`
+	xxx_hidden_LinkCount   int32                  `protobuf:"varint,7,opt,name=link_count,json=linkCount"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1084,14 +1086,28 @@ func (x *SavedEvent) GetDeleteTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *SavedEvent) GetTileCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_TileCount
+	}
+	return 0
+}
+
+func (x *SavedEvent) GetLinkCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_LinkCount
+	}
+	return 0
+}
+
 func (x *SavedEvent) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *SavedEvent) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *SavedEvent) SetEvents(v []*v1.EventFilter) {
@@ -1100,11 +1116,21 @@ func (x *SavedEvent) SetEvents(v []*v1.EventFilter) {
 
 func (x *SavedEvent) SetEtag(v string) {
 	x.xxx_hidden_Etag = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *SavedEvent) SetDeleteTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DeleteTime = v
+}
+
+func (x *SavedEvent) SetTileCount(v int32) {
+	x.xxx_hidden_TileCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *SavedEvent) SetLinkCount(v int32) {
+	x.xxx_hidden_LinkCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
 }
 
 func (x *SavedEvent) HasId() bool {
@@ -1135,6 +1161,20 @@ func (x *SavedEvent) HasDeleteTime() bool {
 	return x.xxx_hidden_DeleteTime != nil
 }
 
+func (x *SavedEvent) HasTileCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *SavedEvent) HasLinkCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
 func (x *SavedEvent) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1154,6 +1194,16 @@ func (x *SavedEvent) ClearDeleteTime() {
 	x.xxx_hidden_DeleteTime = nil
 }
 
+func (x *SavedEvent) ClearTileCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_TileCount = 0
+}
+
+func (x *SavedEvent) ClearLinkCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_LinkCount = 0
+}
+
 type SavedEvent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1165,6 +1215,10 @@ type SavedEvent_builder struct {
 	Etag *string
 	// Only a deleted one has it.
 	DeleteTime *timestamppb.Timestamp
+	// How many of the project's dashboard tiles have it. Only List counts them.
+	TileCount *int32
+	// How many of the project's links to a chart have it. Only List counts them.
+	LinkCount *int32
 }
 
 func (b0 SavedEvent_builder) Build() *SavedEvent {
@@ -1172,19 +1226,27 @@ func (b0 SavedEvent_builder) Build() *SavedEvent {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	x.xxx_hidden_Events = &b.Events
 	if b.Etag != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_Etag = b.Etag
 	}
 	x.xxx_hidden_DeleteTime = b.DeleteTime
+	if b.TileCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_TileCount = *b.TileCount
+	}
+	if b.LinkCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_LinkCount = *b.LinkCount
+	}
 	return m0
 }
 
@@ -1196,11 +1258,11 @@ const file_shared_savedevents_v1_savedevents_proto_rawDesc = "" +
 	"\vListRequest\x12!\n" +
 	"\fshow_deleted\x18\x01 \x01(\bR\vshowDeletedX\x02\"V\n" +
 	"\fListResponse\x12D\n" +
-	"\fsaved_events\x18\x01 \x03(\v2!.shared.savedevents.v1.SavedEventR\vsavedEventsX\x02\"\x8d\x03\n" +
-	"\x0ePreviewRequest\x12\xf8\x02\n" +
-	"\x06events\x18\x01 \x03(\v2\x16.common.v1.EventFilterB\xc7\x02\xbaH\xc3\x02\x92\x01\xbf\x02\b\x01\x10\n" +
-	"\"\xb8\x02\xba\x01P\n" +
-	"\x10saved_event_kind\x12+each of a saved event's events needs a kind\x1a\x0fthis.kind != ''\xba\x01\xe1\x01\n" +
+	"\fsaved_events\x18\x01 \x03(\v2!.shared.savedevents.v1.SavedEventR\vsavedEventsX\x02\"\xd3\x03\n" +
+	"\x0ePreviewRequest\x12\xbe\x03\n" +
+	"\x06events\x18\x01 \x03(\v2\x16.common.v1.EventFilterB\x8d\x03\xbaH\x89\x03\x92\x01\x85\x03\b\x01\x10\n" +
+	"\"\xfe\x02\xba\x01\x95\x01\n" +
+	"\x10saved_event_kind\x12Reach of a saved event's events needs the kind of an event, not another saved event\x1a-this.kind != '' && !this.kind.startsWith('@')\xba\x01\xe1\x01\n" +
 	"\x17saved_event_not_profile\x12Wa saved event is what people did, so its events can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)R\x06eventsX\x02\"\xc9\x01\n" +
 	"\x0fPreviewResponse\x12=\n" +
 	"\x05total\x18\x01 \x01(\v2'.shared.savedevents.v1.SavedEventCountsR\x05total\x12?\n" +
@@ -1210,25 +1272,25 @@ const file_shared_savedevents_v1_savedevents_proto_rawDesc = "" +
 	"\vevent_count\x18\x01 \x01(\x03R\n" +
 	"eventCount\x12\x1d\n" +
 	"\n" +
-	"user_count\x18\x02 \x01(\x03R\tuserCountX\x02\"\xfc\x04\n" +
+	"user_count\x18\x02 \x01(\x03R\tuserCountX\x02\"\xc2\x05\n" +
 	"\rCreateRequest\x12\xed\x01\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\xc9\x01\xbaH\xc5\x01\xba\x01\xba\x01\n" +
-	"\x18saved_event_display_name\x12Ha saved event's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')\xc8\x01\x01r\x02\x18(R\vdisplayName\x12\xf8\x02\n" +
-	"\x06events\x18\x02 \x03(\v2\x16.common.v1.EventFilterB\xc7\x02\xbaH\xc3\x02\x92\x01\xbf\x02\b\x01\x10\n" +
-	"\"\xb8\x02\xba\x01P\n" +
-	"\x10saved_event_kind\x12+each of a saved event's events needs a kind\x1a\x0fthis.kind != ''\xba\x01\xe1\x01\n" +
+	"\x18saved_event_display_name\x12Ha saved event's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')\xc8\x01\x01r\x02\x18(R\vdisplayName\x12\xbe\x03\n" +
+	"\x06events\x18\x02 \x03(\v2\x16.common.v1.EventFilterB\x8d\x03\xbaH\x89\x03\x92\x01\x85\x03\b\x01\x10\n" +
+	"\"\xfe\x02\xba\x01\x95\x01\n" +
+	"\x10saved_event_kind\x12Reach of a saved event's events needs the kind of an event, not another saved event\x1a-this.kind != '' && !this.kind.startsWith('@')\xba\x01\xe1\x01\n" +
 	"\x17saved_event_not_profile\x12Wa saved event is what people did, so its events can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)R\x06eventsX\x02\"V\n" +
 	"\x0eCreateResponse\x12B\n" +
 	"\vsaved_event\x18\x01 \x01(\v2!.shared.savedevents.v1.SavedEventR\n" +
-	"savedEventX\x02\"\xc6\x06\n" +
+	"savedEventX\x02\"\x8c\a\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
 	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,18}$R\x04etag\x12\xea\x01\n" +
 	"\fdisplay_name\x18\x03 \x01(\tB\xc6\x01\xbaH\xc2\x01\xba\x01\xba\x01\n" +
-	"\x18saved_event_display_name\x12Ha saved event's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')r\x02\x18(R\vdisplayName\x12\xf6\x02\n" +
-	"\x06events\x18\x04 \x03(\v2\x16.common.v1.EventFilterB\xc5\x02\xbaH\xc1\x02\x92\x01\xbd\x02\x10\n" +
-	"\"\xb8\x02\xba\x01P\n" +
-	"\x10saved_event_kind\x12+each of a saved event's events needs a kind\x1a\x0fthis.kind != ''\xba\x01\xe1\x01\n" +
+	"\x18saved_event_display_name\x12Ha saved event's name is one line, with something other than spaces in it\x1aTthis.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')r\x02\x18(R\vdisplayName\x12\xbc\x03\n" +
+	"\x06events\x18\x04 \x03(\v2\x16.common.v1.EventFilterB\x8b\x03\xbaH\x87\x03\x92\x01\x83\x03\x10\n" +
+	"\"\xfe\x02\xba\x01\x95\x01\n" +
+	"\x10saved_event_kind\x12Reach of a saved event's events needs the kind of an event, not another saved event\x1a-this.kind != '' && !this.kind.startsWith('@')\xba\x01\xe1\x01\n" +
 	"\x17saved_event_not_profile\x12Wa saved event is what people did, so its events can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)R\x06events:v\xbaHs\x1aq\n" +
 	"\x18saved_event_update_empty\x12#send a display_name, events or both\x1a0has(this.display_name) || this.events.size() > 0X\x02\"V\n" +
 	"\x0eUpdateResponse\x12B\n" +
@@ -1237,7 +1299,7 @@ const file_shared_savedevents_v1_savedevents_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12+\n" +
 	"\x04etag\x18\x02 \x01(\tB\x17\xbaH\x14\xc8\x01\x01r\x0f2\r^[0-9]{1,18}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02\"\xc2\x01\n" +
+	"\x0eDeleteResponseX\x02\"\x80\x02\n" +
 	"\n" +
 	"SavedEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -1245,7 +1307,11 @@ const file_shared_savedevents_v1_savedevents_proto_rawDesc = "" +
 	"\x06events\x18\x03 \x03(\v2\x16.common.v1.EventFilterR\x06events\x12\x12\n" +
 	"\x04etag\x18\x04 \x01(\tR\x04etag\x12;\n" +
 	"\vdelete_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"deleteTimeX\x022\xc4\x03\n" +
+	"deleteTime\x12\x1d\n" +
+	"\n" +
+	"tile_count\x18\x06 \x01(\x05R\ttileCount\x12\x1d\n" +
+	"\n" +
+	"link_count\x18\a \x01(\x05R\tlinkCountX\x022\xc4\x03\n" +
 	"\x12SavedEventsService\x12O\n" +
 	"\x04List\x12\".shared.savedevents.v1.ListRequest\x1a#.shared.savedevents.v1.ListResponse\x12X\n" +
 	"\aPreview\x12%.shared.savedevents.v1.PreviewRequest\x1a&.shared.savedevents.v1.PreviewResponse\x12U\n" +
