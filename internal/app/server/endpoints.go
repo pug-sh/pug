@@ -2,20 +2,18 @@ package server
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/sethvargo/go-envconfig"
 
 	endpointrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/endpoint"
 	"github.com/pug-sh/pug/internal/app/server/sdkfiles"
 	coreendpoints "github.com/pug-sh/pug/internal/core/endpoints"
-	"github.com/pug-sh/pug/internal/httpx"
 	"github.com/pug-sh/pug/internal/visitor"
 )
 
@@ -58,9 +56,9 @@ func onlySDKCalls(api http.Handler) http.Handler {
 }
 
 // forProxies returns api with what customers' proxies need: nothing but the SDKs' calls gets through them, and the browser
-// SDK's files are served too when it is set where they are. It isn't by default, so that a self-hosted server never calls
-// out unasked.
-func forProxies(ctx context.Context, api http.Handler) (http.Handler, error) {
+// SDK's files are served too when it is set where they are, which client fetches. It isn't by default, so that a self-hosted
+// server never calls out unasked.
+func forProxies(ctx context.Context, api http.Handler, client *http.Client) (http.Handler, error) {
 	api = onlySDKCalls(api)
 	var cfg sdkFilesConfig
 	if err := envconfig.Process(ctx, &cfg); err != nil {
@@ -70,9 +68,10 @@ func forProxies(ctx context.Context, api http.Handler) (http.Handler, error) {
 		return api, nil
 	}
 	u, err := url.Parse(cfg.CDN)
-	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || strings.ContainsAny(cfg.CDN, "?#") {
-		return nil, fmt.Errorf("PUG_SDK_CDN_URL: %q isn't an address such as https://cdn.example.com", cfg.CDN)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(cfg.CDN, "?#") {
+		// Without the value, since a password may be in it.
+		return nil, errors.New("PUG_SDK_CDN_URL isn't an address such as https://cdn.example.com: with https, and without a user name, a password or a query")
 	}
 	slog.InfoContext(ctx, "serving the browser SDK's files", slog.String("cdn", cfg.CDN))
-	return sdkfiles.New(strings.TrimRight(cfg.CDN, "/"), httpx.NewClient(10*time.Second)).Wrap(api), nil
+	return sdkfiles.New(strings.TrimRight(cfg.CDN, "/"), client).Wrap(api), nil
 }

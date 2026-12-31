@@ -274,6 +274,17 @@ func TestCheck(t *testing.T) {
 		t.Errorf("after a right answer again: %+v, want nothing left of the problem", e)
 	}
 
+	// Somebody asks again while a slow call runs. That one's answer is the newer, whichever comes back first.
+	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if e := check(pug(t, "secret", true, "cloudflare/2"), "6 seconds"); e.Problem != "" || e.Proxy != "cloudflare/2" {
+			t.Errorf("the second call = %+v, want the right answer", e)
+		}
+		pug(t, "secret", false, "cloudflare/1")(w, r)
+	})
+	if e := check(slow, "6 seconds"); e.Problem != "" || e.ProblemCount != 0 || e.Proxy != "cloudflare/2" {
+		t.Errorf("after a slow call that another has overtaken: %+v, want what the other found", e)
+	}
+
 	calls := shop.calls.Load()
 	s.exec(t, "update endpoints set check_time = null")
 	if _, err := s.Check(t.Context(), s.other, id); !errors.Is(err, ErrNotFound) || shop.calls.Load() != calls {

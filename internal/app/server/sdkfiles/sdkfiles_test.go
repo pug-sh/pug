@@ -215,6 +215,34 @@ func TestCDNFails(t *testing.T) {
 	}
 }
 
+type roundTrip func(*http.Request) *http.Response
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+// Customers' sites run these files, so nobody on the way may be able to change them.
+func TestRedirectsStayOnHTTPS(t *testing.T) {
+	for to, want := range map[string]struct{ code, asked int }{
+		"https://files.example.com/pug.js":          {http.StatusOK, 2},
+		"http://files.example.com/pug.js":           {http.StatusBadGateway, 1},
+		"https://cdn.example.com/v0.1.16/around.js": {http.StatusBadGateway, 10},
+	} {
+		logged(t)
+		asked := 0
+		client := &http.Client{Transport: roundTrip(func(r *http.Request) *http.Response {
+			asked++
+			resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(script)), Request: r}
+			if r.URL.Host == "cdn.example.com" {
+				resp.StatusCode = http.StatusFound
+				resp.Header.Set("Location", to)
+			}
+			return resp
+		})}
+		if code := ask(New("https://cdn.example.com", client).Wrap(http.NotFoundHandler()), http.MethodGet, "/v0.1.16/main.js").StatusCode; code != want.code || asked != want.asked {
+			t.Errorf("a redirect to %s = %d after %d requests, want %d after %d", to, code, asked, want.code, want.asked)
+		}
+	}
+}
+
 type brokenReader struct{}
 
 func (brokenReader) Read([]byte) (int, error) { return 0, errors.New("connection reset") }

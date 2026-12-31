@@ -96,14 +96,20 @@ itself, and nobody has to keep a secret.
 | no answer within 10 seconds, or an error of the site: 500 and above | `UNREACHABLE` |
 | anything else, a redirect too | `OTHER_ANSWER` |
 
-A visitor's address must not be the one that the connection comes from: that is a proxy which names
-itself. It must also be a public one, because a proxy behind a load balancer often sees only that
+A visitor's address must be a public one, because a proxy behind a load balancer often sees only that
 one's private address. `PUG_PROXY_ALLOW_PRIVATE` allows private ones, for a pug on an internal
-network.
+network. And `X-Forwarded-For` must not list another visitor's address before it. If it does, the
+address is that of a machine on the way: the proxy's own, or a CDN's in front of the site.
+
+Nothing else proves that a proxy names itself, so pug then takes its word: a proxy that works must
+never count as broken. `CF-Connecting-IP` may be what the site's own Cloudflare said and the proxy
+passed on. Where the proxy and pug run on one machine, pug's own call comes from the address that the
+connection has too.
 
 The address is whatever an admin typed. So pug's call follows no redirect, never reaches a private
-address unless that setting allows it, and is made at most once in 5 seconds. What the site said goes
-into no answer and no log, only which problem it was.
+address unless that setting allows it, and is made at most once in 5 seconds. If a slow call ends after
+a later one has begun, only the later one's result counts. What the site said goes into no answer and
+no log, only which problem it was.
 
 Anybody can make the call, a person in a browser too:
 `https://www.example.com/data/public.endpoint.v1.EndpointService/Check?encoding=json&message=%7B%7D`.
@@ -113,8 +119,9 @@ It says only what came with that same call.
 
 With `PUG_SDK_CDN_URL` set, the API's address also has the browser SDK's files, so a proxy has one place
 to go to. `/v0.1.16/main.js` is `pug.min.js` under a name that says nothing. A file is fetched from the
-CDN when it is first asked for and stays in memory, 32 of them at most. Anybody can ask for versions
-that don't exist, so at most 4 are fetched at once, and nothing remembers that a file is missing.
+CDN when it is first asked for and stays in memory, 32 of them at most. It has to come over https,
+redirects included, since customers' sites run it. Anybody can ask for versions that don't exist, so at
+most 4 are fetched at once, and nothing remembers that a file is missing.
 
 ## What a proxy can reach
 

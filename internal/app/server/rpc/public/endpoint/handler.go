@@ -4,8 +4,9 @@ package endpoint
 
 import (
 	"context"
-	"net"
+	"net/http"
 	"net/netip"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -37,7 +38,7 @@ func (s *Server) Check(_ context.Context, req *connect.Request[endpointv1.CheckR
 		answer.Proof = s.prover.Prove(challenge)
 	}
 	if v, err := visitor.FromHeader(req.Header()); err == nil {
-		answer.VisitorPassedOn = proto.Bool(v.IP != connectionIP(req) && (s.allowPrivate || isPublic(v.IP)))
+		answer.VisitorPassedOn = proto.Bool(s.canVisit(v.IP) && !s.isOnTheWay(v.IP, req.Header()))
 		if v.Proxy != "" {
 			answer.Proxy = proto.String(v.Proxy)
 		}
@@ -50,22 +51,25 @@ func (s *Server) Check(_ context.Context, req *connect.Request[endpointv1.CheckR
 	return resp, nil
 }
 
-// connectionIP is the address that the call came from, as events without a proxy have it.
-func connectionIP(req connect.AnyRequest) string {
-	if ip := geo.ClientIP(req.Header()); ip != "" {
-		return ip
+// isOnTheWay reports whether X-Forwarded-For names another visitor before ip, which is then the address of a machine between
+// the two: the proxy's own, or a CDN's in front of the site. No other header proves that, and neither does the connection. A
+// proxy may pass on what the site's own Cloudflare said, and pug's own call comes from the proxy's address where both run on
+// one machine.
+func (s *Server) isOnTheWay(ip string, h http.Header) bool {
+	visitorFirst := false
+	for entry := range strings.SplitSeq(strings.Join(h.Values(geo.HeaderXForwardedFor), ","), ",") {
+		other, ok := geo.ParseClientIP(entry)
+		if ok && other == ip {
+			return visitorFirst
+		}
+		visitorFirst = visitorFirst || ok && s.canVisit(other)
 	}
-	host, _, err := net.SplitHostPort(req.Peer().Addr)
-	if err != nil {
-		return ""
-	}
-	ip, _ := geo.ParseClientIP(host)
-	return ip
+	return false
 }
 
-// isPublic reports whether ip can be a visitor's on the internet. A proxy behind a load balancer often sees only that one's
-// private address.
-func isPublic(ip string) bool {
+// canVisit reports whether ip can be a visitor's. On the internet it has to be public: a proxy behind a load balancer often
+// sees only that one's private address.
+func (s *Server) canVisit(ip string) bool {
 	addr, err := netip.ParseAddr(ip)
-	return err == nil && addr.IsGlobalUnicast() && !addr.IsPrivate() && !sharedAddresses.Contains(addr)
+	return err == nil && (s.allowPrivate || addr.IsGlobalUnicast() && !addr.IsPrivate() && !sharedAddresses.Contains(addr))
 }
