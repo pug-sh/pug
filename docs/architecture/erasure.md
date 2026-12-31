@@ -508,9 +508,9 @@ pass has seen done there doesn't. It can complete while the migration's row is s
 there, which goes once the migration has ended and ClickHouse has carried out the
 change. A later migration that fills this table from `events` has to do the same.
 
-A filter that someone saved can name a person too: in a goal, an idea, an audience
-or a dashboard tile. Erasure doesn't look there. Somebody on the project's team has
-to take the name out. An idea can't be changed, so they delete it. A hash of its
+A filter that someone saved can name a person too: in a goal, an idea, a saved event,
+an audience or a dashboard tile. Erasure doesn't look there. Somebody on the project's
+team has to take the name out. An idea can't be changed, so they delete it. A hash of its
 event and one of its outcome stay, to count it as tried (`ideas.md`). Someone who
 can read the table and guesses the whole filter can check the guess by them.
 

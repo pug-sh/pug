@@ -103,6 +103,7 @@ func buildPolicyRules() [][]string {
 		ResourceInsightShare,
 		ResourceActivity,
 		ResourceProfile,
+		ResourceSavedEvent,
 		ResourceOrg,
 		ResourceMember,
 		ResourceProject,
@@ -124,6 +125,7 @@ func buildPolicyRules() [][]string {
 		ResourceInsightShare,
 		ResourceActivity,
 		ResourceProfile,
+		ResourceSavedEvent,
 	)...)
 
 	// admin: org administration (member perms inherited via groupingRules).
