@@ -61,6 +61,7 @@ type SavedEvent struct {
 	Events          []*commonv1.EventFilter // an event that fits any of them counts, and counts once
 	Version         int64                   // counts the writes to it, from 1
 	DeleteTime      time.Time               // zero unless it is deleted
+	Tiles, Links    int                     // how many dashboard tiles and links to a chart have it, which only List counts
 }
 
 // Etag is the saved event's version as clients see it.
@@ -91,17 +92,27 @@ func NewService(pg database, ch reader) *Service {
 	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), ch: ch}
 }
 
-// List returns the project's saved events, by name, and with showDeleted the last deleted ones after them, without events.
+// List returns the project's saved events, by name, and with showDeleted the last deleted ones after them, without events. It
+// counts what each of them is used in.
 func (s *Service) List(ctx context.Context, projectID string, showDeleted bool) (_ []SavedEvent, err error) {
 	defer func() { recordFailure(ctx, "list", err) }()
 	rows, err := s.read.ListSavedEvents(ctx, dbread.ListSavedEventsParams{ProjectID: projectID, ShowDeleted: showDeleted})
 	if err != nil {
 		return nil, fmt.Errorf("list the saved events of project %s: %w", projectID, err)
 	}
+	uses, err := s.read.SavedEventUses(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("count the uses of project %s's saved events: %w", projectID, err)
+	}
 	saved := make([]SavedEvent, len(rows))
 	for i, row := range rows {
 		if saved[i], err = decode(row); err != nil {
 			return nil, err
+		}
+		for _, use := range uses {
+			if use.Kind == "@"+row.ID {
+				saved[i].Tiles, saved[i].Links = int(use.Tiles), int(use.Links)
+			}
 		}
 	}
 	return saved, nil

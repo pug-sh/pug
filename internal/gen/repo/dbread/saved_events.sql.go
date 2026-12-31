@@ -90,6 +90,51 @@ func (q *Queries) SavedEventName(ctx context.Context, arg SavedEventNameParams) 
 	return display_name, err
 }
 
+const savedEventUses = `-- name: SavedEventUses :many
+select kind::text as kind, count(*) filter (where tile) as tiles, count(*) filter (where not tile) as links
+from (
+  select distinct dt.id, true as tile, k #>> '{}' as kind
+  from dashboards d
+  join dashboard_tiles dt on dt.dashboard_id = d.id
+  cross join jsonb_path_query(dt.insight_query, 'lax $.events[*].event.kind') k
+  where d.project_id = $1
+  union all
+  select distinct s.id, false, k #>> '{}'
+  from insight_shares s
+  cross join jsonb_path_query(s.insight_query, 'lax $.events[*].event.kind') k
+  where s.project_id = $1
+) uses
+where kind like '@%'
+group by kind
+`
+
+type SavedEventUsesRow struct {
+	Kind  string
+	Tiles int64
+	Links int64
+}
+
+// How many of the project's dashboard tiles and chart links each saved event is in. One that has it twice counts once.
+func (q *Queries) SavedEventUses(ctx context.Context, projectID string) ([]SavedEventUsesRow, error) {
+	rows, err := q.db.Query(ctx, savedEventUses, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SavedEventUsesRow
+	for rows.Next() {
+		var i SavedEventUsesRow
+		if err := rows.Scan(&i.Kind, &i.Tiles, &i.Links); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const savedEventsByID = `-- name: SavedEventsByID :many
 select id, project_id, display_name, events, version, create_time, update_time, delete_time from saved_events
 where project_id = $1 and id = any($2::text[])
