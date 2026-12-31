@@ -108,19 +108,18 @@ func (s funnelScan) stepSQL() (exprs []string, args []any) {
 
 // selectBreakdowns adds the values of the breakdowns to q, which has a level for each person or try, as breakdown_0,
 // breakdown_1 and so on. They are those of their first step, the earliest event that fits step 1. What they did before
-// it can have another value, or none.
+// it can have others, or none.
 //
 // With a later breakdown_step, they are those of the first event that got them there after the steps before it, however
-// long that took. Whoever never got there has none, and is before that step, which is what the column before says.
+// long that took. Of two at one moment the smaller values count, as in selectFirstStep. Whoever never got there has none,
+// and is before that step, which is what the column before says.
 func (s funnelScan) selectBreakdowns(q *chq.Query, spec *insightsv1.InsightQuerySpec) {
 	values := make([]string, len(spec.GetBreakdowns()))
 	for i, bd := range spec.GetBreakdowns() {
 		values[i] = chq.PropertyExprAliased(bd.GetProperty(), "e")
 	}
 	if s.split <= 1 {
-		for i, value := range values {
-			q.SelectExpr(fmt.Sprintf("argMinIf(%s, e.occur_time, %s) AS breakdown_%d", value, s.steps[0].SQL(), i), s.steps[0].Args()...)
-		}
+		selectFirstStep(q, "e.occur_time", values, s.steps[0])
 		return
 	}
 
@@ -143,6 +142,20 @@ func (s funnelScan) selectBreakdowns(q *chq.Query, spec *insightsv1.InsightQuery
 		q.Select(fmt.Sprintf("if(level >= %d, arrival.%d, '') AS breakdown_%d", s.split, i+2, i))
 	}
 	q.Select(fmt.Sprintf("toBool(level < %d) AS before", s.split))
+}
+
+// selectFirstStep adds values to q as breakdown_0, breakdown_1 and so on: those of the earliest event for which begins
+// holds.
+//
+// Imported events often share a moment. Every query has to take the same of two first steps in one, or the chart would
+// have somebody under other values than the list of its people. So the values are compared too, and the smaller ones
+// count. The event's id wouldn't do: an event that arrived twice is there twice until ClickHouse merges the two, under
+// one id, and can have another country each time.
+func selectFirstStep(q *chq.Query, at string, values []string, begins chq.Condition) {
+	first := fmt.Sprintf("minIf((%s, %s), %s)", at, strings.Join(values, ", "), begins.SQL())
+	for i := range values {
+		q.SelectExpr(fmt.Sprintf("%s.%d AS breakdown_%d", first, i+2, i), begins.Args()...)
+	}
 }
 
 // stepMatchExpr is SQL for the first step, counted from 0, that an event fits, or -1. It has each step's condition once,

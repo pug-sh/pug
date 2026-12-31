@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -224,6 +225,12 @@ func TestIntegration_FunnelTakesAnEventForOneStepInABreakdown(t *testing.T) {
 	}
 }
 
+// withID is a under the n-th of some ids. Events of one moment are read in their order.
+func (a action) withID(n int) action {
+	a.id = fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
+	return a
+}
+
 // What somebody did before their first step doesn't decide which value they are under, and whoever never took it is under
 // none.
 func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
@@ -250,6 +257,11 @@ func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
 			did("page_view", "home", "ann", "email", 0), did("page_view", "pricing", "ann", "ad", time.Minute), did("page_view", "home", "ann", "", 3*time.Minute),
 			did("page_view", "home", "bob", "post", 0),
 		}, "ad: 1, 1 [120]"},
+		{"two at one moment", []*insightsv1.EventQuery{view, buy}, []action{
+			did("page_view", "home", "ann", "post", 0).withID(1), did("page_view", "home", "ann", "ad", 0).withID(2), did("purchase", "", "ann", "", time.Minute),
+			did("page_view", "home", "bob", "ad", 0).withID(3), did("page_view", "home", "bob", "post", 0).withID(4), did("purchase", "", "bob", "", time.Minute),
+			did("page_view", "home", "cat", "post", 100*time.Millisecond), did("page_view", "home", "cat", "ad", 900*time.Millisecond),
+		}, "ad: 2, 2 [60 60]; post: 1, 0 []"},
 		{"nobody took it", []*insightsv1.EventQuery{view, buy}, []action{did("purchase", "", "ann", "ad", 0)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -290,6 +302,10 @@ func TestIntegration_ASplitFunnelGoesByALaterStep(t *testing.T) {
 			did("cart", "", "bob", 0), did("start", "upi", "bob", minute), did("pay", "", "bob", 2*minute),
 			did("cart", "", "cat", 0), did("start", "upi", "cat", 3*minute),
 		}, "card: 1, 1 [60], 1 [120]; upi: 2, 2 [60 180], 1 [60]"},
+		{"twice in one moment", funnelReq(0, cart, start, pay), []action{
+			did("cart", "", "ann", 0), did("start", "upi", "ann", minute).withID(1), did("start", "card", "ann", minute).withID(2),
+			did("cart", "", "bob", 0), did("start", "card", "bob", minute).withID(3), did("start", "upi", "bob", minute).withID(4),
+		}, "card: 2, 2 [60 60], 0 []"},
 		{"there before they began", funnelReq(0, cart, start, pay), []action{
 			did("start", "card", "ann", 0), did("cart", "", "ann", minute), did("start", "upi", "ann", 2*minute), did("pay", "", "ann", 3*minute),
 		}, "upi: 1, 1 [60], 1 [60]"},
@@ -548,19 +564,32 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			profileOf[person] = "profile-" + person
 		}
 		for _, n := range random.Perm(90)[:1+random.IntN(10)] { // no two in the same second
-			events = append(events, action{
+			did := action{
 				kind: pick("page_view", "page_view", "click"), user: pick(ids...), at: utc(3, 4, 10, 0).Add(seconds(n)),
 				amount: []any{nil, 20.0, 60.0}[random.IntN(3)],
-				props: []string{
-					"page", pick("home", "pricing", "docs"), "attempt_id", pick("", "1", "2", "3"),
+			}
+			page, attempt := pick("home", "pricing", "docs"), pick("", "1", "2", "3")
+			for range 1 + random.IntN(4)/3 { // but some twice in one moment, under other values
+				did.id = uuid.NewSHA1(uuid.Nil, []byte(strconv.Itoa(len(events)))).String()
+				did.props = []string{
+					"page", page, "attempt_id", attempt,
 					"via", pick("", "ad", "ad", "email", "post", "search", "app"), "plan", pick("free", "pro"),
-				},
-			})
+				}
+				events = append(events, did)
+			}
 		}
 	}
 	insertActions(t, ch.Conn, "acme", events...)
-	slices.SortStableFunc(events, func(a, b action) int { return a.at.Compare(b.at) })
 	prop := func(a action, name string) string { return a.props[slices.Index(a.props, name)+1] }
+	slices.SortStableFunc(events, func(a, b action) int { // of two in one moment, the one with the smaller values counts
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(prop(a, "via"), prop(b, "via")), cmp.Compare(prop(a, "plan"), prop(b, "plan")))
+	})
+	// Unless steps can share an event and a later one splits them, since which of the two came first goes by their ids then
+	// (placesExpr). Every funnel here that a later step splits has such steps.
+	var places map[string]uint8
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT mapFromArrays(groupArray(toString(event_id)), groupArray(toUInt8(cityHash64(event_id) % 256))) FROM events").Scan(&places); err != nil {
+		t.Fatal(err)
+	}
 
 	type step struct {
 		query *insightsv1.EventQuery
@@ -644,6 +673,9 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		}
 		var runs []run
 		for of, own := range units {
+			if by > 1 {
+				slices.SortStableFunc(own, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(places[a.id], places[b.id])) })
+			}
 			var best []time.Time
 			for i, start := range own {
 				if !starts(start) {
