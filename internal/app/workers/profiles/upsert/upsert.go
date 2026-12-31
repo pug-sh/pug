@@ -72,6 +72,9 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
 		DLQSubject:        natsworker.DLQProfilesUpsertSubject,
+		CheckStore: func(ctx context.Context, err error) error {
+			return chq.CheckWritable(ctx, ch, err)
+		},
 	}
 
 	worker, err := natsworker.NewWorker(config, messageProcessor, natsClient)

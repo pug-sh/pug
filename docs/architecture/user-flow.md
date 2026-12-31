@@ -26,6 +26,8 @@ Linked from [`CLAUDE.md`](../../CLAUDE.md) and [`insights.md`](insights.md).
 >   longer equal to the label.)
 > - **Top-N and `$others` are per step**, not global: each depth ranks and
 >   collapses its own nodes, so a label pruned at one step can survive at another.
+> - **After, before and between events** go by people, across their sessions. No
+>   `GroupBy` value says so: the two events do (see insights.md).
 > - **No self-loop removal**: endpoints always differ in depth.
 > - **Frontend** renders with recharts `<Sankey align="left">` so terminal nodes
 >   stay at their step instead of being pinned to the last column.
@@ -488,7 +490,7 @@ Nil or empty slice on no transitions is fine; `GroupUserFlowResult` handles it.
       - Nodes referenced only by truncated links are NOT included
 ```
 
-Shipped refinement (§4.3): steps 5–10 key nodes by an internal `nodeRef{id, others}`,
+Shipped refinement (§4.3): steps 5 to 10 key nodes by an internal `nodeRef{id, others}`,
 so the overflow bucket is a distinct identity from a real node literally named
 `"$others"`: their traffic is never merged. The bucket is reported via the
 `is_others` flag rather than a `label`.
