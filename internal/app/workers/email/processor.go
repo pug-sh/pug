@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"buf.build/go/protovalidate"
 	"github.com/jackc/pgx/v5"
@@ -17,8 +18,12 @@ import (
 	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/tzx"
 	"google.golang.org/protobuf/proto"
 )
+
+// newsLasts is how long after a proxy stopped, or worked again, people still hear of it. After that it may be wrong.
+const newsLasts = 24 * time.Hour
 
 type Processor struct {
 	read   *dbread.Queries
@@ -83,6 +88,19 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			job.GetOrgMemberInvite().GetLanguage(),
 			key,
 		)
+	case emailworkerv1.EmailJob_EndpointNews_case:
+		news := job.GetEndpointNews()
+		if age := time.Since(news.GetNewsTime().AsTime()); age > newsLasts {
+			slog.WarnContext(ctx, "news of an endpoint is too old to send", slog.String("dispatch_id", job.GetDispatchId()), slog.Duration("age", age))
+			return nil
+		}
+		loc, zoneErr := tzx.Load(news.GetTimeZone())
+		if zoneErr != nil {
+			slog.WarnContext(ctx, "a project's reporting zone doesn't load here, so its email is in UTC", slogx.Error(zoneErr),
+				slog.String("project_id", news.GetProjectId()))
+			loc = time.UTC
+		}
+		err = p.mailer.SendEndpointNews(ctx, news, loc, key)
 	case emailworkerv1.EmailJob_Payload_not_set_case:
 		err := fmt.Errorf("unknown email job payload %v", job.WhichPayload())
 		slog.ErrorContext(ctx, "email job carries an unknown payload", slogx.Error(err),

@@ -123,3 +123,8 @@ func weekSummaryText(a WeekSummary) string {
 	fmt.Fprintf(&sb, "%s Unsubscribe:\n\n%s\n", a.Footer, a.UnsubscribeURL)
 	return sb.String()
 }
+
+// endpointNewsText is the plaintext twin of the email about a proxy.
+func endpointNewsText(n EndpointNews) string {
+	return strings.Join([]string{n.Headline(), strings.Join(n.Paragraphs, "\n\n"), n.Button + ":", n.SettingsURL, n.Footer}, "\n\n") + "\n"
+}

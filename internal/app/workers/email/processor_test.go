@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/templates"
+	"github.com/pug-sh/pug/internal/core/endpoints"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	orgsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1"
@@ -17,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type fakeProvider struct {
@@ -374,5 +377,81 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	}
 	if got := provider.msgs[2].Subject; got != "qaa invite" {
 		t.Errorf("subject = %q, want the one in the job's language", got)
+	}
+}
+
+// newsJob is a job that tells somebody that a proxy has stopped.
+func newsJob(change func(*emailworkerv1.EndpointNewsPayload)) *emailworkerv1.EmailJob {
+	p := emailworkerv1.EndpointNewsPayload_builder{
+		Email: proto.String("to@example.com"), ProjectId: proto.String("p1"), ProjectName: proto.String("Shop"),
+		TimeZone: proto.String("Asia/Kolkata"), Address: proto.String("www.example.com/data"),
+		News: emailworkerv1.EndpointNews_ENDPOINT_NEWS_STOPPED.Enum(), NewsTime: timestamppb.Now(),
+		Problem: proto.String(string(endpoints.ProblemUnreachable)), StopTime: timestamppb.New(time.Date(2026, time.December, 30, 14, 2, 0, 0, time.UTC)),
+	}.Build()
+	change(p)
+	return emailworkerv1.EmailJob_builder{DispatchId: proto.String("endp1-stopped-1-cust1"), EndpointNews: p}.Build()
+}
+
+func TestProcessorEndpointNews(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change      func(*emailworkerv1.EndpointNewsPayload)
+		says        string // "" when nothing is sent
+		isPermanent bool
+	}{
+		"in the project's zone": {func(*emailworkerv1.EndpointNewsPayload) {}, "since Wed, Dec 30, 7:32 PM IST.", false},
+		"in a zone that this server doesn't know": {
+			func(p *emailworkerv1.EndpointNewsPayload) { p.SetTimeZone("Mars/Base") }, "since Wed, Dec 30, 2:02 PM UTC.", false,
+		},
+		"after most of a day": {
+			func(p *emailworkerv1.EndpointNewsPayload) {
+				p.SetNewsTime(timestamppb.New(time.Now().Add(-23 * time.Hour)))
+			}, "Wed, Dec 30", false,
+		},
+		"after a day": {func(p *emailworkerv1.EndpointNewsPayload) {
+			p.SetNewsTime(timestamppb.New(time.Now().Add(-25 * time.Hour)))
+		}, "", false},
+		"of a kind that this server doesn't know": {
+			func(p *emailworkerv1.EndpointNewsPayload) { p.SetNews(emailworkerv1.EndpointNews(99)) }, "", true,
+		},
+		"without the time": {func(p *emailworkerv1.EndpointNewsPayload) { p.ClearStopTime() }, "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider := &fakeProvider{}
+			mailer, err := coreemail.NewService(coreemail.Config{DashboardBaseURL: "https://dashboard.example", From: "noreply@example.com"}, provider)
+			if err != nil {
+				t.Fatalf("NewService: %v", err)
+			}
+			data, err := proto.Marshal(newsJob(tc.change))
+			if err != nil {
+				t.Fatalf("proto.Marshal: %v", err)
+			}
+			if err := NewProcessor(nil, mailer).ProcessMessage(t.Context(), data); natsworker.IsPermanentError(err) != tc.isPermanent || (err != nil) != tc.isPermanent {
+				t.Fatalf("ProcessMessage: %v, want a permanent error: %t", err, tc.isPermanent)
+			}
+			if tc.says == "" {
+				if len(provider.msgs) > 0 {
+					t.Errorf("sent %q, want nothing", provider.msgs[0].TextBody)
+				}
+				return
+			}
+			if len(provider.msgs) != 1 || !strings.Contains(provider.msgs[0].TextBody, tc.says) || provider.msgs[0].IdempotencyKey != "endp1-stopped-1-cust1" {
+				t.Errorf("sent %+v, want one email that says %q", provider.msgs, tc.says)
+			}
+		})
+	}
+}
+
+// The email knows a problem by its name in the table, since its package can't import this one.
+func TestEndpointNewsHasWordsForEveryProblem(t *testing.T) {
+	said := map[string]endpoints.Problem{}
+	for _, problem := range []endpoints.Problem{
+		"a problem that nobody knows", endpoints.ProblemUnreachable, endpoints.ProblemRefused, endpoints.ProblemOtherAnswer, endpoints.ProblemOtherPug, endpoints.ProblemNoVisitor,
+	} {
+		job := newsJob(func(p *emailworkerv1.EndpointNewsPayload) { p.SetProblem(string(problem)) })
+		says := coreemail.NewEndpointNews(job.GetEndpointNews(), time.UTC, "https://dashboard.example").Paragraphs[0]
+		if other, isTaken := said[says]; isTaken {
+			t.Errorf("%q is told as %q: %s", problem, other, says)
+		}
+		said[says] = problem
 	}
 }

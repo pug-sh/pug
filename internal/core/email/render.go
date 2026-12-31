@@ -29,6 +29,9 @@ type GoalCount = templates.GoalCount
 // WeekSummary re-exports what the weekly email says.
 type WeekSummary = templates.WeekSummary
 
+// EndpointNews re-exports what the email about a proxy says.
+type EndpointNews = templates.EndpointNews
+
 // Renderer turns typed templ components into email-safe HTML (CSS inlined by
 // go-premailer) plus a hand-written plaintext twin.
 type Renderer struct {
@@ -130,4 +133,13 @@ func (r *Renderer) WeekSummary(ctx context.Context, a WeekSummary) (html, text s
 		return "", "", err
 	}
 	return html, weekSummaryText(a), nil
+}
+
+// EndpointNews renders how a proxy is doing, whose names NewEndpointNews has sanitized.
+func (r *Renderer) EndpointNews(ctx context.Context, n EndpointNews) (html, text string, err error) {
+	html, err = r.inline(ctx, templates.Endpoint(r.brand, n))
+	if err != nil {
+		return "", "", err
+	}
+	return html, endpointNewsText(n), nil
 }
