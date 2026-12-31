@@ -46,8 +46,10 @@ type FindingsServiceClient interface {
 	// same window compared with up to 4 earlier weeks, and how much of the change each country, city,
 	// OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
 	// accounts for.
-	// If observed.usual is true, say first that the count is within its usual range: there may be
-	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
+	// If observed.usual is true, say first that the count is within its usual range, from usual_low to
+	// usual_high: there may be nothing to explain. When it is false, that range says whether the count
+	// is high or low, not the baseline. A count inside it is low then: pug wrote a note that visitors
+	// stayed far below usual. If filling is true, events can still arrive late, so the count may rise.
 	// The numbers show where a change is, not why: start from them to find the cause. nearby lists
 	// the notes near the window, releases the new versions of the project's websites and apps that went
 	// out near it, and hypotheses are guesses built from the notes near it, past the ones nearby shows
@@ -145,8 +147,10 @@ type FindingsServiceHandler interface {
 	// same window compared with up to 4 earlier weeks, and how much of the change each country, city,
 	// OS, browser, device, platform, page, referrer, channel, campaign, locale and screen size
 	// accounts for.
-	// If observed.usual is true, say first that the count is within its usual range: there may be
-	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
+	// If observed.usual is true, say first that the count is within its usual range, from usual_low to
+	// usual_high: there may be nothing to explain. When it is false, that range says whether the count
+	// is high or low, not the baseline. A count inside it is low then: pug wrote a note that visitors
+	// stayed far below usual. If filling is true, events can still arrive late, so the count may rise.
 	// The numbers show where a change is, not why: start from them to find the cause. nearby lists
 	// the notes near the window, releases the new versions of the project's websites and apps that went
 	// out near it, and hypotheses are guesses built from the notes near it, past the ones nearby shows

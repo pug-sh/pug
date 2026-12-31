@@ -52,6 +52,11 @@ export message CreateRequest {
   common.v1.EventFilter event = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {
+      id: "saved_event_only_in_charts"
+      message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+      expression: "!this.kind.startsWith('@')"
+    },
+    (buf.validate.field).cel = {
       id: "idea_event_kind"
       message: "an idea needs an event kind"
       expression: "this.kind != ''"
@@ -156,6 +161,11 @@ export message SameDayEvent {
   // lands on a page hasn't opened it by that.
   common.v1.EventFilter event = 1 [
     (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "saved_event_only_in_charts"
+      message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+      expression: "!this.kind.startsWith('@')"
+    },
     (buf.validate.field).cel = {
       id: "idea_outcome_event_kind"
       message: "an outcome needs an event kind"

@@ -114,7 +114,7 @@ func personal(spec *insightsv1.InsightQuerySpec) bool {
 		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
 		insightsv1.InsightType_INSIGHT_TYPE_MAP, insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
 		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE, insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
-		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR:
+		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
 		return len(spec.GetBreakdowns()) > 0
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
 	}

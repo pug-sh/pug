@@ -75,6 +75,12 @@ func TestFunnelGoesByPlacesOnlyWhereStepsCanShareAnEvent(t *testing.T) {
 		{"a list and its opposite", []*insightsv1.EventQuery{view(where("plan", oneOf, "free", "pro")), view(where("plan", noneOf, "pro", "free"))}, false},
 		{"a list and part of its opposite", []*insightsv1.EventQuery{view(where("plan", oneOf, "free", "pro")), view(where("plan", noneOf, "pro"))}, true},
 		{"numbers", []*insightsv1.EventQuery{view(where("seats", below, "5")), view(where("seats", is, "8"))}, true},
+		{"a saved event and a kind that isn't in it", []*insightsv1.EventQuery{signedUp(), funnelStep("purchase")}, false},
+		{"the kind of its second event, then a saved event", []*insightsv1.EventQuery{funnelStep("account_created"), signedUp()}, true},
+		{"a saved event, then the kind of its second event", []*insightsv1.EventQuery{signedUp(), funnelStep("account_created")}, true},
+		{"a saved event and a page that isn't in it", []*insightsv1.EventQuery{view(where("$pathname", is, "/pricing"), where("plan", is, "free")), signedUp()}, false},
+		{"a saved event and one of its pages", []*insightsv1.EventQuery{view(where("$pathname", is, "/welcome")), signedUp()}, true},
+		{"a saved event twice", []*insightsv1.EventQuery{signedUp(), signedUp()}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := funnelReq(0, tc.steps...)

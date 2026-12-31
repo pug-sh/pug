@@ -145,35 +145,40 @@ func (u *trendUsual) points(before, chart []*insightsv1.TrendSeries) []*insights
 		if _, ok := u.number(numbers, bucket); !ok {
 			continue
 		}
-		begins, ok := u.begins(happened, bucket)
-		if !ok {
-			continue
+		if low, high, ok := u.rangeOf(bucket, happened, numbers); ok {
+			points = append(points, insightsv1.UsualRangePoint_builder{
+				Time: timestamppb.New(bucket), Low: proto.Float64(low), High: proto.Float64(high),
+			}.Build())
 		}
-		var near []usual.Past
-		for back := 1; back <= u.rule.Back; back++ {
-			at, ok := u.earlier(bucket, back)
-			if dayOf(at) < begins {
-				break
-			}
-			if !ok {
-				continue
-			}
-			if n, ok := u.number(numbers, at); ok {
-				near = append(near, usual.Past{Value: n, Weekend: isWeekend(at)})
-			}
-		}
-		low, high, ok := u.rule.Range(near, isWeekend(bucket), u.counts())
-		if !ok {
-			continue
-		}
-		if u.spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE {
-			high = min(high, 100)
-		}
-		points = append(points, insightsv1.UsualRangePoint_builder{
-			Time: timestamppb.New(bucket), Low: proto.Float64(low), High: proto.Float64(high),
-		}.Build())
 	}
 	return points
+}
+
+// rangeOf returns the lowest and the highest number that is usual for the line in bucket, and false when too little came before it.
+// happened are the days, or the weeks by their first day, on which the line had a number other than 0, in order.
+func (u *trendUsual) rangeOf(bucket time.Time, happened []int, numbers []map[int64]float64) (low, high float64, ok bool) {
+	begins, ok := u.begins(happened, bucket)
+	if !ok {
+		return 0, 0, false
+	}
+	var near []usual.Past
+	for back := 1; back <= u.rule.Back; back++ {
+		at, ok := u.earlier(bucket, back)
+		if dayOf(at) < begins {
+			break
+		}
+		if !ok {
+			continue
+		}
+		if n, ok := u.number(numbers, at); ok {
+			near = append(near, usual.Past{Value: n, Weekend: isWeekend(at)})
+		}
+	}
+	low, high, ok = u.rule.Range(near, isWeekend(bucket), u.counts())
+	if u.spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE {
+		high = min(high, 100)
+	}
+	return low, high, ok
 }
 
 // number returns what the line shows in the bucket at at, and false when that is no number: the average

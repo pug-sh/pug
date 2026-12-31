@@ -134,6 +134,8 @@ func TestFitted(t *testing.T) {
 		"how often has no bars":                {kind(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN), 3, hour, day},
 		"how often over years":                 {kind(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN), 400, month, week},
 		"weekday and hour has no bars":         {kind(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR), 60, month, day},
+		"new and lost by the hour":             {kind(insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST), 7, hour, day},
+		"new and lost by the month":            {kind(insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST), 60, month, month},
 		"retention by the week":                {kind(retention), 60, week, week},
 		"ranges of days by the hour":           {ranges, 7, hour, day},
 		"ranges of days by the week":           {ranges, 60, week, week},

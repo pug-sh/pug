@@ -1959,6 +1959,8 @@ type Observed struct {
 	xxx_hidden_Lead        *Lead                  `protobuf:"bytes,6,opt,name=lead"`
 	xxx_hidden_Usual       bool                   `protobuf:"varint,7,opt,name=usual"`
 	xxx_hidden_UserCount   int64                  `protobuf:"varint,8,opt,name=user_count,json=userCount"`
+	xxx_hidden_UsualLow    int64                  `protobuf:"varint,9,opt,name=usual_low,json=usualLow"`
+	xxx_hidden_UsualHigh   int64                  `protobuf:"varint,10,opt,name=usual_high,json=usualHigh"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -2048,24 +2050,38 @@ func (x *Observed) GetUserCount() int64 {
 	return 0
 }
 
+func (x *Observed) GetUsualLow() int64 {
+	if x != nil {
+		return x.xxx_hidden_UsualLow
+	}
+	return 0
+}
+
+func (x *Observed) GetUsualHigh() int64 {
+	if x != nil {
+		return x.xxx_hidden_UsualHigh
+	}
+	return 0
+}
+
 func (x *Observed) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *Observed) SetBaseline(v float64) {
 	x.xxx_hidden_Baseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
 }
 
 func (x *Observed) SetChange(v float64) {
 	x.xxx_hidden_Change = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *Observed) SetChangeRatio(v float64) {
 	x.xxx_hidden_ChangeRatio = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *Observed) SetDimensions(v []*DimensionChange) {
@@ -2078,12 +2094,22 @@ func (x *Observed) SetLead(v *Lead) {
 
 func (x *Observed) SetUsual(v bool) {
 	x.xxx_hidden_Usual = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
 }
 
 func (x *Observed) SetUserCount(v int64) {
 	x.xxx_hidden_UserCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *Observed) SetUsualLow(v int64) {
+	x.xxx_hidden_UsualLow = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *Observed) SetUsualHigh(v int64) {
+	x.xxx_hidden_UsualHigh = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
 }
 
 func (x *Observed) HasEventCount() bool {
@@ -2135,6 +2161,20 @@ func (x *Observed) HasUserCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
+func (x *Observed) HasUsualLow() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Observed) HasUsualHigh() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
 func (x *Observed) ClearEventCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_EventCount = 0
@@ -2167,6 +2207,16 @@ func (x *Observed) ClearUsual() {
 func (x *Observed) ClearUserCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
 	x.xxx_hidden_UserCount = 0
+}
+
+func (x *Observed) ClearUsualLow() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_UsualLow = 0
+}
+
+func (x *Observed) ClearUsualHigh() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_UsualHigh = 0
 }
 
 type Observed_builder struct {
@@ -2202,13 +2252,23 @@ type Observed_builder struct {
 	// out and says little. Unset without a baseline, with one of 0, or when every value of the other
 	// properties moved as the whole did.
 	Lead *Lead
-	// Whether event_count, or user_count, is within the range of the baseline windows that count,
-	// widened for ordinary noise. Unset without one. When it is true, there may be nothing to explain.
+	// Whether event_count, or user_count, is usual: from usual_low to usual_high. When it is true,
+	// there may be nothing to explain. Unset without a baseline window that counts. On a chart of the
+	// project's visitors it is false whatever the range where pug wrote a note that they stayed far
+	// below usual, for a day or longer of which it covers at least half, if they are fewer than
+	// baseline.
 	Usual *bool
 	// The people who did the event in the window, each once, on a chart of
 	// AGGREGATION_TYPE_UNIQUE_USERS. For one bucket it is the number the chart shows. Over several,
 	// someone who came in two of them still counts once, so it can be less than their sum.
 	UserCount *int64
+	// The lowest and the highest count that would be usual, set when usual is. For one hour, day or
+	// week that is over, as a chart shows it, they are the range that include_usual_range draws there:
+	// what the 28 days, or 8 weeks, before it lead to expect. Where a chart has none, and for any
+	// other window, they are the range of the baseline windows that count, widened for ordinary noise.
+	// A count can be under its range and over baseline, or the other way round. Go by the range.
+	UsualLow  *int64
+	UsualHigh *int64
 }
 
 func (b0 Observed_builder) Build() *Observed {
@@ -2216,30 +2276,38 @@ func (b0 Observed_builder) Build() *Observed {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.Baseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
 		x.xxx_hidden_Baseline = *b.Baseline
 	}
 	if b.Change != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_Change = *b.Change
 	}
 	if b.ChangeRatio != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_ChangeRatio = *b.ChangeRatio
 	}
 	x.xxx_hidden_Dimensions = &b.Dimensions
 	x.xxx_hidden_Lead = b.Lead
 	if b.Usual != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
 		x.xxx_hidden_Usual = *b.Usual
 	}
 	if b.UserCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
 		x.xxx_hidden_UserCount = *b.UserCount
+	}
+	if b.UsualLow != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_UsualLow = *b.UsualLow
+	}
+	if b.UsualHigh != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_UsualHigh = *b.UsualHigh
 	}
 	return m0
 }
@@ -2733,7 +2801,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x14SummarizeWeekRequest\x12<\n" +
 	"\x04date\x18\x01 \x01(\tB(\xbaH%r#2!^$|^20[0-9]{2}-[0-9]{2}-[0-9]{2}$R\x04dateX\x02\"T\n" +
 	"\x15SummarizeWeekResponse\x129\n" +
-	"\asummary\x18\x01 \x01(\v2\x1f.shared.findings.v1.WeekSummaryR\asummaryX\x02\"\xe1\x14\n" +
+	"\asummary\x18\x01 \x01(\v2\x1f.shared.findings.v1.WeekSummaryR\asummaryX\x02\"\xb7\x16\n" +
 	"\x0eExplainRequest\x128\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x123\n" +
@@ -2742,12 +2810,13 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
 	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount\x12:\n" +
-	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xdf\x11\xbaH\xdb\x11\x1a\xc5\x01\n" +
+	"\rannotation_id\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$R\fannotationId:\xb5\x13\xbaH\xb1\x13\x1a\xc5\x01\n" +
 	"\x1cexplain_request.time_or_note\x12tSend either time_range, the part of the chart to explain, or annotation_id, to explain what changed after that note.\x1a/has(this.time_range) != has(this.annotation_id)\x1a\x9c\x01\n" +
 	"\x1eexplain_request.chart_required\x124Send the chart's query as spec, and its granularity.\x1aDhas(this.annotation_id) || (has(this.spec) && has(this.granularity))\x1a\x93\x02\n" +
 	"\x1aexplain_request.chart_type\x127Findings explain event counts and unique users for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
 	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\xe5\x02\n" +
-	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1ae\n" +
+	"\x1bexplain_request.counts_only\x127Findings explain event counts and unique users for now.\x1a\x8c\x02this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS])\x1a\xd3\x01\n" +
+	"\x1eexplain_request.no_saved_event\x12YFindings don't explain saved events yet. Pick one of the events that this one stands for.\x1aVthis.spec.events.size() > 50 || this.spec.events.all(e, !e.event.kind.startsWith('@'))\x1ae\n" +
 	"$explain_request.series_not_breakdown\x12\x1bPick one series to explain.\x1a this.spec.breakdowns.size() == 0\x1a\x97\x01\n" +
 	"!explain_request.series_not_others\x12=Pick one value: $others is the chart's other values together.\x1a3!has(this.series) || this.series.value != '$others'\x1a\xaa\x01\n" +
 	"\x1aexplain_request.min_window\x12!Pick a span of at least a minute.\x1aithis.time_range.to <= this.time_range.from|| this.time_range.to - this.time_range.from >= duration('60s')\x1a|\n" +
@@ -2811,7 +2880,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\texclusion\x18\x03 \x01(\x0e2\x1d.shared.findings.v1.ExclusionR\texclusion\x12#\n" +
 	"\rannotation_id\x18\x04 \x01(\tR\fannotationId\x12\x1d\n" +
 	"\n" +
-	"user_count\x18\x05 \x01(\x03R\tuserCountX\x02\"\xac\x02\n" +
+	"user_count\x18\x05 \x01(\x03R\tuserCountX\x02\"\xe8\x02\n" +
 	"\bObserved\x12\x1f\n" +
 	"\vevent_count\x18\x01 \x01(\x03R\n" +
 	"eventCount\x12\x1a\n" +
@@ -2824,7 +2893,11 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x04lead\x18\x06 \x01(\v2\x18.shared.findings.v1.LeadR\x04lead\x12\x14\n" +
 	"\x05usual\x18\a \x01(\bR\x05usual\x12\x1d\n" +
 	"\n" +
-	"user_count\x18\b \x01(\x03R\tuserCountX\x02\"\xbc\x01\n" +
+	"user_count\x18\b \x01(\x03R\tuserCount\x12\x1b\n" +
+	"\tusual_low\x18\t \x01(\x03R\busualLow\x12\x1d\n" +
+	"\n" +
+	"usual_high\x18\n" +
+	" \x01(\x03R\tusualHighX\x02\"\xbc\x01\n" +
 	"\x0fDimensionChange\x127\n" +
 	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x127\n" +
 	"\x06values\x18\x02 \x03(\v2\x1f.shared.findings.v1.ValueChangeR\x06values\x125\n" +

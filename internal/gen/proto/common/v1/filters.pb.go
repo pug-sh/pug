@@ -418,7 +418,8 @@ func (x *EventFilter) ClearKind() {
 type EventFilter_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// At most 255 characters, as long as an event's kind can be.
+	// At most 255 characters, as long as an event's kind can be. "@" and a saved event's id stand for any of its events,
+	// but only in the events of a chart: whatever else has an event refuses one.
 	Kind    *string
 	Filters []*PropertyFilter
 }
@@ -454,9 +455,9 @@ const file_common_v1_filters_proto_rawDesc = "" +
 	"\"property_filter.values_not_allowed\x12&values must be empty for this operator\x1a\xa7\x02(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_IN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() == 0\x1a\x8e\x02\n" +
 	"+property_filter.between_requires_two_values\x126between/not_between operators require exactly 2 values\x1a\xa6\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() == 2\x1a\x8a\x02\n" +
 	"3property_filter.value_not_allowed_for_set_operators\x123value must be empty for is_set/is_not_set operators\x1a\x9d\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IS_SET|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IS_NOT_SET)|| this.value == ''\x1a\xb8\x02\n" +
-	"&property_filter.between_ordered_values\x123between/not_between requires values[0] <= values[1]\x1a\xd8\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() < 2|| double(this.values[0]) <= double(this.values[1])X\x02\"\x7f\n" +
-	"\vEventFilter\x12/\n" +
-	"\x04kind\x18\x01 \x01(\tB\x1b\xbaH\x18r\x16\x18\xff\x012\x11^[a-zA-Z0-9_.-]*$R\x04kind\x12=\n" +
+	"&property_filter.between_ordered_values\x123between/not_between requires values[0] <= values[1]\x1a\xd8\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() < 2|| double(this.values[0]) <= double(this.values[1])X\x02\"\x8f\x01\n" +
+	"\vEventFilter\x12?\n" +
+	"\x04kind\x18\x01 \x01(\tB+\xbaH(r&\x18\xff\x012!^(@[0-9a-v]{20}|[a-zA-Z0-9_.-]*)$R\x04kind\x12=\n" +
 	"\afilters\x18\x02 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\x102R\afiltersX\x02*\xbf\x03\n" +
 	"\x0eFilterOperator\x12\x1f\n" +
 	"\x1bFILTER_OPERATOR_UNSPECIFIED\x10\x00\x12\x1a\n" +

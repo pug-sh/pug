@@ -118,6 +118,7 @@ func TestInsightTypeValidation(t *testing.T) {
 		{name: "valid_map", insightType: insightsv1.InsightType_INSIGHT_TYPE_MAP, wantErr: false},
 		{name: "valid_how_often", insightType: insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, wantErr: false},
 		{name: "valid_weekday_hour", insightType: insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, wantErr: false},
+		{name: "valid_new_and_lost", insightType: insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST, wantErr: false},
 		{name: "unspecified_rejected", insightType: insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, wantErr: true},
 		{name: "undefined_value_rejected", insightType: 999, wantErr: true},
 	}
@@ -1613,6 +1614,7 @@ func TestAggregationTypesOfEachInsight(t *testing.T) {
 		{"usual range", events(insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE), counts[:3], "usual_range_one_count"},
 		{"how often", events(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN), append(slices.Clone(counts[:2]), aggSum), "how_often_one_event"},
 		{"weekday and hour", events(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR), counts[:3], "weekday_hour_one_count"},
+		{"new and lost", events(insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST), counts, "numeric_agg_only_trends_segmentation"},
 		{"top k", func(agg insightsv1.AggregationType) *insightsv1.QueryRequest {
 			req := validTopKQueryRequest()
 			req.GetSpec().GetTopK().SetMetric(agg)
@@ -2312,6 +2314,48 @@ func TestWeekdayHourValidation(t *testing.T) {
 	}
 }
 
+func TestNewAndLostValidation(t *testing.T) {
+	by := func(granularity insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.SetGranularity(granularity) }
+	}
+	for _, c := range []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"one event", func(*insightsv1.QueryRequest) {}, ""},
+		{"any event", func(req *insightsv1.QueryRequest) { req.GetSpec().GetEvents()[0].GetEvent().ClearKind() }, ""},
+		{"filters", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{equals("via", "email")})
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+		}, ""},
+		{"with bots", func(req *insightsv1.QueryRequest) { req.GetSpec().SetIncludeBots(true) }, ""},
+		{"by day", by(insightsv1.Granularity_GRANULARITY_DAY), ""},
+		{"by week", by(insightsv1.Granularity_GRANULARITY_WEEK), ""},
+		{"by month", by(insightsv1.Granularity_GRANULARITY_MONTH), ""},
+
+		{"by the hour", by(insightsv1.Granularity_GRANULARITY_HOUR), "new_and_lost_granularity"},
+		{"by the minute", by(insightsv1.Granularity_GRANULARITY_MINUTE), "new_and_lost_granularity"},
+		{"no event", func(req *insightsv1.QueryRequest) { req.GetSpec().SetEvents(nil) }, "new_and_lost_one_event"},
+		{"two events", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), req.GetSpec().GetEvents()[0]))
+		}, "new_and_lost_one_event"},
+		{"a breakdown", func(req *insightsv1.QueryRequest) { req.GetSpec().SetBreakdowns(splitBy("$country")) }, "new_and_lost_no_breakdowns"},
+		// They get a new id every day, so all of them would be new, and lost a day later.
+		{"with cookieless visitors", func(req *insightsv1.QueryRequest) { req.GetSpec().SetIncludeCookieless(true) }, "new_and_lost_no_cookieless"},
+		{"a comparison", func(req *insightsv1.QueryRequest) {
+			req.SetComparisonTimeRange(statsRange(validQueryAnchor.Add(-24*time.Hour), validQueryAnchor))
+		}, "comparison_requires_session_stats"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST)
+			c.mutate(req)
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+}
+
 // checkRule fails t unless err is a violation of rule, or no error where rule is empty.
 func checkRule(t *testing.T, err error, rule string) {
 	t.Helper()
@@ -2705,6 +2749,7 @@ func TestSessionValidation_StillRefused(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_MAP,
 		insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN,
 		insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
+		insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST,
 	} {
 		cases = append(cases, struct {
 			name     string

@@ -56,6 +56,7 @@ type counter interface {
 	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
 	Total(ctx context.Context, projectID string, req *insightsv1.QueryRequest, window insights.TimeWindow, now time.Time) (value float64, ok bool, err error)
 	DailyCounts(ctx context.Context, projectID, kind string, span insights.TimeWindow) ([]insights.DayCount, error)
+	UsualOfWindow(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, window insights.TimeWindow, now time.Time) (low, high float64, ok bool, err error)
 	NewestEvent(ctx context.Context, projectID string, now time.Time) (time.Time, bool, error)
 }
 
@@ -154,9 +155,15 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 	var notes []*annotationsv1.Annotation
 	var newest time.Time
 	var anyEvent bool
+	var low, high float64
+	var drawn bool // whether the chart has a usual range there
 	eg, egCtx := errgroup.WithContext(ctx)
 	eg.Go(func() (err error) {
 		counts, err = s.counts.CountWindows(egCtx, projectID, chart, series, windows, now)
+		return err
+	})
+	eg.Go(func() (err error) {
+		low, high, drawn, err = s.counts.UsualOfWindow(egCtx, projectID, chart, series, window, now)
 		return err
 	})
 	eg.Go(func() (err error) {
@@ -202,7 +209,17 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 
 	people := req.GetSpec().GetEvents()[0].GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 	all := whole{total, len(kept), charted, people}
-	observed := all.observe(dims, keptCounts)
+	observed := all.observe(dims)
+	if len(kept) > 0 {
+		usual := usualBeside(keptCounts)
+		if drawn {
+			usual = usualCounts{int64(low), int64(high)}
+		}
+		observed.SetUsualLow(usual.low)
+		observed.SetUsualHigh(usual.high)
+		fell := observed.GetChange() < 0 && countsVisitors(req) && fallNoted(notes, window)
+		observed.SetUsual(usual.hold(all.total.Count) && !fell)
+	}
 	near, listed := nearby(notes, window)
 	finding := findingsv1.Finding_builder{
 		Spec:        req.GetSpec(),
@@ -232,6 +249,14 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 		finding.NewestEventTime = timestamppb.New(newest)
 	}
 	return finding.Build(), nil
+}
+
+// countsVisitors reports whether a chart counts all of the project's visitors, as pug's notes that they fell do.
+func countsVisitors(req *findingsv1.ExplainRequest) bool {
+	e := req.GetSpec().GetEvents()[0]
+	kind := e.GetEvent().GetKind()
+	return (kind == "page_view" || kind == "screen_view") && e.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS &&
+		len(e.GetEvent().GetFilters()) == 0 && len(req.GetSpec().GetFilterGroups()) == 0 && !req.HasSeries()
 }
 
 // location returns the time zone of a project, UTC when timezone is empty.
@@ -300,7 +325,8 @@ func (w whole) valueChange(v insights.ValueCount) *findingsv1.ValueChange {
 	return out.Build()
 }
 
-func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv1.Observed {
+// observe says all that the counts show but what is usual.
+func (w whole) observe(dims []insights.DimensionCounts) *findingsv1.Observed {
 	out := findingsv1.Observed_builder{
 		Baseline: proto.Float64(w.baseline(w.total.Baseline)),
 		Change:   proto.Float64(w.change(w.total)),
@@ -308,9 +334,6 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 	out.EventCount, out.UserCount = w.fields(w.total.Count)
 	if w.total.Baseline > 0 {
 		out.ChangeRatio = proto.Float64(w.change(w.total) / w.baseline(w.total.Baseline))
-	}
-	if len(kept) > 0 {
-		out.Usual = proto.Bool(Usual(w.total.Count, kept))
 	}
 
 	// A property no event has says nothing.

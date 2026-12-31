@@ -2,6 +2,7 @@ package tiles
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"maps"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/dashboards"
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
+	"github.com/pug-sh/pug/internal/core/savedevents"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -49,15 +51,11 @@ type asks struct {
 	before bool
 }
 
-// asked adds what a saved tile asks to out.
-func asked(ctx context.Context, t dbread.ListInsightTilesByProjectIDsRow, out map[asks]question) error {
+// asked adds what a saved tile asks to out. spec is its query, with its saved events filled in.
+func asked(ctx context.Context, t dbread.ListInsightTilesByProjectIDsRow, spec *insightsv1.InsightQuerySpec, out map[asks]question) error {
 	days, ok := boardDays[dashboards.DashboardDefaultTimeRangePresetFromDB(ctx, t.DefaultTimeRange)]
 	if !ok {
 		return nil
-	}
-	spec, err := dashboards.MapToSpecMessage(t.InsightQuery)
-	if err != nil {
-		return fmt.Errorf("decode its query: %w", err)
 	}
 	loc, err := tzx.Load(t.ReportingTimezone)
 	if err != nil {
@@ -156,7 +154,22 @@ func (s *Service) warm(ctx context.Context, now time.Time) (map[string][]questio
 		if saved[t.ProjectID] == nil {
 			saved[t.ProjectID] = map[asks]question{}
 		}
-		if err := asked(ctx, t, saved[t.ProjectID]); err != nil {
+		spec, err := dashboards.MapToSpecMessage(t.InsightQuery)
+		if err == nil {
+			spec, _, err = s.savedEvents.Fill(ctx, t.ProjectID, spec)
+			if _, missing := errors.AsType[*savedevents.MissingError](err); missing {
+				continue // nobody gets an answer to this one
+			}
+			if errors.Is(err, savedevents.ErrUnreadable) {
+				unreadable[t.ProjectID] = true // Fill recorded it
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("fill in a tile's saved events: %w", err)
+			}
+			err = asked(ctx, t, spec, saved[t.ProjectID])
+		}
+		if err != nil {
 			dashboards.LogUnreadableTileOnce(ctx, t.ID, t.InsightQuery, err)
 			unreadable[t.ProjectID] = true
 		}

@@ -288,9 +288,20 @@ func TestIntegration_ASplitFunnelGoesByALaterStep(t *testing.T) {
 		a.props[3] = id
 		return a
 	}
+	welcomed := func(method, user string, after time.Duration) action {
+		a := did("page_view", method, user, after)
+		a.props = append(a.props, "$pathname", "/welcome")
+		return a
+	}
 	const minute, hour = time.Minute, time.Hour
 	cart, start, pay := funnelStep("cart"), funnelStep("start"), funnelStep("pay")
 	card := funnelStep("start", equals("method", "card"))
+	fourSteps := func() *insightsv1.QueryRequest { return funnelReq(0, cart, start, funnelStep("check"), pay) }
+	oneStepShort := []action{ // ann gets there without a value, and bob only to the step before
+		did("cart", "", "ann", 0), did("start", "", "ann", minute), did("check", "", "ann", 3*minute),
+		did("cart", "", "bob", 0), did("start", "", "bob", 5*minute),
+	}
+	const oneStepShortWant = ": 1, 1 [60], 1 [120], 0 []; ~never there: 1, 1 [], 0 [], 0 []"
 	for i, tc := range []struct {
 		name   string
 		req    *insightsv1.QueryRequest
@@ -319,6 +330,8 @@ func TestIntegration_ASplitFunnelGoesByALaterStep(t *testing.T) {
 			did("cart", "upi", "cat", 0), did("start", "", "cat", minute),
 			did("start", "upi", "dan", 0), did("pay", "upi", "dan", minute),
 		}, ": 1, 1 [60], 0 []; ~never there: 2, 0 [], 0 []"},
+		{"one step short", fourSteps(), oneStepShort, oneStepShortWant},
+		{"one step short, by try", byTry(fourSteps(), "order_id"), oneStepShort, oneStepShortWant},
 		{"nobody got there", funnelReq(0, cart, start, pay), []action{did("cart", "upi", "ann", 0)}, "~never there: 1, 0 [], 0 []"},
 		{"nobody began", funnelReq(0, cart, start, pay), []action{did("start", "upi", "ann", 0)}, ""},
 		// Steps of different kinds go by whole seconds, so ann started after she had something in the cart.
@@ -333,6 +346,18 @@ func TestIntegration_ASplitFunnelGoesByALaterStep(t *testing.T) {
 			did("start", "card", "ann", 0), did("start", "upi", "ann", minute), did("start", "card", "ann", 2*minute),
 			did("start", "cash", "ann", 3*minute), did("start", "upi", "ann", 4*minute),
 		}, "cash: 1, 1 [120], 1 [60], 0 []"},
+		{"a saved event, by the first of its events that came", funnelReq(0, cart, signedUp(), pay), []action{
+			did("cart", "", "ann", 0), did("account_created", "card", "ann", minute), welcomed("upi", "ann", 2*minute), did("pay", "", "ann", 3*minute),
+			did("cart", "", "bob", 0), welcomed("upi", "bob", minute),
+			did("cart", "", "cat", 0), did("page_view", "cash", "cat", minute),
+		}, "card: 1, 1 [60], 1 [120]; upi: 1, 1 [60], 0 []; ~never there: 1, 0 [], 0 []"},
+		{"a saved event that fits the step before it too", funnelReq(0, funnelStep("page_view"), signedUp(), pay), []action{
+			welcomed("card", "ann", 0), did("account_created", "upi", "ann", minute), did("pay", "", "ann", 2*minute),
+			welcomed("card", "bob", 0),
+		}, "upi: 1, 1 [60], 1 [60]; ~never there: 1, 0 [], 0 []"},
+		{"after a saved event", funnelReq(0, cart, signedUp(), start, pay), []action{
+			did("cart", "", "ann", 0), did("start", "card", "ann", minute), welcomed("cash", "ann", 2*minute), did("start", "upi", "ann", 3*minute),
+		}, "upi: 1, 1 [120], 1 [60], 0 []"},
 		{"by try", byTry(funnelReq(0, cart, start, pay), "order_id"), []action{
 			did("cart", "", "ann", 0), did("start", "card", "ann", minute), did("pay", "", "ann", 2*minute),
 			order("2", did("cart", "", "ann", 0)), order("2", did("start", "upi", "ann", 3*minute)), order("2", did("start", "card", "ann", 4*minute)),
@@ -538,9 +563,9 @@ func TestIntegration_AFunnelSaysUntilWhenItCanRise(t *testing.T) {
 	}
 }
 
-// Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
-// against a search that tries every start. A split is by the values of any step but the last. The list of a funnel's
-// people has to have exactly those the search finds between two steps, of all values or of one.
+// Random events in random funnels, by person and by try, whole and split, with and without saved events and steps that can
+// share an event, against a search that tries every start. A split is by the values of any step but the last. The list of a
+// funnel's people has to have exactly those the search finds between two steps, of all values or of one.
 func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -549,7 +574,8 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 	people := profiles.NewService(nil, ch.Conn).WithLimitedReader(e)
 
-	random, listed, steppedBy := rand.New(rand.NewPCG(3, 4)), rand.New(rand.NewPCG(5, 6)), rand.New(rand.NewPCG(7, 8))
+	random, listed := rand.New(rand.NewPCG(3, 4)), rand.New(rand.NewPCG(5, 6))
+	steppedBy, saves := rand.New(rand.NewPCG(7, 8)), rand.New(rand.NewPCG(9, 10))
 	seconds := func(n int) time.Duration { return time.Duration(n) * time.Second }
 	pick := func(values ...string) string { return values[random.IntN(len(values))] }
 	var events []action
@@ -604,12 +630,23 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		{funnelStep("", equals("page", "home")), func(a action) bool { return prop(a, "page") == "home" }},
 		{funnelStep("click", moreThan("amount", "50")), func(a action) bool { return a.kind == "click" && a.amount == 60.0 }},
 	}
+	saved := step{ // some events fit two of its three
+		insightsv1.EventQuery_builder{Event: funnelStep(signedUpKind).GetEvent(), OneOf: []*commonv1.EventFilter{
+			steps[2].query.GetEvent(), steps[4].query.GetEvent(), funnelStep("click", equals("page", "home")).GetEvent(),
+		}}.Build(),
+		func(a action) bool {
+			return steps[2].fits(a) || steps[4].fits(a) || a.kind == "click" && prop(a, "page") == "home"
+		},
+	}
 	for round := range 120 {
 		window := seconds(15 * random.IntN(4)) // none if 0
 		picked := make([]step, 2+random.IntN(3))
 		queries := make([]*insightsv1.EventQuery, len(picked))
 		for i := range picked {
 			picked[i] = steps[random.IntN(len(steps))]
+			if saves.IntN(5) == 0 {
+				picked[i] = saved
+			}
 			queries[i] = picked[i].query
 		}
 		req := funnelReq(window, queries...)

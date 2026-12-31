@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -30,7 +31,8 @@ func change(value string, count int64, baseline float64, whole float64) *finding
 	return b.Build()
 }
 
-// observed is a change of the whole from baseline to count, led by lead, with controls.
+// observed is a change of the whole from baseline to count, led by lead, with controls. A tenth more or less than the baseline
+// would be usual.
 func observed(count int64, baseline float64, lead *findingsv1.ValueChange, controls ...*findingsv1.ValueChange) *findingsv1.Observed {
 	whole := float64(count) - baseline
 	b := findingsv1.Observed_builder{
@@ -38,11 +40,20 @@ func observed(count int64, baseline float64, lead *findingsv1.ValueChange, contr
 		Baseline:   proto.Float64(baseline),
 		Change:     proto.Float64(whole),
 		Usual:      proto.Bool(false),
+		UsualLow:   proto.Int64(int64(math.Ceil(0.9 * baseline))),
+		UsualHigh:  proto.Int64(int64(1.1 * baseline)),
 	}
 	if lead != nil {
 		b.Lead = findingsv1.Lead_builder{Property: proto.String("$os"), Value: lead, Controls: controls}.Build()
 	}
 	return b.Build()
+}
+
+// within is o with a usual range of its own.
+func within(o *findingsv1.Observed, low, high int64) *findingsv1.Observed {
+	o.SetUsualLow(low)
+	o.SetUsualHigh(high)
+	return o
 }
 
 // people is o on a chart of people: the same numbers, counting who did the event.
@@ -100,6 +111,14 @@ func TestHypotheses(t *testing.T) {
 			o:     people(observed(760, 1000, ios, android)),
 			notes: []*findingsv1.NearbyNote{release},
 			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed users, and Android stayed near its baseline."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
+			name:  "people, a rise",
+			o:     people(observed(1600, 1000, change("iOS", 760, 400, 600))),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the rise: iOS accounts for 360 of the 600 more checkout_completed users."},
 			value: "iOS",
 			prop:  "$os",
 		},
@@ -198,6 +217,25 @@ func TestHypotheses(t *testing.T) {
 				return o
 			}(),
 			notes: []*findingsv1.NearbyNote{release},
+		},
+		{
+			// Few for its chart, though the four weeks had fewer still on average: neither a drop nor a rise.
+			name:  "under its usual range, and over its baseline",
+			o:     within(observed(1240, 1000, change("iOS", 690, 500, 240), android), 1300, 1500),
+			notes: []*findingsv1.NearbyNote{release},
+		},
+		{
+			name:  "over its usual range, and under its baseline",
+			o:     within(observed(760, 1000, ios, android), 500, 700),
+			notes: []*findingsv1.NearbyNote{release},
+		},
+		{
+			name:  "in its usual range, where the visitors fell",
+			o:     within(observed(760, 1000, ios, android), 700, 1300),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed events, and Android stayed near its baseline."},
+			value: "iOS",
+			prop:  "$os",
 		},
 		{
 			name: "at most 3, nearest first, rounded",

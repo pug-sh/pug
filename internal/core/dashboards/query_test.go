@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/redis/go-redis/v9"
 
@@ -341,6 +342,31 @@ func TestResolveEffectiveWindow_UnknownDefaultsNormalize(t *testing.T) {
 	wantFrom := startOfDayIn(now.AddDate(0, 0, -29), time.UTC) // LAST_30_DAYS fallback = today + 29 prior days
 	if !tr.GetFrom().AsTime().Equal(wantFrom) {
 		t.Fatalf("from = %v, want %v (LAST_30_DAYS)", tr.GetFrom().AsTime(), wantFrom)
+	}
+}
+
+// New and lost has a bar for each day at least, so on a dashboard by the hour it is asked by day.
+func TestTileQuery_NewAndLostByTheHour(t *testing.T) {
+	const minute, hour, day = insightsv1.Granularity_GRANULARITY_MINUTE, insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY
+	const week, month = insightsv1.Granularity_GRANULARITY_WEEK, insightsv1.Granularity_GRANULARITY_MONTH
+	now := time.Date(2026, 5, 24, 12, 0, 0, 0, time.UTC)
+	window := commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build()
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST.Enum(),
+		Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build()},
+	}.Build()
+	for board, want := range map[insightsv1.Granularity]insightsv1.Granularity{minute: day, hour: day, day: day, week: week, month: month} {
+		req := TileQuery(spec, window, board, "UTC")
+		if got := req.GetGranularity(); got != want {
+			t.Errorf("on a dashboard by %s it is asked by %s, want %s", board, got, want)
+		}
+		if err := protovalidate.Validate(req); err != nil {
+			t.Errorf("on a dashboard by %s: %v", board, err)
+		}
+	}
+	spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+	if got := TileQuery(spec, window, hour, "UTC").GetGranularity(); got != hour {
+		t.Errorf("a trends chart on a dashboard by the hour is asked by %s", got)
 	}
 }
 
