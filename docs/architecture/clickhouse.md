@@ -101,6 +101,8 @@ Servers can read and events can arrive meanwhile:
 
 A copy and an event that somebody deleted from `events` look the same to a repair. So the command leaves out a project's month that would lose more than half of its events, unless `--project` names the project.
 
+**The hourly job.** Where `PUG_ROLLUP_REPAIR_ENABLED` is on, `pug cron repair-rollups` corrects both rollups every hour, under its own advisory lock and a 45m timeout. With `--apply` the command takes that lock too. For each rollup, a pass reads ClickHouse's clock, looks at the half hours or days with an event that came after the last pass's time less ten minutes, corrects them, and notes the time it read (`cron_state`), unless `State` has changed. So the next pass makes up for one that failed, was cut off or was skipped. The first pass looks at all of the last 30 days. None looks further back, nor at the first of the previous month or before it, where retention may have cut ([data-retention.md](data-retention.md)). A copy of an older event takes the command, and so does an event that was erased, unless others have come since for its half hour and day. Nobody reads a list first here, so a pass also corrects a month that loses more than half of its events, and logs it as a warning.
+
 **Dashboard session rollup (dropped).** Migration 014 dropped `dashboard_session_rollup` (migration 007) and its MV, the MV first. Session insights always run on raw `events` ([insights.md](insights.md#session-insights)).
 
 **Extending a live rollup (the migration-008/009/010 pattern).** The app is live, so rollup schema changes must never lose or double history. Three rules, each load-bearing:

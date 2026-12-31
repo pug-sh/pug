@@ -9,23 +9,30 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/app/rolluprepair"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
 func TestMain(m *testing.M) { testutil.Main(m) }
 
-func setup(t *testing.T) *testutil.TestClickHouse {
+type stores struct {
+	*testutil.TestClickHouse
+	pgW *pgxpool.Pool
+}
+
+func setup(t *testing.T) stores {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
-	return testutil.SetupClickHouseIST(t)
+	return stores{testutil.SetupClickHouseIST(t), testutil.SetupPostgres(t).PgW}
 }
 
 // send sends n purchases of a project, a second apart from occurred on, as often as times says. The last time was ago.
-func send(t *testing.T, ch *testutil.TestClickHouse, project, occurred string, n, times int, ago time.Duration) {
+func send(t *testing.T, ch stores, project, occurred string, n, times int, ago time.Duration) {
 	t.Helper()
 	at, err := time.Parse(time.RFC3339, occurred)
 	if err != nil {
@@ -47,15 +54,19 @@ func send(t *testing.T, ch *testutil.TestClickHouse, project, occurred string, n
 	}
 }
 
-func repair(t *testing.T, ch *testutil.TestClickHouse, opts rolluprepair.Options) (string, error) {
+func repair(t *testing.T, ch stores, opts rolluprepair.Options) (string, error) {
 	t.Helper()
 	var out strings.Builder
-	err := rolluprepair.Repair(t.Context(), ch.Conn, &out, opts)
+	var pgW *pgxpool.Pool // as from the command, which opens it only to correct
+	if opts.Apply {
+		pgW = ch.pgW
+	}
+	err := rolluprepair.Repair(t.Context(), ch.Conn, pgW, &out, opts)
 	return out.String(), err
 }
 
 // check fails unless the command prints want, less the blanks at the start of each line, and no error.
-func check(t *testing.T, ch *testutil.TestClickHouse, opts rolluprepair.Options, want string) {
+func check(t *testing.T, ch stores, opts rolluprepair.Options, want string) {
 	t.Helper()
 	got, err := repair(t, ch, opts)
 	if err != nil {
@@ -163,6 +174,27 @@ func TestRepairAsksBeforeAMonthLosesMoreThanHalf(t *testing.T) {
 	check(t, ch, rolluprepair.Options{}, nothing)
 }
 
+// The command and the hourly job don't correct at the same time.
+func TestRepairTakesTheJobsLock(t *testing.T) {
+	ch := setup(t)
+	send(t, ch, "acme", "2026-12-09T10:05:00Z", 1, 2, long)
+	const rows = `PROJECT  EVENT     DAY         STORED  COUNTED
+	acme     purchase  2026-12-09  1       2
+	Nothing was changed. Run this again with --apply to correct it.
+	`
+	const list = "\n30-minute rollup\n" + rows + "\ndaily rollup\n" + rows
+	if err := cron.WithLock(t.Context(), ch.pgW, cron.JobRepairRollups, func(context.Context) error {
+		out, err := repair(t, ch, rolluprepair.Options{Apply: true})
+		if out != "" || err == nil || err.Error() != "another repair is running, so run this again in a few minutes" {
+			t.Errorf("Repair beside the job: %q, %v, want only that another repair is running", out, err)
+		}
+		check(t, ch, rolluprepair.Options{}, list)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A rollup that something else works on is left alone, and the other one isn't.
 func TestRepairSkipsABusyRollup(t *testing.T) {
 	ch := setup(t)
@@ -206,7 +238,7 @@ func TestRepairNoticesADeleteMeanwhile(t *testing.T) {
 		}
 	}}
 	var out strings.Builder
-	err := rolluprepair.Repair(t.Context(), conn, &out, rolluprepair.Options{Apply: true})
+	err := rolluprepair.Repair(t.Context(), conn, ch.pgW, &out, rolluprepair.Options{Apply: true})
 	if err == nil || err.Error() != "30-minute rollup: a rebuild or a delete began meanwhile, so run this again" {
 		t.Errorf("Repair: %v, want that it has to run again for the 30-minute rollup alone", err)
 	}

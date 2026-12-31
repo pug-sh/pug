@@ -104,6 +104,15 @@ type Repairer struct{ ch driver.Conn }
 
 func New(ch driver.Conn) *Repairer { return &Repairer{ch: ch} }
 
+// Now is ClickHouse's clock, by which events say when they arrived.
+func (r *Repairer) Now(ctx context.Context) (time.Time, error) {
+	var now time.Time
+	if err := r.ch.QueryRow(ctx, "SELECT now64(3)").Scan(&now); err != nil {
+		return time.Time{}, failed(ctx, "read ClickHouse's clock", err)
+	}
+	return now, nil
+}
+
 // gently is ctx with the settings of a repair's queries. Nobody waits for them, so they take a quarter of ClickHouse's cores.
 func (r *Repairer) gently(ctx context.Context, options ...clickhouse.QueryOption) (context.Context, error) {
 	cores, err := insights.NewExecutor(r.ch).Cores(ctx)

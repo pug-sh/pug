@@ -493,7 +493,9 @@ rebuild that starts during a pass can only make that pass leave a site out.
 
 Events that were counted twice need no rebuild. `pug clickhouse repair-rollups`
 lists them, and with `--apply` corrects this table and the daily one while servers
-go on reading both (**Repairs** in [clickhouse.md](clickhouse.md)).
+go on reading both (**Repairs** in [clickhouse.md](clickhouse.md)). Where
+`PUG_ROLLUP_REPAIR_ENABLED` is on, `pug cron repair-rollups` does so every hour for
+the last 30 days.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on
