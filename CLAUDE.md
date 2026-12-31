@@ -295,6 +295,13 @@ make clickstack
 # reopens a done one.
 ./bin/pug projects delete <project-id> --actor <who>
 
+# Operator CLI for somebody who objects to events about their use of pug
+# (docs/architecture/self-analytics.md). Postgres only. `opt-out` stops them for one
+# account, the dashboard's own included, and prints the call that erases those sent
+# before. `opt-in` takes it back; what happened in between stays untold.
+./bin/pug customers opt-out <email> --actor <who>
+./bin/pug customers opt-in <email>
+
 # Operator CLI for the affiliate program. Postgres only. `show` prints an org's
 # referral and reported payments, or with no org every unknown payment; `resolve`
 # settles an unknown one after an operator looked for it in Endorsely, and the
