@@ -65,6 +65,7 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 			s.SetBreakdowns(splitBy("plan", "size"))
 			s.SetNestBreakdowns(true)
 		})},
+		{"trends with their usual range", with(of(trends, saved), func(s *insightsv1.InsightQuerySpec) { s.SetIncludeUsualRange(true) })},
 		{"trends of sessions", insightsv1.InsightQuerySpec_builder{InsightType: trends.Enum(), Session: session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)}.Build()},
 		{"a rate of sessions", insightsv1.InsightQuerySpec_builder{InsightType: trends.Enum(), Session: session(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE)}.Build()},
 		{"one number", of(segmentation, saved)},

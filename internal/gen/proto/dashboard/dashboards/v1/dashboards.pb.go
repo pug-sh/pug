@@ -29,6 +29,8 @@ type DashboardTileViewMode int32
 
 const (
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED DashboardTileViewMode = 0
+	// A line and an area chart shade the usual range of a trend with include_usual_range. Saving a
+	// tile with any other view turns that off.
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE        DashboardTileViewMode = 1
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA        DashboardTileViewMode = 2
 	DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_BAR_GROUPED DashboardTileViewMode = 3
@@ -1377,8 +1379,8 @@ func (x *InsightTileContent) ClearSpec() {
 type InsightTileContent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// No tile view draws session stats or a usual range, and a server without the
-	// enum value can't read a stored one.
+	// No tile view draws these two types, and a server without the enum value can't
+	// read a stored one.
 	Spec *v11.InsightQuerySpec
 }
 
@@ -5304,11 +5306,11 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"thresholds\x12;\n" +
 	"\x06header\x18\r \x01(\v2#.dashboard.dashboards.v1.TileHeaderR\x06header\x12S\n" +
 	"\rvisualization\x18\x0e \x01(\v2-.dashboard.dashboards.v1.VisualizationOptionsR\rvisualizationB\x10\n" +
-	"\acontent\x12\x05\xbaH\x02\b\x01\"\xc5\x03\n" +
-	"\x12InsightTileContent\x12\xae\x03\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xf3\x02\xbaH\xef\x02\xba\x01\xce\x01\n" +
-	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xba\x01\x96\x01\n" +
-	"\x1binsight_tile.no_usual_range\x12)a dashboard tile can't show a usual range\x1aLthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE\xc8\x01\x01R\x04spec\"6\n" +
+	"\acontent\x12\x05\xbaH\x02\b\x01\"\xf5\x03\n" +
+	"\x12InsightTileContent\x12\xde\x03\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xa3\x03\xbaH\x9f\x03\xba\x01\xce\x01\n" +
+	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xba\x01\xc6\x01\n" +
+	"\x1binsight_tile.no_usual_range\x12Ya dashboard tile can't show INSIGHT_TYPE_USUAL_RANGE; use trends with include_usual_range\x1aLthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE\xc8\x01\x01R\x04spec\"6\n" +
 	"\x13MarkdownTileContent\x12\x1f\n" +
 	"\x04body\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x01\x18\xa0\x8d\x06R\x04body\"\x17\n" +
 	"\x15UnreadableTileContent\"\x99\x03\n" +

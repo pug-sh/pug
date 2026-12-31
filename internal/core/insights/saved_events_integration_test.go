@@ -46,7 +46,8 @@ func measured(ev *insightsv1.EventQuery, agg insightsv1.AggregationType, propert
 }
 
 // charted asks for events by day from 2 to 16 March 2026, and writes each series as its event, its breakdown and what its
-// points add up to, or the number over the whole range where they don't. By weekday and hour it writes the hours that have any.
+// points add up to, or the number over the whole range where they don't, then each usual range. By weekday and hour it writes the
+// hours that have any.
 func charted(t *testing.T, e *insights.Executor, project string, spec *insightsv1.InsightQuerySpec) string {
 	t.Helper()
 	resp, err := insights.ExecuteQuery(t.Context(), e, project, insightsv1.QueryRequest_builder{
@@ -82,6 +83,11 @@ func charted(t *testing.T, e *insights.Executor, project string, spec *insightsv
 	slices.Sort(lines)
 	for _, row := range resp.GetTrends().GetNestedTotals() {
 		lines = append(lines, nestedRow(row.GetBreakdownValues(), row.GetTotal()))
+	}
+	for _, p := range resp.GetTrends().GetUsualRange().GetPoints() {
+		if usual := fmt.Sprintf("usually %v to %v", p.GetLow(), p.GetHigh()); !slices.Contains(lines, usual) {
+			lines = append(lines, usual)
+		}
 	}
 	return strings.ReplaceAll(strings.Join(lines, ", "), signedUpKind, "Signed up")
 }
@@ -167,6 +173,22 @@ func TestIntegration_ChartOfASavedEvent(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("with its usual range", func(t *testing.T) {
+		// Two a day since February, by two of its events. The first one fits twice.
+		var daily []action
+		for day := utc(2, 1, 10, 0); day.Before(utc(3, 16, 0, 0)); day = day.AddDate(0, 0, 1) {
+			daily = append(daily,
+				action{kind: "page_view", user: "ann", at: day, props: []string{"$pathname", "/welcome", "plan", "pro"}},
+				action{kind: "account_created", user: "bob", at: day})
+		}
+		insertActions(t, ch.Conn, "daily", daily...)
+		spec := trends(signedUp())
+		spec.SetIncludeUsualRange(true)
+		if got, want := charted(t, e, "daily", spec), "0 Signed up: 28, usually 1 to 3"; got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	})
 }
 
 func TestIntegration_FunnelWithASavedEvent(t *testing.T) {
