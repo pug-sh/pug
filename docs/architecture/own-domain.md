@@ -8,10 +8,10 @@ the proxies themselves (`pug-sh/proxy`).
 A shop at www.example.com can run a small proxy at `www.example.com/data` that passes the browser
 SDK's calls on to pug. For a browser and an ad blocker, the site then only talks to itself.
 
-To pug, every such call comes from the proxy. So everybody would be in the proxy's city, visitors
-without a cookie would be one if they use the same browser, and most would count as bots, because the
-proxy is in a data centre. All the site's recordings would share one address's limit. That is why the
-proxy says who the visitor is.
+To pug, every such call comes from the proxy. So everybody would be in the proxy's city, and visitors
+without a cookie would be one if they use the same browser. A proxy at Amazon or Google would make
+bots of them, since hardly anybody browses from there. All the site's recordings would share one
+address's limit. That is why the proxy says who the visitor is.
 
 ## The header
 

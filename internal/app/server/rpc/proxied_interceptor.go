@@ -19,7 +19,7 @@ var proxiedRequestsCounter metric.Int64Counter
 func init() {
 	proxiedRequestsCounter, _ = otel.Meter("github.com/pug-sh/pug/internal/app/server/rpc").Int64Counter(
 		"sdk.proxied_requests_total",
-		metric.WithDescription("SDK calls with the header of a proxy on the customer's own site (X-Pug-Visitor). result=counted: they count for the visitor it names. result=no_entry: the project has no proxy entered, so the header is ignored, and everybody who comes through the proxy looks like one visitor. result=bad_header: over 1 KiB or without an address, and ignored too. result=private_key: not an SDK's public key, so nobody's visitor. proxy is its kind and version, other for one that isn't pug's, none when it doesn't say."),
+		metric.WithDescription("SDK calls with the header of a proxy on the customer's own site (X-Pug-Visitor). result=counted: they count for the visitor it names. result=no_entry: the project has no proxy entered, so the header is ignored, and everybody who comes through the proxy gets its place and network. result=bad_header: over 1 KiB or without an address, and ignored too. result=private_key: not an SDK's public key, so nobody's visitor. proxy is its kind and version, other for one that isn't pug's, none when it doesn't say."),
 	)
 }
 
