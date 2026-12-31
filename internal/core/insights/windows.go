@@ -488,13 +488,18 @@ func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
 		return spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
 	}
+	return startsAtZero(spec.GetEvents()[0].GetAggregation())
+}
+
+// startsAtZero reports whether agg over no events is a real 0.
+func startsAtZero(agg insightsv1.AggregationType) bool {
 	return slices.Contains([]insightsv1.AggregationType{
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED,
 		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
 		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
 		insightsv1.AggregationType_AGGREGATION_TYPE_DISTINCT,
-	}, spec.GetEvents()[0].GetAggregation())
+	}, agg)
 }
 
 // countSamples makes the chart of a statistic or a percentage count what that is of: the sessions, or

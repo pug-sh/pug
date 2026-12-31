@@ -10,7 +10,7 @@ import (
 // Past is the number of an hour, a day or a week that came before.
 type Past struct {
 	Value   float64
-	Weekend bool // whether it is an hour or a day of a weekend; a week never is
+	Weekend bool // whether it is an hour or a day of a weekend; weeks are all alike
 }
 
 // Rule is how many of the numbers before count.

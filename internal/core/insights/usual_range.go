@@ -123,6 +123,13 @@ func daysBefore(t time.Time, days int) time.Time {
 	return forward
 }
 
+// sameHour returns the chart's hour that starts days before hour, at the same time of day. It returns
+// false when none does: the clocks skipped that time, or had moved by half an hour.
+func sameHour(hour time.Time, days int) (time.Time, bool) {
+	at := daysBefore(hour, days)
+	return at, at.Hour() == hour.Hour() && at.Minute() == hour.Minute() && hourStart(at).Equal(at)
+}
+
 // pastDaysQuery counts days, all in one read. Its rows are (day, hour, is_total, count, visitors,
 // size), day being an index into days. is_total marks a day's own row, whose hour means nothing.
 //
@@ -306,13 +313,12 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 	for d, day := range days {
 		empty[d] = day.size < usualEmpty
 		for _, hour := range hours {
-			at := daysBefore(hour, day.back)
-			sameTime := at.Hour() == hour.Hour() && at.Minute() == hour.Minute()
+			at, ok := sameHour(hour, day.back)
 			past[d] = append(past[d], pastHour{
 				count:    day.hours[at.Unix()],
 				visitors: day.visitors[at.Unix()],
 				weekend:  isWeekend(at),
-				missing:  !sameTime || !hourStart(at).Equal(at),
+				missing:  !ok,
 			})
 		}
 	}
