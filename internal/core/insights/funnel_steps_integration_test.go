@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -217,6 +218,12 @@ func TestIntegration_FunnelTakesAnEventForOneStepInABreakdown(t *testing.T) {
 	}
 }
 
+// withID is a under the n-th of some ids. Events of one moment are read in their order.
+func (a action) withID(n int) action {
+	a.id = fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
+	return a
+}
+
 // What somebody did before their first step doesn't decide which value they are under, and whoever never took it is under
 // none.
 func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
@@ -243,6 +250,11 @@ func TestIntegration_ASplitFunnelGoesByTheFirstStep(t *testing.T) {
 			did("page_view", "home", "ann", "email", 0), did("page_view", "pricing", "ann", "ad", time.Minute), did("page_view", "home", "ann", "", 3*time.Minute),
 			did("page_view", "home", "bob", "post", 0),
 		}, "ad: 1, 1 [120]"},
+		{"two at one moment", []*insightsv1.EventQuery{view, buy}, []action{
+			did("page_view", "home", "ann", "post", 0).withID(1), did("page_view", "home", "ann", "ad", 0).withID(2), did("purchase", "", "ann", "", time.Minute),
+			did("page_view", "home", "bob", "ad", 0).withID(3), did("page_view", "home", "bob", "post", 0).withID(4), did("purchase", "", "bob", "", time.Minute),
+			did("page_view", "home", "cat", "post", 100*time.Millisecond), did("page_view", "home", "cat", "ad", 900*time.Millisecond),
+		}, "ad: 2, 2 [60 60]; post: 1, 0 []"},
 		{"nobody took it", []*insightsv1.EventQuery{view, buy}, []action{did("purchase", "", "ann", "ad", 0)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -458,19 +470,26 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			profileOf[person] = "profile-" + person
 		}
 		for _, n := range random.Perm(90)[:1+random.IntN(10)] { // no two in the same second
-			events = append(events, action{
+			did := action{
 				kind: pick("page_view", "page_view", "click"), user: pick(ids...), at: utc(3, 4, 10, 0).Add(seconds(n)),
 				amount: []any{nil, 20.0, 60.0}[random.IntN(3)],
-				props: []string{
-					"page", pick("home", "pricing", "docs"), "attempt_id", pick("", "1", "2", "3"),
+			}
+			page, attempt := pick("home", "pricing", "docs"), pick("", "1", "2", "3")
+			for range 1 + random.IntN(4)/3 { // but some twice in one moment, under other values
+				did.id = uuid.NewSHA1(uuid.Nil, []byte(strconv.Itoa(len(events)))).String()
+				did.props = []string{
+					"page", page, "attempt_id", attempt,
 					"via", pick("", "ad", "ad", "email", "post", "search", "app"), "plan", pick("free", "pro"),
-				},
-			})
+				}
+				events = append(events, did)
+			}
 		}
 	}
 	insertActions(t, ch.Conn, "acme", events...)
-	slices.SortStableFunc(events, func(a, b action) int { return a.at.Compare(b.at) })
 	prop := func(a action, name string) string { return a.props[slices.Index(a.props, name)+1] }
+	slices.SortStableFunc(events, func(a, b action) int { // of two in one moment, the one with the smaller values counts
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(prop(a, "via"), prop(b, "via")), cmp.Compare(prop(a, "plan"), prop(b, "plan")))
+	})
 
 	type step struct {
 		query *insightsv1.EventQuery

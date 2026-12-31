@@ -892,7 +892,7 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 // same_properties doesn't come here (buildTries).
 //
 // Breakdown attribution: when breakdowns are requested, each user is assigned the
-// breakdown value of their first step (selectBreakdown). windowFunnel then runs over the
+// breakdown value of their first step (selectBreakdowns). windowFunnel then runs over the
 // step-filtered events, and results are grouped by breakdown value, the largest under their
 // own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
@@ -978,7 +978,7 @@ func sqlStringLiteral(s string) string {
 // output and data transfer for timing computation.
 //
 // Breakdown attribution: when breakdowns are requested, each user's breakdown value is that
-// of their first step, as in the counts (selectBreakdown).
+// of their first step, as in the counts (selectFirstStep).
 //
 // With same_properties, buildTries reads the times of the tries with all else.
 func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
@@ -1039,8 +1039,10 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string, now t
 	if len(breakdowns) > 0 {
 		taggedCTE.SelectExpr(stepExprs[0]+" AS begins", scan.steps[0].Args()...)
 	}
+	values := make([]string, len(breakdowns))
 	for i, bd := range breakdowns {
-		taggedCTE.Select(fmt.Sprintf("%s AS bd_%d", chq.PropertyExprAliased(bd.GetProperty(), "e"), i))
+		values[i] = fmt.Sprintf("bd_%d", i)
+		taggedCTE.Select(chq.PropertyExprAliased(bd.GetProperty(), "e") + " AS " + values[i])
 	}
 	taggedCTE.
 		From(profiles.IdentityJoinedEvents()).
@@ -1054,9 +1056,7 @@ func buildFunnelWithTiming(req *insightsv1.QueryRequest, projectID string, now t
 			timesExpr+" AS times",
 			stepMatchesExpr+" AS step_matches",
 		)
-	for i := range breakdowns {
-		q.Select(fmt.Sprintf("argMinIf(bd_%d, occur_time, begins) AS breakdown_%d", i, i))
-	}
+	selectFirstStep(q, "occur_time", values, chq.RawCond("begins"))
 	q.From("tagged").
 		Where(hasTag).
 		GroupBy("user_key")
