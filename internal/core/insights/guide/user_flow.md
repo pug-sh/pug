@@ -28,6 +28,9 @@ What people do in a session, step by step: a Sankey.
 - What comes into a node and doesn't go on ended there. That can't be said of the last step, or once
   there are as many links as `max_links` allows (250 if you don't set it, at most 500), since only
   the largest are kept.
+- With `node_property`, it can only be said if every event in `scope` has the property. One without
+  it takes up a step but is no node, so the path has a gap: for A, B, nothing, C there is a link
+  from A to B and none from B.
 
 ## A request that works
 

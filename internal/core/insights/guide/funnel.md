@@ -26,16 +26,19 @@ How many people go from one event to the next, and where they stop.
 
 ## How to read the answer
 
-- `funnel.series` has an entry for each breakdown value, or a single one without breakdowns. `total`
-  in `steps` is how many people got to a step, so divide it by that of the first step, or by that of
-  the step before to see where they stop.
+- `funnel.series` has an entry for each breakdown value, or a single one without breakdowns. It is
+  empty if nobody did any of the steps, or with breakdowns the first one. That means 0 people, and
+  nothing is missing from the answer.
+- `total` in `steps` is how many people got to a step, so divide it by that of the first step, or by
+  that of the step before to see where they stop.
 - Whoever starts several times counts once, at the furthest step that any start got to.
 - `final_time` says when the counts are final: until then, whoever took the first step at the end of
   `time_range` can still get further. It is absent once they are, and also for a `time_range` up to
   now, whose counts can still rise.
 - `timing` has the `avg`, the `median` and the `p95` of the time since the step before.
 - With `same_properties`, `total` counts tries, and `step_events` says how many events of each step
-  have no value of the property and are left out (`skipped_event_count`).
+  have no value of the property and are left out (`skipped_event_count`). If those are all of them,
+  `funnel.series` is empty too.
 
 ## A request that works
 

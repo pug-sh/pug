@@ -234,7 +234,7 @@ Clients cut a tool's description at 4,096 characters without saying so, and `que
 - **Three places for what an assistant has to know.** What holds for every type is in the comment on `rpc Query`: the time range, bots, `max_age`, `chart_url`. Which events and properties there are, and how to filter by them, is in the one on `rpc GetFilterSchema`. What concerns one type is in its guide, `internal/core/insights/guide/<type>.md`, which is built into the server.
 - **A new type needs both**, its guide (`TestEveryTypeHasAGuide`) and its line (`TestQueryInsightsHasALineForEveryType`). A new option of a type needs a sentence in the type's guide, and nothing in the line.
 - **A name in backticks has to exist** (`TestGuidesNameWhatExists`): a field that `query_insights` takes or answers, an enum value, a tool, or one of pug's own events and properties. So whoever renames one hears of the guide. Made-up names, such as "signup", are in quotes. The first value of an enum is written whole, as a request needs it, and the ones after it without their prefix.
-- **Each guide ends with a request that works**, which a test sends through the tool (`TestE2E_GuidesShowARequestThatWorks`).
+- **Each guide ends with a request that works**, which a test sends through the tool (`TestE2E_GuidesShowARequestThatWorks`). It leaves out `project_id`, which the tool's schema asks for and the test adds.
 - **An assistant can skip the guide.** So what a request gets wrong still has to be said by the rule that refuses it.
 
 ## Insights Filter Model
