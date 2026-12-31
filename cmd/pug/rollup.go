@@ -2,16 +2,19 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
+	"github.com/pug-sh/pug/internal/app/rolluprepair"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/dotenv"
@@ -63,4 +66,94 @@ func newRebuildRollupCmd() *cobra.Command {
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
 	return cmd
+}
+
+func newRepairRollupsCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "repair-rollups",
+		Short: "List where the event rollups count wrong, and correct them",
+		Long: "Compares both event rollups with events and lists where they count something else,\n" +
+			"by project, event and day (docs/architecture/clickhouse.md). Mostly that is an event\n" +
+			"that reached pug twice: events keeps one copy, and the rollups have counted both.\n" +
+			"With --apply it corrects them, while servers go on reading them.\n\n" +
+			"STORED is what events holds and COUNTED what the rollup counts, for the 30-minute\n" +
+			"rollup in the half hours that are off. Where both are the same, the counts of some\n" +
+			"country, page or other property are off. A day is UTC's for the 30-minute rollup, and\n" +
+			"that of ClickHouse's time zone for the daily one.\n\n" +
+			"It can't tell a copy from an event that somebody deleted from events, so look at the\n" +
+			"list first. Without --project it leaves out a project's month that would lose more\n" +
+			"than half of its events. An event under two minutes old may not have reached the\n" +
+			"rollups yet, so what it counts in waits for a later run. A rollup is left alone while\n" +
+			"it is rebuilt, or while ClickHouse deletes from it or from events.\n\n" +
+			"It runs one query at a time, on a quarter of ClickHouse's cores and with at most\n" +
+			"4 GiB of memory. Run it again after it was cut off: it takes up what is left.",
+		Args:         cobra.NoArgs,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			opts, err := repairOptions(cmd)
+			if err != nil {
+				return err
+			}
+			ctx, done := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
+			defer done()
+
+			slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+			dotenv.LoadOrExit(ctx)
+
+			var cfg chdep.Config
+			if err := envconfig.Process(ctx, &cfg); err != nil {
+				return fmt.Errorf("clickhouse config: %w", err)
+			}
+			ch, err := chdep.NewWriterPool(ctx, &cfg)
+			if err != nil {
+				return fmt.Errorf("clickhouse: %w", err)
+			}
+			defer func() { _ = ch.Close() }()
+			return rolluprepair.Repair(ctx, ch, cmd.OutOrStdout(), opts)
+		},
+	}
+	cmd.Flags().String("project", "", "only this project, by its id")
+	cmd.Flags().String("event", "", "only this event, such as page_view")
+	cmd.Flags().String("from", "", "the first day, as YYYY-MM-DD")
+	cmd.Flags().String("to", "", "the last day, as YYYY-MM-DD")
+	cmd.Flags().Bool("apply", false, "correct what is off; without it nothing is changed")
+	return cmd
+}
+
+// repairOptions reads the flags of repair-rollups. One that is given without a value, as by a script
+// whose variable is empty, must not mean everything.
+func repairOptions(cmd *cobra.Command) (rolluprepair.Options, error) {
+	var opts rolluprepair.Options
+	opts.Apply, _ = cmd.Flags().GetBool("apply")
+	for _, f := range []struct {
+		name string
+		to   *string
+	}{{"project", &opts.ProjectID}, {"event", &opts.Kind}} {
+		v := flagIfSet(cmd, f.name, cmd.Flags().GetString)
+		if v == nil {
+			continue
+		}
+		if *v == "" {
+			return rolluprepair.Options{}, fmt.Errorf("--%s must not be empty", f.name)
+		}
+		*f.to = *v
+	}
+	for _, f := range []struct {
+		name string
+		to   *time.Time
+	}{{"from", &opts.From}, {"to", &opts.To}} {
+		v := flagIfSet(cmd, f.name, cmd.Flags().GetString)
+		if v == nil {
+			continue
+		}
+		day, err := time.Parse(time.DateOnly, *v)
+		if err != nil {
+			return rolluprepair.Options{}, fmt.Errorf("--%s must be a YYYY-MM-DD date, got %q", f.name, *v)
+		}
+		*f.to = day
+	}
+	if !opts.To.IsZero() && opts.From.After(opts.To) {
+		return rolluprepair.Options{}, errors.New("--from is after --to")
+	}
+	return opts, nil
 }

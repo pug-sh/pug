@@ -482,6 +482,10 @@ one it is only a hint, because an id outside the sample changes nothing either.
 The test takes direct ClickHouse access: no API returns raw state or runs
 arbitrary SQL, so this is defence in depth, not an exposed surface.
 
+Their counts keep an erased person's events until a repair corrects the half hours
+and days that these were in (**Repairs** in [clickhouse.md](clickhouse.md)), since it
+makes the rollups count what `events` holds. It takes nobody out of a `uniq_state`.
+
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
 own.

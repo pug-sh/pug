@@ -404,6 +404,12 @@ All in `internal/core/insights`:
   count, from either rollup, equals that of a project whose events were sent once
   as soon as the corrections are in: in rows of their own, and merged into the rows
   they are about. Corrections with no such rows count nothing.
+- **Repairs.** On the non-UTC server, each way in which a rollup can be off is found
+  and corrected, for both rollups: copies, merged away or not, a copy with another
+  country, events that the MVs missed, a copy and a missed event that cancel out, and
+  a correction that was cut off. A second repair finds nothing. A value with a new
+  event waits, one repair refuses to run beside another, and one that meets a limit
+  of ClickHouse's fails instead of correcting by a part of the events.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
@@ -473,6 +479,10 @@ start. So:
 the one it started with, by its UUID, and writes nothing otherwise.
 `pug cron releases` needs none either: it reads no site until the MV is built, and a
 rebuild that starts during a pass can only make that pass leave a site out.
+
+Events that were counted twice need no rebuild. `pug clickhouse repair-rollups`
+lists them, and with `--apply` corrects this table and the daily one while servers
+go on reading both (**Repairs** in [clickhouse.md](clickhouse.md)).
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on
