@@ -112,6 +112,7 @@ func allSeries(chart *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec 
 	chart.SetBreakdowns(nil)
 	chart.ClearBreakdownLimit() // only a chart with breakdowns may have one
 	chart.ClearNestBreakdowns()
+	chart.ClearIncludeUsualRange() // Explain says itself what is usual
 	return chart
 }
 
