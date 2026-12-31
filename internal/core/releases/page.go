@@ -100,7 +100,7 @@ func OnPublicWeb(host string) bool {
 // siteOf is the domain someone registered that host is part of, such as example.co.uk. It is "" for an address, and for a
 // name that isn't on the public web, such as localhost or shop.internal.
 func siteOf(host string) string {
-	host = strings.ToLower(host)
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if _, err := netip.ParseAddr(host); err == nil {
 		return ""
 	}

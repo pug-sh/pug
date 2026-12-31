@@ -137,6 +137,9 @@ func (r reader) repeatedPageViews(ctx context.Context) (*healthv1.TrackingCheck,
 	return repeatedPageViewsCheck(pageViews, sites), nil
 }
 
+// siteHost is the host that a page view belongs to. A DNS name may end in a dot, and is the same name without it.
+const siteHost = "trimRight(lower(hostname), '.')"
+
 // sitesToJudge returns how many page views people sent from any site in the window, and the sites that had enough of
 // them, each with the start of the days it is judged by: maxJudgedSites at most, those with the most page views. It
 // leaves the rest to countRepeats, since a page view's release costs more to read than all this for the whole window.
@@ -146,9 +149,10 @@ func (r reader) sitesToJudge(ctx context.Context) (int64, []viewedSite, error) {
 		return 0, nil, fmt.Errorf("load the project's timezone: %w", err)
 	}
 	days := chq.NewQuery().
-		Select("lower(hostname) AS host").
+		Select(siteHost+" AS host").
 		SelectExpr("toStartOfDay(occur_time, ?) AS day", loc.String()).
-		Select("count() AS page_views", "uniqState(distinct_id) AS visitors").
+		// countRepeats leaves out the copies that haven't merged away yet, so they can't make up a site's minimum here either.
+		Select("count() AS page_views", fmt.Sprintf("uniqUpTo(%d)(event_id) AS own_views", siteMinPageViews), "uniqState(distinct_id) AS visitors").
 		From("events").
 		Where(r.inWindow(chq.Eq("kind", "page_view"), chq.Neq("hostname", ""), chq.BotFilter(false, ""))...).
 		GroupBy("host", "day")
@@ -156,7 +160,7 @@ func (r reader) sitesToJudge(ctx context.Context) (int64, []viewedSite, error) {
 	const since = " OVER (PARTITION BY host ORDER BY day DESC)"
 	sums := chq.NewQuery().
 		Select("host", "day", "page_views",
-			fmt.Sprintf("sum(page_views)%s >= %d AND uniqMerge(visitors)%s >= %d AS enough", since, siteMinPageViews, since, siteMinVisitors)).
+			fmt.Sprintf("sum(own_views)%s >= %d AND uniqMerge(visitors)%s >= %d AS enough", since, siteMinPageViews, since, siteMinVisitors)).
 		From("days")
 	query, args, err := chq.NewQuery().
 		With("days", days).
@@ -164,8 +168,9 @@ func (r reader) sitesToJudge(ctx context.Context) (int64, []viewedSite, error) {
 		Select("host", "maxOrNullIf(day, enough) AS start", "sum(sum(page_views)) OVER ()").
 		From("sums").
 		GroupBy("host").
-		OrderBy("start IS NULL", "sum(page_views) DESC", "host").
-		Limit(maxJudgedSites).
+		OrderBy("sum(page_views) DESC", "host").
+		// Each site that had enough, however many aren't on the public web, and one row for all others, which has the total too.
+		LimitBy(1, "if(start IS NULL, '', host)").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
@@ -186,7 +191,7 @@ func (r reader) sitesToJudge(ctx context.Context) (int64, []viewedSite, error) {
 		if err := rows.Scan(&host, &start, &pageViews); err != nil {
 			return 0, nil, fmt.Errorf("scan a site's page views: %w", err)
 		}
-		if start == nil || !releases.OnPublicWeb(host) {
+		if start == nil || len(sites) == maxJudgedSites || !releases.OnPublicWeb(host) {
 			continue
 		}
 		s := viewedSite{host: host, start: week}
@@ -220,7 +225,7 @@ func (r reader) countRepeats(ctx context.Context, sites []viewedSite) error {
 		}
 	}
 	views := chq.NewQuery().
-		Select("lower(hostname) AS host", "occur_time", "event_id", "distinct_id", "cityHash64(distinct_id, session_id) AS visit").
+		Select(siteHost+" AS host", "occur_time", "event_id", "distinct_id", "cityHash64(distinct_id, session_id) AS visit").
 		// The query is part of a page here, though the SDK never counts a change of it: a site can load a page for each. A
 		// hash, since whole URLs in the window function take over a kilobyte for each page view.
 		SelectExpr("cityHash64(trimRight(pathname, '/'), queryString(cutFragment(url)), trimRight(extract(fragment(url), ?), '/')) AS page", hashRoute).
@@ -234,8 +239,8 @@ func (r reader) countRepeats(ctx context.Context, sites []viewedSite) error {
 			chq.Lt("occur_time", r.to),
 			chq.Eq("kind", "page_view"),
 			chq.BotFilter(false, ""),
-			chq.In("lower(hostname)", hosts),
-			chq.RawCond("toUnixTimestamp64Milli(occur_time) >= transform(lower(hostname), ?, ?, 0)", hosts, starts),
+			chq.In(siteHost, hosts),
+			chq.RawCond("toUnixTimestamp64Milli(occur_time) >= transform("+siteHost+", ?, ?, 0)", hosts, starts),
 		)
 	// The page view before, in the same visit to the same site. A copy of an event that hasn't merged away yet comes right
 	// after it, and is no page view of its own.

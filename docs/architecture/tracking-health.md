@@ -231,16 +231,16 @@ A page is its path, its query and its hash route, as in `#/about` or `#!/about`.
 or an anchor makes no other page. The query counts here, though the SDK sends no page view when only
 that changes: a site can load a page for each query, and its page views would otherwise look like
 repeats that nobody can fix. A copy of an event that hasn't merged away yet is neither a page view
-nor a repeat here.
+nor a repeat here. Only the project's total, `page_view_count`, has it, as every raw count.
 
-A site is a host, and each is judged by itself. A host that isn't on the public web, such as
-`localhost`, is left out, and so are page views without one, as an app's. The check judges a site by
-the last 7 days of the project's reporting zone, today included. If those hold fewer than 50 page
-views or 10 visitors, it takes as many more of the window's days as it needs. A site with too few in
-all of them isn't judged, and the details say how many were, so that `OK` for a site that nobody can
-judge yet doesn't read as a clean one. Of a project's sites it judges the 100 with the most page
-views, and lists 20 at most, the largest share of repeats first. At least 5 visitors have to have
-sent them, since fewer can be one team's habit.
+A site is a host, with or without the dot that a DNS name may end in, and each is judged by itself. A
+host that isn't on the public web, such as `localhost`, is left out, and so are page views without
+one, as an app's. The check judges a site by the last 7 days of the project's reporting zone, today
+included. If those hold fewer than 50 page views or 10 visitors, it takes as many more of the window's
+days as it needs. A site with too few in all of them isn't judged, and the details say how many were,
+so that `OK` for a site that nobody can judge yet doesn't read as a clean one. Of a project's sites it
+judges the 100 with the most page views, and lists 20 at most, the largest share of repeats first. At
+least 5 visitors have to have sent them, since fewer can be one team's habit.
 
 After an update of the SDK, a site's older page views would keep it on the list for days. So once
 more than half of its latest 20 page views come from a release that counts each page once, those of
@@ -283,7 +283,8 @@ all of them fit in the minute a client waits, and each read under `max_memory_us
   came under another name than pug's does a second read of the window's events count both names, for
   each visitor and day;
 - the repeated page views reads: how many page views and visitors each host had on each day of the
-  window, which says which days to judge it by. Only for the hosts that had enough does a second
+  window, which says which days to judge it by. For that it counts them by their IDs, without
+  copies, and only up to the 50 that a site needs. Only for the hosts that had enough does a second
   read compare each page view of those days with the one before it in the same visit. It compares
   hashes, since whole URLs would take over a kilobyte of memory for each page view, and it alone
   reads which release sent them, from the properties, the costliest column.

@@ -164,6 +164,7 @@ func TestCountRepeats(t *testing.T) {
 		{"another-event-between", []view{{0, "/a", nil}, {s, "/a", func(e *testutil.Event) { e.Kind = "click" }}, {2 * s, "/a", nil}}, 2, 1},
 		{"before-the-days-it-is-judged-by", []view{{-s, "/a", nil}, {0, "/a", nil}, {s, "/a", nil}}, 2, 1},
 		{"upper-case", []view{{0, "/a", nil}, {s, "/a", func(e *testutil.Event) { e.Auto["$hostname"] = strings.ToUpper(e.Auto["$hostname"]) }}}, 2, 1},
+		{"a-dot-at-the-end", []view{{0, "/a", nil}, {s, "/a", func(e *testutil.Event) { e.Auto["$hostname"] += "." }}}, 2, 1},
 		{"another-project", []view{{0, "/a", nil}, {s, "/a", func(e *testutil.Event) { e.ProjectID = "p_other" }}}, 1, 0},
 		{"late-arrival", []view{{2 * s, "/a", nil}, {s, "/a", nil}, {0, "/b", nil}}, 3, 1},
 	}
@@ -234,6 +235,28 @@ func TestCountRepeatsLeavesOutCopies(t *testing.T) {
 	}
 	if got := sites[0]; got.pageViews != 2 || got.repeats.events != 1 {
 		t.Errorf("%d page views, %d repeats, want 2, 1", got.pageViews, got.repeats.events)
+	}
+}
+
+// They don't help a site to enough page views either, or the days it is judged by would hold too few without them.
+func TestSitesToJudgeLeavesOutCopies(t *testing.T) {
+	f := setup(t)
+	if err := f.ch.Conn.Exec(t.Context(), "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatalf("stop merges: %v", err)
+	}
+	const url = "https://shop.example.com/"
+	events := append(crowd(49, on(19, 0), url, ""), viewed("u0", on(5, 9), url, ""))
+	f.insert(events...)
+	testutil.InsertEvents(t.Context(), t, f.ch.Conn, events[0]) // With the ID it has by now, as when an SDK sends it again.
+	pageViews, sites, err := f.readerAt(on(20, 12), "UTC").sitesToJudge(t.Context())
+	if err != nil {
+		t.Fatalf("sitesToJudge: %v", err)
+	}
+	if pageViews != 51 {
+		t.Fatalf("%d page views, want 51: without the copy this shows nothing", pageViews)
+	}
+	if len(sites) != 1 || !sites[0].start.Equal(on(5, 0)) {
+		t.Errorf("sites = %+v, want the shop from March 5 on, whose page view makes 50 of them", sites)
 	}
 }
 
@@ -315,12 +338,12 @@ func TestSitesToJudge(t *testing.T) {
 			want[tc.host] = tc.start.UTC()
 		}
 	}
-	// An app sends no host, and one that comes in capitals too is the same site.
-	mixed := crowd(50, week, "https://capitals.example.com/", "")
-	for _, e := range mixed[:25] {
-		e.Auto["$hostname"] = "CAPITALS.example.com"
+	// An app sends no host, and one that comes in capitals too, or with the dot that a DNS name may end in, is the same site.
+	mixed := crowd(50, week, "https://mixed.example.com/", "")
+	for i, e := range mixed[:30] {
+		e.Auto["$hostname"] = []string{"MIXED.example.com", "mixed.example.com."}[i%2]
 	}
-	want["capitals.example.com"] = week.UTC()
+	want["mixed.example.com"] = week.UTC()
 	f.insert(append(append(events, mixed...), crowd(60, week, "/products", "")...)...)
 
 	pageViews, sites, err := f.readerAt(now, "Asia/Kolkata").sitesToJudge(t.Context())
@@ -340,19 +363,23 @@ func TestSitesToJudge(t *testing.T) {
 	}
 }
 
-// With more sites than the check judges, those with the most page views go first, but none that has too few to be judged
-// takes another's place.
+// With more sites than the check judges, those with the most page views go first, but none that has too few to be judged, or
+// isn't on the public web, takes another's place.
 func TestSitesToJudgeAreTheBusiest(t *testing.T) {
 	f := setup(t)
 	now := on(20, 12)
 	var events []testutil.Event
 	for i := range maxJudgedSites + 1 {
 		events = append(events, crowd(50+min(i, 1), on(19, 0), fmt.Sprintf("https://s%03d.example.com/", i), "")...)
+		events = append(events, crowd(52, on(19, 0), fmt.Sprintf("https://s%03d.internal/", i), "")...)
 	}
 	f.insert(append(events, times(200, viewed("u1", on(19, 0), "https://one-visitor.example.com/", ""))...)...)
-	_, sites, err := f.readerAt(now, "UTC").sitesToJudge(t.Context())
+	pageViews, sites, err := f.readerAt(now, "UTC").sitesToJudge(t.Context())
 	if err != nil {
 		t.Fatalf("sitesToJudge: %v", err)
+	}
+	if want := int64(50 + maxJudgedSites*51 + (maxJudgedSites+1)*52 + 200); pageViews != want {
+		t.Errorf("%d page views, want %d from all of them", pageViews, want)
 	}
 	if len(sites) != maxJudgedSites {
 		t.Fatalf("%d sites, want %d", len(sites), maxJudgedSites)

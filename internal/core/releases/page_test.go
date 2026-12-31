@@ -108,10 +108,12 @@ func TestOnPublicWeb(t *testing.T) {
 	for host, want := range map[string]bool{
 		"shop.example.com":      true,
 		"SHOP.example.co.uk":    true,
+		"shop.example.com.":     true, // as a DNS name may end
 		"xn--mnchen-3ya.de":     true,
 		"":                      false,
 		"localhost":             false,
 		"shop.internal":         false,
+		"shop.internal.":        false,
 		"com":                   false,
 		"192.0.2.1":             false,
 		"::1":                   false,
