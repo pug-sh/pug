@@ -124,7 +124,7 @@ func pathText(result *insightsv1.UserFlowResult) string {
 		steps = append(steps, nodeText(node))
 	}
 	path := strings.Join(steps, " > ")
-	if nodes[0].GetRole() != insightsv1.UserFlowNode_ROLE_PICKED { // up to an event
+	if len(nodes) > 1 && nodes[0].GetRole() != insightsv1.UserFlowNode_ROLE_PICKED && nodes[len(nodes)-1].GetRole() == insightsv1.UserFlowNode_ROLE_PICKED {
 		if nodes[0].GetEnded() == 1 {
 			return "." + path
 		}
@@ -219,6 +219,149 @@ func TestIntegration_PathsAfterAndBefore(t *testing.T) {
 			}
 			if want := int64(min(1, len(result.GetNodes()))); !result.HasTotal() || result.GetTotal() != want {
 				t.Errorf("total is %d (set: %t), want %d", result.GetTotal(), result.HasTotal(), want)
+			}
+		})
+	}
+}
+
+// Without an event to start or end at, a path is what one session began with.
+func TestIntegration_PathsOfSessions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	byPage := insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum()
+	for i, tc := range []struct {
+		name string
+		flow flowQuery
+		line string
+		want string
+	}{
+		{"one after the other", flowQuery{}, "viewed 0, added 5m, bought 10m", "viewed > added > bought."},
+		{"nothing else", flowQuery{}, "viewed 0", "viewed."},
+		{"the same in a row is one step", flowQuery{}, "viewed 0, viewed 1m, added 2m, viewed 3m", "viewed > added > viewed."},
+		{"as many steps as there are columns", flowQuery{MaxHops: proto.Int32(2)}, "viewed 0, added 1m, bought 2m", "viewed > added > bought."},
+		{"more than that", flowQuery{MaxHops: proto.Int32(2)}, "viewed 0, added 1m, bought 2m, viewed 3m", "viewed > added > bought..."},
+		{"however long it takes", flowQuery{}, "viewed 0, bought 30h", "viewed > bought."},
+		{"from the first day on", flowQuery{}, "viewed -58h0m0.001s, added -58h, bought -57h", "added > bought."},
+		{"until the last one", flowQuery{}, "viewed 277h, added 277h59m59.999s, bought 278h", "viewed > added."},
+		{"not all steps", flowQuery{LeaveOut: []string{"ping"}}, "ping 0, viewed 1m, ping 2m, viewed 3m, bought 4m", "viewed > bought."},
+		{"none that is shown", flowQuery{LeaveOut: []string{"ping"}}, "ping 0, ping 1m", "nobody"},
+		{"some events only", flowQuery{Scope: kindIs("", equals("page", "home"))}, "viewed@home 0, added@faq 1m, bought@home 2m", "viewed > bought."},
+		{"by page", flowQuery{NodeKind: byPage, NodeProperty: proto.String("page")}, "viewed@home 0, added 1m, bought@home 2m, viewed@faq 3m", "home > faq."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("acme-%d", i)
+			insertActions(t, ch.Conn, project, inSession("a", story("ann", tc.line))...)
+			result := askPaths(t, e, project, pathsReq(tc.flow), pathsNow)
+			if got := pathText(result); got != tc.want {
+				t.Errorf("did  %s\ngot  %s\nwant %s", tc.line, got, tc.want)
+			}
+			if want := int64(min(1, len(result.GetNodes()))); !result.HasTotal() || result.GetTotal() != want {
+				t.Errorf("total is %d (set: %t), want %d", result.GetTotal(), result.HasTotal(), want)
+			}
+			if result.HasArrived() || result.HasPending() || result.HasFinalTime() {
+				t.Error("a session has nowhere to arrive and nothing to wait for")
+			}
+		})
+	}
+
+	// The chart's filters are about each event, not about the session or what it began with.
+	insertActions(t, ch.Conn, "acme-filtered", inSession("a", story("ann", "asked 0, viewed@home 1m, added@faq 2m, bought@home 3m"))...)
+	req := pathsReq(flowQuery{})
+	req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{equals("page", "home")}}.Build()})
+	if got, want := pathText(askPaths(t, e, "acme-filtered", req, pathsNow)), "viewed > bought."; got != want {
+		t.Errorf("only events on the home page: got %s, want %s", got, want)
+	}
+}
+
+// inSession puts events in the session of this name.
+func inSession(name string, events []action) []action {
+	for i := range events {
+		events[i].session = name
+	}
+	return events
+}
+
+func TestIntegration_PathsCountSessions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	crawled := inSession("ivy's", story("ivy", "viewed 0, bought 2m"))
+	crawled[1].props = []string{"$bot", "true"}
+	insertActions(t, ch.Conn, "acme", slices.Concat(
+		inSession("ann's first", story("ann", "viewed 0, viewed 1m, bought 2m")),
+		inSession("ann's second", story("ann", "viewed 5h, asked 5h1m")),
+		inSession("shared", story("bob", "viewed 0")), inSession("shared", story("cyd", "bought 1m")), // one session of two people
+		inSession("dan's", story("dan", "viewed 0")),
+		inSession("eve's", story("eve", "asked 0")),
+		inSession("today's", story(cookieless.IDPrefix+"today", "viewed 0, bought 1m")),
+		crawled,
+	)...)
+	for _, id := range []string{uuid.NewString(), uuid.NewString()} { // a server that names no session
+		if err := insertSessionEvent(t.Context(), ch.Conn, "acme", id, "viewed", "ann", uuid.Nil.String(), start(0), "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := askPaths(t, e, "acme", pathsReq(flowQuery{}), pathsNow)
+	want := `0: viewed 4 (1), asked 1 (1)
+1: bought 2 (2), asked 1 (1)
+0 viewed > 1 bought: 2
+0 viewed > 1 asked: 1`
+	if got := flowText(result); got != want {
+		t.Errorf("got\n%s\n\nwant\n%s", got, want)
+	}
+	if result.GetTotal() != 5 {
+		t.Errorf("total is %d, want 5", result.GetTotal())
+	}
+}
+
+// One event of a bot takes its session out, even one that is no step itself. What the chart isn't about doesn't.
+func TestIntegration_PathsWithoutSessionsOfBots(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	crawled := inSession("ivy's", story("ivy", "viewed@home 0, ping 1m, bought@home 2m"))
+	crawled[1].props = []string{"$bot", "true"}
+	insertActions(t, ch.Conn, "acme", slices.Concat(inSession("ann's", story("ann", "viewed@home 0, bought@home 1m")), crawled)...)
+
+	const bought = "0: viewed %[1]d\n1: bought %[1]d (%[1]d)\n0 viewed > 1 bought: %[1]d"
+	atHome := []*commonv1.PropertyFilter{equals("page", "home")}
+	for _, tc := range []struct {
+		name     string
+		flow     flowQuery
+		filters  []*commonv1.PropertyFilter
+		want     string
+		sessions int
+	}{
+		{"without a name", flowQuery{NodeKind: insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(), NodeProperty: proto.String("page")}, nil, "0: home %[1]d (%[1]d)", 1},
+		{"left out", flowQuery{LeaveOut: []string{"ping"}}, nil, bought, 1},
+		{"out of scope", flowQuery{Scope: kindIs("", atHome...)}, nil, bought, 2},
+		{"filtered out", flowQuery{}, atHome, bought, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := pathsReq(tc.flow)
+			if tc.filters != nil {
+				req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: tc.filters}.Build()})
+			}
+			for _, bots := range []bool{false, true} {
+				sessions := tc.sessions
+				if bots {
+					sessions = 2
+				}
+				req.GetSpec().SetIncludeBots(bots)
+				result := askPaths(t, e, "acme", req, pathsNow)
+				if got, want := flowText(result), fmt.Sprintf(tc.want, sessions); got != want || result.GetTotal() != int64(sessions) {
+					t.Errorf("bots: %t\ngot %d sessions\n%s\n\nwant\n%s", bots, result.GetTotal(), got, want)
+				}
 			}
 		})
 	}

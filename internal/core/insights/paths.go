@@ -13,8 +13,8 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// A user flow with after or before goes by people, not by sessions: what each did after an event, before it, or between
-// two. This file finds their paths, and paths_answer.go counts them.
+// A user flow counts paths: with after or before, what each person did after an event, before it, or between two, and
+// without them what each session began with. This file finds the paths, and paths_answer.go counts them.
 
 const (
 	// visitPause is how long somebody does nothing until their visit is over. pug's SDKs end a session after it too, but
@@ -23,6 +23,54 @@ const (
 	// maxVisit is how long a visit lasts at most, so that a query knows how far to read.
 	maxVisit = 24 * time.Hour
 )
+
+const (
+	defaultUserFlowMaxHops  = 5
+	defaultPathMaxHops      = 4 // with after or before
+	defaultUserFlowMaxNodes = 7 // per step (per depth), since more of them are a tangle
+	defaultUserFlowMaxLinks = 250
+
+	// defaultUserFlowNodeKind is the resolved value when NodeKind is UNSPECIFIED.
+	// Not a silent fallback: resolved explicitly in resolveUserFlowParams, not via
+	// a switch fallthrough.
+	defaultUserFlowNodeKind = insightsv1.UserFlowQuery_NODE_KIND_EVENT_KIND
+
+	userFlowOthersNodeID = "$others"
+)
+
+type userFlowResolved struct {
+	nodeKind     insightsv1.UserFlowQuery_NodeKind
+	nodeProperty string
+	maxHops      int32
+	maxNodes     int32
+	maxLinks     int32
+}
+
+func resolveUserFlowParams(uf *insightsv1.UserFlowQuery) userFlowResolved {
+	r := userFlowResolved{
+		nodeKind:     uf.GetNodeKind(),
+		nodeProperty: uf.GetNodeProperty(),
+		maxHops:      uf.GetMaxHops(),
+		maxNodes:     uf.GetMaxNodes(),
+		maxLinks:     uf.GetMaxLinks(),
+	}
+	if r.nodeKind == insightsv1.UserFlowQuery_NODE_KIND_UNSPECIFIED {
+		r.nodeKind = defaultUserFlowNodeKind
+	}
+	if r.maxHops == 0 {
+		r.maxHops = defaultUserFlowMaxHops
+		if picksEvent(uf) {
+			r.maxHops = defaultPathMaxHops
+		}
+	}
+	if r.maxNodes == 0 {
+		r.maxNodes = defaultUserFlowMaxNodes
+	}
+	if r.maxLinks == 0 {
+		r.maxLinks = defaultUserFlowMaxLinks
+	}
+	return r
+}
 
 // pathRole is what a node of a path stands for. The queries write it as a number.
 type pathRole uint8
@@ -69,15 +117,15 @@ func numberOf(name string) string { return fmt.Sprintf("bitAnd(cityHash64(%s), %
 // has is SQL for whether a mark x has a flag.
 func has(flag int) string { return fmt.Sprintf("bitAnd(x, %d) > 0", flag) }
 
-// pathScan is what a user flow with after or before asks.
+// pathScan is what a user flow asks.
 type pathScan struct {
 	projectID string
 	spec      *insightsv1.InsightQuerySpec
 	flow      userFlowResolved
 
-	from, to time.Time // the dates of the picked event
+	from, to time.Time // the dates of the picked event, or of a session's events
 	now      time.Time
-	picked   *commonv1.EventFilter // the event that a path is walked from, away from it
+	picked   *commonv1.EventFilter // the event that a path is walked from, away from it, or nil for the start of a session
 	target   *commonv1.EventFilter // the one it has to get to, or nil
 	backward bool                  // the picked event is the last one, not the first
 	visit    bool                  // a path ends with its visit
@@ -99,25 +147,32 @@ func newPathScan(req *insightsv1.QueryRequest, projectID string, now time.Time) 
 		s.limit = uf.GetWithin().AsDuration()
 	}
 	if !uf.HasAfter() {
-		s.picked, s.target, s.backward = uf.GetBefore(), nil, true
+		s.picked, s.target, s.backward = uf.GetBefore(), nil, uf.HasBefore()
 	}
 	return s
 }
 
-// columns is how many nodes a path has room for, its picked events included.
+// columns is how many nodes a path has room for, its first one included.
 func (s pathScan) columns() int { return int(s.flow.maxHops) + 1 }
 
-// walks adds the CTE walks to q, which needs identity_union too. It has a row for each person who did the picked event in
-// the dates:
+// walks adds the CTE walks to q. It has a row for each person who did the picked event in the dates, and then q needs
+// identity_union too, or for each session:
 //
-//	user_key  who
-//	nodes     their path from the picked event on, away from it, as numbers. It has at most a node for each column.
+//	user_key  who, or which session
+//	nodes     the path from the picked event on, away from it, as numbers. It has at most a node for each column.
 //	ended     whether nothing comes after the last node, rather than more than there are columns
 //	arrived   whether they got to the target in time
 //	pending   whether that, or their path, can still change
 //
 // The people of a chart and those of a list are the same, since both start from here.
 func (s pathScan) walks(q *chq.Query) (*chq.Query, error) {
+	if s.picked == nil {
+		sessions, err := s.sessions()
+		if err != nil {
+			return nil, err
+		}
+		return q.With("walks", sessions), nil
+	}
 	picked, err := s.pickedEvents()
 	if err != nil {
 		return nil, err
@@ -154,11 +209,58 @@ func (s pathScan) isPicked() (chq.Condition, error) {
 	if err != nil {
 		return chq.Condition{}, fmt.Errorf("user flow: %w", err)
 	}
+	filters, err := s.filters()
+	if err != nil {
+		return chq.Condition{}, err
+	}
+	return chq.And(event, filters), nil
+}
+
+// filters are those of the chart and of its dashboard on an event e.
+func (s pathScan) filters() (chq.Condition, error) {
 	filters, err := buildTopLevelFilterCondition(s.spec.GetFilterGroups(), s.spec.GetFilterGroupsOperator(), s.projectID, "e")
 	if err != nil {
 		return chq.Condition{}, fmt.Errorf("user flow: %w", err)
 	}
-	return chq.And(event, filters), nil
+	return filters, nil
+}
+
+// sessions has the walk of each session from its first event on. One with an event of a bot has none.
+func (s pathScan) sessions() (*chq.Query, error) {
+	scope, err := s.inScope()
+	if err != nil {
+		return nil, err
+	}
+	read := s.isNamed()
+	if excludeBots(s.spec) {
+		// A bot's event is read even if it can't be a step, since it takes its whole session out. What is left has only steps.
+		read = chq.Or(read, chq.RawCond("e.bot"))
+	}
+	filters, err := s.filters()
+	if err != nil {
+		return nil, err
+	}
+	q := chq.NewQuery().
+		Select("e.session_id AS user_key",
+			fmt.Sprintf("arrayCompact(arrayMap(x -> toUInt64(x), arraySort(groupArray(bitOr(bitShiftLeft(toUInt128(%s), 64), %s))))) AS steps",
+				eventStamp, numberOf(s.name())),
+			fmt.Sprintf("arraySlice(steps, 1, %d) AS nodes", s.columns()),
+			fmt.Sprintf("length(steps) <= %d AS ended", s.columns()),
+			"false AS arrived", "false AS pending").
+		From("events e").
+		Where(
+			chq.Eq("e.project_id", s.projectID),
+			chq.Gte("e.occur_time", s.from),
+			chq.Lt("e.occur_time", s.to),
+			chq.Neq("e.session_id", "00000000-0000-0000-0000-000000000000"),
+			cookielessExclusionCond(excludeCookielessForPersons(s.spec), "e"),
+			read,
+			scope,
+			filters,
+		).
+		GroupBy("user_key")
+	botSessionHaving(q, excludeBots(s.spec))
+	return q, nil
 }
 
 const eventMillis = "toUnixTimestamp64Milli(e.occur_time)"
@@ -181,9 +283,12 @@ func (s pathScan) pickedEvents() (*chq.Query, error) {
 
 // span is the time that paths can go through, which is more than the dates.
 func (s pathScan) span() []chq.Condition {
-	from, to := s.from, conversionEnd(s.to, s.limit, s.now)
-	if s.backward {
-		from, to = s.from.Add(-s.limit), s.to
+	from, to := s.from, s.to
+	switch {
+	case s.backward:
+		from = s.from.Add(-s.limit)
+	case s.picked != nil:
+		to = conversionEnd(s.to, s.limit, s.now)
 	}
 	return []chq.Condition{chq.Gte("e.occur_time", from), chq.Lt("e.occur_time", to)}
 }
@@ -196,20 +301,43 @@ func (s pathScan) name() string {
 	return "e.kind"
 }
 
+// isNamed holds for the events e that have a name, unless it's one to leave out.
+func (s pathScan) isNamed() chq.Condition {
+	named := chq.RawCond(s.name() + " != ''")
+	if out := s.spec.GetUserFlow().GetLeaveOut(); len(out) > 0 {
+		left := chq.In(s.name(), out)
+		named = chq.And(named, chq.RawCond("NOT ("+left.SQL()+")", left.Args()...))
+	}
+	return named
+}
+
+// inScope holds for the events e that the steps are picked from.
+func (s pathScan) inScope() (chq.Condition, error) {
+	scope := s.spec.GetUserFlow().GetScope()
+	if scope == nil {
+		return chq.Condition{}, nil
+	}
+	in, err := chq.EventConditionAliased([]*commonv1.EventFilter{scope}, s.projectID, "e")
+	if err != nil {
+		return chq.Condition{}, fmt.Errorf("user flow: %w", err)
+	}
+	return in, nil
+}
+
+// isStep holds for the events e that a path shows as steps.
+func (s pathScan) isStep() (chq.Condition, error) {
+	scope, err := s.inScope()
+	if err != nil {
+		return chq.Condition{}, err
+	}
+	return chq.And(s.isNamed(), scope), nil
+}
+
 // eventsAround has every event that can be on a path or say where one ends, also those that aren't shown.
 func (s pathScan) eventsAround() (*chq.Query, error) {
-	name := s.name()
-	shown := chq.RawCond(name + " != ''")
-	if scope := s.spec.GetUserFlow().GetScope(); scope != nil {
-		in, err := chq.EventConditionAliased([]*commonv1.EventFilter{scope}, s.projectID, "e")
-		if err != nil {
-			return nil, fmt.Errorf("user flow: %w", err)
-		}
-		shown = chq.And(shown, in)
-	}
-	if out := s.spec.GetUserFlow().GetLeaveOut(); len(out) > 0 {
-		named := chq.In(name, out)
-		shown = chq.And(shown, chq.RawCond("NOT ("+named.SQL()+")", named.Args()...))
+	shown, err := s.isStep()
+	if err != nil {
+		return nil, err
 	}
 	flags := map[int]chq.Condition{isShown: shown, likePicked: isKindOf(s.picked)}
 	if s.target != nil {
@@ -223,7 +351,7 @@ func (s pathScan) eventsAround() (*chq.Query, error) {
 		}
 		flags[likeTarget] = isKindOf(s.target)
 	}
-	mark, args := []string{numberOf(name)}, []any(nil)
+	mark, args := []string{numberOf(s.name())}, []any(nil)
 	for _, flag := range slices.Sorted(maps.Keys(flags)) {
 		mark = append(mark, fmt.Sprintf("if(%s, %d, 0)", flags[flag].SQL(), flag))
 		args = append(args, flags[flag].Args()...)

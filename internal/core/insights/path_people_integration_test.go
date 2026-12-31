@@ -91,7 +91,7 @@ func TestIntegration_PathPeopleAreWhoseWalkGoesThere(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 	service := profiles.NewService(nil, ch.Conn).WithLimitedReader(e)
 
-	random := rand.New(rand.NewPCG(2026, 4))
+	random := rand.New(rand.NewPCG(2026, 6))
 	people := madeUpPeople(random, 200)
 	insertActions(t, ch.Conn, "acme", slices.Concat(slices.Collect(maps.Values(people))...)...)
 	hashes := clickHouseHashes(t, ch.Conn, people)

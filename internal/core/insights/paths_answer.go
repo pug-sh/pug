@@ -39,7 +39,7 @@ func withPathSettings(q *chq.Query) *chq.Query {
 	return q.WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().WithJoinsAsWritten().WithEagerBranches()
 }
 
-// paths answers a user flow with after or before.
+// paths answers a user flow.
 func (e *Executor) paths(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.UserFlowResult, error) {
 	ask := func(q *chq.Query, scan func(driver.Rows) error) error {
 		sql, args, err := withPathSettings(q.WithQueryCache(analyticsCacheTTL)).Build()
@@ -108,7 +108,11 @@ func (s pathScan) names(steps []uint64) *chq.Query {
 // moves counts the walks: a row for each pathMove. ClickHouse ranks the names of each column, since pages with an id in
 // their address can have more of them than a server should hold.
 func (s pathScan) moves() (*chq.Query, error) {
-	q, err := s.walks(profiles.WithIdentityUnion(chq.NewQuery(), s.projectID))
+	q := chq.NewQuery()
+	if s.picked != nil {
+		q = profiles.WithIdentityUnion(q, s.projectID)
+	}
+	q, err := s.walks(q)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +160,7 @@ func (s pathScan) drawn() string {
 	return "arrived"
 }
 
-// pathPlace is a node in its column, counted from 0 for the picked event.
+// pathPlace is a node in its column, counted from 0 for the picked event or the start of a session.
 type pathPlace struct {
 	column uint32
 	pathNode
@@ -209,7 +213,7 @@ func (s pathScan) answer(moves []pathMove, names map[uint64]string) *insightsv1.
 	}
 	var places []pathPlace
 	for place := range through {
-		// A node without a band has nothing to say, but the picked event has how many did nothing else.
+		// A node without a band has nothing to say, but in the first column it has how many did nothing else.
 		if linked[place] || place.column == 0 {
 			places = append(places, place)
 		}
@@ -248,7 +252,7 @@ func (s pathScan) answer(moves []pathMove, names map[uint64]string) *insightsv1.
 	if s.target != nil {
 		result.SetArrived(arrived)
 	}
-	if !s.backward {
+	if s.picked != nil && !s.backward {
 		result.SetPending(pending)
 		if final := finalTime(s.to, s.limit, s.now); !s.visit && !final.IsZero() {
 			result.SetFinalTime(timestamppb.New(final))

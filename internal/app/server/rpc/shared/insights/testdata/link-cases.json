@@ -446,6 +446,25 @@
     "q": "e961AwogCAVSHAgCEgkkcGF0aG5hbWUiCwoJcGFnZV92aWV3KAMSEAoGCKiDq9kGEgYImL3R2QYYAg"
   },
   {
+    "name": "how visits start, without the opening of the app",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_USER_FLOW",
+        "userFlow": {
+          "leaveOut": [
+            "app_open"
+          ]
+        }
+      },
+      "timeRange": {
+        "from": "2026-12-22T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "8W8hdwoOCAVSCloIYXBwX29wZW4SEAoGCKiDq9kGEgYImL3R2QYYAw"
+  },
+  {
     "name": "what people did after they signed up",
     "question": {
       "spec": {

@@ -17,9 +17,10 @@ Linked from [`CLAUDE.md`](../../CLAUDE.md) and [`insights.md`](insights.md).
 > scope/filter wiring, no-rollup decision, cost notes).
 >
 > Step-model divergences from the text below:
-> - **Transitions are position-scoped.** `pairs` keeps `toInt32(idx - 1) AS step`;
->   the outer aggregate is `GROUP BY step, source, target`. The `source != target`
->   filter is **gone** (consecutive repeats are valid `d → d+1` steps).
+> - **Neither `BuildUserFlowQuery` nor `GroupUserFlowResult` is there any more.** `paths.go`
+>   finds the path of each session, and `paths_answer.go` counts them.
+> - **Transitions are position-scoped.** The `source != target` filter is **gone**, since the
+>   same name several times in a row is one step.
 > - **`UserFlowNode` carries `id` + `is_others` + `depth` + `label`.** `id` is an
 >   opaque per-`(depth,label)` key; `label` is the display name; `depth` is the
 >   0-based Sankey column. (`label` was re-added: under the step model `id` is no
@@ -35,16 +36,9 @@ Linked from [`CLAUDE.md`](../../CLAUDE.md) and [`insights.md`](insights.md).
 > **Implementation status (original plan).** Other divergences from the
 > pseudo-code below, where the shipped code is authoritative:
 > - **The overflow bucket is a distinct internal identity, not just the string
->   `"$others"`.** `GroupUserFlowResult` keys nodes by an internal
->   `stepNodeRef{depth, label, others}` so a real node literally named `"$others"`
->   at a given depth never merges with that depth's bucket; the bucket's emitted id
->   (`"depth:$others"`) is disambiguated with a `_` suffix if a real node already
->   uses it. See §4.3.
-> - **Default resolution lives in `resolveUserFlowParams`** (called at the top of
->   `BuildUserFlowQuery`), which returns a `userFlowResolved`; `buildUserFlowQuery`
->   takes that resolved struct. The session grouping helpers are parameterless and
->   session-specific (`userFlowSessionGroupKeyColumn`, `userFlowNonEmptySessionKeyCond`)
->   since only `GROUP_BY_SESSION` exists today.
+>   `"$others"`** (`pathOthers`), so a real node literally named `"$others"` at a given
+>   depth never merges with that depth's bucket, and their ids can't be the same.
+> - **Default resolution lives in `resolveUserFlowParams`.** `max_nodes` is 7 if it isn't set.
 
 ---
 

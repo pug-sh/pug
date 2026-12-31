@@ -48,7 +48,7 @@ func TestPathAnswer_AsMuchAsAChartHasRoomFor(t *testing.T) {
 		flow         insightsv1.UserFlowQuery_builder
 		steps, names int32
 	}{
-		"from the start of a session": {insightsv1.UserFlowQuery_builder{}, 5, 20},
+		"from the start of a session": {insightsv1.UserFlowQuery_builder{}, 5, 7},
 		"after an event":              {insightsv1.UserFlowQuery_builder{After: signedUp}, 4, 7},
 		"before one":                  {insightsv1.UserFlowQuery_builder{Before: signedUp}, 4, 7},
 		"with numbers of its own":     {insightsv1.UserFlowQuery_builder{After: signedUp, MaxHops: proto.Int32(10), MaxNodes: proto.Int32(50)}, 10, 50},
