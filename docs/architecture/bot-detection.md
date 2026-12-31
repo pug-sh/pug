@@ -218,11 +218,12 @@ while it keeps the default 800x600 screen.
 **False positives:** people on a VPN or Tailscale exit node hosted in
 Hetzner/DigitalOcean/AWS, corporate proxies on Azure/AWS, Windows 365 or AWS
 WorkSpaces desktops; and, tenant-wide rather than a tail, a customer that
-proxies the collector through its own backend to dodge blockers: Cloudflare
-sees that backend's network as `ip.src`, so every event it forwards is tagged.
-This is why the tag is not a drop: a project owner can flip `include_bots` and
-see the traffic. If it ever matters, the fix is a per-project "never tag" list,
-not a smaller global one.
+proxies the collector through its own site or backend: Cloudflare sees the
+proxy's network as `ip.src`, so every event it forwards is tagged, unless the
+proxy says who the visitor is and the project has it in its list
+([`own-domain.md`](own-domain.md)). This is why the tag is not a drop: a project
+owner can flip `include_bots` and see the traffic. If it ever matters, the fix
+is a per-project "never tag" list, not a smaller global one.
 
 ## Rollout order (the app is live)
 

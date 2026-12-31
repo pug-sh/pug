@@ -484,6 +484,18 @@ const (
 	// recorded, it is still shorter than the project's minimum length, or it isn't
 	// saved yet. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_RECORDING_NOT_FOUND ErrorReason = 140
+	// Endpoints.
+	// The project has no endpoint of that ID. Connect code is NOT_FOUND.
+	ErrorReason_ERROR_REASON_ENDPOINT_NOT_FOUND ErrorReason = 154
+	// The project already has all the endpoints it can have. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_ENDPOINT_LIMIT_REACHED ErrorReason = 155
+	// The project already has an endpoint at that address. Connect code is
+	// ALREADY_EXISTS.
+	ErrorReason_ERROR_REASON_ENDPOINT_TAKEN ErrorReason = 156
+	// No proxy can run at that address: it isn't one, it has no path, or it isn't
+	// reached over https. Connect code is INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_ENDPOINT_ADDRESS_INVALID ErrorReason = 157
 )
 
 // Enum value maps for ErrorReason.
@@ -643,6 +655,10 @@ var (
 		138: "ERROR_REASON_RECORDING_BUDGET_EXHAUSTED",
 		139: "ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED",
 		140: "ERROR_REASON_RECORDING_NOT_FOUND",
+		154: "ERROR_REASON_ENDPOINT_NOT_FOUND",
+		155: "ERROR_REASON_ENDPOINT_LIMIT_REACHED",
+		156: "ERROR_REASON_ENDPOINT_TAKEN",
+		157: "ERROR_REASON_ENDPOINT_ADDRESS_INVALID",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                           0,
@@ -799,6 +815,10 @@ var (
 		"ERROR_REASON_RECORDING_BUDGET_EXHAUSTED":            138,
 		"ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED":      139,
 		"ERROR_REASON_RECORDING_NOT_FOUND":                   140,
+		"ERROR_REASON_ENDPOINT_NOT_FOUND":                    154,
+		"ERROR_REASON_ENDPOINT_LIMIT_REACHED":                155,
+		"ERROR_REASON_ENDPOINT_TAKEN":                        156,
+		"ERROR_REASON_ENDPOINT_ADDRESS_INVALID":              157,
 	}
 )
 
@@ -828,7 +848,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xee/\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\x8c1\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -984,7 +1004,11 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1eERROR_REASON_RECORDING_REFUSED\x10\x89\x01\x12,\n" +
 	"'ERROR_REASON_RECORDING_BUDGET_EXHAUSTED\x10\x8a\x01\x122\n" +
 	"-ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED\x10\x8b\x01\x12%\n" +
-	" ERROR_REASON_RECORDING_NOT_FOUND\x10\x8c\x010\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	" ERROR_REASON_RECORDING_NOT_FOUND\x10\x8c\x01\x12$\n" +
+	"\x1fERROR_REASON_ENDPOINT_NOT_FOUND\x10\x9a\x01\x12(\n" +
+	"#ERROR_REASON_ENDPOINT_LIMIT_REACHED\x10\x9b\x01\x12 \n" +
+	"\x1bERROR_REASON_ENDPOINT_TAKEN\x10\x9c\x01\x12*\n" +
+	"%ERROR_REASON_ENDPOINT_ADDRESS_INVALID\x10\x9d\x010\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_errors_v1_errors_proto_goTypes = []any{

@@ -22,6 +22,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
+	"github.com/pug-sh/pug/internal/botdetect"
 	"github.com/pug-sh/pug/internal/cookieless"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -299,8 +300,8 @@ func TestBatchCreateWiresAuthTypedEnrichers(t *testing.T) {
 				}.Build()},
 			}.Build())
 			req.Header().Set("User-Agent", chromeWindowsUA)
-			req.Header().Set(cfHeaderBotScore, "5")
-			req.Header().Set(cfHeaderVerifiedBot, "false")
+			req.Header().Set(botdetect.HeaderBotScore, "5")
+			req.Header().Set(botdetect.HeaderVerifiedBot, "false")
 			ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 				AuthType: tt.authType,
 				Project:  &dbread.Project{ID: "test-project"},
@@ -650,7 +651,7 @@ func TestEnrichBotScore(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{}
 			if tt.header != "" {
-				h.Set(cfHeaderBotScore, tt.header)
+				h.Set(botdetect.HeaderBotScore, tt.header)
 			}
 			s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
@@ -670,7 +671,7 @@ func TestEnrichBotScore(t *testing.T) {
 
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
-		h.Set(cfHeaderBotScore, "5")
+		h.Set(botdetect.HeaderBotScore, "5")
 		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}.Build()}
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
@@ -740,7 +741,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{}
 			if tt.header != "" {
-				h.Set(cfHeaderVerifiedBot, tt.header)
+				h.Set(botdetect.HeaderVerifiedBot, tt.header)
 			}
 			s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
@@ -760,7 +761,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
-		h.Set(cfHeaderVerifiedBot, "true")
+		h.Set(botdetect.HeaderVerifiedBot, "true")
 		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}.Build()}
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
@@ -782,8 +783,8 @@ func TestEnrichGeoAndUserAgentAndBotScore(t *testing.T) {
 
 	h := http.Header{}
 	h.Set("User-Agent", chromeWindowsUA)
-	h.Set(cfHeaderBotScore, "5")
-	h.Set(cfHeaderVerifiedBot, "false")
+	h.Set(botdetect.HeaderBotScore, "5")
+	h.Set(botdetect.HeaderVerifiedBot, "false")
 
 	// Same order as BatchCreate: geo, UA, bot score, verified bot.
 	s.enrichGeo(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
@@ -970,7 +971,7 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 	t.Run("bot_score is IntValue", func(t *testing.T) {
 		events := []*eventsv1.Event{{}}
 		h := http.Header{}
-		h.Set(cfHeaderBotScore, "42")
+		h.Set(botdetect.HeaderBotScore, "42")
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
 		got := events[0].GetAutoProperties()["$bot_score"]
@@ -985,7 +986,7 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 	t.Run("verified_bot is BoolValue", func(t *testing.T) {
 		events := []*eventsv1.Event{{}}
 		h := http.Header{}
-		h.Set(cfHeaderVerifiedBot, "true")
+		h.Set(botdetect.HeaderVerifiedBot, "true")
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
 		got := events[0].GetAutoProperties()["$verified_bot"]
