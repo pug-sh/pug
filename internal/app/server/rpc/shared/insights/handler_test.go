@@ -19,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/guide"
 	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -109,6 +110,28 @@ func TestGetFilterSchema_Unauthenticated(t *testing.T) {
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeUnauthenticated {
 		t.Fatalf("want unauthenticated apperr, got %v (%T)", err, err)
+	}
+}
+
+func TestGetGuide_Unauthenticated(t *testing.T) {
+	s := &server{}
+	_, err := s.GetGuide(context.Background(), connect.NewRequest(&insightsv1.GetGuideRequest{}))
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeUnauthenticated {
+		t.Fatalf("want unauthenticated apperr, got %v (%T)", err, err)
+	}
+}
+
+func TestGetGuide(t *testing.T) {
+	s := &server{}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "proj"}})
+	resp, err := s.GetGuide(ctx, connect.NewRequest(insightsv1.GetGuideRequest_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("GetGuide: %v", err)
+	}
+	if want := guide.Text(insightsv1.InsightType_INSIGHT_TYPE_MAP); want == "" || resp.Msg.GetText() != want {
+		t.Errorf("text = %q, want the guide of maps, %q", resp.Msg.GetText(), want)
 	}
 }
 

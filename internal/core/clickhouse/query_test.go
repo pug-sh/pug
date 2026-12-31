@@ -3,6 +3,7 @@ package clickhouse_test
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -122,7 +123,7 @@ func TestConditionConstructors(t *testing.T) {
 	})
 
 	t.Run("In with no values matches nothing", func(t *testing.T) {
-		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In("kind", nil), chq.Eq("x", 1))))
+		sql, args := build(t, chq.NewQuery().Select("1").From("e").Where(chq.And(chq.In[string]("kind", nil), chq.Eq("x", 1))))
 		if want := "SELECT 1\nFROM e\nWHERE (0 AND x = ?)"; sql != want {
 			t.Errorf("sql: got %q want %q", sql, want)
 		}
@@ -314,6 +315,28 @@ func TestQueryBuild(t *testing.T) {
 }
 
 // --- SelectExpr ---
+
+// Two goroutines can build one query at the same time: a list of people and the counts beside it start from the same one.
+// So Build can't write into the query, nor And and Or into the conditions they are given. The race detector sees the first.
+func TestBuildLeavesConditionsAlone(t *testing.T) {
+	q := chq.NewQuery().Select("1").From("events").Where(chq.Eq("kind", "a"), chq.Neq("kind", "b"))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if sql, args, err := q.Build(); err != nil || len(args) != 2 {
+				t.Errorf("Build() = %q with %v, %v", sql, args, err)
+			}
+		})
+	}
+	wg.Wait()
+
+	for name, join := range map[string]func(...chq.Condition) chq.Condition{"And": chq.And, "Or": chq.Or} {
+		conds := []chq.Condition{{}, chq.Eq("kind", "a"), chq.Neq("kind", "b")}
+		if first, again := join(conds...).SQL(), join(conds...).SQL(); first != again {
+			t.Errorf("%s of the same conditions:\ngot  %q\nwant %q", name, again, first)
+		}
+	}
+}
 
 func TestSelectExpr(t *testing.T) {
 	t.Run("args emitted between CTE and WHERE", func(t *testing.T) {
@@ -635,6 +658,20 @@ func TestSettingsHelpers(t *testing.T) {
 				WithJoinDefaults(),
 		)
 		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithJoinsAsWritten and WithEagerBranches pin how much a query keeps in memory", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x").
+				From("a INNER JOIN b ON a.x = b.x").
+				WithJoinsAsWritten().
+				WithEagerBranches(),
+		)
+		want := "SELECT a.x\nFROM a INNER JOIN b ON a.x = b.x\nSETTINGS query_plan_join_swap_table = 'false', short_circuit_function_evaluation = 'disable'"
 		if sql != want {
 			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
 		}

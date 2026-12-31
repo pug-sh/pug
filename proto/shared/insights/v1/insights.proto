@@ -19,58 +19,43 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1";
 
 service InsightsService {
-  // Query runs one insight over the project's events, by spec.insight_type. A user flow is a
-  // Sankey, and a map has a metric per country, as top_k rows keyed by ISO alpha-2. Link the
-  // numbers you give to chart_url, if set: it opens the same chart in pug.
-  // Map, user flow and top-K take spec.map (it may be empty), spec.user_flow and
-  // spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
-  // usual range with spec.session.metric, or session stats) take no events either, and only
-  // trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly one.
-  // Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-  // answer can be from an earlier run, at computed_at.
-  // A segmentation is one number over all its events, by the first one's aggregation, so
-  // ask for each on its own.
-  // Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
-  // Session stats returns several session metrics at once: set spec.session.metrics to any
-  // but ENTRY and EXIT. Each has its total over time_range and its points per bucket,
-  // leaving out buckets with no session (for totals alone, take a coarse granularity). With
-  // comparison_time_range, an earlier period, it has comparison_total too. A session counts
-  // in the bucket and period it started in.
-  // Usual range tells whether a count is normal for the time of day, such as today's
-  // visitors so far. Set one event with UNIQUE_USERS or TOTAL, or spec.session.metric to
-  // SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours. total is the
-  // count over time_range, usual_total the median of the same count on similar past days,
-  // and points are each hour's lowest and highest on them. With too little history or under
-  // about 500 visitors a day, usual_total and points are absent: nothing can be said.
-  // How often spreads the people who did one event over how many times each did it, or with
-  // SUM over what its aggregation_property adds up to for each. Weekday and hour averages
-  // one event's TOTAL or UNIQUE_USERS for each hour of the week; weekday 1 is Monday. Both
-  // take no breakdowns and ignore granularity, so send GRANULARITY_DAY.
-  // Retention groups people by when they first did the first event in time_range. If they
-  // can have done it before, as with app opens, retention_join RETENTION_JOIN_FIRST_EVER
-  // leaves out those who did. A cohort's points are the percentage that did the second
-  // event in each bucket of time_range; a missing one is 0. Every other
-  // spec.retention_measure answers in values and goes on past time_range: values[n] is for
-  // the end of the n-th bucket after their own, up to 48 hours, 90 days, 52 weeks or 24
-  // months. By day, values[6] covers 7 days. A bucket that isn't over has no value, and
-  // overall leaves out cohorts without one, so it can fall. filter_groups and breakdowns
-  // then go by the first event.
-  // PER_PERSON is what they have done by then: what they paid (lifetime value, LTV) if the
-  // second event has AGGREGATION_TYPE_SUM and an aggregation_property, how often with
-  // TOTAL, or the percentage who did it with UNIQUE_USERS. TOTAL doesn't divide it, and
-  // PER_CONVERTED_PERSON divides by those who did it by then. RETURN_ON_SPEND (ROAS) is the
-  // sum as a percentage of what retention_spend, such as an ad_spend event's amount, adds
-  // up for the same bucket and breakdown values: without spend there is no value.
-  // CAME_BACK_ON_OR_AFTER is the percentage that did it in the n-th bucket or later.
-  // retention_rolling_days counts 24-hour days since each person joined. With
-  // retention_day_ranges, values[i] is for the i-th range alone, such as days 1 to 3. With
-  // either, CAME_BACK has values.
-  // values get long: past 30 days or with breakdowns, ask by week or month.
-  // In trends, event_index is the event's index in spec.events. An event without a kind has
-  // a series per kind, or with combine_kinds one for all. With several events and a
-  // breakdown, every event keeps the values the first one counts most and adds the rest
-  // under "$others", so put first the event whose top values matter, not one without data.
+  // Query runs one insight over the project's events, by spec.insight_type. Before your
+  // first query of a type, read get_insights_guide for it: it says how to ask and how to
+  // read the answer.
+  //
+  // - INSIGHT_TYPE_TRENDS: how often something happens, how many people do it, what a
+  //   property of it adds up to, or a session metric, over time and by property values.
+  // - INSIGHT_TYPE_SEGMENTATION: any of these as one number for all of time_range.
+  // - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, and where they
+  //   stop.
+  // - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
+  //   lifetime value (LTV) and return on ad spend (ROAS).
+  // - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
+  // - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
+  //   most, or the most active people.
+  // - INSIGHT_TYPE_MAP: a number for each country.
+  // - INSIGHT_TYPE_SESSION_STATS: how many sessions, how long, their bounce rate and their
+  //   events, all at once and beside an earlier period.
+  // - INSIGHT_TYPE_USUAL_RANGE: whether a count is normal for the time of day, such as
+  //   today's visitors so far.
+  // - INSIGHT_TYPE_HOW_OFTEN: how many times each person did something, or how much each
+  //   paid.
+  // - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
+  //
   // Call get_insights_filter_schema first for valid event kinds and property keys.
+  // Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+  // which list_projects has. So give time_range in it, such as from
+  // 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
+  // isn't included.
+  // Every type needs a granularity, and each allows a longest time_range:
+  // GRANULARITY_MINUTE 6 hours, HOUR 14 days, DAY 365 days, WEEK 1461 days and MONTH 3652
+  // days.
+  // Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+  // Visitors who refuse cookies get a new id every day, so counts of people leave them out
+  // unless spec.include_cookieless is true. Counts of events and sessions have them.
+  // Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+  // computed_at.
+  // Link the numbers you give to chart_url, if set: it opens the same chart in pug.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
   // performed a given set of events (with optional filters) in a time range: the
@@ -78,16 +63,17 @@ service InsightsService {
   // drill-down insight is still WIP; see toolPolicy in
   // internal/app/server/mcp/rename.go.
   rpc SegmentUsers(SegmentUsersRequest) returns (SegmentUsersResponse);
-  // GetFilterSchema lists the event kinds and the property keys/types available to
-  // filter and break down by. Call it before query_insights so that filters and
-  // breakdowns reference keys that actually exist in this project.
-  //
-  // profile_property_keys are what the project knows about people, such as their
-  // plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
-  // breakdowns or metrics. FILTER_OPERATOR_NOT_EQUALS, NOT_CONTAINS, NOT_IN and
-  // IS_NOT_SET also match everybody the property isn't known for, visitors without a
-  // profile included. Add an IS_SET filter to leave them out. An empty string among
-  // the values of IN or NOT_IN stands for them.
+  // The filter-schema concept is service-agnostic; both shared.insights and
+  // shared.activity expose the same shape via common.v1.
+
+  // GetFilterSchema lists the event kinds and the property keys/types available to filter
+  // and break down by. Call it before query_insights so that filters and breakdowns
+  // reference keys that actually exist in this project. profile_property_keys are what the
+  // project knows about people, such as their plan. They work in filters only, with source
+  // PROPERTY_SOURCE_PROFILE, never in breakdowns or metrics. FILTER_OPERATOR_NOT_EQUALS,
+  // NOT_CONTAINS, NOT_IN and IS_NOT_SET also match everybody the property isn't known for,
+  // visitors without a profile included. Add an IS_SET filter to leave them out. An empty
+  // string among the values of IN or NOT_IN stands for them.
   //
   // On crawler_request events, $bot_reason names the crawler, $crawler_category is
   // answers, search, training, seo or other, $crawler_company is absent for most search
@@ -95,45 +81,11 @@ service InsightsService {
   // operator's published ranges) or unchecked (no ranges or no usable IP to check).
   //
   // Amounts are added up as they are, since pug converts no currencies. When an event has
-  // a currency property, filter on one, spelled as the events have it: retention lists the
-  // codes it found as currency_codes, in upper case.
-  // For return on ad spend, look for an event the project sends with what it spent, and for
-  // the property that names the campaign in it. Pug's own is ad_spend, with amount, currency,
-  // source, medium, campaign, term and content. retention_spend.breakdown_properties needs
-  // one of them for each breakdown, such as campaign for $utmCampaign. filter_groups don't
-  // apply to the spend: with a filter on $country, one country's revenue is divided by what
-  // was spent on all of them. If the spend has such a property too, filter
-  // retention_spend.event by it, and otherwise say that the value reads too low.
-  // Web events have $utmCampaign only while the page's address does, so most sign-ups have
-  // none. Then start from page_view with RETENTION_JOIN_FIRST_EVER, and new visitors join by
-  // the campaign of their first visit. pug's app SDKs send no $utmCampaign.
-  // What an app earned by showing somebody ads is the amount of ad_impression, pug's own
-  // event for it. Lifetime value is then that and what they paid, added up.
+  // a currency property, filter on one, spelled as the events have it.
   //
-  // For what is typical of a property's values, trends and segmentation take
-  // AGGREGATION_TYPE_PERCENTILE (with percentile 50, the median), TRIMMED_AVG (the average
-  // without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
-  // numbers. DISTINCT is how many different values there are, texts included. With these five,
-  // and with an average or a rate of sessions, each series of a trend has total, the number over
-  // all of time_range. Take it from there: it can't be made from the points, since a median of
-  // medians is no median.
-  //
-  // To split a total by one property and each part by the next, such as revenue by $country
-  // and each country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM, or
-  // of session.metric SESSIONS, with the breakdowns in that order. nested_totals then takes the
-  // place of series, over all of time_range: the first row is everything, and every row is
-  // followed by its parts, largest first. Each keeps breakdown_limit parts, and one with
-  // is_others adds up the rest. With three or more breakdowns ask for few, such as 5. By
-  // $channel and then $utmCampaign, split sessions, which have those of their first event.
-  // Don't split purchases by them: an event has those of its own page, and people usually buy on
-  // a later one than they land on. For what a campaign brought in, use retention as above.
-  //
-  // A funnel counts people. To count each try, order or ad request instead, set same_properties
-  // to the property that names it, such as attempt_id: all steps then need the same value of it.
-  // step_events says how many events of each step have none and are left out.
-  //
-  // The filter-schema concept is service-agnostic; both shared.insights and
-  // shared.activity expose the same shape via common.v1.
+  // On web events, $channel, $referrerDomain and the $utm properties are about the page an
+  // event happened on. So on many sites only the first page of a visit says where somebody
+  // came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -142,6 +94,9 @@ service InsightsService {
   // (e.g. the countries seen for "$country") so filters and breakdowns can be
   // populated with real values before running query_insights.
   rpc GetPropertyValues(GetPropertyValuesRequest) returns (GetPropertyValuesResponse);
+  // GetGuide says how to ask query_insights for one type of insight and how to read its
+  // answer. Read it before your first query of a type.
+  rpc GetGuide(GetGuideRequest) returns (GetGuideResponse);
 }
 
 message InsightQuerySpec {
@@ -1325,7 +1280,12 @@ message SessionQuery {
   }];
 }
 
-// UserFlowQuery configures a user-flow (Sankey) graph insight.
+// UserFlowQuery configures a user-flow (Sankey) graph insight. It counts sessions, from the start of
+// each. With after or before it counts people instead, each of them once:
+//   - after: what people did from that event on
+//   - before: what people did up to that event
+//   - both: what people did between the two, for those who got from one to the other or, with
+//     did_not_arrive, for those who didn't
 message UserFlowQuery {
   // Which attribute names each node.
   enum NodeKind {
@@ -1341,9 +1301,8 @@ message UserFlowQuery {
     max_len: 1024
   }];
 
-  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder.
-  // Per-user (cross-session) grouping is not in the API yet; add a new enum
-  // value when semantics are defined.
+  // Traversal unit. UNSPECIFIED resolves to SESSION in the builder. Not with after or before, which
+  // count people.
   enum GroupBy {
     GROUP_BY_UNSPECIFIED = 0;
     GROUP_BY_SESSION = 1;
@@ -1356,16 +1315,96 @@ message UserFlowQuery {
 
   // Maximum transitions (edges) per session/user, i.e. the number of Sankey
   // steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
-  // Default 5 in builder. CEL max: 10.
+  // Default 5 in builder, 4 with after or before. CEL max: 10.
   int32 max_hops = 5;
 
   // Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-  // step into its $others bucket. Default 20. CEL min 2, max 50 when set.
+  // step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
   int32 max_nodes = 6;
 
   // Maximum links in response after the per-step $others collapse (lowest-value
   // links dropped). Default 250. CEL max 500 when set.
   int32 max_links = 7;
+
+  // The event that paths start at, the first like it in time_range. filter_groups are about this
+  // event alone. scope, leave_out and node_property never take it out.
+  common.v1.EventFilter after = 8;
+
+  // The event that paths end at. Without after it is the first like it in time_range, and
+  // filter_groups are about it. With after, a path starts at the first after event that led to a
+  // before event in time, as in a funnel of the two, or at the first of all if none did. So a before
+  // event can come after time_range, but not an after event. One event is never both.
+  common.v1.EventFilter before = 9;
+
+  // How far paths go from the event they start at, or with before alone, back from the event they
+  // end at. Also outside of time_range. A pause of more than 30 minutes is then a step of its own
+  // (see UserFlowNode.ROLE_CAME_BACK_LATER). Absent means the same visit, which such a pause ends,
+  // and 24 hours at the latest. All of somebody's events count for a pause, also those that scope or
+  // leave_out takes out of the paths.
+  google.protobuf.Duration within = 10 [
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 2592000}
+    },
+    (buf.validate.field).cel = {
+      id: "within.whole_seconds"
+      message: "within must be a whole-second value"
+      expression: "this == duration(string(this.getSeconds()) + 's')"
+    }
+  ];
+
+  // Names of steps to leave out: event kinds, or values of node_property. The steps around one are
+  // then next to each other. It changes neither who counts nor where a visit ends.
+  repeated string leave_out = 11 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 1024
+      }
+    }
+  }];
+
+  // Only with both after and before. The answer then has the paths of those who didn't get from one
+  // to the other in time, from their first after event on.
+  bool did_not_arrive = 12;
+
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_named"
+    message: "after and before need a kind or a filter"
+    expression:
+      "(!has(this.after) || this.after.kind != '' || this.after.filters.size() > 0)"
+      "&& (!has(this.before) || this.before.kind != '' || this.before.filters.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.event_counts_people"
+    message: "a user flow with after or before counts people, so it takes no group_by"
+    expression:
+      "(!has(this.after) && !has(this.before))"
+      "|| this.group_by == shared.insights.v1.UserFlowQuery.GroupBy.GROUP_BY_UNSPECIFIED"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.within_with_event"
+    message: "within goes with after or before"
+    expression: "!has(this.within) || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.leave_out_with_event"
+    message: "leave_out goes with after or before"
+    expression: "this.leave_out.size() == 0 || has(this.after) || has(this.before)"
+  };
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.did_not_arrive_with_both"
+    message: "did_not_arrive goes with both after and before"
+    expression: "!this.did_not_arrive || (has(this.after) && has(this.before))"
+  };
+  // The first and the last column are the two events, so one move has no room for what is between.
+  option (buf.validate.message).cel = {
+    id: "user_flow_query.between_max_hops"
+    message: "max_hops must be at least 2 with both after and before"
+    expression: "this.max_hops != 1 || !has(this.after) || !has(this.before)"
+  };
 }
 
 // TopKQuery configures a "top K" ranking insight: the top K values of a
@@ -1533,11 +1572,38 @@ message UserFlowNode {
   // depth is the 0-based step index (the Sankey column). It is the node's
   // position in each session's time-ordered event sequence. Every link connects
   // a node at depth d to a node at depth d+1, so the graph is a layered DAG.
+  // With after, that event is at depth 0. With before, that one is at max_hops, and the
+  // paths before it alone end there, so a short one starts further on than 0.
   int32 depth = 3;
   // label is the display name: the event kind (NODE_KIND_EVENT_KIND) or property
   // value (NODE_KIND_PROPERTY). The overflow bucket carries "$others" but must be
-  // rendered from is_others, not by matching this string.
+  // rendered from is_others, not by matching this string. The same goes for role: a picked event
+  // has its kind here, if the query names one, and the others say "$came_back_later",
+  // "$more_steps" and "$arrived".
   string label = 4;
+
+  // What a node stands for if it isn't a step like any other. Only with after or before.
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    // The after or the before event, in the first or the last column.
+    ROLE_PICKED = 1;
+    // More than 30 minutes went by between the steps around it.
+    ROLE_CAME_BACK_LATER = 2;
+    // People who took more steps between the two events than there are columns. It stands in for
+    // the steps from here on.
+    ROLE_MORE_STEPS = 3;
+    // People who are at the before event already, having needed fewer steps than there are columns.
+    ROLE_ARRIVED = 4;
+  }
+  Role role = 5;
+
+  // How many people go through the node. Its links can add up to less: some paths end or start
+  // here, some go on past the last column, and max_links can drop links. Only with after or before.
+  int64 value = 6;
+
+  // How many of value did nothing after this, or with before alone, nothing before it, within reach
+  // of the query. 0 for paths from after to before. Only with after or before.
+  int64 ended = 7;
 }
 
 message UserFlowLink {
@@ -1549,6 +1615,22 @@ message UserFlowLink {
 message UserFlowResult {
   repeated UserFlowNode nodes = 1;
   repeated UserFlowLink links = 2;
+
+  // How many people did the event that the query names, or the first of its two. Set whenever the
+  // query has after or before, also to 0, and never without them.
+  int64 total = 3;
+
+  // How many of total got from after to before in time, whichever of them the paths are about. Set
+  // with both events.
+  int64 arrived = 4;
+
+  // How many of total can still change the answer, since their time isn't over: they can get to the
+  // before event or, with after alone, take a further step that would be in the answer. Set with
+  // after.
+  int64 pending = 5;
+
+  // When the numbers will be final, as FunnelResult.final_time. Only with after and within.
+  google.protobuf.Timestamp final_time = 6;
 }
 
 message FilterGroup {
@@ -2006,4 +2088,16 @@ message GetPropertyValuesRequest {
 
 message GetPropertyValuesResponse {
   repeated string values = 1;
+}
+
+message GetGuideRequest {
+  InsightType insight_type = 1 [(buf.validate.field) = {
+    required: true
+    enum: {defined_only: true, not_in: [0]}
+  }];
+}
+
+message GetGuideResponse {
+  // Markdown, from internal/core/insights/guide.
+  string text = 1;
 }

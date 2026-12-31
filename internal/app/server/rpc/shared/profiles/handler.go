@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -23,15 +24,19 @@ import (
 
 type Server struct {
 	profilesv1connect.UnimplementedProfilesServiceHandler
-	service *coreprofiles.Service
+	service  *coreprofiles.Service
+	insights *coreinsights.Executor
 }
 
-func NewServer(service *coreprofiles.Service) *Server {
+// NewServer returns the handler over service. A list by funnel asks insights
+// whom the funnel counts, and is refused without it.
+func NewServer(service *coreprofiles.Service, insights *coreinsights.Executor) *Server {
 	if service == nil {
 		panic("profiles: service is nil")
 	}
 	return &Server{
-		service: service,
+		service:  service,
+		insights: insights,
 	}
 }
 
@@ -282,12 +287,12 @@ func (s *Server) List(
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileSort, "unsupported sort property")
 	}
-	if err := checkEventListSize(req.Msg); err != nil {
+	if err := checkConditionSize(req.Msg); err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, err.Error())
 	}
-	event, err := eventDigest(req.Msg.GetEventCondition())
+	condition, err := conditionDigest(req.Msg)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed digesting event condition", slogx.Error(err))
+		slog.ErrorContext(ctx, "failed digesting a list's condition", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
 		return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
 	}
@@ -304,9 +309,9 @@ func (s *Server) List(
 			return apperr.Invalid(apperr.ReasonInvalidPageToken,
 				"page token was issued for a different sort; restart from an empty token to change it")
 		}
-		if cursor.Event != event {
+		if cursor.Condition != condition {
 			return apperr.Invalid(apperr.ReasonInvalidPageToken,
-				"page token was issued for a different event_condition; restart from an empty token to change it")
+				"page token was issued for a different event_condition or funnel_condition; restart from an empty token to change it")
 		}
 		after = &cursor.Key
 	}
@@ -318,6 +323,10 @@ func (s *Server) List(
 	listEvent, err := buildListEvent(req.Msg.GetEventCondition(), principal.Project.ID)
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid event_condition")
+	}
+	listFunnel, err := s.buildListFunnel(req.Msg.GetFunnelCondition(), principal.Project.ID)
+	if err != nil {
+		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid funnel_condition")
 	}
 	if s.service == nil {
 		return connect.NewError(connect.CodeInternal, errors.New("profiles list is unavailable"))
@@ -336,16 +345,17 @@ func (s *Server) List(
 			return rpc.ConnectCtxErr(err)
 		}
 
-		chProfiles, err := s.service.List(ctx, coreprofiles.ListParams{
+		chProfiles, funnelCounts, err := s.readPage(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
 			PageSize:    size + 1,
 			Filter:      chFilterCond,
 			Event:       listEvent,
-			IncludeBots: req.Msg.GetIncludeBots(),
+			Funnel:      listFunnel,
+			IncludeBots: req.Msg.GetIncludeBots() || req.Msg.GetFunnelCondition().GetSpec().GetIncludeBots(),
 			Order:       order,
 			After:       after,
 		})
-		if err != nil && listEvent != nil {
+		if err != nil && (listEvent != nil || listFunnel != nil) {
 			// The service or its reader logged it.
 			return rpc.InsightErr(err)
 		}
@@ -372,7 +382,8 @@ func (s *Server) List(
 		if err != nil {
 			return err
 		}
-		if page.isEmpty() {
+		// The funnel's counts are sent even when there is nobody to list.
+		if page.isEmpty() && funnelCounts == nil {
 			break
 		}
 		last := page.last
@@ -380,7 +391,7 @@ func (s *Server) List(
 
 		nextPageToken := ""
 		if page.hasNextPage {
-			nextPageToken, err = profileListCursor{Order: order, Event: event, Key: last}.encode()
+			nextPageToken, err = profileListCursor{Order: order, Condition: condition, Key: last}.encode()
 			if err != nil {
 				slog.ErrorContext(ctx, "failed encoding page token", slogx.Error(err))
 				telemetry.RecordError(ctx, err)
@@ -389,7 +400,8 @@ func (s *Server) List(
 		}
 
 		listResp := profilesv1.ListResponse_builder{
-			Profiles: page.profiles,
+			Profiles:     page.profiles,
+			FunnelCounts: funnelCounts,
 		}.Build()
 		if nextPageToken != "" {
 			listResp.SetNextPageToken(nextPageToken)
@@ -445,6 +457,13 @@ func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile
 			pbProfile.SetEventSummary(profilesv1.ProfileEventSummary_builder{
 				Count: proto.Int64(p.Event.Count),
 				Value: p.Event.Value,
+			}.Build())
+		}
+		// A funnel that counts people has no values.
+		if p.Funnel != nil && len(p.Funnel.Values) > 0 {
+			pbProfile.SetFunnelSummary(profilesv1.ProfileFunnelSummary_builder{
+				Count:  proto.Int64(p.Funnel.Count),
+				Values: p.Funnel.Values,
 			}.Build())
 		}
 		out = append(out, pbProfile)

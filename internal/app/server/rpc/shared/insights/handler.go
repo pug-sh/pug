@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/guide"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
@@ -156,6 +157,18 @@ func (s *server) GetFilterSchema(
 	}
 
 	return connect.NewResponse(schema), nil
+}
+
+func (s *server) GetGuide(
+	ctx context.Context,
+	req *connect.Request[insightsv1.GetGuideRequest],
+) (*connect.Response[insightsv1.GetGuideResponse], error) {
+	if _, err := rpc.MustGetPrincipalWithProject(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(insightsv1.GetGuideResponse_builder{
+		Text: proto.String(guide.Text(req.Msg.GetInsightType())),
+	}.Build()), nil
 }
 
 func (s *server) GetPropertyValues(

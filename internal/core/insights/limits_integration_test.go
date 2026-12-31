@@ -279,3 +279,61 @@ func TestIntegration_SpillingChangesNoAnswer(t *testing.T) {
 		})
 	}
 }
+
+// What stands inside if, multiIf, AND or OR is worked out again for each place that uses it, unless the query turns that
+// off. The stages of the paths use each other many times, so one of these around them multiplies what they take.
+func TestIntegration_PathsAreWorkedOutOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	conn, ctx := testutil.SetupClickHouse(t).Conn, t.Context()
+	var events []testutil.Event
+	for person := range 40 {
+		session, at := uuid.NewString(), storedNow.Add(-time.Duration(person+1)*time.Hour)
+		for step, kind := range []string{"view", "help", "cart", "help", "buy", "view"} {
+			e := view(fmt.Sprintf("user-%d", person), "IN", session, at.Add(time.Duration(step)*time.Minute))
+			e.Kind = kind
+			events = append(events, e)
+		}
+	}
+	testutil.InsertEvents(ctx, t, conn, events...)
+
+	event := func(kind string) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()
+	}
+	for name, flow := range map[string]*insightsv1.UserFlowQuery{
+		"after":         insightsv1.UserFlowQuery_builder{After: event("view")}.Build(),
+		"before":        insightsv1.UserFlowQuery_builder{Before: event("buy")}.Build(),
+		"between":       insightsv1.UserFlowQuery_builder{After: event("view"), Before: event("buy")}.Build(),
+		"never arrived": insightsv1.UserFlowQuery_builder{After: event("buy"), Before: event("cart"), DidNotArrive: proto.Bool(true)}.Build(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			// How many functions ClickHouse ran for an answer. A query's own settings win over these.
+			functions := func(settings clickhouse.Settings) (ran uint64) {
+				t.Helper()
+				mark := uuid.NewString()
+				settings["max_threads"], settings["enable_reads_from_query_cache"] = 1, 0
+				spec := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(), UserFlow: flow}.Build()
+				resp, err := ExecuteQuery(ctx, marked(NewExecutor(conn), mark).with(settings), "proj", askAt(storedNow, spec), storedNow)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(resp.GetUserFlow().GetLinks()) == 0 {
+					t.Fatal("the answer has no paths, so this test shows nothing")
+				}
+				if err := conn.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+					t.Fatal(err)
+				}
+				if err := conn.QueryRow(ctx, `SELECT sum(ProfileEvents['FunctionExecute'])
+					FROM system.query_log WHERE type = 'QueryFinish' AND log_comment = ?`, mark).Scan(&ran); err != nil {
+					t.Fatal(err)
+				}
+				return ran
+			}
+			once := functions(clickhouse.Settings{"short_circuit_function_evaluation": "disable"})
+			if got := functions(clickhouse.Settings{}); got > once*5/4 {
+				t.Errorf("it ran %d functions, and %d with every branch worked out once", got, once)
+			}
+		})
+	}
+}
