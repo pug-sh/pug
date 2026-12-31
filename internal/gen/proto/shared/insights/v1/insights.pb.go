@@ -6371,7 +6371,8 @@ type FunnelResult_builder struct {
 	StepEvents []*FunnelStepEvents
 	// When the counts will be final. time_range is over, but conversion_window isn't yet for those
 	// who took the first step at its end, so more of them can still get further. Absent once the
-	// counts are final, without a conversion_window, and for a time_range that goes on until now.
+	// counts are final, and without a conversion_window. Also absent for a time_range that goes on
+	// until now, or that ended in the last two minutes, although its counts can still rise.
 	FinalTime *timestamppb.Timestamp
 }
 

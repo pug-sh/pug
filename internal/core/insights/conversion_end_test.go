@@ -24,7 +24,8 @@ func TestConversionEnd(t *testing.T) {
 		{"they ended while the request was on its way", 3 * day, to.Add(2 * time.Minute), to.Add(2 * time.Minute), time.Time{}},
 		{"they ended just before", 3 * day, to.Add(2*time.Minute + 1), to.Add(2*time.Minute + 1), to.Add(3 * day)},
 		{"they go on after now", 3 * day, to.Add(-day), to, time.Time{}},
-		{"a limit of a century", 100 * year, to.Add(20 * year), to.Add(7 * year), to.Add(100 * year)},
+		{"a limit of a century", 100 * year, to.Add(day), to.Add(day), to.Add(7 * year)},
+		{"a limit of a century, seven years on", 100 * year, to.Add(20 * year), to.Add(7 * year), time.Time{}},
 	} {
 		if got := conversionEnd(to, tc.limit, tc.now); !got.Equal(tc.wantEnd) {
 			t.Errorf("%s: events count until %v, want %v", tc.name, got, tc.wantEnd)
