@@ -36,6 +36,8 @@ import (
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
@@ -162,6 +164,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		sharedalertsv1connect.NewAlertsServiceClient(client, loopbackBaseURL), filter, project)
 	goalsv1mcp.ForwardToConnectGoalsServiceClient(srv,
 		goalsv1connect.NewGoalsServiceClient(client, loopbackBaseURL), filter, project)
+	savedeventsv1mcp.ForwardToConnectSavedEventsServiceClient(srv,
+		savedeventsv1connect.NewSavedEventsServiceClient(client, loopbackBaseURL), filter, project)
 	sharedideasv1mcp.ForwardToConnectIdeasServiceClient(srv,
 		sharedideasv1connect.NewIdeasServiceClient(client, loopbackBaseURL), filter, project)
 	sharedtrackinghealthv1mcp.ForwardToConnectTrackingHealthServiceClient(srv,

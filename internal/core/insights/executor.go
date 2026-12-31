@@ -659,7 +659,7 @@ func applyTrendsTopN(
 					return c
 				}
 				// Tie-break on breakdown value ascending: matches rollup SQL
-				// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
+				// (sum(v) DESC, dim_value ASC) so $others bucketing is identical.
 				return cmp.Compare(a.breakdown, b.breakdown)
 			})
 			topKeys, restKeys = keys[:min(limit, len(keys))], keys[min(limit, len(keys)):]

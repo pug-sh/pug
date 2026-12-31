@@ -173,6 +173,13 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/shared.goals.v1.GoalsService/Update":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionUpdate),
 	"/shared.goals.v1.GoalsService/Delete":  authzspec.ProjGated(authz.ResourceGoal, authz.ActionDelete),
 
+	// --- shared.savedevents.v1.SavedEventsService ---
+	"/shared.savedevents.v1.SavedEventsService/List":    authzspec.ProjGated(authz.ResourceSavedEvent, authz.ActionRead),
+	"/shared.savedevents.v1.SavedEventsService/Preview": authzspec.ProjGated(authz.ResourceSavedEvent, authz.ActionRead),
+	"/shared.savedevents.v1.SavedEventsService/Create":  authzspec.ProjGated(authz.ResourceSavedEvent, authz.ActionCreate),
+	"/shared.savedevents.v1.SavedEventsService/Update":  authzspec.ProjGated(authz.ResourceSavedEvent, authz.ActionUpdate),
+	"/shared.savedevents.v1.SavedEventsService/Delete":  authzspec.ProjGated(authz.ResourceSavedEvent, authz.ActionDelete),
+
 	// --- shared.ideas.v1.IdeasService ---
 	"/shared.ideas.v1.IdeasService/List": authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
 

@@ -1626,12 +1626,12 @@ func TestBuildPromotedAutoPropertyKeysQuery(t *testing.T) {
 		if !strings.Contains(sql, "dashboard_event_rollup_daily") {
 			t.Errorf("expected rollup table in SQL, got: %s", sql)
 		}
-		// dim_name is the property key; counts come from sum(cnt).
+		// dim_name is the property key; counts are the rollup's with their corrections.
 		if !strings.Contains(sql, "dim_name AS key") {
 			t.Errorf("expected dim_name AS key, got: %s", sql)
 		}
-		if !strings.Contains(sql, "sum(cnt) AS count") {
-			t.Errorf("expected sum(cnt) AS count, got: %s", sql)
+		if !strings.Contains(sql, "toUInt64(greatest(sum(toInt64(cnt) + correction), 0)) AS count") {
+			t.Errorf("expected the corrected count AS count, got: %s", sql)
 		}
 		// The synthetic total dimension and empty values must be excluded so
 		// the count matches "key present" semantics of map-based keys.
