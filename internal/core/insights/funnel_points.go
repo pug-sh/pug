@@ -82,14 +82,17 @@ func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.
 		values = append(values, "toString("+chq.PropertyExprAliased(bd.GetProperty(), "e")+")")
 		own = append(own, fmt.Sprintf("toString(breakdown_%d)", i))
 	}
-	if scan.split > 0 {
-		// The events of the step that the values come from take them along. Of two in one second, the earlier one counts.
+	begun := "toUnixTimestamp(" + bucket + ")"
+	switch {
+	case scan.split == 1: // each start takes its values along, and of two at one moment the smaller ones count (selectFirstStep)
+		begun = fmt.Sprintf("(%s, e.occur_time, [%s])", begun, strings.Join(values, ", "))
+	case scan.split > 1: // so does each event of that step, and of two in one second the earlier one counts
 		places = fmt.Sprintf("arrayMap(p -> (p, e.occur_time, if(p %% 32 = %d, [%s], emptyArrayString())), %s)",
 			32-scan.split, strings.Join(values, ", "), places)
 	}
 	people.
 		SelectExpr("arraySort(groupArrayArray("+places+")) AS path", placeArgs...).
-		SelectExpr("arraySort(groupArrayIf(toUnixTimestamp("+bucket+"), "+scan.steps[0].SQL()+")) AS buckets", scan.steps[0].Args()...).
+		SelectExpr("arraySort(groupArrayIf("+begun+", "+scan.steps[0].SQL()+")) AS begun", scan.steps[0].Args()...).
 		Where(scan.named) // or the events of no try would be one more
 
 	// following is SQL for what the array of, with something for each place, has where a start gets to step, for each of
@@ -106,16 +109,22 @@ func buildFunnelPoints(req *insightsv1.QueryRequest, projectID string, now time.
 		return fmt.Sprintf("arrayReverseFill(b -> b != 0, arrayMap((b, p, d) -> if(d < %d AND d - p <= %d, b, 0), buckets, starts, %s))",
 			afterLastPlace, conversionPlaces(req), following("places", step))
 	}
-	path, parts, part, there := "path", "arrayMap(b -> emptyArrayString(), buckets)", "emptyArrayString()", "buckets"
-	if scan.split > 0 {
-		path, parts, part = "path.1", following("arrayPushBack(path.3, emptyArrayString())", scan.split), "["+strings.Join(own, ", ")+"]"
-	}
-	if scan.split > 1 {
+	// The bucket of each start, and its values. The starts are in the same order as their places, but for those of one
+	// moment, which share a bucket.
+	buckets, parts := "begun", "arrayMap(b -> emptyArrayString(), begun)"
+	path, part, there := "path", "["+strings.Join(own, ", ")+"]", "buckets"
+	switch scan.split {
+	case 0:
+		part = "emptyArrayString()"
+	case 1:
+		buckets, parts = "begun.1", "begun.3"
+	default:
+		path, parts = "path.1", following("arrayPushBack(path.3, emptyArrayString())", scan.split)
 		part, there = "if(before, emptyArrayString(), "+part+")", inTime(scan.split)
 	}
 	steps := len(scan.steps)
 	followed := chq.NewQuery().
-		Select("level", part+" AS first_part", "buckets", fmt.Sprintf("arrayPushBack(%s, %d) AS places", path, afterLastPlace)).
+		Select("level", part+" AS first_part", buckets+" AS buckets", fmt.Sprintf("arrayPushBack(%s, %d) AS places", path, afterLastPlace)).
 		Select(following("places", 1)+" AS starts", parts+" AS parts", inTime(steps)+" AS made", there+" AS there").
 		From("people").
 		Where(chq.When(scan.split > 0, chq.RawCond("level > 0"))) // the others have no first step, and so no value

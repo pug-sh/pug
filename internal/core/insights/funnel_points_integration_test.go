@@ -334,6 +334,34 @@ func TestIntegration_FunnelPointsInABreakdown(t *testing.T) {
 	}
 }
 
+// Of two starts at one moment the one with the smaller values counts, as in the steps, whatever the events' ids.
+func TestIntegration_FunnelPointsOfTwoStartsAtOneMoment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+	var events []action
+	for i := range 12 {
+		view := action{kind: "page_view", user: fmt.Sprintf("person-%d", i), at: utc(3, 4, 10, 0)}
+		for j, via := range []string{"post", "ad"} {
+			view.props = []string{"via", via}
+			events = append(events, view.withID(2*i+j+1))
+		}
+	}
+	insertActions(t, ch.Conn, "acme", events...)
+	for next, want := range map[string]string{
+		"purchase":  "ad: 12, 0 | ad: Mar 4 0 of 12",
+		"page_view": "ad: 12, 12 | ad: Mar 4 12 of 12", // each event could stand for either step
+	} {
+		req := splitFunnel(overTime(funnelReq(24*time.Hour, funnelStep("page_view"), funnelStep(next))), 0, "via")
+		result := askFunnel(t, e, "acme", req)
+		if got := stepsText(result) + " | " + pointsText(result, "Jan 2", time.UTC); got != want {
+			t.Errorf("page_view, then %s:\n     %s\nwant %s", next, got, want)
+		}
+	}
+}
+
 // With a later breakdown_step, a day has whoever started on it and then got to that step, under the values they had there.
 func TestIntegration_FunnelPointsByALaterStep(t *testing.T) {
 	if testing.Short() {
@@ -431,15 +459,28 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 			knowAs(t, ch, "acme", person, ids[1])
 		}
 		for _, n := range random.Perm(500)[:1+random.IntN(25)] { // from March 1 to 21, no two in the same hour
-			events = append(events, action{
+			did := action{
 				kind: pick("page_view", "page_view", "click"), user: pick(ids...), at: utc(3, 1, 0, 0).Add(time.Duration(n)*time.Hour + time.Duration(random.IntN(3600))*time.Second),
 				props: []string{"page", pick("home", "pricing", "docs"), "attempt_id", pick("", "1", "2"), "via", pick("", "ad", "ad", "email", "post", "app"), "plan", pick("free", "pro")},
-			})
+			}
+			events = append(events, did.withID(len(events)+1))
+			if later.IntN(8) == 0 { // but some twice in one moment, under other values
+				did.props = append(slices.Clone(did.props[:4]), "via", []string{"", "ad", "email", "post"}[later.IntN(4)], "plan", "pro")
+				events = append(events, did.withID(len(events)+1))
+			}
 		}
 	}
 	insertActions(t, ch.Conn, "acme", events...)
-	slices.SortStableFunc(events, func(a, b action) int { return a.at.Compare(b.at) })
 	prop := func(a action, name string) string { return a.props[slices.Index(a.props, name)+1] }
+	slices.SortStableFunc(events, func(a, b action) int { // of two in one moment, the one with the smaller values counts
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(prop(a, "via"), prop(b, "via")), cmp.Compare(prop(a, "plan"), prop(b, "plan")))
+	})
+	// Unless a later step splits the funnel: all of these have steps that can share an event then, and which of the two
+	// came first goes by a number of their ids (placesExpr). Two with the same number count as one event.
+	var places map[string]uint8
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT mapFromArrays(groupArray(toString(event_id)), groupArray(toUInt8(cityHash64(event_id) % 256))) FROM events").Scan(&places); err != nil {
+		t.Fatal(err)
+	}
 
 	type step struct {
 		query *insightsv1.EventQuery
@@ -450,6 +491,14 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 		{funnelStep("click"), func(a action) bool { return a.kind == "click" }},
 		{funnelStep("page_view", equals("page", "pricing")), func(a action) bool { return a.kind == "page_view" && prop(a, "page") == "pricing" }},
 		{funnelStep("", equals("page", "home")), func(a action) bool { return prop(a, "page") == "home" }},
+	}
+	next := func(own []action, i int, s step) int { // the index of the next event after i that fits s, or -1
+		for j := i + 1; j < len(own); j++ {
+			if s.fits(own[j]) && (own[j].at.After(own[i].at) || places[own[j].id] != places[own[i].id]) {
+				return j
+			}
+		}
+		return -1
 	}
 	now, zones := utc(3, 20, 0, 0), []string{"", "Asia/Kolkata", "America/New_York"}
 	granularities := []insightsv1.Granularity{
@@ -517,7 +566,7 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 		parts := map[string]*part{}
 		under := func(own []action, start int) *part { // the values are those of the event that got them to that step
 			for _, s := range picked[1:by] {
-				start += 1 + slices.IndexFunc(own[start+1:], s.fits)
+				start = next(own, start, s)
 			}
 			var values []string
 			for _, property := range split {
@@ -530,6 +579,9 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 			return parts[name]
 		}
 		for _, own := range units {
+			if by > 1 {
+				slices.SortStableFunc(own, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(places[a.id], places[b.id])) })
+			}
 			type starts struct{ first, reached int } // the first of them, and the furthest step of any
 			var all starts
 			in := map[int]*starts{}
@@ -537,11 +589,12 @@ func TestIntegration_FunnelPointsAgreeWithTryingEveryStart(t *testing.T) {
 				if !picked[0].fits(start) || !start.at.Before(to) {
 					continue
 				}
-				reached := 1
-				for _, a := range own[i+1:] {
-					if reached < len(picked) && picked[reached].fits(a) && a.at.Sub(start.at) <= limit {
-						reached++
+				reached, last := 1, i
+				for reached < len(picked) {
+					if last = next(own, last, picked[reached]); last < 0 || own[last].at.Sub(start.at) > limit {
+						break
 					}
+					reached++
 				}
 				bucket := bucketOf(start.at)
 				if in[bucket] == nil {
