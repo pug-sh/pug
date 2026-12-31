@@ -321,6 +321,52 @@ func TestIntegration_PathsCountSessions(t *testing.T) {
 	}
 }
 
+// One event of a bot takes its session out, even one that is no step itself. What the chart isn't about doesn't.
+func TestIntegration_PathsWithoutSessionsOfBots(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	crawled := inSession("ivy's", story("ivy", "viewed@home 0, ping 1m, bought@home 2m"))
+	crawled[1].props = []string{"$bot", "true"}
+	insertActions(t, ch.Conn, "acme", slices.Concat(inSession("ann's", story("ann", "viewed@home 0, bought@home 1m")), crawled)...)
+
+	const bought = "0: viewed %[1]d\n1: bought %[1]d (%[1]d)\n0 viewed > 1 bought: %[1]d"
+	atHome := []*commonv1.PropertyFilter{equals("page", "home")}
+	for _, tc := range []struct {
+		name     string
+		flow     flowQuery
+		filters  []*commonv1.PropertyFilter
+		want     string
+		sessions int
+	}{
+		{"without a name", flowQuery{NodeKind: insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(), NodeProperty: proto.String("page")}, nil, "0: home %[1]d (%[1]d)", 1},
+		{"left out", flowQuery{LeaveOut: []string{"ping"}}, nil, bought, 1},
+		{"out of scope", flowQuery{Scope: kindIs("", atHome...)}, nil, bought, 2},
+		{"filtered out", flowQuery{}, atHome, bought, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := pathsReq(tc.flow)
+			if tc.filters != nil {
+				req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: tc.filters}.Build()})
+			}
+			for _, bots := range []bool{false, true} {
+				sessions := tc.sessions
+				if bots {
+					sessions = 2
+				}
+				req.GetSpec().SetIncludeBots(bots)
+				result := askPaths(t, e, "acme", req, pathsNow)
+				if got, want := flowText(result), fmt.Sprintf(tc.want, sessions); got != want || result.GetTotal() != int64(sessions) {
+					t.Errorf("bots: %t\ngot %d sessions\n%s\n\nwant\n%s", bots, result.GetTotal(), got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestIntegration_PathsCountPeople(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")

@@ -26,6 +26,7 @@ type walker struct {
 	flow          *insightsv1.UserFlowQuery
 	from, to, now time.Time
 	hashes        map[string]uint64 // see clickHouseHashes
+	bots          bool              // whether bots count too
 }
 
 // clickHouseHashes has a number for each event's id and for each name. The rules leave open which of two events of one
@@ -63,11 +64,13 @@ func clickHouseHashes(t *testing.T, conn driver.Conn, people map[string][]action
 const pause = 30 * time.Minute
 
 func pageOf(a action) string {
-	if len(a.props) == 0 {
-		return ""
+	if i := slices.Index(a.props, "page"); i >= 0 {
+		return a.props[i+1]
 	}
-	return a.props[1]
+	return ""
 }
+
+func isBot(a action) bool { return slices.Contains(a.props, "$bot") }
 
 // fits knows filters on the page only.
 func fits(filter *commonv1.EventFilter, a action) bool {
@@ -82,8 +85,10 @@ func (w walker) name(a action) string {
 	return a.kind
 }
 
+func (w walker) inScope(a action) bool { return !w.flow.HasScope() || fits(w.flow.GetScope(), a) }
+
 func (w walker) shown(a action) bool {
-	return w.name(a) != "" && !slices.Contains(w.flow.GetLeaveOut(), w.name(a)) && (!w.flow.HasScope() || fits(w.flow.GetScope(), a))
+	return w.name(a) != "" && !slices.Contains(w.flow.GetLeaveOut(), w.name(a)) && w.inScope(a)
 }
 
 func (w walker) inDates(a action) bool { return !a.at.Before(w.from) && a.at.Before(w.to) }
@@ -273,6 +278,13 @@ func (w walker) walks(people map[string][]action) map[string]walk {
 	for user, events := range people {
 		// What the clock hasn't reached yet can't have happened, unless the dates go on past it.
 		events = slices.DeleteFunc(slices.Clone(events), func(a action) bool { return !a.at.Before(w.now) && !a.at.Before(w.to) })
+		if !w.bots {
+			// Among a person's events, one of a bot is as if it wasn't there. A session with one doesn't count at all.
+			if w.bySession() && slices.ContainsFunc(events, func(a action) bool { return isBot(a) && w.inDates(a) && w.inScope(a) }) {
+				continue
+			}
+			events = slices.DeleteFunc(events, isBot)
+		}
 		if len(events) == 0 {
 			continue
 		}
@@ -389,7 +401,8 @@ func answerText(result *insightsv1.UserFlowResult) string {
 }
 
 // madeUpPeople did things at random from two days before the dates until two days after them, often within a second or
-// around half an hour of each other. A session has five events of somebody, however long they took.
+// around half an hour of each other. A session has five events of somebody, however long they took. Now and then one of
+// them is tagged as a bot's.
 func madeUpPeople(random *rand.Rand, n int) map[string][]action {
 	kinds, pages := []string{"signed_up", "viewed", "asked", "bought", "ping"}, []string{"", "home", "pricing", "faq"}
 	gaps := []func() time.Duration{
@@ -412,6 +425,9 @@ func madeUpPeople(random *rand.Rand, n int) map[string][]action {
 			}
 			if page := pages[random.IntN(len(pages))]; page != "" {
 				event.props = []string{"page", page}
+			}
+			if random.IntN(20) == 0 {
+				event.props = append(event.props, "$bot", "true")
 			}
 			people[user] = append(people[user], event)
 		}
@@ -480,10 +496,11 @@ func TestIntegration_PathsAreWhatAWalkThroughTheEventsGives(t *testing.T) {
 		now := start([]time.Duration{278 * time.Hour, 278*time.Hour + 20*time.Minute, 300 * time.Hour, 500 * time.Hour}[random.IntN(4)])
 		req := pathsReq(flowQuery{})
 		req.GetSpec().SetUserFlow(flow)
-		w := walker{flow: flow, from: req.GetTimeRange().GetFrom().AsTime(), to: req.GetTimeRange().GetTo().AsTime(), now: now, hashes: hashes}
+		req.GetSpec().SetIncludeBots(random.IntN(3) == 0)
+		w := walker{flow: flow, from: req.GetTimeRange().GetFrom().AsTime(), to: req.GetTimeRange().GetTo().AsTime(), now: now, hashes: hashes, bots: req.GetSpec().GetIncludeBots()}
 		if got, want := answerText(askPaths(t, e, "acme", req, now)), w.answer(people); got != want {
 			if differ++; differ <= 3 {
-				t.Errorf("asked %v at %v\ngot\n%s\n\nwant\n%s", flow, now, got, want)
+				t.Errorf("asked %v at %v, bots: %t\ngot\n%s\n\nwant\n%s", flow, now, w.bots, got, want)
 			}
 		}
 	}

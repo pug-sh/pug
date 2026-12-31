@@ -227,9 +227,14 @@ func (s pathScan) filters() (chq.Condition, error) {
 
 // sessions has the walk of each session from its first event on. One with an event of a bot has none.
 func (s pathScan) sessions() (*chq.Query, error) {
-	shown, err := s.isStep()
+	scope, err := s.inScope()
 	if err != nil {
 		return nil, err
+	}
+	read := s.isNamed()
+	if excludeBots(s.spec) {
+		// A bot's event is read even if it can't be a step, since it takes its whole session out. What is left has only steps.
+		read = chq.Or(read, chq.RawCond("e.bot"))
 	}
 	filters, err := s.filters()
 	if err != nil {
@@ -249,7 +254,8 @@ func (s pathScan) sessions() (*chq.Query, error) {
 			chq.Lt("e.occur_time", s.to),
 			chq.Neq("e.session_id", "00000000-0000-0000-0000-000000000000"),
 			cookielessExclusionCond(excludeCookielessForPersons(s.spec), "e"),
-			shown,
+			read,
+			scope,
 			filters,
 		).
 		GroupBy("user_key")
@@ -295,21 +301,36 @@ func (s pathScan) name() string {
 	return "e.kind"
 }
 
+// isNamed holds for the events e that have a name, unless it's one to leave out.
+func (s pathScan) isNamed() chq.Condition {
+	named := chq.RawCond(s.name() + " != ''")
+	if out := s.spec.GetUserFlow().GetLeaveOut(); len(out) > 0 {
+		left := chq.In(s.name(), out)
+		named = chq.And(named, chq.RawCond("NOT ("+left.SQL()+")", left.Args()...))
+	}
+	return named
+}
+
+// inScope holds for the events e that the steps are picked from.
+func (s pathScan) inScope() (chq.Condition, error) {
+	scope := s.spec.GetUserFlow().GetScope()
+	if scope == nil {
+		return chq.Condition{}, nil
+	}
+	in, err := chq.EventConditionAliased([]*commonv1.EventFilter{scope}, s.projectID, "e")
+	if err != nil {
+		return chq.Condition{}, fmt.Errorf("user flow: %w", err)
+	}
+	return in, nil
+}
+
 // isStep holds for the events e that a path shows as steps.
 func (s pathScan) isStep() (chq.Condition, error) {
-	shown := chq.RawCond(s.name() + " != ''")
-	if scope := s.spec.GetUserFlow().GetScope(); scope != nil {
-		in, err := chq.EventConditionAliased([]*commonv1.EventFilter{scope}, s.projectID, "e")
-		if err != nil {
-			return chq.Condition{}, fmt.Errorf("user flow: %w", err)
-		}
-		shown = chq.And(shown, in)
+	scope, err := s.inScope()
+	if err != nil {
+		return chq.Condition{}, err
 	}
-	if out := s.spec.GetUserFlow().GetLeaveOut(); len(out) > 0 {
-		named := chq.In(s.name(), out)
-		shown = chq.And(shown, chq.RawCond("NOT ("+named.SQL()+")", named.Args()...))
-	}
-	return shown, nil
+	return chq.And(s.isNamed(), scope), nil
 }
 
 // eventsAround has every event that can be on a path or say where one ends, also those that aren't shown.
