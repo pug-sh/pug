@@ -56,26 +56,26 @@ type InsightsServiceClient interface {
 	// spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
 	// usual range with spec.session.metric, or session stats) take no events either, and only
 	// trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly one.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-	// answer can be from an earlier run, at computed_at.
+	// Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+	// computed_at.
 	// A segmentation is one number over all its events, by the first one's aggregation, so
 	// ask for each on its own.
-	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// Bots and crawler_request events are excluded unless spec.include_bots is true.
 	// Session stats returns several session metrics at once: set spec.session.metrics to any
 	// but ENTRY and EXIT. Each has its total over time_range and its points per bucket,
-	// leaving out buckets with no session (for totals alone, take a coarse granularity). With
-	// comparison_time_range, an earlier period, it has comparison_total too. A session counts
-	// in the bucket and period it started in.
+	// without the empty ones (for totals alone, take a coarse granularity), and with an
+	// earlier comparison_time_range, comparison_total. A session counts when it started.
 	// Usual range tells whether a count is normal for the time of day, such as today's
 	// visitors so far. Set one event with UNIQUE_USERS or TOTAL, or spec.session.metric to
-	// SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours. total is the
-	// count over time_range, usual_total the median of the same count on similar past days,
-	// and points are each hour's lowest and highest on them. With too little history or under
-	// about 500 visitors a day, usual_total and points are absent: nothing can be said.
+	// SESSIONS, with GRANULARITY_HOUR over at most 25 hours. usual_total is the median of total
+	// on similar past days, and points are each hour's lowest and highest then. Both are absent
+	// with too little history or under about 500 visitors a day: nothing can be said.
 	// How often spreads the people who did one event over how many times each did it, or with
 	// SUM over what its aggregation_property adds up to for each. Weekday and hour averages
 	// one event's TOTAL or UNIQUE_USERS for each hour of the week; weekday 1 is Monday. Both
-	// take no breakdowns and ignore granularity, so send GRANULARITY_DAY.
+	// ignore granularity, so send GRANULARITY_DAY. New and lost counts by day, week or month
+	// who did one event (any, without a kind) for the first time ever, after a break or as in
+	// the period before, and who of that one is lost. None of the three takes breakdowns.
 	// Retention groups people by when they first did the first event in time_range. If they
 	// can have done it before, as with app opens, retention_join RETENTION_JOIN_FIRST_EVER
 	// leaves out those who did. A cohort's points are the percentage that did the second
@@ -109,8 +109,8 @@ type InsightsServiceClient interface {
 	// internal/app/server/mcp/rename.go.
 	SegmentUsers(context.Context, *connect.Request[v1.SegmentUsersRequest]) (*connect.Response[v1.SegmentUsersResponse], error)
 	// GetFilterSchema lists the event kinds and the property keys/types available to
-	// filter and break down by. Call it before query_insights so that filters and
-	// breakdowns reference keys that actually exist in this project.
+	// filter and break down by. Call it before query_insights, so that filters and
+	// breakdowns name keys this project has.
 	//
 	// profile_property_keys are what the project knows about people, such as their
 	// plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
@@ -145,8 +145,8 @@ type InsightsServiceClient interface {
 	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
 	// numbers. DISTINCT is how many different values there are, texts included. With these five,
 	// and with an average or a rate of sessions, each series of a trend has total, the number over
-	// all of time_range. Take it from there: it can't be made from the points, since a median of
-	// medians is no median.
+	// all of time_range. Take it from there and not from the points: a median of medians is no
+	// median.
 	//
 	// To split a total by one property and each part by the next, such as revenue by $country
 	// and each country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM, or
@@ -162,8 +162,10 @@ type InsightsServiceClient interface {
 	// to the property that names it, such as attempt_id: all steps then need the same value of it.
 	// step_events says how many events of each step have none and are left out.
 	//
-	// The filter-schema concept is service-agnostic; both shared.insights and
-	// shared.activity expose the same shape via common.v1.
+	// In new and lost, filter_groups make nobody new: whoever did the event before without
+	// passing them is in back_count. The event's own filters are part of it. lost_count is
+	// absent until a period is over. Whoever came only before history_start_time counts as new,
+	// so don't take the first periods after it for growth.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -249,26 +251,26 @@ type InsightsServiceHandler interface {
 	// spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
 	// usual range with spec.session.metric, or session stats) take no events either, and only
 	// trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly one.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-	// answer can be from an earlier run, at computed_at.
+	// Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+	// computed_at.
 	// A segmentation is one number over all its events, by the first one's aggregation, so
 	// ask for each on its own.
-	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// Bots and crawler_request events are excluded unless spec.include_bots is true.
 	// Session stats returns several session metrics at once: set spec.session.metrics to any
 	// but ENTRY and EXIT. Each has its total over time_range and its points per bucket,
-	// leaving out buckets with no session (for totals alone, take a coarse granularity). With
-	// comparison_time_range, an earlier period, it has comparison_total too. A session counts
-	// in the bucket and period it started in.
+	// without the empty ones (for totals alone, take a coarse granularity), and with an
+	// earlier comparison_time_range, comparison_total. A session counts when it started.
 	// Usual range tells whether a count is normal for the time of day, such as today's
 	// visitors so far. Set one event with UNIQUE_USERS or TOTAL, or spec.session.metric to
-	// SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours. total is the
-	// count over time_range, usual_total the median of the same count on similar past days,
-	// and points are each hour's lowest and highest on them. With too little history or under
-	// about 500 visitors a day, usual_total and points are absent: nothing can be said.
+	// SESSIONS, with GRANULARITY_HOUR over at most 25 hours. usual_total is the median of total
+	// on similar past days, and points are each hour's lowest and highest then. Both are absent
+	// with too little history or under about 500 visitors a day: nothing can be said.
 	// How often spreads the people who did one event over how many times each did it, or with
 	// SUM over what its aggregation_property adds up to for each. Weekday and hour averages
 	// one event's TOTAL or UNIQUE_USERS for each hour of the week; weekday 1 is Monday. Both
-	// take no breakdowns and ignore granularity, so send GRANULARITY_DAY.
+	// ignore granularity, so send GRANULARITY_DAY. New and lost counts by day, week or month
+	// who did one event (any, without a kind) for the first time ever, after a break or as in
+	// the period before, and who of that one is lost. None of the three takes breakdowns.
 	// Retention groups people by when they first did the first event in time_range. If they
 	// can have done it before, as with app opens, retention_join RETENTION_JOIN_FIRST_EVER
 	// leaves out those who did. A cohort's points are the percentage that did the second
@@ -302,8 +304,8 @@ type InsightsServiceHandler interface {
 	// internal/app/server/mcp/rename.go.
 	SegmentUsers(context.Context, *connect.Request[v1.SegmentUsersRequest]) (*connect.Response[v1.SegmentUsersResponse], error)
 	// GetFilterSchema lists the event kinds and the property keys/types available to
-	// filter and break down by. Call it before query_insights so that filters and
-	// breakdowns reference keys that actually exist in this project.
+	// filter and break down by. Call it before query_insights, so that filters and
+	// breakdowns name keys this project has.
 	//
 	// profile_property_keys are what the project knows about people, such as their
 	// plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
@@ -338,8 +340,8 @@ type InsightsServiceHandler interface {
 	// without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
 	// numbers. DISTINCT is how many different values there are, texts included. With these five,
 	// and with an average or a rate of sessions, each series of a trend has total, the number over
-	// all of time_range. Take it from there: it can't be made from the points, since a median of
-	// medians is no median.
+	// all of time_range. Take it from there and not from the points: a median of medians is no
+	// median.
 	//
 	// To split a total by one property and each part by the next, such as revenue by $country
 	// and each country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM, or
@@ -355,8 +357,10 @@ type InsightsServiceHandler interface {
 	// to the property that names it, such as attempt_id: all steps then need the same value of it.
 	// step_events says how many events of each step have none and are left out.
 	//
-	// The filter-schema concept is service-agnostic; both shared.insights and
-	// shared.activity expose the same shape via common.v1.
+	// In new and lost, filter_groups make nobody new: whoever did the event before without
+	// passing them is in back_count. The event's own filters are part of it. lost_count is
+	// absent until a period is over. Whoever came only before history_start_time counts as new,
+	// so don't take the first periods after it for growth.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE

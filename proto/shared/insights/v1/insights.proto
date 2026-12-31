@@ -26,26 +26,26 @@ service InsightsService {
   // spec.top_k, and no events or breakdowns. Session insights (trends, segmentation or
   // usual range with spec.session.metric, or session stats) take no events either, and only
   // trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly one.
-  // Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-  // answer can be from an earlier run, at computed_at.
+  // Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+  // computed_at.
   // A segmentation is one number over all its events, by the first one's aggregation, so
   // ask for each on its own.
-  // Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+  // Bots and crawler_request events are excluded unless spec.include_bots is true.
   // Session stats returns several session metrics at once: set spec.session.metrics to any
   // but ENTRY and EXIT. Each has its total over time_range and its points per bucket,
-  // leaving out buckets with no session (for totals alone, take a coarse granularity). With
-  // comparison_time_range, an earlier period, it has comparison_total too. A session counts
-  // in the bucket and period it started in.
+  // without the empty ones (for totals alone, take a coarse granularity), and with an
+  // earlier comparison_time_range, comparison_total. A session counts when it started.
   // Usual range tells whether a count is normal for the time of day, such as today's
   // visitors so far. Set one event with UNIQUE_USERS or TOTAL, or spec.session.metric to
-  // SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25 hours. total is the
-  // count over time_range, usual_total the median of the same count on similar past days,
-  // and points are each hour's lowest and highest on them. With too little history or under
-  // about 500 visitors a day, usual_total and points are absent: nothing can be said.
+  // SESSIONS, with GRANULARITY_HOUR over at most 25 hours. usual_total is the median of total
+  // on similar past days, and points are each hour's lowest and highest then. Both are absent
+  // with too little history or under about 500 visitors a day: nothing can be said.
   // How often spreads the people who did one event over how many times each did it, or with
   // SUM over what its aggregation_property adds up to for each. Weekday and hour averages
   // one event's TOTAL or UNIQUE_USERS for each hour of the week; weekday 1 is Monday. Both
-  // take no breakdowns and ignore granularity, so send GRANULARITY_DAY.
+  // ignore granularity, so send GRANULARITY_DAY. New and lost counts by day, week or month
+  // who did one event (any, without a kind) for the first time ever, after a break or as in
+  // the period before, and who of that one is lost. None of the three takes breakdowns.
   // Retention groups people by when they first did the first event in time_range. If they
   // can have done it before, as with app opens, retention_join RETENTION_JOIN_FIRST_EVER
   // leaves out those who did. A cohort's points are the percentage that did the second
@@ -79,8 +79,8 @@ service InsightsService {
   // internal/app/server/mcp/rename.go.
   rpc SegmentUsers(SegmentUsersRequest) returns (SegmentUsersResponse);
   // GetFilterSchema lists the event kinds and the property keys/types available to
-  // filter and break down by. Call it before query_insights so that filters and
-  // breakdowns reference keys that actually exist in this project.
+  // filter and break down by. Call it before query_insights, so that filters and
+  // breakdowns name keys this project has.
   //
   // profile_property_keys are what the project knows about people, such as their
   // plan. They work in filters only, with source PROPERTY_SOURCE_PROFILE, never in
@@ -115,8 +115,8 @@ service InsightsService {
   // without the lowest and the highest 5%), MODE (the most common value) and STDDEV, all of
   // numbers. DISTINCT is how many different values there are, texts included. With these five,
   // and with an average or a rate of sessions, each series of a trend has total, the number over
-  // all of time_range. Take it from there: it can't be made from the points, since a median of
-  // medians is no median.
+  // all of time_range. Take it from there and not from the points: a median of medians is no
+  // median.
   //
   // To split a total by one property and each part by the next, such as revenue by $country
   // and each country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM, or
@@ -132,8 +132,10 @@ service InsightsService {
   // to the property that names it, such as attempt_id: all steps then need the same value of it.
   // step_events says how many events of each step have none and are left out.
   //
-  // The filter-schema concept is service-agnostic; both shared.insights and
-  // shared.activity expose the same shape via common.v1.
+  // In new and lost, filter_groups make nobody new: whoever did the event before without
+  // passing them is in back_count. The event's own filters are part of it. lost_count is
+  // absent until a period is over. Whoever came only before history_start_time counts as new,
+  // so don't take the first periods after it for growth.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -283,6 +285,27 @@ message InsightQuerySpec {
     expression:
       "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
       "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_one_event"
+    message: "new and lost insight type requires one event; without a kind it is any event"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.events.size() == 1"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_no_breakdowns"
+    message: "breakdowns are not supported for new and lost insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.new_and_lost_no_cookieless"
+    message: "include_cookieless is not supported for new and lost insight type: cookieless visitors get a new id every day, so all of them would be new"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| !this.include_cookieless"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_page_metrics_require_trends_breakdown"
@@ -581,6 +604,7 @@ message InsightQuerySpec {
   // person-based insights (funnel, retention, user flow, how often, and
   // USER-dimension top K; these resolve people rather than events, so they
   // exclude regardless of which metric is selected). Set true to include them.
+  // New and lost always leaves them out and refuses true, since all of them would be new.
   // Event totals, aggregations of a property, and all session metrics always
   // count all traffic regardless of this flag.
   bool include_cookieless = 12;
@@ -943,6 +967,17 @@ message QueryRequest {
       "|| this.time_range.to - this.time_range.from <= duration('8760h')"
   };
   option (buf.validate.message).cel = {
+    id: "query_request.new_and_lost_granularity"
+    message: "new and lost insight type requires GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_NEW_AND_LOST"
+      "|| this.granularity in ["
+      "  shared.insights.v1.Granularity.GRANULARITY_DAY,"
+      "  shared.insights.v1.Granularity.GRANULARITY_WEEK,"
+      "  shared.insights.v1.Granularity.GRANULARITY_MONTH"
+      "]"
+  };
+  option (buf.validate.message).cel = {
     id: "query_request.retention_adds_up_not_by_minute"
     message: "a retention_measure other than CAME_BACK requires GRANULARITY_HOUR, GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH"
     expression:
@@ -1055,12 +1090,14 @@ message QueryResponse {
     HowOftenResult how_often = 11;
     // WEEKDAY_HOUR.
     WeekdayHourResult weekday_hour = 12;
+    // NEW_AND_LOST.
+    NewAndLostResult new_and_lost = 14;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
   // The same chart in Pug, for a private key or an assistant. Absent for SEGMENTATION,
-  // SESSION_STATS and USUAL_RANGE, which Insights doesn't draw, and when the server has no
-  // dashboard address.
+  // SESSION_STATS, USUAL_RANGE and NEW_AND_LOST, which Insights doesn't draw, and when the server
+  // has no dashboard address.
   string chart_url = 13;
   reserved 1; // was: repeated Series series
 }
@@ -1115,6 +1152,10 @@ enum InsightType {
   // The average of one event's TOTAL or UNIQUE_USERS for each hour of the week. It
   // goes by time_range alone, and not by the granularity. The answer is weekday_hour.
   INSIGHT_TYPE_WEEKDAY_HOUR = 11;
+  // Who did one event in each day, week or month: for the first time ever, again after a
+  // break, or as in the period before, and how many of that one were lost. Takes
+  // GRANULARITY_DAY, GRANULARITY_WEEK or GRANULARITY_MONTH. The answer is new_and_lost.
+  INSIGHT_TYPE_NEW_AND_LOST = 12;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -1559,8 +1600,8 @@ message EventQuery {
   common.v1.EventFilter event = 1;
   // Aggregation type. Defaults to TOTAL when unspecified.
   // Used for trends, segmentation, usual range, how often, weekday and hour, and the second
-  // event of retention that adds up (see RetentionMeasure); ignored for funnel and other
-  // retention.
+  // event of retention that adds up (see RetentionMeasure); ignored for funnel, new and lost
+  // and other retention.
   AggregationType aggregation = 2 [(buf.validate.field).enum.defined_only = true];
   // Property name to aggregate on. TOTAL, UNIQUE_USERS and PER_USER_AVG ignore it, and every other
   // type requires it.
@@ -1763,6 +1804,38 @@ message WeekdayHour {
   // forward, an hour they skip is one fewer, and where they go back, one that comes twice is
   // two.
   int32 hour_count = 4;
+}
+
+// NewAndLostResult says for each day, week or month who came to the event, who came back to it,
+// who stayed and who was lost. Whoever signs in is one person on all of their devices.
+message NewAndLostResult {
+  // One for each day, week or month that time_range touches, in order, also when nobody did the
+  // event. Each counts as a whole, so the first and the last can reach beyond time_range. One
+  // that hasn't begun is left out.
+  repeated NewAndLostPeriod periods = 1;
+  // What one period is: the request's granularity, or a day on a dashboard by the hour or minute.
+  Granularity granularity = 2;
+  // Since when the project has people who do the event. Whoever did it only before that counts as
+  // new, so the first periods after it have too many new people. The first of every 200 people
+  // don't count for it, since a device with a wrong clock can be years off. Absent when nobody did.
+  google.protobuf.Timestamp history_start_time = 3;
+}
+
+// NewAndLostPeriod is one day, week or month. Everybody is in one of its groups, so new_count,
+// back_count and stayed_count add up to all who did the event in it.
+message NewAndLostPeriod {
+  // When it starts, in the project's timezone.
+  google.protobuf.Timestamp time = 1;
+  // People who did the event for the first time ever. filter_groups don't decide that: whoever
+  // did it before without passing them is in back_count.
+  int64 new_count = 2;
+  // People who did it before, but not in the period before this one.
+  int64 back_count = 3;
+  // People who did it in the period before, too.
+  int64 stayed_count = 4;
+  // People who did it in the period before and not in this one. Absent while this one isn't
+  // over, since they can still come.
+  int64 lost_count = 5;
 }
 
 // FunnelResult contains one FunnelSeries for each breakdown combination that a first step had,
