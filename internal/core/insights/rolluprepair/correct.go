@@ -32,16 +32,18 @@ func (r *Repairer) Correct(ctx context.Context, in Rollup, groups []Group) error
 	if len(groups) == 0 {
 		return nil
 	}
+	ctx, cancel, err := r.gently(ctx)
+	if err != nil {
+		return err
+	}
+	defer cancel()
 	// Two corrections at once would both write the same difference. By a fixed id ClickHouse refuses the second, also when the first
 	// one's client is gone.
 	var database string
 	if err := r.ch.QueryRow(ctx, "SELECT currentDatabase()").Scan(&database); err != nil {
 		return failed(ctx, "ask for the database's name", err)
 	}
-	ctx, err := r.gently(ctx, clickhouse.WithQueryID("repair of "+in.Table+" in "+database))
-	if err != nil {
-		return err
-	}
+	ctx = clickhouse.Context(ctx, clickhouse.WithQueryID("repair of "+in.Table+" in "+database))
 	for portion := range portions(groups) {
 		query, args, err := correctQuery(in, portion)
 		if err != nil {
