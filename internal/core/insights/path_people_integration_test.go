@@ -19,7 +19,8 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// places has who is at each node of the chart, on each of its bands, and at a node where their walk ends.
+// places has who is at each node of the chart, on each of its bands, and at a node where their walk ends. Before an event a
+// walk can end at a node and be on a band from there.
 func (w walker) places(people map[string][]action) map[insights.PathAt][]string {
 	roles := []insightsv1.UserFlowNode_Role{
 		0, 0, insightsv1.UserFlowNode_ROLE_PICKED, insightsv1.UserFlowNode_ROLE_CAME_BACK_LATER,
@@ -49,6 +50,10 @@ func (w walker) places(people map[string][]action) map[insights.PathAt][]string 
 				places[at] = append(places[at], user)
 			}
 		}
+		if way.ended && !w.flow.HasAfter() && len(nodes) > 1 {
+			at := insights.PathAt{Node: nodes[0], Next: nodes[1], Ended: true}
+			places[at] = append(places[at], user)
+		}
 	}
 	return places
 }
@@ -60,6 +65,11 @@ func (w walker) kindOfPlace(places map[insights.PathAt][]string, at insights.Pat
 		last = 0
 	}
 	switch {
+	case at.Ended && at.Next != insights.PathNode{}:
+		if n := len(places[at]); n < len(places[insights.PathAt{Node: at.Node, Ended: true}]) && n < len(places[insights.PathAt{Node: at.Node, Next: at.Next}]) {
+			return "ended, and one band of several"
+		}
+		return "ended, and the only band"
 	// Those who go on have as many nodes there as those who don't.
 	case at.Ended && at.Node.Depth == last && len(places[at]) < len(places[insights.PathAt{Node: at.Node}]):
 		return "ended in the last column, where others go on"
@@ -125,7 +135,7 @@ func TestIntegration_PathPeopleAreWhoseWalkGoesThere(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{
-		"ended", "ended in the last column, where others go on", "band",
+		"ended", "ended in the last column, where others go on", "band", "ended, and one band of several",
 		"ROLE_UNSPECIFIED", "ROLE_PICKED", "ROLE_CAME_BACK_LATER", "ROLE_MORE_STEPS", "ROLE_ARRIVED",
 	} {
 		if kinds[kind] == 0 {

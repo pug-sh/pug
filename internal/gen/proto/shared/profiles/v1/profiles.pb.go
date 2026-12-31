@@ -4109,6 +4109,7 @@ type ProfileListPathCondition_Node struct {
 	xxx_hidden_Depth       int32                  `protobuf:"varint,1,opt,name=depth"`
 	xxx_hidden_Label       *string                `protobuf:"bytes,2,opt,name=label"`
 	xxx_hidden_Role        v11.UserFlowNode_Role  `protobuf:"varint,3,opt,name=role,enum=shared.insights.v1.UserFlowNode_Role"`
+	xxx_hidden_IsOthers    bool                   `protobuf:"varint,4,opt,name=is_others,json=isOthers"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -4166,19 +4167,31 @@ func (x *ProfileListPathCondition_Node) GetRole() v11.UserFlowNode_Role {
 	return v11.UserFlowNode_Role(0)
 }
 
+func (x *ProfileListPathCondition_Node) GetIsOthers() bool {
+	if x != nil {
+		return x.xxx_hidden_IsOthers
+	}
+	return false
+}
+
 func (x *ProfileListPathCondition_Node) SetDepth(v int32) {
 	x.xxx_hidden_Depth = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *ProfileListPathCondition_Node) SetLabel(v string) {
 	x.xxx_hidden_Label = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *ProfileListPathCondition_Node) SetRole(v v11.UserFlowNode_Role) {
 	x.xxx_hidden_Role = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ProfileListPathCondition_Node) SetIsOthers(v bool) {
+	x.xxx_hidden_IsOthers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *ProfileListPathCondition_Node) HasDepth() bool {
@@ -4202,6 +4215,13 @@ func (x *ProfileListPathCondition_Node) HasRole() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *ProfileListPathCondition_Node) HasIsOthers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *ProfileListPathCondition_Node) ClearDepth() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Depth = 0
@@ -4217,14 +4237,21 @@ func (x *ProfileListPathCondition_Node) ClearRole() {
 	x.xxx_hidden_Role = v11.UserFlowNode_ROLE_UNSPECIFIED
 }
 
+func (x *ProfileListPathCondition_Node) ClearIsOthers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_IsOthers = false
+}
+
 type ProfileListPathCondition_Node_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Depth *int32
-	// The step's name. It doesn't matter with a role. Nobody can be listed by the node with
-	// is_others, which is the rarer steps of its column together.
+	// The step's name. It doesn't matter with a role.
 	Label *string
 	Role  *v11.UserFlowNode_Role
+	// Nobody can be listed by the node that has it, which is the rarer steps of its column together.
+	// The label "$others" needs false here, to say that it is a step's own name.
+	IsOthers *bool
 }
 
 func (b0 ProfileListPathCondition_Node_builder) Build() *ProfileListPathCondition_Node {
@@ -4232,16 +4259,20 @@ func (b0 ProfileListPathCondition_Node_builder) Build() *ProfileListPathConditio
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Depth != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_Depth = *b.Depth
 	}
 	if b.Label != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Label = b.Label
 	}
 	if b.Role != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Role = *b.Role
+	}
+	if b.IsOthers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_IsOthers = *b.IsOthers
 	}
 	return m0
 }
@@ -4323,25 +4354,26 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x1cfunnel_condition.funnel_only\x12+funnel_condition needs the spec of a funnel\x1a_!has(this.spec) || this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL\x1a\xa3\x01\n" +
 	"\x1afunnel_condition.max_range\x12Dfunnel_condition takes a time range of at most 3652 days (~10 years)\x1a?this.time_range.to - this.time_range.from <= duration('87660h')\x1a\x89\x02\n" +
 	"\x16funnel_condition.steps\x12Cmin_step and max_step have to be steps of the funnel, in this order\x1a\xa9\x01(!has(this.min_step) || this.min_step <= this.spec.events.size())&& (!has(this.max_step) || (this.max_step <= this.spec.events.size() && this.min_step <= this.max_step))\x1a\x9c\x02\n" +
-	"\x1afunnel_condition.breakdown\x12Ibreakdown needs a value for each of the spec's breakdowns, or none at all\x1a\xb2\x01this.spec.breakdowns.size() > 5 || this.breakdown.size() == 0|| (this.breakdown.size() == this.spec.breakdowns.size()&& this.spec.breakdowns.all(b, b.property in this.breakdown))X\x02\"\xa4\n" +
-	"\n" +
+	"\x1afunnel_condition.breakdown\x12Ibreakdown needs a value for each of the spec's breakdowns, or none at all\x1a\xb2\x01this.spec.breakdowns.size() > 5 || this.breakdown.size() == 0|| (this.breakdown.size() == this.spec.breakdowns.size()&& this.spec.breakdowns.all(b, b.property in this.breakdown))X\x02\"\xfd\f\n" +
 	"\x18ProfileListPathCondition\x12@\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x12;\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12M\n" +
 	"\x04node\x18\x03 \x01(\v21.shared.profiles.v1.ProfileListPathCondition.NodeB\x06\xbaH\x03\xc8\x01\x01R\x04node\x12N\n" +
 	"\tnext_node\x18\x04 \x01(\v21.shared.profiles.v1.ProfileListPathCondition.NodeR\bnextNode\x12\x14\n" +
-	"\x05ended\x18\x05 \x01(\bR\x05ended\x1a\xa0\x02\n" +
+	"\x05ended\x18\x05 \x01(\bR\x05ended\x1a\xc9\x04\n" +
 	"\x04Node\x12\x1f\n" +
 	"\x05depth\x18\x01 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x00R\x05depth\x12'\n" +
-	"\x05label\x18\x02 \x01(\tB\x11\xbaH\x0er\f\x18\x80\bZ\a$othersR\x05label\x12C\n" +
-	"\x04role\x18\x03 \x01(\x0e2%.shared.insights.v1.UserFlowNode.RoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role:\x88\x01\xbaH\x84\x01\x1a\x81\x01\n" +
-	"\x0fpath_node.label\x12\x16a step needs its label\x1aVthis.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED || this.label != '':\xae\x05\xbaH\xaa\x05\x1a\x8b\x02\n" +
+	"(\x00R\x05depth\x12\x1e\n" +
+	"\x05label\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x05label\x12C\n" +
+	"\x04role\x18\x03 \x01(\x0e2%.shared.insights.v1.UserFlowNode.RoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role\x12\x1b\n" +
+	"\tis_others\x18\x04 \x01(\bR\bisOthers:\x9d\x03\xbaH\x99\x03\x1a\x81\x01\n" +
+	"\x0fpath_node.label\x12\x16a step needs its label\x1aVthis.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED || this.label != ''\x1a\x92\x02\n" +
+	"\x10path_node.others\x12snobody can be listed by the rarer steps together. For a step that is called $others itself, send is_others as false\x1a\x88\x01!this.is_others && (has(this.is_others) || this.label != '$others'|| this.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED):\xde\x05\xbaH\xda\x05\x1a\x8b\x02\n" +
 	"\x19path_condition.paths_only\x12Apath_condition needs the spec of a user flow with after or before\x1a\xaa\x01!has(this.spec) || (this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW&& (has(this.spec.user_flow.after) || has(this.spec.user_flow.before)))\x1a\x9f\x01\n" +
 	"\x18path_condition.max_range\x12Bpath_condition takes a time range of at most 3652 days (~10 years)\x1a?this.time_range.to - this.time_range.from <= duration('87660h')\x1a\x8f\x01\n" +
-	"\x18path_condition.next_node\x12.next_node has to be in the column after node's\x1aC!has(this.next_node) || this.next_node.depth == this.node.depth + 1\x1af\n" +
-	"\x14path_condition.ended\x12)ended and next_node leave nobody together\x1a#!this.ended || !has(this.next_node)X\x02\"\x89\v\n" +
+	"\x18path_condition.next_node\x12.next_node has to be in the column after node's\x1aC!has(this.next_node) || this.next_node.depth == this.node.depth + 1\x1a\x95\x01\n" +
+	"\x14path_condition.ended\x125with after, ended and next_node leave nobody together\x1aF!this.ended || !has(this.next_node) || !has(this.spec.user_flow.after)X\x02\"\x89\v\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12N\n" +

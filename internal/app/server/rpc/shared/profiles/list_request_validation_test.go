@@ -26,7 +26,9 @@ import (
 // needs a funnel and its dates, steps that the funnel has, and a value for each
 // of its breakdowns or none. "$others" is no value, so nobody can be found by it.
 // A path condition needs a user flow at an event and its dates, a node that says
-// which it is, and a next one that comes right after it.
+// which it is, and a next one that comes right after it. The rarer steps together
+// are no such node, but a step can be called like them. Whoever did nothing after
+// a node didn't go on, but whoever did nothing before it can have.
 func TestListRequest_Validation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
 		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
@@ -157,6 +159,13 @@ func TestListRequest_Validation(t *testing.T) {
 		{"everybody it is about", onPath(profilesv1.ProfileListPathCondition_builder{Node: roleAt(0, insightsv1.UserFlowNode_ROLE_PICKED)}), ""},
 		{"from one step to the next", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(2, "signup")}), ""},
 		{"nothing after it", onPath(profilesv1.ProfileListPathCondition_builder{Ended: proto.Bool(true)}), ""},
+		{"nothing before it, and a next step", onPath(profilesv1.ProfileListPathCondition_builder{
+			Spec: flowOf(insightsv1.UserFlowQuery_builder{Before: purchase}), Node: stepAt(2, "coupon"), NextNode: stepAt(3, "checkout"), Ended: proto.Bool(true),
+		}), ""},
+		{"a step called $others", onPath(profilesv1.ProfileListPathCondition_builder{Node: calledOthers(1), NextNode: calledOthers(2)}), ""},
+		{"an event called $others", onPath(profilesv1.ProfileListPathCondition_builder{Node: profilesv1.ProfileListPathCondition_Node_builder{
+			Label: proto.String("$others"), Role: insightsv1.UserFlowNode_ROLE_PICKED.Enum(),
+		}.Build()}), ""},
 		{"path without a spec", profilesv1.ListRequest_builder{
 			PathCondition: profilesv1.ProfileListPathCondition_builder{TimeRange: week, Node: stepAt(1, "refund")}.Build(),
 		}.Build(), "path_condition.spec"},
@@ -171,12 +180,19 @@ func TestListRequest_Validation(t *testing.T) {
 		{"a flow of sessions", onPath(profilesv1.ProfileListPathCondition_builder{Spec: flowOf(insightsv1.UserFlowQuery_builder{})}), "path_condition.paths_only"},
 		{"a funnel's people on a path", onPath(profilesv1.ProfileListPathCondition_builder{Spec: threeSteps(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)}), "path_condition.paths_only"},
 		{"a step without its name", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(1, "")}), "path_node.label"},
-		{"the rarer steps together", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(1, "$others")}), "string.not_in"},
+		{"the rarer steps together", onPath(profilesv1.ProfileListPathCondition_builder{Node: profilesv1.ProfileListPathCondition_Node_builder{
+			Depth: proto.Int32(1), Label: proto.String("$others"), IsOthers: proto.Bool(true),
+		}.Build()}), "path_node.others"},
+		{"the rarer steps or one called like them", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(1, "$others")}), "path_node.others"},
+		{"the rarer steps next", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(2, "$others")}), "path_node.others"},
 		{"a column no chart has", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(11, "refund")}), "path_condition.node.depth"},
 		{"a role that doesn't exist", onPath(profilesv1.ProfileListPathCondition_builder{Node: roleAt(1, 99)}), "path_condition.node.role"},
 		{"a next step in the same column", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(1, "signup")}), "path_condition.next_node"},
 		{"a next step two columns on", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(3, "signup")}), "path_condition.next_node"},
 		{"nothing after it but a next step", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(2, "signup"), Ended: proto.Bool(true)}), "path_condition.ended"},
+		{"nothing between two events but a next step", onPath(profilesv1.ProfileListPathCondition_builder{
+			Spec: flowOf(insightsv1.UserFlowQuery_builder{After: purchase, Before: purchase}), NextNode: stepAt(2, "signup"), Ended: proto.Bool(true),
+		}), "path_condition.ended"},
 		{"a funnel and a path", profilesv1.ListRequest_builder{
 			FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),
 			PathCondition:   onPath(profilesv1.ProfileListPathCondition_builder{}).GetPathCondition(),

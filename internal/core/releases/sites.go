@@ -73,7 +73,7 @@ func (s *Service) busiestSites(ctx context.Context, projectIDs []string, now tim
 	perProject := map[string]int{} // how many sites a project has
 	for _, r := range rows {
 		host := attribution.BareHost(r.host)
-		if strings.Contains(host, ":") || !attribution.ValidHostname(host) || siteOf(host) == "" {
+		if !OnPublicWeb(host) {
 			continue
 		}
 		i, ok := at[host]
