@@ -52,6 +52,7 @@ type fakeCounter struct {
 	days     insights.TimeWindow   // DailyCounts'
 	kinds    []string              // DailyCounts'
 	ranged   insights.TimeWindow   // UsualOfWindow's
+	rangedOf *insights.SeriesValue // UsualOfWindow's
 }
 
 func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.QueryRequest, _ *insights.SeriesValue, windows []insights.TimeWindow, _ time.Time) ([]int64, error) {
@@ -84,10 +85,10 @@ func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1
 	return f.total, dims, f.dimErr
 }
 
-func (f *fakeCounter) UsualOfWindow(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, window insights.TimeWindow, _ time.Time) (low, high float64, ok bool, err error) {
+func (f *fakeCounter) UsualOfWindow(_ context.Context, _ string, _ *insightsv1.QueryRequest, series *insights.SeriesValue, window insights.TimeWindow, _ time.Time) (low, high float64, ok bool, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ranged = window
+	f.ranged, f.rangedOf = window, series
 	return f.low, f.high, f.high > 0, f.rangeErr
 }
 
@@ -758,6 +759,9 @@ func TestExplain_ASeriesCountsAsItsBar(t *testing.T) {
 			}
 			if !proto.Equal(got.GetSeries(), series) {
 				t.Errorf("series = %v", got.GetSeries())
+			}
+			if want := (insights.SeriesValue{Property: "$os", Value: "iOS"}); f.rangedOf == nil || *f.rangedOf != want {
+				t.Errorf("asked for the usual range of %v, want that of %v", f.rangedOf, want)
 			}
 		})
 	}

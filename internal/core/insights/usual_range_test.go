@@ -270,6 +270,25 @@ func TestUsualRangeNeedsVisitors(t *testing.T) {
 			t.Errorf("%s: usual total %v and %d hours, want none", name, got.total, len(got.hours))
 		}
 	}
+
+	// Nor do busy weekdays make up for weekend days with 240.
+	quiet := madeUpSite(func(t time.Time) float64 {
+		if isWeekend(t) {
+			return 10
+		}
+		return 100
+	})
+	if got := quiet.usual(march(22, 0, 0), march(22, 15, 20)); got.hasTotal || len(got.hours) != 0 {
+		t.Errorf("a quiet Sunday: usual total %v and %d hours, want none", got.total, len(got.hours))
+	}
+	quiet.usual(from, to).check(t, 16*100, 16)
+}
+
+// Nothing is usual for a range that starts after now: none of its hours has begun.
+func TestUsualRangeAfterNow(t *testing.T) {
+	if got := steady(100).usual(march(18, 17, 0), march(18, 15, 20)); got.hasTotal || len(got.hours) != 0 {
+		t.Errorf("usual total %v and %d hours, want none", got.total, len(got.hours))
+	}
 }
 
 // A new site has a usual total after 3 days of its kind, and bands after 14 of any. Those before its first visitor don't
@@ -322,6 +341,23 @@ func TestUsualRangeOfANewSite(t *testing.T) {
 	// Nor do the days with nobody since then make it begin anew: they are days like any other.
 	got = steady(100).on(time.March, 5, func(int) float64 { return 0 }).since(time.March, 4).usual(march(18, 0, 0), march(18, 9, 20))
 	got.check(t, 10*100, 10)
+
+	// The calendar is the project's. As the 5th begins in India, it is still the 4th by UTC.
+	midnight := time.Date(2026, 3, 18, 0, 0, 0, 0, zone(t, "Asia/Kolkata"))
+	steady(100).since(time.March, 4).usual(midnight, midnight.Add(9*time.Hour)).check(t, 9*100, 9)
+	steady(100).since(time.March, 5).usual(midnight, midnight.Add(9*time.Hour)).check(t, 9*100, 0)
+}
+
+// An hour whose events were all taken back comes with 0, and a site doesn't begin with it.
+func TestDaysWithAny(t *testing.T) {
+	days := pastDays(march(18, 0, 0), march(18, 15, 20))
+	for i := range days {
+		days[i].hours[days[i].from.Unix()] = 0
+	}
+	days[1].hours[march(16, 9, 0).Unix()] = 3
+	if got, want := daysWithAny(days), []int{dayOf(march(16, 0, 0))}; !slices.Equal(got, want) {
+		t.Errorf("days %v, want %v", got, want)
+	}
 }
 
 // New York's clocks skipped 2:00 on Sunday 8 March 2026. That day has nothing to say about 2:00, and nobody ever comes at

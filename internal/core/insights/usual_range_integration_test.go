@@ -467,8 +467,10 @@ func TestIntegration_UsualRangeUpToNow(t *testing.T) {
 		if !proto.Equal(today, soFar) {
 			t.Errorf("30-minute rollup %v: to midnight %v, to now %v", rollup, today, soFar)
 		}
-		if later := ask(now, utc(3, 19, 0, 0)); later.HasUsualTotal() || len(later.GetPoints()) != 0 {
-			t.Errorf("30-minute rollup %v, a range after now: %v", rollup, later)
+		for _, from := range []time.Time{now, utc(3, 18, 17, 0)} {
+			if later := ask(from, utc(3, 19, 0, 0)); later.HasUsualTotal() || len(later.GetPoints()) != 0 {
+				t.Errorf("30-minute rollup %v, from %s on: %v", rollup, from, later)
+			}
 		}
 	}
 }

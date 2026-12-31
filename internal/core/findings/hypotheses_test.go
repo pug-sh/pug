@@ -115,6 +115,14 @@ func TestHypotheses(t *testing.T) {
 			prop:  "$os",
 		},
 		{
+			name:  "people, a rise",
+			o:     people(observed(1600, 1000, change("iOS", 760, 400, 600))),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the rise: iOS accounts for 360 of the 600 more checkout_completed users."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
 			name:  "no control stayed near its baseline",
 			o:     observed(760, 1000, ios, movedAndroid),
 			notes: []*findingsv1.NearbyNote{release},
