@@ -66,7 +66,8 @@ has been read, so a new name shows at once and asks nothing again. A shared page
 the lines it draws, and no others.
 
 `pug cron tiles` fills in a tile's saved events before it looks for the tile among the slow ones, or
-it would look for another question than the dashboard asks.
+it would look for another question than the dashboard asks. A saved event that can't be read costs
+only the tiles that have it, and they keep their places on its list.
 
 ### When it is gone
 

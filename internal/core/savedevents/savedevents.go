@@ -48,6 +48,8 @@ var (
 	ErrNameTaken = errors.New("another saved event has the name")
 	// ErrEventName is a name that an event of the project has. In a list of both, nobody could tell them apart.
 	ErrEventName = errors.New("an event has the name")
+	// ErrUnreadable is a saved event that is stored in a way this server can't read.
+	ErrUnreadable = errors.New("saved event can't be read")
 )
 
 // InvalidError is a list of events that can't be stored. Message says what to change, for whoever sent it.
@@ -290,17 +292,17 @@ func encode(events []*commonv1.EventFilter) ([]byte, error) {
 }
 
 // decode drops the fields of an event that it doesn't know, so a server rolled back past a newer one still lists the newer
-// one's saved events.
+// one's saved events. It returns ErrUnreadable for anything else that it can't make out.
 func decode(row dbread.SavedEvent) (SavedEvent, error) {
 	var list []json.RawMessage
 	if err := json.Unmarshal(row.Events, &list); err != nil {
-		return SavedEvent{}, fmt.Errorf("decode the events of saved event %s: %w", row.ID, err)
+		return SavedEvent{}, fmt.Errorf("%w: the events of %s: %w", ErrUnreadable, row.ID, err)
 	}
 	events := make([]*commonv1.EventFilter, len(list))
 	for i, data := range list {
 		events[i] = &commonv1.EventFilter{}
 		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, events[i]); err != nil {
-			return SavedEvent{}, fmt.Errorf("decode event %d of saved event %s: %w", i, row.ID, err)
+			return SavedEvent{}, fmt.Errorf("%w: event %d of %s: %w", ErrUnreadable, i, row.ID, err)
 		}
 	}
 	return SavedEvent{ID: row.ID, DisplayName: row.DisplayName, Events: events, Version: row.Version, DeleteTime: row.DeleteTime.Time}, nil

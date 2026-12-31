@@ -151,9 +151,11 @@ func (s *Service) warm(ctx context.Context, now time.Time) (map[string][]questio
 			if _, missing := errors.AsType[*savedevents.MissingError](err); missing {
 				continue // nobody gets an answer to this one
 			}
-			if err != nil {
+			if err != nil && !errors.Is(err, savedevents.ErrUnreadable) {
 				return nil, fmt.Errorf("fill in a tile's saved events: %w", err)
 			}
+		}
+		if err == nil {
 			err = asked(ctx, t, spec, saved[t.ProjectID])
 		}
 		if err != nil {

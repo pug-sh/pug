@@ -359,7 +359,7 @@ func TestATileOfASavedEventIsKeptWarm(t *testing.T) {
 		}
 		return q
 	}
-	check := func(want ...tilecache.Question) {
+	check := func(onList int, want ...tilecache.Question) {
 		t.Helper()
 		warm, err := e.svc.warm(t.Context(), start)
 		e.must(err)
@@ -372,25 +372,29 @@ func TestATileOfASavedEventIsKeptWarm(t *testing.T) {
 		}
 		slices.Sort(got)
 		slices.Sort(ids)
-		if !slices.Equal(got, ids) || len(e.list(projectID)) != len(want) {
-			t.Errorf("kept warm: %v, with %d on the list, want %v", got, len(e.list(projectID)), ids)
+		if listed := len(e.list(projectID)); !slices.Equal(got, ids) || listed != onList {
+			t.Errorf("kept warm: %v, with %d on the list, want %v, with %d", got, listed, ids, onList)
 		}
 	}
 
 	first, other := asked(specs[0]), asked(specs[1])
 	e.view(first, start)
 	e.view(other, start)
-	check(first, other)
+	check(2, first, other)
+
+	// One that can't be read costs no other tile anything, and its own keep their place on the list until it can be.
+	e.exec("update saved_events set events = '[1]' where id = $1", signedUp.ID)
+	check(2, other)
 
 	signedUp, err = savedEvents.Update(t.Context(), projectID, signedUp.ID, signedUp.Version, "", []*commonv1.EventFilter{event("signup"), event("account_created")})
 	e.must(err)
-	check(other) // the first one's answer is of other events
+	check(1, other) // the first one's answer is of other events
 	second := asked(specs[0])
 	e.view(second, start)
-	check(second, other)
+	check(2, second, other)
 
 	e.must(savedEvents.Delete(t.Context(), projectID, signedUp.ID, signedUp.Version))
-	check(other)
+	check(1, other)
 }
 
 func TestATileThatCannotBeReadStopsNoOther(t *testing.T) {
