@@ -124,23 +124,13 @@ func legacyDir(t *testing.T, root string) string {
 	return dst
 }
 
-// The runner reads the version history goose's global API wrote, as a database
-// it migrated through 017 holds, and applies only what is newer: 018 through
-// 021, once each, leaving every earlier row as it was. Misreading that history would
-// rerun old migrations on every such database at its next deploy. The migrate
-// job runs on every deploy, so a second run applies nothing.
-func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
+// emptyDatabase creates a database on the test server, whose own ones the harness
+// has migrated already, and returns its URL.
+func emptyDatabase(t *testing.T) *url.URL {
+	t.Helper()
 	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-	root := repoRoot(t)
-
-	// An empty database of its own on the same server: the harness migrated the
-	// test's database already.
 	name := "upgrade_" + xid.New().String()
-	if err := ch.Conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	if err := ch.Conn.Exec(t.Context(), "CREATE DATABASE "+name); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
 	t.Cleanup(func() {
@@ -153,7 +143,21 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.Path = "/" + name
-	dsn := u.String()
+	return u
+}
+
+// The runner reads the version history goose's global API wrote, as a database
+// it migrated through 017 holds, and applies only what is newer: 018 through
+// 021, once each, leaving every earlier row as it was. Misreading that history would
+// rerun old migrations on every such database at its next deploy. The migrate
+// job runs on every deploy, so a second run applies nothing.
+func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ctx := context.Background()
+	root := repoRoot(t)
+	dsn := emptyDatabase(t).String()
 	db, err := sql.Open("clickhouse", dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -193,5 +197,22 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 	}
 	if again := versions(ctx, t, db); !slices.Equal(again, after) {
 		t.Errorf("a second run changed goose_db_version:\nfirst  %v\nsecond %v", after, again)
+	}
+}
+
+// The driver gives up on a statement after its read_timeout, five minutes unless
+// set, if the context has no deadline.
+func TestIntegration_UpOutlastsTheDriversTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	u := emptyDatabase(t)
+	q := u.Query()
+	q.Set("read_timeout", "1ms")
+	u.RawQuery = q.Encode()
+	t.Setenv("CLICKHOUSE_URL", u.String())
+	t.Chdir(repoRoot(t))
+	if err := migrateclickhouse.Up(t.Context(), 0); err != nil {
+		t.Fatalf("Up: %v", err)
 	}
 }

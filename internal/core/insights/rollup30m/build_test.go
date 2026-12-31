@@ -1,13 +1,16 @@
 package rollup30m_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -692,6 +695,74 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	}
 	mustBuilt(ctx, t, db, true)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
+}
+
+// sentInsert is a connection that calls then once a month's INSERT is sent, before the driver reads the answer.
+type sentInsert struct {
+	net.Conn
+	then func(net.Conn)
+}
+
+func (c sentInsert) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if bytes.Contains(p, []byte("INSERT INTO "+rollup30m.Table)) {
+		c.then(c.Conn)
+	}
+	return n, err
+}
+
+// database/sql sends a statement again when the connection breaks, or when the answer takes longer than the driver's read_timeout,
+// five minutes unless set. ClickHouse keeps what it has inserted by then.
+func TestIntegration_BuildInsertsAMonthOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	const project, readTimeout = "proj_once", time.Second
+	for _, c := range []struct {
+		name  string
+		then  func(net.Conn)
+		fails bool
+	}{
+		{"a month that takes long", func(net.Conn) { time.Sleep(readTimeout) }, false},
+		{"a connection that breaks", func(conn net.Conn) { _ = conn.Close() }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := t.Context()
+			db := open(t, ch)
+			insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
+
+			opts, err := clickhouse.ParseDSN(ch.URL)
+			if err != nil {
+				t.Fatalf("parse the URL: %v", err)
+			}
+			opts.ReadTimeout = readTimeout
+			var once sync.Once
+			opts.DialContext = func(dialCtx context.Context, addr string) (net.Conn, error) {
+				conn, err := new(net.Dialer).DialContext(dialCtx, "tcp", addr)
+				return sentInsert{conn, func(conn net.Conn) {
+					once.Do(func() {
+						waitUntil(t, "the month's rows", func() bool { return count(ctx, t, db, "SELECT count() FROM "+rollup30m.Table) > 0 })
+						c.then(conn)
+					})
+				}}, err
+			}
+			unlucky := clickhouse.OpenDB(opts)
+			defer func() { _ = unlucky.Close() }()
+
+			err = rollup30m.Build(ctx, unlucky, rollup30m.Options{
+				Truncate: true,
+				Wait:     func(context.Context, time.Time) error { return nil },
+			})
+			if err == nil {
+				checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
+			}
+			if (err != nil) != c.fails {
+				t.Errorf("Build: %v", err)
+			}
+			mustBuilt(ctx, t, db, !c.fails)
+		})
+	}
 }
 
 // A pass that reads the rollup tells a rebuild by the finished view's id, which
