@@ -39,3 +39,21 @@ func TestPathAnswer_NameIsGone(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+// A chart asks for no numbers and draws what it gets, so they have to be what fits.
+func TestPathAnswer_AsMuchAsAChartHasRoomFor(t *testing.T) {
+	signedUp := commonv1.EventFilter_builder{Kind: proto.String("signed_up")}.Build()
+	for name, tc := range map[string]struct {
+		flow         insightsv1.UserFlowQuery_builder
+		steps, names int32
+	}{
+		"from the start of a session": {insightsv1.UserFlowQuery_builder{}, 5, 20},
+		"after an event":              {insightsv1.UserFlowQuery_builder{After: signedUp}, 4, 7},
+		"before one":                  {insightsv1.UserFlowQuery_builder{Before: signedUp}, 4, 7},
+		"with numbers of its own":     {insightsv1.UserFlowQuery_builder{After: signedUp, MaxHops: proto.Int32(10), MaxNodes: proto.Int32(50)}, 10, 50},
+	} {
+		if got := resolveUserFlowParams(tc.flow.Build()); got.maxHops != tc.steps || got.maxNodes != tc.names {
+			t.Errorf("%s: %d steps of %d names, want %d of %d", name, got.maxHops, got.maxNodes, tc.steps, tc.names)
+		}
+	}
+}

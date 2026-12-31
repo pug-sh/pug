@@ -3129,10 +3129,10 @@ type UserFlowQuery_builder struct {
 	Scope *v1.EventFilter
 	// Maximum transitions (edges) per session/user, i.e. the number of Sankey
 	// steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
-	// Default 5 in builder. CEL max: 10.
+	// Default 5 in builder, 4 with after or before. CEL max: 10.
 	MaxHops *int32
 	// Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-	// step into its $others bucket. Default 20. CEL min 2, max 50 when set.
+	// step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
 	MaxNodes *int32
 	// Maximum links in response after the per-step $others collapse (lowest-value
 	// links dropped). Default 250. CEL max 500 when set.

@@ -161,7 +161,7 @@ type walk struct {
 // walk is one person's, or false if they didn't do the event.
 func (w walker) walk(events []action) (walk, bool) {
 	slices.SortFunc(events, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(w.hashes[a.id], w.hashes[b.id])) })
-	columns := int(cmp.Or(w.flow.GetMaxHops(), 5)) + 1
+	columns := int(cmp.Or(w.flow.GetMaxHops(), 4)) + 1
 	last := events[len(events)-1].at
 	open := func(i int) bool { // for whom time runs from event i
 		return w.now.Before(events[i].at.Add(w.limit())) &&
@@ -275,7 +275,7 @@ func (w walker) answer(people map[string][]action) string {
 		slices.SortFunc(names, func(a, b string) int {
 			return cmp.Or(cmp.Compare(through[b], through[a]), cmp.Compare(w.hashes[a[len(step):]], w.hashes[b[len(step):]]))
 		})
-		for _, name := range names[:min(len(names), int(cmp.Or(w.flow.GetMaxNodes(), 20)))] {
+		for _, name := range names[:min(len(names), int(cmp.Or(w.flow.GetMaxNodes(), 7)))] {
 			kept[name] = true
 		}
 	}
@@ -310,7 +310,7 @@ func (w walker) answer(people map[string][]action) string {
 			name = []string{"(others)", filter.GetKind(), "$came_back_later", "$more_steps", "$arrived"}[role-1]
 		}
 		if !w.flow.HasAfter() {
-			column = int(cmp.Or(w.flow.GetMaxHops(), 5)) - column
+			column = int(cmp.Or(w.flow.GetMaxHops(), 4)) - column
 		}
 		return column, name
 	}
