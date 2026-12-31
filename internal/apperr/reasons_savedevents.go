@@ -9,4 +9,5 @@ var (
 	ReasonSavedEventLimitReached = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SAVED_EVENT_LIMIT_REACHED)
 	ReasonSavedEventNameTaken    = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SAVED_EVENT_NAME_TAKEN)
 	ReasonSavedEventInvalid      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SAVED_EVENT_INVALID)
+	ReasonSavedEventDeleted      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_SAVED_EVENT_DELETED)
 )

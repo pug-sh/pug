@@ -102,7 +102,16 @@ export message GetActivityFeedRequest {
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
   string page_token = 6;
   // Optional. Filter by multiple event types with per-event property filters.
-  repeated common.v1.EventFilter events = 7 [(buf.validate.field).repeated.max_items = 50];
+  repeated common.v1.EventFilter events = 7 [(buf.validate.field).repeated = {
+    max_items: 50
+    items: {
+      cel: {
+        id: "saved_event_only_in_charts"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+        expression: "!this.kind.startsWith('@')"
+      }
+    }
+  }];
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
   // 800x600 screen) is EXCLUDED by default. Set true to include bots.
@@ -286,7 +295,16 @@ export message GetEventExplorerRequest {
   // to change it.
   string page_token = 6;
   // Optional. Filter by multiple event types with per-event property filters.
-  repeated common.v1.EventFilter events = 7 [(buf.validate.field).repeated.max_items = 50];
+  repeated common.v1.EventFilter events = 7 [(buf.validate.field).repeated = {
+    max_items: 50
+    items: {
+      cel: {
+        id: "saved_event_only_in_charts"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+        expression: "!this.kind.startsWith('@')"
+      }
+    }
+  }];
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
   // 800x600 screen) is EXCLUDED by default. Set true to include bots.

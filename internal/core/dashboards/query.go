@@ -12,6 +12,7 @@ import (
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
+	"github.com/pug-sh/pug/internal/core/savedevents"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -219,6 +220,9 @@ func renderInsightTile(
 		}
 		if limit, ok := errors.AsType[*coreinsights.LimitError](err); ok {
 			return failed(limit.Reason, limit.Message), nil
+		}
+		if missing, ok := errors.AsType[*savedevents.MissingError](err); ok {
+			return failed(missing.Reason, missing.Message), nil
 		}
 		return failed(commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL, "query failed"), nil
 	}

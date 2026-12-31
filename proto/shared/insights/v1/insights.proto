@@ -458,6 +458,23 @@ message InsightQuerySpec {
     expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.saved_event_only_in_charts"
+    message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+    expression:
+      "this.events.size() > 50"
+      "|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')"
+      "&& !this.user_flow.after.kind.startsWith('@') && !this.user_flow.before.kind.startsWith('@')"
+      "&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')"
+      "&& !this.retention_spend.event.kind.startsWith('@')"
+      "&& (this.insight_type in ["
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "] || this.events.all(e, !e.event.kind.startsWith('@'))))"
+  };
+
   // The parts of a value have to add up to it. Only counts and sums do.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.nest_breakdowns_one_total"
@@ -1064,6 +1081,9 @@ message QueryResponse {
   // SESSION_STATS and USUAL_RANGE, which Insights doesn't draw, and when the server has no
   // dashboard address.
   string chart_url = 13;
+  // What the request's saved events are called now. The key is the kind that stands for one in the request, and that
+  // event_kind has in the answer.
+  map<string, string> event_names = 15;
   reserved 1; // was: repeated Series series
 }
 
@@ -1072,6 +1092,13 @@ message SegmentUsersRequest {
   repeated EventQuery events = 2 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 50
+    items: {
+      cel: {
+        id: "saved_event_only_in_charts"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+        expression: "!this.event.kind.startsWith('@')"
+      }
+    }
   }];
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
@@ -1710,6 +1737,9 @@ message EventQuery {
   // Without it trends has one series per kind. Ignored for an event with a kind, and by the
   // other insight types, which count all kinds together.
   bool combine_kinds = 6;
+  // Only pug's server sets it, on its own copy of a request, to the events that the saved event in event.kind stands for. No
+  // request may have it, and it is in no answer.
+  repeated common.v1.EventFilter one_of = 7 [(buf.validate.field).repeated.max_items = 0];
 }
 
 // Formula is arithmetic between a trend's events, named by letter in order and
@@ -1821,27 +1851,26 @@ message SessionMetricStats {
 }
 
 // UsualRangeResult is a count over time_range, and what is usual over the same clock
-// times in the project's timezone. Usual goes by the 10 most recent past days of the
-// same kind, Monday to Friday or Saturday and Sunday, at most 28 days back. A past
-// day doesn't count when it was nearly empty, with under 50 visitors in the 24 hours
-// from time_range's start, or when one of time_range's hours had nobody on it though
-// that hour's median is 10 or more: tracking was probably off. The request's filters
-// apply to all of these counts. A session query goes by sessions instead of visitors.
+// times in the project's timezone, by the 28 days before. The request's filters apply
+// to all of these counts. A session query goes by sessions instead of visitors.
 message UsualRangeResult {
   // The count over time_range: the number a SEGMENTATION query returns.
   double total = 1;
-  // The median of the same count on the past days. When time_range touches two
-  // days, both have to be of the same kind as the days they stand for. Absent with
-  // fewer than 3 such past days, or when the middle one of them has under 500
-  // visitors in the 24 hours from time_range's start.
+  // The median of the same count on the 10 most recent past days of the same kind,
+  // Monday to Friday or Saturday and Sunday. When time_range touches two days, both
+  // have to be of the same kind as the days they stand for. A past day doesn't count
+  // when it was nearly empty, with under 50 visitors in the 24 hours from time_range's
+  // start, or when one of time_range's hours had nobody on it though that hour's
+  // median is 10 or more: tracking was probably off. Absent with fewer than 3 past
+  // days that count, or when the middle one of them has under 500 visitors in the 24
+  // hours from time_range's start.
   double usual_total = 2;
-  // What is usual for each hour of time_range so far, by the past days of the same
-  // kind as the hour's own day: the lowest and the highest count of that clock hour on
-  // them, but for the days that were odd in it, with over 1.5 times its median count or
-  // under two thirds of it. Those stay in when fewer than 5 days would be left, or when
-  // the median is 0. The hour time_range ends in is compared with the same part of it.
-  // An hour with fewer than 5 past days, or with under 500 visitors on the middle one,
-  // is left out.
+  // What is usual for each hour of time_range so far: the range that a trend by the
+  // hour with include_usual_range has there. The hour time_range ends in is compared
+  // with the same part of it on the days before, and so is one that its start cuts. An
+  // hour with fewer than 14 days before it is left out, and so is one whose own kind of
+  // day has too few past days that count, or too few visitors on them, for a
+  // usual_total.
   repeated UsualRangePoint points = 3;
 }
 

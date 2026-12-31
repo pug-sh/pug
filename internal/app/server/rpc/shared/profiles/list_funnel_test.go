@@ -103,8 +103,21 @@ func TestList_ByFunnel(t *testing.T) {
 	did("cookieless-e", "E-1", nil, "checkout")
 	did("anon-bot", "F-1", map[string]string{"$bot": "true"}, "checkout")
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	checkoutOf := func(order string) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: proto.String("checkout"), Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("order_id"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String(order),
+		}.Build()}}.Build()
+	}
+	saved := insightstest.SavedEvents{{
+		ID: "d5l0a1b2c3d4e5f6g7h8", DisplayName: "First orders", Events: []*commonv1.EventFilter{checkoutOf("A-1"), checkoutOf("B-1")},
+	}}
+	ofSaved := profilesv1.ListRequest_builder{PageSize: proto.Int32(1), FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
+		spec.GetEvents()[0].GetEvent().SetKind("@" + saved[0].ID)
+	})}.Build()
 	executor := insights.NewExecutor(ch.Conn)
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor), executor), projectID)
+	server := NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor),
+		insights.NewService(executor, insightstest.NoRedis(), insights.WithSavedEvents(saved)))
+	client := newProfilesTestClient(t, server, projectID)
 
 	cookieless := func(spec *insightsv1.InsightQuerySpec) { spec.SetIncludeCookieless(true) }
 	for _, tc := range []struct {
@@ -122,9 +135,7 @@ func TestList_ByFunnel(t *testing.T) {
 		{"nobody to list", profilesv1.ListRequest_builder{
 			FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
 				spec.SetIncludeCookieless(true)
-				spec.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
-					Property: proto.String("order_id"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("E-1"),
-				}.Build()})
+				spec.GetEvents()[0].SetEvent(checkoutOf("E-1"))
 			}),
 		}.Build(), []string{"1 by 1 without 1 0 0"}},
 		{"nobody at all", profilesv1.ListRequest_builder{FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
@@ -140,6 +151,7 @@ func TestList_ByFunnel(t *testing.T) {
 		{"the funnel's bots", profilesv1.ListRequest_builder{FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetIncludeBots(true)
 		})}.Build(), []string{"4 by 4 without 0 0 0, anon-bot, anon-c, anon-b, anon-a"}},
+		{"from a saved event", ofSaved, []string{"2 by 2 without 0 0 0, anon-b", "-, anon-a"}},
 		{"bots for a funnel without them", profilesv1.ListRequest_builder{IncludeBots: proto.Bool(true), FunnelCondition: inFunnelOn(1, 1, nil)}.Build(),
 			[]string{"3 by 3 without 0 0 0, anon-c, anon-b, anon-a"}},
 	} {
@@ -159,6 +171,10 @@ func TestList_ByFunnel(t *testing.T) {
 			}
 		})
 	}
+
+	// ofSaved has the token of its second page. The saved event stands for something else by then, so that is another list.
+	saved[0].Events = saved[0].Events[:1]
+	wantRefused(t, server.List(authCtx(projectID), connect.NewRequest(ofSaved), nil), connect.CodeInvalidArgument, apperr.ReasonInvalidPageToken)
 
 	for _, page := range receiveListPages(t, ctx, client, &profilesv1.ListRequest{}) {
 		if page.HasFunnelCounts() || page.GetProfiles()[0].HasFunnelSummary() {
@@ -199,7 +215,8 @@ func TestList_FunnelEndsWithItsChart(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ExecuteQuery: %v", err)
 			}
-			client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(tc.executor), tc.executor), projectID)
+			client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(tc.executor),
+				insights.NewService(tc.executor, insightstest.NoRedis())), projectID)
 			pages := receiveListPages(t, ctx, client, profilesv1.ListRequest_builder{FunnelCondition: condition}.Build())
 			if got := funnelMessages(pages); !slices.Equal(got, []string{tc.want}) {
 				t.Errorf("sent %q, want %q", got, tc.want)
@@ -239,7 +256,8 @@ func TestList_FunnelHasWhoFinishesAfterTheDates(t *testing.T) {
 	buys("anon-next-day", end, time.Minute)
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	executor := insights.NewExecutor(ch.Conn)
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor), executor), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor),
+		insights.NewService(executor, insightstest.NoRedis())), projectID)
 
 	withinAnHour := func(spec *insightsv1.InsightQuerySpec) { spec.SetConversionWindow(durationpb.New(time.Hour)) }
 	for _, tc := range []struct {
@@ -305,8 +323,9 @@ func TestList_RejectsTokenFromAnotherFunnel(t *testing.T) {
 	}
 }
 
-// A list by funnel has the limits of a list by event: the ones an insight query runs within, and the size of its filters.
-// A filter that no chart takes is refused as one on the person is.
+// A list by funnel has the limits of a list by event: the ones an insight query runs within, and the size of its filters,
+// those of its saved events included. A filter that no chart takes is refused as one on the person is, and a saved event that
+// is gone as it is in a chart.
 func TestList_FunnelRefused(t *testing.T) {
 	tooSlow := &insights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW, Message: "It ran too long."}
 	filtered := func(f *commonv1.PropertyFilter) func(*insightsv1.InsightQuerySpec) {
@@ -314,7 +333,16 @@ func TestList_FunnelRefused(t *testing.T) {
 			spec.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{f})
 		}
 	}
+	of := func(kind string) func(*insightsv1.InsightQuerySpec) {
+		return func(spec *insightsv1.InsightQuerySpec) { spec.GetEvents()[0].GetEvent().SetKind(kind) }
+	}
 	oversized := insightstest.OverMaxSize().GetEvents()[0].GetEvent().GetFilters()[0]
+	saved := insights.WithSavedEvents(insightstest.SavedEvents{
+		{ID: "d5l0a1b2c3d4e5f6g7h8", DisplayName: "Signed up", DeleteTime: time.Now()},
+		{ID: "d5l0a1b2c3d4e5f6g7h9", DisplayName: "Paid", Events: []*commonv1.EventFilter{commonv1.EventFilter_builder{
+			Kind: proto.String("purchase"), Filters: []*commonv1.PropertyFilter{oversized},
+		}.Build()}},
+	})
 	for _, tc := range []struct {
 		name   string
 		set    func(*insightsv1.InsightQuerySpec)
@@ -324,13 +352,16 @@ func TestList_FunnelRefused(t *testing.T) {
 	}{
 		{"past its limit", nil, connect.CodeResourceExhausted, "QUERY_TOO_SLOW", tooSlow.Message},
 		{"larger than ClickHouse parses", filtered(oversized), connect.CodeInvalidArgument, apperr.ReasonInvalidProfileFilter, "256 KiB"},
+		{"larger with its saved event", of("@d5l0a1b2c3d4e5f6g7h9"), connect.CodeInvalidArgument, apperr.ReasonInvalidProfileFilter, "256 KiB"},
+		{"a deleted saved event", of("@d5l0a1b2c3d4e5f6g7h8"), connect.CodeFailedPrecondition, apperr.ReasonSavedEventDeleted, `"Signed up" was deleted`},
+		{"a saved event of no project", of("@d5l0a1b2c3d4e5f6g7ha"), connect.CodeNotFound, apperr.ReasonSavedEventNotFound, "no saved event"},
 		{"a number compared with text", filtered(commonv1.PropertyFilter_builder{
 			Property: proto.String("amount"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(), Value: proto.String("many"),
 		}.Build()), connect.CodeInvalidArgument, apperr.ReasonInvalidProfileFilter, "invalid funnel_condition"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := coreprofiles.NewService(nil, &countingConn{}).WithLimitedReader(failingReader{tooSlow})
-			err := NewServer(service, insights.NewExecutor(&countingConn{})).List(authCtx("proj_1"),
+			err := NewServer(service, insights.NewService(insights.NewExecutor(&countingConn{}), insightstest.NoRedis(), saved)).List(authCtx("proj_1"),
 				connect.NewRequest(profilesv1.ListRequest_builder{FunnelCondition: inFunnelOn(1, 1, tc.set)}.Build()), nil)
 			if got := wantRefused(t, err, tc.code, tc.reason); !strings.Contains(got, tc.says) {
 				t.Errorf("message = %q, want %q in it", got, tc.says)

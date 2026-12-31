@@ -178,12 +178,33 @@ const placesPerMilli = 64 * 32 * 256 * 32
 func stepsCanShareEvent(steps []*insightsv1.EventQuery) bool {
 	for i, a := range steps {
 		for _, b := range steps[i+1:] {
-			if !excludeEachOther(a.GetEvent(), b.GetEvent()) {
+			if canShareEvent(a, b) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// canShareEvent goes by each pair of events that two steps stand for. It leaves out the filters that a chart adds to a saved
+// event, so it can say yes where those rule it out.
+func canShareEvent(a, b *insightsv1.EventQuery) bool {
+	for _, x := range standsFor(a) {
+		for _, y := range standsFor(b) {
+			if !excludeEachOther(x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// standsFor is the events of a saved event, or the one event that any other step is.
+func standsFor(step *insightsv1.EventQuery) []*commonv1.EventFilter {
+	if chq.IsSavedEvent(step.GetEvent().GetKind()) {
+		return step.GetOneOf()
+	}
+	return []*commonv1.EventFilter{step.GetEvent()}
 }
 
 // excludeEachOther reports whether no event can fit both a and b: they name two kinds, or want two things of a property.

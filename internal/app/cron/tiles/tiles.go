@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/tilecache"
+	"github.com/pug-sh/pug/internal/core/savedevents"
 	coretiles "github.com/pug-sh/pug/internal/core/tiles"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
@@ -86,7 +87,7 @@ func Run(ctx context.Context) error {
 	executor := coreinsights.NewExecutor(ch,
 		coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, ch, insightsCfg)),
 		coreinsights.WithMaxMemoryUsage(insightsCfg.MaxMemoryUsage))
-	svc := coretiles.NewService(pgW, coreinsights.NewService(executor, rd.Unwrap()), tilecache.NewStore(rd.Unwrap()))
+	svc := coretiles.NewService(pgW, coreinsights.NewService(executor, rd.Unwrap()), savedevents.NewService(pgW, executor), tilecache.NewStore(rd.Unwrap()))
 	err = cron.WithLock(ctx, pgW, cron.JobTiles, func(ctx context.Context) error {
 		err := svc.Pass(ctx)
 		if err != nil {

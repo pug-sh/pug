@@ -17,16 +17,14 @@ import (
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
-// What a usual range goes by. See docs/architecture/insights.md (Usual range).
+// What a usual total goes by, and whether an hour gets a band. The bands are those of a chart (usual.Days). See
+// docs/architecture/insights.md (Usual range).
 const (
-	usualDaysBack = 28  // how far back a past day may lie
-	usualMaxDays  = 10  // only so many past days count, the most recent
-	usualMinDays  = 3   // past days a usual total needs
-	usualBandDays = 5   // past days an hour's band needs
-	usualEmpty    = 50  // visitors a past day needs to count
-	usualBusy     = 10  // an hour's median visitors from which an hour of 0 means tracking was off
-	usualFloor    = 500 // visitors the middle one of the past days needs
-	usualOdd      = 1.5 // an hour's count is odd over this many times its median, or under the median divided by it
+	usualMaxDays = 10  // only so many past days count, the most recent
+	usualMinDays = 3   // past days it needs
+	usualEmpty   = 50  // visitors a past day needs to count
+	usualBusy    = 10  // an hour's median visitors from which an hour of 0 means tracking was off
+	usualFloor   = 500 // visitors the middle one of the past days needs
 )
 
 // usualRange answers a USUAL_RANGE request: the count over its time_range, as a segmentation gives
@@ -47,6 +45,7 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 	days := pastDays(from, to)
 
 	var total float64
+	var happened []int // the days of the calendar on which the chart has a number other than 0
 	eg, egCtx := e.group(ctx)
 	if len(days) > 0 {
 		sql, args, err := e.pastDaysQuery(projectID, req, days)
@@ -55,11 +54,17 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 		}
 		eg.Go(func() error {
 			return e.ch.eachRow(egCtx, "count past days", projectID, sql, args, func(rows driver.Rows) error {
-				var day, isTotal uint8
+				var day, isTotal, some uint8
 				var hour time.Time
 				var count, visitors, size float64
-				if err := rows.Scan(&day, &hour, &isTotal, &count, &visitors, &size); err != nil {
+				if err := rows.Scan(&day, &hour, &isTotal, &count, &visitors, &size, &some); err != nil {
 					return err
+				}
+				if isTotal == 0 && some == 1 {
+					happened = append(happened, dayOf(hour.In(loc)))
+				}
+				if int(day) == len(days) {
+					return nil
 				}
 				if isTotal == 1 {
 					days[day].total, days[day].size = count, size
@@ -77,7 +82,8 @@ func (e *Executor) usualRange(ctx context.Context, projectID string, req *insigh
 	if err := eg.Wait(); err != nil {
 		return nil, queryFailed(err)
 	}
-	result := usualOf(chartHours(from, to), days)
+	slices.Sort(happened)
+	result := usualOf(req.GetSpec(), chartHours(from, to), days, slices.Compact(happened))
 	result.SetTotal(total)
 	return result, nil
 }
@@ -93,13 +99,13 @@ type pastDay struct {
 	visitors map[int64]float64 // the visitors, or sessions, by hour, keyed alike
 }
 
-// pastDays returns [from, to) moved back by 1, 2 and up to usualDaysBack days. It leaves out a day that
+// pastDays returns [from, to) moved back by 1, 2 and up to usual.Days.Back days. It leaves out a day that
 // has no time in it: one whose clocks skipped all of it, or every day when the clocks go back within
 // [from, to), as from 1:50 to 1:10.
 func pastDays(from, to time.Time) []pastDay {
 	var days []pastDay
 	next := from
-	for back := 1; back <= usualDaysBack; back++ {
+	for back := 1; back <= usual.Days.Back; back++ {
 		d := pastDay{
 			back: back, from: daysBefore(from, back), to: daysBefore(to, back), next: next,
 			hours: map[int64]float64{}, visitors: map[int64]float64{},
@@ -131,7 +137,10 @@ func sameHour(hour time.Time, days int) (time.Time, bool) {
 }
 
 // pastDaysQuery counts days, all in one read. Its rows are (day, hour, is_total, count, visitors,
-// size), day being an index into days. is_total marks a day's own row, whose hour means nothing.
+// size, happened), day being an index into days. is_total marks a day's own row, whose hour means
+// nothing. happened is whether the chart's number isn't 0 in that hour, past the day's to as well. The
+// index after the last one is only there for that: it is the oldest day of the calendar up to where the
+// range starts on it.
 //
 // The read comes in pieces, cut at every instant where a day's from, to or next lies, so that each
 // piece is in a day's range or out of it as a whole. A piece can be in several days' ranges, since a
@@ -142,10 +151,14 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 	for _, d := range days {
 		froms, tos, nexts = append(froms, d.from), append(tos, d.to), append(nexts, d.next)
 	}
+	oldest := days[len(days)-1].from
+	y, m, d := oldest.Date()
+	midnight := tzx.DayStart(oldest.Location(), y, m, d)
+	froms, tos, nexts = append(froms, midnight), append(tos, midnight), append(nexts, oldest)
 	cuts := slices.SortedFunc(slices.Values(slices.Concat(froms, tos, nexts)), time.Time.Compare)
 
 	q := chq.NewQuery()
-	count, size := "sumIf(n, at < ends)", "sumIf(n, at < next)"
+	count, size, all := "sumIf(n, at < ends)", "sumIf(n, at < next)", "sum(n)"
 	visitors := count
 	if req.GetSpec().GetSession() != nil {
 		if err := pastSessions(q, projectID, req, cuts); err != nil {
@@ -155,15 +168,14 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 		if err := e.pastEvents(q, projectID, req, cuts); err != nil {
 			return "", nil, err
 		}
-		users := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
-		ends, next := "at < ends", "at < next"
-		count = eventsOf(ends)
+		users, people := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, "1"
 		if excludeCookielessForAgg(req.GetSpec(), users) {
-			ends, next = ends+" AND cookieless = 0", next+" AND cookieless = 0"
+			people = "cookieless = 0"
 		}
-		visitors, size = visitorsOf(ends), visitorsOf(next)
+		visitors, size = visitorsOf("at < ends AND "+people), visitorsOf("at < next AND "+people)
+		count, all = eventsOf("at < ends"), eventsOf("1")
 		if aggregationType(req) == users {
-			count = visitors
+			count, all = visitors, visitorsOf(people)
 		}
 	}
 	return q.
@@ -173,9 +185,10 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS ends", millis(tos)).
 			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS next", millis(nexts)).
 			// puglint:exempt (it reads no table)
-			From(fmt.Sprintf("numbers(%d)", len(days)))).
+			From(fmt.Sprintf("numbers(%d)", len(froms)))).
 		Select("day", "hour", "toUInt8(grouping(hour)) AS is_total").
 		Select("toFloat64("+count+") AS count", "toFloat64("+visitors+") AS visitors", "toFloat64("+size+") AS size").
+		Select("toUInt8(" + all + " > 0) AS happened").
 		From("pieces CROSS JOIN days").
 		Where(chq.RawCond("at >= starts AND at < greatest(ends, next)")).
 		GroupBy("GROUPING SETS ((day), (day, hour))").
@@ -310,11 +323,15 @@ func isWeekend(t time.Time) bool {
 	return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday
 }
 
-// usualOf returns a usual range's answer but for its own total. hours are the chart's hours that its
-// time_range touches, and days its past days, from the most recent back.
-func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
+// usualOf returns a usual range's answer but for its own total. spec is the request's, hours are the chart's hours that its
+// time_range touches, and days its past days, from the most recent back. happened are the days of the calendar before it on
+// which the chart has a number other than 0, in order.
+func usualOf(spec *insightsv1.InsightQuerySpec, hours []time.Time, days []pastDay, happened []int) *insightsv1.UsualRangeResult {
+	result := &insightsv1.UsualRangeResult{}
+	if len(hours) == 0 { // time_range starts after now
+		return result
+	}
 	type pastHour struct {
-		count    float64
 		visitors float64 // or sessions
 		weekend  bool
 		missing  bool // none of the day's hours starts at that time
@@ -325,12 +342,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		empty[d] = day.size < usualEmpty
 		for _, hour := range hours {
 			at, ok := sameHour(hour, day.back)
-			past[d] = append(past[d], pastHour{
-				count:    day.hours[at.Unix()],
-				visitors: day.visitors[at.Unix()],
-				weekend:  isWeekend(at),
-				missing:  !ok,
-			})
+			past[d] = append(past[d], pastHour{visitors: day.visitors[at.Unix()], weekend: isWeekend(at), missing: !ok})
 		}
 	}
 
@@ -355,64 +367,54 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		}
 	}
 
-	// counts returns what count says of the most recent days it finds alike, and nothing when they
-	// are fewer than atLeast or have too few visitors.
-	counts := func(atLeast int, count func(d int) (n float64, alike bool)) []float64 {
-		var ns, sizes []float64
+	// enough returns the most recent days that count among those that are alike, and nothing when they
+	// are too few or have too few visitors.
+	enough := func(alike func(d int) bool) []pastDay {
+		var found []pastDay
+		var sizes []float64
 		for d, day := range days {
-			if n, alike := count(d); alike && !out[d] && len(ns) < usualMaxDays {
-				ns, sizes = append(ns, n), append(sizes, day.size)
+			if alike(d) && !out[d] && len(found) < usualMaxDays {
+				found, sizes = append(found, day), append(sizes, day.size)
 			}
 		}
-		if len(ns) < atLeast || usual.Median(sizes) < usualFloor {
+		if len(found) < usualMinDays || usual.Median(sizes) < usualFloor {
 			return nil
 		}
-		return ns
+		return found
 	}
-	result := &insightsv1.UsualRangeResult{}
-	totals := counts(usualMinDays, func(d int) (float64, bool) {
+	var totals []float64
+	for _, day := range enough(func(d int) bool {
 		for h, hour := range hours {
 			if past[d][h].weekend != isWeekend(hour) {
-				return 0, false
+				return false
 			}
 		}
-		return days[d].total, true
-	})
+		return true
+	}) {
+		totals = append(totals, day.total)
+	}
 	if len(totals) > 0 {
 		result.SetUsualTotal(usual.Median(totals))
 	}
+
+	// Each hour that lies whole in time_range has the band that a chart by the hour draws there, whatever was out.
+	chart := &trendUsual{
+		spec: spec, by: insightsv1.Granularity_GRANULARITY_HOUR, rule: usual.Days, days: usual.Days.Back, loc: hours[0].Location(),
+	}
 	for h, hour := range hours {
-		band := withoutOdd(counts(usualBandDays, func(d int) (float64, bool) {
-			p := past[d][h]
-			return p.count, !p.missing && p.weekend == isWeekend(hour)
-		}))
-		if len(band) > 0 {
+		if len(enough(func(d int) bool { return !past[d][h].missing && past[d][h].weekend == isWeekend(hour) })) == 0 {
+			continue
+		}
+		counts := map[int64]float64{}
+		for _, day := range days {
+			at, _ := sameHour(hour, day.back)
+			counts[at.Unix()] = day.hours[at.Unix()]
+		}
+		if low, high, ok := chart.rangeOf(hour, happened, []map[int64]float64{counts}); ok {
 			result.SetPoints(append(result.GetPoints(), insightsv1.UsualRangePoint_builder{
-				Time: timestamppb.New(hour),
-				Low:  proto.Float64(slices.Min(band)),
-				High: proto.Float64(slices.Max(band)),
+				Time: timestamppb.New(hour), Low: proto.Float64(low), High: proto.Float64(high),
 			}.Build()))
 		}
 	}
 	return result
-}
-
-// withoutOdd returns the counts that an hour's band goes by: all but the odd ones (see usualOdd). It
-// keeps those too when fewer than usualBandDays would be left, or when the median is 0 and every other
-// count would be odd.
-func withoutOdd(counts []float64) []float64 {
-	if len(counts) == 0 {
-		return nil
-	}
-	middle := usual.Median(counts)
-	var kept []float64
-	for _, n := range counts {
-		if n <= middle*usualOdd && n*usualOdd >= middle {
-			kept = append(kept, n)
-		}
-	}
-	if middle == 0 || len(kept) < usualBandDays {
-		return counts
-	}
-	return kept
 }

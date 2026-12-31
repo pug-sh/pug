@@ -3748,9 +3748,10 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x17ProfileListEventMeasure\x12`\n" +
 	"\vaggregation\x18\x01 \x01(\x0e2/.shared.profiles.v1.ProfileListEventAggregationB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vaggregation\x12=\n" +
-	"\bproperty\x18\x02 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bpropertyX\x02\"\xd7\x01\n" +
-	"\x19ProfileListEventCondition\x124\n" +
-	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\x06\xbaH\x03\xc8\x01\x01R\x05event\x12;\n" +
+	"\bproperty\x18\x02 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bpropertyX\x02\"\xfd\x02\n" +
+	"\x19ProfileListEventCondition\x12\xd9\x01\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xaa\x01\xbaH\xa6\x01\xba\x01\x9f\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xc8\x01\x01R\x05event\x12;\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12E\n" +
 	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasureX\x02\"\xa2\n" +

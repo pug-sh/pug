@@ -38,7 +38,7 @@ legacy `""` timezone.
   as a busy project grows. That is follow-up work.
 - Exact parity under duplicate delivery. A build counts an event that was sent
   twice once (section 4), but the MV counts every copy sent after it, as migration
-  006's does.
+  006's does, until a repair corrects it (**Repairs** in [clickhouse.md](clickhouse.md)).
 - No proto change. No field or RPC is added or renamed.
 
 ## 1. The server-zone bug in the daily rollup
@@ -421,6 +421,12 @@ All in `internal/core/insights`:
   they are about. Corrections with no such rows count nothing, and take nothing off
   another week of a finding or off the events of an edge. Where corrections leave no
   events, a chart or finding counts no visitors either.
+- **Repairs.** On the non-UTC server, each way in which a rollup can be off is found
+  and corrected, for both rollups: copies, merged away or not, a copy with another
+  country, events that the MVs missed, a copy and a missed event that cancel out, and
+  a correction that was cut off. A second repair finds nothing. A value with a new
+  event waits, one repair refuses to run beside another, and one that meets a limit
+  of ClickHouse's fails instead of correcting by a part of the events.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
@@ -493,6 +499,10 @@ start. So:
 the one it started with, by its UUID, and writes nothing otherwise.
 `pug cron releases` needs none either: it reads no site until the MV is built, and a
 rebuild that starts during a pass can only make that pass leave a site out.
+
+Events that were counted twice need no rebuild. `pug clickhouse repair-rollups`
+lists them, and with `--apply` corrects this table and the daily one while servers
+go on reading both (**Repairs** in [clickhouse.md](clickhouse.md)).
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on

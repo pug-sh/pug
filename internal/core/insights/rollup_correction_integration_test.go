@@ -6,8 +6,10 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
@@ -16,29 +18,21 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// countReads asks a project every question that an event rollup answers, over April 1 to 7: the charts, from the
-// 30-minute rollup or the daily one, the counts of a finding about April 7, and the filter picker's. Those about
-// visitors say so. Of the 30-minute rollup it asks them again about April 7 from 10:10 to 11:00, whose first
-// half hour comes from events. It returns the answers as text, by the question's name.
-func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, project string, rollup30m bool) map[string]string {
-	t.Helper()
+// countQuestions are, by name, all questions that an event rollup answers about a project over April 1 to 7: the
+// charts, from the 30-minute rollup or the daily one, the counts of a finding about April 7, and the filter
+// picker's. Those about visitors say so. The 30-minute rollup has them again about April 7 from 10:10 to 11:00,
+// whose first half hour comes from events.
+func countQuestions(ch *testutil.TestClickHouse, project string, rollup30m bool) map[string]func(context.Context) (any, error) {
 	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(rollup30m))
 	from, to, now := utc(4, 1, 0, 0), utc(4, 8, 0, 0), utc(4, 10, 0, 0)
 	day := insights.TimeWindow{From: utc(4, 7, 0, 0), To: to}
 	split := insights.TimeWindow{From: utc(4, 7, 10, 10), To: utc(4, 7, 11, 0)}
 
-	answers := map[string]string{}
-	add := func(name string, answer any, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatalf("%s of %s: %v", name, project, err)
+	questions := map[string]func(context.Context) (any, error){}
+	chart := func(name string, req *insightsv1.QueryRequest) {
+		questions[name] = func(ctx context.Context) (any, error) {
+			return insights.ExecuteQuery(ctx, executor, project, req, now)
 		}
-		answers[name] = fmt.Sprint(answer)
-	}
-	ask := func(name string, req *insightsv1.QueryRequest) {
-		t.Helper()
-		resp, err := insights.ExecuteQuery(ctx, executor, project, req, now)
-		add(name, resp, err)
 	}
 
 	trend := func(agg insightsv1.AggregationType, breakdown string) *insightsv1.QueryRequest {
@@ -88,50 +82,88 @@ func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, 
 			Map:         insightsv1.MapQuery_builder{Scope: pageViews}.Build(),
 		}.Build()),
 	} {
-		ask(name, over(req, from, to))
+		chart(name, over(req, from, to))
 		if rollup30m {
-			ask(name+fromTenPastTen, over(req, split.From, split.To))
+			chart(name+fromTenPastTen, over(req, split.From, split.To))
 		}
 	}
 
 	finding := func(of string, agg insightsv1.AggregationType, selected insights.TimeWindow, when string) {
-		t.Helper()
 		windows := []insights.TimeWindow{selected}
 		for week := 1; week <= 4; week++ {
 			windows = append(windows, insights.TimeWindow{From: selected.From.AddDate(0, 0, -7*week), To: selected.To.AddDate(0, 0, -7*week)})
 		}
-		counts, err := executor.CountWindows(ctx, project, trend(agg, ""), nil, windows, now)
-		add("windows"+of+when, counts, err)
-		for _, country := range []string{"DE", "FR"} {
-			counts, err = executor.CountWindows(ctx, project, trend(agg, ""), &insights.SeriesValue{Property: "$country", Value: country}, windows, now)
-			add("windows"+of+" in "+country+when, counts, err)
+		inWindows := func(where string, series *insights.SeriesValue) {
+			questions["windows"+of+where+when] = func(ctx context.Context) (any, error) {
+				return executor.CountWindows(ctx, project, trend(agg, ""), series, windows, now)
+			}
 		}
-		total, dims, err := executor.CountDimensions(ctx, project, trend(agg, ""), nil, selected, windows[1:], nil, 5, 4, flat, now)
-		add("dimensions"+of+when, fmt.Sprintf("%+v of %+v", dims, total), err)
+		inWindows("", nil)
+		inWindows(" in DE", &insights.SeriesValue{Property: "$country", Value: "DE"})
+		inWindows(" in FR", &insights.SeriesValue{Property: "$country", Value: "FR"})
+		questions["dimensions"+of+when] = func(ctx context.Context) (any, error) {
+			total, dims, err := executor.CountDimensions(ctx, project, trend(agg, ""), nil, selected, windows[1:], nil, 5, 4, flat, now)
+			return fmt.Sprintf("%+v of %+v", dims, total), err
+		}
 	}
 	for of, agg := range map[string]insightsv1.AggregationType{"": aggTotal, " of visitors": aggUnique} {
 		finding(of, agg, day, "")
+		questions["windows"+of+" and what is usual"] = func(ctx context.Context) (any, error) {
+			low, high, ok, err := executor.UsualOfWindow(ctx, project, trend(agg, ""), nil, day, now)
+			return fmt.Sprint(low, high, ok), err
+		}
 		if rollup30m { // the daily rollup serves none of these
 			finding(of, agg, split, fromTenPastTen)
-			ask("weekday and hour"+of, weekdayHourReq("page_view", "UTC", agg, from, to))
+			chart("weekday and hour"+of, weekdayHourReq("page_view", "UTC", agg, from, to))
 			usual := parityTrendsSpec(agg, "", false, false)
-			ask("usual range"+of, usualRangeReq(usual, "UTC", day.From, day.To))
-			ask("usual range"+of+fromTenPastTen, usualRangeReq(usual, "UTC", split.From, split.To))
+			chart("usual range"+of, usualRangeReq(usual, "UTC", day.From, day.To))
+			chart("usual range"+of+fromTenPastTen, usualRangeReq(usual, "UTC", split.From, split.To))
 		}
 	}
 
-	days, err := executor.DailyCounts(ctx, project, "page_view", insights.TimeWindow{From: from, To: to})
-	add("days", days, err)
-	sql, args, err := insights.BuildPromotedAutoPropertyKeysQuery(project, "page_view")
-	if err != nil {
-		t.Fatal(err)
+	questions["days"] = func(ctx context.Context) (any, error) {
+		return executor.DailyCounts(ctx, project, "page_view", insights.TimeWindow{From: from, To: to})
 	}
-	keys, err := executor.QueryAggregateKeys(ctx, project, sql, args)
-	add("filter picker", keys, err)
-	return answers
+	questions["filter picker"] = func(ctx context.Context) (any, error) {
+		sql, args, err := insights.BuildPromotedAutoPropertyKeysQuery(project, "page_view")
+		if err != nil {
+			return nil, err
+		}
+		return executor.QueryAggregateKeys(ctx, project, sql, args)
+	}
+	return questions
 }
 
 const fromTenPastTen = " from 10:10"
+
+// countReads asks project those of countQuestions that about picks, a few at a time, and returns the answers as
+// text, by the question's name.
+func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, project string, rollup30m bool, about func(question string) bool) map[string]string {
+	t.Helper()
+	answers := map[string]string{}
+	var mu sync.Mutex
+	asking, ctx := errgroup.WithContext(ctx)
+	asking.SetLimit(5)
+	for name, ask := range countQuestions(ch, project, rollup30m) {
+		if !about(name) {
+			continue
+		}
+		asking.Go(func() error {
+			answer, err := ask(ctx)
+			if err != nil {
+				return fmt.Errorf("%s of %s: %w", name, project, err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			answers[name] = fmt.Sprint(answer)
+			return nil
+		})
+	}
+	if err := asking.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	return answers
+}
 
 // A rollup's counts are what its view counted plus their corrections, in every read, and where they leave no
 // events there are no visitors either.
@@ -153,14 +185,24 @@ func TestIntegration_RollupCorrections(t *testing.T) {
 		exec(fmt.Sprintf(query, "dashboard_event_rollup_30m", "bucket"))
 		exec(fmt.Sprintf(query, "dashboard_event_rollup_daily", "day"))
 	}
+	// lasting returns the answers of a project that gets no corrections, which it asks for only once.
+	asked := map[string]map[string]string{}
+	lasting := func(project string, rollup30m bool, about func(question string) bool) map[string]string {
+		t.Helper()
+		key := fmt.Sprint(project, rollup30m)
+		if asked[key] == nil {
+			asked[key] = countReads(ctx, t, ch, project, rollup30m, about)
+		}
+		return asked[key]
+	}
 	// same fails unless project's answers are those of like, to the questions that about picks.
 	same := func(when, project, like string, about func(question string) bool) {
 		t.Helper()
 		exec("SYSTEM DROP QUERY CACHE") // or it answers as before the last insert
 		for _, rollup30m := range []bool{false, true} {
-			got, want := countReads(ctx, t, ch, project, rollup30m), countReads(ctx, t, ch, like, rollup30m)
-			for _, name := range slices.Sorted(maps.Keys(want)) {
-				if about(name) && got[name] != want[name] {
+			got, want := countReads(ctx, t, ch, project, rollup30m, about), lasting(like, rollup30m, about)
+			for _, name := range slices.Sorted(maps.Keys(got)) {
+				if got[name] != want[name] {
 					t.Errorf("%s, %s, 30-minute rollup %t:\n got %s\nwant %s", when, name, rollup30m, got[name], want[name])
 				}
 			}
@@ -191,8 +233,8 @@ func TestIntegration_RollupCorrections(t *testing.T) {
 		FROM %[1]s
 		WHERE project_id = 'twice'`)
 	for _, rollup30m := range []bool{false, true} {
-		once, twice := countReads(ctx, t, ch, "once", rollup30m), countReads(ctx, t, ch, "twice", rollup30m)
-		erased, nothing := countReads(ctx, t, ch, "erased", rollup30m), countReads(ctx, t, ch, "no events", rollup30m)
+		once, twice := lasting("once", rollup30m, anything), countReads(ctx, t, ch, "twice", rollup30m, anything)
+		erased, nothing := countReads(ctx, t, ch, "erased", rollup30m, anything), lasting("no events", rollup30m, anything)
 		for name := range once {
 			if erased[name] == nothing[name] {
 				t.Fatalf("%s, 30-minute rollup %t: it reads no rollup", name, rollup30m)

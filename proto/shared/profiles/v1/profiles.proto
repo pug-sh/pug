@@ -258,7 +258,14 @@ export message ProfileListEventMeasure {
 // and like there, cookieless visitors are nobody.
 export message ProfileListEventCondition {
   // The event and its filters. An empty kind is any event.
-  common.v1.EventFilter event = 1 [(buf.validate.field).required = true];
+  common.v1.EventFilter event = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "saved_event_only_in_charts"
+      message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
+      expression: "!this.kind.startsWith('@')"
+    }
+  ];
   // An event at from counts, and one at to doesn't.
   common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
   // Optional. Adds ProfileEventSummary.value.
