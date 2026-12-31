@@ -22,6 +22,7 @@ import (
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	recordingscron "github.com/pug-sh/pug/internal/app/cron/recordings"
 	releasescron "github.com/pug-sh/pug/internal/app/cron/releases"
+	repairrollupscron "github.com/pug-sh/pug/internal/app/cron/repairrollups"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
 	selfanalyticscron "github.com/pug-sh/pug/internal/app/cron/selfanalytics"
 	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
@@ -333,6 +334,13 @@ var cronTilesCmd = &cobra.Command{
 	Short: "Run a pass keeping slow dashboard tiles' stored answers recent",
 	Args:  cobra.NoArgs,
 	Run:   run(tilescron.Run),
+}
+
+var cronRepairRollupsCmd = &cobra.Command{
+	Use:   "repair-rollups",
+	Short: "Correct the event rollups where they count wrong; with PUG_ROLLUP_REPAIR_ENABLED off it does nothing",
+	Args:  cobra.NoArgs,
+	Run:   run(repairrollupscron.Run),
 }
 
 var cronSelfAnalyticsCmd = &cobra.Command{
@@ -652,6 +660,7 @@ func init() {
 	cronCmd.AddCommand(cronIdeasCmd)
 	cronCmd.AddCommand(cronRecordingsCmd)
 	cronCmd.AddCommand(cronSelfAnalyticsCmd)
+	cronCmd.AddCommand(cronRepairRollupsCmd)
 	cronCmd.AddCommand(cronEndpointsCmd)
 	rootCmd.AddCommand(cronCmd)
 	rootCmd.AddCommand(schedulerCmd)

@@ -33,6 +33,7 @@ const (
 	LockIdeas
 	LockRecordings
 	LockSelfAnalytics
+	LockRepairRollups
 	LockEndpoints
 
 	// Keep last: the count the test checks AllJobs against.
@@ -74,6 +75,7 @@ var (
 	JobIdeas            = Job{Key: LockIdeas, Name: "ideas"}
 	JobRecordings       = Job{Key: LockRecordings, Name: "recordings"}
 	JobSelfAnalytics    = Job{Key: LockSelfAnalytics, Name: "self_analytics"}
+	JobRepairRollups    = Job{Key: LockRepairRollups, Name: "repair_rollups"}
 	JobEndpoints        = Job{Key: LockEndpoints, Name: "endpoints"}
 )
 
@@ -81,7 +83,7 @@ var (
 var AllJobs = []Job{
 	JobUsage, JobBillingReconcile, JobPurge, JobBillingMeter, JobRetention, JobExpiredTokens, JobAffiliates, JobErasure,
 	JobTiles, JobBursts, JobNotes, JobAlerts, JobWeekly, JobReleases, JobIdeas, JobRecordings, JobSelfAnalytics,
-	JobEndpoints,
+	JobRepairRollups, JobEndpoints,
 }
 
 // TaskTestIdeas is all that JobIdeas does. The server reads when it was last done.

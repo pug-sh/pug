@@ -20,6 +20,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron/purge"
 	"github.com/pug-sh/pug/internal/app/cron/recordings"
 	"github.com/pug-sh/pug/internal/app/cron/releases"
+	"github.com/pug-sh/pug/internal/app/cron/repairrollups"
 	"github.com/pug-sh/pug/internal/app/cron/retention"
 	"github.com/pug-sh/pug/internal/app/cron/selfanalytics"
 	"github.com/pug-sh/pug/internal/app/cron/tiles"
@@ -49,6 +50,7 @@ type settings struct {
 	Notes         corenotes.Config
 	Releases      releases.Config
 	Retention     coreretention.Config
+	RollupRepair  repairrollups.Config
 	SelfAnalytics coreselfanalytics.Config
 	Storage       s3store.Config
 }
@@ -91,6 +93,7 @@ func jobs(ctx context.Context, cfg settings) ([]job, error) {
 		{cron.JobRecordings, 5 * time.Minute, recordings.Run, unless(storage != nil, "no replay storage (PUG_RECORDINGS_S3_*)")},
 		{cron.JobAffiliates, time.Hour, affiliates.Run, unless(affiliateProgram != nil, "PUG_ENDORSELY_* isn't set")},
 		{cron.JobSelfAnalytics, 5 * time.Minute, selfanalytics.Run, unless(cfg.SelfAnalytics.ProjectID != "", "PUG_SELF_ANALYTICS_PROJECT_ID isn't set")},
+		{cron.JobRepairRollups, time.Hour, repairrollups.Run, unless(cfg.RollupRepair.Enabled, "PUG_ROLLUP_REPAIR_ENABLED is off")},
 		// After usage, whose counts it bills from.
 		{cron.JobBillingReconcile, time.Hour, billing.Run, unless(cfg.Billing.Enabled, "PUG_BILLING_ENABLED is off")},
 		{cron.JobBillingMeter, time.Hour, meter.Run, unless(cfg.Billing.Enabled, "PUG_BILLING_ENABLED is off")},
