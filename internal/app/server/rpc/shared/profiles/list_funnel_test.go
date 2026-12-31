@@ -58,18 +58,19 @@ func inFunnelOn(minStep, maxStep int32, set func(*insightsv1.InsightQuerySpec)) 
 func funnelMessages(pages []*profilesv1.ListResponse) []string {
 	var out []string
 	for _, page := range pages {
-		line := "-"
+		parts := []string{"-"}
 		if c := page.GetFunnelCounts(); c != nil {
-			line = fmt.Sprintf("%d by %d without %d %d %d", c.GetCount(), c.GetPersonCount(),
+			parts[0] = fmt.Sprintf("%d by %d without %d %d %d", c.GetCount(), c.GetPersonCount(),
 				c.GetCookielessPersonCount(), c.GetCrawlerPersonCount(), c.GetDeletedPersonCount())
 		}
 		for _, p := range page.GetProfiles() {
-			line += ", " + p.GetId()
+			person := p.GetId()
 			if s := p.GetFunnelSummary(); s != nil {
-				line += fmt.Sprintf(" %d %v", s.GetCount(), s.GetValues())
+				person = fmt.Sprintf("%s %d %v", person, s.GetCount(), s.GetValues())
 			}
+			parts = append(parts, person)
 		}
-		out = append(out, line)
+		out = append(out, strings.Join(parts, ", "))
 	}
 	return out
 }
