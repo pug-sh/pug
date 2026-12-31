@@ -21,6 +21,7 @@ import (
 	goalsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/goals/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
+	savedeventsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1"
 )
 
 func equalsFilter(property, value string) *commonv1.PropertyFilter {
@@ -334,6 +335,23 @@ func TestSpecLimits(t *testing.T) {
 			return goalsv1.CreateRequest_builder{
 				DisplayName: proto.String(long(n)), Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			}.Build()
+		}},
+		{name: "a saved event's filters", limit: 50, want: "events.filters: repeated.max_items", build: func(n int) proto.Message {
+			return savedeventsv1.PreviewRequest_builder{Events: []*commonv1.EventFilter{
+				commonv1.EventFilter_builder{Kind: proto.String("signup"), Filters: filtersN(n)}.Build(),
+			}}.Build()
+		}},
+		{name: "a saved event's name", limit: 40, want: "display_name: string.max_len", build: func(n int) proto.Message {
+			return savedeventsv1.CreateRequest_builder{
+				DisplayName: proto.String(long(n)), Events: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()},
+			}.Build()
+		}},
+		{name: "a saved event's events", limit: 10, want: "events: repeated.max_items", build: func(n int) proto.Message {
+			events := make([]*commonv1.EventFilter, n)
+			for i := range events {
+				events[i] = commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()
+			}
+			return savedeventsv1.PreviewRequest_builder{Events: events}.Build()
 		}},
 		{name: "a profile list sort property", limit: 1024, want: "sort_property.property: string.max_len", build: func(n int) proto.Message {
 			return profilesv1.ListRequest_builder{
