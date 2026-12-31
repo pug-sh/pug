@@ -323,12 +323,14 @@ func (s pathScan) reaches() *chq.Query {
 	)
 }
 
-// timeLeft is SQL for whether there is time left for somebody whose time runs from the event at a place.
+// timeLeft is SQL for whether there is time left for somebody whose time runs from the event at a place, so that one more
+// event would still count now.
 func (s pathScan) timeLeft(place string) string {
 	if s.backward || !s.to.Add(s.limit).After(s.now) {
 		return "false" // for nobody. Without now in it, ClickHouse's query cache can answer the next request.
 	}
-	left := fmt.Sprintf("ms[%s] + %d > %d", place, s.limit.Milliseconds(), s.now.UnixMilli())
+	unit := s.timeUnit()
+	left := fmt.Sprintf("intDiv(ms[%s], %d) + %d >= %d", place, unit, s.limit.Milliseconds()/unit, s.now.UnixMilli()/unit)
 	if s.visit {
 		left += fmt.Sprintf(" AND visits[%s] = visits[-1] AND ms[-1] >= %d", place, s.now.Add(-visitPause).UnixMilli())
 	}

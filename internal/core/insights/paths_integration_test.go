@@ -409,7 +409,7 @@ func TestIntegration_PathsStillOpen(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 
 	signedUp, bought := kindIs("signed_up"), kindIs("bought")
-	week := durationpb.New(7 * 24 * time.Hour)
+	second, week := durationpb.New(time.Second), durationpb.New(7*24*time.Hour)
 	const end = 278 * time.Hour // of the dates
 	for i, tc := range []struct {
 		name  string
@@ -426,6 +426,11 @@ func TestIntegration_PathsStillOpen(t *testing.T) {
 		{"arrived", flowQuery{After: signedUp, Before: bought, Within: week}, "signed_up 277h, bought 277h1m", 300 * time.Hour, 0, end + 7*24*time.Hour},
 		{"dates until now", flowQuery{After: signedUp, Before: bought, Within: week}, "signed_up 277h", end, 1, 0},
 		{"bought ahead of the clock", flowQuery{After: signedUp, Before: bought, Within: week}, "signed_up 277h, bought 281h", 280 * time.Hour, 1, end + 7*24*time.Hour},
+		// Two events go by whole seconds, so one more still counts until the last of them is over, and one event to the millisecond.
+		{"the second that time ends in", flowQuery{After: signedUp, Before: bought, Within: second}, "signed_up 277h0.1s", 277*time.Hour + 1999*time.Millisecond, 1, 0},
+		{"the second after it", flowQuery{After: signedUp, Before: bought, Within: second}, "signed_up 277h0.1s", 277*time.Hour + 2*time.Second, 0, 0},
+		{"the last millisecond of it", flowQuery{After: signedUp, Before: signedUp, Within: second}, "signed_up 277h0.1s", 277*time.Hour + 1100*time.Millisecond, 1, 0},
+		{"the millisecond after it", flowQuery{After: signedUp, Before: signedUp, Within: second}, "signed_up 277h0.1s", 277*time.Hour + 1101*time.Millisecond, 0, 0},
 		{"on a visit", flowQuery{After: signedUp, Before: bought}, "signed_up 277h, viewed 277h20m", 277*time.Hour + 50*time.Minute, 1, 0},
 		{"a visit that is over", flowQuery{After: signedUp, Before: bought}, "signed_up 277h, viewed 277h20m", 277*time.Hour + 50*time.Minute + time.Millisecond, 0, 0},
 		{"on another visit", flowQuery{After: signedUp, Before: bought}, "signed_up 270h, viewed 277h45m", 277*time.Hour + 50*time.Minute, 0, 0},

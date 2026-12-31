@@ -105,17 +105,20 @@ func (w walker) together(events []action, i, j int) bool {
 	return true
 }
 
-// leads reports whether event i led to event j, as two steps of a funnel: they go by whole seconds, unless one event
-// could be both.
-func (w walker) leads(events []action, i, j int) bool {
-	a, b := events[i].at, events[j].at
+// clock is a time as two steps of a funnel are compared by it: whole seconds, unless one event could be both.
+func (w walker) clock(at time.Time) time.Time {
 	after, before := w.flow.GetAfter(), w.flow.GetBefore()
-	apart := after.GetKind() != "" && before.GetKind() != "" && after.GetKind() != before.GetKind() ||
-		len(after.GetFilters()) > 0 && len(before.GetFilters()) > 0 && after.GetFilters()[0].GetValue() != before.GetFilters()[0].GetValue()
-	if apart {
-		a, b = a.Truncate(time.Second), b.Truncate(time.Second)
+	if after.GetKind() != "" && before.GetKind() != "" && after.GetKind() != before.GetKind() ||
+		len(after.GetFilters()) > 0 && len(before.GetFilters()) > 0 && after.GetFilters()[0].GetValue() != before.GetFilters()[0].GetValue() {
+		return at.Truncate(time.Second)
 	}
-	return i != j && fits(after, events[i]) && w.inDates(events[i]) && fits(before, events[j]) &&
+	return at
+}
+
+// leads reports whether event i led to event j.
+func (w walker) leads(events []action, i, j int) bool {
+	a, b := w.clock(events[i].at), w.clock(events[j].at)
+	return i != j && fits(w.flow.GetAfter(), events[i]) && w.inDates(events[i]) && fits(w.flow.GetBefore(), events[j]) &&
 		!b.Before(a) && b.Sub(a) <= w.limit() && w.together(events, i, j)
 }
 
@@ -163,8 +166,8 @@ func (w walker) walk(events []action) (walk, bool) {
 	slices.SortFunc(events, func(a, b action) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(w.hashes[a.id], w.hashes[b.id])) })
 	columns := int(cmp.Or(w.flow.GetMaxHops(), 4)) + 1
 	last := events[len(events)-1].at
-	open := func(i int) bool { // for whom time runs from event i
-		return w.now.Before(events[i].at.Add(w.limit())) &&
+	open := func(i int) bool { // for whom time runs from event i, unless it is over for everybody
+		return !w.clock(w.now).After(w.clock(events[i].at).Add(w.limit())) && w.now.Before(w.to.Add(w.limit())) &&
 			(w.flow.HasWithin() || w.together(events, i, len(events)-1) && !last.Before(w.now.Add(-pause)))
 	}
 	cut := func(steps []string) walk {
