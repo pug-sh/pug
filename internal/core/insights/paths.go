@@ -107,7 +107,8 @@ func newPathScan(req *insightsv1.QueryRequest, projectID string, now time.Time) 
 // columns is how many nodes a path has room for, its picked events included.
 func (s pathScan) columns() int { return int(s.flow.maxHops) + 1 }
 
-// walks is a query with the CTE walks, one row for each person who did the picked event in the dates:
+// walks adds the CTE walks to q, which needs identity_union too. It has a row for each person who did the picked event in
+// the dates:
 //
 //	user_key  who
 //	nodes     their path from the picked event on, away from it, as numbers. It has at most a node for each column.
@@ -116,7 +117,7 @@ func (s pathScan) columns() int { return int(s.flow.maxHops) + 1 }
 //	pending   whether that, or their path, can still change
 //
 // The people of a chart and those of a list are the same, since both start from here.
-func (s pathScan) walks() (*chq.Query, error) {
+func (s pathScan) walks(q *chq.Query) (*chq.Query, error) {
 	picked, err := s.pickedEvents()
 	if err != nil {
 		return nil, err
@@ -125,7 +126,7 @@ func (s pathScan) walks() (*chq.Query, error) {
 	if err != nil {
 		return nil, err
 	}
-	return profiles.WithIdentityUnion(chq.NewQuery(), s.projectID).
+	return q.
 		With("picked", picked).
 		With("events_around", events).
 		With("people", s.people()).

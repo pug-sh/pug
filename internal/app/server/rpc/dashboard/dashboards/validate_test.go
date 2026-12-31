@@ -594,27 +594,6 @@ func TestInsightTileContent_RejectsUsualRange(t *testing.T) {
 	}
 }
 
-// A page that doesn't know after and before drops them as it reads a tile, and saves the board without them.
-func TestInsightTileContent_TakesNoUserFlowAtAnEvent(t *testing.T) {
-	bought := commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()
-	for name, tc := range map[string]struct {
-		flow    *insightsv1.UserFlowQuery
-		refused bool
-	}{
-		"from the start of a session": {&insightsv1.UserFlowQuery{}, false},
-		"after an event":              {insightsv1.UserFlowQuery_builder{After: bought}.Build(), true},
-		"before an event":             {insightsv1.UserFlowQuery_builder{Before: bought}.Build(), true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			spec := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(), UserFlow: tc.flow}.Build()
-			err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
-			if (err != nil) != tc.refused || err != nil && !violatesRule(err, "insight_tile.user_flow_drawable") {
-				t.Errorf("got %v, want it refused: %t", err, tc.refused)
-			}
-		})
-	}
-}
-
 func TestInsightTileContent_AcceptsHowOftenAndWeekdayHour(t *testing.T) {
 	for _, insightType := range []insightsv1.InsightType{insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR} {
 		spec := insightsv1.InsightQuerySpec_builder{

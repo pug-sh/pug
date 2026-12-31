@@ -5310,12 +5310,11 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"thresholds\x12;\n" +
 	"\x06header\x18\r \x01(\v2#.dashboard.dashboards.v1.TileHeaderR\x06header\x12S\n" +
 	"\rvisualization\x18\x0e \x01(\v2-.dashboard.dashboards.v1.VisualizationOptionsR\rvisualizationB\x10\n" +
-	"\acontent\x12\x05\xbaH\x02\b\x01\"\x91\x05\n" +
-	"\x12InsightTileContent\x12\xfa\x04\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xbf\x04\xbaH\xbb\x04\xba\x01\xce\x01\n" +
+	"\acontent\x12\x05\xbaH\x02\b\x01\"\xf5\x03\n" +
+	"\x12InsightTileContent\x12\xde\x03\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xa3\x03\xbaH\x9f\x03\xba\x01\xce\x01\n" +
 	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xba\x01\xc6\x01\n" +
-	"\x1binsight_tile.no_usual_range\x12Ya dashboard tile can't show INSIGHT_TYPE_USUAL_RANGE; use trends with include_usual_range\x1aLthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE\xba\x01\x98\x01\n" +
-	"\x1finsight_tile.user_flow_drawable\x12:dashboards can't show a user flow with after or before yet\x1a9!has(this.user_flow.after) && !has(this.user_flow.before)\xc8\x01\x01R\x04spec\"6\n" +
+	"\x1binsight_tile.no_usual_range\x12Ya dashboard tile can't show INSIGHT_TYPE_USUAL_RANGE; use trends with include_usual_range\x1aLthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE\xc8\x01\x01R\x04spec\"6\n" +
 	"\x13MarkdownTileContent\x12\x1f\n" +
 	"\x04body\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x01\x18\xa0\x8d\x06R\x04body\"\x17\n" +
 	"\x15UnreadableTileContent\"\x99\x03\n" +

@@ -54,20 +54,21 @@ func listEventAggregation(a profilesv1.ProfileListEventAggregation) (coreprofile
 	}
 }
 
-// checkConditionSize refuses a list by event or by funnel whose filters are
+// checkConditionSize refuses a list by event, funnel or path whose filters are
 // larger than an insight's spec may be, since ClickHouse wouldn't parse its
 // query. It measures only what the query holds, so every page of a list is
 // admitted alike.
 func checkConditionSize(req *profilesv1.ListRequest) error {
-	if !req.HasEventCondition() && !req.HasFunnelCondition() {
+	if !req.HasEventCondition() && !req.HasFunnelCondition() && !req.HasPathCondition() {
 		return nil
 	}
 	return coreinsights.CheckSpecSize(profilesv1.ListRequest_builder{
-		EventCondition: req.GetEventCondition(), FunnelCondition: req.GetFunnelCondition(), FilterGroups: req.GetFilterGroups(),
+		EventCondition: req.GetEventCondition(), FunnelCondition: req.GetFunnelCondition(), PathCondition: req.GetPathCondition(),
+		FilterGroups: req.GetFilterGroups(),
 	}.Build())
 }
 
-// conditionDigest names a request's event or funnel condition in its page
+// conditionDigest names a request's event, funnel or path condition in its page
 // tokens, and is empty without one. A digest says whether the next request asks
 // for the same list and keeps the condition's filter values, which can be
 // personal data, out of the token.
@@ -78,6 +79,8 @@ func conditionDigest(req *profilesv1.ListRequest) (string, error) {
 		condition = req.GetEventCondition()
 	case req.HasFunnelCondition():
 		condition = req.GetFunnelCondition()
+	case req.HasPathCondition():
+		condition = req.GetPathCondition()
 	default:
 		return "", nil
 	}

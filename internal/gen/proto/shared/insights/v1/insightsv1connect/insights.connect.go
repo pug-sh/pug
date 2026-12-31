@@ -65,7 +65,8 @@ type InsightsServiceClient interface {
 	//   lifetime value (LTV) and return on ad spend (ROAS).
 	// - INSIGHT_TYPE_NEW_AND_LOST: how many people are new, came back, stayed or were lost
 	//   in each day, week or month.
-	// - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
+	// - INSIGHT_TYPE_USER_FLOW: what people do step by step (a Sankey): from the start of a
+	//   session, after an event, before one, or between two.
 	// - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
 	//   most, or the most active people.
 	// - INSIGHT_TYPE_MAP: a number for each country.
@@ -224,7 +225,8 @@ type InsightsServiceHandler interface {
 	//   lifetime value (LTV) and return on ad spend (ROAS).
 	// - INSIGHT_TYPE_NEW_AND_LOST: how many people are new, came back, stayed or were lost
 	//   in each day, week or month.
-	// - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
+	// - INSIGHT_TYPE_USER_FLOW: what people do step by step (a Sankey): from the start of a
+	//   session, after an event, before one, or between two.
 	// - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
 	//   most, or the most active people.
 	// - INSIGHT_TYPE_MAP: a number for each country.

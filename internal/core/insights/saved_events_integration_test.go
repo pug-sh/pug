@@ -253,7 +253,7 @@ func TestIntegration_FunnelWithASavedEvent(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if counts, err := people.CountFunnel(t.Context(), "acme", list, false); err != nil || float64(counts.People) != step.GetTotal() {
+				if counts, err := people.CountInsight(t.Context(), "acme", list, false); err != nil || float64(counts.People) != step.GetTotal() {
 					t.Errorf("step %d lists %d people (%v), want the chart's %v", i, counts.People, err, step.GetTotal())
 				}
 			}

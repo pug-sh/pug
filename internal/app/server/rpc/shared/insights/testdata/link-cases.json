@@ -446,6 +446,88 @@
     "q": "e961AwogCAVSHAgCEgkkcGF0aG5hbWUiCwoJcGFnZV92aWV3KAMSEAoGCKiDq9kGEgYImL3R2QYYAg"
   },
   {
+    "name": "what people did after they signed up",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_USER_FLOW",
+        "userFlow": {
+          "after": {
+            "kind": "signup"
+          }
+        }
+      },
+      "timeRange": {
+        "from": "2026-12-22T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "6-sS7woOCAVSCkIICgZzaWdudXASEAoGCKiDq9kGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "the pages that led people to a purchase",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_USER_FLOW",
+        "userFlow": {
+          "nodeKind": "NODE_KIND_PROPERTY",
+          "nodeProperty": "$pathname",
+          "maxHops": 6,
+          "scope": {
+            "kind": "page_view"
+          },
+          "before": {
+            "kind": "purchase"
+          }
+        }
+      },
+      "timeRange": {
+        "from": "2026-12-22T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "c6AYfgosCAVSKAgCEgkkcGF0aG5hbWUiCwoJcGFnZV92aWV3KAZKCgoIcHVyY2hhc2USEAoGCKiDq9kGEgYImL3R2QYYAw"
+  },
+  {
+    "name": "what people did instead of paying within a week",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_USER_FLOW",
+        "userFlow": {
+          "after": {
+            "kind": "signup"
+          },
+          "before": {
+            "kind": "purchase",
+            "filters": [
+              {
+                "property": "plan",
+                "operator": "FILTER_OPERATOR_IN",
+                "values": [
+                  "pro",
+                  "team"
+                ],
+                "source": "PROPERTY_SOURCE_CUSTOM"
+              }
+            ]
+          },
+          "within": "604800s",
+          "leaveOut": [
+            "app_open"
+          ],
+          "didNotArrive": true
+        }
+      },
+      "timeRange": {
+        "from": "2026-12-22T18:30:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "ioLtIQpDCAVSP0IICgZzaWdudXBKIQoIcHVyY2hhc2USFQoEcGxhbhALIgNwcm8iBHRlYW0oAlIECID1JFoIYXBwX29wZW5gARIQCgYIqIOr2QYSBgiYvdHZBhgD"
+  },
+  {
     "name": "a ranking of products",
     "question": {
       "spec": {
