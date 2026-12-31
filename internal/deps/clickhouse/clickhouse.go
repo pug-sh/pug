@@ -310,6 +310,10 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 		slog.WarnContext(ctx, "ClickHouse reports no progress over HTTP, so an insight query that is too slow will look stalled; use a clickhouse:// address")
 	}
 
+	// Queries count on a join giving a column's default for what it doesn't find: a visitor who has no profile gets an empty
+	// profile id. A server's own settings can have it give NULL, and then all those visitors are one person.
+	opts.Settings["join_use_nulls"] = 0
+
 	conn, err := ch.Open(opts)
 	if err != nil {
 		slog.ErrorContext(ctx, "Unable to create ClickHouse connection", slogx.Error(err))
