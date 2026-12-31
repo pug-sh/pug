@@ -140,6 +140,8 @@ func TestList_ByFunnel(t *testing.T) {
 		{"the funnel's bots", profilesv1.ListRequest_builder{FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
 			spec.SetIncludeBots(true)
 		})}.Build(), []string{"4 by 4 without 0 0 0, anon-bot, anon-c, anon-b, anon-a"}},
+		{"bots for a funnel without them", profilesv1.ListRequest_builder{IncludeBots: proto.Bool(true), FunnelCondition: inFunnelOn(1, 1, nil)}.Build(),
+			[]string{"3 by 3 without 0 0 0, anon-c, anon-b, anon-a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string

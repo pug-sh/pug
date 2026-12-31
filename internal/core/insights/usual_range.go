@@ -12,6 +12,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/cookieless"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/usual"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/tzx"
 )
@@ -122,6 +123,13 @@ func daysBefore(t time.Time, days int) time.Time {
 	return forward
 }
 
+// sameHour returns the chart's hour that starts days before hour, at the same time of day. It returns
+// false when none does: the clocks skipped that time, or had moved by half an hour.
+func sameHour(hour time.Time, days int) (time.Time, bool) {
+	at := daysBefore(hour, days)
+	return at, at.Hour() == hour.Hour() && at.Minute() == hour.Minute() && hourStart(at).Equal(at)
+}
+
 // pastDaysQuery counts days, all in one read. Its rows are (day, hour, is_total, count, visitors,
 // size), day being an index into days. is_total marks a day's own row, whose hour means nothing.
 //
@@ -148,11 +156,12 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 			return "", nil, err
 		}
 		users := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
-		people := ""
+		ends, next := "at < ends", "at < next"
+		count = eventsOf(ends)
 		if excludeCookielessForAgg(req.GetSpec(), users) {
-			people = " AND cookieless = 0"
+			ends, next = ends+" AND cookieless = 0", next+" AND cookieless = 0"
 		}
-		visitors, size = "uniqMergeIf(u, at < ends"+people+")", "uniqMergeIf(u, at < next"+people+")"
+		visitors, size = visitorsOf(ends), visitorsOf(next)
 		if aggregationType(req) == users {
 			count = visitors
 		}
@@ -175,10 +184,20 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 		Build()
 }
 
+// eventsOf is how many events the pieces that cond keeps hold, as mixedCount has it.
+func eventsOf(cond string) string {
+	return "greatest(sumIf(n, " + cond + "), sumIf(in_events, " + cond + "))"
+}
+
+// visitorsOf is how many people did those events.
+func visitorsOf(cond string) string {
+	return "if(" + eventsOf(cond) + " > 0, uniqMergeIf(u, " + cond + "), 0)"
+}
+
 // pastEvents adds to q the pieces of an event: for each chart hour, last cut before it (at) and
-// whether its visitors are cookieless, how many events there are (n) and the state of their visitors
-// (u). They come from the 30-minute rollup where it serves the chart, but for the half hours that a
-// cut splits, which come from events.
+// whether its visitors are cookieless, how many events there are (n), how many of them were counted
+// from events (in_events) and the state of their visitors (u). They come from the 30-minute rollup
+// where it serves the chart, but for the half hours that a cut splits, which come from events.
 func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
 	from, to := cuts[0], cuts[len(cuts)-1]
 	conds, err := eventConditions(req, projectID)
@@ -192,7 +211,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 	events := chq.NewQuery().
 		Select(hour+" AS hour").
 		SelectExpr(lastCut("occur_time"), millis(cuts)).
-		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "count() AS n", "uniqState(distinct_id) AS u").
+		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "toInt64(count()) AS n", "n AS in_events", "uniqState(distinct_id) AS u").
 		From("events").
 		Where(chq.Eq("project_id", projectID), chq.Gte("occur_time", from), chq.Lt("occur_time", to)).
 		Where(conds...).
@@ -215,7 +234,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 		}
 	}
 	reads := []*chq.Query{chq.NewQuery().
-		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", "cnt AS n", "uniq_state AS u").
+		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", rollupNet+" AS n", "toInt64(0) AS in_events", "uniq_state AS u").
 		From(rollup30mTable).
 		Where(
 			chq.Eq("project_id", projectID),
@@ -305,13 +324,12 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 	for d, day := range days {
 		empty[d] = day.size < usualEmpty
 		for _, hour := range hours {
-			at := daysBefore(hour, day.back)
-			sameTime := at.Hour() == hour.Hour() && at.Minute() == hour.Minute()
+			at, ok := sameHour(hour, day.back)
 			past[d] = append(past[d], pastHour{
 				count:    day.hours[at.Unix()],
 				visitors: day.visitors[at.Unix()],
 				weekend:  isWeekend(at),
-				missing:  !sameTime || !hourStart(at).Equal(at),
+				missing:  !ok,
 			})
 		}
 	}
@@ -326,7 +344,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 					visitors = append(visitors, p.visitors)
 				}
 			}
-			if len(visitors) == 0 || median(visitors) < usualBusy {
+			if len(visitors) == 0 || usual.Median(visitors) < usualBusy {
 				continue
 			}
 			for d := range days {
@@ -346,7 +364,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 				ns, sizes = append(ns, n), append(sizes, day.size)
 			}
 		}
-		if len(ns) < atLeast || median(sizes) < usualFloor {
+		if len(ns) < atLeast || usual.Median(sizes) < usualFloor {
 			return nil
 		}
 		return ns
@@ -361,7 +379,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		return days[d].total, true
 	})
 	if len(totals) > 0 {
-		result.SetUsualTotal(median(totals))
+		result.SetUsualTotal(usual.Median(totals))
 	}
 	for h, hour := range hours {
 		band := withoutOdd(counts(usualBandDays, func(d int) (float64, bool) {
@@ -386,7 +404,7 @@ func withoutOdd(counts []float64) []float64 {
 	if len(counts) == 0 {
 		return nil
 	}
-	middle := median(counts)
+	middle := usual.Median(counts)
 	var kept []float64
 	for _, n := range counts {
 		if n <= middle*usualOdd && n*usualOdd >= middle {
@@ -397,11 +415,4 @@ func withoutOdd(counts []float64) []float64 {
 		return counts
 	}
 	return kept
-}
-
-// median returns the middle one of values, or the mean of the middle two. There must be one.
-func median(values []float64) float64 {
-	sorted := slices.Sorted(slices.Values(values))
-	n := len(sorted)
-	return (sorted[(n-1)/2] + sorted[n/2]) / 2
 }

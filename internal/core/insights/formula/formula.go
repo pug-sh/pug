@@ -1,11 +1,13 @@
-// Package formula checks the arithmetic a trend draws between its events. The
+// Package formula reads the arithmetic a trend draws between its events. The
 // app parses and evaluates formulas with the same grammar and runs a copy of
 // testdata/cases.json, so a change to either goes to both.
 package formula
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -42,15 +44,46 @@ func (t token) String() string {
 	return `"` + t.text + `"`
 }
 
-// Check parses expression for a chart of rows events, A the first, and refuses
-// a letter past the last.
+// Check is Parse for a caller that only wants to know whether it can.
 func Check(expression string, rows int) error {
-	_, err := Reads(expression, rows)
+	_, err := Parse(expression, rows)
 	return err
 }
 
-// Reads is Check, and returns the rows the formula reads, in order: 0 for A.
+// Reads is Parse for a caller that only wants the rows the formula reads.
 func Reads(expression string, rows int) ([]int, error) {
+	f, err := Parse(expression, rows)
+	if err != nil {
+		return nil, err
+	}
+	return f.Reads(), nil
+}
+
+// Formula is arithmetic between the numbers of a chart's rows.
+type Formula struct {
+	reads []int
+	root  term
+}
+
+// Reads returns the rows f reads, in order: 0 for A.
+func (f *Formula) Reads() []int { return f.reads }
+
+// Value works f out. rows holds a number for each row of the chart, NaN for one
+// without any. It returns false when that makes no number: a row that f reads
+// has none, a division by 0, or a result too large.
+func (f *Formula) Value(rows []float64) (float64, bool) {
+	v := f.root(rows)
+	return v, finite(v)
+}
+
+// term works out one part of a formula. Anything but a finite number is none.
+type term func(rows []float64) float64
+
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// Parse reads expression for a chart of rows events, A the first, and refuses
+// a letter past the last.
+func Parse(expression string, rows int) (*Formula, error) {
 	tokens, err := tokenize(expression, rows)
 	if err != nil {
 		return nil, err
@@ -59,7 +92,8 @@ func Reads(expression string, rows int) ([]int, error) {
 		return nil, fail("Write a formula, like B / A.")
 	}
 	p := parser{tokens: tokens}
-	if err := p.sum(); err != nil {
+	root, err := p.sum()
+	if err != nil {
 		return nil, err
 	}
 	if p.pos < len(tokens) {
@@ -75,7 +109,7 @@ func Reads(expression string, rows int) ([]int, error) {
 		}
 	}
 	slices.Sort(reads)
-	return slices.Compact(reads), nil
+	return &Formula{reads: slices.Compact(reads), root: root}, nil
 }
 
 func isDigit(c byte) bool  { return c >= '0' && c <= '9' }
@@ -164,84 +198,107 @@ func (p *parser) at(ops ...string) bool {
 	return p.pos < len(p.tokens) && p.tokens[p.pos].kind == operator && slices.Contains(ops, p.tokens[p.pos].text)
 }
 
-func (p *parser) sum() error {
-	if err := p.product(); err != nil {
-		return err
+func (p *parser) sum() (term, error) {
+	left, err := p.product()
+	for err == nil && p.at("+", "-") {
+		left, err = p.binary(left, p.product)
 	}
-	for p.at("+", "-") {
-		p.pos++
-		if err := p.product(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return left, err
 }
 
-func (p *parser) product() error {
-	if err := p.unary(); err != nil {
-		return err
+func (p *parser) product() (term, error) {
+	left, err := p.unary()
+	for err == nil && p.at("*", "/", "%") {
+		left, err = p.binary(left, p.unary)
 	}
-	for p.at("*", "/", "%") {
-		p.pos++
-		if err := p.unary(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return left, err
 }
 
-func (p *parser) unary() error {
+func (p *parser) unary() (term, error) {
 	if p.at("-") {
 		p.pos++
-		return p.unary()
+		operand, err := p.unary()
+		if err != nil {
+			return nil, err
+		}
+		return func(rows []float64) float64 { return -operand(rows) }, nil
 	}
-	if err := p.atom(); err != nil {
-		return err
+	base, err := p.atom()
+	if err == nil && p.at("**") {
+		return p.binary(base, p.unary)
 	}
-	if p.at("**") {
-		p.pos++
-		return p.unary()
-	}
-	return nil
+	return base, err
 }
 
-func (p *parser) atom() error {
+var operators = map[string]func(a, b float64) float64{
+	"+":  func(a, b float64) float64 { return a + b },
+	"-":  func(a, b float64) float64 { return a - b },
+	"*":  func(a, b float64) float64 { return a * b },
+	"/":  func(a, b float64) float64 { return a / b },
+	"%":  math.Mod,
+	"**": math.Pow,
+}
+
+// binary goes on from left: it takes the operator p is at, and what next reads.
+func (p *parser) binary(left term, next func() (term, error)) (term, error) {
+	operate := operators[p.tokens[p.pos].text]
+	p.pos++
+	right, err := next()
+	if err != nil {
+		return nil, err
+	}
+	return func(rows []float64) float64 {
+		a, b := left(rows), right(rows)
+		// Or no number ** 0 would be 1, and 1 / (A / 0) would be 0.
+		if !finite(a) || !finite(b) {
+			return math.NaN()
+		}
+		return operate(a, b)
+	}, nil
+}
+
+func (p *parser) atom() (term, error) {
 	if p.pos == len(p.tokens) {
-		return fail("Add a row or a number after %s.", p.tokens[p.pos-1])
+		return nil, fail("Add a row or a number after %s.", p.tokens[p.pos-1])
 	}
 	t := p.tokens[p.pos]
 	switch t.kind {
 	case value:
 		p.pos++
-		return nil
+		if row := strings.Index(letters, t.text); row >= 0 {
+			return func(rows []float64) float64 { return rows[row] }, nil
+		}
+		number, _ := strconv.ParseFloat(t.text, 64) // one too large for it is infinite, so none
+		return func([]float64) float64 { return number }, nil
 	case open:
 		p.pos++
 		p.depth++
-		if err := p.sum(); err != nil {
-			return err
+		inner, err := p.sum()
+		if err != nil {
+			return nil, err
 		}
 		if p.pos == len(p.tokens) {
-			return fail(`Close every "(" with a ")".`)
+			return nil, fail(`Close every "(" with a ")".`)
 		}
 		if p.tokens[p.pos].kind != closing {
-			return p.missingOperator()
+			return nil, p.missingOperator()
 		}
 		p.pos++
 		p.depth--
-		return nil
+		return inner, nil
 	case closing:
 		if p.depth == 0 {
-			return fail(`There's a ")" with no "(" before it.`)
+			return nil, fail(`There's a ")" with no "(" before it.`)
 		}
 		if p.tokens[p.pos-1].kind == open {
-			return fail("Put a row or a number inside the parentheses.")
+			return nil, fail("Put a row or a number inside the parentheses.")
 		}
 	case operator:
 		if p.pos == 0 {
-			return fail("Start with a row or a number, not %s.", t)
+			return nil, fail("Start with a row or a number, not %s.", t)
 		}
 	}
-	return fail("Add a row or a number after %s.", p.tokens[p.pos-1])
+	return nil, fail("Add a row or a number after %s.", p.tokens[p.pos-1])
 }
 
 func (p *parser) missingOperator() error {

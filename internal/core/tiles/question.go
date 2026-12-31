@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/dashboards"
@@ -62,25 +63,33 @@ func asked(ctx context.Context, t dbread.ListInsightTilesByProjectIDsRow, out ma
 	if err != nil {
 		return fmt.Errorf("load its project's timezone: %w", err)
 	}
-	q := question{projectID: t.ProjectID, tileID: t.ID, spec: spec, timezone: t.ReportingTimezone, loc: loc}
-	compares := dashboards.ComparePeriodFromDB(ctx, t.Compare) == dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR
-	// Every granularity, because the app can change the board's: it asks a 1-year board that is
-	// saved by day by week.
-	for n := range insightsv1.Granularity_name {
-		g := insightsv1.Granularity(n)
-		if tilecache.OldAfter(g) == 0 {
-			continue
+	add := func(spec *insightsv1.InsightQuerySpec, before bool) error {
+		q := question{projectID: t.ProjectID, tileID: t.ID, spec: spec, timezone: t.ReportingTimezone, loc: loc}
+		// Every granularity, because the app can change the board's: it asks a 1-year board that is
+		// saved by day by week.
+		for n := range insightsv1.Granularity_name {
+			g := insightsv1.Granularity(n)
+			if tilecache.OldAfter(g) == 0 {
+				continue
+			}
+			hash, err := tilecache.Hash(dashboards.TileQuery(spec, nil, g, t.ReportingTimezone))
+			if err != nil {
+				return fmt.Errorf("hash its query: %w", err)
+			}
+			out[asks{hash: hash, days: days, before: before}] = q
 		}
-		hash, err := tilecache.Hash(dashboards.TileQuery(spec, nil, g, t.ReportingTimezone))
-		if err != nil {
-			return fmt.Errorf("hash its query: %w", err)
-		}
-		out[asks{hash: hash, days: days}] = q
-		if compares {
-			out[asks{hash: hash, days: days, before: true}] = q
-		}
+		return nil
 	}
-	return nil
+	if err := add(spec, false); err != nil {
+		return err
+	}
+	if dashboards.ComparePeriodFromDB(ctx, t.Compare) != dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR {
+		return nil
+	}
+	// The chart draws no usual range for the period before, so the app asks for none.
+	spec = proto.CloneOf(spec)
+	spec.ClearIncludeUsualRange()
+	return add(spec, true)
 }
 
 // request is what q asks at now.
