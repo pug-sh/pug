@@ -20,10 +20,11 @@ func conversionEnd(to time.Time, limit time.Duration, now time.Time) time.Time {
 	return end
 }
 
-// finalTime is when the last of those who started before to has had all of limit, so that no more of them can finish. It
-// is zero once that is over, and for dates that go on until now, whose counts rise anyway.
+// finalTime is when the last of those who started before to has had all of limit, or as much of it as conversionEnd
+// counts, so that no more of them can finish. It is zero once that is over, and for dates that go on until now, whose
+// counts rise anyway.
 func finalTime(to time.Time, limit time.Duration, now time.Time) time.Time {
-	final := to.Add(limit)
+	final := to.Add(min(limit, maxAfterDates))
 	if !to.Before(now.Add(-liveSlack)) || !final.After(now) {
 		return time.Time{}
 	}
