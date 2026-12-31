@@ -45,7 +45,7 @@ func TestWhichWindowsHaveAUsualRange(t *testing.T) {
 				now = c.now
 			}
 			req := usualTrend(t, byDay, c.tz, "Jan 1 00:00", "Jan 3 00:00") // dates of its own, which play no part
-			u, err := usualOfBucket(req, TimeWindow{clock(t, c.tz, c.from), clock(t, c.tz, c.to)}, clock(t, c.tz, now))
+			_, u, err := usualOfBucket(req, TimeWindow{clock(t, c.tz, c.from), clock(t, c.tz, c.to)}, clock(t, c.tz, now))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -63,21 +63,32 @@ func TestWhichWindowsHaveAUsualRange(t *testing.T) {
 // Without the days before, a count goes out without a range. But a ClickHouse that fails would fail what is asked beside it too.
 func TestUsualOfWindow_WhenTheDaysBeforeCannotBeRead(t *testing.T) {
 	broken := errors.New("broken")
-	failing := heldConn{started: make(chan struct{}, 8), ends: make(chan heldResult, 1)}
-	failing.ends <- heldResult{err: broken}
-	req, day := usualTrend(t, byDay, "UTC", "Jan 1 00:00", "Jan 3 00:00"), TimeWindow{clock(t, "UTC", "Nov 30 00:00"), clock(t, "UTC", "Dec 1 00:00")}
+	events := usualTrend(t, byDay, "UTC", "Jan 1 00:00", "Jan 3 00:00")
+	sessions := proto.CloneOf(events)
+	sessions.GetSpec().SetEvents(nil)
+	sessions.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build())
+	day := TimeWindow{clock(t, "UTC", "Nov 30 00:00"), clock(t, "UTC", "Dec 1 00:00")}
 	now := clock(t, "UTC", "Dec 20 12:00")
-
-	if _, _, ok, err := NewExecutor(insightstest.OverMemory{}).UsualOfWindow(t.Context(), "proj", req, nil, day, now); ok || err != nil {
-		t.Errorf("past a limit: %t, %v; want no range and no error", ok, err)
-	}
-	if _, _, ok, err := NewExecutor(failing).UsualOfWindow(t.Context(), "proj", req, nil, day, now); ok || !errors.Is(err, broken) {
-		t.Errorf("a broken ClickHouse: %t, %v; want %v", ok, err, broken)
-	}
-	two := TimeWindow{day.From, day.To.AddDate(0, 0, 1)}
-	unread := heldConn{started: make(chan struct{}, 8)}
-	if _, _, ok, err := NewExecutor(unread).UsualOfWindow(t.Context(), "proj", req, nil, two, now); ok || err != nil || len(unread.started) != 0 {
-		t.Errorf("two days: %t, %v after %d queries; want no range, no error and no query", ok, err, len(unread.started))
+	for _, c := range []struct {
+		name  string
+		req   *insightsv1.QueryRequest
+		cause error // that the failure names; a trend's names none
+	}{{"events", events, broken}, {"sessions", sessions, nil}} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, _, ok, err := NewExecutor(insightstest.OverMemory{}).UsualOfWindow(t.Context(), "proj", c.req, nil, day, now); ok || err != nil {
+				t.Errorf("past a limit: %t, %v; want no range and no error", ok, err)
+			}
+			failing := heldConn{started: make(chan struct{}, 8), ends: make(chan heldResult, 1)}
+			failing.ends <- heldResult{err: broken}
+			if _, _, ok, err := NewExecutor(failing).UsualOfWindow(t.Context(), "proj", c.req, nil, day, now); ok || err == nil || c.cause != nil && !errors.Is(err, c.cause) {
+				t.Errorf("a broken ClickHouse: %t, %v; want an error, %v", ok, err, c.cause)
+			}
+			two := TimeWindow{day.From, day.To.AddDate(0, 0, 1)}
+			unread := heldConn{started: make(chan struct{}, 8)}
+			if _, _, ok, err := NewExecutor(unread).UsualOfWindow(t.Context(), "proj", c.req, nil, two, now); ok || err != nil || len(unread.started) != 0 {
+				t.Errorf("two days: %t, %v after %d queries; want no range, no error and no query", ok, err, len(unread.started))
+			}
+		})
 	}
 }
 
@@ -86,7 +97,7 @@ func TestUsualOfBucket_LeavesTheChartAlone(t *testing.T) {
 	req := usualTrend(t, byHour, "UTC", "Jan 1 00:00", "Jan 3 00:00")
 	req.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
 	before := proto.CloneOf(req)
-	u, err := usualOfBucket(req, TimeWindow{clock(t, "UTC", "Nov 30 00:00"), clock(t, "UTC", "Dec 1 00:00")}, clock(t, "UTC", "Dec 20 12:00"))
+	_, u, err := usualOfBucket(req, TimeWindow{clock(t, "UTC", "Nov 30 00:00"), clock(t, "UTC", "Dec 1 00:00")}, clock(t, "UTC", "Dec 20 12:00"))
 	if err != nil || u == nil {
 		t.Fatalf("%v, %v; want a day", u, err)
 	}

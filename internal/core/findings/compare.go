@@ -16,9 +16,10 @@ import (
 )
 
 // Compare returns a chart's figure after a note, and over the same span of the weeks before it, as
-// Explain picks them. The comparison is unset when there is nothing to compare. timezone is the
-// project's, empty for UTC. It fails with annotations.ErrNotFound, with an insights.LimitError, or
-// with an insights.InvalidQueryError for a filter the chart would refuse too.
+// Explain picks them. A count is usual, or not, as Explain has it. The comparison is unset when there
+// is nothing to compare. timezone is the project's, empty for UTC. It fails with
+// annotations.ErrNotFound, with an insights.LimitError, or with an insights.InvalidQueryError for a
+// filter the chart would refuse too.
 func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *annotationsv1.CompareRequest, now time.Time) (*annotationsv1.CompareResponse, error) {
 	loc, err := location(ctx, projectID, timezone)
 	if err != nil {
@@ -47,6 +48,8 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 	compared := make([]*annotationsv1.ComparedWindow, len(windows))
 	var since time.Time
 	var notes []*annotationsv1.Annotation
+	var low, high float64
+	var drawn bool // whether the chart has a usual range after the note
 	eg, egCtx := errgroup.WithContext(ctx)
 	for i, w := range windows {
 		eg.Go(func() error {
@@ -62,6 +65,12 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 		since, notes, err = s.history(egCtx, projectID, kind, window, weeks)
 		return err
 	})
+	if isCount(spec) {
+		eg.Go(func() (err error) {
+			low, high, drawn, err = s.counts.UsualOfWindow(egCtx, projectID, chart, nil, window, now)
+			return err
+		})
+	}
 	if err := eg.Wait(); err != nil {
 		return nil, fmt.Errorf("compare: %w", err)
 	}
@@ -95,7 +104,17 @@ func (s *Service) Compare(ctx context.Context, projectID, timezone string, req *
 	near := slices.DeleteFunc(notesNear(notes, window), func(n *annotationsv1.Annotation) bool { return n.GetId() == note.GetId() })
 	comparison := annotationsv1.Comparison_builder{After: after, Earlier: earlier, Annotations: listable(near)}
 	if len(kept) > 0 && isCount(spec) {
-		comparison.Usual = proto.Bool(Usual(int64(after.GetValue()), kept))
+		count, usual := int64(after.GetValue()), usualBeside(kept)
+		if drawn {
+			usual = usualCounts{int64(low), int64(high)}
+			comparison.UsualLow, comparison.UsualHigh = &low, &high
+		}
+		var before int64
+		for _, n := range kept {
+			before += n
+		}
+		fell := count*int64(len(kept)) < before && countsVisitors(spec) && fallNoted(notes, window)
+		comparison.Usual = proto.Bool(usual.hold(count) && !fell)
 	}
 	return annotationsv1.CompareResponse_builder{Comparison: comparison.Build()}.Build(), nil
 }
