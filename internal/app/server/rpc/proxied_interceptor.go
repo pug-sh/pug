@@ -39,16 +39,16 @@ type proxyNotes interface {
 func ProxiedInterceptor(notes proxyNotes) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			v, err := visitor.FromHeader(req.Header())
-			if errors.Is(err, visitor.ErrAbsent) {
+			v, badHeader := visitor.FromHeader(req.Header())
+			if errors.Is(badHeader, visitor.ErrAbsent) {
 				return next(ctx, req)
 			}
-			principal, _ := getPrincipalFromContext(ctx)
-			if principal == nil || principal.Project == nil || principal.AuthType != AuthTypePublicKey {
+			principal, err := MustGetPrincipalWithProject(ctx)
+			if err != nil || principal.AuthType != AuthTypePublicKey {
 				return ignoreVisitor(ctx, "private_key", v, next, req)
 			}
 			project := principal.Project
-			if err != nil {
+			if badHeader != nil {
 				return ignoreVisitor(ctx, "bad_header", v, next, req)
 			}
 			if len(project.Proxies) == 0 {
