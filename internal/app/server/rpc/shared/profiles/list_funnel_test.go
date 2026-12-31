@@ -95,7 +95,9 @@ func TestList_ByFunnel(t *testing.T) {
 			})
 		}
 	}
+	did("anon-a", "", nil, "visit")
 	did("anon-a", "A-1", nil, "checkout")
+	did("anon-b", "", nil, "visit")
 	did("anon-b", "B-1", nil, "checkout")
 	did("anon-c", "C-2", nil, "checkout")
 	did("anon-c", "C-1", nil, "checkout")
@@ -114,6 +116,14 @@ func TestList_ByFunnel(t *testing.T) {
 	ofSaved := profilesv1.ListRequest_builder{PageSize: proto.Int32(1), FunnelCondition: inFunnelOn(1, 1, func(spec *insightsv1.InsightQuerySpec) {
 		spec.GetEvents()[0].GetEvent().SetKind("@" + saved[0].ID)
 	})}.Build()
+	bySaved := inFunnelOn(2, 2, func(spec *insightsv1.InsightQuerySpec) {
+		visit := insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("visit")}.Build()}.Build()
+		spec.GetEvents()[0].GetEvent().SetKind("@" + saved[0].ID)
+		spec.SetEvents(slices.Insert(spec.GetEvents(), 0, visit))
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("order_id")}.Build()})
+		spec.SetBreakdownStep(2)
+	})
+	bySaved.SetBreakdown(map[string]string{"order_id": "B-1"})
 	executor := insights.NewExecutor(ch.Conn)
 	server := NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor),
 		insights.NewService(executor, insightstest.NoRedis(), insights.WithSavedEvents(saved)))
@@ -152,6 +162,7 @@ func TestList_ByFunnel(t *testing.T) {
 			spec.SetIncludeBots(true)
 		})}.Build(), []string{"4 by 4 without 0 0 0, anon-bot, anon-c, anon-b, anon-a"}},
 		{"from a saved event", ofSaved, []string{"2 by 2 without 0 0 0, anon-b", "-, anon-a"}},
+		{"of one value of a saved event", profilesv1.ListRequest_builder{FunnelCondition: bySaved}.Build(), []string{"1 by 1 without 0 0 0, anon-b"}},
 		{"bots for a funnel without them", profilesv1.ListRequest_builder{IncludeBots: proto.Bool(true), FunnelCondition: inFunnelOn(1, 1, nil)}.Build(),
 			[]string{"3 by 3 without 0 0 0, anon-c, anon-b, anon-a"}},
 	} {
