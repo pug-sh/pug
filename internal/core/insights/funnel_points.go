@@ -39,17 +39,20 @@ func conversionLimit(req *insightsv1.QueryRequest) time.Duration {
 // afterLastPlace is more than any place (see placesExpr), and what is left of it by 32 is no step's.
 const afterLastPlace uint64 = 1<<64 - 32
 
+// FunnelPointsQuery is the compiled SQL for a funnel's steps and its points. Its rows aren't those of a FunnelQuery.
+type FunnelPointsQuery struct{ FunnelQuery }
+
 // BuildFunnelPointsQuery returns SQL for a funnel's steps and its points (buildFunnelPoints).
-func BuildFunnelPointsQuery(req *insightsv1.QueryRequest, projectID string, now time.Time) (FunnelQuery, error) {
+func BuildFunnelPointsQuery(req *insightsv1.QueryRequest, projectID string, now time.Time) (FunnelPointsQuery, error) {
 	q, err := buildFunnelPoints(req, projectID, now)
 	if err != nil {
-		return FunnelQuery{}, err
+		return FunnelPointsQuery{}, err
 	}
 	sql, args, err := q.WithQueryCache(analyticsCacheTTL).WithSpillThreshold(insightsSpillThresholdBytes).Build()
 	if err != nil {
-		return FunnelQuery{}, fmt.Errorf("funnel points: %w", err)
+		return FunnelPointsQuery{}, fmt.Errorf("funnel points: %w", err)
 	}
-	return FunnelQuery{sql: sql, args: args, properties: breakdownProps(req.GetSpec().GetBreakdowns())}, nil
+	return FunnelPointsQuery{FunnelQuery{sql: sql, args: args, properties: breakdownProps(req.GetSpec().GetBreakdowns())}}, nil
 }
 
 // buildFunnelPoints reads the events once for a funnel's steps and its points. A row has those who started in one
@@ -166,16 +169,19 @@ type funnelPart struct {
 
 // queryFunnelPoints runs q, which BuildFunnelPointsQuery made of req. It returns the steps in QueryFunnel's order, and
 // the points.
-func (e *Executor) queryFunnelPoints(ctx context.Context, projectID string, req *insightsv1.QueryRequest, q FunnelQuery, now time.Time) ([]FunnelRow, []funnelPart, error) {
+func (e *Executor) queryFunnelPoints(ctx context.Context, projectID string, req *insightsv1.QueryRequest, q FunnelPointsQuery, now time.Time) ([]FunnelRow, []funnelPart, error) {
 	loc, err := tzx.Load(req.GetTimezone())
 	if err != nil {
 		return nil, nil, fmt.Errorf("queryFunnelPoints: %w", err)
 	}
 	from, to := req.GetTimeRange().GetFrom().AsTime(), req.GetTimeRange().GetTo().AsTime()
-	// Each bucket ends when the next one starts, and can rise until whoever started last in it has had all their time.
+	// Each bucket ends when the next one starts, and can rise until whoever started last in it has had all their time, or
+	// until conversionEnd reads no further.
 	buckets, rising := append(chartBuckets(req.GetGranularity(), from.In(loc), to), to), to
-	for i := len(buckets) - 1; i > 0 && buckets[i].After(now.Add(-conversionLimit(req))); i-- {
-		rising = buckets[i-1]
+	if now.Before(to.Add(maxAfterDates)) {
+		for i := len(buckets) - 1; i > 0 && buckets[i].After(now.Add(-conversionLimit(req))); i-- {
+			rising = buckets[i-1]
+		}
 	}
 
 	var counts []FunnelRow
@@ -218,7 +224,7 @@ func (e *Executor) queryFunnelPoints(ctx context.Context, projectID string, req 
 
 // funnelByTryWithPoints runs both queries of a funnel by try over time: triesQ for its steps, as without points, and
 // pointsQ.
-func (e *Executor) funnelByTryWithPoints(ctx context.Context, projectID string, req *insightsv1.QueryRequest, triesQ FunnelTimingQuery, pointsQ FunnelQuery, now time.Time) (*insightsv1.FunnelResult, error) {
+func (e *Executor) funnelByTryWithPoints(ctx context.Context, projectID string, req *insightsv1.QueryRequest, triesQ FunnelTimingQuery, pointsQ FunnelPointsQuery, now time.Time) (*insightsv1.FunnelResult, error) {
 	var result *insightsv1.FunnelResult
 	var parts []funnelPart
 	eg, egCtx := e.group(ctx)

@@ -121,12 +121,14 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 			TimeRange:   timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
-		for name, build := range map[string]func(*insightsv1.QueryRequest, string, time.Time) (insights.FunnelQuery, error){
-			"counts": insights.BuildFunnelCountsQuery, "points": insights.BuildFunnelPointsQuery,
+		type query interface{ SQL() string }
+		for name, build := range map[string]func() (query, error){
+			"counts": func() (query, error) { return insights.BuildFunnelCountsQuery(req, "p1", time.Now()) },
+			"points": func() (query, error) { return insights.BuildFunnelPointsQuery(req, "p1", time.Now()) },
 		} {
 			for _, include := range []bool{false, true} {
 				req.GetSpec().SetIncludeCookieless(include)
-				q, err := build(req, "p1", time.Now())
+				q, err := build()
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -109,9 +109,9 @@ Some properties are only there later on: how somebody pays isn't known before th
 With `include_points`, a funnel also says for each bucket of `granularity` how many people took the first step in it, and how many of them the last one (`FunnelSeries.points`). So a chart can show whether the conversion rate gets better. One query has the steps and the points (`buildFunnelPoints` in `funnel_points.go`). With `same_properties` it runs beside the one that has the tries' steps.
 
 - **Somebody counts in the bucket they started in,** whenever they finish, and in every bucket they start in. If only their very first start counted, the later buckets would be without the regulars, and the rate would move by itself. So the points don't add up to the steps.
-- **A bucket's rate is that of the funnel over its dates alone,** since a funnel follows people past the end of its range as well ([Funnel Steps](#funnel-steps)).
+- **A bucket's rate is that of the funnel over its dates alone with the same `conversion_window`,** since a funnel follows people past the end of its range as well ([Funnel Steps](#funnel-steps)). Without one, the shorter dates would get a shorter limit.
 - **There is always a limit.** Without one, whoever starts on the last day has less time than whoever starts on the first, and the rate falls towards the end. For a request without a `conversion_window`, `conversionLimit` picks one that fits the range. The steps and their times go by it too, and `FunnelResult.conversion_window` says which it was.
-- **`still_counting` marks the buckets that can still rise:** those that end less than the limit before now. An answer that Redis stored says how it was then.
+- **`still_counting` marks the buckets that can still rise:** those that end less than the limit before now. Seven years after the range none can, whatever the limit, since no later event counts. An answer that Redis stored says how it was then.
 - **Breakdowns:** in each bucket, somebody is under the values of their first start in that bucket. `breakdown_limit` keeps the largest by the first step, as it does without points, and after them the values that only later starts had. Those have points and nobody at their steps.
 - **With a later `breakdown_step`,** a bucket has whoever started in it and then got to that step within the limit, under the values they had there. So the rate goes from that step to the last one. Whoever never got there has no points.
 - **How it counts:** `windowFunnel` only says how far somebody's best start got, and here every start matters. So the query sorts each person's events by their places, goes through them once from the last to the first, and notes for each one when the steps after it are done (`arrayReverseFill`, once for each step but the first). A start made it if the last step is done within the limit. The values of a later step come along on the same way, since looking them up for each start would copy all of them every time.
@@ -420,7 +420,7 @@ Always use the type-specific builders; they provide compile-time safety between 
 | Funnel (counts)      | `BuildFunnelCountsQuery`   | `FunnelQuery`         |
 | Funnel (with timing) | `BuildFunnelTimingQuery`   | `FunnelTimingQuery`   |
 | Funnel (by try)      | `BuildFunnelTimingQuery`   | `FunnelTimingQuery`   |
-| Funnel (over time)   | `BuildFunnelPointsQuery`   | `FunnelQuery`         |
+| Funnel (over time)   | `BuildFunnelPointsQuery`   | `FunnelPointsQuery`   |
 | Retention            | `BuildRetentionQuery`      | `RetentionQuery`      |
 | User flow            | `BuildUserFlowQuery`       | `UserFlowQuery`       |
 | Top K                | `BuildTopKQuery`           | `TopKQuery`           |

@@ -572,7 +572,8 @@ message InsightQuerySpec {
   // per try with same_properties. The first step has to be in time_range, but the
   // later ones also count after it, as long as this time isn't over. So the counts
   // of a time_range that has just ended can still rise (see FunnelResult.final_time).
-  // Absent means that every step has to be in time_range, however long it took.
+  // Absent means that every step has to be in time_range, however long it took, or with
+  // include_points a limit that fits time_range.
   // Must be a whole-second value of at least 1 second: windowFunnel only accepts
   // integer-second windows, so sub-second precision would be silently truncated.
   google.protobuf.Duration conversion_window = 7 [

@@ -37,16 +37,20 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		}
 		return e.funnelByTryWithPoints(ctx, projectID, req, q, pointsQ, now)
 	}
-	count := BuildFunnelCountsQuery
+	var countsQ FunnelQuery
+	var pointsQ FunnelPointsQuery
+	var err error
 	if points {
-		count = BuildFunnelPointsQuery
+		pointsQ, err = BuildFunnelPointsQuery(req, projectID, now)
+	} else {
+		countsQ, err = BuildFunnelCountsQuery(req, projectID, now)
 	}
-	countsQ, err := count(req, projectID, now)
 	if err != nil {
 		return nil, invalid(err)
 	}
+	properties := breakdownProps(req.GetSpec().GetBreakdowns())
 	var timingQ FunnelTimingQuery
-	timed, split := req.GetSpec().GetIncludeStepTiming(), countsQ.NumBreakdowns() > 0
+	timed, split := req.GetSpec().GetIncludeStepTiming(), len(properties) > 0
 	if timed {
 		if timingQ, err = BuildFunnelTimingQuery(req, projectID, now); err != nil {
 			return nil, invalid(err)
@@ -62,7 +66,7 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		one, endTurn := one.inOneTurn()
 		defer endTurn()
 		if points {
-			counts, parts, err = one.queryFunnelPoints(egCtx, projectID, req, countsQ, now)
+			counts, parts, err = one.queryFunnelPoints(egCtx, projectID, req, pointsQ, now)
 		} else {
 			counts, err = one.QueryFunnel(egCtx, projectID, countsQ)
 		}
@@ -77,7 +81,7 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 			}
 		}
 		// The rest has no times, and a value called "$others" is part of it.
-		delete(shown, breakdownKey(slices.Repeat([]string{othersBucket}, countsQ.NumBreakdowns())))
+		delete(shown, breakdownKey(slices.Repeat([]string{othersBucket}, len(properties))))
 		times, err = one.QueryFunnelTiming(egCtx, projectID, timingQ, shown)
 		return err
 	})
@@ -97,7 +101,7 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 		return nil, queryFailed(err)
 	}
 
-	series, err := GroupFunnelSeries(ctx, MergeFunnelCountsAndTiming(counts, times), countsQ.Properties())
+	series, err := GroupFunnelSeries(ctx, MergeFunnelCountsAndTiming(counts, times), properties)
 	if err != nil {
 		return nil, queryFailed(err)
 	}

@@ -180,7 +180,8 @@ func TestIntegration_FunnelPointsPickALimit(t *testing.T) {
 	}
 }
 
-// A bucket is final once the limit is over for whoever started in its last second.
+// A bucket is final once the limit is over for whoever started in its last second, or seven years after the dates, since
+// no later event counts.
 func TestIntegration_FunnelPointsStillCounting(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -192,19 +193,23 @@ func TestIntegration_FunnelPointsStillCounting(t *testing.T) {
 		events = append(events, action{kind: "app_open", user: "ann", at: utc(3, day, 10, 0)})
 	}
 	insertActions(t, ch.Conn, "acme", events...)
+	const twoDays, year = 2 * 24 * time.Hour, 365 * 24 * time.Hour
 	for _, tc := range []struct {
-		name string
-		to   time.Time
-		now  time.Time
-		want string // the first day that can still rise, "" for none
+		name  string
+		limit time.Duration
+		to    time.Time
+		now   time.Time
+		want  string // the first day that can still rise, "" for none
 	}{
-		{"a second before March 4's two days are over", utc(3, 8, 0, 0), utc(3, 7, 0, 0).Add(-time.Second), "Mar 4"},
-		{"once they are over", utc(3, 8, 0, 0), utc(3, 7, 0, 0), "Mar 5"},
-		{"until now, in the middle of a day", utc(3, 7, 12, 0), utc(3, 7, 12, 0), "Mar 5"},
-		{"the last day ends with the dates", utc(3, 7, 12, 0), utc(3, 9, 12, 0), ""},
-		{"a second earlier", utc(3, 7, 12, 0), utc(3, 9, 12, 0).Add(-time.Second), "Mar 7"},
+		{"a second before March 4's two days are over", twoDays, utc(3, 8, 0, 0), utc(3, 7, 0, 0).Add(-time.Second), "Mar 4"},
+		{"once they are over", twoDays, utc(3, 8, 0, 0), utc(3, 7, 0, 0), "Mar 5"},
+		{"until now, in the middle of a day", twoDays, utc(3, 7, 12, 0), utc(3, 7, 12, 0), "Mar 5"},
+		{"the last day ends with the dates", twoDays, utc(3, 7, 12, 0), utc(3, 9, 12, 0), ""},
+		{"a second earlier", twoDays, utc(3, 7, 12, 0), utc(3, 9, 12, 0).Add(-time.Second), "Mar 7"},
+		{"eight years, a second before seven are over", 8 * year, utc(3, 8, 0, 0), utc(3, 8, 0, 0).Add(7*year - time.Second), "Mar 2"},
+		{"eight years, once seven are over", 8 * year, utc(3, 8, 0, 0), utc(3, 8, 0, 0).Add(7 * year), ""},
 	} {
-		req := overTime(funnelReq(2*24*time.Hour, funnelStep("app_open"), funnelStep("purchase")))
+		req := overTime(funnelReq(tc.limit, funnelStep("app_open"), funnelStep("purchase")))
 		req.SetTimeRange(statsRange(utc(3, 2, 0, 0), tc.to))
 		resp, err := insights.ExecuteQuery(t.Context(), e, "acme", req, tc.now)
 		if err != nil {
