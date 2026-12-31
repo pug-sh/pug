@@ -1,10 +1,12 @@
 package insights_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -191,6 +193,63 @@ func TestIntegration_UsualRangeOfAChart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// In a formula, a chart has a 0 for an average on a day when only the other event happened. Its line shows that number, so it has a
+// range there as well.
+func TestIntegration_UsualRangeOfAnAverageBesideACount(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	var events []testutil.Event
+	happens := func(kind string, at time.Time, custom map[string]string) {
+		events = append(events, testutil.Event{
+			EventID: uuid.NewString(), ProjectID: "proj", DistinctID: "ada", SessionID: uuid.NewString(), Kind: kind, Custom: custom, OccurTime: at,
+		})
+	}
+	for day := range 31 {
+		happens("page_view", utc(3, 1+day, 9, 0), nil)
+		if day%5 != 0 {
+			happens("purchase", utc(3, 1+day, 10, 0), map[string]string{"amount": "20"})
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch.Conn, events...)
+
+	purchases, views := amounts("purchase", aggAvg), eventRow("page_view", aggTotal)
+	purchases.SetHidden(true)
+	views.SetHidden(true)
+	resp, err := insights.ExecuteQuery(t.Context(), insights.NewExecutor(ch.Conn), "proj", insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType:       insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events:            []*insightsv1.EventQuery{purchases, views},
+			Formulas:          []*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A + B")}.Build()},
+			IncludeUsualRange: proto.Bool(true),
+		}.Build(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(utc(3, 30, 0, 0)), To: timestamppb.New(utc(4, 1, 0, 0))}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+		Timezone:    proto.String("UTC"),
+	}.Build(), utc(4, 1, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var averages, ranges []string
+	for _, s := range resp.GetTrends().GetSeries() {
+		for _, p := range s.GetPoints() {
+			if s.GetEventIndex() == 0 {
+				averages = append(averages, fmt.Sprintf("%d: %v", p.GetTime().AsTime().Day(), p.GetValue()))
+			}
+		}
+	}
+	for _, p := range resp.GetTrends().GetUsualRange().GetPoints() {
+		ranges = append(ranges, fmt.Sprintf("%d: %v to %v", p.GetTime().AsTime().Day(), p.GetLow(), p.GetHigh()))
+	}
+	if want := []string{"30: 20", "31: 0"}; !slices.Equal(averages, want) {
+		t.Errorf("averages = %v, want %v", averages, want)
+	}
+	if want := []string{"30: 21 to 21", "31: 21 to 21"}; !slices.Equal(ranges, want) {
+		t.Errorf("usual ranges = %v, want %v", ranges, want)
 	}
 }
 

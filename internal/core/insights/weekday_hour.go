@@ -87,7 +87,7 @@ func (e *Executor) hourCountsQuery(projectID string, req *insightsv1.QueryReques
 		if err != nil {
 			return "", nil, true, err
 		}
-		count, _ := rollupAggExpr(aggregationType(req)) // eventRollupFor takes no other aggregation
+		count, _ := rollupAggExpr(aggregationType(req), src.count()) // eventRollupFor takes no other aggregation
 		sql, args, err := chq.NewQuery().
 			Select(hour+" AS hour", count+" AS count").
 			From(src.table).
@@ -100,6 +100,7 @@ func (e *Executor) hourCountsQuery(projectID string, req *insightsv1.QueryReques
 				botExclusionCond(excludeBots(req.GetSpec()), ""),
 			).
 			GroupBy("hour").
+			Having(src.hasEvents()).
 			WithQueryCache(analyticsCacheTTL).
 			Build()
 		return sql, args, true, err

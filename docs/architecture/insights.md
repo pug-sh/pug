@@ -495,6 +495,7 @@ Medians, because one campaign or one day without tracking would widen a mean's r
 - The days before count from the first one whose number isn't 0, so a new event has no range for 14 days, and neither has its rate. The week in which a line begins is cut short, so weeks count from the next.
 - A bucket goes by its own 28 days or 9 weeks and never by the chart's dates, so one day has the same range on every chart (`TestUsualRangeIsTheSameOnEveryChart`).
 - A day with no row is a 0 for counts, sums and sessions. An average, a percentile, a percentage and a formula that divides by 0 have no number there: such a day doesn't count, and such a bucket has no range.
+- In a formula, an average, a minimum or a maximum can be 0 on a day when only another of its events happened, since the chart's query answers so (`buildTrendsMultiEvent`). The range goes by the number that the line shows (`TestIntegration_UsualRangeOfAnAverageBesideACount`).
 - A day whose clocks skipped an hour doesn't count for that hour.
 
 **Two queries.** `trendWithUsualRange` runs the chart's query as it is, and beside it the same one over the 28 days, or 9 weeks, before its first whole bucket. For the chart's later buckets, its earlier ones are among the days before. Both take the way of any trend ([Rollup fast path](#rollup-fast-path)), so the range goes by the numbers that the chart would show for those days. In one measurement, a chart of a week took a bit over twice the time, and one of 90 days a quarter more.

@@ -34,9 +34,10 @@ const (
 	smallestMiss = 0.5
 )
 
-// Range returns the lowest and the highest that is usual for a number, and false when too little came before it. near are the
-// numbers before, the most recent first, from at most Back days or weeks back and without the ones that had none. weekend is
-// whether the number is a weekend's, and count whether it counts something: the ends are whole then.
+// Range returns the lowest and the highest that is usual for a number, and false when too little came before it, or when one of
+// them would be larger than a number can be. near are the numbers before, the most recent first, from at most Back days or weeks
+// back and without the ones that had none. weekend is whether the number is a weekend's, and count whether it counts something:
+// the ends are whole then.
 //
 // The guess is the middle one of the most recent like numbers. The range is that, give or take three times the middle one of what
 // the same guess missed the numbers before by. So one odd day hardly moves it, and a site that grows isn't odd all the time.
@@ -65,6 +66,9 @@ func (r Rule) Range(near []Past, weekend, count bool) (low, high float64, ok boo
 	if count {
 		low, high = math.Ceil(low), math.Floor(high)
 	}
+	if math.IsInf(low, 0) || math.IsInf(high, 0) {
+		return 0, 0, false
+	}
 	return low, high, true
 }
 
@@ -89,5 +93,5 @@ func (r Rule) guess(near []Past, weekend bool) (float64, bool) {
 func Median(values []float64) float64 {
 	sorted := slices.Sorted(slices.Values(values))
 	n := len(sorted)
-	return (sorted[(n-1)/2] + sorted[n/2]) / 2
+	return sorted[(n-1)/2]/2 + sorted[n/2]/2 // the sum of the two can be too large
 }

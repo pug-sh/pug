@@ -1,6 +1,7 @@
 package usual_test
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -85,6 +86,9 @@ func TestRange(t *testing.T) {
 		{name: "one more or less is nothing for a count", rule: usual.Days, near: before(time.Monday, slices.Repeat([]float64{10}, 28)...), low: 9, high: 11},
 		{name: "an average can be the same every day", rule: usual.Days, near: before(time.Monday, slices.Repeat([]float64{10}, 28)...), average: true, low: 10, high: 10},
 		{name: "an average keeps its fractions", rule: usual.Days, near: before(time.Monday, averages...), average: true, low: 11.625, high: 13.875},
+		{name: "the largest there is", rule: usual.Days, near: before(time.Monday, slices.Repeat([]float64{math.MaxFloat64}, 28)...), average: true, low: math.MaxFloat64, high: math.MaxFloat64},
+		{name: "an end that would be larger", rule: usual.Days, near: before(time.Monday, slices.Repeat([]float64{1e307, 7e307}, 14)...), average: true, none: true},
+		{name: "a low end that would be", rule: usual.Days, near: before(time.Monday, slices.Repeat([]float64{-1e307, -7e307}, 14)...), average: true, none: true},
 
 		{name: "never under half of the lowest day", rule: usual.Days, near: before(time.Monday, uneven...), low: 9, high: 119},
 		{name: "so nobody is less than usual, even after a day with one", rule: usual.Days, near: before(time.Monday, with(uneven, 9, 1)...), low: 1, high: 119},
@@ -112,6 +116,8 @@ func TestMedian(t *testing.T) {
 		{[]float64{7}, 7},
 		{[]float64{9, 1, 4}, 4},
 		{[]float64{9, 1, 4, 6}, 5},
+		{[]float64{math.MaxFloat64}, math.MaxFloat64},
+		{[]float64{math.MaxFloat64, math.MaxFloat64}, math.MaxFloat64},
 	} {
 		if got := usual.Median(c.values); got != c.want {
 			t.Errorf("Median(%v) = %v, want %v", c.values, got, c.want)
