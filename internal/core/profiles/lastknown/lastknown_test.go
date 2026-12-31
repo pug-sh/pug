@@ -23,7 +23,7 @@ func TestMain(m *testing.M) { testutil.Main(m) }
 
 const project = "proj-backfill"
 
-// upgrade is a database on its way from migration 021 to 023.
+// upgrade is a database on its way to migration 023.
 type upgrade struct {
 	*testutil.TestClickHouse
 	t        *testing.T
@@ -34,6 +34,12 @@ type upgrade struct {
 // before022 is a database as it was before migration 022, whose view keeps only
 // what a person's latest event says.
 func before022(t *testing.T) upgrade {
+	t.Helper()
+	return databaseAt(t, 21)
+}
+
+// databaseAt is a database whose last migration was version.
+func databaseAt(t *testing.T, version int64) upgrade {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -49,8 +55,8 @@ func before022(t *testing.T) upgrade {
 	if err != nil {
 		t.Fatalf("NewProvider: %v", err)
 	}
-	if _, err := provider.DownTo(t.Context(), 21); err != nil {
-		t.Fatalf("DownTo(21): %v", err)
+	if _, err := provider.DownTo(t.Context(), version); err != nil {
+		t.Fatalf("DownTo(%d): %v", version, err)
 	}
 	return upgrade{TestClickHouse: ch, t: t, db: db, provider: provider}
 }
@@ -157,6 +163,9 @@ func TestBackfillRepairsPeopleTheOldViewWrote(t *testing.T) {
 		event("back-later", october, inIndia),
 		event("server-only", november, nil),
 		event("human-and-bot", october, inPeru), event("human-and-bot", november, bot),
+		// The first and the last times that ClickHouse's driver stores.
+		event("wrong-clock", time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC), inIndia),
+		event("wrong-clock", time.Date(2262, 4, 11, 0, 0, 0, 0, time.UTC), onPhone),
 		event("gone", october, inIndia),
 		event("cookieless-1", october, inIndia),
 	)
@@ -165,8 +174,8 @@ func TestBackfillRepairsPeopleTheOldViewWrote(t *testing.T) {
 
 	u.migrate(22)
 	before := u.people()
-	if len(before) != 6 {
-		t.Fatalf("%d people before the backfill, want 6: %v", len(before), before)
+	if len(before) != 7 {
+		t.Fatalf("%d people before the backfill, want 7: %v", len(before), before)
 	}
 	for id, p := range before {
 		if p.Place != "//" || p.Client != "////" {
@@ -185,6 +194,7 @@ func TestBackfillRepairsPeopleTheOldViewWrote(t *testing.T) {
 		"server-only": {"//", "////"},
 		// Its bot events are a row of their own, which this read adds to the other.
 		"human-and-bot": {"US//", "////"},
+		"wrong-clock":   {"IN/Kerala/Kochi", "//iOS/18/iPhone"},
 	} {
 		p := want[id]
 		p.Place, p.Client = known[0], known[1]
@@ -212,6 +222,42 @@ func TestBackfillRepairsPeopleTheOldViewWrote(t *testing.T) {
 	u.exec("OPTIMIZE TABLE distinct_id_activity_states FINAL")
 	if diff := cmp.Diff(want, u.people()); diff != "" {
 		t.Errorf("once the rows are merged (-want +got):\n%s", diff)
+	}
+}
+
+// TestBackfillRunsBesideAWaitingRewrite upgrades from before migration 020, which
+// queues a rewrite of every event for its two new columns. The backfill reads events
+// with the deletes that wait on them applied. The rewrite waits there too, and must
+// neither stop it nor hide a delete queued behind it.
+func TestBackfillRunsBesideAWaitingRewrite(t *testing.T) {
+	u := databaseAt(t, 19)
+	at := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	testutil.InsertEvents(t.Context(), t, u.Conn,
+		event("visitor", at, inIndia), event("visitor", at.AddDate(0, 0, 1), nil),
+		event("being-erased", at, inPeru),
+	)
+	u.exec("SYSTEM STOP MERGES events")
+	t.Cleanup(func() {
+		_ = u.Conn.Exec(context.Background(), "SYSTEM START MERGES events")
+	})
+	u.migrate(20)
+	u.exec("ALTER TABLE events DELETE WHERE distinct_id = 'being-erased' SETTINGS mutations_sync = 0")
+	u.migrate(21)
+	u.migrate(22)
+	u.migrate(23)
+
+	// The rewrite is a row for each of its columns.
+	var rewrites, deletes uint64
+	if err := u.Conn.QueryRow(t.Context(), "SELECT countIf(position(command, 'MATERIALIZE COLUMN') > 0), countIf(position(command, 'DELETE WHERE') > 0)"+
+		" FROM system.mutations WHERE database = currentDatabase() AND table = 'events' AND NOT is_done").Scan(&rewrites, &deletes); err != nil {
+		t.Fatalf("count what waits on events: %v", err)
+	}
+	if rewrites != 2 || deletes != 1 {
+		t.Fatalf("%d columns and %d deletes wait on events, want 2 and 1, or this proves nothing", rewrites, deletes)
+	}
+	want := map[string]string{"visitor": "IN/Kerala/Kochi", "being-erased": "//"}
+	if diff := cmp.Diff(want, place(u.people())); diff != "" {
+		t.Errorf("places after the upgrade (-want +got):\n%s", diff)
 	}
 }
 

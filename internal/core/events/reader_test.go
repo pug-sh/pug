@@ -2380,6 +2380,9 @@ func TestGetProfileStats(t *testing.T) {
 		if stats.BrowserVersion != "124" {
 			t.Errorf("BrowserVersion: got %q, want %q", stats.BrowserVersion, "124")
 		}
+		if stats.OSVersion != "14" {
+			t.Errorf("OSVersion: got %q, want %q", stats.OSVersion, "14")
+		}
 		if stats.OS != "Mac OS X" {
 			t.Errorf("OS: got %q, want %q", stats.OS, "Mac OS X")
 		}
