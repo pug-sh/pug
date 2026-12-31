@@ -133,11 +133,10 @@ func (s pathScan) answer(moves []pathMove) *insightsv1.UserFlowResult {
 		}
 		from := pathPlace{m.column - 1, m.from}
 		through[from] += people
-		switch m.to.role {
-		case pathEnd:
+		switch {
+		case m.to.role == pathEnd:
 			ended[from] += people
-		case pathGoesOn:
-		default:
+		case m.to.role != pathGoesOn:
 			links = append(links, link{from, pathPlace{m.column, m.to}, people})
 		}
 	}
