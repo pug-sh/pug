@@ -98,9 +98,11 @@ Servers can read and events can arrive meanwhile:
 - An insert reaches `events` before the rollups. Both steps read the rollup before `events`, so nothing that it counts can look deleted, and a value whose newest event is under two minutes old waits for a later run, since the rollup may not have it yet.
 - Two corrections at once would both write the same difference. All of them carry one query id per table, so ClickHouse refuses the second, also when the client of the first is gone.
 - A rebuild or a mutation, such as a delete, could take the corrected rows away and leave the correction. `State` says whether one is under way on the rollup or on `events`. A caller asks before the repair, and again after it, when a change means that the repair has to run again.
-- A half hour or day with no events left stays as it is: its project was deleted, or its events are past their retention.
+- Where a project has no event of a kind left in a half hour or day, the count stays as it is: the project was deleted, the events are past their retention, or all of them were erased.
 
 A copy and an event that somebody deleted from `events` look the same to a repair. So the command leaves out a project's month that would lose more than half of its events, unless `--project` names the project.
+
+**The hourly job.** Where `PUG_ROLLUP_REPAIR_ENABLED` is on, `pug cron repair-rollups` corrects both rollups every hour, under its own advisory lock and a 45m timeout. With `--apply` the command takes that lock too. For each rollup, a pass reads ClickHouse's clock, looks at the half hours or days with an event that came after the last pass's time less ten minutes, corrects them, and notes the time it read (`cron_state`), unless `State` has changed. So the next pass makes up for one that failed, was cut off or was skipped. The first pass looks at all of the last 30 days. None looks further back, nor at the first of the previous month or before it, where retention may have cut ([data-retention.md](data-retention.md)). A copy of an older event takes the command, and so does an event that was erased, unless others have come since for its half hour and day. Nobody reads a list first here, so a pass also corrects a month that loses more than half of its events, and logs it as a warning.
 
 **Dashboard session rollup (dropped).** Migration 014 dropped `dashboard_session_rollup` (migration 007) and its MV, the MV first. Session insights always run on raw `events` ([insights.md](insights.md#session-insights)).
 
