@@ -200,19 +200,53 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 	}
 }
 
-// The driver gives up on a statement after its read_timeout, five minutes unless
-// set, if the context has no deadline.
-func TestIntegration_UpOutlastsTheDriversTimeout(t *testing.T) {
+// schema is how each table and view was created, goose's own aside.
+func schema(ctx context.Context, t *testing.T, db *sql.DB) string {
+	t.Helper()
+	var out string
+	if err := db.QueryRowContext(ctx, `SELECT arrayStringConcat(arraySort(groupArray(create_table_query)), '\n')
+		FROM system.tables WHERE database = currentDatabase() AND name != 'goose_db_version'`).Scan(&out); err != nil {
+		t.Fatalf("read the schema: %v", err)
+	}
+	return out
+}
+
+// All migrations go up, and the last one down and up again, which leaves the schema
+// as it was. If the context has no deadline, the driver gives up on a statement
+// after its read_timeout, five minutes unless set, and here a millisecond.
+func TestIntegration_MigrationsOutlastTheDriversTimeout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
+	ctx := t.Context()
 	u := emptyDatabase(t)
+	db, err := sql.Open("clickhouse", u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
 	q := u.Query()
 	q.Set("read_timeout", "1ms")
 	u.RawQuery = q.Encode()
 	t.Setenv("CLICKHOUSE_URL", u.String())
 	t.Chdir(repoRoot(t))
-	if err := migrateclickhouse.Up(t.Context(), 0); err != nil {
+
+	if err := migrateclickhouse.Up(ctx, 0); err != nil {
 		t.Fatalf("Up: %v", err)
+	}
+	all, before := versions(ctx, t, db), schema(ctx, t, db)
+	last := all[len(all)-1].version
+
+	if err := migrateclickhouse.Down(ctx, 1); err != nil {
+		t.Fatalf("Down: %v", err)
+	}
+	checkVersions(t, versions(ctx, t, db), last-1)
+
+	if err := migrateclickhouse.Up(ctx, 0); err != nil {
+		t.Fatalf("Up again: %v", err)
+	}
+	checkVersions(t, versions(ctx, t, db), last)
+	if after := schema(ctx, t, db); after != before {
+		t.Errorf("migration %d, down and up again, changed the schema:\nbefore %s\n after %s", last, before, after)
 	}
 }
