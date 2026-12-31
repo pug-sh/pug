@@ -36,6 +36,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 )
 
@@ -72,6 +73,7 @@ var servedServices = []struct {
 	{sharedannotationsv1connect.AnnotationsServiceName, reflect.TypeFor[sharedannotationsv1connect.AnnotationsServiceHandler]()},
 	{sharedalertsv1connect.AlertsServiceName, reflect.TypeFor[sharedalertsv1connect.AlertsServiceHandler]()},
 	{goalsv1connect.GoalsServiceName, reflect.TypeFor[goalsv1connect.GoalsServiceHandler]()},
+	{savedeventsv1connect.SavedEventsServiceName, reflect.TypeFor[savedeventsv1connect.SavedEventsServiceHandler]()},
 	{sharedideasv1connect.IdeasServiceName, reflect.TypeFor[sharedideasv1connect.IdeasServiceHandler]()},
 	{sharedtrackinghealthv1connect.TrackingHealthServiceName, reflect.TypeFor[sharedtrackinghealthv1connect.TrackingHealthServiceHandler]()},
 	{shareddashboardsv1connect.DashboardsServiceName, reflect.TypeFor[shareddashboardsv1connect.DashboardsServiceHandler]()},

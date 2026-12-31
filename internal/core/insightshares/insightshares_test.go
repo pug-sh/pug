@@ -212,6 +212,7 @@ func TestCheck_TakesWhatInsightsDraws(t *testing.T) {
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: {
 			{Events: one},
 			{Events: two, Breakdowns: by("plan")},
+			{Events: one, IncludeUsualRange: proto.Bool(true)},
 			{Events: one, Breakdowns: by("country", "city"), NestBreakdowns: proto.Bool(true)},
 			{Session: insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(), Breakdowns: by("$channel", "$utmCampaign"), NestBreakdowns: proto.Bool(true)},
 			{Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(), CombineKinds: proto.Bool(true)}.Build()}},

@@ -25,7 +25,8 @@ const (
 )
 
 // Chart is how a trends or top K tile is drawn. The other insight types each
-// have one view, which the server picks.
+// have one view, which the server picks. A spec with include_usual_range takes
+// CHART_LINE or CHART_AREA, and a stored one loses it with any other chart.
 type Chart int32
 
 const (
@@ -1133,8 +1134,8 @@ type Tile_builder struct {
 	Id          *string
 	DisplayName *string
 	Description *string
-	// The dashboard page can't draw segmentation, session stats, a usual range, or
-	// a trend of session entries or exits.
+	// The dashboard page can't draw the insight types SEGMENTATION, SESSION_STATS and
+	// USUAL_RANGE, or a trend of session entries or exits.
 	Spec *v11.InsightQuerySpec
 	// An image would load as the dashboard opens, so its URL could carry data out.
 	Markdown *string
@@ -1800,13 +1801,13 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x10\n" +
 	"\x03url\x18\b \x01(\tR\x03url\x120\n" +
-	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\xea\b\n" +
+	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\xfe\b\n" +
 	"\x04Tile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
-	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xe3\x05\n" +
-	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xa8\x05\xbaH\xa4\x05\xba\x01\xa0\x05\n" +
-	"\x12tile.spec_drawable\x12fdashboards can't show segmentation, session stats, usual ranges, or the session metrics ENTRY and EXIT\x1a\xa1\x04this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE&& (!has(this.session) || this.session.metric in [  shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS,  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_DURATION,  shared.insights.v1.SessionMetric.SESSION_METRIC_BOUNCE_RATE,  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_EVENTS_PER_SESSION])R\x04spec\x12x\n" +
+	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xf7\x05\n" +
+	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xbc\x05\xbaH\xb8\x05\xba\x01\xb4\x05\n" +
+	"\x12tile.spec_drawable\x12zdashboards can't show the insight types SEGMENTATION, SESSION_STATS and USUAL_RANGE, or the session metrics ENTRY and EXIT\x1a\xa1\x04this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE&& (!has(this.session) || this.session.metric in [  shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS,  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_DURATION,  shared.insights.v1.SessionMetric.SESSION_METRIC_BOUNCE_RATE,  shared.insights.v1.SessionMetric.SESSION_METRIC_AVG_EVENTS_PER_SESSION])R\x04spec\x12x\n" +
 	"\bmarkdown\x18\x05 \x01(\tB\\\xbaHY\xba\x01N\n" +
 	"\x17tile.markdown_no_images\x12\x1dmarkdown can't contain images\x1a\x14!this.contains('![')r\x06\x10\x01\x18\xa0\x8d\x06R\bmarkdown\x12;\n" +
 	"\x05chart\x18\x06 \x01(\x0e2\x1b.shared.dashboards.v1.ChartB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05chart\x12:\n" +

@@ -234,6 +234,11 @@ func TestListRulesSkipListsOverTheirCap(t *testing.T) {
 		{name: "trends events, none hidden", limit: 50, refused: "events: repeated.max_items", build: func(n int) proto.Message {
 			return specOf(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, eventQueries(n))
 		}},
+		{name: "trends events with a usual range", limit: 50, refused: "events: repeated.max_items", build: func(n int) proto.Message {
+			s := specOf(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, eventQueries(n))
+			s.SetIncludeUsualRange(true)
+			return s
+		}},
 		{name: "user flow events, none summed", limit: 50, refused: "insight_query_spec.user_flow_no_events", build: func(n int) proto.Message {
 			return userFlowOf(eventQueries(n))
 		}},

@@ -140,11 +140,12 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	if err != nil {
 		return "", nil, err
 	}
-	inRollup, inEvents, all := "sum(cnt) AS c", "count() AS c", "sum(c)"
+	inRollup, inEvents, all := rollupCount+" AS c", "count() AS c", "sum(c)"
 	filtered := []string{"occur_time"}
-	if countsPeople(req) {
+	people := countsPeople(req)
+	if people {
 		// States merge, so someone in a window's rollup and in its partial buckets counts once.
-		inRollup, inEvents, all = "uniq_state AS c", "uniqState(distinct_id) AS c", "uniqMerge(c)"
+		inRollup, inEvents, all = "uniq_state AS c, "+rollupColumns, "uniqState(distinct_id) AS c, "+eventColumns, "uniqMerge(c)"
 		filtered = append(filtered, "distinct_id")
 	}
 	reads := e.readWindows(req, windows, nil, false, now)
@@ -198,6 +199,9 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 		From("src").
 		GroupBy("w").
 		WithQueryCache(analyticsCacheTTL)
+	if people {
+		q.Having(mixedAny)
+	}
 	if raw {
 		q.WithMaxRowsToRead(maxRawRows)
 	}
@@ -268,9 +272,9 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if err != nil {
 		return "", nil, err
 	}
-	// One read of each table covers every window. Events are told apart as the selected window's or
-	// the rest's: an aggregation per window would keep each value five times over. People need one,
-	// as someone who came in two weeks counts in both, but it holds only the windows a value is in.
+	// One read of each table covers every window. It counts events side by side, by window: grouped by
+	// window, it would keep each value five times over. People need that, as someone who came in two
+	// weeks counts in both, but it holds only the windows a value is in.
 	var table string
 	var inTable, inEvents []windowRows
 	raw := false
@@ -290,9 +294,11 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if len(inTable) > 0 {
 		read := chq.NewQuery().Select("dim_name", "dim_value")
 		if people {
-			read = byWindow(read, inTable).Select("uniq_state AS u")
+			read = byWindow(read, inTable).Select("uniq_state AS u", rollupColumns)
 		} else {
-			read = splitBySelected(read, "sumIf(cnt, %s)", "sum(cnt)", inTable).GroupBy("dim_name", "dim_value")
+			read = splitBySelected(read, rollupCountIf, inTable).
+				GroupBy("dim_name", "dim_value").
+				Having("sel + base > 0") // rollupAny, of windows apart
 		}
 		reads = append(reads, read.
 			From(table).
@@ -307,9 +313,9 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if len(inEvents) > 0 {
 		read := chq.NewQuery().Select("dim.1 AS dim_name", "dim.2 AS dim_value")
 		if people {
-			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u").GroupBy("dim_name", "dim_value", "w")
+			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u", eventColumns).GroupBy("dim_name", "dim_value", "w")
 		} else {
-			read = splitBySelected(read, "countIf(%s)", "count()", inEvents).GroupBy("dim_name", "dim_value")
+			read = splitBySelected(read, "countIf(%s)", inEvents).GroupBy("dim_name", "dim_value")
 		}
 		reads = append(reads, read.
 			From("events ARRAY JOIN "+rollup30m.DimTuples()+" AS dim").
@@ -323,7 +329,8 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			With("visits", chq.NewQuery().
 				Select("dim_name", "dim_value", "w", "uniqMerge(u) AS n").
 				From("src").
-				GroupBy("dim_name", "dim_value", "w")).
+				GroupBy("dim_name", "dim_value", "w").
+				Having(mixedAny)).
 			With("counts", chq.NewQuery().
 				Select("dim_name", "dim_value", "sumIf(n, w = 0) AS sel", "sum(n) - sel AS base").
 				From("visits").
@@ -404,16 +411,23 @@ func byWindow(q *chq.Query, windows []windowRows) *chq.Query {
 	return q.SelectExpr(fmt.Sprintf("multiIf(%s%d) AS w", expr.String(), windows[last].window), args...)
 }
 
-// splitBySelected counts a read's rows twice: sel, those of the selected window, by selectedIf
-// over its condition, and base, all the rest of them.
-func splitBySelected(q *chq.Query, selectedIf, all string, windows []windowRows) *chq.Query {
-	in := chq.RawCond("0") // the selected window is read from the other table
-	if windows[0].window == 0 {
-		in = windows[0].cond
+// splitBySelected counts a read's rows by countIf, which has a place for a condition: as sel those
+// of the selected window, and as base all the rest, each window on its own, so that a count that
+// countIf holds at 0 takes nothing off another week's.
+func splitBySelected(q *chq.Query, countIf string, windows []windowRows) *chq.Query {
+	sel, base := []string{"0"}, []string{"0"} // a window can be in the other table alone
+	var selArgs, baseArgs []any
+	for _, w := range windows {
+		count := fmt.Sprintf(countIf, w.cond.SQL())
+		if w.window == 0 {
+			sel, selArgs = append(sel, count), append(selArgs, w.cond.Args()...)
+		} else {
+			base, baseArgs = append(base, count), append(baseArgs, w.cond.Args()...)
+		}
 	}
 	return q.
-		SelectExpr(fmt.Sprintf(selectedIf, in.SQL())+" AS sel", in.Args()...).
-		Select(all + " - sel AS base")
+		SelectExpr(strings.Join(sel, " + ")+" AS sel", selArgs...).
+		SelectExpr(strings.Join(base, " + ")+" AS base", baseArgs...)
 }
 
 // windowIndex names the window a branch reads by its place in the request.
@@ -488,13 +502,18 @@ func AddsUp(spec *insightsv1.InsightQuerySpec) bool {
 	if spec.HasSession() {
 		return spec.GetSession().GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
 	}
+	return startsAtZero(spec.GetEvents()[0].GetAggregation())
+}
+
+// startsAtZero reports whether agg over no events is a real 0.
+func startsAtZero(agg insightsv1.AggregationType) bool {
 	return slices.Contains([]insightsv1.AggregationType{
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED,
 		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
 		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
 		insightsv1.AggregationType_AGGREGATION_TYPE_DISTINCT,
-	}, spec.GetEvents()[0].GetAggregation())
+	}, agg)
 }
 
 // countSamples makes the chart of a statistic or a percentage count what that is of: the sessions, or
@@ -527,7 +546,7 @@ func countSamples(spec *insightsv1.InsightQuerySpec) bool {
 // included. An empty kind counts every event.
 func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span TimeWindow) ([]DayCount, error) {
 	sql, args, err := chq.NewQuery().
-		Select("toDateTime(day) AS starts", "toDateTime(day + 1) AS ends", "toInt64(sum(cnt)) AS n").
+		Select("toDateTime(day) AS starts", "toDateTime(day + 1) AS ends", "toInt64("+rollupCount+") AS n").
 		From(rollupTable).
 		Where(
 			chq.Eq("project_id", projectID),
@@ -537,6 +556,7 @@ func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span
 			chq.Lt("toDateTime(day)", span.To), // not the day that starts as span ends
 		).
 		GroupBy("day").
+		Having(rollupAny).
 		OrderBy("day ASC").
 		WithQueryCache(analyticsCacheTTL).
 		Build()

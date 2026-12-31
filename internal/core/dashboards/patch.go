@@ -454,7 +454,8 @@ var fixedViews = map[insightsv1.InsightType]dashboardsv1.DashboardTileViewMode{
 
 // setView applies the call's chart, or gives a new or retyped insight tile its
 // type's view. Otherwise the stored view stays. A spec with nest_breakdowns can
-// only be a sunburst, and a sunburst's spec gets it.
+// only be a sunburst, and a sunburst's spec gets it. One with include_usual_range
+// can only be a line or an area, and a stored tile's spec loses it with that view.
 func (t *patchTile) setView(chart dashboardsv1.DashboardTileViewMode, retyped bool) error {
 	insight, isInsight := t.payload.Content.(InsightTile)
 	insightType := insight.Spec.GetInsightType()
@@ -480,7 +481,10 @@ func (t *patchTile) setView(chart dashboardsv1.DashboardTileViewMode, retyped bo
 	if !t.viewed && !t.queried {
 		return nil
 	}
-	paired, err := t.payload.pairNesting()
+	if t.queried && insight.Spec.GetIncludeUsualRange() && !t.payload.isLine() {
+		return &InvalidTileError{Message: t.label + " has include_usual_range, which goes with CHART_LINE or CHART_AREA alone"}
+	}
+	paired, err := t.payload.pairView()
 	if err != nil {
 		return &InvalidTileError{Message: fmt.Sprintf("%s can't be a sunburst: %v", t.label, err)}
 	}
