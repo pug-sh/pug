@@ -1,7 +1,10 @@
 package savedevents
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
@@ -63,6 +67,13 @@ func (s *store) delete(t *testing.T, e SavedEvent) {
 	if err := s.Delete(t.Context(), s.project, e.ID, e.Version); err != nil {
 		t.Fatalf("delete %q: %v", e.DisplayName, err)
 	}
+}
+
+// insertDeleted gives the project n saved events that were deleted a minute apart, "Saved 1" last.
+func (s *store) insertDeleted(t *testing.T, n int) {
+	t.Helper()
+	s.exec(t, `insert into saved_events (id, project_id, display_name, events, delete_time)
+		select lpad(i::text, 20, '0'), $1, 'Saved ' || i, '[{"kind": "signup"}]', now() - i * interval '1 minute' from generate_series(1, $2) i`, s.project, n)
 }
 
 // check fails unless the project's saved events are want, in order.
@@ -293,9 +304,7 @@ func TestWhatCantBeStored(t *testing.T) {
 
 func TestLastDeletedStay(t *testing.T) {
 	s := newStore(t)
-	s.exec(t, `insert into saved_events (id, project_id, display_name, events, delete_time)
-		select lpad(i::text, 20, '0'), p, 'Saved ' || i, '[{"kind": "signup"}]', now() - i * interval '1 minute'
-		from generate_series(1, 100) i, unnest(array[$1]) p`, s.project)
+	s.insertDeleted(t, 100)
 	s.exec(t, `insert into saved_events (id, project_id, display_name, events, delete_time)
 		values (lpad('1', 20, 'b'), $1, 'Theirs', '[{"kind": "signup"}]', now() - interval '1 year')`, s.other)
 	kept := s.create(t, "Signed up", did("account_created"))
@@ -314,6 +323,48 @@ func TestLastDeletedStay(t *testing.T) {
 	if theirs, err := s.List(t.Context(), s.other, true); err != nil || len(theirs) != 1 {
 		t.Errorf("the other project's = %v, %v, want the one it deleted", theirs, err)
 	}
+}
+
+// cantDrop is a database that fails to drop the oldest deleted saved events.
+type cantDrop struct{ *pgxpool.Pool }
+
+func (db cantDrop) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if strings.HasPrefix(sql, "-- name: DropDeletedSavedEvents ") {
+		return pgconn.CommandTag{}, errors.New("no connection")
+	}
+	return db.Pool.Exec(ctx, sql, args...)
+}
+
+// By the time the oldest are dropped, the saved event is deleted. Whoever heard of a failure would try again, and hear that
+// there is no such saved event.
+func TestDeletedThoughTheOldestStay(t *testing.T) {
+	s := newStore(t)
+	s.insertDeleted(t, 100)
+	signedUp, demo := s.create(t, "Signed up", did("account_created")), s.create(t, "Asked for a demo", did("demo_requested"))
+	wantDeleted := func(want int) {
+		t.Helper()
+		all, err := s.List(t.Context(), s.project, true)
+		if deleted := slices.DeleteFunc(all, func(e SavedEvent) bool { return e.DeleteTime.IsZero() }); err != nil || len(deleted) != want {
+			t.Errorf("%d deleted ones, %v, want %d", len(deleted), err, want)
+		}
+	}
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+
+	works := s.Service
+	s.Service = NewService(cantDrop{s.pg}, nil)
+	s.delete(t, signedUp)
+	s.Service = works
+	s.check(t, s.project, demo)
+	wantDeleted(101)
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "no connection") {
+		t.Errorf("logged %q, want why the oldest stay", logs.String())
+	}
+
+	s.delete(t, demo) // it drops what the last one left
+	wantDeleted(100)
 }
 
 // A newer server's saved event must still list after a rollback, or every one of the project would be gone with it.

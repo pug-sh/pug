@@ -188,8 +188,9 @@ func (s *Service) Delete(ctx context.Context, projectID, id string, version int6
 	if deleted == 0 {
 		return s.notAt(ctx, projectID, id)
 	}
+	// The saved event is gone whatever becomes of this, and the next delete drops what this one leaves.
 	if err := s.write.DropDeletedSavedEvents(ctx, dbwrite.DropDeletedSavedEventsParams{ProjectID: projectID, Keep: keepDeleted}); err != nil {
-		return writeError("drop the oldest deleted", err)
+		recordFailure(ctx, "cleanup", fmt.Errorf("drop the oldest deleted saved events: %w", err))
 	}
 	return nil
 }
