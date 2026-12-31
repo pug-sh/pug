@@ -9,6 +9,7 @@ package profilesv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -1836,17 +1837,202 @@ func (b0 ProfileListEventCondition_builder) Build() *ProfileListEventCondition {
 	return m0
 }
 
+// ProfileListFunnelCondition keeps the people that a funnel in insights counts at some of its
+// steps: exactly those, by its order of steps, filters, conversion window, bots and cookieless
+// visitors. Steps count from 1, and somebody is in it if the furthest one they got to is from
+// min_step to max_step. So min_step 3 keeps who completed step 3, 2 to 2 keeps who dropped off
+// before it, and max_step 2 keeps whoever began and never got to it.
+//
+// With same_properties, a funnel counts tries instead of people, such as orders. The condition then
+// keeps whoever has a try whose furthest step is one of these, so somebody who paid for an order and
+// left another is among those who completed the step and among those who dropped off before it.
+type ProfileListFunnelCondition struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Spec        *v11.InsightQuerySpec  `protobuf:"bytes,1,opt,name=spec"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_MinStep     int32                  `protobuf:"varint,3,opt,name=min_step,json=minStep"`
+	xxx_hidden_MaxStep     int32                  `protobuf:"varint,4,opt,name=max_step,json=maxStep"`
+	xxx_hidden_Breakdown   map[string]string      `protobuf:"bytes,5,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ProfileListFunnelCondition) Reset() {
+	*x = ProfileListFunnelCondition{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileListFunnelCondition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileListFunnelCondition) ProtoMessage() {}
+
+func (x *ProfileListFunnelCondition) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileListFunnelCondition) GetSpec() *v11.InsightQuerySpec {
+	if x != nil {
+		return x.xxx_hidden_Spec
+	}
+	return nil
+}
+
+func (x *ProfileListFunnelCondition) GetTimeRange() *v1.TimeRange {
+	if x != nil {
+		return x.xxx_hidden_TimeRange
+	}
+	return nil
+}
+
+func (x *ProfileListFunnelCondition) GetMinStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_MinStep
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCondition) GetMaxStep() int32 {
+	if x != nil {
+		return x.xxx_hidden_MaxStep
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCondition) GetBreakdown() map[string]string {
+	if x != nil {
+		return x.xxx_hidden_Breakdown
+	}
+	return nil
+}
+
+func (x *ProfileListFunnelCondition) SetSpec(v *v11.InsightQuerySpec) {
+	x.xxx_hidden_Spec = v
+}
+
+func (x *ProfileListFunnelCondition) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *ProfileListFunnelCondition) SetMinStep(v int32) {
+	x.xxx_hidden_MinStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ProfileListFunnelCondition) SetMaxStep(v int32) {
+	x.xxx_hidden_MaxStep = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ProfileListFunnelCondition) SetBreakdown(v map[string]string) {
+	x.xxx_hidden_Breakdown = v
+}
+
+func (x *ProfileListFunnelCondition) HasSpec() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Spec != nil
+}
+
+func (x *ProfileListFunnelCondition) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *ProfileListFunnelCondition) HasMinStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileListFunnelCondition) HasMaxStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileListFunnelCondition) ClearSpec() {
+	x.xxx_hidden_Spec = nil
+}
+
+func (x *ProfileListFunnelCondition) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *ProfileListFunnelCondition) ClearMinStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_MinStep = 0
+}
+
+func (x *ProfileListFunnelCondition) ClearMaxStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_MaxStep = 0
+}
+
+type ProfileListFunnelCondition_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The chart's query as it was asked.
+	Spec *v11.InsightQuerySpec
+	// The chart's dates.
+	TimeRange *v1.TimeRange
+	// Optional. 1 unless set.
+	MinStep *int32
+	// Optional. The last step unless set.
+	MaxStep *int32
+	// Optional. One of the chart's FunnelSeries.breakdown, sent back, to keep only the people in that
+	// series. Nobody can be listed by "$others", the values beyond breakdown_limit together.
+	Breakdown map[string]string
+}
+
+func (b0 ProfileListFunnelCondition_builder) Build() *ProfileListFunnelCondition {
+	m0 := &ProfileListFunnelCondition{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Spec = b.Spec
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.MinStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_MinStep = *b.MinStep
+	}
+	if b.MaxStep != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_MaxStep = *b.MaxStep
+	}
+	x.xxx_hidden_Breakdown = b.Breakdown
+	return m0
+}
+
 type ListRequest struct {
-	state                           protoimpl.MessageState     `protogen:"opaque.v1"`
-	xxx_hidden_PageToken            *string                    `protobuf:"bytes,1,opt,name=page_token,json=pageToken"`
-	xxx_hidden_FilterGroups         *[]*FilterGroup            `protobuf:"bytes,2,rep,name=filter_groups,json=filterGroups"`
-	xxx_hidden_FilterGroupsOperator v1.LogicalOperator         `protobuf:"varint,3,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
-	xxx_hidden_IncludeBots          bool                       `protobuf:"varint,4,opt,name=include_bots,json=includeBots"`
-	xxx_hidden_Sort                 ProfileListSort            `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort"`
-	xxx_hidden_SortDirection        ProfileListSortDirection   `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection"`
-	xxx_hidden_SortProperty         *ProfileListSortProperty   `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty"`
-	xxx_hidden_PageSize             int32                      `protobuf:"varint,8,opt,name=page_size,json=pageSize"`
-	xxx_hidden_EventCondition       *ProfileListEventCondition `protobuf:"bytes,9,opt,name=event_condition,json=eventCondition"`
+	state                           protoimpl.MessageState      `protogen:"opaque.v1"`
+	xxx_hidden_PageToken            *string                     `protobuf:"bytes,1,opt,name=page_token,json=pageToken"`
+	xxx_hidden_FilterGroups         *[]*FilterGroup             `protobuf:"bytes,2,rep,name=filter_groups,json=filterGroups"`
+	xxx_hidden_FilterGroupsOperator v1.LogicalOperator          `protobuf:"varint,3,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
+	xxx_hidden_IncludeBots          bool                        `protobuf:"varint,4,opt,name=include_bots,json=includeBots"`
+	xxx_hidden_Sort                 ProfileListSort             `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort"`
+	xxx_hidden_SortDirection        ProfileListSortDirection    `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection"`
+	xxx_hidden_SortProperty         *ProfileListSortProperty    `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty"`
+	xxx_hidden_PageSize             int32                       `protobuf:"varint,8,opt,name=page_size,json=pageSize"`
+	xxx_hidden_EventCondition       *ProfileListEventCondition  `protobuf:"bytes,9,opt,name=event_condition,json=eventCondition"`
+	xxx_hidden_FunnelCondition      *ProfileListFunnelCondition `protobuf:"bytes,10,opt,name=funnel_condition,json=funnelCondition"`
 	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
 	XXX_presence                    [1]uint32
 	unknownFields                   protoimpl.UnknownFields
@@ -1855,7 +2041,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1867,7 +2053,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1952,9 +2138,16 @@ func (x *ListRequest) GetEventCondition() *ProfileListEventCondition {
 	return nil
 }
 
+func (x *ListRequest) GetFunnelCondition() *ProfileListFunnelCondition {
+	if x != nil {
+		return x.xxx_hidden_FunnelCondition
+	}
+	return nil
+}
+
 func (x *ListRequest) SetPageToken(v string) {
 	x.xxx_hidden_PageToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
@@ -1963,22 +2156,22 @@ func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
 
 func (x *ListRequest) SetFilterGroupsOperator(v v1.LogicalOperator) {
 	x.xxx_hidden_FilterGroupsOperator = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *ListRequest) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *ListRequest) SetSort(v ProfileListSort) {
 	x.xxx_hidden_Sort = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *ListRequest) SetSortDirection(v ProfileListSortDirection) {
 	x.xxx_hidden_SortDirection = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
 }
 
 func (x *ListRequest) SetSortProperty(v *ProfileListSortProperty) {
@@ -1987,11 +2180,15 @@ func (x *ListRequest) SetSortProperty(v *ProfileListSortProperty) {
 
 func (x *ListRequest) SetPageSize(v int32) {
 	x.xxx_hidden_PageSize = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
 }
 
 func (x *ListRequest) SetEventCondition(v *ProfileListEventCondition) {
 	x.xxx_hidden_EventCondition = v
+}
+
+func (x *ListRequest) SetFunnelCondition(v *ProfileListFunnelCondition) {
+	x.xxx_hidden_FunnelCondition = v
 }
 
 func (x *ListRequest) HasPageToken() bool {
@@ -2050,6 +2247,13 @@ func (x *ListRequest) HasEventCondition() bool {
 	return x.xxx_hidden_EventCondition != nil
 }
 
+func (x *ListRequest) HasFunnelCondition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FunnelCondition != nil
+}
+
 func (x *ListRequest) ClearPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_PageToken = nil
@@ -2088,14 +2292,18 @@ func (x *ListRequest) ClearEventCondition() {
 	x.xxx_hidden_EventCondition = nil
 }
 
+func (x *ListRequest) ClearFunnelCondition() {
+	x.xxx_hidden_FunnelCondition = nil
+}
+
 type ListRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
 	// A token is bound to the order it was issued under (sort, sort_direction and
 	// sort_property), since the seek predicate is built from it, and to the
-	// event_condition, dates included; send the same ones back, or restart from
-	// an empty token to change them.
+	// event_condition or funnel_condition, dates included; send the same ones
+	// back, or restart from an empty token to change them.
 	// A person whose sort key changes mid-pagination can cross the cursor: into
 	// the part of the order not yet returned, which lists them twice, or into the
 	// part already returned, which misses them on that pass.
@@ -2130,6 +2338,14 @@ type ListRequest_builder struct {
 	// A server from before this field ignores it and lists everybody, so check
 	// that the people have an event_summary.
 	EventCondition *ProfileListEventCondition
+	// Optional. Lists only the people a funnel counts at some of its steps. Not
+	// with event_condition, whose limits hold here too. The list includes bots if
+	// the funnel's spec does, whatever include_bots says. Cookieless visitors, AI
+	// crawlers and deleted people are never listed, and ListResponse.funnel_counts
+	// says how many of them the funnel counts.
+	// A server from before this field ignores it and lists everybody, so check
+	// that the first message has funnel_counts.
+	FunnelCondition *ProfileListFunnelCondition
 }
 
 func (b0 ListRequest_builder) Build() *ListRequest {
@@ -2137,39 +2353,41 @@ func (b0 ListRequest_builder) Build() *ListRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PageToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_PageToken = b.PageToken
 	}
 	x.xxx_hidden_FilterGroups = &b.FilterGroups
 	if b.FilterGroupsOperator != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
 	}
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
 	if b.Sort != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_Sort = *b.Sort
 	}
 	if b.SortDirection != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
 		x.xxx_hidden_SortDirection = *b.SortDirection
 	}
 	x.xxx_hidden_SortProperty = b.SortProperty
 	if b.PageSize != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
 		x.xxx_hidden_PageSize = *b.PageSize
 	}
 	x.xxx_hidden_EventCondition = b.EventCondition
+	x.xxx_hidden_FunnelCondition = b.FunnelCondition
 	return m0
 }
 
 type ListResponse struct {
-	state                    protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Profiles      *[]*Profile            `protobuf:"bytes,1,rep,name=profiles"`
-	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	state                    protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Profiles      *[]*Profile              `protobuf:"bytes,1,rep,name=profiles"`
+	xxx_hidden_NextPageToken *string                  `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	xxx_hidden_FunnelCounts  *ProfileListFunnelCounts `protobuf:"bytes,3,opt,name=funnel_counts,json=funnelCounts"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -2178,7 +2396,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2190,7 +2408,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2220,13 +2438,24 @@ func (x *ListResponse) GetNextPageToken() string {
 	return ""
 }
 
+func (x *ListResponse) GetFunnelCounts() *ProfileListFunnelCounts {
+	if x != nil {
+		return x.xxx_hidden_FunnelCounts
+	}
+	return nil
+}
+
 func (x *ListResponse) SetProfiles(v []*Profile) {
 	x.xxx_hidden_Profiles = &v
 }
 
 func (x *ListResponse) SetNextPageToken(v string) {
 	x.xxx_hidden_NextPageToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ListResponse) SetFunnelCounts(v *ProfileListFunnelCounts) {
+	x.xxx_hidden_FunnelCounts = v
 }
 
 func (x *ListResponse) HasNextPageToken() bool {
@@ -2236,9 +2465,20 @@ func (x *ListResponse) HasNextPageToken() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *ListResponse) HasFunnelCounts() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FunnelCounts != nil
+}
+
 func (x *ListResponse) ClearNextPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_NextPageToken = nil
+}
+
+func (x *ListResponse) ClearFunnelCounts() {
+	x.xxx_hidden_FunnelCounts = nil
 }
 
 type ListResponse_builder struct {
@@ -2247,6 +2487,9 @@ type ListResponse_builder struct {
 	Profiles []*Profile
 	// Empty when there are no more pages.
 	NextPageToken *string
+	// Set only in the first message for a request with a funnel_condition and no
+	// page_token. That message comes even when there is nobody to list.
+	FunnelCounts *ProfileListFunnelCounts
 }
 
 func (b0 ListResponse_builder) Build() *ListResponse {
@@ -2255,8 +2498,212 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	_, _ = b, x
 	x.xxx_hidden_Profiles = &b.Profiles
 	if b.NextPageToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	x.xxx_hidden_FunnelCounts = b.FunnelCounts
+	return m0
+}
+
+// ProfileListFunnelCounts is what a funnel counts at the steps of ListRequest.funnel_condition, and
+// why there are fewer people on the list. It leaves filter_groups out of account.
+type ProfileListFunnelCounts struct {
+	state                            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Count                 int64                  `protobuf:"varint,1,opt,name=count"`
+	xxx_hidden_PersonCount           int64                  `protobuf:"varint,2,opt,name=person_count,json=personCount"`
+	xxx_hidden_CookielessPersonCount int64                  `protobuf:"varint,3,opt,name=cookieless_person_count,json=cookielessPersonCount"`
+	xxx_hidden_CrawlerPersonCount    int64                  `protobuf:"varint,4,opt,name=crawler_person_count,json=crawlerPersonCount"`
+	xxx_hidden_DeletedPersonCount    int64                  `protobuf:"varint,5,opt,name=deleted_person_count,json=deletedPersonCount"`
+	XXX_raceDetectHookData           protoimpl.RaceDetectHookData
+	XXX_presence                     [1]uint32
+	unknownFields                    protoimpl.UnknownFields
+	sizeCache                        protoimpl.SizeCache
+}
+
+func (x *ProfileListFunnelCounts) Reset() {
+	*x = ProfileListFunnelCounts{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileListFunnelCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileListFunnelCounts) ProtoMessage() {}
+
+func (x *ProfileListFunnelCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileListFunnelCounts) GetCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_Count
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCounts) GetPersonCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_PersonCount
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCounts) GetCookielessPersonCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_CookielessPersonCount
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCounts) GetCrawlerPersonCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_CrawlerPersonCount
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCounts) GetDeletedPersonCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_DeletedPersonCount
+	}
+	return 0
+}
+
+func (x *ProfileListFunnelCounts) SetCount(v int64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *ProfileListFunnelCounts) SetPersonCount(v int64) {
+	x.xxx_hidden_PersonCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *ProfileListFunnelCounts) SetCookielessPersonCount(v int64) {
+	x.xxx_hidden_CookielessPersonCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ProfileListFunnelCounts) SetCrawlerPersonCount(v int64) {
+	x.xxx_hidden_CrawlerPersonCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ProfileListFunnelCounts) SetDeletedPersonCount(v int64) {
+	x.xxx_hidden_DeletedPersonCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *ProfileListFunnelCounts) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileListFunnelCounts) HasPersonCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProfileListFunnelCounts) HasCookielessPersonCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileListFunnelCounts) HasCrawlerPersonCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileListFunnelCounts) HasDeletedPersonCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProfileListFunnelCounts) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *ProfileListFunnelCounts) ClearPersonCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PersonCount = 0
+}
+
+func (x *ProfileListFunnelCounts) ClearCookielessPersonCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CookielessPersonCount = 0
+}
+
+func (x *ProfileListFunnelCounts) ClearCrawlerPersonCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_CrawlerPersonCount = 0
+}
+
+func (x *ProfileListFunnelCounts) ClearDeletedPersonCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DeletedPersonCount = 0
+}
+
+type ProfileListFunnelCounts_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The funnel's own number: of people, or of tries with same_properties.
+	Count *int64
+	// How many people that is.
+	PersonCount *int64
+	// Those of these people who are on no list, in three groups that don't overlap. First the
+	// visitors who haven't accepted tracking, whom a funnel counts only with include_cookieless.
+	CookielessPersonCount *int64
+	// The AI crawlers that a site reported, which a funnel counts only with include_bots.
+	CrawlerPersonCount *int64
+	// The people who were deleted. A funnel counts them until their events are erased.
+	DeletedPersonCount *int64
+}
+
+func (b0 ProfileListFunnelCounts_builder) Build() *ProfileListFunnelCounts {
+	m0 := &ProfileListFunnelCounts{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Count = *b.Count
+	}
+	if b.PersonCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_PersonCount = *b.PersonCount
+	}
+	if b.CookielessPersonCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_CookielessPersonCount = *b.CookielessPersonCount
+	}
+	if b.CrawlerPersonCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_CrawlerPersonCount = *b.CrawlerPersonCount
+	}
+	if b.DeletedPersonCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_DeletedPersonCount = *b.DeletedPersonCount
 	}
 	return m0
 }
@@ -2285,7 +2732,7 @@ type ProfileActivitySummary struct {
 
 func (x *ProfileActivitySummary) Reset() {
 	*x = ProfileActivitySummary{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2297,7 +2744,7 @@ func (x *ProfileActivitySummary) String() string {
 func (*ProfileActivitySummary) ProtoMessage() {}
 
 func (x *ProfileActivitySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[16]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2756,7 +3203,7 @@ type ProfileEventSummary struct {
 
 func (x *ProfileEventSummary) Reset() {
 	*x = ProfileEventSummary{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2768,7 +3215,7 @@ func (x *ProfileEventSummary) String() string {
 func (*ProfileEventSummary) ProtoMessage() {}
 
 func (x *ProfileEventSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[17]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2852,25 +3299,120 @@ func (b0 ProfileEventSummary_builder) Build() *ProfileEventSummary {
 	return m0
 }
 
+// ProfileFunnelSummary says which of a person's tries ListRequest.funnel_condition is about, in a
+// funnel with same_properties.
+type ProfileFunnelSummary struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Count       int64                  `protobuf:"varint,1,opt,name=count"`
+	xxx_hidden_Values      []string               `protobuf:"bytes,2,rep,name=values"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ProfileFunnelSummary) Reset() {
+	*x = ProfileFunnelSummary{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileFunnelSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileFunnelSummary) ProtoMessage() {}
+
+func (x *ProfileFunnelSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ProfileFunnelSummary) GetCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_Count
+	}
+	return 0
+}
+
+func (x *ProfileFunnelSummary) GetValues() []string {
+	if x != nil {
+		return x.xxx_hidden_Values
+	}
+	return nil
+}
+
+func (x *ProfileFunnelSummary) SetCount(v int64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ProfileFunnelSummary) SetValues(v []string) {
+	x.xxx_hidden_Values = v
+}
+
+func (x *ProfileFunnelSummary) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileFunnelSummary) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Count = 0
+}
+
+type ProfileFunnelSummary_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// How many, at least 1.
+	Count *int64
+	// What they go by, such as the IDs of the orders. The one begun first comes first, and there are
+	// at most 10.
+	Values []string
+}
+
+func (b0 ProfileFunnelSummary_builder) Build() *ProfileFunnelSummary {
+	m0 := &ProfileFunnelSummary{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Count = *b.Count
+	}
+	x.xxx_hidden_Values = b.Values
+	return m0
+}
+
 type Profile struct {
-	state                   protoimpl.MessageState  `protogen:"opaque.v1"`
-	xxx_hidden_CreateTime   *timestamppb.Timestamp  `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
-	xxx_hidden_ExternalId   *string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId"`
-	xxx_hidden_Id           *string                 `protobuf:"bytes,3,opt,name=id"`
-	xxx_hidden_Properties   *structpb.Struct        `protobuf:"bytes,4,opt,name=properties"`
-	xxx_hidden_ProjectId    *string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId"`
-	xxx_hidden_UpdateTime   *timestamppb.Timestamp  `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
-	xxx_hidden_Activity     *ProfileActivitySummary `protobuf:"bytes,7,opt,name=activity"`
-	xxx_hidden_EventSummary *ProfileEventSummary    `protobuf:"bytes,8,opt,name=event_summary,json=eventSummary"`
-	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
-	XXX_presence            [1]uint32
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                    protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_CreateTime    *timestamppb.Timestamp  `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
+	xxx_hidden_ExternalId    *string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId"`
+	xxx_hidden_Id            *string                 `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_Properties    *structpb.Struct        `protobuf:"bytes,4,opt,name=properties"`
+	xxx_hidden_ProjectId     *string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId"`
+	xxx_hidden_UpdateTime    *timestamppb.Timestamp  `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
+	xxx_hidden_Activity      *ProfileActivitySummary `protobuf:"bytes,7,opt,name=activity"`
+	xxx_hidden_EventSummary  *ProfileEventSummary    `protobuf:"bytes,8,opt,name=event_summary,json=eventSummary"`
+	xxx_hidden_FunnelSummary *ProfileFunnelSummary   `protobuf:"bytes,9,opt,name=funnel_summary,json=funnelSummary"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
 	*x = Profile{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2882,7 +3424,7 @@ func (x *Profile) String() string {
 func (*Profile) ProtoMessage() {}
 
 func (x *Profile) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[18]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2958,18 +3500,25 @@ func (x *Profile) GetEventSummary() *ProfileEventSummary {
 	return nil
 }
 
+func (x *Profile) GetFunnelSummary() *ProfileFunnelSummary {
+	if x != nil {
+		return x.xxx_hidden_FunnelSummary
+	}
+	return nil
+}
+
 func (x *Profile) SetCreateTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_CreateTime = v
 }
 
 func (x *Profile) SetExternalId(v string) {
 	x.xxx_hidden_ExternalId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 9)
 }
 
 func (x *Profile) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
 }
 
 func (x *Profile) SetProperties(v *structpb.Struct) {
@@ -2978,7 +3527,7 @@ func (x *Profile) SetProperties(v *structpb.Struct) {
 
 func (x *Profile) SetProjectId(v string) {
 	x.xxx_hidden_ProjectId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
 }
 
 func (x *Profile) SetUpdateTime(v *timestamppb.Timestamp) {
@@ -2991,6 +3540,10 @@ func (x *Profile) SetActivity(v *ProfileActivitySummary) {
 
 func (x *Profile) SetEventSummary(v *ProfileEventSummary) {
 	x.xxx_hidden_EventSummary = v
+}
+
+func (x *Profile) SetFunnelSummary(v *ProfileFunnelSummary) {
+	x.xxx_hidden_FunnelSummary = v
 }
 
 func (x *Profile) HasCreateTime() bool {
@@ -3049,6 +3602,13 @@ func (x *Profile) HasEventSummary() bool {
 	return x.xxx_hidden_EventSummary != nil
 }
 
+func (x *Profile) HasFunnelSummary() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FunnelSummary != nil
+}
+
 func (x *Profile) ClearCreateTime() {
 	x.xxx_hidden_CreateTime = nil
 }
@@ -3084,6 +3644,10 @@ func (x *Profile) ClearEventSummary() {
 	x.xxx_hidden_EventSummary = nil
 }
 
+func (x *Profile) ClearFunnelSummary() {
+	x.xxx_hidden_FunnelSummary = nil
+}
+
 type Profile_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3096,6 +3660,9 @@ type Profile_builder struct {
 	Activity   *ProfileActivitySummary
 	// Set only by List, on every person, when the request has an event_condition.
 	EventSummary *ProfileEventSummary
+	// Set only by List, on every person, when the request has a funnel_condition
+	// whose spec has same_properties.
+	FunnelSummary *ProfileFunnelSummary
 }
 
 func (b0 Profile_builder) Build() *Profile {
@@ -3104,21 +3671,22 @@ func (b0 Profile_builder) Build() *Profile {
 	_, _ = b, x
 	x.xxx_hidden_CreateTime = b.CreateTime
 	if b.ExternalId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 9)
 		x.xxx_hidden_ExternalId = b.ExternalId
 	}
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_Properties = b.Properties
 	if b.ProjectId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
 		x.xxx_hidden_ProjectId = b.ProjectId
 	}
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	x.xxx_hidden_Activity = b.Activity
 	x.xxx_hidden_EventSummary = b.EventSummary
+	x.xxx_hidden_FunnelSummary = b.FunnelSummary
 	return m0
 }
 
@@ -3126,7 +3694,7 @@ var File_shared_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\")\n" +
+	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\")\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"E\n" +
 	"\x18DeleteDataSubjectRequest\x12'\n" +
@@ -3184,7 +3752,22 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xc8\x01\x01R\x05event\x12;\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12E\n" +
-	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasureX\x02\"\x87\b\n" +
+	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasureX\x02\"\xa2\n" +
+	"\n" +
+	"\x1aProfileListFunnelCondition\x12@\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x12;\n" +
+	"\n" +
+	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12$\n" +
+	"\bmin_step\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x01R\aminStep\x12$\n" +
+	"\bmax_step\x18\x04 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x01R\amaxStep\x12r\n" +
+	"\tbreakdown\x18\x05 \x03(\v2=.shared.profiles.v1.ProfileListFunnelCondition.BreakdownEntryB\x15\xbaH\x12\x9a\x01\x0f\x10\x05*\vr\tZ\a$othersR\tbreakdown\x1a<\n" +
+	"\x0eBreakdownEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01:\x84\a\xbaH\x80\a\x1a\xac\x01\n" +
+	"\x1cfunnel_condition.funnel_only\x12+funnel_condition needs the spec of a funnel\x1a_!has(this.spec) || this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL\x1a\xa3\x01\n" +
+	"\x1afunnel_condition.max_range\x12Dfunnel_condition takes a time range of at most 3652 days (~10 years)\x1a?this.time_range.to - this.time_range.from <= duration('87660h')\x1a\x89\x02\n" +
+	"\x16funnel_condition.steps\x12Cmin_step and max_step have to be steps of the funnel, in this order\x1a\xa9\x01(!has(this.min_step) || this.min_step <= this.spec.events.size())&& (!has(this.max_step) || (this.max_step <= this.spec.events.size() && this.min_step <= this.max_step))\x1a\x9c\x02\n" +
+	"\x1afunnel_condition.breakdown\x12Ibreakdown needs a value for each of the spec's breakdowns, or none at all\x1a\xb2\x01this.spec.breakdowns.size() > 5 || this.breakdown.size() == 0|| (this.breakdown.size() == this.spec.breakdowns.size()&& this.spec.breakdowns.all(b, b.property in this.breakdown))X\x02\"\xf0\t\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12N\n" +
@@ -3196,12 +3779,22 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\rsort_property\x18\a \x01(\v2+.shared.profiles.v1.ProfileListSortPropertyR\fsortProperty\x12'\n" +
 	"\tpage_size\x18\b \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12V\n" +
-	"\x0fevent_condition\x18\t \x01(\v2-.shared.profiles.v1.ProfileListEventConditionR\x0eeventCondition:\x9c\x03\xbaH\x98\x03\x1a\xd9\x01\n" +
+	"\x0fevent_condition\x18\t \x01(\v2-.shared.profiles.v1.ProfileListEventConditionR\x0eeventCondition\x12Y\n" +
+	"\x10funnel_condition\x18\n" +
+	" \x01(\v2..shared.profiles.v1.ProfileListFunnelConditionR\x0ffunnelCondition:\xaa\x04\xbaH\xa6\x04\x1a\xd9\x01\n" +
 	"\x1alist_request.sort_property\x12Rsort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it\x1aghas(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)\x1a\xb9\x01\n" +
-	"\x17list_request.event_sort\x128event_condition is required with PROFILE_LIST_SORT_EVENT\x1adthis.sort != shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_EVENT || has(this.event_condition)X\x02\"q\n" +
+	"\x17list_request.event_sort\x128event_condition is required with PROFILE_LIST_SORT_EVENT\x1adthis.sort != shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_EVENT || has(this.event_condition)\x1a\x8b\x01\n" +
+	"\x1alist_request.one_condition\x122send event_condition or funnel_condition, not both\x1a9!has(this.event_condition) || !has(this.funnel_condition)X\x02\"\xc3\x01\n" +
 	"\fListResponse\x127\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1b.shared.profiles.v1.ProfileR\bprofiles\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcd\x03\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12P\n" +
+	"\rfunnel_counts\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListFunnelCountsR\ffunnelCountsX\x02\"\xf0\x01\n" +
+	"\x17ProfileListFunnelCounts\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x03R\x05count\x12!\n" +
+	"\fperson_count\x18\x02 \x01(\x03R\vpersonCount\x126\n" +
+	"\x17cookieless_person_count\x18\x03 \x01(\x03R\x15cookielessPersonCount\x120\n" +
+	"\x14crawler_person_count\x18\x04 \x01(\x03R\x12crawlerPersonCount\x120\n" +
+	"\x14deleted_person_count\x18\x05 \x01(\x03R\x12deletedPersonCountX\x02\"\xcd\x03\n" +
 	"\x16ProfileActivitySummary\x129\n" +
 	"\n" +
 	"first_seen\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tfirstSeen\x127\n" +
@@ -3222,7 +3815,10 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x03bot\x18\x0e \x01(\bR\x03botX\x02\"C\n" +
 	"\x13ProfileEventSummary\x12\x14\n" +
 	"\x05count\x18\x01 \x01(\x03R\x05count\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05valueX\x02\"\xa4\x03\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05valueX\x02\"F\n" +
+	"\x14ProfileFunnelSummary\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x03R\x05count\x12\x16\n" +
+	"\x06values\x18\x02 \x03(\tR\x06valuesX\x02\"\xf5\x03\n" +
 	"\aProfile\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12\x1f\n" +
@@ -3237,7 +3833,8 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12F\n" +
 	"\bactivity\x18\a \x01(\v2*.shared.profiles.v1.ProfileActivitySummaryR\bactivity\x12L\n" +
-	"\revent_summary\x18\b \x01(\v2'.shared.profiles.v1.ProfileEventSummaryR\feventSummaryX\x02*\xe6\x01\n" +
+	"\revent_summary\x18\b \x01(\v2'.shared.profiles.v1.ProfileEventSummaryR\feventSummary\x12O\n" +
+	"\x0efunnel_summary\x18\t \x01(\v2(.shared.profiles.v1.ProfileFunnelSummaryR\rfunnelSummaryX\x02*\xe6\x01\n" +
 	"\x17ComplianceRequestStatus\x12)\n" +
 	"%COMPLIANCE_REQUEST_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
 	"!COMPLIANCE_REQUEST_STATUS_PENDING\x10\x01\x12(\n" +
@@ -3273,7 +3870,7 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x12GetDeletionRequest\x12-.shared.profiles.v1.GetDeletionRequestRequest\x1a..shared.profiles.v1.GetDeletionRequestResponse\"\x00BRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_shared_profiles_v1_profiles_proto_goTypes = []any{
 	(ComplianceRequestStatus)(0),       // 0: shared.profiles.v1.ComplianceRequestStatus
 	(ProfileListSort)(0),               // 1: shared.profiles.v1.ProfileListSort
@@ -3293,65 +3890,76 @@ var file_shared_profiles_v1_profiles_proto_goTypes = []any{
 	(*ProfileListSortProperty)(nil),    // 15: shared.profiles.v1.ProfileListSortProperty
 	(*ProfileListEventMeasure)(nil),    // 16: shared.profiles.v1.ProfileListEventMeasure
 	(*ProfileListEventCondition)(nil),  // 17: shared.profiles.v1.ProfileListEventCondition
-	(*ListRequest)(nil),                // 18: shared.profiles.v1.ListRequest
-	(*ListResponse)(nil),               // 19: shared.profiles.v1.ListResponse
-	(*ProfileActivitySummary)(nil),     // 20: shared.profiles.v1.ProfileActivitySummary
-	(*ProfileEventSummary)(nil),        // 21: shared.profiles.v1.ProfileEventSummary
-	(*Profile)(nil),                    // 22: shared.profiles.v1.Profile
-	(*timestamppb.Timestamp)(nil),      // 23: google.protobuf.Timestamp
-	(*v1.PropertyFilter)(nil),          // 24: common.v1.PropertyFilter
-	(v1.LogicalOperator)(0),            // 25: common.v1.LogicalOperator
-	(v1.PropertySource)(0),             // 26: common.v1.PropertySource
-	(*v1.EventFilter)(nil),             // 27: common.v1.EventFilter
-	(*v1.TimeRange)(nil),               // 28: common.v1.TimeRange
-	(*structpb.Struct)(nil),            // 29: google.protobuf.Struct
+	(*ProfileListFunnelCondition)(nil), // 18: shared.profiles.v1.ProfileListFunnelCondition
+	(*ListRequest)(nil),                // 19: shared.profiles.v1.ListRequest
+	(*ListResponse)(nil),               // 20: shared.profiles.v1.ListResponse
+	(*ProfileListFunnelCounts)(nil),    // 21: shared.profiles.v1.ProfileListFunnelCounts
+	(*ProfileActivitySummary)(nil),     // 22: shared.profiles.v1.ProfileActivitySummary
+	(*ProfileEventSummary)(nil),        // 23: shared.profiles.v1.ProfileEventSummary
+	(*ProfileFunnelSummary)(nil),       // 24: shared.profiles.v1.ProfileFunnelSummary
+	(*Profile)(nil),                    // 25: shared.profiles.v1.Profile
+	nil,                                // 26: shared.profiles.v1.ProfileListFunnelCondition.BreakdownEntry
+	(*timestamppb.Timestamp)(nil),      // 27: google.protobuf.Timestamp
+	(*v1.PropertyFilter)(nil),          // 28: common.v1.PropertyFilter
+	(v1.LogicalOperator)(0),            // 29: common.v1.LogicalOperator
+	(v1.PropertySource)(0),             // 30: common.v1.PropertySource
+	(*v1.EventFilter)(nil),             // 31: common.v1.EventFilter
+	(*v1.TimeRange)(nil),               // 32: common.v1.TimeRange
+	(*v11.InsightQuerySpec)(nil),       // 33: shared.insights.v1.InsightQuerySpec
+	(*structpb.Struct)(nil),            // 34: google.protobuf.Struct
 }
 var file_shared_profiles_v1_profiles_proto_depIdxs = []int32{
 	0,  // 0: shared.profiles.v1.DeleteResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 1: shared.profiles.v1.DeleteDataSubjectResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 2: shared.profiles.v1.GetDeletionRequestResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
-	23, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
-	23, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
-	22, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
-	22, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
-	24, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
-	25, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
-	26, // 9: shared.profiles.v1.ProfileListSortProperty.source:type_name -> common.v1.PropertySource
+	27, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
+	27, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
+	25, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
+	25, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
+	28, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
+	29, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
+	30, // 9: shared.profiles.v1.ProfileListSortProperty.source:type_name -> common.v1.PropertySource
 	3,  // 10: shared.profiles.v1.ProfileListEventMeasure.aggregation:type_name -> shared.profiles.v1.ProfileListEventAggregation
-	27, // 11: shared.profiles.v1.ProfileListEventCondition.event:type_name -> common.v1.EventFilter
-	28, // 12: shared.profiles.v1.ProfileListEventCondition.time_range:type_name -> common.v1.TimeRange
+	31, // 11: shared.profiles.v1.ProfileListEventCondition.event:type_name -> common.v1.EventFilter
+	32, // 12: shared.profiles.v1.ProfileListEventCondition.time_range:type_name -> common.v1.TimeRange
 	16, // 13: shared.profiles.v1.ProfileListEventCondition.measure:type_name -> shared.profiles.v1.ProfileListEventMeasure
-	14, // 14: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
-	25, // 15: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	1,  // 16: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
-	2,  // 17: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
-	15, // 18: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
-	17, // 19: shared.profiles.v1.ListRequest.event_condition:type_name -> shared.profiles.v1.ProfileListEventCondition
-	22, // 20: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
-	23, // 21: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
-	23, // 22: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
-	23, // 23: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
-	29, // 24: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
-	23, // 25: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
-	20, // 26: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
-	21, // 27: shared.profiles.v1.Profile.event_summary:type_name -> shared.profiles.v1.ProfileEventSummary
-	12, // 28: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
-	10, // 29: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
-	18, // 30: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
-	4,  // 31: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
-	5,  // 32: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
-	8,  // 33: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
-	13, // 34: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
-	11, // 35: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
-	19, // 36: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
-	6,  // 37: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
-	7,  // 38: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
-	9,  // 39: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
-	34, // [34:40] is the sub-list for method output_type
-	28, // [28:34] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	33, // 14: shared.profiles.v1.ProfileListFunnelCondition.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	32, // 15: shared.profiles.v1.ProfileListFunnelCondition.time_range:type_name -> common.v1.TimeRange
+	26, // 16: shared.profiles.v1.ProfileListFunnelCondition.breakdown:type_name -> shared.profiles.v1.ProfileListFunnelCondition.BreakdownEntry
+	14, // 17: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
+	29, // 18: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	1,  // 19: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
+	2,  // 20: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
+	15, // 21: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
+	17, // 22: shared.profiles.v1.ListRequest.event_condition:type_name -> shared.profiles.v1.ProfileListEventCondition
+	18, // 23: shared.profiles.v1.ListRequest.funnel_condition:type_name -> shared.profiles.v1.ProfileListFunnelCondition
+	25, // 24: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
+	21, // 25: shared.profiles.v1.ListResponse.funnel_counts:type_name -> shared.profiles.v1.ProfileListFunnelCounts
+	27, // 26: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
+	27, // 27: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
+	27, // 28: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
+	34, // 29: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
+	27, // 30: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
+	22, // 31: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
+	23, // 32: shared.profiles.v1.Profile.event_summary:type_name -> shared.profiles.v1.ProfileEventSummary
+	24, // 33: shared.profiles.v1.Profile.funnel_summary:type_name -> shared.profiles.v1.ProfileFunnelSummary
+	12, // 34: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
+	10, // 35: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
+	19, // 36: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
+	4,  // 37: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
+	5,  // 38: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
+	8,  // 39: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
+	13, // 40: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
+	11, // 41: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
+	20, // 42: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
+	6,  // 43: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
+	7,  // 44: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
+	9,  // 45: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
+	40, // [40:46] is the sub-list for method output_type
+	34, // [34:40] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_shared_profiles_v1_profiles_proto_init() }
@@ -3365,7 +3973,7 @@ func file_shared_profiles_v1_profiles_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_profiles_v1_profiles_proto_rawDesc), len(file_shared_profiles_v1_profiles_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   19,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

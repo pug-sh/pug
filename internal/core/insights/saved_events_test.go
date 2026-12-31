@@ -42,6 +42,9 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 	session := func(metric insightsv1.SessionMetric) *insightsv1.SessionQuery {
 		return insightsv1.SessionQuery_builder{Metric: metric.Enum(), Scope: saved.GetEvent()}.Build()
 	}
+	flow := func(query *insightsv1.UserFlowQuery) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(), UserFlow: query}.Build()
+	}
 	topK := func(dimension insightsv1.TopKQuery_Dimension, property string) *insightsv1.InsightQuerySpec {
 		tk := insightsv1.TopKQuery_builder{Dimension: dimension.Enum(), Scope: saved.GetEvent()}.Build()
 		if property != "" {
@@ -87,9 +90,10 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 		})},
 		{"how often", of(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, saved)},
 		{"weekday and hour", of(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, saved)},
-		{"a user flow", insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(), UserFlow: insightsv1.UserFlowQuery_builder{Scope: saved.GetEvent()}.Build(),
-		}.Build()},
+		{"a user flow", flow(insightsv1.UserFlowQuery_builder{Scope: saved.GetEvent()}.Build())},
+		{"what people do after it", flow(insightsv1.UserFlowQuery_builder{After: saved.GetEvent()}.Build())},
+		{"what they do before it", flow(insightsv1.UserFlowQuery_builder{Before: saved.GetEvent()}.Build())},
+		{"what they do on the way to it", flow(insightsv1.UserFlowQuery_builder{After: view.GetEvent(), Before: saved.GetEvent()}.Build())},
 		{"a map", insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(), Map: insightsv1.MapQuery_builder{Scope: saved.GetEvent()}.Build(),
 		}.Build()},
@@ -131,6 +135,20 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 			TimeRange: statsRange(utc(3, 2, 0, 0), utc(3, 16, 0, 0)), Events: []*insightsv1.EventQuery{saved},
 		}.Build(), "acme"); err == nil {
 			t.Error("no error")
+		}
+	})
+	t.Run("a list of a funnel's people", func(t *testing.T) {
+		if _, err := e.FunnelPeople("acme", funnelReq(0, view, saved), insights.FunnelAt{}, now); err == nil {
+			t.Error("no error")
+		}
+	})
+	t.Run("a day to explain", func(t *testing.T) {
+		req, day := insightsv1.QueryRequest_builder{Spec: of(trends, saved)}.Build(), insights.TimeWindow{From: utc(3, 10, 0, 0), To: utc(3, 11, 0, 0)}
+		if _, err := e.CountWindows(t.Context(), "acme", req, nil, []insights.TimeWindow{day}, now); err == nil {
+			t.Error("its count: no error")
+		}
+		if _, _, _, err := e.UsualOfWindow(t.Context(), "acme", req, nil, day, now); err == nil {
+			t.Error("its usual range: no error")
 		}
 	})
 	t.Run("one within another", func(t *testing.T) {

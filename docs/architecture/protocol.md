@@ -125,10 +125,10 @@ So, with today's imports:
   `shared.goals.v1`, `shared.ideas.v1`, `shared.insights.v1`, `shared.profiles.v1` and
   `shared.savedevents.v1`, which import it, and `shared.dashboards.v1` and
   `shared.findings.v1`, which import insights, but not `sdk.events.v1`;
-- `shared.dashboards.v1` and `shared.findings.v1` import
-  `shared/insights/v1/insights.proto`, because a dashboard's tiles and a finding
-  hold insight queries, so every raise of `shared.insights.v1` raises both too.
-  That is by design;
+- `shared.dashboards.v1`, `shared.findings.v1` and `shared.profiles.v1` import
+  `shared/insights/v1/insights.proto`, because a dashboard's tiles, a finding and
+  a list of a funnel's people hold insight queries, so every raise of
+  `shared.insights.v1` raises all three too. That is by design;
 - a typed event added to `common/events/v1` raises nothing, since no versioned
   package imports it;
 - tightening or loosening a validation rule raises the minor (section 5 says

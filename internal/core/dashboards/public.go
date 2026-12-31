@@ -145,8 +145,8 @@ func unseenEvents(spec *insightsv1.InsightQuerySpec) map[int]bool {
 	return unseen
 }
 
-// maskFilterValues puts 1, 2 and so on for what a query's filters look for, equal ones the same: the page only asks
-// whether two of its events are. It finds a filter wherever the query holds one.
+// maskFilterValues puts 1, 2 and so on for what a query's filters look for and for the steps that a user flow leaves out,
+// equal ones the same: the page only asks whether two of its events are. It finds a filter wherever the query holds one.
 func maskFilterValues(spec *insightsv1.InsightQuerySpec) {
 	numbers := map[string]string{"": ""}
 	mask := func(value string) string {
@@ -155,24 +155,28 @@ func maskFilterValues(spec *insightsv1.InsightQuerySpec) {
 		}
 		return numbers[value]
 	}
-	maskFilter := func(at protopath.Values) error {
+	maskAll := func(values []string) []string {
+		values = slices.Clone(values)
+		for i, value := range values {
+			values[i] = mask(value)
+		}
+		return values
+	}
+	maskMessage := func(at protopath.Values) error {
 		message, ok := at.Index(-1).Value.Interface().(protoreflect.Message)
 		if !ok {
 			return nil
 		}
-		filter, ok := message.Interface().(*commonv1.PropertyFilter)
-		if !ok {
-			return nil
+		switch message := message.Interface().(type) {
+		case *commonv1.PropertyFilter:
+			if message.HasValue() {
+				message.SetValue(mask(message.GetValue()))
+			}
+			message.SetValues(maskAll(message.GetValues()))
+		case *insightsv1.UserFlowQuery:
+			message.SetLeaveOut(maskAll(message.GetLeaveOut()))
 		}
-		if filter.HasValue() {
-			filter.SetValue(mask(filter.GetValue()))
-		}
-		values := slices.Clone(filter.GetValues())
-		for i, value := range values {
-			values[i] = mask(value)
-		}
-		filter.SetValues(values)
 		return nil
 	}
-	_ = protorange.Options{Stable: true}.Range(spec.ProtoReflect(), maskFilter, nil) // maskFilter never fails
+	_ = protorange.Options{Stable: true}.Range(spec.ProtoReflect(), maskMessage, nil) // maskMessage never fails
 }
