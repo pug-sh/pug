@@ -697,18 +697,30 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
 }
 
-// sentInsert is a connection that calls then once a month's INSERT is sent, before the driver reads the answer.
-type sentInsert struct {
+// slowAnswer is a connection on which then happens between a month's rows, which inserted waits for, and ClickHouse's answer.
+type slowAnswer struct {
 	net.Conn
-	then func(net.Conn)
+	inserted func()
+	then     func(net.Conn)
+	sent     bool
 }
 
-func (c sentInsert) Write(p []byte) (int, error) {
+func (c *slowAnswer) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
 	if bytes.Contains(p, []byte("INSERT INTO "+rollup30m.Table)) {
-		c.then(c.Conn)
+		c.inserted()
+		c.sent = true
 	}
 	return n, err
+}
+
+// Read is where the driver waits for the answer. Its read_timeout starts only then.
+func (c *slowAnswer) Read(p []byte) (int, error) {
+	if c.sent {
+		c.sent = false
+		c.then(c.Conn)
+	}
+	return c.Conn.Read(p)
 }
 
 // database/sql sends a statement again when the connection breaks, or when the answer takes longer than the driver's read_timeout,
@@ -740,12 +752,13 @@ func TestIntegration_BuildInsertsAMonthOnce(t *testing.T) {
 			var once sync.Once
 			opts.DialContext = func(dialCtx context.Context, addr string) (net.Conn, error) {
 				conn, err := new(net.Dialer).DialContext(dialCtx, "tcp", addr)
-				return sentInsert{conn, func(conn net.Conn) {
-					once.Do(func() {
+				return &slowAnswer{
+					Conn: conn,
+					inserted: func() {
 						waitUntil(t, "the month's rows", func() bool { return count(ctx, t, db, "SELECT count() FROM "+rollup30m.Table) > 0 })
-						c.then(conn)
-					})
-				}}, err
+					},
+					then: func(conn net.Conn) { once.Do(func() { c.then(conn) }) },
+				}, err
 			}
 			unlucky := clickhouse.OpenDB(opts)
 			defer func() { _ = unlucky.Close() }()
