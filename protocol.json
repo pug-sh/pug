@@ -10,7 +10,7 @@
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},
 "shared.ideas.v1": {"minor": 1, "status": "served", "digest": "sha256:bbbf753f98bc0e2d64f7b006627fafcb4b44259f7500e7d871ce378312809ffa"},
 "shared.insights.v1": {"minor": 19, "status": "served", "digest": "sha256:811e371f338ad38dbe440ff8872e47f1264b0c3712168c15f1068e9aa14ba5ad"},
-"shared.profiles.v1": {"minor": 5, "status": "served", "digest": "sha256:72dbd44e83b2e37ffd0847e35b86103fa8e13a09894a465de2a5f030ca0866da"},
+"shared.profiles.v1": {"minor": 6, "status": "served", "digest": "sha256:72dbd44e83b2e37ffd0847e35b86103fa8e13a09894a465de2a5f030ca0866da"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
 "shared.savedevents.v1": {"minor": 1, "status": "served", "digest": "sha256:79e01d4e240f2767c6c15dd917c85f1bc484a93fbeebc08a7c4fcd3035ca24a3"},
 "shared.trackinghealth.v1": {"minor": 3, "status": "served", "digest": "sha256:0491e0a78500f156b3ed98d3a38a90324624a6ca4615c876bc691d44d7236cb8"}
