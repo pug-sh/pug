@@ -20,7 +20,7 @@ type funnelScan struct {
 	named chq.Condition   // those that belong to a try; no condition without same_properties
 }
 
-func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, error) {
+func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time) (funnelScan, error) {
 	spec := req.GetSpec()
 	if len(spec.GetEvents()) == 0 {
 		return funnelScan{}, errors.New("funnel: at least one step required")
@@ -37,10 +37,15 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string) (funnelScan, 
 		}
 		scan.steps = append(scan.steps, cond)
 	}
+	to := req.GetTimeRange().GetTo().AsTime()
+	end := conversionEnd(to, spec.GetConversionWindow().AsDuration(), now)
+	if end.After(to) { // the others can come later, but not the first step
+		scan.steps[0] = chq.And(scan.steps[0], chq.Lt("e.occur_time", to))
+	}
 	scan.where = []chq.Condition{
 		chq.Eq("e.project_id", projectID),
 		chq.Gte("e.occur_time", req.GetTimeRange().GetFrom().AsTime()),
-		chq.Lt("e.occur_time", req.GetTimeRange().GetTo().AsTime()),
+		chq.Lt("e.occur_time", end),
 		cookielessExclusionCond(excludeCookielessForPersons(spec), "e"),
 		botExclusionCond(excludeBots(spec), "e"),
 		chq.Or(scan.steps...),
@@ -85,8 +90,8 @@ func stepMatchExpr(conds []string) string {
 }
 
 // placesPerMilli is how many places a millisecond has (see placesExpr): 64 for the last step an event fits, of which
-// it uses half, 32 for the first, 256 for its id and 32 for the step. Ten years of them, the longest range there is,
-// stay below 2^63.
+// it uses half, 32 for the first, 256 for its id and 32 for the step. They stay below 2^63 for 17 years, the ten that
+// dates can span and maxAfterDates.
 const placesPerMilli = 64 * 32 * 256 * 32
 
 // stepsCanShareEvent reports whether one event could fit two of these steps, such as a page view of /pricing in "any
@@ -141,7 +146,7 @@ func funnelLevelExpr(req *insightsv1.QueryRequest, conds []string, named chq.Con
 	from := req.GetTimeRange().GetFrom().AsTime()
 	window := req.GetTimeRange().GetTo().AsTime().Sub(from)
 	if limit := req.GetSpec().GetConversionWindow().AsDuration(); limit > 0 {
-		window = min(window, limit)
+		window = min(limit, window+maxAfterDates)
 	}
 	args := []string{placesExpr(conds, from) + " AS places"}
 	for i := range conds {

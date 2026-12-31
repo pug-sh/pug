@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
@@ -25,8 +26,8 @@ var maxTimedTries int64 = 100_000
 // buildTries reads the events once for all that a funnel by try says, since most of its time goes into reading the
 // property. A row has the tries that began with the same values of the breakdowns: how many took each step, the events
 // of each step, those of them in no try, and with include_step_timing the places of the tries to time.
-func buildTries(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
-	scan, err := newFunnelScan(req, projectID)
+func buildTries(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
 		return nil, err
 	}

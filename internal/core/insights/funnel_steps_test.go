@@ -3,6 +3,7 @@ package insights_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -77,11 +78,11 @@ func TestFunnelGoesByPlacesOnlyWhereStepsCanShareAnEvent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := funnelReq(0, tc.steps...)
-			counts, err := insights.BuildFunnelCountsQuery(req, "acme")
+			counts, err := insights.BuildFunnelCountsQuery(req, "acme", time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}
-			times, err := insights.BuildFunnelTimingQuery(req, "acme")
+			times, err := insights.BuildFunnelTimingQuery(req, "acme", time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}
